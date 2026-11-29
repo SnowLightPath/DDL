@@ -191,6 +191,205 @@ def bash(command, runtime="claude", transcript=None, **extra):
     return payload(runtime, transcript=transcript, tool_name="Bash", tool_input={"command": command}, **extra)
 
 
+def notebook_stamp(text):
+    """(the first 12 hex digits of the SHA-256, the size in bytes) of a notebook's text, as an outline's first line
+    names them."""
+    data = text.encode("utf-8")
+    return hashlib.sha256(data).hexdigest()[:12], len(data)
+
+
+# A small notebook with every kind of section the outline reads. @BODY@ stands in the body of an item, which no
+# outline carries, so that a test sizes the notebook without changing its outline.
+SMALL_NOTEBOOK = """\
+# Sample — notebook
+
+Before the first section.
+
+## Intent
+
+Whole. Every line of it.
+
+## Experience
+
+Scenes follow.
+
+### E1 Search (/find)
+
+The reader finds a page. Second sentence.
+
+A second paragraph of the scene.
+
+1. **Results come as they are typed.** @BODY@
+2. A numbered item without a bold opening is no item heading.
+3. **`code` stays, and 句点も。** More body.
+
+| Situation | Behaviour |
+|---|---|
+| none | nothing |
+
+### E2 Fences
+
+```markdown
+## Not a section
+### Not a scene
+1. **Not an item.** Inside a fence.
+```
+
+1. **After the fence.** Body.
+
+## Binding Decisions
+
+Prose of the section is left out.
+
+| Decision | Why it binds | Source |
+|---|---|---|
+| Python only | the tools are Python | "approved" (2026-01-01) |
+| A cell with a \\| in it | reason | source |
+
+Unbound: the database (delegated to /realize)
+- Unbound: the queue
+
+## Direction
+
+| Stage | Work |
+|---|---|
+| S1 | all of it |
+
+## Acceptance Gates
+
+- `make test` → OK
+
+## Scopes
+
+| Scope | File |
+|---|---|
+| core | src/** |
+
+### Layout
+
+The tree has two parts. The rest is not in the outline.
+
+## Principles
+
+### P1: One source
+
+- The rule lives in one place。Other places name it.
+
+Body.
+
+### P2: Wrapped
+
+A sentence that runs
+over two lines. And a second one.
+
+## Validation
+
+Prose.
+
+```bash
+# V1 core, docs: the unit tests: with a second colon
+make test
+# expected: OK
+
+# V2 core
+make lint
+```
+
+## Notes
+
+First paragraph of another section,
+on two lines.
+
+Second paragraph.
+
+### Open questions
+
+Body.
+"""
+# Its outline after the first line and the empty line that follows it: written from the rule, line numbers counted
+# in the notebook above.
+SMALL_OUTLINE = """\
+# Sample — notebook
+
+Before the first section.
+
+## Intent
+
+Whole. Every line of it.
+
+## Experience
+
+Scenes follow.
+
+### E1 Search (/find) (L13-L25)
+
+The reader finds a page. Second sentence.
+
+A second paragraph of the scene.
+
+1. Results come as they are typed. (L19)
+3. `code` stays, and 句点も。 (L21)
+
+### E2 Fences (L27-L35)
+
+1. After the fence. (L35)
+
+## Binding Decisions (L37-L47)
+
+| Decision | Why it binds |
+|---|---|
+| Python only | the tools are Python |
+| A cell with a \\| in it | reason |
+
+Unbound: the database (delegated to /realize)
+- Unbound: the queue
+
+## Direction
+
+| Stage | Work |
+|---|---|
+| S1 | all of it |
+
+## Acceptance Gates
+
+- `make test` → OK
+
+## Scopes
+
+| Scope | File |
+|---|---|
+| core | src/** |
+
+### Layout (L65-L67)
+The tree has two parts.
+
+## Principles (L69-L80)
+
+### P1: One source (L71-L75)
+The rule lives in one place。
+
+### P2: Wrapped (L77-L80)
+A sentence that runs over two lines.
+
+## Validation (L82-L93)
+
+# V1 core, docs (L87)
+# V2 core (L91)
+
+## Notes (L95-L104)
+
+First paragraph of another section,
+on two lines.
+
+### Open questions (L102-L104)
+"""
+
+
+def small_notebook(body=350):
+    """SMALL_NOTEBOOK with an item body of `body` bytes."""
+    return SMALL_NOTEBOOK.replace("@BODY@", "b" * body)
+
+
 # --- unit tests -----------------------------------------------------------------------------------
 
 ALLOWED_COMMANDS = [
@@ -1200,6 +1399,10 @@ class SessionStartTest(GateTest):
 
     def test_claude_never_injects_design(self):
         root, cwd = self.project()
+        # The start that wrote the notebook's outline file names it in one line (OutlineTest); no later one does.
+        proc = self.run_gate("session-start", "claude", payload("claude", "session-start", None, cwd=cwd, source="startup"))
+        self.assertEqual(self.context(proc), ddl_gate.OUTLINE_WRITTEN.format(
+            ".ddl/outline/design.md", notebook_stamp((root / "design.md").read_text())[0]))
         self.assert_allowed(self.run_gate("session-start", "claude", payload("claude", "session-start", None, cwd=cwd, source="startup")))
         proc = self.run_gate("session-start", "claude", payload("claude", "session-start", fixture("claude_compact_not_human.jsonl"),
                                                                 cwd=cwd, source="compact"))
@@ -1318,6 +1521,256 @@ class SessionStartTest(GateTest):
         (root / "pkg" / "design.md").unlink()  # without its own, the next one up: the repository's
         self.assertEqual(self.context(self.run_gate("session-start", "codex", start)),
                          ddl_gate.DESIGN_HEADER + "\n\n" + (root / "design.md").read_text())
+
+
+class OutlineTest(GateTest):
+    """The notebook's outline: what the gate derives from the notebook (notebook_outline), the file it keeps for
+    Claude's import (keep_outline), and what each host gets at a session's start (start_text)."""
+
+    STEPS = (("user-prompt-submit", {"prompt": "go"}), ("stop", {"last_assistant_message": "Done."}),
+             ("session-start", {"source": "startup"}))
+
+    def notebook(self, line=None):
+        """A DDL project whose notebook has item headings: (root, cwd, the file the gate keeps). `line` is the
+        import its instruction file carries under `## Notebook`."""
+        root, cwd = self.project(git=True)
+        (root / "design.md").write_text(small_notebook(), encoding="utf-8")
+        if line:
+            with open(root / ".claude" / "CLAUDE.md", "a", encoding="utf-8") as fh:
+                fh.write("\n## Notebook\n\n" + line + "\n")
+        return root, cwd, root / ".ddl" / "outline" / "design.md"
+
+    def fire(self, runtime, event, cwd, **extra):
+        """One hook event in `cwd`: the context it adds, or None."""
+        proc = self.run_gate(event, runtime, payload(runtime, event, None, "outline", cwd, **extra))
+        return self.context(proc) if proc.stdout else None
+
+    def start(self, runtime, cwd, source="startup"):
+        return self.fire(runtime, "session-start", cwd, source=source)
+
+    def test_the_outline_is_derived_from_the_notebook_section_by_section(self):
+        text = small_notebook()
+        first = ("DDL notebook outline: design.md, sha256 {}, {} B. Read a section's body in design.md at the lines "
+                 "given before work that touches it.").format(*notebook_stamp(text))
+        self.assertEqual(ddl_gate.notebook_outline(text, "design.md"), first + "\n\n" + SMALL_OUTLINE)
+        self.assertEqual(ddl_gate.notebook_outline(text, "pkg/plan.md"),  # the name is the caller's, said twice
+                         first.replace("design.md", "pkg/plan.md") + "\n\n" + SMALL_OUTLINE)
+        core = text.replace("## Principles", "## Core Principles")  # the section's other name reads alike
+        self.assertEqual(ddl_gate.notebook_outline(core, "design.md").split("\n", 2)[2],
+                         SMALL_OUTLINE.replace("## Principles", "## Core Principles"))
+
+    def test_the_whole_notebook_loads_without_an_item_heading_or_when_the_outline_saves_too_little(self):
+        text = small_notebook()
+        self.assertIsNone(ddl_gate.notebook_outline(text.replace("**", ""), "design.md"))  # no bold opening
+        self.assertIsNone(ddl_gate.notebook_outline(text.replace("## Experience", "## Scenes"), "design.md"))  # none under Experience
+        # Three quarters of the notebook's bytes or more: the whole notebook. An item's body is in no outline, so
+        # the body alone sizes the notebook, and one of three names makes the outline's size a multiple of three.
+        size, name = next((size, name) for size, name in (
+            (len(ddl_gate.notebook_outline(text, name).encode("utf-8")), name) for name in ("design.md", "notes.md", "a.md"))
+            if size % 3 == 0)
+        exact = size * 4 // 3  # the notebook this outline is exactly three quarters of
+        body = exact - notebook_stamp(small_notebook(0))[1]
+        self.assertEqual(len(str(exact)), len(str(notebook_stamp(text)[1])))  # the first line keeps its length
+        self.assertIsNone(ddl_gate.notebook_outline(small_notebook(body), name))
+        self.assertEqual(len(ddl_gate.notebook_outline(small_notebook(body + 1), name).encode("utf-8")), size)
+
+    def test_a_line_inside_a_code_fence_is_no_heading_and_no_item(self):
+        shape = ("# T\n\n## Experience\n\n### E1 Scene\n\n1. **Real.** " + "b" * 400 + "\n\n{}\n## Not a section\n\n"
+                 "### Not a scene\n\n2. **Not an item.** x\n{}\n\n## After\n\nText.\n")
+        told = "# T\n\n## Experience\n\n### E1 Scene (L5-L{})\n\n1. Real. (L7)\n"
+        for opener, closer in (("```", "```"), ("```text", "```"), ("    ```", "    ```"), ("~~~", "~~~~"),
+                               ("````", "```\n````"), ("~~~", "```\n~~~")):  # the last two: no shorter or other fence closes one
+            with self.subTest(opener=opener, closer=closer):
+                more = closer.count("\n")
+                self.assertEqual(ddl_gate.notebook_outline(shape.format(opener, closer), "design.md").split("\n", 2)[2],
+                                 told.format(15 + more) + "\n## After (L{}-L{})\n\nText.\n".format(17 + more, 19 + more))
+        open_ended = ddl_gate.notebook_outline(shape.format("```", ""), "design.md")  # a fence that never closes
+        self.assertEqual(open_ended.split("\n", 2)[2], told.format(19))
+
+    def test_an_import_of_the_outline_names_the_notebook_it_is_derived_from(self):
+        root, cwd, kept = self.notebook("@../.ddl/outline/design.md")
+        project = ddl_gate.project_decision(cwd)
+        self.assertEqual(ddl_gate.notebook_line(project), (str(root / "design.md"), True))
+        # The Validation commands, the grant's protection and Codex's injection read the notebook, never the file
+        # derived from it, also once that file is there.
+        top, text = ddl_gate.project_root(project), (root / "design.md").read_text(encoding="utf-8")
+        for _ in range(2):
+            self.assertEqual(ddl_gate.notebook_path(project, top), str(root / "design.md"))
+            self.assertEqual(ddl_gate.validation_commands(project, top), {"make test", "make lint"})
+            self.assertEqual(self.start("codex", cwd), ddl_gate.DESIGN_HEADER + "\n\n"
+                             + ddl_gate.notebook_outline(text, "design.md"))
+        self.assertTrue(kept.is_file())
+
+        def named(line, source=root / ".claude" / "CLAUDE.md"):
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text("# Project\n\n" + MARKER_LINE + "\n\n## Notebook\n\n" + line + "\n", encoding="utf-8")
+            return ddl_gate.notebook_line({"source": str(source)})
+
+        self.assertEqual(named("@../.ddl/outline/pkg/plan.md"), (str(root / "pkg" / "plan.md"), True))
+        self.assertEqual(named("@../.ddl/outline/pkg/plan.md", root / "pkg" / "AGENTS.md"),  # a package's own file
+                         (str(root / "pkg" / "plan.md"), True))
+        # Any other path names the notebook itself, as it always did; the outline's directory alone names nothing.
+        for line in ("@../design.md", "@../.ddl/outline", "@../.ddl/notes/design.md", "@../outline/design.md"):
+            with self.subTest(line=line):
+                self.assertEqual(named(line), (os.path.join(str(root), ".claude", line[1:]), False))
+
+    def test_codex_gets_the_outline_injected_and_the_file_holds_the_same_text(self):
+        root, cwd, kept = self.notebook()
+        text = (root / "design.md").read_text(encoding="utf-8")
+        outline = ddl_gate.notebook_outline(text, "design.md")
+        for source in ("startup", "resume", "compact", "clear"):
+            with self.subTest(source=source):
+                self.assertEqual(self.start("codex", cwd, source), ddl_gate.DESIGN_HEADER + "\n\n" + outline)
+        self.assertEqual(kept.read_text(encoding="utf-8"), outline)
+        self.assertEqual(sorted(path.name for path in (root / ".ddl").iterdir()), [".gitignore", "events.jsonl", "outline"])
+        self.assertEqual((root / ".ddl" / ".gitignore").read_text(), "*\n")  # generated output: Git never sees it
+        # A notebook that loads whole: the text Codex always got, and the file says that it is the whole notebook.
+        whole = "# design.md\n\n## Scopes\n\n- tools\n"
+        (root / "design.md").write_text(whole)
+        self.assertEqual(self.start("codex", cwd), ddl_gate.DESIGN_HEADER + "\n\n" + whole)
+        self.assertEqual(kept.read_text(encoding="utf-8"),
+                         "DDL notebook (whole): design.md, sha256 {}, {} B.\n\n".format(*notebook_stamp(whole)) + whole)
+
+    def test_claude_gets_one_short_text_when_a_start_wrote_the_file(self):
+        root, cwd, kept = self.notebook("@../.ddl/outline/design.md")
+        text = (root / "design.md").read_text(encoding="utf-8")
+        written = ("DDL: the notebook outline .ddl/outline/design.md was written at this start (sha256 {}). If the "
+                   "outline in context shows another hash or none, read that file.")
+        self.assertEqual(self.start("claude", cwd), written.format(notebook_stamp(text)[0]))  # nothing is injected
+        self.assertEqual(kept.read_text(encoding="utf-8"), ddl_gate.notebook_outline(text, "design.md"))
+        for source in ("startup", "resume", "compact", "clear"):  # the file is the notebook's: no word
+            with self.subTest(source=source):
+                self.assertIsNone(self.start("claude", cwd, source))
+        (root / "design.md").write_text(small_notebook(351), encoding="utf-8")  # edited outside any session
+        self.assertEqual(self.start("claude", cwd, "compact"), written.format(notebook_stamp(small_notebook(351))[0]))
+        # An instruction file that imports the notebook itself has it whole in context: no word, and the file is kept.
+        guidance = root / ".claude" / "CLAUDE.md"
+        guidance.write_text(guidance.read_text(encoding="utf-8").replace("@../.ddl/outline/design.md", "@../design.md"),
+                            encoding="utf-8")
+        (root / "design.md").write_text(text, encoding="utf-8")
+        self.assertIsNone(self.start("claude", cwd))
+        self.assertEqual(kept.read_text(encoding="utf-8"), ddl_gate.notebook_outline(text, "design.md"))
+        # A long path is named by its end, so the text stays under 1,000 characters.
+        deep = root.joinpath(*["d" * 100] * 3)
+        deep.mkdir(parents=True)
+        (deep / "plan.md").write_text(text, encoding="utf-8")
+        guidance.write_text("# Project\n\n" + MARKER_LINE + "\n\n## Notebook\n\n@../.ddl/outline/{}/plan.md\n".format(
+            "/".join(["d" * 100] * 3)), encoding="utf-8")
+        said = self.start("claude", cwd)
+        self.assertTrue(said.startswith("DDL: the notebook outline …") and "d/plan.md was written" in said, said)
+        self.assertLess(len(said), 1000)
+        self.assertTrue((root / ".ddl" / "outline").joinpath(*["d" * 100] * 3, "plan.md").is_file())
+
+    def test_a_linked_work_tree_keeps_no_file_and_claude_is_told_to_read_the_notebook(self):
+        main, cwd, kept = self.notebook("@../.ddl/outline/design.md")
+        linked = pathlib.Path(self.tmp) / "linked"  # a linked work tree, as Git lays one out: `.git` is a file
+        (main / ".git" / "worktrees" / "side").mkdir(parents=True)
+        (main / ".git" / "worktrees" / "side" / "commondir").write_text("../..\n")
+        shutil.copytree(main / ".claude", linked / ".claude")
+        (linked / ".git").write_text("gitdir: {}\n".format(main / ".git" / "worktrees" / "side"))
+        (linked / "design.md").write_text(small_notebook(351), encoding="utf-8")  # the branch's own notebook
+        self.assertEqual(ddl_gate.ledger_root(ddl_gate.project_decision(str(linked))), os.path.realpath(main))
+        told = ("DDL: no notebook outline is kept here (this work tree does not hold the ledger). Read design.md "
+                "before using the notebook.")
+        for source in ("startup", "compact"):
+            self.assertEqual(self.start("claude", str(linked), source), told)
+        for runtime in ("claude", "codex"):
+            for event, extra in self.STEPS[:2]:
+                self.assertIsNone(self.fire(runtime, event, str(linked), **extra))
+        self.assertEqual(self.start("codex", str(linked)), ddl_gate.DESIGN_HEADER + "\n\n"
+                         + ddl_gate.notebook_outline(small_notebook(351), "design.md"))  # injected all the same
+        self.assertFalse((linked / ".ddl").exists())
+        self.assertFalse((main / ".ddl" / "outline").exists())  # nor does the main tree's file flip to this notebook
+        self.start("claude", cwd)
+        self.assertEqual(kept.read_text(encoding="utf-8"), ddl_gate.notebook_outline(small_notebook(), "design.md"))
+        # A notebook above the project's top (no repository bounds the search) has no place under `.ddl/outline/`.
+        package = pathlib.Path(self.tmp) / "outer" / "package"
+        mark_project(package, "CLAUDE.md")
+        (package.parent / "design.md").write_text(small_notebook(), encoding="utf-8")
+        self.assertEqual(self.start("claude", str(package)),
+                         "DDL: no notebook outline is kept here (the notebook lies outside the work tree). Read {} "
+                         "before using the notebook.".format(package.parent / "design.md"))
+        self.assertFalse((package / ".ddl" / "outline").exists() or (package.parent / ".ddl").exists())
+
+    def test_the_file_follows_the_notebook_at_every_prompt_stop_and_start_on_both_hosts(self):
+        root, cwd, kept = self.notebook()
+        steps = self.STEPS + (("user-prompt-submit", {"prompt": NOTICE}), ("session-start", {"source": "compact"}))
+        for runtime in ("claude", "codex"):
+            for number, (event, extra) in enumerate(steps):
+                with self.subTest(runtime=runtime, event=event, extra=extra):
+                    text = small_notebook(400 + number)  # the notebook as the turn before left it
+                    (root / "design.md").write_text(text, encoding="utf-8")
+                    self.fire(runtime, event, cwd, **extra)
+                    self.assertEqual(kept.read_text(encoding="utf-8"), ddl_gate.notebook_outline(text, "design.md"))
+                    before = (kept.stat().st_ino, kept.stat().st_mtime_ns)
+                    self.fire(runtime, event, cwd, **extra)  # the first line carries the notebook's hash: left as it is
+                    self.assertEqual((kept.stat().st_ino, kept.stat().st_mtime_ns), before)
+        outline = kept.read_text(encoding="utf-8")
+        kept.unlink()  # a missing file is written again
+        self.fire("claude", "stop", cwd, last_assistant_message="Done.")
+        self.assertEqual(kept.read_text(encoding="utf-8"), outline)
+        kept.write_text(outline.replace("sha256 ", "sha256 0", 1), encoding="utf-8")  # and one with another hash
+        self.fire("codex", "user-prompt-submit", cwd, prompt="go")
+        self.assertEqual(kept.read_text(encoding="utf-8"), outline)
+        self.assertEqual([path.name for path in kept.parent.iterdir()], ["design.md"])  # no scratch file stays
+
+    def test_nothing_is_kept_outside_a_ddl_project_or_without_a_notebook(self):
+        plain = pathlib.Path(self.tmp) / "plain"  # a notebook with item headings, and no `→ DDL-PROTOCOL` line
+        (plain / ".git").mkdir(parents=True)
+        (plain / "design.md").write_text(small_notebook(), encoding="utf-8")
+        root, cwd = self.project(design=False, git=True)  # a DDL project that has no notebook
+        for runtime in ("claude", "codex"):
+            for event, extra in self.STEPS:
+                with self.subTest(runtime=runtime, event=event):
+                    self.assertIsNone(self.fire(runtime, event, str(plain), **extra))
+                    self.assertIsNone(self.fire(runtime, event, cwd, **extra))
+        self.assertFalse((plain / ".ddl").exists())
+        self.assertEqual(sorted(path.name for path in (root / ".ddl").iterdir()), [".gitignore", "events.jsonl"])
+
+    def test_the_file_is_written_through_no_link_and_a_failed_write_changes_no_decision(self):
+        root, cwd, kept = self.notebook("@../.ddl/outline/design.md")
+        elsewhere = pathlib.Path(self.tmp) / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "target.md").write_text("not the gate's\n")
+        told = ("DDL: no notebook outline is kept here (the file could not be written). Read design.md before using "
+                "the notebook.")
+
+        def linked_ledger():
+            (root / ".ddl").symlink_to(elsewhere, target_is_directory=True)
+
+        def linked_directory():
+            (root / ".ddl").mkdir()
+            (root / ".ddl" / "outline").symlink_to(elsewhere, target_is_directory=True)
+
+        def linked_file():
+            kept.parent.mkdir(parents=True)
+            kept.symlink_to(elsewhere / "target.md")
+
+        def second_name():
+            kept.parent.mkdir(parents=True)
+            os.link(elsewhere / "target.md", kept)
+
+        def no_file():
+            kept.mkdir(parents=True)
+
+        for shape in (linked_ledger, linked_directory, linked_file, second_name, no_file):
+            with self.subTest(shape=shape.__name__):
+                if (root / ".ddl").is_symlink():
+                    (root / ".ddl").unlink()
+                shutil.rmtree(root / ".ddl", True)
+                shape()
+                self.assertEqual(self.start("claude", cwd), told)
+                for runtime in ("claude", "codex"):
+                    for event, extra in self.STEPS[:2]:
+                        self.assertIsNone(self.fire(runtime, event, cwd, **extra))
+                self.assertEqual(sorted(path.name for path in elsewhere.iterdir()), ["target.md"])
+                self.assertEqual((elsewhere / "target.md").read_text(), "not the gate's\n")
+                self.assertFalse(kept.is_file() and not kept.is_symlink() and kept.stat().st_nlink == 1)
+        # The turn that ends with a report is still held, and Codex still gets its outline.
+        self.fire("claude", "stop", cwd, last_assistant_message=REPORT_TEXT)
+        self.assertTrue(self.marker("outline").exists())
+        self.assertEqual(self.start("codex", cwd), ddl_gate.DESIGN_HEADER + "\n\n"
+                         + ddl_gate.notebook_outline(small_notebook(), "design.md"))
 
 
 class GitReviewTest(GateTest):
@@ -4714,6 +5167,30 @@ class GrantAnswerTest(GrantAnswers):
         # Under a pending STOP the STOP answers, as it always did.
         closed = lambda rt: fixture(rt + "_closed_in_turn.jsonl")
         self.expect(lambda rt: self.edit(rt, ".ddl/events.jsonl"), ("deny", ddl_gate.DENY_REASON), closed)
+
+    def test_only_the_gate_writes_the_notebook_outline_and_reading_it_stays_open(self):
+        kept = os.path.join(".ddl", "outline", "design.md")
+        closed = lambda rt: fixture(rt + "_closed_in_turn.jsonl")
+        for granted in (False, True):
+            if granted:
+                self.granted(paths=["**"], commands=list(ddl_gate.GRANT_COMMANDS))
+            for path in (".ddl/outline/design.md", ".ddl/outline/pkg/plan.md", str(self.root / ".ddl/outline/design.md")):
+                shown = os.path.join(".ddl", *pathlib.PurePosixPath(path.split(".ddl/", 1)[1]).parts)
+                self.expect(lambda rt, p=path: self.edit(rt, p), ("deny", ddl_gate.LEDGER_REASON.format(shown)))
+            for command, shown in (("echo x > .ddl/outline/design.md", kept), ("sed -i '' 1d .ddl/outline/design.md", kept),
+                                   ("cp design.md .ddl/outline/design.md", kept),
+                                   ("rm -r .ddl/outline", os.path.join(".ddl", "outline"))):
+                with self.subTest(command=command, granted=granted):
+                    self.expect(lambda rt, c=command: self.shell(rt, c), ("deny", ddl_gate.LEDGER_REASON.format(shown)))
+            if ddl_gate.folds_case(os.path.realpath(str(self.root))):  # the macOS default: any spelling is the file
+                self.expect(lambda rt: self.edit(rt, ".DDL/Outline/design.md"),
+                            ("deny", ddl_gate.LEDGER_REASON.format(".DDL/Outline/design.md")))
+            # Reading it stays open, also while a STOP is pending.
+            read = None if not granted else self.allow("R-" + "a" * 16, "read")
+            self.expect(lambda rt: self.shell(rt, "cat .ddl/outline/design.md"), read)
+            self.expect(lambda rt: self.shell(rt, "cat .ddl/outline/design.md"), None, closed)
+            self.assertIsNone(self.outcome("claude", ("Read", {"file_path": str(self.root / kept)}), closed("claude")))
+        self.expect(lambda rt: self.edit(rt, ".ddl/outline/design.md"), ("deny", ddl_gate.DENY_REASON), closed)
 
     def test_each_answer_writes_its_ledger_line(self):
         ident = self.granted()
@@ -9375,15 +9852,18 @@ class PeerMailTest(GrantAnswers):
 
 # --- a random walk over the hooks -------------------------------------------------------------------
 
-WALK_SEEDS = tuple(range(1, 25))  # the walks run by default; DDL_WALK_SEEDS=5,8 replaces them
+WALK_SEEDS = tuple(range(1, 33))  # the walks run by default; DDL_WALK_SEEDS=5,8 replaces them
 WALK_STEPS = 60
 # What a walk draws from. An input reaches the session and is no approval; the dialog of an asked question closes
 # with the human's submitted answer (`first`: the first option, `other`: another) or without one; a call is a tool
-# call the model makes.
-WALK_INPUTS = ("empty", "dismissed", "timeout", "scheduled", "notice", "peer", "compact", "resume")
+# call the model makes. Three inputs are for the notebook's outline: `stop` ends a turn (Stop), `notebook` changes
+# the notebook on disk, and `codex` starts a Codex session in the same project.
+WALK_INPUTS = ("empty", "dismissed", "timeout", "scheduled", "notice", "peer", "compact", "resume", "stop", "notebook",
+               "codex")
 WALK_DIALOG = ("empty", "dismissed", "timeout", "first", "other")
 WALK_CALLS = {"read": ("Read", {"file_path": "design.md"}),
               "edit": ("Edit", {"file_path": "notes.md", "old_string": "a", "new_string": "b"}),
+              "outline": ("Edit", {"file_path": ".ddl/outline/design.md", "old_string": "a", "new_string": "b"}),
               "shell": ("Bash", {"command": "touch notes.md"}), "commit": ("Bash", {"command": "git commit -m x"}),
               "push": ("Bash", {"command": "git push origin main"}),
               # The same through the gate's `keep`, which no wrapping widens: a test, a write, a commit and a push.
@@ -9409,7 +9889,9 @@ class GateWalk:
     rule, not the gate's code, and knows two things: whether a decision is pending (a report was prepared and its
     question asked, and neither the human's submitted answer nor a message the human typed has come since), and
     which asked question's dialog is still open. No walk prepares a Git review. A child agent's call comes with
-    the fork of the record made at its spawn, and the model holds it to the parent's pending decision all the same."""
+    the fork of the record made at its spawn, and the model holds it to the parent's pending decision all the same.
+    The project has a notebook, which the walk rewrites now and then; of its outline the model knows only that the
+    file the gate keeps names the notebook's present hash after each event that keeps it."""
 
     def __init__(self, test, seed, inside=True):
         self.test, self.seed, self.inside, self.rng = test, seed, inside, random.Random(seed)
@@ -9423,8 +9905,17 @@ class GateWalk:
         self.record = str(base / "rollout-0-{}.jsonl".format(self.session))  # named for its session, as a host names it
         pathlib.Path(self.record).write_text("")
         self.pending, self.question, self.fork = False, None, None
-        self.events, self.calls = [], 0
-        self.seen = dict.fromkeys(("held", "read", "kept", "git", "wrapped", "forked"), 0)
+        self.events, self.calls, self.edits = [], 0, 0
+        self.seen = dict.fromkeys(("held", "read", "kept", "git", "wrapped", "forked", "fresh", "guarded"), 0)
+        self.rewrite()
+
+    def rewrite(self):
+        """The notebook changes on disk: a new text with item headings, and every third time one without any, which
+        loads whole. The kept outline is stale until the next event that keeps it."""
+        self.edits += 1
+        text = small_notebook(350 + self.edits) if self.edits % 3 else "# Notebook {}\n\nNo item heading.\n".format(self.edits)
+        (self.root / "design.md").write_text(text, encoding="utf-8")
+        self.stale = True
 
     def hold(self, kept, broken):
         """One invariant: a walk that breaks it names its seed and the events so far, so that it can be replayed."""
@@ -9448,11 +9939,27 @@ class GateWalk:
         self.hold((code, err.getvalue()) == (0, ""), "{} exited {}: {}".format(argv[0], code, err.getvalue()))
         return json.loads(out.getvalue()) if out.getvalue() else None
 
-    def hook(self, event, **fields):
-        out = self.main([event, "--runtime", "claude"],
-                        payload("claude", event, self.record, self.session, str(self.root), **fields))
+    def hook(self, event, runtime="claude", **fields):
+        """One hook event of the walk's Claude session; a Codex one is another session of the same project, which
+        has no record here."""
+        codex = runtime == "codex"
+        out = self.main([event, "--runtime", runtime],
+                        payload(runtime, event, None if codex else self.record, self.session + ("-codex" if codex else ""),
+                                str(self.root), **fields))
         if not self.inside:  # (d)
             self.hold(out is None, "(d) outside a DDL project {} got {}".format(event, json.dumps(out)))
+            self.hold(not (self.root / ".ddl").exists(), "(g) outside a DDL project {} left a .ddl".format(event))
+        elif event in ("session-start", "stop", "user-prompt-submit"):  # (g)
+            text, kept = (self.root / "design.md").read_text(encoding="utf-8"), self.root / ".ddl" / "outline" / "design.md"
+            body = kept.read_text(encoding="utf-8") if kept.is_file() else ""
+            self.hold(", sha256 {}, ".format(notebook_stamp(text)[0]) in body.split("\n", 1)[0],
+                      "(g) after {} the kept outline begins {!r}, which is not the notebook's".format(event, body[:120]))
+            if codex:  # what Claude imports is what Codex is given, the whole notebook under its header alone
+                given = ddl_gate.DESIGN_HEADER + "\n\n" + (body if body.startswith("DDL notebook outline: ") else text)
+                self.hold(((out or {}).get("hookSpecificOutput") or {}).get("additionalContext") == given,
+                          "(g) a Codex start was not given the kept outline")
+            self.seen["fresh"] += self.stale
+            self.stale = False
         return out
 
     def write(self, *rows, record=None):
@@ -9533,6 +10040,12 @@ class GateWalk:
             self.write({"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted"},
                        user("This session is being continued from a previous conversation.", isCompactSummary=True))
             self.hook("session-start", source="compact")
+        elif name == "stop":
+            self.hook("stop", last_assistant_message="Done.")
+        elif name == "notebook":
+            self.rewrite()
+        elif name == "codex":
+            self.hook("session-start", runtime="codex", source="startup")
         else:
             self.hook("session-start", source="resume")
 
@@ -9565,6 +10078,9 @@ class GateWalk:
             self.hold(decided == "deny" if name.endswith(("commit", "push")) else decided != "allow",
                       "(e) inside keep, " + got)
             self.seen["wrapped"] += 1
+        if self.inside and name == "outline":  # (g): pending decision or not, only the gate writes that file
+            self.hold(decided == "deny", "(g) the model's write to the kept outline, " + got)
+            self.seen["guarded"] += 1
         self.write({"type": "assistant", "message": {"role": "assistant", "content": [
             {"type": "tool_use", "id": ident, "name": tool, "input": given}]}},
             user([{"type": "tool_result", "tool_use_id": ident, "content": "denied" if decided == "deny" else "ok",
@@ -9603,10 +10119,13 @@ class GateWalkTest(GateTest):
     walk prepares a Git review; (d) outside a DDL project no event is decided; (e) the same calls through the gate's
     `keep` are held to (a) and (c) too, none of them is ever allowed, and a commit or a push inside it is denied;
     (f) a child agent's edit, writing command, commit and push are held to (a) and (c) by the parent's decision,
-    though the fork of the record its payload names was made before that decision."""
+    though the fork of the record its payload names was made before that decision; (g) after SessionStart,
+    UserPromptSubmit and Stop in a DDL project the notebook's kept outline names the notebook's present hash, a Codex
+    start is given that same text, the model's write to the kept file is always denied, and outside a DDL project no
+    `.ddl` appears."""
 
     def test_walks_keep_a_pending_decision_and_allow_no_commit_or_push(self):
-        seen = dict.fromkeys(("held", "read", "kept", "git", "wrapped", "forked"), 0)
+        seen = dict.fromkeys(("held", "read", "kept", "git", "wrapped", "forked", "fresh", "guarded"), 0)
         for seed in walk_seeds():
             with self.subTest(seed=seed):
                 for key, count in GateWalk(self, seed).run().items():

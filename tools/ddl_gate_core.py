@@ -129,7 +129,7 @@ Decisions (JSON on stdout; the exit status is always 0):
                       prepare-git-review refuses a push while the newest Run has open items and no
                       `close` item whose dependencies are done;
                       codex also denies unsupported push forms in confirmation-enabled modes;
-                      a write of `.ddl/events.jsonl` or `.ddl/runs/*/run.json` -> "deny";
+                      a write of `.ddl/events.jsonl`, `.ddl/runs/*/run.json` or `.ddl/outline/**` -> "deny";
                       OPEN with an active grant (recorded, before its expiry): a read; from a working
                       directory inside the root, an edit inside its paths or granted command classes
                       in their allow-listed forms with literal arguments -> "allow"
@@ -165,7 +165,8 @@ Decisions (JSON on stdout; the exit status is always 0):
   permission-request  the same decision; its allow only, as PermissionRequest's {"behavior": "allow"},
                       else nothing (Codex asks it before its own confirmation; no tool_use_id)
   stop                writes the marker file when the turn ended with a report; prints nothing
-                      (it also records an approved grant the tool path has not seen yet)
+                      (it also records an approved grant the tool path has not seen yet, and keeps the
+                      notebook's outline file current, as user-prompt-submit and session-start do)
   user-prompt-submit  first records the answers the record already holds, then removes the marker (a human
                       spoke); on Claude a prompt that starts like a worker's completion notice or another
                       envelope (NOT_HUMAN_PREFIXES) is no human: it keeps the marker, the epoch and the
@@ -174,9 +175,14 @@ Decisions (JSON on stdout; the exit status is always 0):
                       `scheduled`, with the same text), with rule `scheduled`; prints nothing
   session-start       compact/resume while CLOSED -> additionalContext with a notice (naming the
                       pending ID and report when known);
-                      codex also gets the notebook injected (claude imports it through CLAUDE.md): the
-                      file the instruction file names by an `@<file>` line under `## Notebook` and no
-                      other (nothing when that file is not there); when it names none, the nearest
+                      codex also gets the notebook's outline injected (notebook_outline; the whole
+                      notebook when that derives none), and claude imports the same outline through
+                      CLAUDE.md from the file the gate keeps (keep_outline: `.ddl/outline/<the notebook's
+                      path>` in the main work tree) and gets one short text when this start wrote that
+                      file or none can be kept, unless its instruction file imports the notebook itself.
+                      The notebook is the file the instruction file names by an `@<file>` line under
+                      `## Notebook` and no other (nothing when that file is not there; a line that names
+                      the outline file names its notebook, notebook_line); when it names none, the nearest
                       design.md from the working directory up to the top of the work tree, a package's
                       own before the repository's (the grant's protection and the Validation commands
                       read notebook_path: the named file, else design.md at that top); nothing when
@@ -560,6 +566,7 @@ LEDGER_WRITERS = {"rm": 0, "unlink": 0, "truncate": 0, "touch": 0, "tee": 0, "ch
                   "mv": 0, "cp": -1, "install": -1, "ln": -1}
 PROJECT_KEY_LENGTH = 16  # hex digits of the SHA-256 of the resolved ledger root
 LEDGER = ".ddl"  # at the root of the main work tree; it ignores itself
+OUTLINE = "outline"  # `.ddl/outline/`: the notebooks' outlines, which only the gate writes (keep_outline)
 EVENT_VERSION = 1
 EVENT_TEXT_LIMIT = 200  # characters kept of a label, tool name or rule in one ledger line
 EVENT_LIMITS = {"transcript": 1024}  # the fields kept longer: a conversation record's path, whole or not at all
@@ -3750,18 +3757,24 @@ def ledger_root(decision):
     return os.path.realpath(root)
 
 
-def project_key(root):
-    """A project's name in the grant store: the first hex digits of the SHA-256 of its resolved ledger root."""
-    if not root:
-        return None
-    try:  # the interpreter's own SHA-256: hashlib would load OpenSSL first, which costs a hook call milliseconds
+def sha256_hex(data):
+    """The SHA-256 of `data` in hex, from the interpreter's own module: hashlib would load OpenSSL first, which
+    costs a hook call milliseconds."""
+    try:
         from _sha2 import sha256  # Python 3.12 and later
     except ImportError:
         try:
             from _sha256 import sha256  # Python 3.11 and earlier
         except ImportError:
             sha256 = hashlib.sha256
-    return sha256(root.encode("utf-8", "surrogateescape")).hexdigest()[:PROJECT_KEY_LENGTH]
+    return sha256(data).hexdigest()
+
+
+def project_key(root):
+    """A project's name in the grant store: the first hex digits of the SHA-256 of its resolved ledger root."""
+    if not root:
+        return None
+    return sha256_hex(root.encode("utf-8", "surrogateescape"))[:PROJECT_KEY_LENGTH]
 
 
 def cwd_ledger():
@@ -4861,10 +4874,10 @@ def shell_write_targets(command):
 
 def ledger_guard(runtime, payload, project):
     """A deny for an edit or a shell write that reaches `.ddl/events.jsonl`, `.ddl/runs/*/run.json`,
-    `.ddl/runs/*/peers.json`, `.ddl/mail/**` (in any case where the file system ignores it), the gate's state
-    directory or its grant store, or a parent of any of them: in a DDL project only the gate writes them, grant or
-    not. Shell writes are resolved where they land (write_places, following each literal cd); one that cannot be
-    read so is denied, since it could reach them."""
+    `.ddl/runs/*/peers.json`, `.ddl/mail/**`, `.ddl/outline/**` (in any case where the file system ignores it), the
+    gate's state directory or its grant store, or a parent of any of them: in a DDL project only the gate writes
+    them, grant or not. Shell writes are resolved where they land (write_places, following each literal cd); one
+    that cannot be read so is denied, since it could reach them."""
     found = write_places(runtime, payload)
     if found is None:
         return None
@@ -4960,12 +4973,13 @@ def heredoc_bodies_out(command):
 
 def protected_trees(roots):
     """[(parts, tree)] of what only the gate writes: each ledger's event log, Runs' records and peers (`*` for any
-    one name) and mail directory, the state directory and the grant store (trees: everything below them too)."""
+    one name), mail directory and outline directory, the state directory and the grant store (trees: everything
+    below them too)."""
     found = [(os.path.realpath(state_base()).split(os.sep), True), (os.path.realpath(grant_store()).split(os.sep), True)]
     for root in roots:
         base = os.path.realpath(root).split(os.sep) + [LEDGER]
-        found += [(base + ["events.jsonl"], False), (base + ["mail"], True), (base + ["runs", "*", "run.json"], False),
-                  (base + ["runs", "*", "peers.json"], False)]
+        found += [(base + ["events.jsonl"], False), (base + ["mail"], True), (base + [OUTLINE], True),
+                  (base + ["runs", "*", "run.json"], False), (base + ["runs", "*", "peers.json"], False)]
     return found
 
 
@@ -5050,9 +5064,11 @@ def exit_word(text):
     return None
 
 
-def named_notebook(project):
-    """The notebook the guidance names: the instruction file's `@<file>` import under its Notebook heading
-    (resolved from that file); None when it names none."""
+def notebook_line(project):
+    """(notebook, derived) of the instruction file's first `@<file>` import under its Notebook heading, the path
+    resolved from that file; (None, False) when it has none. A path with the components `.ddl/outline/` names the
+    outline the gate derives (keep_outline), and so the notebook that outline is of: `<the directory holding
+    .ddl>/<the rest of the path>`, with `derived` True. Any other path is the notebook itself."""
     source, section = project.get("source"), False
     try:
         with open(source, encoding="utf-8", errors="replace") as fh:
@@ -5060,10 +5076,21 @@ def named_notebook(project):
                 if line.startswith("## "):
                     section = line.strip() == "## Notebook"
                 elif section and re.fullmatch(r"@(\S+)\s*", line):
-                    return os.path.join(os.path.dirname(source), line.strip()[1:])
+                    path = os.path.join(os.path.dirname(source), line.strip()[1:])
+                    parts = os.path.normpath(path).split(os.sep)
+                    for i in range(len(parts) - 2):
+                        if parts[i:i + 2] == [LEDGER, OUTLINE]:
+                            return os.sep.join(parts[:i] + parts[i + 2:]), True
+                    return path, False
     except (OSError, TypeError):
         pass
-    return None
+    return None, False
+
+
+def named_notebook(project):
+    """The notebook the guidance names (notebook_line), never the outline derived from it; None when it names
+    none."""
+    return notebook_line(project)[0]
 
 
 def notebook_path(project, root):
@@ -7954,6 +7981,7 @@ def handle_stop(runtime, payload):
     project = session_project(payload)
     if not project["ddl"]:
         return None
+    refresh_outline(project)  # the notebook may have changed in this turn
     # The last message is the cheap signal; the record catches a report emitted earlier in the same turn,
     # including one that is recorded only as a prepared question or the preparation output.
     pending = None
@@ -8038,6 +8066,7 @@ def handle_user_prompt_submit(runtime, payload):
         observe_answers(runtime, payload, ledger_root(project))
     except Exception:
         pass
+    refresh_outline(project)  # whoever submitted the prompt: the notebook may have changed between turns
     prompt, rule = payload.get("prompt"), None
     if runtime == "claude" and isinstance(prompt, str):
         # A background worker's completion notice, or another envelope the host submits as a prompt, and a prompt the
@@ -8079,12 +8108,196 @@ def handle_user_prompt_submit(runtime, payload):
     return None
 
 
+# --- the notebook's outline -------------------------------------------------------------------
+# What a session starts with is the notebook's outline, derived from the notebook alone (notebook_outline). Codex
+# gets it injected at SessionStart; Claude imports the file the gate keeps under `.ddl/outline/` in the main work
+# tree (keep_outline). The notebook stays the one source: the kept file is output, and only the gate writes it.
+
+OUTLINE_LINE = ("DDL notebook outline: {0}, sha256 {1}, {2} B. Read a section's body in {0} at the lines given before "
+                "work that touches it.")
+WHOLE_LINE = "DDL notebook (whole): {}, sha256 {}, {} B."
+OUTLINE_WRITTEN = ("DDL: the notebook outline {} was written at this start (sha256 {}). If the outline in context "
+                   "shows another hash or none, read that file.")
+OUTLINE_MISSING = "DDL: no notebook outline is kept here ({}). Read {} before using the notebook."
+OUTLINE_REASONS = {"outside": "the notebook lies outside the work tree",
+                   "linked": "this work tree does not hold the ledger", "error": "the file could not be written"}
+OUTLINE_WHOLE = ("Intent", "Direction", "Acceptance Gates")  # the sections an outline carries whole
+OUTLINE_FENCE = _Pattern("OUTLINE_FENCE", r"`{3,}|~{3,}")
+OUTLINE_ITEM = _Pattern("OUTLINE_ITEM", r" {0,3}(\d+)\. +(?:\*\*(.+?)\*\*)?")  # a numbered item; its bold opening
+OUTLINE_MARKER = _Pattern("OUTLINE_MARKER", r"(?:[-*+]|\d+[.)])\s+")
+OUTLINE_SENTENCE = _Pattern("OUTLINE_SENTENCE",
+                            r"""(?:[。！？]|[.!?](?=["'”’)\]」』）*_]*(?:\s|$)))["'”’)\]」』）*_]*""")
+OUTLINE_CELL = _Pattern("OUTLINE_CELL", r"(?<!\\)\|")
+OUTLINE_UNBOUND = _Pattern("OUTLINE_UNBOUND", r"\s*(?:[-*+]\s+)?Unbound:")
+OUTLINE_CHECK = _Pattern("OUTLINE_CHECK", r"#\s*V\S")  # a check's comment line, as validation_commands reads it
+
+
+def notebook_stamp(text):
+    """(the first 12 hex digits of the SHA-256, the size in bytes) of a notebook's text as UTF-8, the form the gate
+    reads it in (read_notebook): the file's own hash and size for a UTF-8 notebook whose lines end in `\\n`."""
+    data = text.encode("utf-8", "replace")
+    return sha256_hex(data)[:12], len(data)
+
+
+def notebook_outline(text, name):
+    """The outline of the notebook `text`, whose display name is `name` (its path from the top of the work tree);
+    None when the whole notebook loads instead: no numbered item under `## Experience` opens with a bold sentence,
+    or the outline has three quarters of the notebook's bytes or more (UTF-8).
+
+    A line inside a fenced code block is never a heading or an item. Line 1 is OUTLINE_LINE (name, hash, size:
+    notebook_stamp) and the text before the first `## ` heading follows whole. Then each `## ` section in the
+    notebook's order; a range ` (L<first>-L<last>)` counts the notebook's lines from 1, up to the last one of the
+    section that is not blank:
+      Intent, Direction, Acceptance Gates  whole
+      Experience         the heading; the text before the first `### `; for each `### ` scene its heading with the
+                         range, the paragraphs before its first numbered item, table or fence, and for each numbered
+                         item that opens with a bold sentence (`N. **…**`) the line `N. <sentence> (L<line>)`
+      Binding Decisions  the heading with its range; each table without its last column (Source); every `Unbound:`
+                         line
+      Scopes             whole, except that a `### ` subsection becomes its heading with the range and its first
+                         sentence
+      Principles, Core Principles  the heading with its range; for each `### ` its heading with the range and its
+                         first sentence, a leading list marker dropped
+      Validation         the heading with its range; for each check its comment line `# V<n> …` in a code block, up
+                         to its first colon, with ` (L<line>)`
+      any other          the heading with its range, its first paragraph, and its `### ` headings with their ranges
+    A first sentence ends at the first `。`, `！`, `？`, or `.`, `!`, `?` before a blank or the line's end, in the
+    subsection's first paragraph; a paragraph without one is taken whole."""
+    lines = text.split("\n")
+    if lines and not lines[-1]:
+        lines.pop()
+    count, fenced, fence = len(lines), [], None
+    for line in lines:
+        mark = line.strip()
+        if fence is None:
+            opened = OUTLINE_FENCE.match(mark)
+            fence = opened[0] if opened else None
+            fenced.append(fence is not None)
+        else:
+            fenced.append(True)
+            if mark.startswith(fence) and not mark.strip(fence[0]):
+                fence = None
+    heads = [i for i in range(count) if lines[i].startswith("## ") and not fenced[i]]
+    digest, size = notebook_stamp(text)
+    out = [OUTLINE_LINE.format(name, digest, size), ""] + lines[:heads[0] if heads else count]
+    items = 0
+
+    def bottom(start, end):
+        """The number of the last line of lines[start:end] that is not blank (the heading's own at least)."""
+        while end > start + 1 and not lines[end - 1].strip():
+            end -= 1
+        return end
+
+    def heading(start, end):
+        return "{} (L{}-L{})".format(lines[start].rstrip(), start + 1, bottom(start, end))
+
+    def table(i):
+        return not fenced[i] and lines[i].lstrip().startswith("|")
+
+    def item(i):
+        """(number, bold sentence or None) when line i is a numbered item, else None."""
+        found = None if fenced[i] else OUTLINE_ITEM.match(lines[i])
+        return (found[1], found[2]) if found else None
+
+    def gap():
+        if out[-1] != "":
+            out.append("")
+
+    def sentence(start, end, marker):
+        """[the first sentence] of the body of lines[start:end]; none when the body opens with a table or a fence."""
+        i = start + 1
+        while i < end and not lines[i].strip():
+            i += 1
+        if i == end or fenced[i] or table(i):
+            return []
+        words, led = [lines[i].strip()], OUTLINE_MARKER.match(lines[i].strip())
+        if marker and led:
+            words[0] = words[0][led.end():]
+        i += 1
+        while i < end and lines[i].strip() and not (fenced[i] or table(i) or lines[i].startswith("#")
+                                                    or OUTLINE_MARKER.match(lines[i].strip())):
+            words.append(lines[i].strip())
+            i += 1
+        paragraph = " ".join(words)
+        stop = OUTLINE_SENTENCE.search(paragraph)
+        return [paragraph[:stop.end()] if stop else paragraph]
+
+    for start, end in zip(heads, heads[1:] + [count]):
+        title = lines[start][3:].strip()
+        marks = [i for i in range(start + 1, end) if lines[i].startswith("### ") and not fenced[i]]
+        subsections, first = list(zip(marks, marks[1:] + [end])), marks[0] if marks else end
+        if title in OUTLINE_WHOLE:
+            out += lines[start:end]
+        elif title == "Experience":
+            out += lines[start:first]
+            items += sum(1 for i in range(start + 1, end) if (item(i) or (None, None))[1])
+            for a, b in subsections:
+                gap()
+                out.append(heading(a, b))
+                i = a + 1
+                while i < b and not (fenced[i] or table(i) or item(i)):
+                    i += 1
+                out += lines[a + 1:bottom(a, i)]
+                gap()
+                out += ["{}. {} (L{})".format(*found, i + 1) for i, found in ((i, item(i)) for i in range(a + 1, b))
+                        if found and found[1]]
+        elif title == "Binding Decisions":
+            out.append(heading(start, end))
+            width = None
+            for i in range(start + 1, end):
+                if table(i):
+                    cells = OUTLINE_CELL.split(lines[i].strip())[1:]
+                    if cells and not cells[-1]:
+                        cells.pop()  # what follows the row's closing `|`
+                    if width is None:  # a table's first row says how many columns it has
+                        gap()
+                        width = len(cells)
+                    out.append("|{}|".format("|".join(cells[:width - 1] if width > 1 else cells)))
+                    continue
+                width = None
+                if not fenced[i] and OUTLINE_UNBOUND.match(lines[i]):
+                    if not OUTLINE_UNBOUND.match(out[-1]):
+                        gap()
+                    out.append(lines[i].rstrip())
+        elif title == "Scopes":
+            out += lines[start:first]
+            for a, b in subsections:
+                gap()
+                out += [heading(a, b)] + sentence(a, b, False)
+        elif title in ("Principles", "Core Principles"):
+            out.append(heading(start, end))
+            for a, b in subsections:
+                gap()
+                out += [heading(a, b)] + sentence(a, b, True)
+        elif title == "Validation":
+            out += [heading(start, end), ""]
+            out += ["{} (L{})".format(lines[i].strip().split(":", 1)[0].rstrip(), i + 1)
+                    for i in range(start + 1, end) if fenced[i] and OUTLINE_CHECK.match(lines[i].lstrip())]
+        else:
+            out += [heading(start, end), ""]
+            i = start + 1
+            while i < first and not lines[i].strip():
+                i += 1
+            while i < first and lines[i].strip() and not fenced[i]:
+                out.append(lines[i])
+                i += 1
+            gap()
+            out += [heading(a, b) for a, b in subsections]
+        gap()
+    if not items:
+        return None
+    while not out[-1]:
+        out.pop()
+    outline = "\n".join(out) + "\n"
+    return outline if len(outline.encode("utf-8", "replace")) * 4 < size * 3 else None
+
+
 def session_notebook_path(project):
-    """The file SessionStart injects as the notebook, None when there is none. When the project's instruction file
-    names one (its `@<file>` line under `## Notebook`), that file and no other: nothing when it is not there. When
-    it names none, the nearest design.md from the working directory up to the top of the work tree (the directory
-    holding `.git`; $HOME and above excluded), so that a package with its own instruction file and notebook below a
-    repository's gets its own. tools/ddl_run.py's `context --startup` sizes the same file."""
+    """The notebook a session starts with, None when there is none. When the project's instruction file names one
+    (its `@<file>` line under `## Notebook`: named_notebook), that file and no other: nothing when it is not there.
+    When it names none, the nearest design.md from the working directory up to the top of the work tree (the
+    directory holding `.git`; $HOME and above excluded), so that a package with its own instruction file and
+    notebook below a repository's gets its own. tools/ddl_run.py's `context --startup` sizes the same file."""
     path = named_notebook(project)
     if path is None:
         path = next((candidate for candidate in (os.path.join(directory, "design.md")
@@ -8093,10 +8306,11 @@ def session_notebook_path(project):
     return path if path is not None and os.path.isfile(path) else None
 
 
-def session_notebook(project):
-    """(name, text) of the notebook SessionStart injects (session_notebook_path). The name is the file's path from
-    the top of the work tree (its own name when it lies outside); None when there is no such file or it cannot be
-    read."""
+def read_notebook(project):
+    """(name, text, parts, path) of the notebook a session starts with (session_notebook_path): `parts` are the
+    file's segments below the resolved top of the work tree (None when it lies outside), the name is those joined by
+    `/` (its own name outside), and the text is read as UTF-8 with a byte that is none replaced. None when there is
+    no such file or it cannot be read."""
     try:
         root, path = project_root(project), session_notebook_path(project)
         if path is None:
@@ -8105,8 +8319,137 @@ def session_notebook(project):
             text = fh.read()
     except (OSError, TypeError, KeyError, AttributeError, ValueError):
         return None
-    parts = relative_parts(os.path.realpath(path), root)
-    return ("/".join(parts) if parts else os.path.basename(path)), text
+    parts = relative_parts(os.path.realpath(path), root) or None
+    return ("/".join(parts) if parts else os.path.basename(path)), text, parts, path
+
+
+def session_notebook(project):
+    """(name, text) of the notebook a session starts with (read_notebook), None when there is none."""
+    found = read_notebook(project)
+    return found[:2] if found else None
+
+
+def outline_file(root, parts, create=False):
+    """`<root>/.ddl/outline/<parts>`: where the outline of the notebook at `parts` below the main work tree's top
+    `root` is kept. OSError when a directory on the way is missing, a symbolic link or no directory; with `create`
+    a missing one is made first, the ledger's own by ledger_directory, so that it ignores itself."""
+    directory = ledger_directory(root) if create else os.path.join(root, LEDGER)
+    for part in ("", OUTLINE, *parts[:-1]):
+        if part:
+            directory = os.path.join(directory, part)
+            if create:
+                try:
+                    os.mkdir(directory)
+                except FileExistsError:
+                    pass  # it was there already, or another gate process made it a moment ago
+        if os.lstat(directory).st_mode & 0o170000 != 0o040000:
+            raise OSError("a directory of the outline is a symbolic link or no directory")
+    return os.path.join(directory, parts[-1])
+
+
+def write_outline(root, parts, content):
+    """Make `content` the whole of the outline file (outline_file), following no link: a reader sees the file as it
+    was or as it is now. What is there already must be a regular file with one name; the new text is written beside
+    it into a file that did not exist and then takes its place. OSError when any of that fails."""
+    target = outline_file(root, parts, create=True)
+    try:
+        status = os.lstat(target)
+    except FileNotFoundError:
+        status = None
+    if status is not None and (status.st_mode & 0o170000 != 0o100000 or status.st_nlink != 1):
+        raise OSError("the outline is not a regular file with one name")
+    scratch = "{}.{}.tmp".format(target, os.getpid())
+    fd = os.open(scratch, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(content.encode("utf-8", "replace"))
+        os.replace(scratch, target)
+    except OSError:
+        try:
+            os.unlink(scratch)
+        except OSError:
+            pass
+        raise
+
+
+def kept_text(text, name, outline=False):
+    """What the outline file of the notebook `text` holds: its outline, or WHOLE_LINE, an empty line and the
+    notebook when the whole notebook loads (notebook_outline; `outline` is that result when the caller has it)."""
+    if outline is False:
+        outline = notebook_outline(text, name)
+    return WHOLE_LINE.format(name, *notebook_stamp(text)) + "\n\n" + text if outline is None else outline
+
+
+def keep_outline(project, notebook, outline=False):
+    """Keep the outline file of `notebook` (read_notebook's) current: the step SessionStart, UserPromptSubmit and
+    Stop take in a DDL project, on both hosts. The file is `.ddl/outline/<the notebook's path from the top>` in the
+    main work tree and holds kept_text (`outline` as there). It is written when it is missing or its first line is
+    not the one the notebook's present name, hash and size give, and only here: a notebook outside the work tree,
+    or in a work tree that does not hold the ledger (a linked one), gets no file.
+
+    Returns ("current", file), ("written", file), the file named from the top of the work tree, or (None, reason:
+    OUTLINE_REASONS). It never raises, and a failed write changes no decision."""
+    name, text, parts, _ = notebook
+    try:
+        root = ledger_root(project)
+        if parts is None:
+            return None, OUTLINE_REASONS["outside"]
+        if root != project_root(project):
+            return None, OUTLINE_REASONS["linked"]
+        digest, size = notebook_stamp(text)
+        shown = "/".join((LEDGER, OUTLINE, *parts))
+        try:
+            fd = os.open(outline_file(root, parts), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                         | getattr(os, "O_NONBLOCK", 0))
+            try:
+                line = os.read(fd, 4096).split(b"\n", 1)[0].decode("utf-8", "replace")
+            finally:
+                os.close(fd)
+        except OSError:
+            line = None
+        if line in (OUTLINE_LINE.format(name, digest, size), WHOLE_LINE.format(name, digest, size)):
+            return "current", shown
+        write_outline(root, parts, kept_text(text, name, outline))
+        return "written", shown
+    except Exception:
+        return None, OUTLINE_REASONS["error"]
+
+
+def refresh_outline(project):
+    """keep_outline for the project's notebook, when it has one; it never raises and answers nothing."""
+    try:
+        notebook = read_notebook(project)
+        if notebook is not None:
+            keep_outline(project, notebook)
+    except Exception:
+        pass
+
+
+def start_text(runtime, project):
+    """What SessionStart adds for the notebook, None for nothing; the outline file is kept current on the way
+    (keep_outline). Codex gets NOTEBOOK_HEADER and the outline injected, or the whole notebook under the same
+    header when that loads whole. Claude imports the kept file through its instruction file, so nothing is
+    injected: it gets OUTLINE_WRITTEN when this start wrote the file (the import may have loaded the one before)
+    and OUTLINE_MISSING when none can be kept, and nothing when its instruction file imports the notebook itself."""
+    notebook = read_notebook(project)
+    if notebook is None:
+        return None
+    name, text, parts, path = notebook
+    brief = lambda shown: shown if len(shown) <= 300 else "…" + shown[-299:]
+    if runtime == "codex":
+        try:
+            outline = notebook_outline(text, name)
+        except Exception:
+            outline = None  # the whole notebook, as before there was an outline
+        keep_outline(project, notebook, outline)
+        return NOTEBOOK_HEADER.format(name) + "\n\n" + (text if outline is None else outline)
+    kept, detail = keep_outline(project, notebook)
+    named, derived = notebook_line(project)
+    if named is not None and not derived:
+        return None
+    if kept == "written":
+        return OUTLINE_WRITTEN.format(brief(detail), notebook_stamp(text)[0])
+    return OUTLINE_MISSING.format(detail, brief(name if parts else path)) if kept is None else None
 
 
 def handle_session_start(runtime, payload):
@@ -8132,10 +8475,12 @@ def handle_session_start(runtime, payload):
         state, pending = pending_scan(runtime, payload)
         if state is True:
             parts.append(PENDING_NOTICE.format(pending["id"], pending["report"]) if pending else NOTICE)
-    if runtime == "codex":
-        notebook = session_notebook(project)
+    try:
+        notebook = start_text(runtime, project)
         if notebook is not None:
-            parts.append(NOTEBOOK_HEADER.format(notebook[0]) + "\n\n" + notebook[1])
+            parts.append(notebook)
+    except Exception:
+        pass  # the notebook's step changes nothing else a start says
     if not parts:
         return None
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n\n".join(parts)}}
