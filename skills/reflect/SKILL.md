@@ -66,6 +66,7 @@ Lead integrates results and performs cross-scope analysis:
    - **Acceptance Gates spent** — every gate is marked passed, so the work was accepted; move gates that should keep running into Validation, then retire the section to the history (Notebook)
    - **Past kept** — a dated event, a finished stage's outcome, or a measurement of a past run that design.md still holds outside the lines, marks and cells Notebook Formats define; move it to the history (Notebook)
 6. If the project keeps its own headings for these sections (for example `Stack` or `Execution plan`), propose one mapping onto Notebook; never force a rename
+7. When the notebook's outline is over its start-up limit, propose retirement and tidier item heading sentences
 
 +++DETECT:
   D1: Drift — Implementation contradicts a stated principle

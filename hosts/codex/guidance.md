@@ -7,7 +7,7 @@
 
 ## Notebook
 
-The notebook's outline, which the adapter's gate derives from `design.md`, is injected at session start and after a compaction by the adapter's SessionStart hook (Codex adapter; the Host section of the protocol entry), so the outline is in context without a read; when the hooks are not trusted, read `design.md` if it exists. A project whose notebook is another file (the protocol’s Notebook operation) names it here with a line that is exactly `@<file>`; the hook injects that file's outline.
+The notebook's outline, which the adapter's gate derives from `design.md`, is injected at session start and after a compaction by the adapter's SessionStart hook (Codex adapter; the Host section of the protocol entry), so the outline is in context without a read; when the hooks are not trusted, read `design.md` if it exists. A project whose notebook is another file (the protocol’s Notebook operation) writes here a line that is exactly `@.ddl/outline/` and that file's path from the project root; the hook then injects that file's outline. A line that names the notebook itself (`@design.md`) injects the whole notebook, the way back to it when the outline falls short (that operation's Implementation).
 
 ## Skills
 

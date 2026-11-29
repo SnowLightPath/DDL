@@ -30,7 +30,7 @@ A command run from a user-level install follows the project's own copy when one 
 
 Read the Notebook operation for the section rules.
 
-When a STOP needs a decision, read the Approval operation and its implementation for the current host before presenting the decision. When a SWARM fires, read the Parallel work operation and its implementation before fan-out. Before the Phase 1 plan, read the Run operation, and the Flow operation when the plan names a machine, a service or a confirmation.
+When a STOP needs a decision, read the Approval operation and its implementation for the current host before presenting the decision. When a SWARM fires, read the Parallel work operation and its implementation before fan-out. Before the Phase 1 plan, read the Run operation, and the Flow operation when the plan names a machine, a service or a confirmation; when Direction lacks a Close stage, read the Close operation before the plan adds one.
 
 ### Phase 1: READ
 

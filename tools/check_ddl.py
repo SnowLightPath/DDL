@@ -20,17 +20,19 @@ Three modes, one line of output on success:
                         tools/ddl_gate.py, tools/ddl_gate_core.py and tools/ddl_run.py, the generated copies
                         of the adapter files keep their pinned lines (P16), the byte budgets per host (P13:
                         each command's reading list, derived from its own sentences, every other way a command
-                        names an operation outside brackets being an error, the execution total, the generated
-                        run.md, the instruction file against the gate's start-up limit, the role definitions),
+                        names an operation (its title outside brackets or in a fence, or its file) being an
+                        error, the execution total, the generated run.md, the instruction file against the
+                        gate's start-up limit, the role definitions),
                         and dist/ on disk, when present, equals the generated trees
   docs    DOCUMENTS_OK  the philosophy documents, the glossary, the READMEs and the names of earlier layouts
 
 The checks count the units the protocol must define: sections, table rows, operation steps, literals, keywords,
 bytes and sentences; they read text only. Counting does not see a rule whose meaning is inverted in place, so each
 rule in PINS must equal one whole table row, list item, paragraph or fenced block of its section and stand in the
-list item its pin names, itself pinned, the sections in CLOSED_SECTIONS hold pinned units only, each line in
-ADAPTER_PINS must equal one line of its adapter file, and the template's shared line in SHARED_PINS must equal its
-pin (P16). The pins are a tripwire for the core rules (approval, Git review, the grant, STOP, the workers'
+list item its pin names, itself pinned, as is the text an Operation opens with above pinned steps, a protocol file
+holds no heading but its title and its sections, the sections in CLOSED_SECTIONS hold pinned units only, each line
+in ADAPTER_PINS must equal one line of its adapter file, and the template's shared line in SHARED_PINS must equal
+its pin (P16). The pins are a tripwire for the core rules (approval, Git review, the grant, STOP, the workers'
 contract, saved output, the snapshot, a resource's use and its confirmation, mail and membership, the notebook's
 writer during a Run, what loads of the notebook and what is read before work), not a proof that no rule's meaning
 changed: an adversarial verifier judges the meaning of the whole against the design. Model loading and human choice
@@ -192,7 +194,9 @@ CONCERNS = {"start": START_CONCERNS, "parallel-work": PARALLEL_CONCERNS, "approv
 # out, table pipe escapes removed, nothing else normalized; code blocks, fenced or indented, and HTML comments are
 # not live) and stand where it stands in the source: a unit inside a list item is pinned as Nested with the
 # opening words of that item, any other outside every list item. The item a Nested unit stands in is pinned whole
-# itself (its own sentence, without its sub-items), so the words above a pinned rule cannot turn it round.
+# itself (its own sentence, without its sub-items), and so is the text an Operation opens with above its pinned
+# steps (opening_units), so the words above a pinned rule cannot turn it round. Nor can a heading: a protocol
+# source file holds its H1 title and its `## ` sections and no other heading (heading_errors).
 # A shape that a section defines in a fenced block is pinned as Block: it must equal the lines of one whole fenced
 # block of that section, outside every HTML comment. So a change that inverts a rule in place (a negation, an
 # inverted condition, a dropped or added exception, a qualifier appended to the item, a conditional item put above
@@ -259,6 +263,7 @@ PINS = {
     },
     "protocol/approval.md": {
         "Operation": (
+            "Run these steps in order:",
             "**Present.** Prepare the complete report into its file (Formats; none: Exceptions), then emit "
             "`+++DDL_REPORT` on its own line and a short report:",
             Nested("**Present.**",
@@ -327,6 +332,7 @@ PINS = {
     },
     "protocol/close.md": {
         "Operation": (
+            "Run Close after the last implementation stage's gates are marked passed, in this order:",
             "**Reflect:** Compare the code with design.md, read whole in the original, not its outline, as "
             "`/reflect` does in COMPARE: add the Experience the code revealed; check every Binding Decision; "
             "retire what passed into the history (Notebook step 6); correct Scopes and Validation entries that "
@@ -408,6 +414,11 @@ PINS = {
             "tree only; generated output that only the gate writes, never the notebook. The gate rewrites it at "
             "SessionStart, UserPromptSubmit and Stop when it is missing or its first line lacks the notebook's "
             "hash.",
+            "The line under `## Notebook` of the instruction file, `@<path>` alone on a line, means the same in "
+            "every host: a path under `.ddl/outline/` asks for the outline of the notebook that the rest of the "
+            "path names; a line that names the notebook itself loads the whole notebook, the way back when a "
+            "session is found to have missed something by reading the outline; without the line, the host's "
+            "default (the Notebook loading row of its part).",
             "A notebook with no item heading sentences, or so small that its outline would not differ, loads "
             "whole; no shape is forced on it.",
         ),
@@ -419,6 +430,8 @@ PINS = {
             "gate saves; `general-purpose` may write |",
         ),
         "Operation": (
+            "Execute the steps in order; the implementation names each step's tool; when a listed tool is "
+            "missing, use the next option in the same cell or run sequentially.",
             "**Scale:** Count the units that match the condition:",
             Nested("**Scale:**",
                    "Units whose changes depend on each other go in one assignment; name the merged units and "
@@ -468,6 +481,8 @@ PINS = {
     },
     "protocol/run.md": {
         "Operation": (
+            "A Run is one approved plan's work, held as items in a ledger; a grant is the scope, budget and "
+            "expiry the plan names for it.",
             "**Grant:** State the grant in the plan's short report, not its detail (Syntax), and pass it as "
             "`grant` to each preparation ([Approval](approval.md) Formats).",
             Nested("**Grant:**",
@@ -773,17 +788,19 @@ ADAPTER_PINS = {
 # to the plan counts the sentences of Phase 0 and Phase 1. A command that names no operation reads the entry and
 # its file. Every limit is the measured value of the larger host, so a byte added there fails, and a changed
 # limit shows in the diff of this table, the old value beside the new. A read cannot leave a list by rewording:
-# reading_scan fails every other way a command names an operation.
+# reading_scan fails every other way a command names an operation, by its title outside brackets or in a fence,
+# or by its file. A reading sentence deleted outright, or reworded into a citation in brackets, does leave it:
+# that is the adversarial verifier's to see.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
-    ("validate", "validate", None, 42336),
-    ("draft", "draft", None, 80626),
-    ("realize-plan", "realize", 1, 81773),
-    ("realize-close", "realize", None, 98459),
-    ("reflect", "reflect", None, 54332),
-    ("commit", "commit", None, 73589),
-    ("docs", "docs", None, 41828),
-    ("refactoring", "refactoring", None, 51813),
-    ("resonate", "resonate", None, 41886),
+    ("validate", "validate", None, 42376),
+    ("draft", "draft", None, 81105),
+    ("realize-plan", "realize", 1, 88405),
+    ("realize-close", "realize", None, 99025),
+    ("reflect", "reflect", None, 54923),
+    ("commit", "commit", None, 74068),
+    ("docs", "docs", None, 41868),
+    ("refactoring", "refactoring", None, 52292),
+    ("resonate", "resonate", None, 41926),
 )
 # A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
 # one line. The words in the title's place are a read when they are a Reading map title, an error when they only
@@ -795,7 +812,7 @@ READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
                      r"|\bno [\w'-]+(?: to)?) $")
-EXECUTION_LIMIT = 82341  # the entry and every operation a command run can read
+EXECUTION_LIMIT = 82820  # the entry and every operation a command run can read
 FILE_LIMITS = {"run.md": 13131}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # What a session starts with. An instruction-file template is held to the gate's own start-up limit for an
@@ -1199,9 +1216,39 @@ def closed_units(units):
     return units
 
 
+def opening_units(lines):
+    """The units of a section's live lines that stand before its first list item (P16): the text an Operation
+    opens with, which governs the steps under it."""
+    head = []
+    for line in lines:
+        if LIST_ITEM.match(line.strip()):
+            break
+        head.append(line)
+    return logical_units(head)
+
+
 def pin_head(pin):
     """A pin as an error message names it: its first 60 characters."""
     return pin if len(pin) <= 60 else pin[:60] + "…"
+
+
+def heading_errors(lines):
+    """The messages (without a prefix) for the headings a protocol source file may not hold (P16). Outside fences
+    and HTML comments its headings are the H1 title, the first of them, and the `## ` sections. Any other line
+    that reads as a heading (a level below `## `, a second H1, an indented one) is a unit of no section: the pins
+    do not compare it, and it could negate the rules under it. Only the generated skill carries `### ` headings,
+    the three of a folded implementation (check_folded)."""
+    messages, first = [], True
+    for number, line in enumerate(live_lines(lines), 1):
+        text = line.strip()
+        if not re.match(r"#{1,6}\s", text):
+            continue
+        if not (line.startswith("## ") or (first and line.startswith("# "))):
+            messages.append(f"line {number}: the heading {pin_head(text)!r} is neither the H1 title nor a `## ` "
+                            "section; a heading inside a section is no unit the pins compare, so state it as a "
+                            "sentence, a row or an item of that section")
+        first = False
+    return messages
 
 
 def pin_place(parent):
@@ -1213,11 +1260,13 @@ def pin_errors(path, text):
     """The messages (without a prefix) for one protocol source file (P16), read from its live lines. Each rule
     PINS pins must equal one whole logical unit of its section and stand where its pin says: in the list item that
     opens with the pin's parent words, or outside every list item; the list item a pinned rule stands in must be
-    pinned whole as well, since its own sentence governs the rules under it; a Block must equal one whole fenced
-    block of its section. A section CLOSED_SECTIONS names holds the pinned units and no other. A fence that never
-    closes is an error of the file. A unit is named by its first 60 characters, a block by its first line."""
+    pinned whole as well, since its own sentence governs the rules under it, and so must the text that an
+    Operation with pinned rules opens with (opening_units); a Block must equal one whole fenced block of its
+    section. A section CLOSED_SECTIONS names holds the pinned units and no other. A fence that never closes, and a
+    heading that is neither the title nor a section (heading_errors), is an error of the file. A unit is named by
+    its first 60 characters, a block by its first line."""
     lines = text.splitlines()
-    messages = unclosed_fence_errors(lines)
+    messages = unclosed_fence_errors(lines) + heading_errors(lines)
     pinned, closed = PINS.get(path, {}), CLOSED_SECTIONS.get(path, ())
     if not pinned and not closed:
         return messages
@@ -1247,6 +1296,11 @@ def pin_errors(path, text):
             messages.append(f"{section} must pin the list item that opens {pin_head(parent)!r}: it holds a pinned "
                             "rule, and its own sentence can negate that rule; when the item changes, change its "
                             "pin in the same commit")
+        for unit in opening_units(bodies.get(section, [])) if section == "Operation" and rules else ():
+            if unit not in whole:
+                messages.append(f"{section} must pin the text it opens with, {pin_head(unit)!r}: it stands above "
+                                "the pinned steps and can negate them; when it changes, change its pin in the "
+                                "same commit")
         if section in closed:
             spare = list(rules)
             for unit in closed_units([unit for unit, _ in found]):
@@ -1986,9 +2040,12 @@ def reading_scan(text, titles):
     that continues it, whose title the Reading map (`titles`) holds. Any other place where one of those titles
     stands before `operation` or `operations` (title_mentions) is a citation inside round brackets and an error
     outside them, so a reworded, split or recased read fails and is not left out. A reading sentence fails when
-    words before it negate it or when it stands in a code span or quotation marks, and so does an operation named
-    in a SWARM operand block: the block instructs workers, and a worker reads no protocol file."""
-    lines = [line if line.strip() else "" for line in visible_lines(text)]
+    words before it negate it or when it stands in a code span or quotation marks. So does an operation named in
+    a fenced block, a SWARM operand block or any other: no sentence in a fence is counted, and an operand block
+    instructs workers, who read no protocol file. And so does the name of an operation's file (`run.md`),
+    anywhere in the text: a command names an operation by its title."""
+    raw, seen = text.splitlines(), visible_lines(text)
+    lines = [line if line.strip() else "" for line in seen]
     body = "\n".join(lines)
     starts, phases, phase = [0], [], None
     for line in lines:
@@ -2028,12 +2085,20 @@ def reading_scan(text, titles):
             messages.append(f"line {row(found.start()) + 1}: {' '.join(found[0].split())!r} is neither a reading "
                             f"sentence (`read the {title} operation`, then any `, and the <title> operation`, on "
                             "one line) nor a citation in brackets")
-    for _, opened, operands in swarm_blocks(text) if mentions else ():
-        block = "\n".join(operands or [])
-        for found in mentions.finditer(block):
-            title = canonical[" ".join(found[1].lower().split())]
-            messages.append(f"line {opened + 1 + block.count(chr(10), 0, found.start())}: a SWARM operand block "
-                            f"names the {title} operation; a worker reads no protocol file")
+    fenced = "\n".join(line if shown == "" and line.strip() else "" for line, shown in zip(raw, seen))
+    for found in mentions.finditer(fenced) if mentions else ():
+        title = canonical[" ".join(found[1].lower().split())]
+        messages.append(f"line {fenced.count(chr(10), 0, found.start()) + 1}: a fenced block names the {title} "
+                        "operation; a read is a sentence outside every fence, and an operand block instructs "
+                        "workers, who read no protocol file")
+    files = {file.lower(): title for title, file in titles.items()}
+    named = re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, sorted(files, key=len, reverse=True)))
+                       + r")(?![\w-])", re.IGNORECASE) if files else None
+    for number, line in enumerate(raw if named else (), 1):
+        for found in named.finditer(line):
+            title = files[found[0].lower()]
+            messages.append(f"line {number}: {found[0]!r} names the file of the {title} operation; a command "
+                            f"names an operation by its Reading map title (`read the {title} operation`)")
     return reads, messages
 
 
