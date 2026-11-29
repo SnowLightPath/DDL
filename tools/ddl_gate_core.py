@@ -156,8 +156,9 @@ Decisions (JSON on stdout; the exit status is always 0):
                       shape (mail_from_input), is decided by its first line; and a here-document operator
                       behind a `#` or inside a quote is none (here_operator): the lines after it are read;
                       a Git write and a ledger write are looked for in the command as it stands and as bash
-                      reads its `$'…'` strings and the `<<` of its arithmetic (plain_quoting), and a
-                      command that reading cannot place is refused as one the gate cannot read;
+                      reads its comments, its `$'…'` strings and the `<<` of its arithmetic (plain_quoting),
+                      and a command that holds such a string or arithmetic and that this reading cannot
+                      place is refused as one the gate cannot read;
                       with a resource table, ssh reaches a granted compute resource only by the alias
                       of its `reach = ssh:<alias>`, a resource with `confirm` is never covered (nothing)
                       and a `codex:` one never by ssh; a path, class or machine outside every
@@ -525,12 +526,19 @@ PYTHON_FLAGS = _Pattern("PYTHON_FLAGS", r"-[IBu]+")
 # lines: quoted_bodies_alone keeps that reading beside the new one.
 HERE_DOCUMENT = _Pattern("HERE_DOCUMENT", r"(?<!<)<<(?!<)(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
 QUOTED_HERE = _Pattern("QUOTED_HERE", r"(?ms)(<<-?\s*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2[^\n]*\n).*?^\t*\3\s*$")
+# The quoted delimiters HERE_DOCUMENT does not read: `<<\WORD`, and any characters inside one pair of quotes
+# (`<<'E F'`); and a name's `[`, which opens a subscript where a command begins (plain_quoting's wide reading).
+HERE_OTHER = _Pattern("HERE_OTHER", r"(?<!<)<<(?!<)(-?)[ \t]*(?:\\(?P<word>[A-Za-z_][A-Za-z0-9_]*)"
+                                    r"|'(?P<single>[^'\n]*)'|\"(?P<double>[^\"\n]*)\")")
+SUBSCRIPT = _Pattern("SUBSCRIPT", r"[A-Za-z0-9_]\[")
 # A `$'…'` string as bash reads it (ansi_string): the escapes that stand for one character, and an escape's forms.
 ANSI_ESCAPES = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v",
                 "\\": "\\", "'": "'", '"': '"', "?": "?"}
 ANSI_ESCAPE = _Pattern("ANSI_ESCAPE",
                        r"(?s)\\(?:([0-7]{1,3})|x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|(.))")
-# What stands for this gate's path while a command that spells it `"$HOME/…"` is read as words (spelled_gate_call).
+# This gate's path as the protocol writes it, a shell word (spelled_gate_call, spelled_stdin_call), and what stands
+# for it while a command that spells it so is read as words.
+GATE_SPELLED = tuple('"$HOME/{}/hooks/{}"'.format(home, GATE_FILES[0]) for home in (".claude", ".codex"))
 GATE_STAND_IN = "/ddl-gate-spelled/own"
 SSH_OPTION = _Pattern("SSH_OPTION", r"BatchMode=yes|ConnectTimeout=\d+")
 # A remote command is literal words only: nothing a shell on either side would read as quoting or syntax.
@@ -710,16 +718,21 @@ def visible_git_write(command, depth=0):
     the bodies out as the gate took them before it carried the quote state across lines (quoted_bodies_alone): a
     Git write either reading shows is one, so no call recognized before is lost.
 
-    The quote readers below take `$'…'` for a plain string and every `<<` for a here-document, and bash does not:
-    the command is read as it stands and once more as bash reads those (plain_quoting), and a Git write either
-    text shows is one. A command that reading cannot place (a string or an arithmetic expression in it does not
-    close) is a Git write when it names Git anywhere, in the text or in what its strings decode to."""
+    The quote readers below take `$'…'` for a plain string, every `<<` for a here-document and a quote character
+    in a comment for a quote, and bash does not: the command is read as it stands and twice more as bash reads
+    those (plain_quoting, and its wide reading, which reads every command and takes the other answer where
+    bash's turns on what stands around), and a Git write any of the texts shows is one. A command of the forms
+    plain_quoting names that either reading cannot place (a string, an arithmetic expression or a subscript in it
+    does not close) is a Git write when it names Git anywhere, in the text or in what its strings decode to."""
     if not isinstance(command, str) or depth > 4:
         return False
-    plain, readable = plain_quoting(command, bodies=True)
-    if not readable:
-        return "git" in (command + plain).lower() or git_write_shown(command, depth)
-    return git_write_shown(command, depth) or plain != command and git_write_shown(plain, depth)
+    texts, placed = [command], True
+    for wide in (False, True):  # either reading may be the right one: what any of them shows counts
+        plain, readable = plain_quoting(command, bodies=True, wide=wide)
+        texts, placed = texts + [plain], placed and readable
+    if not placed and "git" in "".join(texts).lower():
+        return True
+    return any(git_write_shown(one, depth) for one in unique(texts))
 
 
 def git_write_shown(command, depth):
@@ -5003,9 +5016,11 @@ def write_places(runtime, payload):
     pattern) for a glob in its last part. `readable` is False when a write's target, or a directory a cd moves to
     before a write, cannot be read literally, or a here-document's body cannot be placed (heredoc_bodies_out).
     Where reading each line alone takes other lines for bodies, the command is read both ways and the places of
-    both count. So do the places of the command as bash reads its `$'…'` strings and the `<<` of its arithmetic
-    (plain_quoting), which the quote readers take for a plain string and a here-document; a command that reading
-    cannot place is not readable. None for a call that writes nothing the gate reads."""
+    both count. So do the places of the command as bash reads its `$'…'` strings, the `<<` of its arithmetic and
+    its comments (plain_quoting, and its wide reading beside it, which reads every command), where the quote
+    readers take a plain string, a here-document and a comment's quote character for a quote; a command of the
+    forms plain_quoting names that either reading cannot place is not readable. None for a call that writes
+    nothing the gate reads."""
     cwd = call_cwd(payload)
     edit = edit_targets(runtime, payload)
     if edit is not None:
@@ -5016,11 +5031,15 @@ def write_places(runtime, payload):
     if not isinstance(command, str):
         return [], False
     places, readable = command_places(command, cwd)
-    plain, placed = plain_quoting(command)
-    if plain != command:  # the two readings differ on what is quoted: a write either one shows is a write
-        more, also = command_places(plain, cwd)
-        places, readable = places + more, readable and also
-    return places, readable and placed
+    read = [command]
+    for wide in (False, True):
+        plain, placed = plain_quoting(command, wide=wide)
+        readable = readable and placed
+        if plain not in read:  # the readings differ on what is quoted or a body: a write any of them shows is a write
+            read.append(plain)
+            more, also = command_places(plain, cwd)
+            places, readable = places + more, readable and also
+    return places, readable
 
 
 def command_places(command, cwd):
@@ -5145,7 +5164,7 @@ def ansi_string(text, at):
         return None
 
 
-def plain_quoting(command, bodies=False):
+def plain_quoting(command, bodies=False, wide=False):
     """(text, readable): `command` as bash reads what the gate's quote readers do not (split_segments, shell_quote
     and the readers on them take `$'…'` for `$` and a plain single-quoted string, every `<<` for a here-document,
     and a quote character in a comment or in a body they did not place for a quote), written so that those readers
@@ -5163,13 +5182,33 @@ def plain_quoting(command, bodies=False):
     the quote readers follow them, one level deep, and a `$'` inside double quotes is the two characters it is
     there. `readable` is False, and the text is the command with what was rewritten up to there, when this reading
     cannot place what follows: a string of any kind that does not close (the lines before it ran), a `$'…'`
-    string that does not decode, an arithmetic expression whose parentheses or brackets do not close. Callers read
-    the command both as it stands and as this text (visible_git_write, write_places)."""
-    if "$'" not in command and "((" not in command and "$[" not in command:
+    string that does not decode, an arithmetic expression whose parentheses or brackets do not close.
+    That reading stays as it is, and `wide` asks for a second one beside it, which reads every command and
+    differs in four places:
+      a `#` begins a comment also right after `;`, `|`, `&`, `(` or `)`, where bash begins a token (bash begins
+        none after the `)` that ends a word, as in `$(…)#x`, and this reader does not tell the two apart);
+      a `<<` inside a subscript, from a `[` directly after a name's character (a letter, a digit, `_`) to its
+        matching `]`, is a shift and is blanked: bash reads `name[ … ]=…` so where a command begins (elsewhere
+        that `<<` is a here-document, and this reader does not tell those apart either). A subscript before a
+        `<<` that does not close is not readable;
+      a here-document's delimiter is also `\\WORD` or any characters inside one pair of quotes (HERE_OTHER):
+        a quoted delimiter, its body data;
+      with `bodies`, the body of a here-document whose delimiter is not quoted is written as the one
+        double-quoted string it is to the shell: what it substitutes runs, and its lines are no commands.
+    Neither reading is right for every command, so callers read the command as it stands, as this text and as
+    the wide one, and what any of the three shows counts (visible_git_write, write_places). Only a command of the
+    forms is refused for not being read: `$'`, `((`, `$[`, or a `<<` behind a name's `[`. Where the wide reading
+    cannot place what follows in any other command (a quote that does not close for it), nothing follows from
+    that, and the command comes back as it stands, readable."""
+    last = command.rfind("<<") if wide else -1  # a subscript matters only before a `<<`
+    forms = "$'" in command or "((" in command or "$[" in command \
+        or last > 0 and SUBSCRIPT.search(command, 0, last) is not None
+    if not forms and not (wide and ("#" in command or last >= 0)):  # no comment, no here-document: as it stands
         return command, True
     # kept: where the text not yet copied begins; inside: where the arithmetic expression around i ends (0: none);
     # braces: how many `${` are open; fresh: a comment may begin at i.
     out, i, n, kept, inside, braces, pending, fresh = [], 0, len(command), 0, 0, 0, [], True
+    starts = " \t\n;|&()" if wide else " \t\n"
 
     def put(text, end):
         """`text` stands for command[i:end], and the reading goes on at `end`."""
@@ -5179,7 +5218,7 @@ def plain_quoting(command, bodies=False):
 
     while i < n:
         ch, begins = command[i], fresh
-        fresh = ch in " \t\n"
+        fresh = ch in starts
         if ch == "\\":
             i += 2
         elif ch in "'\"":
@@ -5187,6 +5226,12 @@ def plain_quoting(command, bodies=False):
             while i < n and command[i] != ch:
                 i += 2 if command[i] == "\\" and ch == '"' else 1
             if i >= n:
+                break
+            i += 1
+        elif ch == "[" and 0 < i < last and SUBSCRIPT.match(command, i - 1):  # `name[`: up to its `]` a `<<` is a shift
+            try:
+                inside = max(inside, closing(command, i + 1, "[", "]", ansi=True) + 1)
+            except Unread:
                 break
             i += 1
         elif ch == "$" and command[i + 1:i + 2] in ("$", "{"):  # `${`, or `$$`: the quote after that is a plain one
@@ -5216,9 +5261,9 @@ def plain_quoting(command, bodies=False):
                 end += 1
             put(" " * (end - i) if end - i > 1 else ch, end)
         elif ch == "<":
-            found = HERE_DOCUMENT.match(command, i)
+            found = HERE_DOCUMENT.match(command, i) or wide and HERE_OTHER.match(command, i)
             if found:
-                pending.append(found.groups())
+                pending.append(found.groups() if found.lastgroup is None else (found[1], "'", found[found.lastgroup]))
                 put(" " * (found.end() - i), found.end())
             else:
                 i += 1
@@ -5232,13 +5277,14 @@ def plain_quoting(command, bodies=False):
                     if (command[end:stop].lstrip("\t") if dash else command[end:stop]) == delimiter:
                         break
                     end, stop = min(stop + 1, n), n
-                put(re.sub(r"['\"]", " ", command[i:end]) if bodies and not quote else "", min(stop + 1, n))
+                body = command[i:end] if bodies and not quote else ""
+                put(body and ('"' + body.replace('"', " ") + '"\n' if wide else re.sub(r"['\"]", " ", body)), min(stop + 1, n))
             pending = []
         else:
             i += 1
     else:
         return "".join(out) + command[kept:], True
-    return "".join(out) + command[kept:], False
+    return ("".join(out) + command[kept:], False) if forms else (command, True)
 
 
 def protected_trees(roots):
@@ -5990,6 +6036,18 @@ def heredoc_head(command):
     if not lines or lines[-1] != match[3] or any(line.strip() == match[3] for line in lines[:-1]):
         return None
     return match[1]
+
+
+def input_head(command):
+    """The first line, without its operator, of a command that is one line and the quoted here-document that line
+    takes as its input, else None: no `#` anywhere in the line (a comment would swallow the operator and the text
+    would run), white space before `<<`, the delimiter quoted and the line's last character; the delimiter's line
+    is the command's last and no earlier line is it (heredoc_head). What the line runs is its caller's to read."""
+    first = command.partition("\n")[0]
+    head = heredoc_head(command)
+    if head is None or "#" in first or not re.fullmatch(r".*[ \t]<<(['\"])[A-Za-z_][A-Za-z0-9_]*\1", first):
+        return None  # no `#` at all, the operator a word of its own, its quoted delimiter the line's last character
+    return head
 
 
 def piped(raw, ends, k):
@@ -8097,13 +8155,15 @@ def mail_for(runtime, payload):
 
 def prepares(command):
     """True when a shell command runs the gate's prepare-report or prepare-git-review (read literally; any
-    mention of either word when it cannot be read so)."""
+    mention of either word when it cannot be read so, in the text as it stands or with its quotes and backslashes
+    taken out, as the shell joins `prepare-"report"` into the one word)."""
     try:
         tokens = shlex.split(command) if literal_shell(command) else None
     except ValueError:
         tokens = None
     if tokens is None:
-        return re.search(r"(?<![\w-])prepare-(?:report|git-review)(?![\w-])", command) is not None
+        return any(re.search(r"(?<![\w-])prepare-(?:report|git-review)(?![\w-])", text) is not None
+                   for text in (command, re.sub(r"\\\n|['\"\\]", "", command)))
     return any(os.path.basename(word) in ("ddl_gate.py", "ddl_gate_core.py") and following in ("prepare-report",
                                                                                                "prepare-git-review")
                for word, following in zip(tokens, tokens[1:]))
@@ -8145,7 +8205,8 @@ def own_gate_spelled(text):
     command is one: it begins outside every quote, after a blank or at the start, and a blank or the end follows
     it. Glued to other characters, or inside a string, it stays the expansion it is. It does not look at what
     stands around the call (an assignment to `HOME`, another command), so peer_guard reads this text only to
-    refuse a call's mail, never to let a member's command pass (spelled_gate_call decides that)."""
+    refuse a call's mail, never to let a member's command pass (spelled_gate_call and spelled_stdin_call decide
+    that)."""
     spelled = [spelling for spelling, path in gate_spellings().items()
                if spelling in text and path and os.path.realpath(path) in gate_files()]
     if not spelled:
@@ -8173,18 +8234,48 @@ def own_gate_spelled(text):
 
 def spelled_gate_call(command):
     """The words of `command` when it is one call of this gate by the path the protocol writes,
-    `"$HOME/.claude/hooks/ddl_gate.py"` or `"$HOME/.codex/hooks/ddl_gate.py"`, and nothing else, the path written
-    out as the gate's file name; None otherwise. Nothing else: the command is one simple command (no `;`, `&&`,
-    `||`, `|`, `&`, no newline and so no here-document), the spelling stands once, as a whole word outside every
-    quote, no word before it is an assignment (`HOME=… "$HOME/…"` names another file), and every other word is
-    literal (shell_words)."""
-    for home in (".claude", ".codex"):
-        before, found, after = command.partition('"$HOME/{}/hooks/{}"'.format(home, GATE_FILES[0]))
+    `"$HOME/.claude/hooks/ddl_gate.py"` or `"$HOME/.codex/hooks/ddl_gate.py"` (GATE_SPELLED), and nothing else, the
+    path written out as the gate's file name; None otherwise. Nothing else: the command is one simple command (no
+    `;`, `&&`, `||`, `|`, `&`, no newline and so no here-document: spelled_stdin_call reads the four calls that
+    have one), the spelling stands once, as a whole word outside every quote, and every other word is literal
+    (shell_words). And the spelled path is the program that runs: the command's first word, or the word after the
+    Python the gate's readers take (PYTHON) and its PYTHON_FLAGS, those being the first words. Behind anything
+    else it is another program's argument (`cat "$HOME/…"`, `eval`, `xargs`, `sudo`, `env`, `nohup`, `curl -o`)
+    or another file (`HOME=… "$HOME/…"`), and no call of the gate."""
+    for spelling in GATE_SPELLED:
+        before, found, after = command.partition(spelling)
         segments = shell_words(before + GATE_STAND_IN + after) if found and "\n" not in command else None
-        if segments and len(segments) == 1 and segments[0].count(GATE_STAND_IN) == 1 and not any(
-                ASSIGNMENT.match(word) for word in segments[0][:segments[0].index(GATE_STAND_IN)]):
-            return [GATE_FILES[0] if word == GATE_STAND_IN else word for word in segments[0]]
+        if segments and len(segments) == 1 and segments[0].count(GATE_STAND_IN) == 1:
+            words, at = segments[0], segments[0].index(GATE_STAND_IN)
+            if not at or PYTHON.fullmatch(words[0]) and all(PYTHON_FLAGS.fullmatch(word) for word in words[1:at]):
+                return [GATE_FILES[0] if word == GATE_STAND_IN else word for word in words]
     return None
+
+
+def spelled_stdin_call(command, cwd):
+    """`command` with the gate's path written out when it is exactly one of the four calls of this gate that take
+    their input on stdin, by the path the protocol writes, with that input in a quoted here-document; None
+    otherwise. The shape, all of it:
+      python3 [-I|-B|-u…] "$HOME/.claude/hooks/ddl_gate.py" <words> <<'DELIM'      (or `.codex`; `<<"DELIM"` too)
+      <the text>
+      DELIM
+    The first line stands with its here-document as input_head reads it, and without the operator it is a call
+    spelled_gate_call takes that holds no `<` and no `>` (no other redirect, no second here-document). Its first
+    word is the Python the gate's other readers take (PYTHON), so the spelled path is the word after that and its
+    PYTHON_FLAGS (spelled_gate_call), never the first word: the gate itself is what Python runs, and it reads
+    stdin. The words after the path begin `prepare-report`, `prepare-git-review` or `run-start`, or are
+    `mail send` with `--file -` as mail_from_input reads it. The gate reads that body as data and runs none of it,
+    so the call is the same call with the path written out, which is what comes back; under any other subcommand
+    the body may be run (`keep -- sh <<'EOF'`), and that is none of the four."""
+    head = input_head(command) if isinstance(command, str) else None
+    words = spelled_gate_call(head) if head is not None and not re.search(r"[<>]", head) else None
+    if not words or not PYTHON.fullmatch(words[0]):
+        return None
+    if words[words.index(GATE_FILES[0]) + 1:][:1] not in (["prepare-report"], ["prepare-git-review"], ["run-start"]) \
+            and mail_from_input(command, cwd) is None:
+        return None
+    spelling = next(one for one in GATE_SPELLED if one in head)
+    return command.replace(spelling, shlex.quote(gate_spellings()[spelling]), 1)
 
 
 def mail_calls(segments):
@@ -8227,9 +8318,11 @@ def peer_guard(runtime, payload, project, note):
     """For a Run's peers, whatever the call's working directory: a session reads and sends mail only as its own peer,
     and never as the lead from a worker or from a session that is not the lead's; a peer's gate call must be literal
     words, and a command that names the gate's files (`ddl_gate`, `ddl_run`) and cannot be read so is refused, a
-    here-document's body counted as the commands it may be, but for two: one call of this gate by the path the
-    protocol writes and nothing else (spelled_gate_call), and a command that only reads once its globs are taken
-    for plain words (shell_is_read_only: the bounded reads, which run nothing);
+    here-document's body counted as the commands it may be, but for three: one call of this gate by the path the
+    protocol writes and nothing else (spelled_gate_call), one of the gate's four stdin calls by that path with its
+    input in a quoted here-document (spelled_stdin_call: the mail rules and the rules for a peer that is not the
+    lead read it as the same call with the path written out), and a command that only reads once its globs are
+    taken for plain words (shell_is_read_only: the bounded reads, which run nothing);
     a peer may not write the gate's state or store; in an open Run whose peers.json names a lead, a peer that is not
     the lead may not ask the human (a native question, ExitPlanMode), write Git, prepare a report or a Git review,
     start a worker (`claude -p`, `codex exec`, the runner) or leave the machine (a shell exit, an MCP or connector
@@ -8253,6 +8346,8 @@ def peer_guard(runtime, payload, project, note):
         note.update(rule="ledger")
         return deny(LEDGER_REASON.format(hit))
     if isinstance(command, str) and re.search(r"ddl_(?:gate|run)|mail", command):
+        if member is not None:  # one of the four stdin calls: here and below it is the call with the path written out
+            command = spelled_stdin_call(command, call_cwd(payload)) or command
         head = heredoc_head(command)  # a here-document's body is data, not commands
         text = head if head is not None else command
         segments = shell_words(text)
@@ -8587,9 +8682,10 @@ OUTLINE_SENTENCE = _Pattern("OUTLINE_SENTENCE",
 OUTLINE_CELL = _Pattern("OUTLINE_CELL", r"(?<!\\)\|")
 OUTLINE_SPAN = _Pattern("OUTLINE_SPAN", r"`+")  # what opens or closes a code span
 OUTLINE_BOUND = _Pattern("OUTLINE_BOUND", r"(?i)binding\s+decisions?")  # in a title: the decisions, however headed
-# A heading whose whole title is those words, at any level and up to three blanks in: an ATX line, or the text line
-# of a setext heading, which the line below underlines (OUTLINE_UNDERLINE).
-OUTLINE_TITLED = _Pattern("OUTLINE_TITLED", r"(?i) {0,3}(?:#{1,6}[ \t]+)?binding\s+decisions?[ \t]*#*\s*")
+# The title of an ATX heading, at any level, up to three blanks in and behind block-quote or list markers; where the
+# text line of a setext heading begins, and what underlines it.
+OUTLINE_ATX = _Pattern("OUTLINE_ATX", r" {0,3}(?:(?:>|[-*+]|\d+[.)])[ \t]*)*#{1,6}[ \t]+(.*)")
+OUTLINE_TEXT = _Pattern("OUTLINE_TEXT", r" {0,3}[^ \t]")
 OUTLINE_UNDERLINE = _Pattern("OUTLINE_UNDERLINE", r" {0,3}(?:=+|-+)\s*")
 OUTLINE_CHECK = _Pattern("OUTLINE_CHECK", r"#\s*V\S")  # a check's comment line, as validation_commands reads it
 
@@ -8648,12 +8744,14 @@ def notebook_outline(text, name, scenes=None, sections=None):
     subsection's first paragraph; a paragraph without one is taken whole.
 
     Headings: the decisions must not be lost under a heading the outline does not read as their section. A line
-    names them when it holds `binding decision` or `binding decisions` in any letter case, and the whole notebook
-    loads when such a line is not the line `## Binding Decisions` itself, outside a fence, and is one of two: a
-    `## ` line, in a fence or not; or a heading whose whole title is those words, at any level and up to three
-    blanks in, an ATX line (`### Binding Decisions`) or the text line of a setext heading (the line below it is
-    `=` or `-` signs). A heading of another level or form that holds the words among others
-    (`### P7: Binding Decisions are …`) is a heading like any other.
+    names them when it holds `binding decision` or `binding decisions` in any letter case once its emphasis marks
+    (`*`, `_`) and backquotes are taken off, and the whole notebook loads when such a line is not the line
+    `## Binding Decisions` itself, outside a fence, and is one of two: a `## ` line, in a fence or not; or a
+    heading outside a fence whose title begins with those words, at any level: an ATX line up to three blanks in,
+    also behind block-quote and list markers (`### Binding Decisions:`, `### **Binding Decisions**`,
+    `> ## Binding Decisions`, `- ## Binding Decisions`), or the text line of a setext heading, up to three blanks
+    in (the line below it is `=` or `-` signs). A heading of another level or form whose title holds the words
+    later (`### P7: Binding Decisions are …`) is a heading like any other.
 
     Items: under `## Experience` an item is a numbered list item (`N.` or `N)`, then blanks) or a paragraph, and
     its heading sentence is the bold text it opens with, whatever label stands inside the bold. An item opens with
@@ -8671,12 +8769,17 @@ def notebook_outline(text, name, scenes=None, sections=None):
     if lines and not lines[-1]:
         lines.pop()
     count, fenced = len(lines), fenced_lines(lines)
+    unmarked = lambda part: part.replace("*", "").replace("_", "").replace("`", "")  # emphasis marks and backquotes off
+    bare = unmarked(text).lower().split("\n")  # line for line, for the words alone
     for i in range(count):  # the decisions under a heading that is not the section read below (headings, above)
-        if lines[i].lstrip(" ")[:1] not in ("#", "b", "B") or not OUTLINE_BOUND.search(lines[i]) \
-                or lines[i].rstrip() == "## Binding Decisions" and not fenced[i]:
+        line = lines[i]
+        if "binding" not in bare[i] or not OUTLINE_BOUND.search(bare[i]) \
+                or line.rstrip() == "## Binding Decisions" and not fenced[i]:
             continue
-        if lines[i].startswith("## ") or not fenced[i] and OUTLINE_TITLED.fullmatch(lines[i]) and (
-                lines[i].lstrip().startswith("#") or i + 1 < count and OUTLINE_UNDERLINE.fullmatch(lines[i + 1])):
+        atx = OUTLINE_ATX.fullmatch(line)
+        setext = not atx and OUTLINE_TEXT.match(line) and i + 1 < count and OUTLINE_UNDERLINE.fullmatch(lines[i + 1])
+        if line.startswith("## ") or not fenced[i] and (atx or setext) and OUTLINE_BOUND.match(
+                unmarked(atx[1] if atx else line).lstrip()):
             return None
     heads = [i for i in range(count) if lines[i].startswith("## ") and not fenced[i]]
     digest, size = notebook_stamp(text)
@@ -9236,17 +9339,15 @@ def mail_from_input(command, cwd):
         [--run V] [--to V] [--kind V] [--as V] --file - <<'DELIM'      (each option once, `--opt V` or `--opt=V`)
       <the text>
       DELIM
-    one segment of literal words and nothing else on the first line: no `#` anywhere in it (a comment would swallow
-    the operator and the text would run), white space before `<<`, the delimiter quoted and the line's last
-    character, no redirect, no other word; the delimiter's line is the command's last and no earlier line is it
-    (heredoc_head). The gate reads that body as text and runs none of it, so the call is decided by its first
-    line, as the same call with `--file <file>` is decided without the file's content."""
+    one segment of literal words and nothing else on the first line, which stands with its here-document as
+    input_head reads it: no redirect, no other word. The gate reads that body as text and runs none of it, so the
+    call is decided by its first line, as the same call with `--file <file>` is decided without the file's
+    content."""
     if not isinstance(command, str) or "<<" not in command or "mail" not in command:
         return None
-    first = command.partition("\n")[0]
-    head = heredoc_head(command)
-    if head is None or "#" in first or not re.fullmatch(r".*[ \t]<<(['\"])[A-Za-z_][A-Za-z0-9_]*\1", first):
-        return None  # no `#` at all, the operator a word of its own, its quoted delimiter the line's last character
+    head = input_head(command)
+    if head is None:
+        return None
     text = head
     for spelling, path in gate_spellings().items():
         if spelling in text:
@@ -9271,9 +9372,10 @@ def mail_from_input(command, cwd):
 def as_decided(payload):
     """The payload a tool call is decided by: the event's own, except that a child agent's call is read against its
     parent's record (parent_record) and a `mail send` whose text comes in a here-document by its first line
-    (mail_from_input). A Run's member that spells the gate `"$HOME/…"` there keeps its call whole: the first line
-    alone would be the one spelled call peer_guard lets pass, and this call has a here-document. Nothing else of the
-    call changes, and any failure here leaves the payload as it came."""
+    (mail_from_input). A Run's member that spells the gate `"$HOME/…"` there has its call cut so only when it is
+    the stdin call peer_guard lets pass (spelled_stdin_call); in any other shape it stays whole, since its first line
+    alone could be the one spelled call peer_guard lets pass. Nothing else of the call changes, and any failure
+    here leaves the payload as it came."""
     try:
         record = parent_record(payload)
         if record:
@@ -9281,8 +9383,10 @@ def as_decided(payload):
         inputs = payload.get("tool_input")
         if isinstance(inputs, str):
             inputs = json.loads(inputs)
-        head = mail_from_input(shell_command(inputs), call_cwd(payload)) if isinstance(inputs, dict) else None
-        if head is not None and (shell_words(head) is not None or session_member(payload) is None):
+        command = shell_command(inputs) if isinstance(inputs, dict) else None
+        head = mail_from_input(command, call_cwd(payload)) if isinstance(inputs, dict) else None
+        if head is not None and (shell_words(head) is not None or session_member(payload) is None
+                                 or spelled_stdin_call(command, call_cwd(payload)) is not None):
             key = "command" if "command" in inputs else "cmd"
             payload = dict(payload, tool_input=dict(inputs, **{key: head}))
     except Exception:

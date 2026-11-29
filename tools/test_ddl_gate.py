@@ -1678,10 +1678,14 @@ class OutlineTest(GateTest):
                         "## Binding decisions (v2)\n\n" + table, "## Binding Decision\n\n" + table,
                         " ## Binding Decisions\n\n" + table, "Binding Decisions\n---\n\n" + table,
                         "binding  decision\n===\n\n" + table, "## Decisions\n\n### Binding Decisions\n\n" + table,
-                        "## Decisions\n\n   #### BINDING DECISIONS ####\n\n" + table):
+                        "## Decisions\n\n   #### BINDING DECISIONS ####\n\n" + table,
+                        # a heading of any level or form whose title begins with the words, its marks taken off
+                        "## Notes\n\n### Binding Decisions:\n\n" + table, "## Notes\n\n### **Binding Decisions**\n\n" + table,
+                        "## Notes\n\n### Binding Decisions (2026)\n\n" + table, "## Notes\n\n> ## Binding Decisions\n\n" + table,
+                        "## Notes\n\n- ## Binding Decisions\n\n" + table, "## Notes\n\n`Binding` _decisions_ here\n---\n\n" + table):
             with self.subTest(section=section):
                 self.assertIsNone(ddl_gate.notebook_outline(shape.format(section), "design.md"))
-        # A heading of another level that holds the words among others is a heading like any other, and so is a
+        # A heading of another level whose title holds the words later is a heading like any other, and so is a
         # line of those words that is no heading.
         principle = "## Principles\n\n### P7: Binding Decisions are the human's\n\nBinding Decisions\n\nA sentence.\n"
         self.assertIn("## Principles (L9-L15)\n\n### P7: Binding Decisions are the human's (L11-L15)\nBinding Decisions\n",
@@ -1873,7 +1877,8 @@ class OutlineTest(GateTest):
                 (None, "whole", (given["whole"], None)),  # `AGENTS.md` alone: Claude reads it too, where there is no
                 (None, "outline", (given["outline"], written)),  # `CLAUDE.md` of either form, and follows its line
                 ("whole", "none", (given["outline"], None)),  # a file without the line: its host's default
-                ("none", "whole", (given["whole"], None))):  # Claude's file is there: `AGENTS.md` is Codex's alone
+                ("none", "whole", (given["whole"], None)),  # Claude's file is there: `AGENTS.md` is Codex's alone,
+                ("none", "outline", (given["outline"], None))):  # and its line asks nothing of Claude
             with self.subTest(claude=claude, codex=codex):
                 self.assertEqual(starts(claude=claude, codex=codex), expected)
         # Claude loads `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` of the directory: its line is the first
@@ -5281,7 +5286,9 @@ class GrantAnswerTest(GrantAnswers):
     def test_a_push_or_a_ledger_write_behind_an_ansi_string_or_an_arithmetic_shift_is_seen(self):
         """bash reads `$'…'` with its `\\'` inside the string, and the `<<` of an arithmetic expression as a shift:
         what follows runs, so it is read as commands. A command that reading cannot place is refused as the other
-        unreadable ones are, and what bash does not run stays the string or the body it is."""
+        unreadable ones are, and what bash does not run stays the string or the body it is. Where bash's reading
+        turns on what stands around (a `#` right after `;` or `)`, the `<<` of a subscript, which is a shift where a
+        command begins) the command is read both ways, and a delimiter is read in its other quoted forms too."""
         for command in ("echo $'\\''; git push --force origin main; echo \\'",
                         "echo $'\\' <<'EOF' '\\'\ngit push --force origin main\nEOF",
                         "(( x = 1 << 'EOF' ))\ngit push origin main\nEOF", "echo $[1<<'EOF' ]\ngit push origin main\nEOF",
@@ -5289,7 +5296,16 @@ class GrantAnswerTest(GrantAnswers):
                         "echo ${x:- #no comment} $'\\''; git push origin main; echo \\'",
                         "echo $'\\''; cat <<EOF\n$(git push origin main)\nEOF\necho \\'",
                         "echo $'never closed\ngit push origin main", "(( x = 1\ngit push origin main",
-                        "echo $'a'; git push origin main\necho 'never closed"):  # the first line ran
+                        "echo $'a'; git push origin main\necho 'never closed",  # the first line ran
+                        "echo ${x:-<<'EOF' } $'x'\ngit push origin main\nEOF",  # inside `${ … }` a `<<` is text
+                        "echo $'x';#'\ngit push origin main\n#'", "(echo $'x')#'\ngit push origin main\n#'",  # a comment
+                        "a[1<<\"EOF\" ]=1\ngit push origin main\nEOF", "((1)); a[1<<\"EOF\" ]=1\ngit push origin main\nEOF",
+                        "cat <<\\EOF\n'\nEOF\ngit push origin main\n# '\necho $'x'",  # quoted delimiters: the body is data
+                        "cat <<'E F'\n'\nE F\ngit push origin main\n# '\necho $'x'",
+                        # What only the first reading shows stays seen: no comment inside a word, and a here-document
+                        # where no command begins.
+                        "echo $(echo x)#$'\\''; git push origin main; echo \\'",
+                        "echo $'\\''; echo a[1<<EOF ]; echo \\'\n'\nEOF\ngit push origin main\n# '"):
             for runtime in ("claude", "codex"):
                 with self.subTest(runtime=runtime, command=command):
                     out = self.decide(runtime, self.shell(runtime, command))
@@ -5301,6 +5317,11 @@ class GrantAnswerTest(GrantAnswers):
                                 ("echo $((1<<EOF))\necho x > .ddl/outline/design.md\nEOF", kept),
                                 ("(( x = 1 << EOF ))\necho x > .ddl/outline/design.md\nEOF", kept),
                                 ("echo x > $'.ddl/outline/de\\x73ign.md'", kept),
+                                ("echo ${x:-<<EOF } $'x'\necho x > .ddl/outline/design.md\nEOF", kept),
+                                ("echo $'x';#'\nmv a .ddl/outline/design.md\n#'", kept),
+                                ("a[1<<EOF ]=1\necho x > .ddl/outline/design.md\nEOF", kept),
+                                ("a[1<<EOF\necho x > tools/x.txt\nEOF", unplaced),  # a subscript that does not close
+                                ("echo $'\\''; echo a[1<<EOF ]; echo \\'\n'\nEOF\necho x > .ddl/outline/design.md\n# '", kept),
                                 ("echo $'never closed", unplaced), ("echo $'a\\0b' > x.txt", unplaced),
                                 ("(( x = 1 << EOF\necho x > .ddl/outline/design.md\nEOF", unplaced)):
             self.expect(lambda rt, c=command: self.shell(rt, c), ("deny", reason))
@@ -5312,9 +5333,35 @@ class GrantAnswerTest(GrantAnswers):
             self.expect(lambda rt, c=command: self.shell(rt, c), None)
         self.assertEqual(ddl_gate.plain_quoting("a=$'it\\'s' b=$$'x' # $'\n(( n << 2 )) <<'EOF'\n$'\nEOF\nls"),
                          ("a='it'\\''s' b=$$'x' \n(( n    2 )) " + " " * 7 + "\nls", True))
+        both = "a[1<<2]=1;#'\ncat <<\\EOF <<'E F'\n'\nEOF\n\"\nE F\nls x[1] <<EOF\n'\nEOF\nls"  # none of the three forms
+        self.assertEqual([ddl_gate.plain_quoting(both, wide=wide) for wide in (False, True)], [(both, True), (
+            "a[1  2]=1;\ncat " + " " * 6 + " " + " " * 7 + "\nls x[1] " + " " * 5 + "\nls", True)])
+        self.assertEqual([ddl_gate.plain_quoting("echo $'x'" + mark + "#'", wide=True) for mark in ";|&()"],
+                         [("echo 'x'" + mark, True) for mark in ";|&()"])
         unquoted = "x=$'a' <<EOF\nit's $(date)\nEOF\nls"  # such a body's substitutions run: the Git reader keeps it
         self.assertEqual([ddl_gate.plain_quoting(unquoted, bodies=stays)[0] for stays in (False, True)],
                          ["x='a' " + " " * 5 + "\nls", "x='a' " + " " * 5 + "\nit s $(date)\nls"])
+
+    def test_a_quote_in_a_comment_or_in_a_body_hides_no_push_and_no_ledger_write(self):
+        """Every command is read once more with its comments out and its here-documents' bodies as the data they are,
+        so a quote character in one of them hides nothing that runs after it. A command of none of the forms (`$'`,
+        `((`, `$[`, a `<<` behind a name's `[`) that this reading cannot follow is not refused for that."""
+        for command in ("echo x # it's\ngit push origin main\n# '", "git add -A  # don't miss new files\ngit commit -m x",
+                        "cat <<\\EOF\n'\nEOF\ngit push origin main\n# '",
+                        "cat <<EOF\nit's\n$(git push origin main)\nEOF"):  # what an unquoted body substitutes runs
+            for runtime in ("claude", "codex"):
+                with self.subTest(runtime=runtime, command=command):
+                    out = self.decide(runtime, self.shell(runtime, command))
+                    self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+                    self.assertIn("DDL Git review", out["hookSpecificOutput"]["permissionDecisionReason"])
+        kept = ddl_gate.LEDGER_REASON.format(os.path.join(".ddl", "outline", "design.md"))
+        self.expect(lambda rt: self.shell(rt, "# it's\ncp a .ddl/outline/design.md\n# '"), ("deny", kept))
+        for command in ("python3 - <<'PY'\n# don't run git push here; it's the lead's\nprint(\"git push origin main\")\nPY",
+                        "cat > notes.md <<EOF\nDon't forget:\ngit push origin main\nEOF",  # such a body's lines are no commands
+                        "x=\"$(grep -o '\"v\": \"[^\"]*\"' f)\"  # a search"):  # not followed, and none of the forms
+            self.expect(lambda rt, c=command: self.shell(rt, c), None)
+        unread = "echo x # one\necho \"open"
+        self.assertEqual(ddl_gate.plain_quoting(unread, wide=True), (unread, True))
 
     def test_a_class_outside_the_grant_is_denied(self):
         ident = self.granted(commands=["test"])
@@ -10092,7 +10139,8 @@ class PeerMailTest(GrantAnswers):
     def test_a_member_runs_the_gate_by_its_spelled_path_alone_and_a_bounded_read_of_the_gates_files_is_no_gate_call(self):
         """Once a session has joined a Run, a command that names the gate's files and is no literal words is refused,
         a here-document's body counted, but for two: the call form the protocol gives (`"$HOME/…/ddl_gate.py"`) when
-        it is the whole command, and a bounded read that names the gate's files."""
+        it is the whole command and that path is the program that runs, and a bounded read that names the gate's
+        files. (The four stdin calls, which have a here-document, are the next test's.)"""
         self.join("claude", "s-lead", "lead-1", lead=True)
         self.join("claude", "s-peer2", "peer-2")
         refusal, spelled = "a peer runs the gate's subcommands as literal words only", 'python3 "$HOME/.claude/hooks/ddl_gate.py" '
@@ -10102,7 +10150,7 @@ class PeerMailTest(GrantAnswers):
         for session, me in (("s-lead", "lead-1"), ("s-peer2", "peer-2")):
             for command in (spelled + "keep --run {} --item I1 -- python3 tools/test_x.py",
                             spelled + "mail read --run {} --peer " + me,
-                            'env -u DISPLAY python3 "$HOME/.codex/hooks/ddl_gate.py" status'):
+                            'python3 -B -I "$HOME/.codex/hooks/ddl_gate.py" status', '"$HOME/.claude/hooks/ddl_gate.py" status'):
                 with self.subTest(session=session, command=command):
                     self.assertNotIn("DDL Run", said(session, command))
             for command in ("grep -n peer_guard tools/ddl_gate*.py", "grep -c mail tools/*.py tools/ddl_run.py | head -3",
@@ -10119,9 +10167,14 @@ class PeerMailTest(GrantAnswers):
                             # The spelled call is the whole command: `HOME` is not set beside it, nothing follows it.
                             'HOME=/tmp/elsewhere; "$HOME/.claude/hooks/ddl_gate.py" keep -- true',
                             'HOME=/tmp/elsewhere "$HOME/.claude/hooks/ddl_gate.py" keep -- true',
+                            # The spelled path is the program that runs, the first word or the word after Python and
+                            # its flags: behind anything else it is another program's argument.
+                            'env -u DISPLAY python3 "$HOME/.codex/hooks/ddl_gate.py" status',
+                            'sudo python3 "$HOME/.claude/hooks/ddl_gate.py" status', 'cat "$HOME/.claude/hooks/ddl_gate.py"',
+                            'eval "$HOME/.claude/hooks/ddl_gate.py" status', 'python3 -c "$HOME/.claude/hooks/ddl_gate.py" status',
+                            'python3 tools/x.py "$HOME/.claude/hooks/ddl_gate.py"',
                             spelled + "status | cat", "cd tools && " + spelled + "status", spelled + "status\necho done",
                             spelled + "keep -- " + spelled + "status",
-                            spelled + "mail send --run {} --to lead --as " + me + " --file - <<'EOF'\ntext\nEOF",
                             "cat <<EOF\n$(python3 tools/ddl_gate.py mail read --run {} --peer lead-1)\nEOF",
                             "bash <<'EOF' | cat\npython3 tools/ddl_gate.py mail read --run {} --peer lead-1\nEOF",  # a script,
                             "$SHELL <<'EOF' | cat\npython3 tools/ddl_gate.py mail read --run {} --peer lead-1\nEOF",  # or may be
@@ -10138,6 +10191,67 @@ class PeerMailTest(GrantAnswers):
         # The spelled call is read as the written-out one is: never as another peer, never as the lead.
         self.assertIn("this session is peer-2", said("s-peer2", spelled + "mail send --run {} --to all --as lead-1 --text x"))
         self.assertIn("only the lead's own conversation", said("s-none", spelled + "mail read --run {} --peer lead-1"))
+
+    def test_a_members_stdin_call_by_the_spelled_path_is_decided_as_the_same_call_with_the_path_written_out(self):
+        """The gate's four calls that take their input on stdin, as the protocol writes them (`"$HOME/…/ddl_gate.py"`
+        and a quoted here-document): the gate reads that body and runs none of it, so a member's call gets the answer
+        of the same call with the path written out. Any other shape with a body stays refused, and a peer that is not
+        the lead prepares no report and no Git review in any spelled form."""
+        self.join("claude", "s-lead", "lead-1", lead=True)
+        self.join("claude", "s-peer2", "peer-2")
+        refusal, lead_only = "a peer runs the gate's subcommands as literal words only", "only the lead lead-1 asks the human"
+        path = '"$HOME/.claude/hooks/ddl_gate.py"'
+        spelled, written = "python3 {} ".format(path), "python3 {} ".format(shlex.quote(GATE))
+        said = lambda session, command, **extra: json.dumps(self.shell_event(
+            "claude", "pre-tool-use", session, command.format(self.RUN), **extra))
+        here = lambda call, body="text": call + " <<'EOF'\n" + body + "\nEOF"
+        for call, lead, peer in (
+                ("prepare-report --runtime claude", None, lead_only), ("prepare-git-review --runtime claude", None, lead_only),
+                ("run-start", None, None), ("mail send --run {} --to all --kind note --file -", None, "this session is peer-2"),
+                ("mail send --run {} --to lead --as peer-2 --kind handoff --file -", "this session is lead-1", None),
+                ("mail send --run {} --to all --as peer-1 --file -", "this session is lead-1", "this session is peer-2")):
+            for session, expected in (("s-lead", lead), ("s-peer2", peer)):
+                with self.subTest(session=session, call=call):
+                    answer = said(session, here(spelled + call))
+                    self.assertEqual(answer, said(session, here(written + call)))
+                    if expected:
+                        self.assertIn(expected, answer)
+                    else:
+                        self.assertNotIn("DDL Run", answer)
+        # The text is mail whatever it says, as it is with the path written out (on Codex too, by its own spelling);
+        # the lead's worker is not the lead.
+        told = "git push origin main\nThe lead runs prepare-report; I started no claude -p.\npython3 tools/ddl_gate.py runner x"
+        send = 'python3 -B "$HOME/.codex/hooks/ddl_gate.py" mail send --run {} --to lead --as {} --file=- <<"END"\n' + told + "\nEND"
+        self.join("codex", "s-peer", "peer-1")
+        self.assertIsNone(self.shell_event("claude", "pre-tool-use", "s-peer2", send.format(self.RUN, "peer-2")))
+        self.assertIsNone(self.shell_event("codex", "pre-tool-use", "s-peer", send.format(self.RUN, "peer-1")))
+        self.assertIn("only the lead's own conversation", said(
+            "s-lead", here(spelled + "mail send --run {} --to all --file -"), agent_id="worker-1"))
+        # A peer that is not the lead: no report and no Git review in any spelled form, however the word is quoted.
+        for command in (spelled + "prepare-report --runtime claude", spelled + "prepare-git-review --runtime claude < review.json",
+                        spelled + 'prepare-"report" --runtime claude', spelled + "< review.json 'prepare'-git-review",
+                        spelled + "prepare-\\report --runtime claude < plan.json", here(spelled + 'prepare-"report"'),
+                        here(spelled + "'prepare-git-review' --runtime claude"), here(written + 'prepare-"report"')):
+            with self.subTest(command=command):
+                self.assertIn(lead_only, said("s-peer2", command))
+                self.assertNotIn("DDL Run", said("s-lead", command))
+        # Near the shape and not it: something else may run the body, or the line is more than the one call.
+        for command in (here(spelled + "keep --run {} --item I1 -- sh", "echo x"),  # a subcommand that runs what reads it
+                        here(path + " run-start"),  # the path as the first word: no Python the gate's readers take
+                        here("sh {} run-start".format(path), "echo x"),  # another program reads it,
+                        here("python3 -i {} prepare-report".format(path)),  # or Python itself does after the gate,
+                        here("python3 ddl_gate.py run-start " + path),  # or a file that bears the gate's name
+                        here("HOME=/tmp/elsewhere " + spelled + "run-start"),  # `HOME` names another file
+                        here(spelled + "prepare-report --runtime claude | sh", "echo x"),
+                        here(spelled + "prepare-report --runtime claude") + "\necho done",  # a line after the text
+                        spelled + "prepare-report --runtime claude <<EOF\n$(echo x)\nEOF",  # a body the shell expands
+                        here(spelled + "prepare-report --runtime claude > out.json"),  # another redirect
+                        here(spelled + "prepare-report --runtime '#'"),  # no `#` on the line at all
+                        here(spelled + "prepare-report --runtime " + path),  # the spelling twice
+                        here(spelled + "mail send --run {} --to lead --as peer-2 --text x --file -")):
+            for session in ("s-lead", "s-peer2"):
+                with self.subTest(session=session, command=command):
+                    self.assertIn(refusal, said(session, command))
 
     def test_the_peers_mail_and_membership_files_are_the_gates(self):
         self.join("claude", "s-peer2", "peer-2")
