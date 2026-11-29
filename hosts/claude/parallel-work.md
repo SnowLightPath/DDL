@@ -17,6 +17,7 @@ Read before step 3 (Spawn) of the Parallel work operation; it maps `type`, `spaw
 | Nesting | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` in the settings `env`, and both roles disallow `Agent`. |
 | Concurrency | No cap observed (Observed); hold at `max`. |
 | Fallback | No `Agent` tool: Exceptions, `no primitive`. |
+| Verifier | In a Run, write prompt files only for the ready `verify` items (an item without one is skipped) and run the gate's `runner <N-id> --host codex` as a pass of its own (Run): each prompt states the read-only contract, since the runner's sandbox allows writes. Without a Run or without Codex, an unnamed `explorer` worker, on another model where the spawn call can name one; the report says which model verified. |
 
 ## Observed
 
@@ -31,3 +32,4 @@ Read before step 3 (Spawn) of the Parallel work operation; it maps `type`, `spaw
 - Enforced: the `disallowedTools`, `omitClaudeMd` and depth settings above, once `.claude/agents/` and the settings `env` are installed and loaded.
 - Unmeasured: a host cap, resuming a worker with `SendMessage`, the workflow tool.
 - Bash stays in both roles, so read-only shell use is an instruction, and a built-in `Explore` or `general-purpose` worker has no mechanical read-only guarantee.
+- Which model verified is not checked by the gate; the rule is an instruction.

@@ -7,7 +7,7 @@
 
 ## Notebook
 
-`design.md` is injected at session start and after a compaction by the adapter's SessionStart hook (Codex adapter; the Host section of the protocol entry), so the notebook is in context without a read; when the hooks are not trusted, read `design.md` if it exists. A project whose notebook is another file (the protocol’s Notebook operation) names it here.
+`design.md` is injected at session start and after a compaction by the adapter's SessionStart hook (Codex adapter; the Host section of the protocol entry), so the notebook is in context without a read; when the hooks are not trusted, read `design.md` if it exists. A project whose notebook is another file (the protocol’s Notebook operation) names it here with a line that is exactly `@<file>`; the hook injects that file.
 
 ## Skills
 

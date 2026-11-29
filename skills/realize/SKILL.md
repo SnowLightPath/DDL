@@ -74,7 +74,7 @@ On first entry, move into `## Binding Decisions` only the delegated `Unbound:` l
     If the work would violate a principle or a Binding Decision, stop and report it instead of working around it.
     Report to the lead when done: the files changed, the checks' result lines, what other lanes must do,
     any principle or Binding Decision in the way, and any deviation from Direction.
-  collect: as each item finishes, lead starts the next ready one and an independent verifier for it, then verifies each against principles and Binding Decisions
+  collect: as each item finishes, lead starts the next ready one and an independent adversarial verifier for it (Parallel work), then verifies each against principles and Binding Decisions
 ```
 
 Work through the Direction stages in order unless the approved plan says otherwise; the lanes of the current stage count like scopes for SWARM (Parallel work). After each stage, run Phase 3 for its mechanical gates, then review all compatible human gates ready at that boundary in one STOP batch (Approval); after approval, return here for the next stage. After the last implementation stage, complete Phase 3's checks and include its ready human gates with those in Acceptance Gates in one review; then enter Phase 4 CLOSE. Its normal path ends with one Git review; a human gate explicitly written into the approved Close stage and any triggered detection STOP still apply. Mark each gate that passes in `design.md`, and keep the gates of a merged, skipped, or reordered stage, as Notebook says. Do not delay a prerequisite gate for evidence that belongs to a later stage.
@@ -82,12 +82,13 @@ Work through the Direction stages in order unless the approved plan says otherwi
 For each change, verify against principles and Binding Decisions:
 - Add rationale as comments where non-obvious
 - Record every deviation from Direction (merged, reordered, or skipped stage) for the report
+- Check meaning against the design.md sections the change serves; the number of live runs is not proof
 
 +++DETECT:
   D1: Principle Violation — Code contradicts a design.md principle
   D2: Ungrounded Feature — Feature exists in code but not in design.md
   D3: Breaking Change — Public API or behavior changed without design update
-  D4: Missing Test — New behavior has no corresponding test
+  D4: Missing Check — New behavior has no executable check (a static check or a random walk where one fits, else a test), or the change builds machinery only for testing
   D5: Hardcoded Value — Magic numbers, secrets, or environment-specific values inline
   D6: Binding Violation — The implementation would replace, bypass, or contradict a Binding Decision, or the reason a Binding Decision gives no longer holds
   D7: Lane Overlap — Two lanes own one file, or a lane needs a file no scope gives it

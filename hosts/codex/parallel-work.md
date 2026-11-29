@@ -17,6 +17,7 @@ Read before step 3 (Spawn) of the Parallel work operation; it maps `type`, `spaw
 | Nesting | No mechanism; the roles' `developer_instructions` repeat the no-workers rule. |
 | Concurrency | `[agents] max_concurrent_threads_per_session = 5` in `.codex/config.toml` matches `max: 5` (by hand in `~/.codex/config.toml`; doctor reports it missing); respect a smaller host limit. |
 | Fallback | No subagents: parallel shell reads for read-only work (Exceptions). |
+| Verifier | In a Run, write prompt files only for the ready `verify` items (an item without one is skipped) and run the gate's `runner <N-id> --host claude` as a pass of its own (Run), a Claude worker per prompt: each states the read-only contract, since the runner does not make a Claude worker read-only. Without a Run or without Claude, an `explorer` agent, on another model where the spawn call can name one; the report says which model verified. |
 
 ## Observed
 
@@ -31,3 +32,4 @@ Read before step 3 (Spawn) of the Parallel work operation; it maps `type`, `spaw
 - The adapter supplies the two roles as agent files and the concurrency cap; it enforces nothing inside a subagent, as an agent file cannot remove a tool, narrow the sandbox or block nesting.
 - Unmeasured: a host thread cap, resuming a worker.
 - A symlinked custom agent file can fail to load (Observed), so confirm the `agent_type` actually used.
+- Which model verified is not checked by the gate; the rule is an instruction.

@@ -107,7 +107,7 @@ Implement code following the documented principles and Binding Decisions. Follow
 
 **Intent:** Update documents based on implementation results.
 
-If you learn something from implementation, update the documents. Check the code against Binding Decisions, and move finished Direction, with what actually happened, to the history file `design-history.md`, so that design.md keeps only the current design. In the tool-assisted loop, Reflect runs as the Close stage at the end of Realize, before the single commit that ends the work.
+If you learn something from implementation, update the documents. Check the code against Binding Decisions, and move finished Direction, with what actually happened, to the history file `design-history.md`, so that design.md keeps only the current design. In the tool-assisted loop, Reflect runs as the Close stage at the end of Realize, before the single commit that ends the work; what the human learns by using the delivered work is the input to the next piece of work.
 
 Sometimes your fingers fly across the keyboard so fast that code outpaces design. In the harness era, they are often the agent's fingers.
 
@@ -157,7 +157,8 @@ When the work runs long and in parallel, DDL holds to these principles, each in 
 - **design.md is in the present tense; the history is in the past.**
 - **Human attention is a budget.** Questions are removed by design, not by care, and counted.
 - **Reduce the serial part, not the head count.** The lead keeps writers to the independent items and gives spare slots to verifying and exploring.
-- **Verification is independent of the writer.** The lead gives a verifier only the diff and the acceptance conditions, never the writer's conversation, and executable checks decide.
+- **Verification is independent of the writer.** Verification uses static checks, random walks, and adversarial verification by a different model. The lead gives a verifier only the diff, the acceptance conditions and the design.md sections that give them their meaning, never the writer's conversation; the verifier tries to break the change, and where another model is available, that model, not the writer's, verifies. Meaning is checked by going back to design.md (Experience, Binding Decisions, the principles), not by piling up live runs of a model. Executable checks decide, and a model's judgment only advises.
+- **Deliver early and fix by use.** Once verification passes, the Close stage closes the work and delivers it to the human. What the human learns by using it is the input to the next piece of work.
 - **What not to do** is listed under Anti-Patterns below.
 
 ## Stay Flexible
@@ -196,6 +197,8 @@ What matters is updating documents after the work (Reflect), before the commit t
 | Aiming at full utilization | The goal is no idle slot while work is ready, not slots that are always full |
 | Adding writers beyond the independent items | More writers do not shorten the serial parts, and their errors multiply |
 | Letting a writer verify its own work | A verifier that shares the writer's context is lenient; executable checks decide |
+| Verifying with the writer's own model alone when another model is available | The same model may share the writer's blind spots even without its conversation; a different model verifies adversarially |
+| Piling up live runs as verification, or building machinery for the sake of testing | No affordable number of live runs guarantees anything; the work is delivered once verification passes, and use shows what to fix next |
 | Going around the exit gate (Git beyond ssh, Git inside a script, another transfer) | What leaves the machine skips the human's one confirmation |
 
 ## Summary

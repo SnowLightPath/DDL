@@ -7,20 +7,27 @@ Three modes, one line of output on success:
                         protocol/command-authoring.md (phases, STOP, SWARM values, +++DETECT headers: P11; the
                         template in both forms: P8), the protocol source (the entry P1, the seven operations P2-P8
                         and P15, the implementations under hosts/<host>/ P9, the vocabulary P10, duplicated
-                        sentences P14), the guidance twins hosts/<host>/guidance.md and the adapter files under
-                        hosts/
+                        sentences P14, the rules pinned word for word P16), the guidance twins
+                        hosts/<host>/guidance.md and the adapter files under hosts/ with the lines pinned in
+                        them (P16)
   dist    DIST_OK       the trees tools/build.py generates, in memory: each host's protocol is one file per
                         action (the entry and the seven operations, no hosts/ path or link), every link and
                         `#fragment` resolves inside it and no {host} placeholder remains (P12), the folded
                         implementations sit in the entry's Host section and the Implementation sections of
                         approval, parallel-work, git-review and run (P9 on the generated files), the command
                         twins and the instruction files pass the source checks, the gate copies equal
-                        tools/ddl_gate.py, tools/ddl_gate_core.py and tools/ddl_run.py, the byte budgets per
-                        host (P13), and dist/ on disk, when present, equals the generated trees
+                        tools/ddl_gate.py, tools/ddl_gate_core.py and tools/ddl_run.py, the generated copies
+                        of the adapter files keep their pinned lines (P16), the byte budgets per host (P13),
+                        and dist/ on disk, when present, equals the generated trees
   docs    DOCUMENTS_OK  the philosophy documents, the glossary, the READMEs and the names of earlier layouts
 
 The checks count the units the protocol must define: sections, table rows, operation steps, literals, keywords,
-bytes and sentences; they read text only. Model loading and human choice delivery need separate live tests.
+bytes and sentences; they read text only. Counting does not see a rule whose meaning is inverted in place, so each
+rule in PINS must equal one whole table row, list item or paragraph of its section and stand in the list item its
+pin names, the sections in CLOSED_SECTIONS hold pinned units only, and each line in ADAPTER_PINS must equal one
+line of its adapter file (P16). The pins are a tripwire for the core rules (approval, Git review, the grant, STOP,
+the limits on workers), not a proof that no rule's meaning changed: an adversarial verifier judges the meaning of
+the whole against the design. Model loading and human choice delivery need separate live tests.
 """
 import argparse
 import importlib.util
@@ -146,7 +153,7 @@ EXCEPTIONS = {
 }
 START_CONCERNS = ("Session start", "Compaction", "Notebook loading", "Adapter paths", "+++DDL_PHASE", "+++DDL_REPORT")
 PARALLEL_CONCERNS = ("Team primitive", "type: Explore", "type: general-purpose", "spawn", "Background", "Completion",
-                     "Nesting", "Concurrency", "Fallback")
+                     "Nesting", "Concurrency", "Fallback", "Verifier")
 APPROVAL_CONCERNS = ("Choice tool", "Subset", "Receipt", "Timeout", "Mutating tools", "Human input boundary", "Prepare",
                      "Hook")
 GIT_CONCERNS = ("Prepare", "nativeRequest", "Revocation", "Decision", "Attribution")
@@ -154,17 +161,363 @@ RUN_CONCERNS = ("Grant record", "Decision", "Event record", "Answer time", "Subc
 # Keyed by operation: the same concerns for every host's implementation of it (P9).
 CONCERNS = {"start": START_CONCERNS, "parallel-work": PARALLEL_CONCERNS, "approval": APPROVAL_CONCERNS,
             "git-review": GIT_CONCERNS, "run": RUN_CONCERNS}
+# Pinned rules (P16): normative table rows, list items and paragraphs, by source file and section. The pins are a
+# tripwire for the core rules (approval, Git review, the grant, STOP, the limits on workers), not a proof that no
+# rule's meaning changed: the meaning of the whole is judged against the design by an adversarial verifier. Each
+# pin must equal one whole logical unit of that section's live text (nested_units: a wrapped item or paragraph
+# joined by one space, the list marker left out, table pipe escapes removed, nothing else normalized; code blocks,
+# fenced or indented, and HTML comments are not live) and stand where it stands in the source: a unit inside a
+# list item is pinned as Nested with the opening words of that item, any other outside every list item. So a
+# change that inverts a rule in place (a negation, an inverted condition, a dropped or added exception, a
+# qualifier appended to the item, a conditional item put above it) fails the source check. A rule changed on
+# purpose changes its pin in the same commit: the diff of this table then lists the rules that changed, the old
+# wording beside the new. An item that holds several rules is pinned whole; a unit added beside a pinned one is
+# compared only in the closed sections below. tools/test_protocol.py lists every pin by its opening words, so a
+# pin dropped or added here needs the matching edit there.
+class Nested(str):
+    """A pinned unit that stands inside a list item (a sub-item, or a paragraph of the item): the unit's text,
+    with the opening words of that item as `parent`."""
+
+    def __new__(cls, parent, text):
+        unit = super().__new__(cls, text)
+        unit.parent = parent
+        return unit
+
+
+PINS = {
+    "protocol/SKILL.md": {
+        "Start": (
+            "Read the host's start implementation, [{Host}](hosts/{host}/start.md) (in the installed skill the "
+            "entry's Host section); another host uses its documented capabilities. Never invent a tool.",
+        ),
+        "Instruction set": (
+            "| `+++STOP` | `+++STOP: always` / `+++STOP: on D<n>` | 1+ | phase body | `always` is required at "
+            "REPORT; `on D<n>` halts when that detection fires. A STOP is an executable halt: run Approval, never "
+            "auto-proceed; the phase after `always` opens with the `**Pre-condition.**` line (Command authoring "
+            "Formats). |",
+        ),
+        "Pending STOP": (
+            "While a decision STOP is pending, call no tool that mutates the work (an MCP or connector tool that "
+            "creates, updates, sends, publishes or deletes included) and start or continue no worker; phase "
+            'momentum ("I already presented the plan, I might as well execute") never overrides this.',
+            "The exceptions are the report's preparation and its prepared question; neither grants work "
+            "permission. Before the question, or after an actual request for clarification, read-only tools may "
+            "clarify the report, never begin the next phase.",
+            "While every pending question has `holds`, in-grant edits, and tests and checks naming their paths, "
+            "outside the held files go on; nothing else does (Approval).",
+        ),
+        "Interruption": (
+            "After compaction or restart, reconstruct the phase and durable state from the notebook, passed "
+            "marks, git and the current files; reload operations no longer in context, and rebuild a pending "
+            "report not present verbatim before presenting it again.",
+            "An adapter that does not enforce a rule, or cannot be used, leaves the rule an instruction; claim no "
+            "broader coverage.",
+        ),
+    },
+    "protocol/approval.md": {
+        "Operation": (
+            Nested("**Present.**",
+                   "Batch approval is the default: stable IDs, a brief shared purpose, a numbered list of "
+                   "recommended actions with their material effects; incompatible alternatives become separate "
+                   "complete plans or the unresolved part stays pending; never bundle contradictory actions "
+                   "into approve all."),
+            Nested("**Present.**",
+                   "Name every design.md human gate whose evidence is ready, with the evidence, and every "
+                   "detection that needs a STOP here; one submission passes them all. Never postpone a "
+                   "prerequisite gate to bundle it with a later one whose evidence is not ready."),
+            Nested("**Wait and resume.**",
+                   "Synchronous: wait for the actual human answer. Asynchronous: end the turn once the request "
+                   "is accepted; a host-required final message holds only the same report and the pending "
+                   "status."),
+            Nested("**Wait and resume.**",
+                   "Resume only when a submitted answer to the current report authorizes the work and scope now "
+                   "proposed: verify the question/report association and the selected action, not an approval "
+                   "word; a voluntary, unambiguous written `approve`, `yes` or `OK` stays valid for the report "
+                   "it clearly addresses."),
+            Nested("**Wait and resume.**",
+                   "Advance approval covers only design.md human gates listed in the report, when the answer "
+                   "names them or says they need not stop: they do not fire; mark each at once (Formats), pass "
+                   "them without ending the turn, and list each in the REPORT with what it would have shown."),
+            Nested("**Wait and resume.**",
+                   "Apply only the approved scope, writing each approval at once where it lives (Notebook): one "
+                   "approve all (Formats) needs no further question per proposal, file, section, language or "
+                   "state; it covers no hidden or future item and changes no Binding Decision silently. A "
+                   "general approval (`approve`, `OK`, `approve all`) waives no gate; never waived: a "
+                   "command-file STOP, an outward action (push, publish, send, deploy) the reviewed choice did "
+                   "not name, a destructive action, a gate absent from the approved report."),
+        ),
+        "Formats": (
+            "The three actions: `approve all` — apply every displayed compatible recommendation with its stated "
+            "resolution and pass the gates named in the report; `subset` — select a subset or request changes, "
+            "rebuild the report and return to the STOP; `hold` — apply nothing; the work stays unapproved.",
+        ),
+        "Exceptions": (
+            "| A receipt (accepted, no answer), a recommended or preselected choice, a timeout or automatic "
+            "submission, a scheduled prompt, a worker notification, a message from another session or teammate, "
+            "cancel, dismissal or silence, no selection, an ambiguous or stale answer | Not approval, even with "
+            "an option returned: the work stays unapproved (step 3); re-present the decision when the user "
+            "returns |",
+            "| A conversation summary (compaction) replaced the report | Approves nothing: rerun steps 1–2 (the "
+            "entry's Interruption); an approval after a summary covers only a report emitted after it |",
+            "| A clarification, details or revision request | Not approval: answer with read-only tools or "
+            "rebuild the report, then return to the STOP; group independent questions |",
+            "| Interface unavailable or not permitted for this purpose (available: answerable throughout the "
+            "wait, not mere tool presence or a receipt) | State the limitation and that the work stays "
+            "unapproved, then end the turn; no typed-choice fallback, no permission-mode switch |",
+            "| Informational report (completed or read-only work) | Request no approval: say none is needed, "
+            "end the turn at the STOP. Name a next command only when work this command cannot do remains, with "
+            "the reason. A next action needing direction is named in the choice; a selected next command starts "
+            "its own workflow and waives none of its STOPs |",
+            "| A STOP that collects input (a file name, a folder) | The decision line names the input; likely "
+            "values become options |",
+            "| Preparation unavailable or failing | Fix the input error it names and prepare again; without "
+            "one, write the report file outside the repository and compose the five lines with a fresh `R-<id>` |",
+            "| Advance approval named in the answer | Step 3 |",
+            "| A `provisional` question | Proceed on its first option, never on another's; no exit, `measure`, "
+            "connector or outward host tool until answered; overturned, `restore` (Run) and redo |",
+            "| An interrupted STOP (a restart cut the wait) | Not resumable: rerun the command from the phase "
+            "that emitted the STOP, skipping stages whose gates are marked passed |",
+        ),
+    },
+    "protocol/close.md": {
+        "Operation": (
+            "**Reflect:** Compare the code with design.md as `/reflect` does in COMPARE: add the Experience the "
+            "code revealed; check every Binding Decision; retire what passed into the history (Notebook step 6); "
+            "correct Scopes and Validation entries that no longer match the repository. Write design.md and the "
+            "history as they will read after the commit. A Binding Drift stops here (the command's Binding "
+            "detection) for the user to resolve.",
+        ),
+        "Exceptions": (
+            "| A Binding Drift is found in Reflect | A decision in the STOP report, never a silent edit to the "
+            "row |",
+        ),
+    },
+    "protocol/git-review.md": {
+        "Operation": (
+            "**Review.** Emit `+++DDL_REPORT` and the report, then pass the returned native request to the host's "
+            "choice tool unchanged (exact title and action labels); its five lines carry the review ID and the "
+            "report file, so the chat report is not evidence. Append no approval word, change no scope. Outcomes: "
+            "approve the whole compatible set, revise or hold (Exceptions).",
+            "**Wait.** Wait for the human submission to that exact request (Approval step 3). Not Git approval: "
+            "an implementation approval given before the final diff existed, a prior plan, an ordinary STOP "
+            "release, an assistant's claim of approval or a blanket instruction to commit without review, a "
+            "timeout, a receipt, a cancellation, an unrelated, later or unreadable answer, a permission mode that "
+            "suppresses native prompts.",
+            "**Keep the reviewed index intact.** One answer covers a ready commit and its push only when the push "
+            "resolves to the commit with precisely the reviewed parent, tree and verbatim message. Never restage "
+            "newer contents under the old answer. Resume or compaction invalidates the preparation: prepare again.",
+        ),
+        "Exceptions": (
+            "| Hold | Nothing is recorded; the index stays as reviewed; the edits stay in the working tree |",
+            "| Revision or subset requested | Prepare the revised set and review it under a new ID; the old "
+            "answer covers nothing |",
+            "| Timeout, automatic submission or receipt | Not approval (step 3) |",
+            "| Changed candidate (contents, base, message, branch, push target) after the answer | A new review "
+            "(step 4); the hook denies the mismatch |",
+            "| Resume in a new session, or compaction | Step 4 |",
+            "| Unsupported form | Stop with the reason; drop no required option, change no meaning silently; "
+            "retry a canonical form only when the original options and configuration keep their meaning |",
+            "| Alias and the other cases outside the hook's reach (Implementation) | Report the limit; the rule "
+            "binds as an instruction |",
+            "| No adapter, or an untrusted one | No mechanical guarantee; when matching cannot be established, "
+            "report the limitation and stop; never bypass the gate or fabricate a receipt |",
+            "| Hook failure or timeout at the host level | May fail open (Implementation); promise no more |",
+            "| A push in a Run before a `close` item has its dependencies done | Refused at preparation: plan a "
+            "`close` item (Run) |",
+            "| Unprovable answer | Denied (step 3); free text may discuss, never manufacture the Git receipt |",
+        ),
+        "Implementation": (
+            "Matches request and answer by identifier, compares the complete request (labels, descriptions, "
+            "selection mode), checks that the question carries this review, and compares the real staged "
+            "contents, base, message and branch; for a push also source commit, resolved remote and destination "
+            "branch.",
+            "Denies a recognized unreviewed commit or push, also under no-prompt permission modes where the "
+            "implementation says so, and allows a matched one (not one asking to leave the sandbox), so the host "
+            "asks nothing more; Git reads keep working, other exits keep the host's own confirmation, the "
+            "implementation says which of the host's own rules still apply after the allow, and the hook never "
+            "rewrites or stages a command.",
+            "Covers recognized calls reaching the hook, not aliases, arbitrary programs, state-changing Git "
+            "hooks, a concurrent index change or input to an existing process. The review files carry no approval "
+            "flag: the answer is proved from the current conversation record, and missing or altered detail "
+            "denies the recognized call.",
+        ),
+    },
+    "protocol/notebook.md": {
+        "Operation": (
+            Nested("**Binding Decisions:**",
+                   "Only the human creates or changes a row; the LLM may propose. A proposal, a technology "
+                   "named without reason or a delegated choice is an `Unbound:` line under the table (Formats) "
+                   "and binds nothing."),
+        ),
+    },
+    "protocol/parallel-work.md": {
+        "Operands": (
+            "| `type` | block | no | `general-purpose` | `Explore` is read-only: no edits, no workers, and only "
+            "the caches and build output of the commands its task names, inside its scope; `general-purpose` may "
+            "write |",
+        ),
+        "Operation": (
+            Nested("**Scale:**",
+                   "Units whose changes depend on each other go in one assignment; name the merged units and "
+                   "the dependency in the report. In a Run, a unit is an item of 10–30 minutes with its "
+                   "verification. Writers never exceed the file-disjoint ready units, 2–4 per lead; spare slots "
+                   "verify and explore. Add a worker a minute up to `max`; halve on a rate-limit error."),
+            "**Spawn:** Per assignment, start one worker of the `type` role with the host's parallel primitive, "
+            "labeled `{spawn}` resolved, in the background where the host allows. The prompt is `each` resolved "
+            "plus what a worker without the lead's conversation cannot see: the unit's paths from design.md, "
+            "the Experience items it serves, the principles that apply, its Binding Decisions, the Direction "
+            "stage, its validation commands, the rows an apply or fix phase applies (verbatim) and, in "
+            "`/realize`, the approved plan. It names the files and design.md sections the worker reads (no "
+            "reload of the guidance file or design.md in full) and states the contract: the worker starts no "
+            "workers of its own, reports its results to the lead and, for `Explore`, works read-only. A "
+            "verifier gets only the diff, the acceptance conditions and the design.md sections that give them "
+            "their meaning, not the writer's conversation; it works adversarially (inverted rules, boundaries, "
+            "random walks) and on another model where the host can start one (Implementation); executable "
+            "checks decide, a model only advises. A worker's foreground commands end within 2 minutes.",
+            "**Monitor:** Wait for the host's completion signal; do not poll. As each worker finishes, start "
+            "the next ready assignment, longest verification first (for the runner, first in the Run's items), "
+            "never waiting for a wave. Once a worker reports a STOP condition, start no queued assignment: "
+            "collect the running workers, then step 5.",
+            "**Collect:** Integrate the results as `collect` instructs. A worker that failed, returned nothing "
+            "or was never launched is not done; never infer success from an attempted spawn or wait. A worker "
+            "never ends the user's turn or approves anything: one that meets a STOP condition stops and reports "
+            "it, and the lead executes that STOP after collecting ([Approval](approval.md)).",
+        ),
+        "Exceptions": (
+            "| A worker `failed` or returned nothing | Not done (step 5); when no worker can run it, do it in the "
+            "lead under the same scope and report the host limitation, or report it as not run |",
+        ),
+    },
+    "protocol/run.md": {
+        "Operation": (
+            Nested("**Grant:**",
+                   "The gate records it, and a `confirm`, from the human's submitted answer to the unchanged "
+                   "prepared question if it is the latest human input; for a grant without `confirm` asked "
+                   "alone (not queued or batched), a typed prompt or mid-turn message may follow it if no later "
+                   "question closed (answer, rejection, timeout) before. A compaction or a session start "
+                   "(resume, fork, clear) voids it; the processor never writes a grant."),
+            Nested("**Grant:**",
+                   "No glob covers a protected file: one of Git, CI, the ledger, an agent, an editor or direnv, "
+                   "an instruction file, the notebook or its history. The gate leaves it, a deletion, a sandbox "
+                   "escape and anything unclassified to the host."),
+            Nested("**Grant:**",
+                   "The gate denies an edit, class or machine outside every active grant (widening one is an "
+                   "exit: ask for a revised plan); a grant never covers an exit (Git review), a resource "
+                   "carrying `confirm` or a call passing `--confirmed`."),
+            "**Start:** On first entry to the approved work, start the plan's Run from its report ID (the "
+            "gate's `run-start`); its items come only from the approved plan; ask for a revised plan (step 1) "
+            "before an `outside` item (Formats) starts. Each session on it joins with the gate's `run-join`; "
+            "only its lead asks the human, records and sends: the gate denies these to the other members, who "
+            "mail them to it.",
+            "**Track:** The lead sets an item's status when it changes (the gate's `run-item`); the gate alone "
+            "writes the ledger. For runner workers, write each item's prompt first (Formats; an item without "
+            "one is skipped); one `runner` per Run runs each ready item's as a `codex exec` worker (`--host "
+            "claude`: `claude -p`) in the caller's Git work tree, sets its status and lists items waiting on a "
+            "failed one as `blocked`, never committing, pushing or asking the human. `restore "
+            "<refs/ddl/snapshots/…> --run <N-id> --items <id>…` undoes an overturned provisional choice: those "
+            "items and their dependents regain their owner files in the working tree and become `ready`. An "
+            "item's `done` is never a gate pass: gates pass by their marks ([Notebook](notebook.md)).",
+        ),
+        "Exceptions": (
+            "| The plan asks for `no grant` | It may: the plan says so, and the Run still starts and counts |",
+            "| A `typed approval`, an option other than the first, or the report-less fallback | The gate "
+            "records no grant: say so on entry to the work; Approval judges the approval. The fallback's ID "
+            "starts no Run |",
+            "| A `revised plan` | Prepare it again with its grant; the gate records only the approved report's |",
+            "| A `compaction` or a restart | Read the Run from the newest `run.json`, its grant from the "
+            "`Grant` count line; never start a second Run for one plan |",
+            "| A count is `not measured` (no adapter, an unreadable record) | Step 4; name the cause once, "
+            "after the lines |",
+            "| The grant has `expired` | Report it as expired; the gate answers for nothing under it |",
+            "| An `older gate` that rejects the key `grant` or lacks the subcommands | Prepare without the key, "
+            "start no Run, report the limitation |",
+        ),
+    },
+    "hosts/claude/parallel-work.md": {
+        "Mapping": (
+            "| `type: Explore` | `Agent`, `subagent_type: explorer` when `.claude/agents/explorer.md` is "
+            "installed (`disallowedTools`: Edit, Write, NotebookEdit, Agent, SendMessage, TaskCreate, TaskUpdate; "
+            "`omitClaudeMd: true`), else the built-in `Explore`. |",
+            "| `type: general-purpose` | `Agent`, `subagent_type: worker` when `.claude/agents/worker.md` is "
+            "installed (`disallowedTools`: Agent, SendMessage, TaskCreate, TaskUpdate; `omitClaudeMd: true`), "
+            "else the built-in `general-purpose`. |",
+            "| Nesting | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` in the settings `env`, and both roles disallow "
+            "`Agent`. |",
+        ),
+    },
+    "hosts/codex/parallel-work.md": {
+        "Mapping": (
+            '| `spawn` | One spawn per worker with the label as `task_name` and `fork_turns = "none"`. |',
+            "| Nesting | No mechanism; the roles' `developer_instructions` repeat the no-workers rule. |",
+        ),
+    },
+}
+# Pinned adapter lines (P16): the lines of the adapter and template files that carry what the rows above only
+# describe, by file and part (adapter_part: a Markdown file's `frontmatter` or H2 section, a JSON file's top-level
+# object, a TOML file's multi-line string). Each must equal one whole line of that part, in the source and in its
+# generated copy. The two Codex roles pin the whole line that forbids starting workers, not the words "Do not
+# start further agents" inside it: a whole line takes no appended exception, and in worker.toml it also holds
+# the rule against AI attribution. tools/test_protocol.py lists these lines too.
+# Closed sections (P16): every unit of these sections is pinned (a table's header and delimiter rows aside), so a
+# row or item added, removed or changed there fails: a contradicting row beside a pinned one has no place.
+CLOSED_SECTIONS = {
+    "protocol/SKILL.md": ("Pending STOP",),
+    "protocol/approval.md": ("Exceptions",),
+    "protocol/git-review.md": ("Exceptions",),
+    "protocol/run.md": ("Exceptions",),
+}
+NEVER_PINS = ("+++NEVER: Auto-proceed past a +++STOP", "+++NEVER: Add AI attribution to commits or generated code")
+ADAPTER_PINS = {
+    "hosts/claude/agents/explorer.md": {
+        "frontmatter": (
+            "disallowedTools: Edit, Write, NotebookEdit, Agent, SendMessage, TaskCreate, TaskUpdate",
+            "omitClaudeMd: true",
+        ),
+    },
+    "hosts/claude/agents/worker.md": {
+        "frontmatter": (
+            "disallowedTools: Agent, SendMessage, TaskCreate, TaskUpdate",
+            "omitClaudeMd: true",
+        ),
+    },
+    "hosts/claude/settings.json": {
+        "env": (
+            '"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"',
+        ),
+    },
+    "hosts/claude/guidance.md": {
+        "Constraints": NEVER_PINS,
+    },
+    "hosts/codex/agents/explorer.toml": {
+        "developer_instructions": (
+            "This work is read-only: do not modify, create, or delete files. The only writes allowed are the "
+            "caches and build output of commands that the task names (for example validation commands), inside "
+            "the assigned scope. The Claude Code adapter removes the editing and agent tools; in Codex an agent "
+            "file cannot, so this instruction is what keeps the work read-only.",
+            "Do not start further agents.",
+        ),
+    },
+    "hosts/codex/agents/worker.toml": {
+        "developer_instructions": (
+            "Do not start further agents; an agent file cannot remove the tool, so this instruction is what keeps "
+            "fan-out with the lead. Never add AI attribution to commits or generated code.",
+        ),
+    },
+    "hosts/codex/guidance.md": {
+        "Constraints": NEVER_PINS,
+    },
+}
 # Reading budgets in UTF-8 bytes (P13): each path adds its files to the previous one and is counted per host on
 # the generated tree; file names are the files of the installed skill directory, the host's implementations
 # folded into them (start in SKILL.md, the others in the operation of the same name).
 BUDGET_PATHS = (
-    ("validate", 21782, ("SKILL.md", "approval.md")),
-    ("draft", 30689, ("notebook.md",)),
-    ("realize-plan", 56616, ("parallel-work.md", "run.md")),
-    ("realize-close", 73526, ("close.md", "git-review.md")),
+    ("validate", 21830, ("SKILL.md", "approval.md")),
+    ("draft", 30736, ("notebook.md",)),
+    ("realize-plan", 57490, ("parallel-work.md", "run.md")),
+    ("realize-close", 74777, ("close.md", "git-review.md")),
 )
-EXECUTION_LIMIT = 73526
-FILE_LIMITS = {"run.md": 16523}  # a generated file's own limit, the host's implementation folded in
+EXECUTION_LIMIT = 74777
+FILE_LIMITS = {"run.md": 16707}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # The folded implementations in the generated skill (P9 on dist): the file, the H2 section and the H3 sections.
 FOLDED_H3 = ("Mapping", "Observed", "Coverage")
@@ -172,6 +525,7 @@ FOLDED_INTO = {"start": ("SKILL.md", "Host"), "approval": ("approval.md", "Imple
                "parallel-work": ("parallel-work.md", "Implementation"), "git-review": ("git-review.md", "Implementation"),
                "run": ("run.md", "Implementation")}
 INLINE_CODE = re.compile(r"`+[^`\n]*`+")
+LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])\s+(\S.*)")  # a list item's marker and its text (P16)
 NOTES = []  # remarks printed on stderr that are not errors (a skipped optional check)
 _BUILD = {}
 
@@ -224,21 +578,39 @@ def protocol_files():
     return files + [implementation_path(n) for n in IMPLEMENTATIONS]
 
 
+def fence_open(line):
+    """(fence token, info string, indentation) when the line opens a fenced block, else None: three or more
+    backticks or tildes after spaces. A backtick fence's info string holds no backtick: such a line is a code
+    span of a paragraph."""
+    found = re.match(r"^(\s*)(`{3,}|~{3,})(.*)$", line)
+    if found is None or (found[2][0] == "`" and "`" in found[3]):
+        return None
+    return found[2], found[3].strip(), len(found[1])
+
+
+def fence_close(line, fence):
+    """True when the line closes the open fence (the result of fence_open), by the Markdown rule: the fence
+    character alone, at least as many as opened it, nothing but spaces after them, and not indented four or more
+    columns beyond the opening line. Any other line, an info string after the characters included, stays inside
+    the block."""
+    token, _, indent = fence
+    text = line.strip()
+    return (len(text) >= len(token) and text == token[0] * len(text)
+            and len(line) - len(line.lstrip()) < indent + 4)
+
+
 def visible_lines(text):
     """Ignore fenced examples when finding executable phase/report markers."""
     fence = None
     result = []
     for line in text.splitlines():
-        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
-        if marker:
-            token = marker[1]
-            if fence is None:
-                fence = token
-            elif token[0] == fence[0] and len(token) >= len(fence):
+        if fence is None:
+            fence = fence_open(line)
+            result.append(line if fence is None else "")
+        else:
+            if fence_close(line, fence):
                 fence = None
             result.append("")
-        else:
-            result.append(line if fence is None else "")
     return result
 
 
@@ -349,13 +721,13 @@ def fenced_blocks(lines):
     """[(fence token, info string, content lines)] for the top-level fences of a section."""
     blocks, fence = [], None
     for line in lines:
-        marker = re.match(r"^\s*(`{3,}|~{3,})\s*(.*)$", line)
-        if marker and fence is None:
-            fence = marker[1]
-            blocks.append((fence, marker[2].strip(), []))
-        elif marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence):
+        if fence is None:
+            fence = fence_open(line)
+            if fence is not None:
+                blocks.append((fence[0], fence[1], []))
+        elif fence_close(line, fence):
             fence = None
-        elif fence is not None:
+        else:
             blocks[-1][2].append(line)
     return blocks
 
@@ -422,6 +794,214 @@ def keyword_errors(ident, label, section, column, keywords):
 
 def literal_errors(ident, label, section, text, literals):
     return [f"{ident}: {label}: {section} must contain {lit!r}" for lit in literals if lit not in text]
+
+
+def live_text(lines):
+    """(the live lines, the number of the line whose fence never closes or None). Everything that is not the
+    document's own text is blanked: fenced blocks (their markers too) and HTML comments, whichever opens first, an
+    unclosed one running to the end, as Markdown reads it. A copy of a rule inside either states no rule (P16).
+    The number of lines stays."""
+    result, fence, opened, comment = [], None, None, False
+    for number, line in enumerate(lines, 1):
+        if fence is not None:
+            if fence_close(line, fence):
+                fence = None
+            result.append("")
+            continue
+        fence = None if comment else fence_open(line)
+        if fence is not None:
+            opened = number
+            result.append("")
+            continue
+        kept = []
+        while True:
+            if comment:
+                end = line.find("-->")
+                if end < 0:
+                    break
+                line, comment = line[end + 3:], False
+            start = line.find("<!--")
+            if start < 0:
+                kept.append(line)
+                break
+            kept.append(line[:start])
+            line, comment = line[start + 4:], True
+        result.append("".join(kept))
+    return result, (opened if fence is not None else None)
+
+
+def live_lines(lines):
+    """The live lines of live_text."""
+    return live_text(lines)[0]
+
+
+def unclosed_fence_errors(lines):
+    """The message (without a prefix) for a fence that never closes (P16): the text after it states no rule, and
+    a pinned unit below it would be reported missing without the cause."""
+    opened = live_text(lines)[1]
+    if opened is None:
+        return []
+    return [f"the fenced block opened on line {opened} never closes, so the rest of the file is code; close it "
+            "with a line that holds the fence characters alone"]
+
+
+def nested_units(lines):
+    """[(unit, parent)] for the logical units of a section's live lines (P16). A unit is a table row; a list
+    item, numbered or not and at any depth, without its marker and with its wrapped continuation lines; a
+    paragraph with its wrapped lines. Each line is stripped and the lines of one unit are joined by one space;
+    table pipe escapes are removed and nothing else is normalized. A blank line, a heading, a table row or the
+    next item ends a unit. A line that opens a block four or more columns beyond the text of the list item it sits
+    in (beyond the margin outside a list) is an indented code block, no text either; the same line right under an
+    open item or paragraph continues it. The parent is the whole text of the list item the unit stands in (for an
+    item, the item it is nested under), None outside every list item."""
+    units, parents, wraps, items = [], [], False, []  # items: (text column, unit index) of the open list items
+    for line in lines:
+        text = line.strip()
+        if not text:
+            wraps = False
+            continue
+        item = LIST_ITEM.match(text)
+        heading = re.match(r"#{1,6}\s", text)
+        indent = len(line) - len(line.lstrip())
+        if item or heading or text.startswith("|") or not wraps:
+            while items and indent < items[-1][0]:
+                items.pop()
+            if indent >= (items[-1][0] if items else 0) + 4:
+                if wraps:
+                    units[-1] += " " + text
+                continue
+        if heading:
+            wraps = False
+        elif wraps and not item and not text.startswith("|"):
+            units[-1] += " " + text
+        else:
+            units.append(item[1] if item else text)
+            parents.append(items[-1][1] if items else None)
+            if item:
+                items.append((indent + len(text) - len(item[1]), len(units) - 1))
+            wraps = not text.startswith("|")
+    units = [unit.replace("\\|", "|") for unit in units]
+    return [(unit, None if parent is None else units[parent]) for unit, parent in zip(units, parents)]
+
+
+def logical_units(lines):
+    """The units of nested_units, without their parents."""
+    return [unit for unit, _ in nested_units(lines)]
+
+
+def closed_units(units):
+    """A closed section's units without the header and delimiter rows its table opens with: P2 fixes the header,
+    and every other unit, a second header or delimiter row among them, is compared with the pins (P16)."""
+    if len(units) > 1 and units[0].startswith("|") and re.fullmatch(r"\|(\s*:?-+:?\s*\|)+", units[1]):
+        return units[2:]
+    return units
+
+
+def pin_head(pin):
+    """A pin as an error message names it: its first 60 characters."""
+    return pin if len(pin) <= 60 else pin[:60] + "…"
+
+
+def pin_place(parent):
+    """Where a unit stands, as an error message says it: in the list item that opens with these words, or in none."""
+    return "outside every list item" if parent is None else f"in the list item that opens {pin_head(parent)!r}"
+
+
+def pin_errors(path, text):
+    """The messages (without a prefix) for one protocol source file (P16), read from its live lines. Each rule
+    PINS pins must equal one whole logical unit of its section and stand where its pin says: in the list item that
+    opens with the pin's parent words, or outside every list item. A section CLOSED_SECTIONS names holds the
+    pinned units and no other. A fence that never closes is an error of the file. A unit is named by its first 60
+    characters."""
+    lines = text.splitlines()
+    messages = unclosed_fence_errors(lines)
+    pinned, closed = PINS.get(path, {}), CLOSED_SECTIONS.get(path, ())
+    if not pinned and not closed:
+        return messages
+    bodies = h2_sections("\n".join(live_lines(lines)))[1]
+    for section in (*pinned, *(name for name in closed if name not in pinned)):
+        rules, found = pinned.get(section, ()), nested_units(bodies.get(section, []))
+        for rule in rules:
+            places = [parent for unit, parent in found if unit == rule]
+            wanted = getattr(rule, "parent", None)
+            if not places:
+                messages.append(f"{section} must keep the pinned rule {pin_head(rule)!r} as one whole row, list "
+                                "item or paragraph; when the rule changes, change its pin in the same commit")
+            elif not any((parent or "").startswith(wanted) if wanted else parent is None for parent in places):
+                messages.append(f"{section} must keep the pinned rule {pin_head(rule)!r} {pin_place(wanted)}, "
+                                f"not {pin_place(places[0])}; when the rule moves, change its pin in the same commit")
+        if section in closed:
+            spare = list(rules)
+            for unit in closed_units([unit for unit, _ in found]):
+                if unit in spare:
+                    spare.remove(unit)
+                else:
+                    messages.append(f"{section} is a closed section, every unit of it pinned: {pin_head(unit)!r} "
+                                    "is not; a unit added or changed there changes the pins in the same commit")
+    return messages
+
+
+def adapter_part(path, part, text):
+    """The lines of one part of an adapter or template file, as ADAPTER_PINS names the part (P16). A JSON file:
+    the members of the top-level object `part`, each as `"<key>": <value>` in JSON, so a value changed or a
+    member moved out of the object is a line lost; a file that is not JSON, or is nested too deeply to read, has
+    none. A TOML file: the lines of the multi-line string assigned to the key `part` in the top-level table, so
+    before the first `[table]` header. A Markdown file: `frontmatter` is the block between the leading `---`
+    lines, any other part the live lines of the H2 section of that name."""
+    lines = text.splitlines()
+    if path.endswith(".json"):
+        try:
+            members = json.loads(text).get(part)
+        except (ValueError, AttributeError, RecursionError):
+            return []
+        if not isinstance(members, dict):
+            return []
+        return [f"{json.dumps(key)}: {json.dumps(value)}" for key, value in members.items()]
+    if path.endswith(".toml"):
+        opening = re.compile(re.escape(part) + r'\s*=\s*"""')
+        start = None
+        for number, line in enumerate(lines):
+            if opening.fullmatch(line):
+                start = number
+            if start is not None or re.match(r"\s*\[", line):
+                break  # the key, or a table header: a key below a header belongs to that table
+        if start is None:
+            return []
+        end = next((i for i in range(start + 1, len(lines)) if '"""' in lines[i]), len(lines))
+        return lines[start + 1:end]
+    if part == "frontmatter":
+        if lines[:1] != ["---"] or "---" not in lines[1:]:
+            return []
+        return lines[1:lines.index("---", 1)]
+    return h2_sections("\n".join(live_lines(lines)))[1].get(part, [])
+
+
+def adapter_pin_errors(path, text):
+    """The messages (without a prefix) for the lines ADAPTER_PINS pins for one adapter or template file (P16),
+    read from the given text: the source file or its generated copy. A Markdown file read by section also reports
+    a fence that never closes."""
+    messages = []
+    parts = ADAPTER_PINS.get(path, {})
+    if path.endswith(".md") and any(part != "frontmatter" for part in parts):
+        messages += unclosed_fence_errors(text.splitlines())
+    for part, pins in parts.items():
+        lines = adapter_part(path, part, text)
+        messages += [f"{part} must keep the pinned line {pin_head(pin)!r}; when the line changes, change its pin "
+                     "in the same commit" for pin in pins if pin not in lines]
+    return messages
+
+
+def dist_adapter_copy(path):
+    """The key in the generated trees of the copy of an adapter or template file hosts/<host>/<path>; None for
+    any other path."""
+    if not path.startswith(f"{HOSTS}/"):
+        return None
+    host, _, rest = path[len(HOSTS) + 1:].partition("/")
+    if host not in HOST_NAMES or not rest:
+        return None
+    if path == GUIDES[host][0]:
+        return DIST_GUIDE[host]
+    return f"{PurePosixPath(DIST_GATE[host]).parent.parent}/{rest}"
 
 
 def operands_rows(ident, label, bodies, errors):
@@ -496,7 +1076,8 @@ def check_template(name, template, shared):
 
 
 def check_shared_contract():
-    """The runtime artifacts both adapters ship under hosts/, and the gate's source (source mode)."""
+    """The runtime artifacts both adapters ship under hosts/, and the gate's source (source mode); P16: the lines
+    pinned in the adapter and template files."""
     errors = []
     for path in ADAPTER_FILES:
         if not (ROOT / path).is_file():
@@ -509,6 +1090,16 @@ def check_shared_contract():
                 errors.append(f"Codex role: missing name {role}")
     except OSError:
         pass  # reported above as a missing artifact
+    for path in ADAPTER_PINS:
+        if path not in ADAPTER_FILES or dist_adapter_copy(path) is None:
+            # A line pinned under a path no check reads would never be compared.
+            errors.append(f"P16: {path}: lines are pinned for a file that is not an adapter file under hosts/")
+            continue
+        try:
+            text = read(path)
+        except OSError:
+            continue  # reported above as a missing artifact
+        errors += [f"P16: {path}: {message}" for message in adapter_pin_errors(path, text)]
     return errors
 
 
@@ -636,10 +1227,11 @@ def check_commands():
     return errors
 
 
-# Protocol source: P1-P10, P14 and P15 (P11 lives in check_command, P12 and P13 in dist mode and tools/test_protocol.py).
+# Protocol source: P1-P10 and P14-P16 (P11 lives in check_command, P12 and P13 in dist mode and tools/test_protocol.py).
 
 def check_entry():
-    """P1: the entry's sections, the Instruction set table, the Reading map and the links it holds."""
+    """P1: the entry's sections, the Instruction set table, the Reading map and the links it holds; P16: the
+    rules pinned for it."""
     path = protocol_path("SKILL.md")
     try:
         text = read(path)
@@ -700,6 +1292,7 @@ def check_entry():
                 err(f"link to hosts/ must be hosts/{{host}}/<operation>.md with the placeholder: {path}")
         elif not beside_entry(path):
             err(f"link target is not a file beside the entry: {path}")
+    errors += [f"P16: SKILL.md: {message}" for message in pin_errors(protocol_path("SKILL.md"), text)]
     return errors
 
 
@@ -934,7 +1527,8 @@ def implementation_body_errors(operation, bodies):
 
 def check_implementations():
     """P9 (and the P2 heading rule) for the ten implementations hosts/<host>/<operation>.md: four sections, the
-    host's title, the Mapping concerns, dated Observed rows, Coverage bullets, operations named and never linked."""
+    host's title, the Mapping concerns, dated Observed rows, Coverage bullets, operations named and never linked;
+    P16: the rules pinned for a host's implementation (the source alone: the generator folds the checked text)."""
     errors = []
     for name in IMPLEMENTATIONS:
         host, _, operation = name.partition("/")
@@ -955,6 +1549,7 @@ def check_implementations():
             err(f"H1 must be '# {HOST_TITLES[host]}: {operation.replace('-', ' ')}', got '# {title}'")
         for message in implementation_body_errors(operation, bodies):
             err(message)
+        errors += [f"P16: {label}: {message}" for message in pin_errors(label, text)]
         for link in links("\n".join(visible_lines(text))):
             err(f"implementations hold no links; refer to operations by name: {link}")
         read_when = section_text(bodies.get("Read when", [])).lower()
@@ -1033,7 +1628,8 @@ def check_duplicates():
 
 
 def check_protocol():
-    """The protocol source: the entry, the seven operations, the ten implementations, the vocabulary, duplicates."""
+    """The protocol source: the entry, the seven operations, the ten implementations and the rules pinned in them,
+    the vocabulary, duplicates."""
     errors = check_entry()
     checks = {"parallel-work": check_parallel_work, "notebook": check_notebook, "approval": check_approval,
               "close": check_close, "git-review": check_git_review, "command-authoring": check_command_authoring,
@@ -1048,7 +1644,12 @@ def check_protocol():
         titles, bodies = h2_sections(text)
         errors += check_schema(f"{name}.md", text, titles, bodies)
         errors += checks[name](text, bodies)
+        errors += [f"P16: {name}.md: {message}" for message in pin_errors(path, text)]
     errors += check_implementations()
+    # A pin under a path no check reads would never be compared.
+    sources = protocol_files()
+    errors += [f"P16: {path}: rules are pinned for a file that is not a protocol source"
+               for path in PINS if path not in sources]
     errors += check_vocabulary()
     errors += check_duplicates()
     return errors
@@ -1216,6 +1817,15 @@ def check_dist():
         headings = [guide_headings(guides[host]) for host in HOST_NAMES]
         if headings[0] != [h.replace("Skills", "Commands") for h in headings[1]]:
             errors.append("dist: instruction files: heading structure differs")
+    for path in ADAPTER_PINS:
+        key = dist_adapter_copy(path)
+        if key is None:
+            continue  # reported by the source check
+        text = decoded(tree[key]) if key in tree else None
+        if text is None:
+            errors.append(f"P16: dist {key}: missing or not UTF-8: the generated copy of {path} keeps pinned lines")
+        else:
+            errors += [f"P16: dist {key}: {message}" for message in adapter_pin_errors(path, text)]
     dist = ROOT / "dist"
     if dist.is_dir():
         # Stale: a generated file missing or different, or a file under dist/<host> that is no longer generated
