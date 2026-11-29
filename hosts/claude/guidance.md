@@ -9,7 +9,7 @@
 
 @../.ddl/outline/design.md
 
-The line above imports the notebook's outline, which the adapter's gate derives from `design.md` and keeps in that file, so the outline is in context from session start and after a compaction (Claude adapter; the Host section of the protocol entry). A project with a root `CLAUDE.md` writes `@.ddl/outline/design.md`; a project whose notebook is another file (the protocol’s Notebook operation) writes that file's path from the project root after `.ddl/outline/`. A line that names the notebook itself (`@../design.md`) loads the whole notebook, the way back to it when the outline falls short (that operation's Implementation); without a line nothing loads at start.
+The line above imports the notebook's outline, which the adapter's gate derives from `design.md` and keeps in that file, so the outline is in context from session start and after a compaction (Claude adapter; the Host section of the protocol entry). A project with a root `CLAUDE.md` writes `@.ddl/outline/design.md`; a project whose notebook is another file (the protocol’s Notebook operation) writes that file's path from the project root after `.ddl/outline/`. A line that names the notebook itself (`@../design.md`) loads the whole notebook, the way back to it when the outline falls short (that operation's Implementation). Claude reads the line of this file, not of another host's instruction file; without one nothing loads at start.
 
 ## Commands
 

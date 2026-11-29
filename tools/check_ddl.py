@@ -412,13 +412,16 @@ PINS = {
             "section rules are instructions in every host; a worker reads only the sections its prompt names.",
             "The outline file: `.ddl/outline/<the notebook's path from the work tree's top>`, in the main work "
             "tree only; generated output that only the gate writes, never the notebook. The gate rewrites it at "
-            "SessionStart, UserPromptSubmit and Stop when it is missing or its first line lacks the notebook's "
-            "hash.",
+            "SessionStart, UserPromptSubmit and Stop when it is missing or its content differs from what the "
+            "gate derives then, and removes it when the notebook that the line below names does not exist.",
             "The line under `## Notebook` of the instruction file, `@<path>` alone on a line, means the same in "
             "every host: a path under `.ddl/outline/` asks for the outline of the notebook that the rest of the "
             "path names; a line that names the notebook itself loads the whole notebook, the way back when a "
-            "session is found to have missed something by reading the outline; without the line, the host's "
-            "default (the Notebook loading row of its part).",
+            "session is found to have missed something by reading the outline. Each host takes the form from "
+            "the line of its own instruction file; without that file or the line, the host's default (the "
+            "Notebook loading row of its part). Which file is the notebook, for a grant's protection and the "
+            "Validation commands, stays the one named by the project's deciding instruction file: the first "
+            "found that marks the DDL project, whichever host's it is.",
             "A notebook with no item heading sentences, or so small that its outline would not differ, loads "
             "whole; no shape is forced on it.",
         ),
@@ -792,15 +795,15 @@ ADAPTER_PINS = {
 # or by its file. A reading sentence deleted outright, or reworded into a citation in brackets, does leave it:
 # that is the adversarial verifier's to see.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
-    ("validate", "validate", None, 42376),
-    ("draft", "draft", None, 81105),
-    ("realize-plan", "realize", 1, 88405),
-    ("realize-close", "realize", None, 99025),
-    ("reflect", "reflect", None, 54923),
-    ("commit", "commit", None, 74068),
-    ("docs", "docs", None, 41868),
-    ("refactoring", "refactoring", None, 52292),
-    ("resonate", "resonate", None, 41926),
+    ("validate", "validate", None, 42942),
+    ("draft", "draft", None, 82052),
+    ("realize-plan", "realize", 1, 89352),
+    ("realize-close", "realize", None, 99972),
+    ("reflect", "reflect", None, 55870),
+    ("commit", "commit", None, 75015),
+    ("docs", "docs", None, 42434),
+    ("refactoring", "refactoring", None, 53239),
+    ("resonate", "resonate", None, 42492),
 )
 # A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
 # one line. The words in the title's place are a read when they are a Reading map title, an error when they only
@@ -812,7 +815,7 @@ READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
                      r"|\bno [\w'-]+(?: to)?) $")
-EXECUTION_LIMIT = 82820  # the entry and every operation a command run can read
+EXECUTION_LIMIT = 83767  # the entry and every operation a command run can read
 FILE_LIMITS = {"run.md": 13131}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # What a session starts with. An instruction-file template is held to the gate's own start-up limit for an

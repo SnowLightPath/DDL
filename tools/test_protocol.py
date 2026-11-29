@@ -1690,9 +1690,10 @@ class ProtocolTest(unittest.TestCase):
     def test_p16_rejects_notebook_loading_rules_weakened_in_place(self):
         """What loads at a session's start is pinned unit by unit in Notebook's Implementation: a section's body read
         in the original before work that touches it and the notebook read in Phase 0 without an adapter; the
-        outline file as output that only the gate writes, never the notebook, and when the gate rewrites it; what
-        the instruction file's line asks for, the same in every host, the notebook's own path being the way back to
-        the whole notebook; a notebook without item heading sentences loaded whole."""
+        outline file as output that only the gate writes, never the notebook, and when the gate rewrites or removes
+        it; what the instruction file's line asks for, the same in every host, the notebook's own path being the way
+        back to the whole notebook, each host taking the form from its own file and the notebook staying the one the
+        deciding instruction file names; a notebook without item heading sentences loaded whole."""
         write_protocol_fixture(self.repo)
         path, source = "protocol/notebook.md", self.repo / "protocol/notebook.md"
         original = source.read_text(encoding="utf-8")
@@ -1700,11 +1701,14 @@ class ProtocolTest(unittest.TestCase):
                 ("Loading is the host's part, in ", "is read in the original before work", "need not be read before work"),
                 ("Loading is the host's part, in ", "Phase 0 reads the notebook", "Phase 0 skips the notebook"),
                 ("The outline file: ", "only the gate writes, never the notebook", "a command may write as the notebook"),
-                ("The outline file: ", "when it is missing or its first line lacks the notebook's hash", "never"),
+                ("The outline file: ", "when it is missing or its content differs from what the gate derives then",
+                 "never"),
                 ("The line under `## Notebook` of the instruction file, ", "loads the whole notebook",
                  "asks for the outline too"),
                 ("The line under `## Notebook` of the instruction file, ", "means the same in every host",
                  "means what each host decides"),
+                ("The line under `## Notebook` of the instruction file, ", "stays the one named by the project's deciding",
+                 "is the one named by each host's own"),
                 ("A notebook with no item heading sentences, ", "loads whole; no shape is forced on it",
                  "loads only its title")):
             with self.subTest(new=new):
