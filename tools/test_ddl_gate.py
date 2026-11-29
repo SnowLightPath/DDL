@@ -373,8 +373,8 @@ A sentence that runs over two lines.
 
 ## Validation (L82-L93)
 
-# V1 core, docs (L87)
-# V2 core (L91)
+- V1 core, docs (L87)
+- V2 core (L91)
 
 ## Notes (L95-L104)
 
@@ -388,6 +388,10 @@ on two lines.
 def small_notebook(body=350):
     """SMALL_NOTEBOOK with an item body of `body` bytes."""
     return SMALL_NOTEBOOK.replace("@BODY@", "b" * body)
+
+
+# What Codex is given above a notebook's outline: unlike the whole notebook's header, it does not say not to re-read.
+OUTLINE_HEADER = "# design.md outline (injected by the DDL adapter; it stays in context)"
 
 
 # --- unit tests -----------------------------------------------------------------------------------
@@ -1597,7 +1601,7 @@ class OutlineTest(GateTest):
         for _ in range(2):
             self.assertEqual(ddl_gate.notebook_path(project, top), str(root / "design.md"))
             self.assertEqual(ddl_gate.validation_commands(project, top), {"make test", "make lint"})
-            self.assertEqual(self.start("codex", cwd), ddl_gate.DESIGN_HEADER + "\n\n"
+            self.assertEqual(self.start("codex", cwd), OUTLINE_HEADER + "\n\n"
                              + ddl_gate.notebook_outline(text, "design.md"))
         self.assertTrue(kept.is_file())
 
@@ -1620,10 +1624,19 @@ class OutlineTest(GateTest):
         outline = ddl_gate.notebook_outline(text, "design.md")
         for source in ("startup", "resume", "compact", "clear"):
             with self.subTest(source=source):
-                self.assertEqual(self.start("codex", cwd, source), ddl_gate.DESIGN_HEADER + "\n\n" + outline)
+                self.assertEqual(self.start("codex", cwd, source), OUTLINE_HEADER + "\n\n" + outline)
         self.assertEqual(kept.read_text(encoding="utf-8"), outline)
         self.assertEqual(sorted(path.name for path in (root / ".ddl").iterdir()), [".gitignore", "events.jsonl", "outline"])
         self.assertEqual((root / ".ddl" / ".gitignore").read_text(), "*\n")  # generated output: Git never sees it
+        # The instruction file's line means the same on both hosts: one that names the notebook itself asks for the
+        # whole notebook, the text Codex always got (the way back from the outline), and the file stays the outline.
+        guidance = root / ".claude" / "CLAUDE.md"
+        guidance.write_text(guidance.read_text(encoding="utf-8") + "\n## Notebook\n\n@../design.md\n", encoding="utf-8")
+        self.assertEqual(self.start("codex", cwd), ddl_gate.DESIGN_HEADER + "\n\n" + text)
+        self.assertEqual(kept.read_text(encoding="utf-8"), outline)
+        guidance.write_text(guidance.read_text(encoding="utf-8").replace("@../design.md", "@../.ddl/outline/design.md"),
+                            encoding="utf-8")
+        self.assertEqual(self.start("codex", cwd), OUTLINE_HEADER + "\n\n" + outline)
         # A notebook that loads whole: the text Codex always got, and the file says that it is the whole notebook.
         whole = "# design.md\n\n## Scopes\n\n- tools\n"
         (root / "design.md").write_text(whole)
@@ -1677,7 +1690,7 @@ class OutlineTest(GateTest):
         for runtime in ("claude", "codex"):
             for event, extra in self.STEPS[:2]:
                 self.assertIsNone(self.fire(runtime, event, str(linked), **extra))
-        self.assertEqual(self.start("codex", str(linked)), ddl_gate.DESIGN_HEADER + "\n\n"
+        self.assertEqual(self.start("codex", str(linked)), OUTLINE_HEADER + "\n\n"
                          + ddl_gate.notebook_outline(small_notebook(351), "design.md"))  # injected all the same
         self.assertFalse((linked / ".ddl").exists())
         self.assertFalse((main / ".ddl" / "outline").exists())  # nor does the main tree's file flip to this notebook
@@ -1703,7 +1716,7 @@ class OutlineTest(GateTest):
                     self.fire(runtime, event, cwd, **extra)
                     self.assertEqual(kept.read_text(encoding="utf-8"), ddl_gate.notebook_outline(text, "design.md"))
                     before = (kept.stat().st_ino, kept.stat().st_mtime_ns)
-                    self.fire(runtime, event, cwd, **extra)  # the first line carries the notebook's hash: left as it is
+                    self.fire(runtime, event, cwd, **extra)  # the file is what the gate derives now: left as it is
                     self.assertEqual((kept.stat().st_ino, kept.stat().st_mtime_ns), before)
         outline = kept.read_text(encoding="utf-8")
         kept.unlink()  # a missing file is written again
@@ -1712,7 +1725,41 @@ class OutlineTest(GateTest):
         kept.write_text(outline.replace("sha256 ", "sha256 0", 1), encoding="utf-8")  # and one with another hash
         self.fire("codex", "user-prompt-submit", cwd, prompt="go")
         self.assertEqual(kept.read_text(encoding="utf-8"), outline)
+        # So is one that names the notebook's hash and is not what this gate derives: another gate's outline.
+        for other in (outline.replace("- V1 core", "# V1 core"), outline + "One line more.\n", outline[:-1]):
+            with self.subTest(other=other[-40:]):
+                kept.write_text(other, encoding="utf-8")
+                self.fire("claude", "stop", cwd, last_assistant_message="Done.")
+                self.assertEqual(kept.read_text(encoding="utf-8"), outline)
         self.assertEqual([path.name for path in kept.parent.iterdir()], ["design.md"])  # no scratch file stays
+
+    def test_the_file_of_a_named_notebook_that_is_gone_is_removed(self):
+        root, cwd, kept = self.notebook("@../.ddl/outline/design.md")
+        for runtime in ("claude", "codex"):
+            for event, extra in self.STEPS:
+                with self.subTest(runtime=runtime, event=event):
+                    (root / "design.md").write_text(small_notebook(), encoding="utf-8")
+                    self.fire(runtime, "stop", cwd, last_assistant_message="Done.")
+                    self.assertTrue(kept.is_file())
+                    (root / "design.md").unlink()
+                    self.assertIsNone(self.fire(runtime, event, cwd, **extra))
+                    self.assertFalse(kept.exists())
+        # Only a file the gate may have written goes: a link in its place stays, and so does what it points at.
+        elsewhere = pathlib.Path(self.tmp) / "elsewhere.md"
+        elsewhere.write_text("not the gate's\n")
+        kept.symlink_to(elsewhere)
+        self.fire("claude", "stop", cwd, last_assistant_message="Done.")
+        self.assertTrue(kept.is_symlink())
+        self.assertEqual(elsewhere.read_text(), "not the gate's\n")
+        # Without a line that names the notebook, one that is gone leaves the file: no line says whose it was.
+        there = pathlib.Path(self.tmp) / "unnamed"
+        (there / ".git").mkdir(parents=True)
+        mark_project(there)
+        (there / "design.md").write_text(small_notebook(), encoding="utf-8")
+        self.fire("claude", "stop", str(there), last_assistant_message="Done.")
+        (there / "design.md").unlink()
+        self.fire("claude", "stop", str(there), last_assistant_message="Done.")
+        self.assertTrue((there / ".ddl" / "outline" / "design.md").is_file())
 
     def test_nothing_is_kept_outside_a_ddl_project_or_without_a_notebook(self):
         plain = pathlib.Path(self.tmp) / "plain"  # a notebook with item headings, and no `→ DDL-PROTOCOL` line
@@ -1769,7 +1816,7 @@ class OutlineTest(GateTest):
         # The turn that ends with a report is still held, and Codex still gets its outline.
         self.fire("claude", "stop", cwd, last_assistant_message=REPORT_TEXT)
         self.assertTrue(self.marker("outline").exists())
-        self.assertEqual(self.start("codex", cwd), ddl_gate.DESIGN_HEADER + "\n\n"
+        self.assertEqual(self.start("codex", cwd), OUTLINE_HEADER + "\n\n"
                          + ddl_gate.notebook_outline(small_notebook(), "design.md"))
 
 
@@ -9954,8 +10001,9 @@ class GateWalk:
             body = kept.read_text(encoding="utf-8") if kept.is_file() else ""
             self.hold(", sha256 {}, ".format(notebook_stamp(text)[0]) in body.split("\n", 1)[0],
                       "(g) after {} the kept outline begins {!r}, which is not the notebook's".format(event, body[:120]))
-            if codex:  # what Claude imports is what Codex is given, the whole notebook under its header alone
-                given = ddl_gate.DESIGN_HEADER + "\n\n" + (body if body.startswith("DDL notebook outline: ") else text)
+            if codex:  # what Claude imports is what Codex is given, each form under its own header
+                given = OUTLINE_HEADER + "\n\n" + body if body.startswith("DDL notebook outline: ") else \
+                    ddl_gate.DESIGN_HEADER + "\n\n" + text
                 self.hold(((out or {}).get("hookSpecificOutput") or {}).get("additionalContext") == given,
                           "(g) a Codex start was not given the kept outline")
             self.seen["fresh"] += self.stale

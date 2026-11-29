@@ -3804,7 +3804,8 @@ CONTEXT_NOTHING_NAMES = [
     "traffic.reads.over", "traffic.reads.repeats", "traffic.other.calls", "traffic.other.bytes", "traffic.inputs.shell",
     "traffic.inputs.write", "traffic.inputs.agent", "traffic.handoffs.count", "traffic.handoffs.bytes"]
 NO_WORKERS = {"count": 0, "requests": 0, "input": {"median": UNMEASURED, "max": UNMEASURED}}
-STARTUP_LIMITS = {"guidance": 12000, "userGuidance": 12000, "memory": 6000, "skills": 8000}  # bytes (the contract's)
+STARTUP_LIMITS = {"notebook": 48000, "guidance": 12000, "userGuidance": 12000, "memory": 6000,
+                  "skills": 8000}  # bytes (the contract's)
 NOT_FOUND = CONTEXT_NOTHING["workers"]  # workers there were, or may have been, and no way to find their records
 
 
@@ -4105,17 +4106,17 @@ class ContextTest(RunFixture):
                          {"scope": {"session": "S-3"}, "host": "codex", **CONTEXT_CODEX_PARTS, "skippedLines": 0,
                           "notMeasured": CONTEXT_CODEX_UNMEASURED})
 
-    def test_a_run_is_read_from_its_start_on_in_its_leads_record_with_its_runners_outputs_apart(self):
+    def test_a_run_is_read_from_its_start_on_in_every_record_of_its_lead_with_its_runners_outputs_apart(self):
         run = self.start_run([{"id": name, "kind": "write"} for name in ("I1", "I2", "I3", "I4")])
         plan, scope = self.run_record(run)["report"], {"run": run}
-        unread = ["skippedLines", "untimed"]  # no record of the lead's was read: neither is known
+        unread = ["skippedLines", "untimed", "returns"]  # no record of the lead's was read: none of them is known
         names = CONTEXT_NOTHING_NAMES[:11] + ["runner"] + CONTEXT_NOTHING_NAMES[11:] + unread
         nothing = {"scope": scope, "host": UNMEASURED, **CONTEXT_NOTHING, "runner": UNMEASURED,
                    **dict.fromkeys(unread, UNMEASURED), "notMeasured": ["host"] + names}
         got = self.measured("--run", run)
         self.assertEqual(got, nothing)  # nobody asked the plan's question yet, and no runner ran
         self.assertEqual(list(got), ["scope", "host", "lead", "workers", "runner", "traffic", "skippedLines", "untimed",
-                                     "notMeasured"])
+                                     "returns", "notMeasured"])
         # The runner's outputs: a Codex turn, a Claude result; not a file that is no item's, nor a link. Each usage
         # there is a turn's total, so it is told apart from the workers' requests, and whatever is known of the lead.
         out = self.run_dir(run) / "out"
@@ -4137,23 +4138,37 @@ class ContextTest(RunFixture):
         # A record that carries no time at all cannot be placed.
         record = self.run_dir(run) / "run.json"
         record.write_text(json.dumps(dict(self.run_record(run), startedAt="2026-11-20T10:00:13.000Z")))
-        self.started("S-asker", self.rows("small.jsonl", [
-            dict(context_reply("m0", 999), timestamp="2026-11-20T10:00:12.999Z"),
-            dict(context_reply("m1", 321), timestamp="2026-11-20T10:00:13.000Z"), context_reply("m2", 123)]))
+        small = [dict(context_reply("m0", 999), timestamp="2026-11-20T10:00:12.999Z"),
+                 dict(context_reply("m1", 321), timestamp="2026-11-20T10:00:13.000Z"), context_reply("m2", 123)]
+        self.started("S-asker", self.rows("small.jsonl", small))
         got = self.measured("--run", run)
         self.assertEqual((got["scope"], got["host"], got["lead"]["requests"], got["lead"]["input"]["first"],
-                          got["lead"]["input"]["max"], got["untimed"]), (scope, "claude", 1, 321, 321, 1))
+                          got["lead"]["input"]["max"], got["untimed"], got["returns"]), (scope, "claude", 1, 321, 321, 1, []))
         self.assertEqual((got["workers"], got["runner"]), (NO_WORKERS, runner))
         self.started("S-asker", self.rows("untimed.jsonl", [context_reply("m1", 321)]))
         self.assertEqual(self.measured("--run", run), dict(nothing, skippedLines=0, untimed=1,
-                                                           notMeasured=CONTEXT_NOTHING_NAMES))
-        # The session that answered it comes before the one that asked.
+                                                           notMeasured=CONTEXT_NOTHING_NAMES + ["returns"]))
+        # A second conversation of the lead's, the session that answered the plan's question: both are the Run's.
+        # While one of them cannot be placed in time nothing is derived, for the other's numbers are not the Run's.
         self.started("S-lead", self.claude_copy("lead"))
         self.ledger("claude", "S-lead", "answered", id=plan, choice=0)
+        self.assertEqual(self.measured("--run", run), dict(nothing, skippedLines=1, untimed=1,
+                                                           notMeasured=CONTEXT_NOTHING_NAMES + ["returns"]))
+        # Both placed: one sum, in the ledger's order. The first request of the second conversation is the lead's
+        # return to the Run, as the request after a compaction is.
+        self.started("S-asker", self.rows("small.jsonl", small))
+        got, later = self.measured("--run", run, "--over", "20"), CONTEXT_CLAUDE_LATER
+        self.assertEqual((got["lead"]["requests"], got["lead"]["input"]["first"], got["lead"]["input"]["max"],
+                          got["workers"], got["traffic"], got["skippedLines"], got["untimed"]),
+                         (6, 321, 9000, later["workers"], later["traffic"], 1, 1))
+        self.assertEqual(got["returns"], [{"after": "conversation", "next": 8000}, {"after": "compaction", "next": 1500}])
+        # A conversation without an entry in the Run adds nothing, and the one after it came back to nothing.
+        self.started("S-asker", self.rows("before.jsonl", small[:1]))
         got = self.measured("--run", run, "--over", "20")
-        self.assertEqual(got, {"scope": scope, "host": "claude", **CONTEXT_CLAUDE_LATER, "runner": runner,
-                               "skippedLines": 1, "untimed": 0, "notMeasured": CONTEXT_CLAUDE_UNMEASURED})
-        # The lead peer's bound session comes before both; until it is bound the question's session stays.
+        self.assertEqual(got, {"scope": scope, "host": "claude", **later, "runner": runner, "skippedLines": 1,
+                               "untimed": 0, "returns": [{"after": "compaction", "next": 1500}],
+                               "notMeasured": CONTEXT_CLAUDE_UNMEASURED})
+        # The lead peer's session is a conversation of the lead's too; until it is bound nothing changes.
         code, _, stderr = self.call("run-join", run, "--peer", "codex-lead", "--runtime", "codex", "--lead")
         self.assertEqual((code, stderr), (0, ""))
         self.assertEqual(self.measured("--run", run, "--over", "20"), got)
@@ -4166,25 +4181,39 @@ class ContextTest(RunFixture):
         joined = json.loads(peers.read_text())
         joined["peers"]["codex-lead"]["session"] = "S-peer"  # as the gate's hook binds it
         peers.write_text(json.dumps(joined))
-        self.assertEqual(self.measured("--run", run), dict(nothing, host="codex"))
-        self.started("S-peer", self.codex_copy("peer"), host="codex")
-        self.assertEqual(self.measured("--run", run, "--over", "20"),
-                         {"scope": scope, "host": "codex", **CONTEXT_CODEX_PARTS, "runner": runner,
-                          "skippedLines": 0, "untimed": 0, "notMeasured": CONTEXT_CODEX_UNMEASURED})
+        self.assertEqual(self.measured("--run", run), dict(nothing, host="codex"))  # it names no record yet
+        # The Claude conversation that answered the plan ended before this start, so the sum is the Codex one's; what
+        # a Codex record does not show (file reads, handoffs) is not measured in a sum that holds one.
+        record.write_text(json.dumps(dict(self.run_record(run), startedAt="2026-11-20T10:59:00.000Z")))
+        rollout = self.codex_copy("peer")
+        self.started("S-peer", rollout, host="codex")
+        got = self.measured("--run", run, "--over", "20")
+        self.assertEqual(got, {"scope": scope, "host": "codex", **CONTEXT_CODEX_PARTS, "runner": runner,
+                               "skippedLines": 1, "untimed": 0, "returns": [{"after": "compaction", "next": 800}],
+                               "notMeasured": CONTEXT_CODEX_UNMEASURED})
+        # Not the lead's, whatever they did under the plan's grant: a session another peer of the Run bound (it names
+        # no record here), and a Codex worker's session, whose rollout names the thread that started it.
+        joined["peers"]["codex-2"] = dict(joined["peers"]["codex-lead"], session="S-peer-2")
+        peers.write_text(json.dumps(joined))
+        self.ledger("codex", "S-peer-2", "allowed", id=plan, allow="read")
+        self.started("S-child", str(pathlib.Path(rollout).with_name("rollout-2026-11-20T11-05-00-thread-child.jsonl")),
+                     host="codex")
+        self.ledger("codex", "S-child", "allowed", id=plan, allow="read")
+        self.assertEqual(self.measured("--run", run, "--over", "20"), got)
         # A worker of the runner's that named no usage: the spread of the others is not the spread of all, and its
-        # line that is no JSON is counted with the record's.
+        # line that is no JSON is counted with the records'.
         (out / "I3.jsonl").write_text('{"type":"error","message":"sample"}\nnot json\n')
         got = self.measured("--run", run)
         self.assertEqual((got["runner"], got["skippedLines"]),
-                         ({"count": 3, "turnInput": {"median": UNMEASURED, "max": UNMEASURED}}, 1))
+                         ({"count": 3, "turnInput": {"median": UNMEASURED, "max": UNMEASURED}}, 2))
         # A Run is found in its own project's ledger only.
         self.refuses("--run", "N-ffffffffffff", says="not in this project's ledger")
         self.refuses("--run", run, cwd=self.tmp / "elsewhere", says="needs its DDL project as the working directory")
         self.refuses("--run", "N-1")
 
-    def test_a_runs_report_adds_the_context_and_traffic_lines_from_its_leads_record(self):
+    def test_a_runs_report_adds_the_context_and_traffic_lines_from_its_leads_records(self):
         run = self.start_run([{"id": "I1", "kind": "write"}])
-        record = self.run_dir(run) / "run.json"
+        record, plan = self.run_dir(run) / "run.json", self.run_record(run)["report"]
         record.write_text(json.dumps(dict(self.run_record(run), startedAt="2026-11-20T10:00:00.000Z")))
         keep = 'python3 "$HOME/.claude/hooks/ddl_gate.py" keep --run {} -- python3 tools/test_x.py'.format(run)
         rows = [context_reply("m1", 147600, context_call("c1", "Bash", command=keep)),
@@ -4214,12 +4243,33 @@ class ContextTest(RunFixture):
             "コンテキスト: lead 中央値 148k、最大 212k（コンパクション 0 回）。ワーカー 0 本 中央値 未計測、最大 未計測",
             "やりとり: 出力 2.5 MB のうち会話へ 661 kB。上限を超えた返答 3 件、同じ範囲の読み直し 1 件"])
         self.assertTrue(en[5].startswith("Flow: ") and ja[5].startswith("稼働: "))  # directly after the flow line
+        # The lead goes on in a second conversation, known by what it did under the plan's grant, and resumes it
+        # later. The first request of each is its return to the Run: the Context line names the largest of them.
+        self.started("S-next", self.rows("next.jsonl", [
+            dict(context_reply("n1", 140600), timestamp="2026-11-20T11:00:01.000Z"),
+            dict(context_reply("n2", 150000), timestamp="2026-11-20T11:00:02.000Z"),
+            dict(context_reply("n3", 99000), timestamp="2026-11-20T12:00:01.000Z")]))
+        self.ledger("claude", "S-next", "allowed", id=plan, allow="read")
+        self.ledger("claude", "S-next", "session-start", ts="2026-11-20T12:00:00.000Z", rule="resume")
+        self.assertEqual(self.measured("--run", run)["returns"], [{"after": "conversation", "next": 140600},
+                                                                  {"after": "resume", "next": 99000}])
+        self.assertEqual(self.call("report", "--run", run, "--language", "en")[1].splitlines()[6:8], [
+            "Context: lead median 148k, max 212k (compactions 0, after a return at most 141k); 0 workers median "
+            "not measured, max not measured", en[7]])
+        self.assertEqual(self.call("report", "--run", run, "--language", "ja")[1].splitlines()[6],
+                         "コンテキスト: lead 中央値 148k、最大 212k（コンパクション 0 回、直後 最大 141k）。"
+                         "ワーカー 0 本 中央値 未計測、最大 未計測")
         # A Codex lead's record shows no file read: the rereads are not measured, and the rest stays as derived.
         self.started("S-lead", self.codex_copy("lead-codex"), host="codex")
         record.write_text(json.dumps(dict(self.run_record(run), startedAt="2026-11-20T00:00:00.000Z")))
         self.assertRegex(self.call("report", "--run", run, "--language", "en")[1].splitlines()[7],
                          r"^Traffic: output 1\.8 MB, 29 B of it into the conversation; 0 replies over the limit, "
                          r"not measured rereads of the same range$")
+        # A conversation of the lead's that names no record (it worked under two grants, the plan's among them): both
+        # lines say so, for a sum of the others is no Run's.
+        other = "R-" + "1" * 16
+        self.ledger("claude", "S-third", "allowed", id=other, grants=[other, plan], allow="read")
+        self.assertEqual(tuple(self.call("report", "--run", run, "--language", "en")[1].splitlines()[6:8]), NO_CONTEXT)
 
     def test_startup_prints_the_static_sizes_for_each_host_and_nothing_outside_a_ddl_project(self):
         def skill(base, name, text):
@@ -4244,18 +4294,23 @@ class ContextTest(RunFixture):
         (claude / "skills" / "loose.md").write_text("---\ndescription: a file, not a skill\n---\n")
         skill(project / ".claude" / "skills", "local", "---\ndescription: Local\n---\n")
         def sized(host, sizes):
-            """The object for `sizes`: what is not measured in them is named again (the plugins' skills never are)."""
+            """The object for `sizes`: what is not measured in them is named again (the plugins' skills and those a
+            host's settings switch off never are), and a notebook that is there says its form and its own bytes."""
+            skills = dict(sizes["skills"], switchedOff=UNMEASURED)
             if host == "claude":  # Claude alone says how many skills it keeps from the model
-                sizes = dict(sizes, skills=dict(sizes["skills"], notOffered=hidden))
-            return {"host": host, "startup": sizes, "limits": STARTUP_LIMITS, "over": [], "notMeasured": [
-                "startup." + name for name in ("memory",) if sizes[name] == UNMEASURED] + ["startup.skills.plugins"]}
+                skills["notOffered"] = hidden
+            sizes = dict(sizes, skills=skills)
+            return {"host": host, "startup": sizes, **form, "limits": STARTUP_LIMITS, "over": [], "notMeasured": [
+                "startup." + name for name in ("guidance", "memory") if sizes[name] == UNMEASURED]
+                + ["startup.skills.plugins", "startup.skills.switchedOff"]}
 
         sizes = {"notebook": 321, "guidance": guidance, "userGuidance": 0, "memory": UNMEASURED,
                  "skills": {"count": 5, "bytes": 11 + 10 + 24 + 0 + 5, "plugins": UNMEASURED}}
-        hidden = 0
+        hidden, form = 0, {"notebookForm": "whole", "notebookWhole": 321}  # the line names the notebook itself
         got = self.measured("--startup", "--runtime", "claude")
         self.assertEqual(got, sized("claude", sizes))
-        self.assertEqual(list(got["startup"]["skills"]), ["count", "bytes", "notOffered", "plugins"])
+        self.assertEqual(list(got), ["host", "startup", "notebookForm", "notebookWhole", "limits", "over", "notMeasured"])
+        self.assertEqual(list(got["startup"]["skills"]), ["count", "bytes", "notOffered", "plugins", "switchedOff"])
         # A skill the frontmatter keeps from the model is not listed to it: neither counted nor sized, but told.
         skill(claude / "skills", "zeta", "---\nname: zeta\ndescription: A command only the human starts\n"
                                          "disable-model-invocation: true\n---\n")
@@ -4269,28 +4324,35 @@ class ContextTest(RunFixture):
         skill(claude / "skills", "mu", "---\ndescription: >-\n  disable-model-invocation: true\ndisable-model-invocation: no\n---\n")
         hidden, sizes["skills"] = 4, {"count": 8, "bytes": 50 + 7 + 37 + 30, "plugins": UNMEASURED}
         self.assertEqual(self.measured("--startup", "--runtime", "claude"), sized("claude", sizes))
-        self.assertEqual(got["notMeasured"], ["startup.memory", "startup.skills.plugins"])
+        self.assertEqual(got["notMeasured"], ["startup.memory", "startup.skills.plugins", "startup.skills.switchedOff"])
         (claude / "CLAUDE.md").write_text("u" * 45)
         memory = claude / "projects" / re.sub(r"[^A-Za-z0-9]", "-", self.root) / "memory" / "MEMORY.md"
         memory.parent.mkdir(parents=True)
         memory.write_text("m" * 77)
-        (project / "notes" / "plan.md").unlink()  # a notebook that is not there counts nothing
+        (project / "notes" / "plan.md").unlink()  # a notebook that is not there counts nothing and has no form
         sizes.update(notebook=0, userGuidance=45, memory=77)
+        form = {}
         self.assertEqual(self.measured("--startup", "--runtime", "claude"), sized("claude", sizes))
         (project / "src").mkdir()
         for argv, cwd in ((["--startup", "--runtime=claude", "--cwd", str(project / "src")], self.tmp / "elsewhere"),
                           (["--runtime", "claude", "--startup"], project / "src")):
             with self.subTest(argv=argv):
                 self.assertEqual(self.measured(*argv, cwd=cwd), sized("claude", sizes))
-        # Codex: its own user-level file and skill directories, by default under the home; no memory is derived.
-        codex = dict(sizes, userGuidance=0, memory=UNMEASURED, skills={"count": 0, "bytes": 0, "plugins": UNMEASURED})
-        self.assertEqual(self.measured("--startup", "--runtime", "codex"), sized("codex", codex))
+        # Codex: its own instruction file (Claude's is not what it starts with), its user-level file and skill
+        # directories, by default under the home; no memory is derived.
+        codex = dict(sizes, guidance=UNMEASURED, userGuidance=0, memory=UNMEASURED,
+                     skills={"count": 0, "bytes": 0, "plugins": UNMEASURED})
+        got = self.measured("--startup", "--runtime", "codex")
+        self.assertEqual(got, sized("codex", codex))
+        self.assertEqual(got["notMeasured"][0], "startup.guidance")
+        (project / "AGENTS.md").write_text("p" * 21)  # the project's file for Codex, marked or not
         (home / ".codex").mkdir()
         (home / ".codex" / "AGENTS.md").write_text("a" * 33)
         skill(home / ".codex" / "skills", "one", "---\ndescription: One\n---\n")
         skill(project / ".agents" / "skills", "two", "---\nname: two\ndescription: 'Two!'\n---\n")
-        codex.update(userGuidance=33, skills={"count": 2, "bytes": 7, "plugins": UNMEASURED})
+        codex.update(guidance=21, userGuidance=33, skills={"count": 2, "bytes": 7, "plugins": UNMEASURED})
         self.assertEqual(self.measured("--startup", "--runtime", "codex"), sized("codex", codex))
+        self.assertEqual(self.measured("--startup", "--runtime", "claude"), sized("claude", sizes))  # still its own
         codex.update(userGuidance=0, skills={"count": 1, "bytes": 4, "plugins": UNMEASURED})
         self.assertEqual(self.measured("--startup", "--runtime", "codex", CODEX_HOME=str(self.tmp / "codex-home")),
                          sized("codex", codex))
@@ -4324,21 +4386,101 @@ class ContextTest(RunFixture):
         self.assertEqual(over(12001, 12000, 6000, 8000), ["guidance"])
         self.assertEqual(over(12000, 12001, 6001, 8001), ["userGuidance", "memory", "skills"])
         self.assertEqual(over(12001, 12001, None, 8001), ["guidance", "userGuidance", "skills"])  # not measured: never over
-        # Codex: its own user-level file and skills (none here), no memory; the notebook has no limit yet.
-        (self.project / "design.md").write_text("n" * 99999)
+        # Codex: its own instruction file (none here, so never over), user-level file and skills (none here), no
+        # memory.
+        self.assertEqual(over(12001, 12001, 6001, 8001, host="codex"), [])
+        (self.project / "AGENTS.md").write_text("a" * 12001)
         self.assertEqual(over(12001, 12001, 6001, 8001, host="codex"), ["guidance"])
 
-    def test_startup_sizes_the_notebook_session_start_injects_for_the_directory(self):
-        # No notebook is named: below the repository's design.md a package's own is the nearer one.
-        (self.project / "design.md").write_text("r")
-        (self.project / "pkg").mkdir()
-        (self.project / "pkg" / "design.md").write_text("pp")
-        for cwd, size in ((self.project, 1), (self.project / "pkg", 2)):
+    def test_startup_sizes_what_loads_of_the_notebook_and_says_its_form(self):
+        project, guidance = self.project, self.project / "CLAUDE.md"
+        marked = guidance.read_text(encoding="utf-8")
+
+        def sizes(host, cwd=project):
+            got = self.measured("--startup", "--runtime", host, "--cwd", str(cwd))
+            return got["startup"]["notebook"], got.get("notebookForm"), got.get("notebookWhole")
+
+        def injected(cwd=project):
+            """The bytes a Codex SessionStart adds to the context in `cwd`; the gate keeps the outline file on the way."""
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                out = ddl_gate_core.handle_session_start("codex", {
+                    "session_id": "S-start", "cwd": str(cwd), "hook_event_name": "SessionStart", "source": "startup"})
+            return len(out["hookSpecificOutput"]["additionalContext"].encode("utf-8"))
+
+        # No notebook is named: below the repository's design.md a package's own is the nearer one. Neither has an
+        # item heading, so each loads whole: Codex is given it under a header, Claude would import the kept file.
+        (project / "design.md").write_text("r")
+        (project / "pkg").mkdir()
+        (project / "pkg" / "design.md").write_text("pp")
+        kept = project / ".ddl" / "outline"
+        for cwd, size, file in ((project, 1, kept / "design.md"), (project / "pkg", 2, kept / "pkg" / "design.md")):
             with self.subTest(cwd=cwd):
-                with mock.patch.dict(os.environ, self.env, clear=True):
-                    injected = ddl_gate_core.session_notebook(ddl_gate_core.project_decision(str(cwd)))[1]
-                got = self.measured("--startup", "--runtime", "codex", "--cwd", str(cwd))
-                self.assertEqual((got["startup"]["notebook"], len(injected)), (size, size))
+                found = sizes("codex", cwd), sizes("claude", cwd)
+                self.assertFalse(file.exists())  # sizing derives in memory: only a hook event writes the file
+                self.assertEqual(found, ((injected(cwd), "whole", size), (file.stat().st_size, "whole", size)))
+        # A notebook with item headings loads as its outline, which is the file the gate keeps for Claude's import.
+        text = "# Notes\n\n## Experience\n\n" + "".join(
+            "### E{0} Scene {0}\n\nIntro {0}.\n\n1. **Item {0}.** {1}\n\n".format(n, "b" * 400) for n in (1, 2))
+        parts = ["### E1 Scene 1 (L5-L9)\n\nIntro 1.\n\n1. Item 1. (L9)\n\n",
+                 "### E2 Scene 2 (L11-L15)\n\nIntro 2.\n\n1. Item 2. (L15)\n"]
+        (project / "design.md").write_text(text)
+        outline = injected() - len("# design.md outline (injected by the DDL adapter; it stays in context)\n\n")
+        self.assertTrue((kept / "design.md").read_text().endswith("## Experience\n\n" + "".join(parts)))
+        self.assertEqual((kept / "design.md").stat().st_size, outline)
+        self.assertEqual((sizes("codex"), sizes("claude")), ((injected(), "outline", len(text)), (outline, "outline", len(text))))
+        # The instruction file's line says which form, the same for both hosts: one that names the notebook itself
+        # asks for the whole notebook, one that names the kept file for the outline.
+        guidance.write_text(marked + "\n## Notebook\n\n@design.md\n", encoding="utf-8")
+        self.assertEqual((sizes("codex"), sizes("claude")), ((injected(), "whole", len(text)), (len(text), "whole", len(text))))
+        self.assertGreater(injected(), len(text))  # Codex's header is part of what loads
+        guidance.write_text(marked + "\n## Notebook\n\n@.ddl/outline/design.md\n", encoding="utf-8")
+        self.assertEqual((sizes("codex"), sizes("claude")), ((injected(), "outline", len(text)), (outline, "outline", len(text))))
+        # The limit is on what loads. An outline over it names the part each scene takes, for doctor to show.
+        with mock.patch.dict(ddl_run.STARTUP_LIMITS, notebook=outline):
+            got = self.measured("--startup", "--runtime", "claude")
+            self.assertEqual((got["over"], "notebookScenes" in got, got["limits"]["notebook"]), ([], False, outline))
+        with mock.patch.dict(ddl_run.STARTUP_LIMITS, notebook=outline - 1):
+            got = self.measured("--startup", "--runtime", "claude")
+        self.assertEqual((got["over"], got["notebookScenes"]), (["notebook"], [
+            {"scene": "E1 Scene 1", "bytes": len(parts[0])}, {"scene": "E2 Scene 2", "bytes": len(parts[1])}]))
+        self.assertEqual(list(got), ["host", "startup", "notebookForm", "notebookWhole", "notebookScenes", "limits",
+                                     "over", "notMeasured"])
+
+    def test_check_holds_both_hosts_to_the_limits_in_one_call(self):
+        def check(*argv, cwd=None):
+            code, stdout, stderr = self.call("context", "--check", *argv, cwd=cwd)
+            self.assertEqual(stderr, "")
+            return code, stdout.splitlines()
+
+        # Outside a DDL project nothing is sized.
+        self.assertEqual(check(cwd=self.tmp / "elsewhere"), (0, ["CONTEXT_OK"]))
+        self.assertEqual(check("--cwd", str(self.tmp / "elsewhere")), (0, ["CONTEXT_OK"]))
+        # Nothing is over its limit; a limited material that is not measured is named all the same.
+        unsized = ["not measured: claude memory", "not measured: codex guidance", "not measured: codex memory"]
+        self.assertEqual(check(), (0, ["CONTEXT_OK"] + unsized))
+        self.assertEqual(check("--cwd=" + str(self.project), cwd=self.tmp / "elsewhere"), (0, ["CONTEXT_OK"] + unsized))
+        # What is over is named per host with its size and its limit, as `--startup` lists it, and the exit is 1.
+        (self.project / "design.md").write_text("n" * 48001)  # no item heading: it loads whole on both hosts
+        (self.project / "AGENTS.md").write_text("a" * 12001)
+        code, lines = check()
+        told = []
+        for host in ("claude", "codex"):
+            got = self.measured("--startup", "--runtime", host)
+            told += ["{} {}: {} of {} B".format(host, name, got["startup"][name], got["limits"][name])
+                     for name in got["over"]]
+        self.assertEqual([line.split(":")[0] for line in told], ["claude notebook", "codex notebook", "codex guidance"])
+        self.assertEqual((code, lines), (1, told + ["not measured: claude memory", "not measured: codex memory"]))
+        # A notebook that is there and cannot be read is not measured: never CONTEXT_OK.
+        (self.project / "AGENTS.md").write_text("a")
+        (self.project / "design.md").chmod(0)
+        self.addCleanup((self.project / "design.md").chmod, 0o644)
+        if os.access(str(self.project / "design.md"), os.R_OK):
+            self.skipTest("this user reads a file without permission")
+        self.assertEqual(check(), (1, ["not measured: claude notebook", "not measured: claude memory",
+                                       "not measured: codex notebook", "not measured: codex memory"]))
+        self.assertEqual(self.measured("--startup", "--runtime", "claude")["notMeasured"], [
+            "startup.notebook", "startup.memory", "startup.skills.plugins", "startup.skills.switchedOff", "notebookForm",
+            "notebookWhole"])
 
     def test_a_usage_error_exits_2_and_prints_nothing(self):
         for argv in ([], ["--bogus"], ["--session"], ["--session", ""], ["--session", "S", "--run", "N-0123456789ab"],
@@ -4348,7 +4490,9 @@ class ContextTest(RunFixture):
                      ["--session", "S", "--cwd", "."], ["--startup"], ["--startup", "--runtime", "gemini"],
                      ["--startup", "--runtime", "claude", "--over", "1"], ["--startup", "--runtime", "claude", "--cwd", ""],
                      ["--startup", "--runtime", "claude", "--session", "S"],
-                     ["--startup", "--runtime", "claude", "--language", "en"], ["--startup=1", "--runtime", "claude"]):
+                     ["--startup", "--runtime", "claude", "--language", "en"], ["--startup=1", "--runtime", "claude"],
+                     ["--check", "--runtime", "claude"], ["--check", "--startup"], ["--check", "--cwd", ""],
+                     ["--check=1"], ["--check", "--check"], ["--check", "--session", "S"]):
             with self.subTest(argv=argv):
                 self.refuses(*argv)
         self.assertEqual(self.events("session-start"), [])  # and it wrote nothing
