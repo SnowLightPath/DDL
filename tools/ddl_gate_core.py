@@ -8345,6 +8345,7 @@ OUTLINE_REASONS = {"outside": "the notebook lies outside the work tree",
 OUTLINE_WHOLE = ("Intent", "Direction", "Acceptance Gates")  # the sections an outline carries whole
 OUTLINE_FENCE = _Pattern("OUTLINE_FENCE", r"`{3,}|~{3,}")
 OUTLINE_ITEM = _Pattern("OUTLINE_ITEM", r" {0,3}(\d+)[.)][ \t]+(\*\*)?")  # a numbered item; where its bold opening begins
+OUTLINE_BOLD = _Pattern("OUTLINE_BOLD", r"\*\*(?=[^\s*])")  # the bold opening of a paragraph item, at the line's first column
 OUTLINE_MARKER = _Pattern("OUTLINE_MARKER", r"(?:[-*+]|\d+[.)])\s+")
 OUTLINE_SENTENCE = _Pattern("OUTLINE_SENTENCE",
                             r"""(?:[。！？]|[.!?](?=["'”’)\]」』）*_]*(?:\s|$)))["'”’)\]」』）*_]*""")
@@ -8371,7 +8372,7 @@ def notebook_stamp(text):
 
 def notebook_outline(text, name, scenes=None, sections=None):
     """The outline of the notebook `text`, whose display name is `name` (its path from the top of the work tree);
-    None when the whole notebook loads instead: no numbered item under `## Experience` opens with a bold sentence,
+    None when the whole notebook loads instead: no item under `## Experience` opens with bold text (items, below),
     the outline has three quarters of the notebook's bytes or more (UTF-8), or a code fence, closed or not, holds a
     `## ` heading that names the Binding Decisions. `scenes`, a list, gets (the heading's text, the bytes of its
     part of the outline) for each `### ` scene under `## Experience`, in the notebook's order: the part runs from
@@ -8386,9 +8387,9 @@ def notebook_outline(text, name, scenes=None, sections=None):
     notebook's order; a range ` (L<first>-L<last>)` runs up to the last line of the section that is not blank:
       Intent, Direction, Acceptance Gates  whole
       Experience         the heading; the text before the first `### `; for each `### ` scene its heading with the
-                         range, the paragraphs before its first numbered item, table or fence, and for each numbered
-                         item (`N.` or `N)`, then blanks) that opens with a bold sentence the line
-                         `N. <sentence> (L<line>)`; a bold opening that wraps is read up to its closing `**`
+                         range, the paragraphs before its first item, table or fence, and for each item that opens
+                         with bold text its heading sentence with its line: `N. <sentence> (L<line>)` for a
+                         numbered item, `<sentence> (L<line>)` for a paragraph item (items, below)
       Binding Decisions  (any `## ` title that holds the two words, in any letter case) the heading with its range;
                          every line below it as it stands, except that a row of a table loses its last cell
                          (Source). The section whole, as it stands, whenever a row cannot be read with
@@ -8399,10 +8400,24 @@ def notebook_outline(text, name, scenes=None, sections=None):
       Principles, Core Principles  the heading with its range; for each `### ` its heading with the range and its
                          first sentence, a leading list marker dropped
       Validation         the heading with its range; for each check the list item `- V<n> <scopes> (L<line>)`, read
-                         from its comment line `# V<n> <scopes>: …` in a code block, up to the first colon
+                         from its comment line in a code block: `# V<n> <scopes>: …` up to the first colon, or,
+                         when the colon follows `V<n>` directly (the protocol's `# V<n>: <scopes>`), without that
+                         colon and up to the next one or the line's end
       any other          the heading with its range, its first paragraph, and its `### ` headings with their ranges
     A first sentence ends at the first `。`, `！`, `？`, or `.`, `!`, `?` before a blank or the line's end, in the
-    subsection's first paragraph; a paragraph without one is taken whole."""
+    subsection's first paragraph; a paragraph without one is taken whole.
+
+    Items: under `## Experience` an item is a numbered list item (`N.` or `N)`, then blanks) or a paragraph, and
+    its heading sentence is the bold text it opens with, whatever label stands inside the bold. An item opens with
+    bold text when its first characters (a numbered item's after its mark) are `**` and the bold closes on the
+    same line or on a following line of the same paragraph (the lines are joined by a blank; a blank line, a
+    fence, a table's row, a heading or a numbered item ends the paragraph). A paragraph is an item only when it
+    opens so: its `**` stands at the first column of a line that follows a blank line, a heading or a fence's
+    closing line, and the character after it is neither a blank nor `*` (a line of asterisks is a rule). Such a
+    paragraph is an item, not a lead paragraph of its scene; one whose bold never closes is an ordinary paragraph.
+    Bold text that opens a table's row, a line inside a fence, a bullet's list item or an indented line (a list
+    item's continuation) makes no item, and neither does a line that begins no paragraph. The whole notebook loads
+    when no item of either form opens with bold text, wherever it stands under `## Experience`."""
     lines = [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
     if lines and not lines[-1]:
         lines.pop()
@@ -8439,20 +8454,40 @@ def notebook_outline(text, name, scenes=None, sections=None):
         return not fenced[i] and lines[i].lstrip().startswith("|")
 
     def item(i):
-        """(number, bold sentence or None) when line i is a numbered item, else None. A bold opening that wraps is
-        read through the lines of its paragraph, joined by a blank, up to the closing `**`."""
-        found = None if fenced[i] else OUTLINE_ITEM.match(lines[i])
-        if not found or not found[2]:
-            return (found[1], None) if found else None
+        """(mark, heading sentence or None) when line i opens an item, else None (items, in the description above):
+        the mark is `N. ` for a numbered item, whose sentence is None when it does not open with bold text, and
+        empty for a paragraph item, which is one only when it does. A bold opening that wraps is read through the
+        lines of its paragraph, joined by a blank, up to the closing `**`."""
+        if fenced[i]:
+            return None
+        found = OUTLINE_ITEM.match(lines[i])
+        mark = found[1] + ". " if found else ""
+        if found and not found[2]:
+            return mark, None
+        if not found:  # a paragraph: its first line follows a blank line, a heading or a fence's closing line
+            before = lines[i - 1] if i else ""
+            if before.strip() and not (fenced[i - 1] or before.startswith("#")):
+                return None
+            found = OUTLINE_BOLD.match(lines[i])
+            if not found:
+                return None
         words, j = [lines[i][found.end():].strip()], i + 1
         while "**" not in words[-1]:
             if j == count or not lines[j].strip() or fenced[j] or table(j) or lines[j].startswith("#") \
                     or OUTLINE_ITEM.match(lines[j]):
-                return found[1], None  # the paragraph ends before the bold does: no heading sentence
+                return (mark, None) if mark else None  # the paragraph ends before the bold does: no heading sentence
             words.append(lines[j].strip())
             j += 1
         opening = " ".join(words)
-        return found[1], opening[:opening.index("**")] or None
+        return mark, opening[:opening.index("**")] or None
+
+    def check(i):
+        """`V<n> <scopes>` of the check whose comment is line i: the text after `#` up to the first colon; when
+        that is `V<n>` alone (the protocol's form, the colon after the name), the scopes are what follows, up to
+        the next colon or the line's end."""
+        name, _, rest = lines[i].strip()[1:].partition(":")
+        name, scopes = name.strip(), rest.partition(":")[0].strip()
+        return name if len(name.split()) > 1 or not scopes else name + " " + scopes
 
     def gap():
         if out[-1] != "":
@@ -8544,7 +8579,7 @@ def notebook_outline(text, name, scenes=None, sections=None):
                     i += 1
                 out += lines[a + 1:bottom(a, i)]
                 gap()
-                out += ["{}. {} (L{})".format(*found, i + 1) for i, found in ((i, item(i)) for i in range(a + 1, b))
+                out += ["{}{} (L{})".format(*found, i + 1) for i, found in ((i, item(i)) for i in range(a + 1, b))
                         if found and found[1]]
             gap()
             parts.append((None, len(out)))  # where the last scene's part ends
@@ -8563,7 +8598,7 @@ def notebook_outline(text, name, scenes=None, sections=None):
                 out += [heading(a, b)] + sentence(a, b, True)
         elif title == "Validation":
             out += [heading(start, end), ""]
-            out += ["- {} (L{})".format(lines[i].strip()[1:].split(":", 1)[0].strip(), i + 1)
+            out += ["- {} (L{})".format(check(i), i + 1)
                     for i in range(start + 1, end) if fenced[i] and OUTLINE_CHECK.match(lines[i].lstrip())]
         else:
             out += [heading(start, end), ""]

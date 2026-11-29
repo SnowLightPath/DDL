@@ -1612,6 +1612,33 @@ class OutlineTest(GateTest):
             "# T\n\n## Experience\n\n### E1 S (L5-L15)\n\nIntro.\n\n1. Tab after the mark. (L9)\n2. A paren mark. (L10)\n"
             "3. A bold sentence that wraps. (L11)\n"))
 
+    def test_a_paragraph_that_opens_with_bold_text_is_an_item_and_no_lead_paragraph(self):
+        # Carried with its line, whatever label stands inside the bold, beside a numbered item; a bold that never
+        # closes leaves an ordinary paragraph, here a lead one. No item: bold text in a line that begins no
+        # paragraph, in a bullet's item, an indented line, a table's row or a fence, and a rule of asterisks.
+        text = ("# T\n\n## Experience\n\n### E1 S\n\nLead.\n\n**Never closed: a lead paragraph.\n\n"
+                "**E1. A paragraph item.** " + "b" * 600 + "\n\n**A bold opening that\nwraps.** body\n\n"
+                "Text, then\n**no opening.** body\n\n- **A bullet's item.** body\n\n    **An indented line.** body\n\n"
+                "| **A row.** |\n|---|\n\n```\n**Inside a fence.** body\n```\n**After the fence.** body\n\n"
+                "***\nA rule, then **bold** text.\n\n2. **Numbered.** body\n")
+        self.assertEqual(ddl_gate.notebook_outline(text, "design.md").split("\n", 2)[2], (
+            "# T\n\n## Experience\n\n### E1 S (L5-L34)\n\nLead.\n\n**Never closed: a lead paragraph.\n\n"
+            "E1. A paragraph item. (L11)\nA bold opening that wraps. (L13)\nAfter the fence. (L29)\n2. Numbered. (L34)\n"))
+        # The whole-notebook rule counts both forms: one paragraph item gives an outline, a bullet's bold text none.
+        only = "# T\n\n## Experience\n\n### E1 S\n\n{}**Only item.** " + "b" * 300 + "\n"
+        self.assertTrue(ddl_gate.notebook_outline(only.format(""), "design.md").endswith(
+            "### E1 S (L5-L7)\n\nOnly item. (L7)\n"))
+        self.assertIsNone(ddl_gate.notebook_outline(only.format("- "), "design.md"))
+
+    def test_a_check_keeps_its_scopes_in_both_forms_of_its_comment(self):
+        # `# V<n> <scopes>: …` is read up to the first colon (SMALL_OUTLINE's V1); the protocol's `# V<n>: <scopes>`
+        # loses the name's colon and is read up to the next one or the line's end.
+        for comment, told in (("# V2: core, docs", "- V2 core, docs (L91)"), ("# V2: core: the linter", "- V2 core (L91)"),
+                              ("# V2:", "- V2 (L91)")):
+            with self.subTest(comment=comment):
+                outline = ddl_gate.notebook_outline(small_notebook().replace("# V2 core", comment), "design.md")
+                self.assertEqual(outline.split("\n", 2)[2], SMALL_OUTLINE.replace("- V2 core (L91)", told))
+
     def test_binding_decisions_are_never_dropped_or_cut(self):
         shape = "# T\n\n## Experience\n\n### E1 S\n\n1. **Item.** " + "b" * 3000 + "\n\n{}\n## After\n\nText.\n"
         table = "| Decision | Why | Source |\n|---|---|---|\n| keep `a` | why | src |\n"
