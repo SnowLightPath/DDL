@@ -4300,7 +4300,9 @@ class ContextTest(RunFixture):
             if host == "claude":  # Claude alone says how many skills it keeps from the model
                 skills["notOffered"] = hidden
             sizes = dict(sizes, skills=skills)
-            return {"host": host, "startup": sizes, **form, "limits": STARTUP_LIMITS, "over": [], "notMeasured": [
+            # The line is each host's own: Codex's instruction file holds none here, whatever Claude's names.
+            return {"host": host, "startup": sizes, **dict(form, **({"notebookLine": "none"} if host == "codex" else {})),
+                    "limits": STARTUP_LIMITS, "over": [], "notMeasured": [
                 "startup." + name for name in ("guidance", "memory") if sizes[name] == UNMEASURED]
                 + ["startup.skills.plugins", "startup.skills.switchedOff"]}
 
@@ -4436,15 +4438,38 @@ class ContextTest(RunFixture):
         self.assertTrue((kept / "design.md").read_text().endswith("## Experience\n\n" + "".join(parts)))
         self.assertEqual((kept / "design.md").stat().st_size, outline)
         self.assertEqual((sizes("codex"), sizes("claude")), ((injected(), "outline", len(text)), (0, "none", len(text))))
-        # The instruction file's line says which form, the same for both hosts: one that names the notebook itself
-        # asks for the whole notebook, one that names the kept file for the outline.
+        # The line of a host's own instruction file says which form that host starts with: one that names the notebook
+        # itself asks for the whole notebook, one that names the kept file for the outline. Codex has no instruction
+        # file here: its line reads `none` and it is given the outline, whatever Claude's line says.
         guidance.write_text(marked + "\n## Notebook\n\n@design.md\n", encoding="utf-8")
-        self.assertEqual((sizes("codex", line="notebook"), sizes("claude", line="notebook")),
-                         ((injected(), "whole", len(text)), (len(text), "whole", len(text))))
-        self.assertGreater(injected(), len(text))  # Codex's header is part of what loads
+        self.assertEqual((sizes("codex"), sizes("claude", line="notebook")),
+                         ((injected(), "outline", len(text)), (len(text), "whole", len(text))))
         guidance.write_text(marked + "\n## Notebook\n\n@.ddl/outline/design.md\n", encoding="utf-8")
-        self.assertEqual((sizes("codex", line="outline"), sizes("claude", line="outline")),
+        self.assertEqual((sizes("codex"), sizes("claude", line="outline")),
                          ((injected(), "outline", len(text)), (outline, "outline", len(text))))
+        # With both hosts' files and different lines, each host is sized by its own line, by `--startup` and by
+        # `--check`, which names the one host whose notebook is over the limit. A Codex file without the line is
+        # the outline again.
+        agents, unsized = project / "AGENTS.md", "not measured: claude memory\nnot measured: codex memory\n"
+
+        def checked():
+            with mock.patch.dict(ddl_run.STARTUP_LIMITS, notebook=len(text) - 1):
+                return self.call("context", "--check")[:2]
+
+        agents.write_text("# Agents\n\n## Notebook\n\n@design.md\n", encoding="utf-8")
+        whole = injected()
+        self.assertEqual((sizes("codex", line="notebook"), sizes("claude", line="outline")),
+                         ((whole, "whole", len(text)), (outline, "outline", len(text))))
+        self.assertGreater(whole, len(text))  # Codex's header is part of what loads
+        self.assertEqual(checked(), (1, "codex notebook: {} of {} B\n".format(whole, len(text) - 1) + unsized))
+        guidance.write_text(marked + "\n## Notebook\n\n@design.md\n", encoding="utf-8")
+        agents.write_text("# Agents\n\n## Notebook\n\n@.ddl/outline/design.md\n", encoding="utf-8")
+        self.assertEqual((sizes("codex", line="outline"), sizes("claude", line="notebook")),
+                         ((injected(), "outline", len(text)), (len(text), "whole", len(text))))
+        self.assertEqual(checked(), (1, "claude notebook: {} of {} B\n".format(len(text), len(text) - 1) + unsized))
+        agents.write_text("# Agents\n", encoding="utf-8")
+        self.assertEqual(sizes("codex"), (injected(), "outline", len(text)))
+        agents.unlink()
         # A line that names neither (a wrong relative path: below a `.ddl` that is not the ledger's) reads as `none`.
         guidance.write_text(marked + "\n## Notebook\n\n@notes/.ddl/outline/design.md\n", encoding="utf-8")
         self.assertEqual((sizes("codex"), sizes("claude")), ((injected(), "outline", len(text)), (0, "none", len(text))))

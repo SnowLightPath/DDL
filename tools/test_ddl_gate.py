@@ -239,7 +239,7 @@ A second paragraph of the scene.
 
 ## Binding Decisions
 
-Prose of the section is left out.
+Prose of the section is kept too.
 
 | Decision | Why it binds | Source |
 |---|---|---|
@@ -335,6 +335,8 @@ A second paragraph of the scene.
 1. After the fence. (L35)
 
 ## Binding Decisions (L37-L47)
+
+Prose of the section is kept too.
 
 | Decision | Why it binds |
 |---|---|
@@ -1618,22 +1620,26 @@ class OutlineTest(GateTest):
             outline = ddl_gate.notebook_outline(shape.format(section), "design.md")
             return outline[outline.index("## Binding"):outline.index("## After")]
 
-        # Read with certainty: each table without its Source column and every Unbound line; prose is left out.
-        self.assertEqual(kept("## Binding Decisions\n\nProse.\n\n" + table + "\nUnbound: db\n"),
-                         "## Binding Decisions (L9-L17)\n\n| Decision | Why |\n|---|---|\n| keep `a` | why |\n\nUnbound: db\n\n")
-        # In doubt the section loads whole, as it stands: no decision is lost and none is shortened.
+        # Every line of the section is carried as it stands, whatever form a decision takes: a paragraph, a list
+        # item, a note, an Unbound line in any spelling or wrapped, a plan's line, a fence, a table without leading
+        # pipes. Only a row of a table loses its last cell, the Source, and a table of one column keeps its cell.
+        rest = ("A paragraph\nthat binds.\n\n- a list item\n  that goes on\n\n> A note | with a pipe.\n\n{}\n"
+                "**Unbound:** db\n- unbound: queue\nUnbound: cache, which\n  goes on\n\n"
+                "```\n| in a fence | Source |\n```\n\nDecision | Why | Source\n---|---|---\nbare | why | src\n\n"
+                "  | Nested |{}\n\n| One |\n|---|\n| alone |\n\n"
+                "Approved plan (2026-01-01): files `a`; Unbound choices made: none\n")
+        section = "## Binding Decisions\n" + rest.format(table, " Source |")
+        self.assertEqual(kept(section), "## Binding Decisions (L9-L{})\n".format(8 + len(section.splitlines()))
+                         + rest.format("| Decision | Why |\n|---|---|\n| keep `a` | why |\n", "") + "\n")
+        # A row that cannot be read with certainty leaves the section whole, as it stands, its last cells too: no
+        # decision is lost and none is shortened.
         for section in ("## Binding Decisions ##\n\n" + table,  # the heading closed with hashes, or with more words
                         "## Binding decisions (v2)\n\n" + table,
-                        "## Binding Decisions\n\nDecision | Why | Source\n---|---|---\nkeep | why | src\n",  # no leading pipe
                         "## Binding Decisions\n\n" + table + "| short | why |\n",  # a row without its Source cell
+                        "## Binding Decisions\n\n" + table + "| open | why | src\n",  # a row without its last pipe
                         "## Binding Decisions\n\n" + table + "| use `a|b` | why | src |\n",  # a pipe inside a code span,
                         "## Binding Decisions\n\n" + table + "| use `a|b` | why |\n",  # which may count as the header does
                         "## Binding Decisions\n\n| ID | Decision |\n|---|---|\n| 1 | keep |\n",  # the last column is no Source
-                        "## Binding Decisions\n\n" + table + "\n**Unbound:** db\n",  # Unbound in another spelling
-                        "## Binding Decisions\n\n" + table + "\n- unbound: db\n",
-                        "## Binding Decisions\n\n" + table + "\nUnbound: db, which\n  goes on\n",  # a wrapped Unbound line
-                        "## Binding Decisions\n\n```\n" + table + "```\n",  # a table, an Unbound line inside a fence
-                        "## Binding Decisions\n\n" + table + "\n```\nUnbound: db\n```\n",
                         "## Binding Decisions\n\n<!--\n" + table + "-->\n"):  # commented out: the marks load too
             with self.subTest(section=section):
                 self.assertEqual(kept(section), section + "\n")
@@ -1762,14 +1768,14 @@ class OutlineTest(GateTest):
         self.assertEqual(kept.read_text(encoding="utf-8"), outline)
         self.assertEqual(sorted(path.name for path in (root / ".ddl").iterdir()), [".gitignore", "events.jsonl", "outline"])
         self.assertEqual((root / ".ddl" / ".gitignore").read_text(), "*\n")  # generated output: Git never sees it
-        # The instruction file's line means the same on both hosts: one that names the notebook itself asks for the
-        # whole notebook, the text Codex always got (the way back from the outline), and the file stays the outline.
-        guidance = root / ".claude" / "CLAUDE.md"
-        guidance.write_text(guidance.read_text(encoding="utf-8") + "\n## Notebook\n\n@../design.md\n", encoding="utf-8")
+        # The line means on Codex what it means on Claude, and Codex reads it in its own instruction file: one that
+        # names the notebook itself asks for the whole notebook, the text Codex always got (the way back from the
+        # outline), and the file stays the outline.
+        guidance = root / "AGENTS.md"
+        guidance.write_text("# Project\n\n## Notebook\n\n@design.md\n", encoding="utf-8")
         self.assertEqual(self.start("codex", cwd), ddl_gate.DESIGN_HEADER + "\n\n" + text)
         self.assertEqual(kept.read_text(encoding="utf-8"), outline)
-        guidance.write_text(guidance.read_text(encoding="utf-8").replace("@../design.md", "@../.ddl/outline/design.md"),
-                            encoding="utf-8")
+        guidance.write_text("# Project\n\n## Notebook\n\n@.ddl/outline/design.md\n", encoding="utf-8")
         self.assertEqual(self.start("codex", cwd), OUTLINE_HEADER + "\n\n" + outline)
         # A notebook that loads whole: the text Codex always got, and the file says that it is the whole notebook.
         whole = "# design.md\n\n## Scopes\n\n- tools\n"
@@ -1777,6 +1783,61 @@ class OutlineTest(GateTest):
         self.assertEqual(self.start("codex", cwd), ddl_gate.DESIGN_HEADER + "\n\n" + whole)
         self.assertEqual(kept.read_text(encoding="utf-8"),
                          "DDL notebook (whole): design.md, sha256 {}, {} B.\n\n".format(*notebook_stamp(whole)) + whole)
+
+    def test_each_host_takes_the_form_from_the_line_of_its_own_instruction_file(self):
+        root, cwd, kept = self.notebook()
+        text, marked = (root / "design.md").read_text(encoding="utf-8"), "# Project\n\n" + MARKER_LINE + "\n"
+        files = {"claude": (root / ".claude" / "CLAUDE.md", {"outline": "@../.ddl/outline/design.md", "whole": "@../design.md"}),
+                 "codex": (root / "AGENTS.md", {"outline": "@.ddl/outline/design.md", "whole": "@design.md"})}
+        given = {"outline": OUTLINE_HEADER + "\n\n" + ddl_gate.notebook_outline(text, "design.md"),
+                 "whole": ddl_gate.DESIGN_HEADER + "\n\n" + text}
+        written = ("DDL: the notebook outline .ddl/outline/design.md was written at this start (sha256 {}). If the "
+                   "outline in context shows another hash or none, read that file.").format(notebook_stamp(text)[0])
+
+        def starts(**asked):
+            """(what a Codex start is given, what a Claude start that writes the kept file is told) when each host's
+            instruction file is as `asked` says: None for no file, "none" for one without the line, else the form
+            its line asks for. Every file carries the marker, so Claude's decides the project where it is there."""
+            for host, (path, lines) in files.items():
+                if asked[host] is None:
+                    if path.exists():
+                        path.unlink()
+                else:
+                    path.write_text(marked + ("\n## Notebook\n\n" + lines[asked[host]] + "\n" if asked[host] != "none" else ""),
+                                    encoding="utf-8")
+            injected = self.start("codex", cwd)
+            kept.unlink()  # a Claude start says that it wrote the file only where Claude's own line imports it
+            return injected, self.start("claude", cwd)
+
+        for claude, codex, expected in (
+                ("outline", "whole", (given["whole"], written)),  # both hosts' files, the lines differ: each its own
+                ("whole", "outline", (given["outline"], None)),
+                ("whole", None, (given["outline"], None)),  # Claude's file alone: Codex is given the outline all the same
+                ("outline", None, (given["outline"], written)),
+                (None, "whole", (given["whole"], None)),  # Codex's file alone: Claude imports nothing and is told nothing
+                (None, "outline", (given["outline"], None)),
+                ("whole", "none", (given["outline"], None)),  # a file without the line: its host's default
+                ("none", "whole", (given["whole"], None))):
+            with self.subTest(claude=claude, codex=codex):
+                self.assertEqual(starts(claude=claude, codex=codex), expected)
+        # Which file is the notebook is one answer for both hosts, the deciding instruction file's (Claude's here):
+        # Codex's own line says the form and no more, also where it names another file, and without the line Codex
+        # is given the outline of that notebook. The grant's protection and the Validation commands read that file.
+        plan = small_notebook(351).replace("make lint", "make plan")
+        (root / "docs").mkdir()
+        (root / "docs" / "plan.md").write_text(plan, encoding="utf-8")
+        files["claude"][0].write_text(marked + "\n## Notebook\n\n@../docs/plan.md\n", encoding="utf-8")
+        for line, told in (("\n## Notebook\n\n@design.md\n", ddl_gate.NOTEBOOK_HEADER.format("docs/plan.md") + "\n\n" + plan),
+                           ("", ddl_gate.OUTLINE_HEADER.format("docs/plan.md") + "\n\n"
+                            + ddl_gate.notebook_outline(plan, "docs/plan.md"))):
+            with self.subTest(line=line):
+                files["codex"][0].write_text(marked + line, encoding="utf-8")
+                self.assertEqual(self.start("codex", cwd), told)
+                project = ddl_gate.project_decision(cwd)
+                top = ddl_gate.project_root(project)
+                self.assertEqual(os.path.realpath(ddl_gate.notebook_path(project, top)),
+                                 os.path.realpath(str(root / "docs" / "plan.md")))
+                self.assertEqual(ddl_gate.validation_commands(project, top), {"make test", "make plan"})
 
     def test_claude_gets_one_short_text_when_a_start_wrote_the_file(self):
         root, cwd, kept = self.notebook("@../.ddl/outline/design.md")

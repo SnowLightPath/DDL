@@ -294,16 +294,19 @@ guidance, userGuidance, memory, skills {count, bytes, notOffered?, plugins, swit
 notebookWhole?, notebookLine, notebookScenes?, notebookSections?, limits, over, notMeasured}, the static
 sizes in bytes for the
 project of the working directory (or `--cwd`). `notebook` is what a session's context holds of the notebook at its
-start (the file the instruction file names under `## Notebook`, else the nearest `design.md` at or above the
-directory), derived in memory by the gate's own functions (start_notebook) and written nowhere: its outline, or the
-whole notebook where the instruction file's line names the notebook itself or the notebook has no outline; for Codex
-the text SessionStart injects, its header line included, for Claude what the instruction file imports. Beside
-`startup`, `notebookLine` says what the instruction file's line under `## Notebook` names, as the gate reads it
-(import_line): `outline` (the file the gate keeps under `.ddl/outline/`), `notebook` (the notebook itself) or `none`
-(no line, or one that names neither). `notebookForm` says what loads (`outline`, `whole` or `none`) and
+start (the file named under `## Notebook` in the instruction file `status` names, else the nearest `design.md` at or
+above the directory: one notebook for both hosts), derived in memory by the gate's own functions (start_notebook) and
+written nowhere: its outline, or the whole notebook where the line of the host's own instruction file names the
+notebook itself or the notebook has no outline; for Codex the text SessionStart injects, its header line included,
+for Claude what its instruction file imports. Beside `startup`, `notebookLine` says what the line under
+`## Notebook` of the host's own instruction file names (the file `guidance` sizes: Claude's `CLAUDE.md` or
+`.claude/CLAUDE.md`, Codex's `AGENTS.md`), as the gate reads it (host_line): `outline` (the file the gate keeps under
+`.ddl/outline/`), `notebook` (the notebook itself) or `none` (no line, one that names neither, or no instruction
+file of that host). Each host's form follows its own line, never the other host's. `notebookForm` says what loads
+(`outline`, `whole` or `none`) and
 `notebookWhole` is the notebook's own bytes: `whole` beside the line `notebook` is the whole notebook the project
 asked for, `whole` beside `outline` a notebook that has no outline. For Claude a line that is `none` imports
-nothing: `notebook` is 0 and `notebookForm` is `none`, whatever the gate keeps; for Codex no line means the outline.
+nothing: `notebook` is 0 and `notebookForm` is `none`, whatever the gate keeps; for Codex `none` means the outline.
 Where Claude's line names a file below a `.ddl` directory that the gate does not write and that file is there, the
 import loads a text the gate does not read: `notebook` and `notebookForm` are `not measured`.
 An outline over its limit is itemized: `notebookSections` [{section, bytes}], the part of the outline each `## `
@@ -4352,7 +4355,7 @@ FRONTMATTER_LINES = 200  # lines of a SKILL.md read for its frontmatter
 SKILL_HIDDEN = re.compile(r"""(["']?)disable-model-invocation\1[ \t]*:[ \t]+(?:(["'])(.*?)\2|([^\s#"']+))[ \t]*(?:#.*)?""")
 # The two lines a Run's report adds after its flow line (E14 item 1), and the sizes a session may start with, in
 # bytes (context --startup: `limits`, and `over` for what is measured above them; `notebook` is of what loads, the
-# outline or the whole notebook). Then each host's own instruction file among the names the gate reads the marker in.
+# outline or the whole notebook).
 CONTEXT_TEXT = {
     "ja": ("コンテキスト: lead 中央値 {}、最大 {}（{}）。ワーカー {} 本 中央値 {}、最大 {}",
            "やりとり: 出力 {} のうち会話へ {}。上限を超えた返答 {} 件、同じ範囲の読み直し {} 件"),
@@ -4363,7 +4366,6 @@ CONTEXT_TEXT = {
 RETURN_TEXT = {"ja": ("コンパクション {} 回", "コンパクション {} 回、直後 最大 {}"),
                "en": ("{} compactions", "compactions {}, after a return at most {}")}
 STARTUP_LIMITS = {"notebook": 48000, "guidance": 12000, "userGuidance": 12000, "memory": 6000, "skills": 8000}
-HOST_GUIDANCE = {"claude": gate.INSTRUCTION_FILES[:2], "codex": gate.INSTRUCTION_FILES[2:]}
 
 
 def utf8_bytes(text):
@@ -5078,28 +5080,22 @@ def skill_sizes(directories, offered=False):
 
 
 def host_guidance(host, decision):
-    """The bytes of the instruction file of `host` in the project: Claude's `CLAUDE.md` or `.claude/CLAUDE.md`,
-    Codex's `AGENTS.md` (HOST_GUIDANCE), in the directory of the instruction file that makes this a DDL project. That
-    file itself when it is the host's own, else the first of the host's names that is a file there; `not measured`
-    when the host has none: the other host's file is not what this one starts with."""
-    source = decision["source"]
-    name = max((name for name in gate.INSTRUCTION_FILES if source.endswith(os.sep + name)), key=len)
-    if name in HOST_GUIDANCE[host]:
-        return file_size(source)
-    for own in HOST_GUIDANCE[host]:
-        path = os.path.join(source[:-len(name) - 1], own)
-        if os.path.isfile(path):
-            return file_size(path)
-    return NOT_MEASURED
+    """The bytes of the instruction file of `host` in the project, the gate's host_source: Claude's `CLAUDE.md` or
+    `.claude/CLAUDE.md`, Codex's `AGENTS.md`, in the directory of the instruction file that makes this a DDL project.
+    That file itself when it is the host's own, else the first of the host's names that is a file there;
+    `not measured` when the host has none: the other host's file is not what this one starts with."""
+    source = gate.host_source(host, decision)
+    return NOT_MEASURED if source is None else file_size(source)
 
 
 def startup_notebook(host, decision):
     """(bytes, {notebookForm, notebookWhole, notebookLine, notebookScenes?, notebookSections?}) of the notebook a
     session of `host` starts with: the UTF-8 bytes of what its context then holds (the gate's start_notebook, which
-    SessionStart injects from: the outline, or the whole notebook where the instruction file's line names the
-    notebook itself or the notebook has no outline), which of the two it is, the bytes of the notebook itself, and
-    what the instruction file's line names (the gate's import_line: `outline`, `notebook`, or `none` for no line
-    and for one that names neither). For Claude a line that is `none` imports nothing: 0 bytes and the form `none`,
+    SessionStart injects from: the outline, or the whole notebook where the line of the host's own instruction file
+    names the notebook itself or the notebook has no outline), which of the two it is, the bytes of the notebook
+    itself, and what that line names (the gate's host_line: `outline`, `notebook`, or `none` for no line, for one
+    that names neither and for a host that has no instruction file of its own here). The other host's line is not
+    read for this one. For Claude a line that is `none` imports nothing: 0 bytes and the form `none`,
     whatever the gate keeps; but where the line names a file below a `.ddl` directory that the gate does not write
     and that file is there, Claude imports a text the gate neither writes nor reads: bytes and form are
     `not measured`. An outline over its limit names the part each of its sections and each scene takes of
@@ -5108,7 +5104,7 @@ def startup_notebook(host, decision):
     file is written, the kept outline neither."""
     loose = False  # Claude imports a file that is neither the notebook nor the outline the gate keeps
     try:
-        kind, _, named = gate.import_line(decision)
+        kind, _, named = gate.host_line(host, decision)
         line = kind if kind in ("outline", "notebook") else "none"
         loose = host == "claude" and kind == "stray" and os.path.lexists(named)
     except Exception:

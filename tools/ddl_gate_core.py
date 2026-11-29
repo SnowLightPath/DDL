@@ -175,16 +175,20 @@ Decisions (JSON on stdout; the exit status is always 0):
                       `scheduled`, with the same text), with rule `scheduled`; prints nothing
   session-start       compact/resume while CLOSED -> additionalContext with a notice (naming the
                       pending ID and report when known);
-                      codex also gets the notebook injected in the form its instruction file's line
-                      asks for (start_notebook): its outline (notebook_outline) under OUTLINE_HEADER for a
-                      line that names the outline file and for no line, the whole notebook under
-                      NOTEBOOK_HEADER for a line that names the notebook itself and for a notebook that
-                      has no outline; claude imports the same through CLAUDE.md, the outline from the file
+                      codex also gets the notebook injected in the form the line of its own instruction
+                      file (AGENTS.md) asks for (start_notebook): its outline (notebook_outline) under
+                      OUTLINE_HEADER for a line that names the outline file, for no line and for no
+                      AGENTS.md, the whole notebook under NOTEBOOK_HEADER for a line that names the
+                      notebook itself and for a notebook that has no outline; claude imports through the
+                      line of its own file (CLAUDE.md or .claude/CLAUDE.md; nothing loads without that file
+                      or line), the outline from the file
                       the gate keeps (keep_outline: `.ddl/outline/<the notebook's path>` in the main work
                       tree, written again whenever it is not what the gate derives now, and removed when
                       the notebook a line names is gone), and gets one short text when this start wrote
-                      that file or none can be kept, unless its instruction file imports the notebook itself.
-                      The notebook is the file the instruction file names by an `@<file>` line under
+                      that file or none can be kept, unless its file has no line or imports the notebook
+                      itself. Each host reads the form from its own file (host_line); which file is the
+                      notebook is one answer for both, read from the instruction file that carries the
+                      marker: the file it names by an `@<file>` line under
                       `## Notebook` and no other (nothing when that file is not there; a line that names
                       the outline file names its notebook, notebook_line); when it names none, the nearest
                       design.md from the working directory up to the top of the work tree, a package's
@@ -3620,6 +3624,7 @@ def marker_path(session_id) -> pathlib.Path:
 MARKER = "→ DDL-PROTOCOL"
 MARKERS = (MARKER, "-> DDL-PROTOCOL")
 INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md")
+HOST_FILES = {"claude": INSTRUCTION_FILES[:2], "codex": INSTRUCTION_FILES[2:]}  # each host's own among them
 
 
 def instruction_directories(cwd):
@@ -3661,6 +3666,19 @@ def project_decision(cwd) -> dict:
                 decision.update(ddl=True, source=path, line=line, mtime=os.stat(path).st_mtime)
                 return decision
     return decision
+
+
+def host_source(runtime, project):
+    """The instruction file of the host `runtime` in a DDL project, the one its sessions start with (HOST_FILES): the
+    file that makes this a DDL project (project_decision's `source`) when it is that host's own, else the first of
+    the host's names that is a file in the same directory; None when the host has none there. The other host's
+    file is never this host's."""
+    source = project["source"]
+    name = max((n for n in INSTRUCTION_FILES if source.endswith(os.sep + n)), key=len)
+    if name in HOST_FILES[runtime]:
+        return source
+    return next((path for path in (os.path.join(source[:-len(name) - 1], own) for own in HOST_FILES[runtime])
+                 if os.path.isfile(path)), None)
 
 
 def session_project(payload, refresh=False) -> dict:
@@ -5204,9 +5222,20 @@ def notebook_line(project):
     return notebook, kind == "outline"
 
 
+def host_line(runtime, project):
+    """import_line of the host's own instruction file (host_source): what its line under `## Notebook` asks a
+    session of `runtime` to start with, the outline or the whole notebook. ("none", None, None) when the host has
+    no instruction file here. Only the form is read from it: which file is the notebook stays what the project's
+    deciding instruction file names (named_notebook), whichever host asks."""
+    source = host_source(runtime, project)
+    if source is None:
+        return "none", None, None
+    return import_line(project if source == project["source"] else dict(project, source=source))
+
+
 def named_notebook(project):
-    """The notebook the guidance names (notebook_line), never the outline derived from it; None when it names
-    none."""
+    """The notebook the guidance names (notebook_line: the line of the instruction file that makes this a DDL
+    project, for both hosts), never the outline derived from it; None when it names none."""
     return notebook_line(project)[0]
 
 
@@ -8320,7 +8349,6 @@ OUTLINE_MARKER = _Pattern("OUTLINE_MARKER", r"(?:[-*+]|\d+[.)])\s+")
 OUTLINE_SENTENCE = _Pattern("OUTLINE_SENTENCE",
                             r"""(?:[。！？]|[.!?](?=["'”’)\]」』）*_]*(?:\s|$)))["'”’)\]」』）*_]*""")
 OUTLINE_CELL = _Pattern("OUTLINE_CELL", r"(?<!\\)\|")
-OUTLINE_UNBOUND = _Pattern("OUTLINE_UNBOUND", r"\s*(?:[-*+]\s+)?Unbound:")
 OUTLINE_SPAN = _Pattern("OUTLINE_SPAN", r"`+")  # what opens or closes a code span
 OUTLINE_BOUND = _Pattern("OUTLINE_BOUND", r"(?i)binding\s+decisions")  # in a title: that section, however it is headed
 OUTLINE_CHECK = _Pattern("OUTLINE_CHECK", r"#\s*V\S")  # a check's comment line, as validation_commands reads it
@@ -8362,8 +8390,9 @@ def notebook_outline(text, name, scenes=None, sections=None):
                          item (`N.` or `N)`, then blanks) that opens with a bold sentence the line
                          `N. <sentence> (L<line>)`; a bold opening that wraps is read up to its closing `**`
       Binding Decisions  (any `## ` title that holds the two words, in any letter case) the heading with its range;
-                         each table without its last column (Source); every `Unbound:` line. The section whole,
-                         as it stands, whenever a decision could be lost or cut that way (decisions, below): no
+                         every line below it as it stands, except that a row of a table loses its last cell
+                         (Source). The section whole, as it stands, whenever a row cannot be read with
+                         certainty and a decision could be cut that way (decisions, below): no
                          decision is ever dropped or shortened
       Scopes             whole, except that a `### ` subsection becomes its heading with the range and its first
                          sentence
@@ -8425,10 +8454,9 @@ def notebook_outline(text, name, scenes=None, sections=None):
         opening = " ".join(words)
         return found[1], opening[:opening.index("**")] or None
 
-    def gap(to=None):
-        to = out if to is None else to
-        if not to or to[-1] != "":
-            to.append("")
+    def gap():
+        if out[-1] != "":
+            out.append("")
 
     def closed(cell):
         """True when every code span that opens in a table's cell closes in it: no `|` stands inside one."""
@@ -8444,47 +8472,38 @@ def notebook_outline(text, name, scenes=None, sections=None):
             at = closing.end()
 
     def decisions(start, end):
-        """The lines an outline keeps below the heading of the Binding Decisions at lines[start:end]: each table
-        without its last column and every `Unbound:` line; prose is left out. None when a decision could be lost
-        or cut, and the section then loads whole: the heading is not exactly `## Binding Decisions`; a table's row
-        does not begin and end with `|`, has another number of cells than its header, or holds a code span that
-        does not close inside its cell (a `|` in it); a table of several columns whose last is not headed
-        `Source`; a line outside a table that holds a `|` (a table without leading pipes); the word Unbound in
-        another spelling than `Unbound:` at the line's beginning, or a line that goes on after one; a row or an
-        Unbound line inside a code fence; an HTML comment's mark."""
+        """The lines an outline keeps below the heading of the Binding Decisions at lines[start:end]: every line up
+        to the last that is not blank, as it stands (a paragraph, a list item, a note, an `Unbound:` line, a line
+        inside a code fence), except that a row of a table loses its last cell, the Source. A row is a line outside
+        a fence that begins with `|`; the first of a run of them is the table's header. None when a row cannot be
+        read with certainty, and the section then loads whole, the last cells too: the heading is not exactly
+        `## Binding Decisions`; a row does not end with `|`, has another number of cells than its header, or holds
+        a code span that does not close inside its cell (a `|` in it); a table of several columns whose last is
+        not headed `Source`; an HTML comment's mark anywhere in the section. A table of one column keeps its cell.
+        So a decision is never dropped or shortened, whatever its form."""
         if lines[start].rstrip() != "## Binding Decisions":
             return None
-        kept, width, wrapped = [], None, False  # wrapped: the line before was an `Unbound:` line
-        for i in range(start + 1, end):
+        kept, width = [], None  # width: the columns of the table the line before is a row of
+        for i in range(start + 1, bottom(start, end)):
             line = lines[i].strip()
-            unbound, piped = "unbound" in line.casefold(), OUTLINE_CELL.search(line) is not None
-            if "<!--" in line or "-->" in line or fenced[i] and (unbound or piped):
+            if "<!--" in line or "-->" in line:
                 return None
-            if not line or fenced[i]:
-                width, wrapped = None, False
-            elif line.startswith("|"):
-                cells = OUTLINE_CELL.split(line)
-                if cells[-1] or len(cells) < 3 or not all(closed(cell) for cell in cells[1:-1]):
-                    return None
-                cells = cells[1:-1]
-                if width is None:  # a table's first row says how many columns it has
-                    if len(cells) > 1 and cells[-1].strip() != "Source":
-                        return None
-                    gap(kept)
-                    width = len(cells)
-                elif len(cells) != width:
-                    return None
-                kept.append("|{}|".format("|".join(cells[:width - 1] if width > 1 else cells)))
-                wrapped = False
-            elif OUTLINE_UNBOUND.match(lines[i]):
-                if not (kept and OUTLINE_UNBOUND.match(kept[-1])):
-                    gap(kept)
-                kept.append(lines[i].rstrip())
-                width, wrapped = None, True
-            elif wrapped or unbound or piped:
-                return None
-            else:
+            if fenced[i] or not line.startswith("|"):
+                kept.append(lines[i])
                 width = None
+                continue
+            cells = OUTLINE_CELL.split(line)
+            if cells[-1] or len(cells) < 3 or not all(closed(cell) for cell in cells[1:-1]):
+                return None
+            cells = cells[1:-1]
+            if width is None:  # a table's first row says how many columns it has
+                if len(cells) > 1 and cells[-1].strip() != "Source":
+                    return None
+                width = len(cells)
+            elif len(cells) != width:
+                return None
+            kept.append(lines[i] if width == 1 else "{}|{}|".format(
+                lines[i][:len(lines[i]) - len(lines[i].lstrip())], "|".join(cells[:-1])))
         return kept
 
     def sentence(start, end, marker):
@@ -8662,7 +8681,7 @@ def kept_text(text, name, outline=False):
 def keep_outline(project, notebook, outline=False):
     """Keep the outline file of `notebook` (read_notebook's) current: the step SessionStart, UserPromptSubmit and
     Stop take in a DDL project, on both hosts. The file is `.ddl/outline/<the notebook's path from the top>` in the
-    main work tree and holds kept_text (`outline` as there), whichever form the instruction file's line asks for
+    main work tree and holds kept_text (`outline` as there), whichever form either host's line asks for
     (start_notebook). It is written when it is missing or its bytes are not the ones the gate derives now, so that a
     gate that derives another outline replaces the file of the gate before it, and only here: a notebook outside
     the work tree, or in a work tree that does not hold the ledger (a linked one), gets no file.
@@ -8733,18 +8752,20 @@ def refresh_outline(project):
 
 def start_notebook(runtime, project, notebook, scenes=None, sections=None):
     """(form, text, outline) of what a session of `runtime` starts with of `notebook` (read_notebook's). The form is
-    "outline" or "whole", and the instruction file's line under `## Notebook` asks for it, the same on both hosts
-    (notebook_line): a path under `.ddl/outline/`, and no line at all, ask for the outline; a line that names the
-    notebook itself asks for the whole notebook, which is the way back to it on either host. A notebook that has no
-    outline (notebook_outline) loads whole whatever the line says. The text is what the session's context then
-    holds of the notebook: for Codex what SessionStart injects, OUTLINE_HEADER above the outline or NOTEBOOK_HEADER
-    above the notebook; for Claude what its instruction file imports, the kept file (kept_text) or the notebook
-    itself. `outline` is notebook_outline's answer when it was asked on the way, else False, and `scenes` and
-    `sections` are passed on to it. Nothing is written here: tools/ddl_run.py's `context --startup` sizes this
-    text."""
+    "outline" or "whole", and the line under `## Notebook` of the host's own instruction file asks for it
+    (host_line: Claude's `CLAUDE.md` or `.claude/CLAUDE.md`, Codex's `AGENTS.md`), with one meaning on both hosts:
+    a path under `.ddl/outline/` asks for the outline; a line that names the notebook itself asks for the whole
+    notebook, which is the way back to it on either host. A host that has no such file, or no such line in it,
+    gets the outline here: that is what Codex is given then, and Claude then imports nothing at all, which its
+    callers settle before they ask (start_text, `context --startup`). The other host's line decides nothing for
+    this one. A notebook that has no outline (notebook_outline) loads whole whatever the line says. The text is
+    what the session's context then holds of the notebook: for Codex what SessionStart injects, OUTLINE_HEADER
+    above the outline or NOTEBOOK_HEADER above the notebook; for Claude what its instruction file imports, the
+    kept file (kept_text) or the notebook itself. `outline` is notebook_outline's answer when it was asked on the
+    way, else False, and `scenes` and `sections` are passed on to it. Nothing is written here: tools/ddl_run.py's
+    `context --startup` sizes this text."""
     name, text = notebook[:2]
-    named, derived = notebook_line(project)
-    whole, outline = named is not None and not derived, False
+    whole, outline = host_line(runtime, project)[0] == "notebook", False
     if not whole:
         try:
             outline = notebook_outline(text, name, scenes, sections)
@@ -8760,13 +8781,14 @@ def start_notebook(runtime, project, notebook, scenes=None, sections=None):
 def start_text(runtime, project):
     """What SessionStart adds for the notebook, None for nothing; the outline file is kept current on the way
     (keep_outline, or drop_outline when the named notebook is gone). Codex gets start_notebook's text injected: the
-    outline under OUTLINE_HEADER, or the whole notebook under NOTEBOOK_HEADER. Claude imports through its
-    instruction file, so nothing is injected, and it is told only about a file its instruction file imports
-    (import_line): OUTLINE_WRITTEN when this start wrote that file (the import may have loaded the one before),
-    and OUTLINE_MISSING, at every start, when none can be kept or the import names a file the gate does not write
-    (a path below a `.ddl` directory that is no outline of the gate's, or another name than the one the gate keeps
-    the notebook under); then OUTLINE_UNKEPT when there is no notebook to read either. Nothing when the
-    instruction file has no line (nothing imports the kept file) or imports the notebook itself."""
+    outline under OUTLINE_HEADER, or the whole notebook under NOTEBOOK_HEADER. Claude imports through its own
+    instruction file, so nothing is injected, and it is told only about a file that file imports (host_line):
+    OUTLINE_WRITTEN when this start wrote that file (the import may have loaded the one before), and
+    OUTLINE_MISSING, at every start, when none can be kept or the import names a file the gate does not write (a
+    path below a `.ddl` directory that is no outline of the gate's, or another name than the one the gate keeps
+    the notebook under); then OUTLINE_UNKEPT when there is no notebook to read either. Nothing when Claude has no
+    instruction file here or its file has no line (nothing imports the kept file), or when it imports the notebook
+    itself."""
     notebook = read_notebook(project)
     brief = lambda shown: shown if len(shown) <= 300 else "…" + shown[-299:]
 
@@ -8778,7 +8800,7 @@ def start_text(runtime, project):
 
     if notebook is None:
         drop_outline(project)
-        kind, _, named = import_line(project) if runtime == "claude" else (None, None, None)
+        kind, _, named = host_line(runtime, project) if runtime == "claude" else (None, None, None)
         return OUTLINE_UNKEPT.format(stray(named)) if kind == "stray" else None
     name, text, parts, path = notebook
     if runtime == "codex":
@@ -8786,7 +8808,7 @@ def start_text(runtime, project):
         keep_outline(project, notebook, outline)
         return given
     kept, detail = keep_outline(project, notebook)
-    kind, _, named = import_line(project)
+    kind, _, named = host_line(runtime, project)
     if kind in ("none", "notebook"):
         return None
     if kept is None:
