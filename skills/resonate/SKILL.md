@@ -67,7 +67,7 @@ D6 asks with options: align to one version, leave the pair, or revise the propos
 
 ### Phase 3: APPLY
 
-Read the Run operation and its implementation for the current host, then make a snapshot (the gate's `snapshot`) before the first change.
+Make a snapshot by the entry's Snapshot rule (the gate's `snapshot`) before the first change.
 
 +++DETECT:
   D7: No Snapshot — the snapshot cannot be made (no gate, no Git repository, or a failure)

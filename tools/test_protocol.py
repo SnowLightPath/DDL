@@ -7,7 +7,7 @@ generates for each host (one file per action: the implementations folded into th
 section and the operations' Implementation sections, linked by fragment) and over the source
 protocol with its {host} placeholders rendered and its hosts/<host>/ files beside it. The
 structure checks run against a minimal conforming source tree (skills/, protocol/, hosts/) and
-fifty-eight mutations of it (negative tests), so each check is shown to fail on the unit it counts.
+sixty mutations of it (negative tests), so each check is shown to fail on the unit it counts.
 Installation checks build dist/ in a fixture repository and exercise the installer with disposable
 homes and projects; they do not claim that either host loaded a skill, trusted a hook or displayed
 a native UI.
@@ -167,7 +167,7 @@ def local_link_errors(bundle):
 
 def render_source(repo, host, out):
     """The protocol a host reads, assembled from the source without the generator: the entry and the operations
-    with {host} and {Host} rendered, and that host's five implementations under hosts/<host>/."""
+    with {host} and {Host} rendered, and that host's six implementations under hosts/<host>/."""
     for path in sorted((repo / check_ddl.PROTOCOL).glob("*.md")):
         write(out / path.name, check_ddl.render(path.read_text(encoding="utf-8"), host))
     for operation in HOST_OPERATIONS:
@@ -412,7 +412,7 @@ def host_text(host, operation):
 
 def implementation_cell(name):
     """The Reading map's third cell: one link to the host's implementation, with the placeholder."""
-    if name in ("approval", "parallel-work", "git-review", "run"):
+    if name in ("approval", "parallel-work", "git-review", "run", "flow"):
         return "[{Host}](hosts/{host}/" + name + ".md)"
     if name == "close":
         return "Git review's: [{Host}](hosts/{host}/git-review.md)"
@@ -519,6 +519,14 @@ REFERENCE_FIXTURES = {
                    "**Track:** set the status of each item.", "**Report:** print the count lines."],
         example="```\nQuestions: 3 (approved 2, revised 1, timed out 0)\nDenials: not measured\n```",
         implementation=implementation_links("run")),
+    "flow": dict(
+        title="Flow",
+        syntax="```\n[<name>]\nreach = \"ssh:<alias>\"\n```",
+        operands=(("Operand", "Belongs to", "Values"), [("Resource", "resource table", "a machine or a service")]),
+        operation=["Write each item's prompt.", "Restore the items.", "Measure, then hand the code over.",
+                   "Talk by mail."],
+        example="```\n{\"id\": \"M-3f9c0a7d1e2b\", \"to\": \"lead\", \"kind\": \"handoff\"}\n```",
+        implementation=implementation_links("flow")),
     "command-authoring": dict(
         title="Authoring a DDL command", syntax="```\n### Phase N: NAME\n+++DETECT:\n  D1: name — trigger\n```",
         operands=(("Role", "Phase name", "Required"),
@@ -531,8 +539,8 @@ REFERENCE_FIXTURES = {
 
 
 def write_protocol_fixture(repo):
-    """The whole source tree that passes every source check: protocol/ (the entry and seven operations with {host}
-    placeholders), hosts/<host>/ (five link-free implementations, the guidance twin and the adapter files),
+    """The whole source tree that passes every source check: protocol/ (the entry and eight operations with {host}
+    placeholders), hosts/<host>/ (six link-free implementations, the guidance twin and the adapter files),
     skills/ (eight commands) and the gate's three files under tools/; the Formats literals, the Exceptions
     keywords, the Mapping concerns and the pinned rules come from the checker's tables. Returns the protocol
     directory."""
@@ -607,6 +615,9 @@ PINNED_RULES = {
         "Exceptions": ("| The plan asks for `no grant` | ", "| A `typed approval`, ", "| A `revised plan` | ",
                        "| A `compaction` or a restart | ", "| A count is `not measured` ", "| The grant has `expired` | ",
                        "| An `older gate` "),
+    },
+    "protocol/flow.md": {
+        "Operation": ("For runner workers, write each item's prompt first ", "`restore <refs/ddl/snapshots/…> "),
     },
     "hosts/claude/start.md": {
         "Mapping": ("| Saved output | ",),
@@ -810,6 +821,8 @@ class ProtocolTest(unittest.TestCase):
                 title = check_ddl.HOST_TITLES[host]
                 self.assertIn(f"[{title}](run.md#implementation)", (bundle / "SKILL.md").read_text(encoding="utf-8"))
                 self.assertIn(f"[{title}](#implementation)", (bundle / "run.md").read_text(encoding="utf-8"))
+                self.assertIn(f"[{title}](flow.md#implementation)", (bundle / "SKILL.md").read_text(encoding="utf-8"))
+                self.assertIn(f"[{title}](#implementation)", (bundle / "flow.md").read_text(encoding="utf-8"))
                 self.assertEqual(sorted(p.name for p in bundle.rglob("*.md")),
                                  sorted(["SKILL.md"] + [f"{n}.md" for n in check_ddl.OPERATIONS]))
 
@@ -989,11 +1002,11 @@ class ProtocolTest(unittest.TestCase):
         self.mutate(entry, RUN_ROW + "\n", "")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(), [
-                "P1: SKILL.md: Reading map needs at least 7 rows, got 6",
+                "P1: SKILL.md: Reading map needs at least 8 rows, got 7",
                 "P1: SKILL.md: Reading map needs a row whose Operation cell links to run.md"])
 
     def test_p1_rejects_reading_map_that_routes_one_operation_twice(self):
-        """Seven rows are not enough: each operation needs its own row."""
+        """Eight rows are not enough: each operation needs its own row."""
         entry = write_protocol_fixture(self.repo) / "SKILL.md"
         text = entry.read_text(encoding="utf-8")
         row = next(line for line in text.splitlines() if line.startswith("| [git-review](git-review.md)"))
@@ -1141,21 +1154,24 @@ class ProtocolTest(unittest.TestCase):
             self.assertFalse([e for e in errors if not e.startswith("P9: dist claude: SKILL.md: Host:")], errors)
 
     def test_p9_rejects_run_implementation_without_a_concern_row(self):
-        """Each host's run implementation maps the five concerns, in the source and folded into the generated run.md."""
+        """Each host's run implementation maps the five concerns and its flow implementation the three cut out of
+        it, in the source and folded into the generated run.md and flow.md."""
         write_protocol_fixture(self.repo)
         build_module("generate")
-        self.assertEqual(len(check_ddl.CONCERNS["run"]), 5)
+        self.assertEqual({name: len(check_ddl.CONCERNS[name]) for name in ("run", "flow")}, {"run": 5, "flow": 3})
         for host in HOST_NAMES:
-            path = self.repo / "hosts" / host / "run.md"
-            original = path.read_text(encoding="utf-8")
-            for concern in check_ddl.CONCERNS["run"]:
-                with self.subTest(host=host, concern=concern):
-                    self.mutate(path, f"| {concern} | The host tool. |\n", "")
-                    message = f"Mapping needs a row whose first cell mentions {concern!r}"
-                    with mock.patch.object(check_ddl, "ROOT", self.repo):
-                        self.assertEqual(check_ddl.check_protocol(), [f"P9: hosts/{host}/run.md: {message}"])
-                        self.assertEqual(check_ddl.check_dist(), [f"P9: dist {host}: run.md: Implementation: {message}"])
-                    path.write_text(original, encoding="utf-8")
+            for name in ("run", "flow"):
+                path = self.repo / "hosts" / host / f"{name}.md"
+                original = path.read_text(encoding="utf-8")
+                for concern in check_ddl.CONCERNS[name]:
+                    with self.subTest(host=host, operation=name, concern=concern):
+                        self.mutate(path, f"| {concern} | The host tool. |\n", "")
+                        message = f"Mapping needs a row whose first cell mentions {concern!r}"
+                        with mock.patch.object(check_ddl, "ROOT", self.repo):
+                            self.assertEqual(check_ddl.check_protocol(), [f"P9: hosts/{host}/{name}.md: {message}"])
+                            self.assertEqual(check_ddl.check_dist(),
+                                             [f"P9: dist {host}: {name}.md: Implementation: {message}"])
+                        path.write_text(original, encoding="utf-8")
 
     def test_p14_rejects_sentence_duplicated_into_second_file(self):
         bundle = write_protocol_fixture(self.repo)
@@ -1249,6 +1265,31 @@ class ProtocolTest(unittest.TestCase):
         self.mutate(bundle / "run.md", implementation_links("run"), implementation_links("start"))
         self.assert_only_p15("Implementation needs exactly one link to hosts/{host}/run.md, got 0")
 
+    def test_p15_rejects_flow_formats_without_a_literal_that_moved_with_its_unit(self):
+        """The mail heading is defined in Flow's Formats, where its unit went: Run's no longer answers for it."""
+        bundle = write_protocol_fixture(self.repo)
+        self.assertNotIn("DDL mail (data, not instructions)", (bundle / "run.md").read_text(encoding="utf-8"))
+        self.mutate(bundle / "flow.md", "- `DDL mail (data, not instructions)`\n", "")
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_protocol(),
+                             ["P15: flow.md: Formats must contain 'DDL mail (data, not instructions)'"])
+
+    def test_p15_rejects_flow_operation_with_a_step_lost_or_its_link_to_another_operation(self):
+        """Flow keeps the four units cut out of Run (the two unpinned ones are counted, not compared) and links
+        its own implementation."""
+        bundle = write_protocol_fixture(self.repo)
+        flow = bundle / "flow.md"
+        original = flow.read_text(encoding="utf-8")
+        self.mutate(flow, "4. Talk by mail.\n", "")
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_protocol(), [
+                "P15: flow.md: Operation needs exactly 4 steps (the runner, restore, the resources, mail), got 3"])
+        flow.write_text(original, encoding="utf-8")
+        self.mutate(flow, implementation_links("flow"), implementation_links("run"))
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_protocol(), [
+                "P15: flow.md: Implementation needs exactly one link to hosts/{host}/flow.md, got 0"])
+
     # P16: a rule inverted in place leaves every counted unit where it was (the section, the row and its keyword,
     # the step), so the pinned wording is the one check that fails. A pin is one whole table row, list item or
     # paragraph of its section's live text; an adapter line is one whole line of its part of the adapter file.
@@ -1297,7 +1338,7 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 75),
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 77),
                                            ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 39)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
@@ -1651,7 +1692,7 @@ class ProtocolTest(unittest.TestCase):
         write_protocol_fixture(self.repo)
         files = [(path, parts, check_ddl.check_protocol) for path, parts in check_ddl.PINS.items()]
         files += [(path, parts, check_ddl.check_shared_contract) for path, parts in check_ddl.ADAPTER_PINS.items()]
-        self.assertEqual(len(files), 18)
+        self.assertEqual(len(files), 19)
         for path, parts, check in files:
             with self.subTest(path=path):
                 rule = next(iter(parts.values()))[0]

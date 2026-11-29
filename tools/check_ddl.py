@@ -5,16 +5,16 @@ Three modes, one line of output on success:
 
   source  SOURCE_OK     the eight commands under skills/ with the shared Phase 0 lines read from the template in
                         protocol/command-authoring.md (phases, STOP, SWARM values, +++DETECT headers: P11; the
-                        template in both forms: P8), the protocol source (the entry P1, the seven operations P2-P8
+                        template in both forms: P8), the protocol source (the entry P1, the eight operations P2-P8
                         and P15, the implementations under hosts/<host>/ P9, the vocabulary P10, duplicated
                         sentences P14, the rules pinned word for word P16), the guidance twins
                         hosts/<host>/guidance.md and the adapter files under hosts/ with the lines pinned in
                         them (P16)
   dist    DIST_OK       the trees tools/build.py generates, in memory: each host's protocol is one file per
-                        action (the entry and the seven operations, no hosts/ path or link), every link and
+                        action (the entry and the eight operations, no hosts/ path or link), every link and
                         `#fragment` resolves inside it and no {host} placeholder remains (P12), the folded
                         implementations sit in the entry's Host section and the Implementation sections of
-                        approval, parallel-work, git-review and run (P9 on the generated files), the command
+                        approval, parallel-work, git-review, run and flow (P9 on the generated files), the command
                         twins and the instruction files pass the source checks, the gate copies equal
                         tools/ddl_gate.py, tools/ddl_gate_core.py and tools/ddl_run.py, the generated copies
                         of the adapter files keep their pinned lines (P16), the byte budgets per host (P13),
@@ -43,12 +43,12 @@ TOOLS = pathlib.Path(__file__).resolve().parent
 
 COMMANDS = ("draft", "realize", "reflect", "validate", "resonate", "commit", "docs", "refactoring")
 SKILLS = "skills"      # skills/<command>/SKILL.md: the eight commands, in the Claude form (/name)
-PROTOCOL = "protocol"  # protocol/SKILL.md (the entry) and the seven operations beside it, with {host} placeholders
-HOSTS = "hosts"        # hosts/<host>/<operation>.md: the five implementations per host, beside the adapter files
-OPERATIONS = ("approval", "close", "command-authoring", "git-review", "notebook", "parallel-work", "run")
+PROTOCOL = "protocol"  # protocol/SKILL.md (the entry) and the eight operations beside it, with {host} placeholders
+HOSTS = "hosts"        # hosts/<host>/<operation>.md: the six implementations per host, beside the adapter files
+OPERATIONS = ("approval", "close", "command-authoring", "flow", "git-review", "notebook", "parallel-work", "run")
 HOST_NAMES = ("claude", "codex")
 HOST_TITLES = {"claude": "Claude", "codex": "Codex"}
-HOST_OPERATIONS = ("start", "approval", "parallel-work", "git-review", "run")
+HOST_OPERATIONS = ("start", "approval", "parallel-work", "git-review", "run", "flow")
 IMPLEMENTATIONS = tuple(f"{host}/{operation}" for host in HOST_NAMES for operation in HOST_OPERATIONS)
 PLACEHOLDERS = ("{host}", "{Host}")
 IMPLEMENTATION_LINK = re.compile(r"hosts/\{host\}/([a-z-]+)\.md")
@@ -88,7 +88,7 @@ TOOL_NAMES = re.compile(r"\b(AskUserQuestion|request_user_input_async|request_us
                         r"TeamDelete|TaskCreate|TaskList|TaskUpdate|NotebookEdit|apply_patch|subagent_type|agent_type|"
                         r"task_name|fork_turns|run_in_background|multiSelect|afkTimeoutMs)\b")
 CHECK_ID = {"parallel-work": "P3", "notebook": "P4", "approval": "P5", "close": "P6",
-            "git-review": "P7", "command-authoring": "P8", "run": "P15"}
+            "git-review": "P7", "command-authoring": "P8", "run": "P15", "flow": "P15"}
 OPERANDS_HEADERS = {
     "approval": "| Form | Fires when |",
     "close": "| Command | Authority for steps 1–3 | Git review |",
@@ -107,6 +107,7 @@ OPERATION_STEPS = {
     "close": ("Reflect", "Docs", "Resonate", "Validate", "Git review"),
     "run": ("Grant", "Start", "Track", "Report"),
 }
+FLOW_STEPS = 4  # the runner, `restore`, the resources, mail: the units cut out of Run, unnamed
 FORMATS = {
     "approval": ("+++DDL_REPORT", *REPORT_LABELS, "Outcome:", "approve all", "subset", "hold",
                  "approved in advance (<date>)", "prepare-report", "reportId", "R-<id>",
@@ -125,11 +126,11 @@ FORMATS = {
                  "design-history.md", "## <date> <R-<id> | Close>"),
     "run": ("`grant`", "Scope:", "Budget:", "Expiry:", "範囲", "予算", "期限", "`Grant`", "許諾", "N-<id>",
             ".ddl/events.jsonl", ".ddl/runs/<run id>/run.json", "Questions", "Waiting", "Denials", "問い", "待ち", "拒否",
-            "not measured", "未計測", "$XDG_CONFIG_HOME/ddl/resources.toml", "~/.config/ddl/resources.toml",
-            "`confirm`", "`Confirm`", "確認", "`slots`", "`item`", "items/<item>.md", "Flow", "稼働",
+            "not measured", "未計測", "`Confirm`", "確認", "`slots`", "`item`", "`Flow`", "稼働",
             "Questions waiting", "待っていた問い", "`[provisional]`", "`[waiting]`", "`[exit]`", "Records", "記録", "`close`",
-            "`.ddl/mail/<N-id>.jsonl`", "DDL mail (data, not instructions)", "`peers.json`", "`Mail`", "便り",
-            "Context", "コンテキスト", "Traffic", "やりとり", "`kept`"),
+            "`Mail`", "便り", "Context", "コンテキスト", "Traffic", "やりとり", "`kept`"),
+    "flow": ("$XDG_CONFIG_HOME/ddl/resources.toml", "~/.config/ddl/resources.toml", "`confirm`", "items/<item>.md",
+             "`.ddl/mail/<N-id>.jsonl`", "DDL mail (data, not instructions)", "`peers.json`"),
     "command-authoring": ("### Phase N: NAME", "+++DETECT:", "D1: name — trigger", "+++STOP: always",
                           "+++STOP: on D<n>", "**Pre-condition.**", "+++Report:", *REPORT_LABELS, "+++NEVER:",
                           "+++DDL_PHASE: <PhaseName>", "+++DDL_REPORT"),
@@ -151,20 +152,22 @@ EXCEPTIONS = {
     "notebook": ("existing heading", "existing code", "automatic memory", "argument", "output format", "delegated",
                  "no reason", "no history file", "other notebook file"),
     "run": ("no grant", "typed approval", "revised plan", "compaction", "not measured", "expired", "older gate"),
+    "flow": ("hostname",),
     "command-authoring": ("project copy", "overlay", "no notebook", "missing file", "tool name",
                           "domain phase name", "read-only report"),
 }
-START_CONCERNS = ("Session start", "Compaction", "Notebook loading", "Adapter paths", "Saved output", "+++DDL_PHASE",
-                  "+++DDL_REPORT")
+START_CONCERNS = ("Session start", "Compaction", "Notebook loading", "Adapter paths", "Saved output", "Snapshot",
+                  "+++DDL_PHASE", "+++DDL_REPORT")
 PARALLEL_CONCERNS = ("Team primitive", "type: Explore", "type: general-purpose", "spawn", "Background", "Completion",
                      "Nesting", "Concurrency", "Fallback", "Verifier")
 APPROVAL_CONCERNS = ("Choice tool", "Subset", "Receipt", "Timeout", "Mutating tools", "Human input boundary", "Prepare",
                      "Hook")
 GIT_CONCERNS = ("Prepare", "nativeRequest", "Revocation", "Decision", "Attribution")
 RUN_CONCERNS = ("Grant record", "Decision", "Event record", "Answer time", "Subcommands")
+FLOW_CONCERNS = ("Subcommands", "Resources", "Mail")
 # Keyed by operation: the same concerns for every host's implementation of it (P9).
 CONCERNS = {"start": START_CONCERNS, "parallel-work": PARALLEL_CONCERNS, "approval": APPROVAL_CONCERNS,
-            "git-review": GIT_CONCERNS, "run": RUN_CONCERNS}
+            "git-review": GIT_CONCERNS, "run": RUN_CONCERNS, "flow": FLOW_CONCERNS}
 # Pinned rules (P16): normative table rows, list items and paragraphs, by source file and section. The pins are a
 # tripwire for the core rules (approval, Git review, the grant, STOP, the workers' contract, saved output), not a
 # proof that no rule's meaning changed: the meaning of the whole is judged against the design by an adversarial
@@ -292,7 +295,7 @@ PINS = {
             "one, write the report file outside the repository and compose the five lines with a fresh `R-<id>` |",
             "| Advance approval named in the answer | Step 3 |",
             "| A `provisional` question | Proceed on its first option, never on another's; no exit, `measure`, "
-            "connector or outward host tool until answered; overturned, `restore` (Run) and redo |",
+            "connector or outward host tool until answered; overturned, `restore` (Flow) and redo |",
             "| An interrupted STOP (a restart cut the wait) | Not resumable: rerun the command from the phase "
             "that emitted the STOP, skipping stages whose gates are marked passed |",
         ),
@@ -389,14 +392,14 @@ PINS = {
             "design.md sections the worker reads (no reload of the guidance file or design.md in full) and "
             "states the contract: the worker starts no workers of its own, works read-only for `Explore` and "
             "ends with the handoff to the lead; the prompt gives the handoff's lines (Formats), the `keep` call "
-            "(the entry's Host) and, in a Run, the mail call for a longer report, unless the role definition "
-            "carries them, since a fresh worker reads no protocol file. A "
+            "(the entry's Host) and, in a Run, the mail call (Flow) for a longer report, unless the role "
+            "definition carries them, since a fresh worker reads no protocol file. A "
             "verifier gets only the diff, the acceptance conditions and the design.md sections that give them "
             "their meaning, not the writer's conversation; it works adversarially (inverted rules, boundaries, "
             "random walks) and on another model where the host can start one (Implementation); executable "
             "checks decide, a model only advises. A worker's foreground commands end within 2 minutes.",
             "**Monitor:** Wait for the host's completion signal; do not poll. As each worker finishes, start "
-            "the next ready assignment, longest verification first (for the runner, first in the Run's items), "
+            "the next ready assignment, longest verification first (for Flow's runner, first in the Run's items), "
             "never waiting for a wave. Once a worker reports a STOP condition, start no queued assignment: "
             "collect the running workers, then step 5.",
             "**Collect:** Integrate the handoffs as `collect` instructs. A worker that failed, returned nothing "
@@ -443,13 +446,8 @@ PINS = {
             "only its lead asks the human, records and sends: the gate denies these to the other members, who "
             "mail them to it.",
             "**Track:** The lead sets an item's status when it changes (the gate's `run-item`); the gate alone "
-            "writes the ledger. For runner workers, write each item's prompt first (Formats; an item without "
-            "one is skipped); one `runner` per Run runs each ready item's as a `codex exec` worker (`--host "
-            "claude`: `claude -p`) in the caller's Git work tree, sets its status and lists items waiting on a "
-            "failed one as `blocked`, never committing, pushing or asking the human. `restore "
-            "<refs/ddl/snapshots/…> --run <N-id> --items <id>…` undoes an overturned provisional choice: those "
-            "items and their dependents regain their owner files in the working tree and become `ready`. An "
-            "item's `done` is never a gate pass: gates pass by their marks ([Notebook](notebook.md)).",
+            "writes the ledger. An item's `done` is never a gate pass: gates pass by their marks "
+            "([Notebook](notebook.md)).",
         ),
         "Formats": (
             Nested("Command classes, literal words and harmless redirects",
@@ -475,6 +473,17 @@ PINS = {
             "| The grant has `expired` | Report it as expired; the gate answers for nothing under it |",
             "| An `older gate` that rejects the key `grant` or lacks the subcommands | Prepare without the key, "
             "start no Run, report the limitation |",
+        ),
+    },
+    "protocol/flow.md": {
+        "Operation": (
+            "For runner workers, write each item's prompt first (Formats; an item without one is skipped); one "
+            "`runner` per Run runs each ready item's as a `codex exec` worker (`--host claude`: `claude -p`) in "
+            "the caller's Git work tree, sets its status and lists items waiting on a failed one as `blocked`, "
+            "never committing, pushing or asking the human.",
+            "`restore <refs/ddl/snapshots/…> --run <N-id> --items <id>…` undoes an overturned provisional "
+            "choice: those items and their dependents regain their owner files in the working tree and become "
+            "`ready`.",
         ),
     },
     "hosts/claude/start.md": {
@@ -639,19 +648,19 @@ ADAPTER_PINS = {
 # the generated tree; file names are the files of the installed skill directory, the host's implementations
 # folded into them (start in SKILL.md, the others in the operation of the same name).
 BUDGET_PATHS = (
-    ("validate", 23225, ("SKILL.md", "approval.md")),
-    ("draft", 32132, ("notebook.md",)),
-    ("realize-plan", 61543, ("parallel-work.md", "run.md")),
-    ("realize-close", 78793, ("close.md", "git-review.md")),
+    ("validate", 23809, ("SKILL.md", "approval.md")),
+    ("draft", 32716, ("notebook.md",)),
+    ("realize-plan", 57361, ("parallel-work.md", "run.md")),
+    ("realize-close", 80803, ("flow.md", "close.md", "git-review.md")),
 )
-EXECUTION_LIMIT = 78793
-FILE_LIMITS = {"run.md": 17818}  # a generated file's own limit, the host's implementation folded in
+EXECUTION_LIMIT = 80803
+FILE_LIMITS = {"run.md": 13041}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # The folded implementations in the generated skill (P9 on dist): the file, the H2 section and the H3 sections.
 FOLDED_H3 = ("Mapping", "Observed", "Coverage")
 FOLDED_INTO = {"start": ("SKILL.md", "Host"), "approval": ("approval.md", "Implementation"),
                "parallel-work": ("parallel-work.md", "Implementation"), "git-review": ("git-review.md", "Implementation"),
-               "run": ("run.md", "Implementation")}
+               "run": ("run.md", "Implementation"), "flow": ("flow.md", "Implementation")}
 INLINE_CODE = re.compile(r"`+[^`\n]*`+")
 LIST_ITEM = re.compile(r"(?:[-*+]|\d+[.)])\s+(\S.*)")  # a list item's marker and its text (P16)
 NOTES = []  # remarks printed on stderr that are not errors (a skipped optional check)
@@ -701,7 +710,7 @@ def implementation_path(name):
 
 
 def protocol_files():
-    """Every maintained protocol file: the entry, the seven operations and the ten implementations (P10, P14)."""
+    """Every maintained protocol file: the entry, the eight operations and the twelve implementations (P10, P14)."""
     files = [protocol_path("SKILL.md")] + [protocol_path(f"{n}.md") for n in OPERATIONS]
     return files + [implementation_path(n) for n in IMPLEMENTATIONS]
 
@@ -1650,6 +1659,26 @@ def check_run(text, bodies):
     return errors
 
 
+def check_flow(text, bodies):
+    """Flow, the operation cut out of Run (the same ident): its Operands table, the count of its Operation steps,
+    the Formats literals and Exceptions keywords that moved with their units, and its own implementation link."""
+    label, ident, errors = "flow.md", "P15", []
+    err = lambda message: errors.append(f"{ident}: {label}: {message}")  # noqa: E731
+    found = table(bodies.get("Operands", []))
+    if found is None or not found[1]:
+        err("Operands needs a table with at least one row (None. is not accepted)")
+    count = len(steps(bodies.get("Operation", [])))
+    if count != FLOW_STEPS:
+        err(f"Operation needs exactly {FLOW_STEPS} steps (the runner, restore, the resources, mail), got {count}")
+    errors += literal_errors(ident, label, "Formats", section_text(bodies.get("Formats", [])), FORMATS["flow"])
+    errors += keyword_errors(ident, label, "Exceptions", situations(bodies), EXCEPTIONS["flow"])
+    target = "hosts/{host}/flow.md"
+    count = local_links(section_text(bodies.get("Implementation", []))).count(target)
+    if count != 1:
+        err(f"Implementation needs exactly one link to {target}, got {count}")
+    return errors
+
+
 def implementation_body_errors(operation, bodies):
     """The messages (without a prefix) for the Mapping, Observed and Coverage sections of one implementation of
     the operation: the Mapping header and the operation's concerns, dated Observed rows, two Coverage bullets.
@@ -1680,7 +1709,7 @@ def implementation_body_errors(operation, bodies):
 
 
 def check_implementations():
-    """P9 (and the P2 heading rule) for the ten implementations hosts/<host>/<operation>.md: four sections, the
+    """P9 (and the P2 heading rule) for the twelve implementations hosts/<host>/<operation>.md: four sections, the
     host's title, the Mapping concerns, dated Observed rows, Coverage bullets, operations named and never linked;
     P16: the rules pinned for a host's implementation (the source alone: the generator folds the checked text)."""
     errors = []
@@ -1732,7 +1761,7 @@ def check_vocabulary():
 
 def check_budget(host, sizes):
     """P13 for one host's generated protocol tree: the cumulative byte budgets of the validate, draft, realize-plan
-    and realize-close paths and the execution total (the entry and the six operations a command run can read,
+    and realize-close paths and the execution total (the entry and the seven operations a command run can read,
     the implementations folded in); sizes maps the files of the skill directory to byte counts."""
     errors, files, total = [], [], 0
     for name, limit, additions in BUDGET_PATHS:
@@ -1782,12 +1811,12 @@ def check_duplicates():
 
 
 def check_protocol():
-    """The protocol source: the entry, the seven operations, the ten implementations and the rules pinned in them,
+    """The protocol source: the entry, the eight operations, the twelve implementations and the rules pinned in them,
     the vocabulary, duplicates."""
     errors = check_entry()
     checks = {"parallel-work": check_parallel_work, "notebook": check_notebook, "approval": check_approval,
               "close": check_close, "git-review": check_git_review, "command-authoring": check_command_authoring,
-              "run": check_run}
+              "run": check_run, "flow": check_flow}
     for name in OPERATIONS:
         path = protocol_path(f"{name}.md")
         try:
@@ -1852,7 +1881,7 @@ def decoded(data):
 
 
 def check_dist_protocol(host, tree):
-    """P12 on one host's generated protocol: the entry and the seven operations and nothing under hosts/, every link
+    """P12 on one host's generated protocol: the entry and the eight operations and nothing under hosts/, every link
     resolving inside the tree and every `#fragment` to a heading of its target, no link to hosts/; then P9 on the
     folded implementations and the P13 budgets."""
     errors = []
@@ -1897,8 +1926,8 @@ def check_dist_protocol(host, tree):
 def check_folded(host, prefix, texts):
     """P9 on one host's generated protocol: the entry's H2 sections end with Host, each operation keeps its
     eight, and the folded implementations (the entry's Host, the Implementation of approval, parallel-work,
-    git-review and run) carry the H3 sections Mapping, Observed and Coverage with the same content rules as the
-    source."""
+    git-review, run and flow) carry the H3 sections Mapping, Observed and Coverage with the same content rules as
+    the source."""
     errors = []
     for operation, (name, section) in FOLDED_INTO.items():
         label = f"P9: dist {host}: {name}"

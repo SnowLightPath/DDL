@@ -67,7 +67,8 @@ implementations.
 | [Notebook](notebook.md) | Notebook sections, decisions, plans, gates, marks | [{Host}](hosts/{host}/start.md) (at Start) |
 | [Close](close.md) | The Close stage or scan | Git review's: [{Host}](hosts/{host}/git-review.md) |
 | [Git review](git-review.md) | An ordinary commit or push, in any command | [{Host}](hosts/{host}/git-review.md) |
-| [Run](run.md) | A plan's grant; the Run it starts and reports; a snapshot | [{Host}](hosts/{host}/run.md) |
+| [Run](run.md) | A plan's grant; the Run it starts and reports | [{Host}](hosts/{host}/run.md) |
+| [Flow](flow.md) | A runner, a resource (`measure`, `remote`, `service`), mail or a `restore` | [{Host}](hosts/{host}/flow.md) |
 | [Command authoring](command-authoring.md) | Creating or changing a command | [{Host}](hosts/{host}/start.md) (at Start) |
 
 Read the operation before the action, when it is not already in context; once
@@ -84,6 +85,10 @@ path, never only a success tail or only the first lines. Saved output may
 hold secrets and the ledger is untracked: never copy it into a shared record
 or mail. Bound other long output at its source (a count, a search, a range)
 and say what was omitted and where the whole is.
+
+**Snapshot:** The gate's `snapshot` (Host), a commit of the work tree at
+`refs/ddl/snapshots/<run id | adhoc>/<UTC stamp>-<item | snap>`; it moves no
+branch, index or file; `--git-dir` and `--work-tree` inside the root.
 
 ## Interruption
 

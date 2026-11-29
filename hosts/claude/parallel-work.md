@@ -17,7 +17,7 @@ Read before step 3 (Spawn) of the Parallel work operation; it maps `type`, `spaw
 | Nesting | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` in the settings `env`, and neither role lists `Agent`. |
 | Concurrency | No cap observed (Observed); hold at `max`. |
 | Fallback | No `Agent` tool: Exceptions, `no primitive`. |
-| Verifier | In a Run, write prompt files only for the ready `verify` items (an item without one is skipped) and run the gate's `runner <N-id> --host codex` as a pass of its own (Run): each prompt states the read-only contract, since the runner's sandbox allows writes. Without a Run or without Codex, an unnamed `explorer` worker, on another model where the spawn call can name one; the report says which model verified. |
+| Verifier | In a Run, write prompt files only for the ready `verify` items (an item without one is skipped) and run the gate's `runner <N-id> --host codex` as a pass of its own (Flow): each prompt states the read-only contract, since the runner's sandbox allows writes. Without a Run or without Codex, an unnamed `explorer` worker, on another model where the spawn call can name one; the report says which model verified. |
 
 ## Observed
 

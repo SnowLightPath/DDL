@@ -13,6 +13,7 @@ Read once per Claude session, after the entry and before the first command step,
 | Notebook loading | The `@../design.md` import line in `.claude/CLAUDE.md` (`@design.md` from a root `CLAUDE.md`, or the project's other notebook file) loads it with the guidance at start and after compaction; subagents get it unless their definition sets `omitClaudeMd`. |
 | Adapter paths | `.claude/settings.json` (hooks, `env`, `attribution`), `.claude/agents/explorer.md` and `worker.md`, `.claude/hooks/ddl_gate.py`, the import line in `.claude/CLAUDE.md`; `bin/install.sh` mirrors them under `$HOME/.claude/`. |
 | Saved output | `python3 "$HOME/.claude/hooks/ddl_gate.py" keep [--run <N-id>] [--item <id>] [--language en|ja] -- <command>…`, or the project copy (Adapter paths). Options only before the first `--`; the command is argv without a shell: no pipe, redirect, `&&`, variable or glob; a refusal exits 2. The hook decides the call as it would the command alone: also while a decision is pending (Pending STOP). |
+| Snapshot | `python3 "$HOME/.claude/hooks/ddl_gate.py" snapshot [--run <N-id>] [--item <id>] [--git-dir <dir> --work-tree <dir>]` (or `snapshot list`), or the project copy, from inside the project; unavailable while a decision is pending. |
 | `+++DDL_PHASE` | Should, above all in a long session. |
 | `+++DDL_REPORT` | Must; the Stop hook records it (Approval Implementation). |
 

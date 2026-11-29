@@ -65,7 +65,7 @@ D6 and D8 ask with options: apply the fix, leave it unapplied, or revise it; a B
 
 ### Phase 2: EXECUTE
 
-Read the Run operation and its implementation for the current host, then make a snapshot (the gate's `snapshot`) before the first refactor.
+Make a snapshot by the entry's Snapshot rule (the gate's `snapshot`) before the first refactor.
 
 +++DETECT:
   D9: No Snapshot — the snapshot cannot be made (no gate, no Git repository, or a failure)

@@ -29,7 +29,7 @@ A command run from a user-level install follows the project's own copy when one 
 
 Read the Notebook operation for the section rules.
 
-When a STOP needs a decision, read the Approval operation and its implementation for the current host before presenting the decision. When a SWARM fires, read the Parallel work operation and its implementation before fan-out. Before the Phase 1 plan, read the Run operation.
+When a STOP needs a decision, read the Approval operation and its implementation for the current host before presenting the decision. When a SWARM fires, read the Parallel work operation and its implementation before fan-out. Before the Phase 1 plan, read the Run operation, and the Flow operation when the plan names a machine, a service or a confirmation.
 
 ### Phase 1: READ
 
@@ -58,7 +58,7 @@ Lead with the decision to implement the complete proposed plan, the recommended 
 
 For planned equivalent alignment of Scopes or Validation before a stage gate, follow Notebook.
 
-On first entry, move into `## Binding Decisions` only the delegated `Unbound:` lines whose choice the approved plan stated and the lines the user picked, with Source `approved in /realize plan (<date>)`; write the plan's durable parts under `## Direction` as `Approved plan (<date>)` (Notebook), including the Close stage when the plan added it. Then start the Run (Run) with the plan's lanes and stages cut into items of 10–30 minutes (Parallel work), each with its kind, owner files and dependencies; keep each item's status current until Phase 7, and at each item boundary read the Run's mail and take an amendment in as Run says. Before lanes start, write the plan's contracts into the Run's notes (`.ddl/runs/<N-id>/notes/`). Whenever the user approves gates in advance, at the plan or at a later STOP, write `approved in advance (<date>)` after each such gate at once (Notebook).
+On first entry, move into `## Binding Decisions` only the delegated `Unbound:` lines whose choice the approved plan stated and the lines the user picked, with Source `approved in /realize plan (<date>)`; write the plan's durable parts under `## Direction` as `Approved plan (<date>)` (Notebook), including the Close stage when the plan added it. Then start the Run (Run) with the plan's lanes and stages cut into items of 10–30 minutes (Parallel work), each with its kind, owner files and dependencies; keep each item's status current until Phase 7, and at each item boundary read the Run's mail and take an amendment in as Run says. Read the Flow operation before the Run's mail, a runner or a resource. The Run's hourly report carries its count lines as progress (Run step 4); it is not a STOP report. Before lanes start, write the plan's contracts into the Run's notes (`.ddl/runs/<N-id>/notes/`). Whenever the user approves gates in advance, at the plan or at a later STOP, write `approved in advance (<date>)` after each such gate at once (Notebook).
 
 +++SWARM: 2+ independent scopes or Direction lanes need changes
 

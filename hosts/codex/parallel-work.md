@@ -13,11 +13,11 @@ Read before step 3 (Spawn) of the Parallel work operation; it maps `type`, `spaw
 | `type: general-purpose` | `agent_type: worker` when `.codex/agents/worker.toml` is installed, else an available `default` agent with the writer contract in its prompt. |
 | `spawn` | One spawn per worker with the label as `task_name` and `fork_turns = "none"`. |
 | Background | Separate threads (`agents.enabled`, on by default) inheriting the session's sandbox and approval settings; a subagent may spawn agents of its own. |
-| Completion | In a Run, the gate's `runner` refills (Run); otherwise the agent result, waited for with `wait_agent`, not by polling. |
+| Completion | In a Run, the gate's `runner` refills (Flow); otherwise the agent result, waited for with `wait_agent`, not by polling. |
 | Nesting | No mechanism; the roles' `developer_instructions` repeat the no-workers rule. |
 | Concurrency | `[agents] max_concurrent_threads_per_session = 5` in `.codex/config.toml` matches `max: 5` (by hand in `~/.codex/config.toml`; doctor reports it missing); respect a smaller host limit. |
 | Fallback | No subagents: parallel shell reads for read-only work (Exceptions). |
-| Verifier | In a Run, write prompt files only for the ready `verify` items (an item without one is skipped) and run the gate's `runner <N-id> --host claude` as a pass of its own (Run), a Claude worker per prompt: each states the read-only contract, since the runner does not make a Claude worker read-only. Without a Run or without Claude, an `explorer` agent, on another model where the spawn call can name one; the report says which model verified. |
+| Verifier | In a Run, write prompt files only for the ready `verify` items (an item without one is skipped) and run the gate's `runner <N-id> --host claude` as a pass of its own (Flow), a Claude worker per prompt: each states the read-only contract, since the runner does not make a Claude worker read-only. Without a Run or without Claude, an `explorer` agent, on another model where the spawn call can name one; the report says which model verified. |
 
 ## Observed
 

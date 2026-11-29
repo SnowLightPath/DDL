@@ -70,7 +70,7 @@ D7 asks with options: apply the fix, leave it unapplied, or revise it.
 
 ### Phase 3: FIX
 
-Read the Run operation and its implementation for the current host, then make a snapshot (the gate's `snapshot`) before the first fix.
+Make a snapshot by the entry's Snapshot rule (the gate's `snapshot`) before the first fix.
 
 +++DETECT:
   D8: No Snapshot — the snapshot cannot be made (no gate, no Git repository, or a failure)

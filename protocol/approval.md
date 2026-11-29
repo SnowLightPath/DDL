@@ -78,7 +78,7 @@ Choices: approve all (R1–R3, pass S2) / subset or changes / hold
 | A STOP that collects input (a file name, a folder) | The decision line names the input; likely values become options |
 | Preparation unavailable or failing | Fix the input error it names and prepare again; without one, write the report file outside the repository and compose the five lines with a fresh `R-<id>` |
 | Advance approval named in the answer | Step 3 |
-| A `provisional` question | Proceed on its first option, never on another's; no exit, `measure`, connector or outward host tool until answered; overturned, `restore` (Run) and redo |
+| A `provisional` question | Proceed on its first option, never on another's; no exit, `measure`, connector or outward host tool until answered; overturned, `restore` (Flow) and redo |
 | An interrupted STOP (a restart cut the wait) | Not resumable: rerun the command from the phase that emitted the STOP, skipping stages whose gates are marked passed |
 
 ## Implementation
