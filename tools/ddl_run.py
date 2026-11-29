@@ -299,10 +299,13 @@ above the directory: one notebook for both hosts), derived in memory by the gate
 written nowhere: its outline, or the whole notebook where the line of the host's own instruction file names the
 notebook itself or the notebook has no outline; for Codex the text SessionStart injects, its header line included,
 for Claude what its instruction file imports. Beside `startup`, `notebookLine` says what the line under
-`## Notebook` of the host's own instruction file names (the file `guidance` sizes: Claude's `CLAUDE.md` or
-`.claude/CLAUDE.md`, Codex's `AGENTS.md`), as the gate reads it (host_line): `outline` (the file the gate keeps under
+`## Notebook` of the host's own instruction files names, as the gate reads it (host_line): the first such line in the
+files the host loads from the directory of the one `status` names (Claude: `CLAUDE.md`, `.claude/CLAUDE.md`,
+`CLAUDE.local.md`, and `AGENTS.md` where that directory holds no `CLAUDE.md` of either form; Codex: `AGENTS.md`; the
+files of a directory above, which Claude loads too, are not searched). It is `outline` (the file the gate keeps under
 `.ddl/outline/`), `notebook` (the notebook itself) or `none` (no line, one that names neither, or no instruction
-file of that host). Each host's form follows its own line, never the other host's. `notebookForm` says what loads
+file of that host). Each host's form follows its own line; a file only the other host loads decides nothing for it.
+`notebookForm` says what loads
 (`outline`, `whole` or `none`) and
 `notebookWhole` is the notebook's own bytes: `whole` beside the line `notebook` is the whole notebook the project
 asked for, `whole` beside `outline` a notebook that has no outline. For Claude a line that is `none` imports
@@ -338,7 +341,7 @@ measured bytes exceed their limit (a value that is not measured is never over). 
 exits 0 when no measured material is over its limit, else one line per material, `<host> <material>: <n> of <limit>
 B`, and exits 1. A limited material that is not measured is named on a line of its own, `not measured: <host>
 <material>`, after `CONTEXT_OK` too; a notebook that is not measured is exit 1 and never `CONTEXT_OK`. Outside a DDL
-project nothing is sized: `CONTEXT_OK`.
+project nothing is sized: `CONTEXT_OK`. A `--cwd` that is no directory is a usage error: nothing was checked there.
 
 `keep [--run <N-id>] [--item <id>] [--language en|ja] -- <command> [args…]` runs one command and saves its whole
 output. It runs only a command the gate reads as a build, a test or a check, whether or not a grant is active
@@ -5093,8 +5096,9 @@ def startup_notebook(host, decision):
     session of `host` starts with: the UTF-8 bytes of what its context then holds (the gate's start_notebook, which
     SessionStart injects from: the outline, or the whole notebook where the line of the host's own instruction file
     names the notebook itself or the notebook has no outline), which of the two it is, the bytes of the notebook
-    itself, and what that line names (the gate's host_line: `outline`, `notebook`, or `none` for no line, for one
-    that names neither and for a host that has no instruction file of its own here). The other host's line is not
+    itself, and what that line names (the gate's host_line, the first line in the files the host loads here:
+    `outline`, `notebook`, or `none` for no line, for one that names neither and for a host that has no instruction
+    file of its own here). A file only the other host loads is not
     read for this one. For Claude a line that is `none` imports nothing: 0 bytes and the form `none`,
     whatever the gate keeps; but where the line names a file below a `.ddl` directory that the gate does not write
     and that file is there, Claude imports a text the gate neither writes nor reads: bytes and form are
@@ -5201,8 +5205,8 @@ def context_command(argv):
     runtime, language = options.get("--runtime"), options.get("--language")
     if runtime not in (None,) + gate.RUNTIMES or (language is not None and not gate.LANGUAGE_CODE.fullmatch(language)):
         raise ValueError(CONTEXT_USAGE)
-    if "--check" in options:  # both hosts in one call: it takes no runtime
-        if set(options) - {"--check", "--cwd"} or options.get("--cwd") == "":
+    if "--check" in options:  # both hosts in one call: it takes no runtime, and its `--cwd` is a directory
+        if set(options) - {"--check", "--cwd"} or not os.path.isdir(options.get("--cwd", os.curdir)):
             raise ValueError(CONTEXT_USAGE)
         return startup_check(options.get("--cwd"))
     if "--startup" in options:

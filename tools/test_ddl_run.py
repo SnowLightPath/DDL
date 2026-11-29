@@ -4211,6 +4211,15 @@ class ContextTest(RunFixture):
         self.refuses("--run", run, cwd=self.tmp / "elsewhere", says="needs its DDL project as the working directory")
         self.refuses("--run", "N-1")
 
+    def test_the_sum_of_a_leads_records_measures_no_handoffs_when_one_of_them_shows_none_of_its_workers(self):
+        told, mute = ddl_run.Tally("claude"), ddl_run.Tally("claude")
+        told.spawned = mute.spawned = 1
+        told.traffic["handoffs"].update(count=1, bytes=40)  # one conversation shows its worker's report, one does not
+        summed = lambda *tallies: ddl_run.context_parts(ddl_run.lead_sum(list(tallies)), [])["traffic"]["handoffs"]
+        self.assertEqual(summed(told, told), {"count": 2, "bytes": 80})
+        for order in ((told, mute), (mute, told)):
+            self.assertEqual(summed(*order), {"count": UNMEASURED, "bytes": UNMEASURED})
+
     def test_a_runs_report_adds_the_context_and_traffic_lines_from_its_leads_records(self):
         run = self.start_run([{"id": "I1", "kind": "write"}])
         record, plan = self.run_dir(run) / "run.json", self.run_record(run)["report"]
@@ -4467,6 +4476,17 @@ class ContextTest(RunFixture):
         self.assertEqual((sizes("codex", line="outline"), sizes("claude", line="notebook")),
                          ((injected(), "outline", len(text)), (len(text), "whole", len(text))))
         self.assertEqual(checked(), (1, "claude notebook: {} of {} B\n".format(len(text), len(text) - 1) + unsized))
+        # Claude loads `.claude/CLAUDE.md` and `CLAUDE.local.md` of the directory too, and its line is the first one
+        # found in them: a `CLAUDE.md` without the line does not hide the whole notebook the next file imports.
+        nested = project / ".claude" / "CLAUDE.md"
+        nested.parent.mkdir(exist_ok=True)
+        for own, line in ((nested, "@../design.md"), (project / "CLAUDE.local.md", "@design.md")):
+            with self.subTest(own=own.name):
+                guidance.write_text(marked, encoding="utf-8")
+                own.write_text("## Notebook\n\n" + line + "\n", encoding="utf-8")
+                self.assertEqual(sizes("claude", line="notebook"), (len(text), "whole", len(text)))
+                self.assertEqual(checked(), (1, "claude notebook: {} of {} B\n".format(len(text), len(text) - 1) + unsized))
+                own.unlink()
         agents.write_text("# Agents\n", encoding="utf-8")
         self.assertEqual(sizes("codex"), (injected(), "outline", len(text)))
         agents.unlink()
@@ -4549,6 +4569,8 @@ class ContextTest(RunFixture):
                      ["--startup", "--runtime", "claude", "--session", "S"],
                      ["--startup", "--runtime", "claude", "--language", "en"], ["--startup=1", "--runtime", "claude"],
                      ["--check", "--runtime", "claude"], ["--check", "--startup"], ["--check", "--cwd", ""],
+                     ["--check", "--cwd", str(self.tmp / "no-such-directory")],  # nothing would be checked there
+                     ["--check", "--cwd", str(self.project / "CLAUDE.md")],
                      ["--check=1"], ["--check", "--check"], ["--check", "--session", "S"]):
             with self.subTest(argv=argv):
                 self.refuses(*argv)
