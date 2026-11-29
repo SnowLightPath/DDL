@@ -24,7 +24,7 @@ Read once per Codex session after the entry and before the first command step; i
 | In `codex exec` design.md was injected at session start by the SessionStart hook and `transcript_path` was set | codex-cli 0.163.0 | 2026-10-18 |
 | Under `codex exec` with a lowered automatic-compaction limit the conversation compacted twice within one turn, and SessionStart fired with source `compact` each time | codex-cli 0.171.0 | 2026-11-29 |
 | In `codex exec` (`--dangerously-bypass-hook-trust`) the SessionStart hook injected the outline under `# design.md outline (injected by the DDL adapter; it stays in context)`: its first line, a scene heading and its last line were quoted, with no scene body in context | codex-cli 0.171.0 | 2026-11-30 |
-| The first request's input there: 32,037 tokens with the outline; 60,799 with the whole notebook, injected for the line `@design.md` of an `AGENTS.md` that was the project's only instruction file | codex-cli 0.171.0 | 2026-11-30 |
+| There the whole notebook was injected for the line `@design.md` of an `AGENTS.md` that was the project's only instruction file | codex-cli 0.171.0 | 2026-11-30 |
 | Of a 50,000-character shell output about 40,100 reached PostToolUse and the model, head and tail around a truncation mark, with no file path | codex-cli 0.171.0 | 2026-11-29 |
 
 ## Coverage
