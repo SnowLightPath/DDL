@@ -401,9 +401,8 @@ PINS = {
                    "Only the human creates or changes a row; the LLM may propose. A proposal, a technology "
                    "named without reason or a delegated choice is an `Unbound:` line under the table (Formats) "
                    "and binds nothing."),
-            "**Writer:** During a Run (the ledger's newest `run.json` holds an item that is not done) only the "
-            "lead writes design.md ([Run](run.md)); another session mails its change to the lead "
-            "([Flow](flow.md)).",
+            "**Writer:** During a Run only the lead writes design.md ([Run](run.md)); another session mails its "
+            "change to the lead ([Flow](flow.md)).",
         ),
         "Implementation": (
             "Loading is the host's part, in [{Host}](hosts/{host}/start.md) (read at Start): what loads is the "
@@ -795,15 +794,15 @@ ADAPTER_PINS = {
 # or by its file. A reading sentence deleted outright, or reworded into a citation in brackets, does leave it:
 # that is the adversarial verifier's to see.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
-    ("validate", "validate", None, 42744),
-    ("draft", "draft", None, 81854),
-    ("realize-plan", "realize", 1, 89154),
-    ("realize-close", "realize", None, 99774),
-    ("reflect", "reflect", None, 55672),
-    ("commit", "commit", None, 74817),
-    ("docs", "docs", None, 42236),
-    ("refactoring", "refactoring", None, 53041),
-    ("resonate", "resonate", None, 42294),
+    ("validate", "validate", None, 42798),
+    ("draft", "draft", None, 82073),
+    ("realize-plan", "realize", 1, 89311),
+    ("realize-close", "realize", None, 99931),
+    ("reflect", "reflect", None, 55829),
+    ("commit", "commit", None, 74974),
+    ("docs", "docs", None, 42290),
+    ("refactoring", "refactoring", None, 53198),
+    ("resonate", "resonate", None, 42348),
 )
 # A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
 # one line. The words in the title's place are a read when they are a Reading map title, an error when they only
@@ -815,7 +814,7 @@ READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
                      r"|\bno [\w'-]+(?: to)?) $")
-EXECUTION_LIMIT = 83569  # the entry and every operation a command run can read
+EXECUTION_LIMIT = 83726  # the entry and every operation a command run can read
 FILE_LIMITS = {"run.md": 13131}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # What a session starts with. An instruction-file template is held to the gate's own start-up limit for an

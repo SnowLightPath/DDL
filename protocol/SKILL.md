@@ -64,7 +64,7 @@ implementations.
 |---|---|---|
 | [Approval](approval.md) | A decision report or a human gate at a STOP | [{Host}](hosts/{host}/approval.md) |
 | [Parallel work](parallel-work.md) | A `+++SWARM` selecting two or more units | [{Host}](hosts/{host}/parallel-work.md) |
-| [Notebook](notebook.md) | Notebook sections, decisions, plans, gates, marks | [{Host}](hosts/{host}/start.md) (at Start) |
+| [Notebook](notebook.md) | Writing notebook sections, decisions, plans, gates, marks; the section rules where a command names them | [{Host}](hosts/{host}/start.md) (at Start) |
 | [Close](close.md) | The Close stage or scan | Git review's: [{Host}](hosts/{host}/git-review.md) |
 | [Git review](git-review.md) | An ordinary commit or push, in any command | [{Host}](hosts/{host}/git-review.md) |
 | [Run](run.md) | A plan's grant; the Run it starts and reports | [{Host}](hosts/{host}/run.md) |

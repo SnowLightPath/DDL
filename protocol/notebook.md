@@ -2,7 +2,7 @@
 
 ## Read when
 
-Read before a command reads or writes a notebook section, records a decision, a plan or a gate mark, or retires stages and gates; the command supplies the section name and the mark it writes.
+Read before a command writes a notebook section, records a decision, a plan or a gate mark, or retires stages and gates, and where the command's own reading sentence names this operation for a section's rules; the command supplies the section name and the mark it writes. Reading a section's body is the command's Phase 0 and needs no read of this operation.
 
 ## Syntax
 
@@ -47,7 +47,7 @@ Close ([Close](close.md)) writes wherever `/reflect` writes, the same way.
 6. **History:** The history file (Formats) is append-only; no session loads it at start, read it when a reason or a source is needed.
    - `/draft` weaves the approved draft into the matching sections in the present tense and appends the human's words in full with the report ID.
    - Retiring moves the passed stages and gates, their `Approved plan` line and their outcome into one entry.
-7. **Writer:** During a Run (the ledger's newest `run.json` holds an item that is not done) only the lead writes design.md ([Run](run.md)); another session mails its change to the lead ([Flow](flow.md)).
+7. **Writer:** During a Run only the lead writes design.md ([Run](run.md)); another session mails its change to the lead ([Flow](flow.md)).
 
 ## Formats
 
