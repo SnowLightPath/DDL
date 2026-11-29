@@ -47,9 +47,12 @@ AUDIT = "== exit audit"
 STARTUP = "== start-up (Claude Code)"
 # What a gate prints for `context --startup`, and the two fields a gate with limits adds to it.
 SIZES = {"host": "claude", "startup": {"notebook": 31000, "guidance": 9000, "userGuidance": 15210, "memory": "not measured",
-                                       "skills": {"count": 20, "bytes": 5972, "plugins": "not measured"}},
+                                       "skills": {"count": 20, "bytes": 5972, "plugins": "not measured",
+                                                  "switchedOff": "not measured"}},
          "notebookForm": "outline", "notebookWhole": 90000, "notebookLine": "outline",
-         "notMeasured": ["startup.memory", "startup.skills.plugins"]}
+         "notMeasured": ["startup.memory", "startup.skills.plugins", "startup.skills.switchedOff"]}
+# What the skills' line adds for that gate: its sizes leave out the first and include the second.
+SKILLS_UNMEASURED = "; those of plugins not measured; those the host's settings switch off are included, how many not measured"
 LIMITS = {"notebook": 48000, "guidance": 12000, "userGuidance": 12000, "memory": 6000, "skills": 8000}
 
 
@@ -1335,7 +1338,7 @@ class SetupTest(unittest.TestCase):
                 "over      ~/.claude/CLAUDE.md: 15210 of 12000 B; shorten it in the personal environment "
                 "(it is not the project's file)",
                 "info      memory index of this project: not measured",
-                "info      skill descriptions (20 skills): 5972 of 8000 B; those of plugins not measured",
+                "info      skill descriptions (20 skills): 5972 of 8000 B" + SKILLS_UNMEASURED,
                 f"info      start-up: 1 over a limit ({counted})"])
             bad[strict] = int(re.fullmatch(r"\d+ OK, (\d+) not OK", lines[-1]).group(1))
         self.assertEqual(bad[True], bad[False] + 1)  # this home holds no install: the finding is the difference
@@ -1432,7 +1435,7 @@ class SetupTest(unittest.TestCase):
                  "info      project instruction file: 9000 B",
                  "info      ~/.claude/CLAUDE.md: 15210 B",
                  "info      memory index of this project: not measured",
-                 "info      skill descriptions (20 skills): 5972 B; those of plugins not measured"]
+                 "info      skill descriptions (20 skills): 5972 B" + SKILLS_UNMEASURED]
         for text, code, printed, why in (
                 ("not JSON", 0, [STARTUP], "the installed gate printed no JSON object (run install)"),
                 ("[1]", 0, [STARTUP], "the installed gate printed no JSON object (run install)"),
@@ -1469,6 +1472,19 @@ class SetupTest(unittest.TestCase):
             "info      notebook: 31000 B (no limit in the installed gate's output)",
             ["not OK    " + unrun + "the installed gate gives no limit for notebook (run install)",
              "info      start-up: 1 over a limit (counted)"], 2))
+        # A notebook the gate could not measure in a DDL project was held against no limit (its `context --check`
+        # exits 1 for it): a check not made, in the one line of the section where a limit is missing too.
+        unmeasured = "the installed gate could not measure the project's notebook (see that the notebook can be read)"
+        data = dict(SIZES, startup=dict(SIZES["startup"], notebook="not measured", userGuidance=1),
+                    notebookForm="not measured", notebookWhole="not measured", limits=LIMITS, over=[])
+        self.stand_in_gate(json.dumps(data))
+        for strict, word, bad in ((False, "info      ", 0), (True, "not OK    ", 1)):
+            lines, report = self.startup(strict)
+            self.assertEqual((lines[1], lines[-2], report.bad),
+                             ("info      notebook: not measured", word + unrun + unmeasured, bad))
+        lines, _ = self.in_home(ddl_setup.startup_lines, "claude", json.dumps(dict(data, limits={"notebook": 48000})))
+        self.assertEqual([text for status, text in lines if status == "unrun"], [
+            unrun + "the installed gate gives no limit for guidance, userGuidance, skills (run install); " + unmeasured])
         # A gate that does not answer, and none at all.
         self.stand_in_gate("", "__import__('time').sleep(30)")
         with mock.patch.object(ddl_setup, "STARTUP_TIMEOUT", 0.5):
@@ -1514,6 +1530,8 @@ class SetupTest(unittest.TestCase):
         told = re.match(r"info      skill descriptions \((\d+) skills?(?:; (\d+) not offered to the model)?\): \d+ ", section[4])
         self.assertEqual(sum(int(number or 0) for number in told.groups()), len(ddl_setup.SKILLS), section[4])
         self.assertRegex(other[4], rf"^info      skill descriptions \({len(ddl_setup.SKILLS)} skills\): \d+ ")
+        # Neither gate reads a settings file: both lines say what that leaves out of the numbers and what it leaves in.
+        self.assertTrue(section[4].endswith(SKILLS_UNMEASURED) and other[4].endswith(SKILLS_UNMEASURED), (section[4], other[4]))
         self.assertRegex(other[2], r"^info      ~/\.codex/AGENTS\.md: 0 of \d+ B$")
         self.assertRegex(other[0], r"^info      notebook \(whole\): \d+ of \d+ B; the notebook itself is 11 B$")
         for last in (section[5], other[5]):

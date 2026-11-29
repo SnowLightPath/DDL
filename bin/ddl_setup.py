@@ -111,7 +111,10 @@ those of the skills it offers to the model; the line also says how many it does 
 installed host doctor asks that host's installed gate (`<its hooks>/ddl_gate.py context --startup
 --runtime <host> --cwd <the current directory>`) and prints a section `== start-up (<host>)` before
 the exit audit: one line per material with its bytes `of <limit>`; a value the gate could not derive
-is printed as `not measured` and is never a finding. The notebook's line gives the bytes of what
+is printed as `not measured` and is never held against a limit. The skills' line says so of the two
+the gate reports that way: the descriptions of plugins' skills, which the sizes leave out, and the
+skills the host's settings switch off, which the sizes include (the gate reads no settings file).
+The notebook's line gives the bytes of what
 loads, says which form that is as the gate reports it (`its outline`, `whole`, `nothing loads`) and
 adds the bytes of the notebook itself. The limits are the gate's, and doctor counts by the numbers
 alone: a material is over its limit when the gate's output gives it a whole-number size and a
@@ -127,13 +130,17 @@ none) and names the template's section; that is the project's choice and is neve
 the gate lists in its `over` without such numbers is never counted; where that list differs from
 what the numbers give, one line says so. The section ends with
 `start-up: N over a limit (not counted)`. A check that was not made is one line
-`start-up check could not run: …` that says why and ends with `(run install)`, at most one in a
+`start-up check could not run: …` that says why and what to do (`(run install)`; for the notebook
+`(see that the notebook can be read)`), at most one in a
 section: a gate that is not installed, fails or does not answer in 30 seconds, output that is no
 JSON object or holds no sizes, a gate that names no limits (an older one) or limits that cannot be
 read (the sizes it gave are still printed), and a check made in part, where the gate gives a size
 and no limit for one of these five materials (the line names the limits that are missing: an older
 gate has none for the notebook; a material that is not measured or not there needs none), or a limit
-for a material without a size. Like the exit audit's, all of this is information and changes neither
+for a material without a size, and a notebook the gate reports as `not measured` in a DDL project:
+what loads of it was not sized, so nothing was held against its limit (the gate's `context --check`
+exits 1 for it; where limits are missing too, the one line gives both reasons). Like the exit
+audit's, all of this is information and changes neither
 the counts nor the exit code; `doctor --strict` counts each material over its limit as `not OK`,
 ends that line with `(counted)`, and prints and counts a check that could not run as `not OK`, once
 for the section: strict does not pass a check it did not make. Only where the gate itself answers
@@ -1779,6 +1786,8 @@ OUTLINE_PARTS = (("notebookSections", "section"), ("notebookScenes", "scene"))
 OUTLINE_TITLE = 80  # characters of one part's title in a line
 STARTUP_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{0,39}")
 STARTUP_UNRUN = "start-up check could not run"
+# Why and what to do where the gate reports the notebook of a DDL project as `not measured`.
+NOTEBOOK_UNMEASURED = "the installed gate could not measure the project's notebook (see that the notebook can be read)"
 STARTUP_TIMEOUT = 30  # seconds for one call of the installed gate
 PROJECT_SKILLS = {"claude": ".claude/skills", "codex": ".agents/skills"}
 
@@ -1859,7 +1868,9 @@ def startup_lines(key, text, strict=False):
     """One host's start-up section from the text its gate printed for `context --startup`, as [(status, text)].
 
     `info`: one line per material with its bytes `of <limit>`; a value the gate could not derive is printed as
-    `not measured`. The notebook's line says which form loads as the gate reports it (`notebookForm`, in
+    `not measured`, and the skills' line says which of the gate's `plugins` and `switchedOff` are (the sizes
+    leave out the first and include the second).
+    The notebook's line says which form loads as the gate reports it (`notebookForm`, in
     NOTEBOOK_FORMS' words) and adds the bytes of the notebook itself (`notebookWhole`); a key the gate does not
     send adds nothing. `over`: a material whose size and limit are both whole numbers in that text, the size the
     larger; the line says what to shorten, and under an outline over its limit the gate's parts follow
@@ -1871,8 +1882,10 @@ def startup_lines(key, text, strict=False):
     section holds at most one. That is text that is no JSON object or holds no sizes, a gate that names no limits
     (an older one) or limits that cannot be read (the sizes are still printed), and a check made in part: a
     measured size of STARTUP_MATERIALS without a limit, or a limit whose material has no size (a material that
-    is not measured or not there needs no limit). The caller counts `over` and `unrun` as not OK only with
-    strict. Only the gate's own answer `{"project": false}` means there is nothing to check.
+    is not measured or not there needs no limit), and a notebook that is `not measured` (NOTEBOOK_UNMEASURED:
+    the gate's `context --check` exits 1 for it; with limits missing too, the one line gives both reasons). The
+    caller counts `over` and `unrun` as not OK only with strict. Only the gate's own answer `{"project": false}`
+    means there is nothing to check.
     """
     try:
         data = json.loads(text)
@@ -1893,7 +1906,7 @@ def startup_lines(key, text, strict=False):
         unread = "the installed gate's limits cannot be read (run install)"
     if unread:
         limits = {}
-    words, lines, found, unlimited, unsized = startup_words(key), [], [], [], []
+    words, lines, found, unlimited, unsized, why = startup_words(key), [], [], [], [], []
     # Beside `startup`, for the notebook: which form loads, and the bytes of the notebook itself.
     form, whole = data.get("notebookForm"), data.get("notebookWhole")
     form = form if isinstance(form, str) and form in NOTEBOOK_FORMS else None
@@ -1905,7 +1918,7 @@ def startup_lines(key, text, strict=False):
             what += f" ({NOTEBOOK_FORMS[form]})" if form else ""
             more = f"; the notebook itself is {whole} B" if is_size(whole) else ""
             shorten = OUTLINE_SHORTEN if form == "outline" else shorten
-        if name == "skills":  # {count, bytes, notOffered, plugins}: the bytes are those of the descriptions
+        if name == "skills":  # {count, bytes, notOffered, plugins, switchedOff}: the bytes of the descriptions
             group = value if isinstance(value, dict) else {}
             value, count, kept_back = group.get("bytes"), group.get("count"), group.get("notOffered")
             # Claude Code offers the model no skill that says `disable-model-invocation: true`: the gate leaves
@@ -1915,7 +1928,10 @@ def startup_lines(key, text, strict=False):
             what += f" ({'; '.join(told)})" if told else ""
             if group.get("plugins") == NOT_MEASURED:
                 more = "; those of plugins not measured"
-        if value == NOT_MEASURED:  # never a finding
+            if group.get("switchedOff") == NOT_MEASURED:  # in count and bytes: the gate reads no settings file
+                more += "; those the host's settings switch off are included, how many not measured"
+        if value == NOT_MEASURED:  # never held against a limit, which for the notebook is a check not made
+            why += [NOTEBOOK_UNMEASURED] if name == "notebook" else []
             lines.append(("info", f"{what}: {NOT_MEASURED}{more}"))
         elif not is_size(value):
             unsized += [name] if limit is not None else []
@@ -1943,8 +1959,9 @@ def startup_lines(key, text, strict=False):
                               f"its sizes and limits give {', '.join(found) or 'nothing'}; {counted}"))
     missing = ([f"no limit for {', '.join(unlimited)}"] if unlimited else []) \
         + ([f"a limit without a size for {', '.join(unsized)}"] if unsized else [])
-    if missing:  # one line for the section, however many materials
-        lines.append(("unrun", f"{STARTUP_UNRUN}: the installed gate gives {' and '.join(missing)} (run install)"))
+    why = ([f"the installed gate gives {' and '.join(missing)} (run install)"] if missing else []) + why
+    if why:  # one line for the section, however many materials and reasons
+        lines.append(("unrun", f"{STARTUP_UNRUN}: {'; '.join(why)}"))
     lines.append(("info", f"start-up: {len(found)} over a limit ({'counted' if strict else 'not counted'})"))
     return lines
 
