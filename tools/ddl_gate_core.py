@@ -5189,17 +5189,20 @@ def plain_quoting(command, bodies=False, wide=False):
         none after the `)` that ends a word, as in `$(…)#x`, and this reader does not tell the two apart);
       a `<<` inside a subscript, from a `[` directly after a name's character (a letter, a digit, `_`) to its
         matching `]`, is a shift and is blanked: bash reads `name[ … ]=…` so where a command begins (elsewhere
-        that `<<` is a here-document, and this reader does not tell those apart either). A subscript before a
-        `<<` that does not close is not readable;
+        that `<<` is a here-document, and this reader does not tell those apart either). So is one inside the
+        `[ … ]` that begins a word (after `(`, a blank or a newline) when `=` or `+=` directly follows its `]`,
+        as bash reads the elements of a compound assignment, `a=([1<<2]=x)`. A subscript before a `<<` that does
+        not close, and a word's bracket that closes only on a later line before its `=`, are not readable;
       a here-document's delimiter is also `\\WORD` or any characters inside one pair of quotes (HERE_OTHER):
         a quoted delimiter, its body data;
       with `bodies`, the body of a here-document whose delimiter is not quoted is written as the one
         double-quoted string it is to the shell: what it substitutes runs, and its lines are no commands.
     Neither reading is right for every command, so callers read the command as it stands, as this text and as
     the wide one, and what any of the three shows counts (visible_git_write, write_places). Only a command of the
-    forms is refused for not being read: `$'`, `((`, `$[`, or a `<<` behind a name's `[`. Where the wide reading
-    cannot place what follows in any other command (a quote that does not close for it), nothing follows from
-    that, and the command comes back as it stands, readable."""
+    forms is refused for not being read: `$'`, `((`, `$[`, a `<<` behind a name's `[`, or one inside such a bracket
+    of a word or behind one that never closes. Where the wide reading cannot place what follows in any other
+    command (a quote that does not close for it), nothing follows from that, and the command comes back as it
+    stands, readable."""
     last = command.rfind("<<") if wide else -1  # a subscript matters only before a `<<`
     forms = "$'" in command or "((" in command or "$[" in command \
         or last > 0 and SUBSCRIPT.search(command, 0, last) is not None
@@ -5233,6 +5236,18 @@ def plain_quoting(command, bodies=False, wide=False):
                 inside = max(inside, closing(command, i + 1, "[", "]", ansi=True) + 1)
             except Unread:
                 break
+            i += 1
+        elif ch == "[" and 0 < i < last and command[i - 1] in "( \t\n":  # a word's `[ … ]=`: an element's subscript
+            try:
+                end = closing(command, i + 1, "[", "]", ansi=True)
+            except Unread:
+                forms = True  # as a name's bracket that never closes
+                break
+            if command.startswith(("=", "+="), end + 1) and "<<" in command[i:end]:
+                forms = True
+                if "\n" in command[i:end]:
+                    break
+                inside = max(inside, end + 1)
             i += 1
         elif ch == "$" and command[i + 1:i + 2] in ("$", "{"):  # `${`, or `$$`: the quote after that is a plain one
             braces += command[i + 1] == "{"

@@ -5300,6 +5300,7 @@ class GrantAnswerTest(GrantAnswers):
                         "echo ${x:-<<'EOF' } $'x'\ngit push origin main\nEOF",  # inside `${ … }` a `<<` is text
                         "echo $'x';#'\ngit push origin main\n#'", "(echo $'x')#'\ngit push origin main\n#'",  # a comment
                         "a[1<<\"EOF\" ]=1\ngit push origin main\nEOF", "((1)); a[1<<\"EOF\" ]=1\ngit push origin main\nEOF",
+                        "a=([1<<\"EOF\" ]=x)\ngit push origin main\nEOF",  # an element's subscript in a compound assignment
                         "cat <<\\EOF\n'\nEOF\ngit push origin main\n# '\necho $'x'",  # quoted delimiters: the body is data
                         "cat <<'E F'\n'\nE F\ngit push origin main\n# '\necho $'x'",
                         # What only the first reading shows stays seen: no comment inside a word, and a here-document
@@ -5321,6 +5322,9 @@ class GrantAnswerTest(GrantAnswers):
                                 ("echo $'x';#'\nmv a .ddl/outline/design.md\n#'", kept),
                                 ("a[1<<EOF ]=1\necho x > .ddl/outline/design.md\nEOF", kept),
                                 ("a[1<<EOF\necho x > tools/x.txt\nEOF", unplaced),  # a subscript that does not close
+                                ("a=([0]=y [1<<\"EOF\" ]=x)\ncp a .ddl/outline/design.md\nEOF", kept),
+                                ("a=([1<<EOF\n]=x)\necho x > tools/x.txt\nEOF", unplaced),  # or closes on a later line,
+                                ("a=([1<<EOF\necho x > tools/x.txt\nEOF", unplaced),  # or never
                                 ("echo $'\\''; echo a[1<<EOF ]; echo \\'\n'\nEOF\necho x > .ddl/outline/design.md\n# '", kept),
                                 ("echo $'never closed", unplaced), ("echo $'a\\0b' > x.txt", unplaced),
                                 ("(( x = 1 << EOF\necho x > .ddl/outline/design.md\nEOF", unplaced)):
@@ -5329,7 +5333,9 @@ class GrantAnswerTest(GrantAnswers):
                         "echo $'\\'' <<'EOF'\ngit push origin main\nEOF",  # a here-document after a closed string
                         "((cat <<'EOF'\necho x > .ddl/outline/design.md\nEOF\n) )",  # two subshells, no arithmetic
                         "python3 - <<'EOF'\nprint((1 << 3), '$\\'')\nEOF", "printf $'a\\tb\\n' > tools/x.txt",
-                        "for ((i=0; i<3; i++)); do echo $i; done", "echo done # ((a note\nls"):
+                        "for ((i=0; i<3; i++)); do echo $i; done", "echo done # ((a note\nls",
+                        "echo [ <<'EOF' ]\necho x > .ddl/outline/design.md\nEOF",  # no `=` behind it: a here-document
+                        "if [[ -n \"$a\" &&\n      -n \"$b\" ]]; then\n  cat > tools/x.txt <<'EOF'\nboth\nEOF\nfi"):
             self.expect(lambda rt, c=command: self.shell(rt, c), None)
         self.assertEqual(ddl_gate.plain_quoting("a=$'it\\'s' b=$$'x' # $'\n(( n << 2 )) <<'EOF'\n$'\nEOF\nls"),
                          ("a='it'\\''s' b=$$'x' \n(( n    2 )) " + " " * 7 + "\nls", True))
