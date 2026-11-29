@@ -84,6 +84,15 @@
 | re-inject | 入れ直す |  |  |
 | load（コンテキストに） | 読み込む |  |  |
 | name（指示ファイルがファイルを） | 名指しする |  |  |
+| outline（ノートの） | 骨子 |  | ゲートが design.md から機械的に導き、セッションの始まりにコンテキストへ載せる短い版。Intent、各場面の導入と項目の見出しの文、Binding Decisions（表の行が最後のセルを失うだけで、決定は一つも落とさない）、進行中の Direction と Acceptance Gates、スコープ、原則の一文を持ち、手では書かない。ゲートだけが台帳と同じ `.ddl/` の下の `.ddl/outline/<ノートのパス>` に書き、ファイルが無いときと中身がいま導いたものと違うときに書き直し、名指しされたノートが無いときに消す。項目に見出しの文がないノートと、骨子が全文の 4 分の 3 以上になるノートは全文が載る |
+| whole notebook / load whole（骨子に対して） | ノートの全文 / 全文が載る |  | 骨子ではなくノートそのものがコンテキストに載ること。指示ファイルの `## Notebook` の下の行は両ホストで同じ意味を持ち、`.ddl/outline/` の下のパスなら骨子を、ノートそのものを名指しする行なら全文を載せる。骨子による読み落としが見つかったときは、この行で全文を載せる形に戻す。各ホストは自分の指示ファイルの行に従う。報告の「全文」（full report）とは文脈で区別する |
+| derive（骨子や読む資料の一覧を） | 導く |  | ゲートが design.md から骨子を作ること、検査がコマンドの文から読む資料の一覧を作ること。数の行の「導き出せない値」と同じ語族 |
+| scene / scene body（Experience の） | 場面 / 場面の本文 |  | 場面は Experience の `###` の見出し一つ分。本文はその番号つきの項目と状況の表であり、骨子には載らず、その場面に触れる作業の前に design.md の原文で読む。ほかの節では「節の本文」と書く。Read when の訳語「読む場面」とは別 |
+| heading sentence（項目の） | 見出しの文 |  | 場面の番号つきの項目の先頭に太字で書く一文。骨子はこの文をノートの行番号つきで載せる |
+| start-up material | 始まりに載る材料 |  | セッションが何も求めないうちからコンテキストに載っているもの（ノート、指示ファイル、スキルの一覧、ツールの定義）。コンテキストの量の四つの層の一つ。ゲートの `context --check` と doctor が上限と比べる |
+| material read on call | 呼んだときに読む資料 |  | コマンドが呼ばれてから読むもの（プロトコル、コマンド、場面の本文）。四つの層の一つ。コマンドごとの合計に上限がある |
+| traffic（コンテキストの層） | やりとり |  | 作業が進むにつれて会話に入るもの（コマンドの出力、読んだファイル、コマンドに渡すコード、ワーカーの報告）。四つの層の一つ。数の行のラベル `やりとり` と同じ語 |
+| children（コンテキストの層） | 子 |  | ワーカーが自分の会話で使う分。四つの層の一つ |
 | progressive disclosure | 段階的開示 |  |  |
 | skill | スキル |  | Agent Skills は英字のまま |
 | command | コマンド |  | `/draft` と `$draft` は英字のまま |
@@ -98,9 +107,10 @@
 | tier（protocol の木の二段） | 段 |  | 「二段からなる」。Direction の stage は「段階」 |
 | entry（protocol の入口。`SKILL.md`） | 入口 | エントリ | 命令セット（十の命令の表）と読み込み地図を持つ。読み込み地図は操作、読む場面、実装の 3 列であり、導入されたスキルでは実装の列が操作の Implementation 節か入口の Host 節を指す |
 | reading map | 読み込み地図 | 読み込みマップ |  |
-| operation（protocol の操作。入口の隣の 7 本） | 操作 | 参照資料、例の資料 | approval.md、parallel-work.md、notebook.md、close.md、git-review.md、run.md、command-authoring.md。各操作は短い例を一つ持ち、別の例集は無い。節の名前 Operation（動作）とは区別する。Git の action や「外に出る操作」のような一般の「操作」は文脈で区別し、protocol の 7 本を指すときだけ「操作」を節やファイルの種類の名前として使う |
+| operation（protocol の操作。入口の隣の 8 本） | 操作 | 参照資料、例の資料 | approval.md、parallel-work.md、notebook.md、close.md、git-review.md、run.md、flow.md、command-authoring.md。各操作は短い例を一つ持ち、別の例集は無い。節の名前 Operation（動作）とは区別する。Git の action や「外に出る操作」のような一般の「操作」は文脈で区別し、protocol の 8 本を指すときだけ「操作」を節やファイルの種類の名前として使う |
 | command authoring（操作の名） | コマンド作成 |  | 「コマンド作成の操作」。コマンドのテンプレートはその Example にある |
 | Run（操作の名。承認された計画一つ分の作業も指す） | Run |  | 英字のまま書く。操作を指すときは「Run の操作」、作業を指すときは「セッションまたは Run」のように書く。動詞の run（コマンドを走らせる）とは区別する |
+| Flow（操作の名） | Flow |  | 英字のまま書く。操作を指すときは「Flow の操作」と書く。`runner`、リソース（`measure`、`remote`、`service`）、便り、`restore` の規則を持つ。数の行のラベル `Flow`（`稼働`）とも、アンチパターンの分野の Flow（流し方）とも別 |
 | command template | コマンドのテンプレート | 雛形 | command-authoring.md の Example にある |
 | Read when / Read before（操作と実装の節） | 読む場面 |  | 操作と実装の 1 番目の節。読み込み地図の 2 列目。節を指すときは Read when と英字で書く |
 | syntax | 構文 |  | 操作の節 Syntax |
@@ -112,8 +122,8 @@
 | Exceptions（操作の節） | 例外 |  | 動作が決めない状況と振る舞いの対 |
 | boundary（一般の境界） | 境界 | 境界線 | 入力の境界など。操作の節は Exceptions（例外） |
 | Implementation（操作の節） | 実装 |  | 操作の 8 番目の節。導入されたスキルではホストの実装（Mapping、Observed、Coverage）がここに畳み込まれる。`hosts/` の実装（ファイル）とは文脈で区別する |
-| `hosts/`（protocol の実装を置くディレクトリ） | `hosts/` |  | ディレクトリ名は英字のまま。正本にだけあり、導入されたプロトコルには無い。中の 10 本は次の行の「実装」 |
-| implementation（`hosts/` の 10 本） | 実装 | 実行環境の資料、ホスト資料 | `hosts/claude/` と `hosts/codex/` の 10 本。ホストごとに 5 本であり、導入されたプロトコルに `hosts/` は無く、自分のホストの 5 本を入口と操作に畳み込んで持つ。`start.md` は入口の Host 節に、`approval.md`、`parallel-work.md`、`git-review.md`、`run.md` は同じ名前の操作の Implementation 節に入る。Read when、Mapping、Observed、Coverage を持つ。節の名前の近くでは「`hosts/` の実装」と書く。`hosts/` は英字のまま。旧称 host file、runtime file は使わない |
+| `hosts/`（protocol の実装を置くディレクトリ） | `hosts/` |  | ディレクトリ名は英字のまま。正本にだけあり、導入されたプロトコルには無い。中の 12 本は次の行の「実装」 |
+| implementation（`hosts/` の 12 本） | 実装 | 実行環境の資料、ホスト資料 | `hosts/claude/` と `hosts/codex/` の 12 本。ホストごとに 6 本であり、導入されたプロトコルに `hosts/` は無く、自分のホストの 6 本を入口と操作に畳み込んで持つ。`start.md` は入口の Host 節に、`approval.md`、`parallel-work.md`、`git-review.md`、`run.md`、`flow.md` は同じ名前の操作の Implementation 節に入る。Read when、Mapping、Observed、Coverage を持つ。節の名前の近くでは「`hosts/` の実装」と書く。`hosts/` は英字のまま。旧称 host file、runtime file は使わない |
 | the host's `start.md` | ホストの `start.md` |  | 正本では Phase 0 で入口とともに読む実装。導入されたスキルでは入口の Host 節に畳み込まれる。「起動資料」とは訳さない |
 | Host（入口の節） | Host |  | 導入されたスキルの入口にある節。ホストの `start.md` を畳み込んだもの。節を指すときは英字のまま、内容を述べるときは「ホストの実装」 |
 | fold / folded | 畳み込む / 畳み込まれた |  | 導入時にホストの実装を入口の Host 節と操作の Implementation 節に入れること。「統合する」「取り込む」とは訳さない |
@@ -219,7 +229,7 @@
 | head count | 人数 |  | 「人数ではなく直列の部分を減らす」 |
 | integrator | 統合する役 |  | integration は「統合」の行に従う |
 | utilization | 稼働率 |  | 目標にはしない |
-| Flow（アンチパターンの分野） | 流し方 |  | 数の行のラベル `Flow`（`稼働`）とは別 |
+| Flow（アンチパターンの分野） | 流し方 |  | 数の行のラベル `Flow`（`稼働`）とも、操作の名の Flow とも別 |
 | expected utility | 期待効用 |  |  |
 | interruption / resumption | 割り込み / 再開 |  |  |
 | preprint / extrapolate | プレプリント / 外挿 |  |  |
@@ -241,7 +251,7 @@
 | counts（出力が述べるテストの数） | 件数 |  | 判断に要る行の 1 行目に、出力が述べる数だけが載る。導いた数は載せない。unittest では `338 件実行、失敗 2、エラー 0` の形（英語は `338 ran, 2 failures, 0 errors`）で、pytest ではその要約の行の数をその語のまま載せる。`report` の count lines は「数の行」 |
 | omission（出力の） | 省略 |  | 判断に要る行の最後の行が、省いた行数とバイト数か、省略が無いことを述べる。ラベルは `Omitted`（`省略`） |
 | handoff（ワーカーからリードへの） | 引き継ぎ |  | ワーカーの最後のメッセージの全体。6 つのラベルの行（`Handoff`、`Files`、`Checks`、`Needs`、`Stopped`、`Notes`）からなり、ラベルは英字のまま書く。これより長い報告は台帳に残す。便りの種類の `handoff` は英字のままコード体で書く。会話やサンドボックスを「引き継ぐ」（inherit）は一般の語であり、文脈で区別する |
-| Context（`report` の行） | `コンテキスト` の行 |  | Run のリードのリクエストごとの入力の中央値と最大、コンパクションの回数、ワーカーの本数と入力の中央値と最大。行の中の `lead` はゲートが出力するとおりに英字で書く |
+| Context（`report` の行） | `コンテキスト` の行 |  | Run のリードのリクエストごとの入力の中央値と最大、コンパクションの回数、コンパクションか再開を経たときは戻った直後の入力の最大、ワーカーの本数と入力の中央値と最大。行の中の `lead` はゲートが出力するとおりに英字で書く |
 | Traffic（`report` の行） | `やりとり` の行 |  | Run のコマンドの出力のバイト数と、そのうち会話に入ったバイト数、上限を超えた返答の数、同じ範囲の読み直しの数 |
 | request / input per request（ホストが記録する使用量の） | リクエスト / リクエストごとの入力 |  | モデルへの 1 回の呼び出しと、そのときに載っていた入力の量。`コンテキスト` の行が数える |
 | tools list（エージェント定義の `tools`） | 使えるツールの一覧 |  | Claude の役割の定義が役割ごとに並べるツール。一覧に無いツールを役割は持たない。`hook` の allow（許可）とは別の語 |
