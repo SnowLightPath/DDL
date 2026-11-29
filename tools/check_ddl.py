@@ -31,9 +31,10 @@ rule in PINS must equal one whole table row, list item, paragraph or fenced bloc
 list item its pin names, itself pinned, the sections in CLOSED_SECTIONS hold pinned units only, each line in
 ADAPTER_PINS must equal one line of its adapter file, and the template's shared line in SHARED_PINS must equal its
 pin (P16). The pins are a tripwire for the core rules (approval, Git review, the grant, STOP, the workers'
-contract, saved output, the snapshot, a resource's use and its confirmation, mail and membership, what loads of the
-notebook and what is read before work), not a proof that no rule's meaning changed: an adversarial verifier judges
-the meaning of the whole against the design. Model loading and human choice delivery need separate live tests.
+contract, saved output, the snapshot, a resource's use and its confirmation, mail and membership, the notebook's
+writer during a Run, what loads of the notebook and what is read before work), not a proof that no rule's meaning
+changed: an adversarial verifier judges the meaning of the whole against the design. Model loading and human choice
+delivery need separate live tests.
 """
 import argparse
 import ast
@@ -184,14 +185,14 @@ CONCERNS = {"start": START_CONCERNS, "parallel-work": PARALLEL_CONCERNS, "approv
             "git-review": GIT_CONCERNS, "run": RUN_CONCERNS, "flow": FLOW_CONCERNS}
 # Pinned rules (P16): normative table rows, list items and paragraphs, by source file and section. The pins are a
 # tripwire for the core rules (approval, Git review, the grant, STOP, the workers' contract, saved output, the
-# snapshot, a resource's use and its confirmation, mail and membership, what loads of the notebook and what is
-# read before work), not a proof that no rule's meaning changed: the meaning of the whole is judged against the
-# design by an adversarial verifier. Each pin must equal one whole logical unit of that section's live text
-# (nested_units: a wrapped item or paragraph joined by one space, the list marker left out, table pipe escapes
-# removed, nothing else normalized; code blocks, fenced or indented, and HTML comments are not live) and stand
-# where it stands in the source: a unit inside a list item is pinned as Nested with the opening words of that
-# item, any other outside every list item. The item a Nested unit stands in is pinned whole itself (its own
-# sentence, without its sub-items), so the words above a pinned rule cannot turn it round.
+# snapshot, a resource's use and its confirmation, mail and membership, the notebook's writer during a Run, what
+# loads of the notebook and what is read before work), not a proof that no rule's meaning changed: the meaning of
+# the whole is judged against the design by an adversarial verifier. Each pin must equal one whole logical unit of
+# that section's live text (nested_units: a wrapped item or paragraph joined by one space, the list marker left
+# out, table pipe escapes removed, nothing else normalized; code blocks, fenced or indented, and HTML comments are
+# not live) and stand where it stands in the source: a unit inside a list item is pinned as Nested with the
+# opening words of that item, any other outside every list item. The item a Nested unit stands in is pinned whole
+# itself (its own sentence, without its sub-items), so the words above a pinned rule cannot turn it round.
 # A shape that a section defines in a fenced block is pinned as Block: it must equal the lines of one whole fenced
 # block of that section, outside every HTML comment. So a change that inverts a rule in place (a negation, an
 # inverted condition, a dropped or added exception, a qualifier appended to the item, a conditional item put above
@@ -394,6 +395,9 @@ PINS = {
                    "Only the human creates or changes a row; the LLM may propose. A proposal, a technology "
                    "named without reason or a delegated choice is an `Unbound:` line under the table (Formats) "
                    "and binds nothing."),
+            "**Writer:** During a Run (the ledger's newest `run.json` holds an item that is not done) only the "
+            "lead writes design.md ([Run](run.md)); another session mails its change to the lead "
+            "([Flow](flow.md)).",
         ),
         "Implementation": (
             "Loading is the host's part, in [{Host}](hosts/{host}/start.md) (read at Start): what loads is the "
@@ -772,13 +776,13 @@ ADAPTER_PINS = {
 # reading_scan fails every other way a command names an operation.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
     ("validate", "validate", None, 42336),
-    ("draft", "draft", None, 74397),
-    ("realize-plan", "realize", 1, 81577),
-    ("realize-close", "realize", None, 98263),
-    ("reflect", "reflect", None, 54128),
-    ("commit", "commit", None, 73393),
+    ("draft", "draft", None, 80626),
+    ("realize-plan", "realize", 1, 81773),
+    ("realize-close", "realize", None, 98459),
+    ("reflect", "reflect", None, 54332),
+    ("commit", "commit", None, 73589),
     ("docs", "docs", None, 41828),
-    ("refactoring", "refactoring", None, 51609),
+    ("refactoring", "refactoring", None, 51813),
     ("resonate", "resonate", None, 41886),
 )
 # A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
@@ -791,8 +795,8 @@ READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
                      r"|\bno [\w'-]+(?: to)?) $")
-EXECUTION_LIMIT = 82145  # the entry and every operation a command run can read
-FILE_LIMITS = {"run.md": 13139}  # a generated file's own limit, the host's implementation folded in
+EXECUTION_LIMIT = 82341  # the entry and every operation a command run can read
+FILE_LIMITS = {"run.md": 13131}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # What a session starts with. An instruction-file template is held to the gate's own start-up limit for an
 # instruction file, read from the gate's source beside this file so that the number has one home; a role

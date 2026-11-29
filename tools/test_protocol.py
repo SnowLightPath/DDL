@@ -511,7 +511,7 @@ REFERENCE_FIXTURES = {
         operands=(("Section", "Holds", "Written by", "Read by"),
                   [(f"`{s}`", "content", "/draft", "every command") for s in check_ddl.OPERANDS_ROWS["notebook"]]),
         operation=["**Binding Decisions:** one row per decision.", "Direction.", "Acceptance Gates.", "Passed marks.", "Aligned checks.",
-                   "History."],
+                   "History.", "**Writer:** the lead, during a Run."],
         example="```markdown\n" + md_table(("Stage", "Work (parallel lanes)", "Human sees", "Gate"),
                                            [("S0", "work", "diff", "approval")]) + "\n```",
         implementation=pin("protocol/notebook.md", "Implementation", "Loading is the host's part, in ")),
@@ -607,7 +607,7 @@ PINNED_RULES = {
     },
     "protocol/notebook.md": {
         "Operation": ("**Binding Decisions:** One row per decision (Formats).",
-                      "Only the human creates or changes a row; "),
+                      "Only the human creates or changes a row; ", "**Writer:** During a Run "),
         "Implementation": ("Loading is the host's part, in ", "The outline file: ",
                            "A notebook with no item heading sentences, "),
     },
@@ -1486,7 +1486,7 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 103),
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 104),
                                            ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 40)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},

@@ -47,6 +47,7 @@ Close ([Close](close.md)) writes wherever `/reflect` writes, the same way.
 6. **History:** The history file (Formats) is append-only; no session loads it at start, read it when a reason or a source is needed.
    - `/draft` weaves the approved draft into the matching sections in the present tense and appends the human's words in full with the report ID.
    - Retiring moves the passed stages and gates, their `Approved plan` line and their outcome into one entry.
+7. **Writer:** During a Run (the ledger's newest `run.json` holds an item that is not done) only the lead writes design.md ([Run](run.md)); another session mails its change to the lead ([Flow](flow.md)).
 
 ## Formats
 

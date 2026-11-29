@@ -38,7 +38,7 @@ A Run is one approved plan's work, held as items in a ledger; a grant is the sco
    - The gate denies an edit, class or machine outside every active grant (widening one is an exit: ask for a revised plan); a grant never covers an exit (Git review), a resource carrying `confirm` or a call passing `--confirmed`.
 2. **Start:** On first entry to the approved work, start the plan's Run from its report ID (the gate's `run-start`); its items come only from the approved plan; ask for a revised plan (step 1) before an `outside` item (Formats) starts. Each session on it joins with the gate's `run-join`; only its lead asks the human, records and sends: the gate denies these to the other members, who mail them to it.
 3. **Track:** The lead sets an item's status when it changes (the gate's `run-item`); the gate alone writes the ledger. An item's `done` is never a gate pass: gates pass by their marks ([Notebook](notebook.md)).
-   - Take an `amend` (mail: Flow) in at an item boundary: replan items not started, stop a running one there after a snapshot and rebuild it, add fix items for done ones; ask for the plan again only for a contract, flow or Binding Decision change. During a Run only the lead writes design.md.
+   - Take an `amend` (mail: Flow; design.md's writer: Notebook step 7) in at an item boundary: replan items not started, stop a running one there after a snapshot and rebuild it, add fix items for done ones; ask for the plan again only for a contract, flow or Binding Decision change.
 4. **Report:** Read the counts before the final report and each hourly report of a Run (the gate's `report`, by the Run ID when one started) and write the count lines into it; a value that cannot be derived is written `not measured`, never estimated.
 
 ## Formats
