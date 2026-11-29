@@ -512,6 +512,13 @@ EDIT_KEYS = {"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path"
 PATCH_TARGET = _Pattern("PATCH_TARGET", r"(?m)^[ \t]*\*\*\* (Add File|Update File|Delete File|Move to): (.*?)[ \t]*$")
 PYTHON = _Pattern("PYTHON", r"python3(?:\.\d+)?|/usr/bin/python3")
 PYTHON_FLAGS = _Pattern("PYTHON_FLAGS", r"-[IBu]+")
+# A here-document's operator with a delimiter the gate reads, no here-string (`<<<`): heredoc_bodies_out. And a
+# quoted one through the line that ends its body, as the gate took them before it carried the quote state across
+# lines: quoted_bodies_alone keeps that reading beside the new one.
+HERE_DOCUMENT = _Pattern("HERE_DOCUMENT", r"(?<!<)<<(?!<)(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
+QUOTED_HERE = _Pattern("QUOTED_HERE", r"(?ms)(<<-?\s*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2[^\n]*\n).*?^\t*\3\s*$")
+# A word that runs what it reads: a shell, `source` and `.`, `eval`, `xargs` (may_run_gate).
+SHELL_RUNS = _Pattern("SHELL_RUNS", r"(?:^|[\s;&|(/])(?:(?:ba|z|da|k|fi)?sh|source|\.|eval|xargs)(?=$|[\s;&|)<])")
 SSH_OPTION = _Pattern("SSH_OPTION", r"BatchMode=yes|ConnectTimeout=\d+")
 # A remote command is literal words only: nothing a shell on either side would read as quoting or syntax.
 SSH_SYNTAX = _Pattern("SSH_SYNTAX", r"['\"\\$`<>]")
@@ -681,17 +688,25 @@ def git_review_command(command, cwd):
 
 
 def visible_git_write(command, depth=0):
-    """Recognize literal protected Git calls, including static shell/env wrappers, not arbitrary programs."""
+    """Recognize literal protected Git calls, including static shell/env wrappers, not arbitrary programs.
+
+    The body of a quoted here-document is data, often source code that holds examples of Git commands: its lines
+    are not taken for shell execution, and a program's body is not scanned. The bodies are taken out where
+    heredoc_bodies_out places them; a command with a body it cannot place is a Git write when it names Git
+    anywhere, since the lines such a body hides cannot be told from data. The command is read a second time with
+    the bodies out as the gate took them before it carried the quote state across lines (quoted_bodies_alone): a
+    Git write either reading shows is one, so no call recognized before is lost."""
     if not isinstance(command, str) or depth > 4:
         return False
-    # Quoted here-documents are data, often source code containing examples of Git commands.
-    # Do not mistake their lines for shell execution or scan arbitrary program bodies.
-    # An operator behind a `#` or inside a quote is none: the lines after it run, and are read.
-    command = re.sub(r"(<<-?\s*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2[^\n]*\n).*?^\t*\3\s*$",
-                     lambda found: found[1] if here_operator(
-                         command[command.rfind("\n", 0, found.start()) + 1:found.start() + 2],
-                         found.start() - command.rfind("\n", 0, found.start()) - 1) else found[0],
-                     command, flags=re.M | re.S)
+    text, readable = heredoc_bodies_out(command, quoted=True)
+    if not readable:
+        return "git" in command.lower()
+    alone = quoted_bodies_alone(command)
+    return git_write_read(text, depth) or alone != text and git_write_read(alone, depth)
+
+
+def git_write_read(command, depth):
+    """visible_git_write for a command whose here-documents' bodies are out."""
     quote, i = None, 0
     while i < len(command):
         ch = command[i]
@@ -745,6 +760,17 @@ def visible_git_write(command, depth=0):
             if index is None and any(a in GIT_PROTECTED for a in args[1:]):
                 return True
     return False
+
+
+def quoted_bodies_alone(command):
+    """`command` without the bodies of its quoted here-documents as the gate took them before it carried the quote
+    state across lines (heredoc_bodies_out does): each `<<'DELIM'` through the first later line that is DELIM, when
+    the text before it on its own line leaves it an operator (here_operator). It takes a here-string, a `<<` inside
+    a string that began on an earlier line and a delimiter that goes on (`<<'EOF'.x`) for a here-document too, and
+    so hides lines that run: visible_git_write reads this text only beside the other one."""
+    return QUOTED_HERE.sub(lambda found: found[1] if here_operator(
+        command[command.rfind("\n", 0, found.start()) + 1:found.start() + 2],
+        found.start() - command.rfind("\n", 0, found.start()) - 1) else found[0], command)
 
 
 def git_tree_fingerprint(cwd, commit=None, ctx=None, pin=None):
@@ -4304,6 +4330,8 @@ def git_is_read_only(args) -> bool:
     if index is None or not harmless or args[index] not in GIT_READ_ONLY:
         return False
     sub, rest = args[index], args[index + 1:]
+    if sub == "grep" and any(arg.startswith("-") and not arg.startswith("--") and "O" in arg for arg in rest):
+        return False  # `-O<program>` opens the matching files in a program, also behind a flag (`-nOsh`)
     if sub == "branch":
         operands = option_operands(rest, flags={"--all", "--remotes", "--show-current", "--list", "--verbose",
                                                "--no-color"}, values={"--format", "--sort", "--contains", "--merged",
@@ -4855,7 +4883,8 @@ def redirect_targets(raw, masked):
 
 def shell_write_targets(command):
     """The paths a shell command visibly writes: redirect targets (`>`, `>>`, `>|`, `<>`), and the operands of
-    the writers it calls (LEDGER_WRITERS, `sed -i`, `dd of=`). A bounded reading of literal text, not a shell."""
+    the writers it calls (LEDGER_WRITERS, `sed -i`, `dd of=`, Git's `--output`). A bounded reading of literal text,
+    not a shell."""
     parts = split_segments(command.replace(">|", "> ")) if isinstance(command, str) else None
     targets = []
     for raw, masked in zip(*parts) if parts else ():
@@ -4875,6 +4904,13 @@ def shell_write_targets(command):
             targets += operands
         elif prog == "dd":
             targets += [t[3:] for t in tokens[1:] if t.startswith("of=")]
+        elif prog == "git":  # `git diff|log|show --output[=]<file>` writes that file, from the directory `-C` names
+            head = tokens[1:1 + (git_command(tokens[1:])[0] or 0)]
+            base = [head[i + 1] for i, token in enumerate(head[:-1]) if token == "-C"]
+            for i, token in enumerate(tokens[1:], 1):
+                name, equal, value = token.partition("=")
+                if name == "--output" and (equal or i + 1 < len(tokens)):
+                    targets.append(os.path.join(*base, value if equal else tokens[i + 1]))
     return targets
 
 
@@ -4900,10 +4936,12 @@ def ledger_guard(runtime, payload, project):
 
 def write_places(runtime, payload):
     """(places, readable) a call writes: an editing tool's files, or a shell command's write targets (redirects, the
-    LEDGER_WRITERS, `sed -i`, `dd of=`, `find … -delete`), each resolved against the directory in effect at its
-    segment, following every literal cd, pushd and popd. A place is a path, or (directory, pattern) for a glob in its
-    last part. `readable` is False when a write's target, or a directory a cd moves to before a write, cannot be
-    read literally. None for a call that writes nothing the gate reads."""
+    LEDGER_WRITERS, `sed -i`, `dd of=`, Git's `--output`, `find … -delete`), each resolved against the directory
+    in effect at its segment, following every literal cd, pushd and popd. A place is a path, or (directory,
+    pattern) for a glob in its last part. `readable` is False when a write's target, or a directory a cd moves to
+    before a write, cannot be read literally, or a here-document's body cannot be placed (heredoc_bodies_out).
+    Where reading each line alone takes other lines for bodies, the command is read both ways and the places of
+    both count. None for a call that writes nothing the gate reads."""
     cwd = call_cwd(payload)
     edit = edit_targets(runtime, payload)
     if edit is not None:
@@ -4914,10 +4952,20 @@ def write_places(runtime, payload):
     if not isinstance(command, str):
         return [], False
     text, readable = heredoc_bodies_out(command)
+    places, placed = text_places(text, cwd)
+    alone = heredoc_bodies_out(command, alone=True)[0]
+    if alone != text:  # the two readings differ on what is a body: a write either one shows is a write
+        more, also = text_places(alone, cwd)
+        places, placed = places + more, placed and also
+    return places, readable and placed
+
+
+def text_places(text, cwd):
+    """write_places' (places, readable) for the text of a shell command whose here-documents' bodies are out."""
     parts = split_segments(text.replace(">|", "> "))
     if parts is None:
         return [], not shell_write_targets(text)
-    here, stack, lost, places = os.path.realpath(cwd), [], False, []
+    here, stack, lost, places, readable = os.path.realpath(cwd), [], False, [], True
     literal = lambda word: bool(word) and not re.search(r"[$`\\]|^~[^/]", word)
     for raw, masked in zip(*parts):
         try:
@@ -4958,23 +5006,39 @@ def write_places(runtime, payload):
     return places, readable
 
 
-def heredoc_bodies_out(command):
-    """(command, True): the command without its here-documents' bodies, which are data, not commands (a command
-    substitution in an unquoted body is read no more than one anywhere else). Only an operator the shell reads has
-    a body (here_operator)."""
-    lines, out, i = command.split("\n"), [], 0
+def heredoc_bodies_out(command, quoted=False, alone=False):
+    """(command, readable): the command without its here-documents' bodies, which are data, not commands (a command
+    substitution in an unquoted body is read no more than one anywhere else). With `quoted`, without the bodies of
+    the quoted ones only: an unquoted body, which the shell expands, stays as it stands. Only an operator the shell
+    reads has a body: one that is an operator on its own line (here_operator) and still one with the quote the
+    kept lines before it left open (shell_quote), so that a string which spans lines hides no command behind a
+    `<<` inside it. `readable` is False, and nothing more is taken out from there on, when a body cannot be placed:
+    the delimiter goes on in more word characters (`<<EOF.x` ends at `EOF.x`, not at `EOF`), or the operator's line
+    ends inside a quote or in an escaped newline (the body begins after a later line).
+    With `alone` every line is read alone, as the gate read them before it carried the quote state: an operator
+    on its own line has a body, whatever the lines before left open and whatever follows its delimiter, and the
+    answer is always readable. write_places reads that text beside the other, so nothing it placed is lost."""
+    if "<<" not in command:
+        return command, True
+    lines, out, i, quote, readable = command.split("\n"), [], 0, None, True
     while i < len(lines):
         line = lines[i]
         out.append(line)
         i += 1
-        for found in re.finditer(r"(?<!<)<<(?!<)(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2", line):
-            if not here_operator(line, found.start()):
-                continue  # behind a `#` or inside a quote: the lines after it are commands
-            dash, delimiter = found[1], found[3]
+        found = [one for one in HERE_DOCUMENT.finditer(line) if here_operator(line, one.start())
+                 and (alone or here_operator(line, one.start(), quote))] if readable else []
+        if not alone:
+            quote = shell_quote(line, quote)
+            if found and (quote is not None or any(line[one.end():one.end() + 1].strip(" \t;&|()<>") for one in found)):
+                readable, found = False, []
+        for one in found:  # behind a `#` or inside a quote it is none: the lines after it are commands
+            dash, delimiter, body = one[1], one[3], i
             while i < len(lines) and (lines[i].lstrip("\t") if dash else lines[i]) != delimiter:
                 i += 1
+            if quoted and not one[2]:
+                out += lines[body:i + 1]
             i += 1  # the delimiter's own line
-    return "\n".join(out), True
+    return "\n".join(out), readable
 
 
 def protected_trees(roots):
@@ -5070,11 +5134,42 @@ def exit_word(text):
     return None
 
 
-def notebook_line(project):
-    """(notebook, derived) of the instruction file's first `@<file>` import under its Notebook heading, the path
-    resolved from that file; (None, False) when it has none. A path with the components `.ddl/outline/` names the
-    outline the gate derives (keep_outline), and so the notebook that outline is of: `<the directory holding
-    .ddl>/<the rest of the path>`, with `derived` True. Any other path is the notebook itself."""
+def same_file(one, other):
+    """True when two paths are the same text or name the same file; False when either cannot be read."""
+    try:
+        return one == other or os.path.samefile(one, other)
+    except (OSError, ValueError):
+        return False
+
+
+def below_ledger(path, root):
+    """True when `path`, resolved, lies below a directory named `.ddl` (in any letter case where the file system at
+    `root` ignores it) on the way to it from `root`: nothing below a ledger directory is a notebook."""
+    real = os.path.realpath(path)
+    try:
+        names = (os.path.relpath(real, root) if root else real).split(os.sep)[:-1]
+    except ValueError:
+        names = real.split(os.sep)[:-1]
+    return LEDGER in names or any(name.casefold() == LEDGER for name in names) and folds_case(root or os.path.dirname(real))
+
+
+def import_line(project):
+    """(kind, notebook, named) of the instruction file's first `@<file>` import under its Notebook heading; `named`
+    is the path the line names, resolved from that file and normalized:
+      ("none", None, None)          there is no such line;
+      ("outline", notebook, named)  the path is `<the ledger root>/.ddl/outline/<rest>`, the two names in any letter
+                                    case where the file system ignores it, as the ledger's guard reads them: the
+                                    file the gate keeps (keep_outline) for the notebook `<that directory>/<rest>`.
+                                    The top of the call's own work tree stands for the ledger root too: a linked
+                                    work tree's instruction file is the main one's text, and its line names that
+                                    tree's notebook, of which no file is kept;
+      ("notebook", path, named)     any other path that lies below no `.ddl` directory: the notebook itself, the
+                                    path as the line gives it;
+      ("stray", None, named)        a path below a `.ddl` directory that is not that file (a wrong relative path,
+                                    another directory's `.ddl`, the outline of something below `.ddl`): it names no
+                                    notebook and no file the gate writes.
+    Nothing below a ledger directory is ever a notebook (below_ledger), so the file the gate derives is never read
+    as the notebook it is derived from."""
     source, section = project.get("source"), False
     try:
         with open(source, encoding="utf-8", errors="replace") as fh:
@@ -5083,14 +5178,30 @@ def notebook_line(project):
                     section = line.strip() == "## Notebook"
                 elif section and re.fullmatch(r"@(\S+)\s*", line):
                     path = os.path.join(os.path.dirname(source), line.strip()[1:])
-                    parts = os.path.normpath(path).split(os.sep)
-                    for i in range(len(parts) - 2):
-                        if parts[i:i + 2] == [LEDGER, OUTLINE]:
-                            return os.sep.join(parts[:i] + parts[i + 2:]), True
-                    return path, False
-    except (OSError, TypeError):
+                    named = os.path.normpath(path)
+                    parts = named.split(os.sep)
+                    if not any(part.casefold() == LEDGER for part in parts + os.path.realpath(path).split(os.sep)):
+                        return "notebook", path, named  # no ledger directory in sight, in any spelling
+                    root = ledger_root(project)
+                    tops = {root, project_root(project)} if root else ()
+                    fold = (lambda part: part.casefold()) if root and folds_case(root) else (lambda part: part)
+                    for i in range(len(parts) - 2 if root else 0):
+                        if fold(parts[i]) == LEDGER and fold(parts[i + 1]) == OUTLINE \
+                                and any(same_file(os.sep.join(parts[:i]) or os.sep, top) for top in tops):
+                            notebook = os.sep.join(parts[:i] + parts[i + 2:])
+                            return ("stray", None, named) if below_ledger(notebook, root) else ("outline", notebook, named)
+                    return ("stray", None, named) if below_ledger(path, root) else ("notebook", path, named)
+    except (OSError, TypeError, ValueError):  # a path that cannot be resolved (a NUL in it) names nothing
         pass
-    return None, False
+    return "none", None, None
+
+
+def notebook_line(project):
+    """(notebook, derived) of the instruction file's import under its Notebook heading (import_line): the notebook
+    it names, with `derived` True when it names it by the outline the gate keeps for it. (None, False) when there
+    is no line, or the line names no notebook (a path below a `.ddl` directory that is not that outline)."""
+    kind, notebook, _ = import_line(project)
+    return notebook, kind == "outline"
 
 
 def named_notebook(project):
@@ -5500,7 +5611,10 @@ def validation_exit(text):
       an option before the subcommand other than GIT_PLAIN (`-c`, `--config-env`, `--exec-path`, `-C`, `--git-dir`,
         `--work-tree`, `--namespace` and any other: they set configuration or an alias, or move Git elsewhere);
       a subcommand that is none of GIT_READ_ONLY (an alias, a verb that writes or moves), or none before the next
-        separator (it would come from somewhere the text does not show: a variable, the input of xargs).
+        separator (it would come from somewhere the text does not show: a variable, the input of xargs);
+      an option after `diff`, `log` or `show` that writes a file (`--output`) or lets a program run (`--ext-diff`),
+        and after `grep` one that opens the matches in a program (`-O`, `--open-files-in-pager` or a beginning of
+        it from `--op` on, which Git takes for it).
     An assignment to a `GIT_…` variable, anywhere, configures Git as `-c` does. A shell's `-c` string, an
     interpreter's `-c` code, what follows `env` or `xargs` are words of the text like any other and are read so.
     And every word in command position must stand in the text literally (built_command): a command the shell builds
@@ -5535,6 +5649,15 @@ def validation_exit(text):
                 j += 1
             if j >= len(rest) or rest[j] in SEPARATORS or rest[j] not in GIT_READ_ONLY:
                 return "git " + (rest[j] if j < len(rest) and rest[j] not in SEPARATORS else "with no subcommand")
+            for option in rest[j + 1:]:
+                if option in SEPARATORS:
+                    break
+                flag = option.partition("=")[0]
+                if rest[j] in ("diff", "log", "show") and flag in ("--output", "--ext-diff"):
+                    return "git {} {}".format(rest[j], flag)
+                if rest[j] == "grep" and (len(flag) > 3 and "--open-files-in-pager".startswith(flag)  # or a short form
+                                          or option.startswith("-") and not option.startswith("--") and "O" in option):
+                    return "git grep -O"
     return None
 
 
@@ -5566,12 +5689,16 @@ def gate_files():
                                                 os.path.join(home, ".codex", "hooks", "ddl_gate.py"))}
 
 
-def here_operator(line, at):
-    """True when the `<<` at index `at` of a line is an operator the shell reads: the text before it leaves no
-    quote open, does not escape it, and holds no unquoted `#`. Behind a `#` the operator is a comment's text and
-    inside a quote it is a string's, and the lines after it are then commands, not a body."""
-    quote, i = None, 0
-    while i < at:
+def shell_quote(line, quote=None, at=None):
+    """The quote a shell is inside at index `at` of a line that begins inside `quote` (None, `'`, `"`, or `\\` for
+    a line that continues one whose newline was escaped): None, `'` or `"`; `\\` when the character at `at` is
+    escaped; `#` behind an unquoted `#`. With `at` None it is the state the line leaves to the next one: there a
+    `#` counts only where it begins a word outside `${…}` (a comment, which ends with its line and leaves no quote
+    open), and `\\` says that the line's own newline is escaped. A bounded reading of literal text, not a shell:
+    `$'…'`, `$(…)` inside a quote and a backquote are read as the characters they are."""
+    joined, quote = quote == "\\", None if quote == "\\" else quote
+    end, i = len(line) if at is None else at, 0
+    while i < end:
         ch = line[i]
         if ch == "\\" and quote != "'":
             i += 2
@@ -5581,9 +5708,20 @@ def here_operator(line, at):
         elif ch in "'\"":
             quote = ch
         elif ch == "#":
-            return False
+            if at is not None:
+                return "#"
+            if (line[i - 1] in " \t;&|()<>" if i else not joined) and line.count("${", 0, i) <= line.count("}", 0, i):
+                return None
         i += 1
-    return quote is None and i == at
+    return "\\" if i > end and not quote else quote
+
+
+def here_operator(line, at, quote=None):
+    """True when the `<<` at index `at` of a line is an operator the shell reads: the text before it leaves no
+    quote open (shell_quote; `quote` is what the lines before left open), does not escape it, and holds no unquoted
+    `#`. Behind a `#` the operator is a comment's text and inside a quote it is a string's, and the lines after it
+    are then commands, not a body."""
+    return shell_quote(line, quote, at) is None
 
 
 def heredoc_head(command):
@@ -7747,6 +7885,50 @@ def gate_call(words):
     return any(os.path.basename(word) in GATE_FILES for word in words)
 
 
+def own_gate_spelled(text):
+    """`text` with each quoted `$HOME` or `$CLAUDE_PROJECT_DIR` spelling of this gate (gate_spellings, the forms
+    the grant's classifier takes; only one that names a file of gate_files) replaced by the gate's file name: a
+    literal word, as the same call with the path written out is. Only a spelling that is a whole word of the
+    command is one: it begins outside every quote, after a blank or at the start, and a blank or the end follows
+    it. Glued to other characters, or inside a string, it stays the expansion it is."""
+    spelled = [spelling for spelling, path in gate_spellings().items()
+               if spelling in text and path and os.path.realpath(path) in gate_files()]
+    if not spelled:
+        return text
+    out, quote, i, fresh = [], None, 0, True  # fresh: a word may begin here
+    while i < len(text):
+        ch = text[i]
+        hit = next((one for one in spelled if text.startswith(one, i)
+                    and text[i + len(one):i + len(one) + 1] in ("", " ", "\t", "\n")), None) if fresh else None
+        if hit:
+            out.append(GATE_FILES[0])
+            i, fresh = i + len(hit), False
+        elif ch == "\\" and quote != "'":
+            out.append(text[i:i + 2])
+            i, fresh = i + 2, False
+        else:
+            if quote:
+                quote = None if ch == quote else quote
+            elif ch in "'\"":
+                quote = ch
+            out.append(ch)
+            i, fresh = i + 1, quote is None and ch in " \t\n"
+    return "".join(out)
+
+
+def may_run_gate(command):
+    """True when a shell command that cannot be read as literal words may run one of the gate's files: it names
+    one (`ddl_gate`, `ddl_run`) and is no read once its globs are taken as plain words (shell_is_read_only). A
+    read runs nothing, and neither does text: the body of a quoted here-document is left out of the search
+    (heredoc_bodies_out), but only where the rest of the command is literal words that name no shell and no word
+    that runs its input (SHELL_RUNS). With such a word, an expansion or a body the gate cannot place, the body
+    may be commands and counts."""
+    text, readable = heredoc_bodies_out(command, quoted=True)
+    if not readable or text == command or SHELL_RUNS.search(text) or not literal_shell(HERE_DOCUMENT.sub(" ", text)):
+        text = command
+    return re.search(r"ddl_(?:gate|run)", text) is not None and not shell_is_read_only(re.sub(r"[*?]", "x", command))[0]
+
+
 def mail_calls(segments):
     """[(verb, run, name)] of the segments that run the gate's `mail send` or `mail read`: the peer it reads as
     (--peer) or sends as (--as; None: the lead), each in either form (`--as x`, `--as=x`)."""
@@ -7785,7 +7967,9 @@ def gate_dirs_hit(runtime, payload, member):
 
 def peer_guard(runtime, payload, project, note):
     """For a Run's peers, whatever the call's working directory: a session reads and sends mail only as its own peer,
-    and never as the lead from a worker or from a session that is not the lead's; a peer's gate call must be literal;
+    and never as the lead from a worker or from a session that is not the lead's; a peer's gate call must be literal
+    words (the quoted `$HOME` spellings of this gate are: own_gate_spelled), and a command that cannot be read so is
+    refused when it may run the gate (may_run_gate), not when it only reads its files or holds their names as text;
     a peer may not write the gate's state or store; in an open Run whose peers.json names a lead, a peer that is not
     the lead may not ask the human (a native question, ExitPlanMode), write Git, prepare a report or a Git review,
     start a worker (`claude -p`, `codex exec`, the runner) or leave the machine (a shell exit, an MCP or connector
@@ -7810,9 +7994,9 @@ def peer_guard(runtime, payload, project, note):
         return deny(LEDGER_REASON.format(hit))
     if isinstance(command, str) and re.search(r"ddl_(?:gate|run)|mail", command):
         head = heredoc_head(command)  # a here-document's body is data, not commands
-        segments = shell_words(head if head is not None else command)
+        segments = shell_words(own_gate_spelled(head if head is not None else command))
         if segments is None:
-            if member is not None and re.search(r"ddl_(?:gate|run)", command):
+            if member is not None and may_run_gate(command):
                 note.update(rule="peer-mail", id=member["run"])
                 return deny("DDL Run {}: a peer runs the gate's subcommands as literal words only.".format(member["run"]))
             segments = []
@@ -8124,45 +8308,63 @@ OUTLINE_LINE = ("DDL notebook outline: {0}, sha256 {1}, {2} B. Read a section's 
 WHOLE_LINE = "DDL notebook (whole): {}, sha256 {}, {} B."
 OUTLINE_WRITTEN = ("DDL: the notebook outline {} was written at this start (sha256 {}). If the outline in context "
                    "shows another hash or none, read that file.")
-OUTLINE_MISSING = "DDL: no notebook outline is kept here ({}). Read {} before using the notebook."
+OUTLINE_UNKEPT = "DDL: no notebook outline is kept here ({})."
+OUTLINE_MISSING = OUTLINE_UNKEPT + " Read {} before using the notebook."
 OUTLINE_REASONS = {"outside": "the notebook lies outside the work tree",
-                   "linked": "this work tree does not hold the ledger", "error": "the file could not be written"}
+                   "linked": "this work tree does not hold the ledger", "error": "the file could not be written",
+                   "import": "the instruction file imports {}, which the gate does not write"}
 OUTLINE_WHOLE = ("Intent", "Direction", "Acceptance Gates")  # the sections an outline carries whole
 OUTLINE_FENCE = _Pattern("OUTLINE_FENCE", r"`{3,}|~{3,}")
-OUTLINE_ITEM = _Pattern("OUTLINE_ITEM", r" {0,3}(\d+)\. +(?:\*\*(.+?)\*\*)?")  # a numbered item; its bold opening
+OUTLINE_ITEM = _Pattern("OUTLINE_ITEM", r" {0,3}(\d+)[.)][ \t]+(\*\*)?")  # a numbered item; where its bold opening begins
 OUTLINE_MARKER = _Pattern("OUTLINE_MARKER", r"(?:[-*+]|\d+[.)])\s+")
 OUTLINE_SENTENCE = _Pattern("OUTLINE_SENTENCE",
                             r"""(?:[。！？]|[.!?](?=["'”’)\]」』）*_]*(?:\s|$)))["'”’)\]」』）*_]*""")
 OUTLINE_CELL = _Pattern("OUTLINE_CELL", r"(?<!\\)\|")
 OUTLINE_UNBOUND = _Pattern("OUTLINE_UNBOUND", r"\s*(?:[-*+]\s+)?Unbound:")
+OUTLINE_SPAN = _Pattern("OUTLINE_SPAN", r"`+")  # what opens or closes a code span
+OUTLINE_BOUND = _Pattern("OUTLINE_BOUND", r"(?i)binding\s+decisions")  # in a title: that section, however it is headed
 OUTLINE_CHECK = _Pattern("OUTLINE_CHECK", r"#\s*V\S")  # a check's comment line, as validation_commands reads it
 
 
+class NotebookText(str):
+    """A notebook's text as read_notebook decodes it, with `stamp`: the hash and the size of the file's own bytes."""
+    stamp = None
+
+
 def notebook_stamp(text):
-    """(the first 12 hex digits of the SHA-256, the size in bytes) of a notebook's text as UTF-8, the form the gate
-    reads it in (read_notebook): the file's own hash and size for a UTF-8 notebook whose lines end in `\\n`."""
-    data = text.encode("utf-8", "replace")
-    return sha256_hex(data)[:12], len(data)
+    """(the first 12 hex digits of the SHA-256, the size in bytes) of a notebook: of the file's own bytes for the
+    text read_notebook gives (a NotebookText), else of the text as UTF-8."""
+    stamp = getattr(text, "stamp", None)
+    if stamp is None:
+        data = text.encode("utf-8", "replace")
+        stamp = sha256_hex(data)[:12], len(data)
+    return stamp
 
 
-def notebook_outline(text, name, scenes=None):
+def notebook_outline(text, name, scenes=None, sections=None):
     """The outline of the notebook `text`, whose display name is `name` (its path from the top of the work tree);
     None when the whole notebook loads instead: no numbered item under `## Experience` opens with a bold sentence,
-    or the outline has three quarters of the notebook's bytes or more (UTF-8). `scenes`, a list, gets (the heading's
-    text, the bytes of its part of the outline) for each `### ` scene under `## Experience`, in the notebook's order:
-    the part runs from the scene's heading to the next one's (tools/ddl_run.py's `context --startup` names them for
-    an outline over its limit).
+    the outline has three quarters of the notebook's bytes or more (UTF-8), or a code fence, closed or not, holds a
+    `## ` heading that names the Binding Decisions. `scenes`, a list, gets (the heading's text, the bytes of its
+    part of the outline) for each `### ` scene under `## Experience`, in the notebook's order: the part runs from
+    the scene's heading to the next one's. `sections`, a list, gets the same for each `## ` section, the part
+    running from its heading to the next section's (tools/ddl_run.py's `context --startup` names both for an
+    outline over its limit).
 
-    A line inside a fenced code block is never a heading or an item. Line 1 is OUTLINE_LINE (name, hash, size:
+    Lines are what `\n` ends (a `\r` before it is no part of the line), counted from 1. A line inside a fenced code
+    block is never a heading or an item; a fence opens on three or more backquotes or tildes, and after backquotes
+    the line holds no further backquote (such a line is inline code). Line 1 is OUTLINE_LINE (name, hash, size:
     notebook_stamp) and the text before the first `## ` heading follows whole. Then each `## ` section in the
-    notebook's order; a range ` (L<first>-L<last>)` counts the notebook's lines from 1, up to the last one of the
-    section that is not blank:
+    notebook's order; a range ` (L<first>-L<last>)` runs up to the last line of the section that is not blank:
       Intent, Direction, Acceptance Gates  whole
       Experience         the heading; the text before the first `### `; for each `### ` scene its heading with the
                          range, the paragraphs before its first numbered item, table or fence, and for each numbered
-                         item that opens with a bold sentence (`N. **…**`) the line `N. <sentence> (L<line>)`
-      Binding Decisions  the heading with its range; each table without its last column (Source); every `Unbound:`
-                         line
+                         item (`N.` or `N)`, then blanks) that opens with a bold sentence the line
+                         `N. <sentence> (L<line>)`; a bold opening that wraps is read up to its closing `**`
+      Binding Decisions  (any `## ` title that holds the two words, in any letter case) the heading with its range;
+                         each table without its last column (Source); every `Unbound:` line. The section whole,
+                         as it stands, whenever a decision could be lost or cut that way (decisions, below): no
+                         decision is ever dropped or shortened
       Scopes             whole, except that a `### ` subsection becomes its heading with the range and its first
                          sentence
       Principles, Core Principles  the heading with its range; for each `### ` its heading with the range and its
@@ -8172,24 +8374,28 @@ def notebook_outline(text, name, scenes=None):
       any other          the heading with its range, its first paragraph, and its `### ` headings with their ranges
     A first sentence ends at the first `。`, `！`, `？`, or `.`, `!`, `?` before a blank or the line's end, in the
     subsection's first paragraph; a paragraph without one is taken whole."""
-    lines = text.split("\n")
+    lines = [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
     if lines and not lines[-1]:
         lines.pop()
     count, fenced, fence = len(lines), [], None
     for line in lines:
         mark = line.strip()
         if fence is None:
-            opened = OUTLINE_FENCE.match(mark)
-            fence = opened[0] if opened else None
+            found = OUTLINE_FENCE.match(mark)
+            if found and not (found[0][0] == "`" and "`" in mark[found.end():]):
+                fence = found[0]
             fenced.append(fence is not None)
         else:
             fenced.append(True)
             if mark.startswith(fence) and not mark.strip(fence[0]):
                 fence = None
+    bound = lambda i: OUTLINE_BOUND.search(lines[i][3:]) is not None
+    if any(fenced[i] and lines[i].startswith("## ") and bound(i) for i in range(count)):
+        return None  # a fence holds the decisions' heading: whether they are a section cannot be told
     heads = [i for i in range(count) if lines[i].startswith("## ") and not fenced[i]]
     digest, size = notebook_stamp(text)
     out = [OUTLINE_LINE.format(name, digest, size), ""] + lines[:heads[0] if heads else count]
-    items, parts = 0, []  # parts: (a scene's heading, where its part of `out` begins); the next one's ends it
+    items, parts, marks = 0, [], []  # parts, marks: (a scene's, a section's heading, where its part of `out` begins)
 
     def bottom(start, end):
         """The number of the last line of lines[start:end] that is not blank (the heading's own at least)."""
@@ -8204,13 +8410,82 @@ def notebook_outline(text, name, scenes=None):
         return not fenced[i] and lines[i].lstrip().startswith("|")
 
     def item(i):
-        """(number, bold sentence or None) when line i is a numbered item, else None."""
+        """(number, bold sentence or None) when line i is a numbered item, else None. A bold opening that wraps is
+        read through the lines of its paragraph, joined by a blank, up to the closing `**`."""
         found = None if fenced[i] else OUTLINE_ITEM.match(lines[i])
-        return (found[1], found[2]) if found else None
+        if not found or not found[2]:
+            return (found[1], None) if found else None
+        words, j = [lines[i][found.end():].strip()], i + 1
+        while "**" not in words[-1]:
+            if j == count or not lines[j].strip() or fenced[j] or table(j) or lines[j].startswith("#") \
+                    or OUTLINE_ITEM.match(lines[j]):
+                return found[1], None  # the paragraph ends before the bold does: no heading sentence
+            words.append(lines[j].strip())
+            j += 1
+        opening = " ".join(words)
+        return found[1], opening[:opening.index("**")] or None
 
-    def gap():
-        if out[-1] != "":
-            out.append("")
+    def gap(to=None):
+        to = out if to is None else to
+        if not to or to[-1] != "":
+            to.append("")
+
+    def closed(cell):
+        """True when every code span that opens in a table's cell closes in it: no `|` stands inside one."""
+        at = 0
+        while True:
+            opening = OUTLINE_SPAN.search(cell, at)
+            if not opening:
+                return True
+            closing = next((run for run in OUTLINE_SPAN.finditer(cell, opening.end())
+                            if len(run[0]) == len(opening[0])), None)
+            if not closing:
+                return False
+            at = closing.end()
+
+    def decisions(start, end):
+        """The lines an outline keeps below the heading of the Binding Decisions at lines[start:end]: each table
+        without its last column and every `Unbound:` line; prose is left out. None when a decision could be lost
+        or cut, and the section then loads whole: the heading is not exactly `## Binding Decisions`; a table's row
+        does not begin and end with `|`, has another number of cells than its header, or holds a code span that
+        does not close inside its cell (a `|` in it); a table of several columns whose last is not headed
+        `Source`; a line outside a table that holds a `|` (a table without leading pipes); the word Unbound in
+        another spelling than `Unbound:` at the line's beginning, or a line that goes on after one; a row or an
+        Unbound line inside a code fence; an HTML comment's mark."""
+        if lines[start].rstrip() != "## Binding Decisions":
+            return None
+        kept, width, wrapped = [], None, False  # wrapped: the line before was an `Unbound:` line
+        for i in range(start + 1, end):
+            line = lines[i].strip()
+            unbound, piped = "unbound" in line.casefold(), OUTLINE_CELL.search(line) is not None
+            if "<!--" in line or "-->" in line or fenced[i] and (unbound or piped):
+                return None
+            if not line or fenced[i]:
+                width, wrapped = None, False
+            elif line.startswith("|"):
+                cells = OUTLINE_CELL.split(line)
+                if cells[-1] or len(cells) < 3 or not all(closed(cell) for cell in cells[1:-1]):
+                    return None
+                cells = cells[1:-1]
+                if width is None:  # a table's first row says how many columns it has
+                    if len(cells) > 1 and cells[-1].strip() != "Source":
+                        return None
+                    gap(kept)
+                    width = len(cells)
+                elif len(cells) != width:
+                    return None
+                kept.append("|{}|".format("|".join(cells[:width - 1] if width > 1 else cells)))
+                wrapped = False
+            elif OUTLINE_UNBOUND.match(lines[i]):
+                if not (kept and OUTLINE_UNBOUND.match(kept[-1])):
+                    gap(kept)
+                kept.append(lines[i].rstrip())
+                width, wrapped = None, True
+            elif wrapped or unbound or piped:
+                return None
+            else:
+                width = None
+        return kept
 
     def sentence(start, end, marker):
         """[the first sentence] of the body of lines[start:end]; none when the body opens with a table or a fence."""
@@ -8233,8 +8508,9 @@ def notebook_outline(text, name, scenes=None):
 
     for start, end in zip(heads, heads[1:] + [count]):
         title = lines[start][3:].strip()
-        marks = [i for i in range(start + 1, end) if lines[i].startswith("### ") and not fenced[i]]
-        subsections, first = list(zip(marks, marks[1:] + [end])), marks[0] if marks else end
+        marks.append((title, len(out)))
+        below = [i for i in range(start + 1, end) if lines[i].startswith("### ") and not fenced[i]]
+        subsections, first = list(zip(below, below[1:] + [end])), below[0] if below else end
         if title in OUTLINE_WHOLE:
             out += lines[start:end]
         elif title == "Experience":
@@ -8253,24 +8529,9 @@ def notebook_outline(text, name, scenes=None):
                         if found and found[1]]
             gap()
             parts.append((None, len(out)))  # where the last scene's part ends
-        elif title == "Binding Decisions":
-            out.append(heading(start, end))
-            width = None
-            for i in range(start + 1, end):
-                if table(i):
-                    cells = OUTLINE_CELL.split(lines[i].strip())[1:]
-                    if cells and not cells[-1]:
-                        cells.pop()  # what follows the row's closing `|`
-                    if width is None:  # a table's first row says how many columns it has
-                        gap()
-                        width = len(cells)
-                    out.append("|{}|".format("|".join(cells[:width - 1] if width > 1 else cells)))
-                    continue
-                width = None
-                if not fenced[i] and OUTLINE_UNBOUND.match(lines[i]):
-                    if not OUTLINE_UNBOUND.match(out[-1]):
-                        gap()
-                    out.append(lines[i].rstrip())
+        elif bound(start):
+            kept = decisions(start, end)
+            out += lines[start:end] if kept is None else [heading(start, end)] + kept
         elif title == "Scopes":
             out += lines[start:first]
             for a, b in subsections:
@@ -8303,9 +8564,11 @@ def notebook_outline(text, name, scenes=None):
     outline = "\n".join(out) + "\n"
     if len(outline.encode("utf-8", "replace")) * 4 >= size * 3:
         return None
+    sized = lambda begin, end: sum(len(line.encode("utf-8", "replace")) + 1 for line in out[begin:end])
     if scenes is not None:
-        scenes += [(title, sum(len(line.encode("utf-8", "replace")) + 1 for line in out[begin:end]))
-                   for (title, begin), (_, end) in zip(parts, parts[1:]) if title is not None]
+        scenes += [(title, sized(begin, end)) for (title, begin), (_, end) in zip(parts, parts[1:]) if title is not None]
+    if sections is not None:
+        sections += [(title, sized(begin, end)) for (title, begin), (_, end) in zip(marks, marks[1:] + [(None, len(out))])]
     return outline
 
 
@@ -8314,26 +8577,31 @@ def session_notebook_path(project):
     (its `@<file>` line under `## Notebook`: named_notebook), that file and no other: nothing when it is not there.
     When it names none, the nearest design.md from the working directory up to the top of the work tree (the
     directory holding `.git`; $HOME and above excluded), so that a package with its own instruction file and
-    notebook below a repository's gets its own. tools/ddl_run.py's `context --startup` sizes the same file."""
+    notebook below a repository's gets its own; never one below a `.ddl` directory (below_ledger: a session whose
+    working directory is the ledger's finds the project's). tools/ddl_run.py's `context --startup` sizes the same
+    file."""
     path = named_notebook(project)
     if path is None:
         path = next((candidate for candidate in (os.path.join(directory, "design.md")
                                                  for directory in instruction_directories(project["cwd"]))
-                     if os.path.isfile(candidate)), None)
+                     if os.path.isfile(candidate) and not below_ledger(candidate, ledger_root(project))), None)
     return path if path is not None and os.path.isfile(path) else None
 
 
 def read_notebook(project):
     """(name, text, parts, path) of the notebook a session starts with (session_notebook_path): `parts` are the
     file's segments below the resolved top of the work tree (None when it lies outside), the name is those joined by
-    `/` (its own name outside), and the text is read as UTF-8 with a byte that is none replaced. None when there is
-    no such file or it cannot be read."""
+    `/` (its own name outside), and the text is the file's bytes read as UTF-8 with a byte that is none replaced
+    and every line end as it stands: a NotebookText, whose stamp is the hash and the size of those bytes. None when
+    there is no such file or it cannot be read."""
     try:
         root, path = project_root(project), session_notebook_path(project)
         if path is None:
             return None
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
+        with open(path, "rb") as fh:
+            data = fh.read()
+        text = NotebookText(data.decode("utf-8", "replace"))
+        text.stamp = sha256_hex(data)[:12], len(data)
     except (OSError, TypeError, KeyError, AttributeError, ValueError):
         return None
     parts = relative_parts(os.path.realpath(path), root) or None
@@ -8463,7 +8731,7 @@ def refresh_outline(project):
         pass
 
 
-def start_notebook(runtime, project, notebook, scenes=None):
+def start_notebook(runtime, project, notebook, scenes=None, sections=None):
     """(form, text, outline) of what a session of `runtime` starts with of `notebook` (read_notebook's). The form is
     "outline" or "whole", and the instruction file's line under `## Notebook` asks for it, the same on both hosts
     (notebook_line): a path under `.ddl/outline/`, and no line at all, ask for the outline; a line that names the
@@ -8471,14 +8739,15 @@ def start_notebook(runtime, project, notebook, scenes=None):
     outline (notebook_outline) loads whole whatever the line says. The text is what the session's context then
     holds of the notebook: for Codex what SessionStart injects, OUTLINE_HEADER above the outline or NOTEBOOK_HEADER
     above the notebook; for Claude what its instruction file imports, the kept file (kept_text) or the notebook
-    itself. `outline` is notebook_outline's answer when it was asked on the way, else False, and `scenes` is passed
-    on to it. Nothing is written here: tools/ddl_run.py's `context --startup` sizes this text."""
+    itself. `outline` is notebook_outline's answer when it was asked on the way, else False, and `scenes` and
+    `sections` are passed on to it. Nothing is written here: tools/ddl_run.py's `context --startup` sizes this
+    text."""
     name, text = notebook[:2]
     named, derived = notebook_line(project)
     whole, outline = named is not None and not derived, False
     if not whole:
         try:
-            outline = notebook_outline(text, name, scenes)
+            outline = notebook_outline(text, name, scenes, sections)
         except Exception:
             outline = None  # the whole notebook, as before there was an outline
     form = "whole" if whole or outline is None else "outline"
@@ -8492,26 +8761,39 @@ def start_text(runtime, project):
     """What SessionStart adds for the notebook, None for nothing; the outline file is kept current on the way
     (keep_outline, or drop_outline when the named notebook is gone). Codex gets start_notebook's text injected: the
     outline under OUTLINE_HEADER, or the whole notebook under NOTEBOOK_HEADER. Claude imports through its
-    instruction file, so nothing is injected: it gets OUTLINE_WRITTEN when this start wrote the file (the import
-    may have loaded the one before) and OUTLINE_MISSING when none can be kept, and nothing when its instruction
-    file imports the notebook itself."""
+    instruction file, so nothing is injected, and it is told only about a file its instruction file imports
+    (import_line): OUTLINE_WRITTEN when this start wrote that file (the import may have loaded the one before),
+    and OUTLINE_MISSING, at every start, when none can be kept or the import names a file the gate does not write
+    (a path below a `.ddl` directory that is no outline of the gate's, or another name than the one the gate keeps
+    the notebook under); then OUTLINE_UNKEPT when there is no notebook to read either. Nothing when the
+    instruction file has no line (nothing imports the kept file) or imports the notebook itself."""
     notebook = read_notebook(project)
+    brief = lambda shown: shown if len(shown) <= 300 else "…" + shown[-299:]
+
+    def stray(named):
+        """OUTLINE_REASONS' word for an import of `named`, shown from the top of the work tree when it lies in it."""
+        real = os.path.join(os.path.realpath(os.path.dirname(named)), os.path.basename(named))
+        inside = relative_parts(real, project_root(project))
+        return OUTLINE_REASONS["import"].format(brief("/".join(inside) if inside else named))
+
     if notebook is None:
         drop_outline(project)
-        return None
+        kind, _, named = import_line(project) if runtime == "claude" else (None, None, None)
+        return OUTLINE_UNKEPT.format(stray(named)) if kind == "stray" else None
     name, text, parts, path = notebook
-    brief = lambda shown: shown if len(shown) <= 300 else "…" + shown[-299:]
     if runtime == "codex":
         _, given, outline = start_notebook(runtime, project, notebook)
         keep_outline(project, notebook, outline)
         return given
     kept, detail = keep_outline(project, notebook)
-    named, derived = notebook_line(project)
-    if named is not None and not derived:
+    kind, _, named = import_line(project)
+    if kind in ("none", "notebook"):
         return None
-    if kept == "written":
-        return OUTLINE_WRITTEN.format(brief(detail), notebook_stamp(text)[0])
-    return OUTLINE_MISSING.format(detail, brief(name if parts else path)) if kept is None else None
+    if kept is None:
+        return OUTLINE_MISSING.format(detail, brief(name if parts else path))
+    if kind == "stray" or not same_file(named, os.path.join(ledger_root(project), LEDGER, OUTLINE, *parts)):
+        return OUTLINE_MISSING.format(stray(named), brief(name))
+    return OUTLINE_WRITTEN.format(brief(detail), notebook_stamp(text)[0]) if kept == "written" else None
 
 
 def handle_session_start(runtime, payload):
@@ -8572,9 +8854,10 @@ def parent_record(payload):
     before it, the nearest first (the parent began no later than its child), PARENT_DAYS directories at most.
     Only a regular file counts, never a link, and no failure here escapes. Among the files of one directory the
     record is the newest whose first line names the session as its own (record_names); a single file whose first
-    line names no session at all is taken by its name. Without such a file the child's own record stays, and the
-    session's pending marker with it. Only a child's call pays for the search: its names are read, no file but the
-    candidates' first lines."""
+    line names no session at all is taken by its name. A directory that holds neither is passed over, also when
+    it holds files named for the session, and the search goes on to the day before. Without such a file the
+    child's own record stays, and the session's pending marker with it. Only a child's call pays for the search:
+    its names are read, no file but the candidates' first lines."""
     agent, session, path = payload.get("agent_id"), payload.get("session_id"), payload.get("transcript_path")
     if not (isinstance(agent, str) and agent and isinstance(session, str) and session and isinstance(path, str) and path):
         return None
@@ -8627,7 +8910,9 @@ def parent_record(payload):
         own_records = [pair for pair in found if said[pair[1]] is True]
         if own_records:
             return max(own_records)[1]
-        return found[0][1] if len(found) == 1 and said[found[0][1]] is None else None
+        if len(found) == 1 and said[found[0][1]] is None:
+            return found[0][1]
+        # files named for the session that are another's, or several that say nothing: the day before is read
     return None
 
 

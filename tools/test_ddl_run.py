@@ -4306,10 +4306,12 @@ class ContextTest(RunFixture):
 
         sizes = {"notebook": 321, "guidance": guidance, "userGuidance": 0, "memory": UNMEASURED,
                  "skills": {"count": 5, "bytes": 11 + 10 + 24 + 0 + 5, "plugins": UNMEASURED}}
-        hidden, form = 0, {"notebookForm": "whole", "notebookWhole": 321}  # the line names the notebook itself
+        # the line names the notebook itself, and the object says so
+        hidden, form = 0, {"notebookForm": "whole", "notebookWhole": 321, "notebookLine": "notebook"}
         got = self.measured("--startup", "--runtime", "claude")
         self.assertEqual(got, sized("claude", sizes))
-        self.assertEqual(list(got), ["host", "startup", "notebookForm", "notebookWhole", "limits", "over", "notMeasured"])
+        self.assertEqual(list(got), ["host", "startup", "notebookForm", "notebookWhole", "notebookLine", "limits", "over",
+                                     "notMeasured"])
         self.assertEqual(list(got["startup"]["skills"]), ["count", "bytes", "notOffered", "plugins", "switchedOff"])
         # A skill the frontmatter keeps from the model is not listed to it: neither counted nor sized, but told.
         skill(claude / "skills", "zeta", "---\nname: zeta\ndescription: A command only the human starts\n"
@@ -4331,7 +4333,7 @@ class ContextTest(RunFixture):
         memory.write_text("m" * 77)
         (project / "notes" / "plan.md").unlink()  # a notebook that is not there counts nothing and has no form
         sizes.update(notebook=0, userGuidance=45, memory=77)
-        form = {}
+        form = {"notebookLine": "notebook"}  # what the line names all the same
         self.assertEqual(self.measured("--startup", "--runtime", "claude"), sized("claude", sizes))
         (project / "src").mkdir()
         for argv, cwd in ((["--startup", "--runtime=claude", "--cwd", str(project / "src")], self.tmp / "elsewhere"),
@@ -4378,8 +4380,11 @@ class ContextTest(RunFixture):
                 memory.write_text("m" * remembered)
             skill.write_text("---\ndescription: {}\n---\n".format("d" * described))
             got = self.measured("--startup", "--runtime", host)
-            self.assertEqual((got["limits"], list(got)), (STARTUP_LIMITS, ["host", "startup", "limits", "over",
-                                                                           "notMeasured"]))
+            # No notebook and no line under `## Notebook`: for Claude nothing is imported, which is the form `none`.
+            self.assertEqual((got["limits"], list(got), got["notebookLine"], got.get("notebookForm")), (
+                STARTUP_LIMITS, ["host", "startup"] + ["notebookForm"] * (host == "claude") + ["notebookLine", "limits",
+                                                                                              "over", "notMeasured"],
+                "none", "none" if host == "claude" else None))
             return got["over"]
 
         self.assertEqual(over(12000, 12000, 6000, 8000), [])  # at a limit is not over it
@@ -4396,8 +4401,9 @@ class ContextTest(RunFixture):
         project, guidance = self.project, self.project / "CLAUDE.md"
         marked = guidance.read_text(encoding="utf-8")
 
-        def sizes(host, cwd=project):
+        def sizes(host, cwd=project, line="none"):
             got = self.measured("--startup", "--runtime", host, "--cwd", str(cwd))
+            self.assertEqual(got["notebookLine"], line)
             return got["startup"]["notebook"], got.get("notebookForm"), got.get("notebookWhole")
 
         def injected(cwd=project):
@@ -4408,7 +4414,8 @@ class ContextTest(RunFixture):
             return len(out["hookSpecificOutput"]["additionalContext"].encode("utf-8"))
 
         # No notebook is named: below the repository's design.md a package's own is the nearer one. Neither has an
-        # item heading, so each loads whole: Codex is given it under a header, Claude would import the kept file.
+        # item heading, so each loads whole: Codex is given it under a header. Claude's instruction file has no line
+        # under `## Notebook` and imports nothing, whatever the gate keeps: 0 bytes, the form `none`.
         (project / "design.md").write_text("r")
         (project / "pkg").mkdir()
         (project / "pkg" / "design.md").write_text("pp")
@@ -4417,7 +4424,8 @@ class ContextTest(RunFixture):
             with self.subTest(cwd=cwd):
                 found = sizes("codex", cwd), sizes("claude", cwd)
                 self.assertFalse(file.exists())  # sizing derives in memory: only a hook event writes the file
-                self.assertEqual(found, ((injected(cwd), "whole", size), (file.stat().st_size, "whole", size)))
+                self.assertEqual(found, ((injected(cwd), "whole", size), (0, "none", size)))
+                self.assertTrue(file.is_file())
         # A notebook with item headings loads as its outline, which is the file the gate keeps for Claude's import.
         text = "# Notes\n\n## Experience\n\n" + "".join(
             "### E{0} Scene {0}\n\nIntro {0}.\n\n1. **Item {0}.** {1}\n\n".format(n, "b" * 400) for n in (1, 2))
@@ -4427,24 +4435,44 @@ class ContextTest(RunFixture):
         outline = injected() - len("# design.md outline (injected by the DDL adapter; it stays in context)\n\n")
         self.assertTrue((kept / "design.md").read_text().endswith("## Experience\n\n" + "".join(parts)))
         self.assertEqual((kept / "design.md").stat().st_size, outline)
-        self.assertEqual((sizes("codex"), sizes("claude")), ((injected(), "outline", len(text)), (outline, "outline", len(text))))
+        self.assertEqual((sizes("codex"), sizes("claude")), ((injected(), "outline", len(text)), (0, "none", len(text))))
         # The instruction file's line says which form, the same for both hosts: one that names the notebook itself
         # asks for the whole notebook, one that names the kept file for the outline.
         guidance.write_text(marked + "\n## Notebook\n\n@design.md\n", encoding="utf-8")
-        self.assertEqual((sizes("codex"), sizes("claude")), ((injected(), "whole", len(text)), (len(text), "whole", len(text))))
+        self.assertEqual((sizes("codex", line="notebook"), sizes("claude", line="notebook")),
+                         ((injected(), "whole", len(text)), (len(text), "whole", len(text))))
         self.assertGreater(injected(), len(text))  # Codex's header is part of what loads
         guidance.write_text(marked + "\n## Notebook\n\n@.ddl/outline/design.md\n", encoding="utf-8")
-        self.assertEqual((sizes("codex"), sizes("claude")), ((injected(), "outline", len(text)), (outline, "outline", len(text))))
-        # The limit is on what loads. An outline over it names the part each scene takes, for doctor to show.
+        self.assertEqual((sizes("codex", line="outline"), sizes("claude", line="outline")),
+                         ((injected(), "outline", len(text)), (outline, "outline", len(text))))
+        # A line that names neither (a wrong relative path: below a `.ddl` that is not the ledger's) reads as `none`.
+        guidance.write_text(marked + "\n## Notebook\n\n@notes/.ddl/outline/design.md\n", encoding="utf-8")
+        self.assertEqual((sizes("codex"), sizes("claude")), ((injected(), "outline", len(text)), (0, "none", len(text))))
+        # When that file is there, Claude imports a text the gate neither writes nor reads: no size and no form.
+        (project / "notes" / ".ddl" / "outline").mkdir(parents=True)
+        (project / "notes" / ".ddl" / "outline" / "design.md").write_text("x" * 7)
+        self.assertEqual((sizes("codex"), sizes("claude")), ((injected(), "outline", len(text)),
+                                                             (UNMEASURED, UNMEASURED, len(text))))
+        guidance.write_text(marked + "\n## Notebook\n\n@.ddl/outline/design.md\n", encoding="utf-8")
+        # The limit is on what loads. An outline over it is itemized, for doctor to show: the part each `## `
+        # section takes (with what stands before the first one, they are all of it) and the part each scene takes.
         with mock.patch.dict(ddl_run.STARTUP_LIMITS, notebook=outline):
             got = self.measured("--startup", "--runtime", "claude")
-            self.assertEqual((got["over"], "notebookScenes" in got, got["limits"]["notebook"]), ([], False, outline))
+            self.assertEqual((got["over"], "notebookScenes" in got, "notebookSections" in got, got["limits"]["notebook"]),
+                             ([], False, False, outline))
+        (project / "design.md").write_text(text + "## Scopes\n\n- tools\n")
         with mock.patch.dict(ddl_run.STARTUP_LIMITS, notebook=outline - 1):
             got = self.measured("--startup", "--runtime", "claude")
         self.assertEqual((got["over"], got["notebookScenes"]), (["notebook"], [
-            {"scene": "E1 Scene 1", "bytes": len(parts[0])}, {"scene": "E2 Scene 2", "bytes": len(parts[1])}]))
-        self.assertEqual(list(got), ["host", "startup", "notebookForm", "notebookWhole", "notebookScenes", "limits",
-                                     "over", "notMeasured"])
+            {"scene": "E1 Scene 1", "bytes": len(parts[0])}, {"scene": "E2 Scene 2", "bytes": len(parts[1]) + 1}]))
+        self.assertEqual(got["notebookSections"], [
+            {"section": "Experience", "bytes": len("## Experience\n\n" + "".join(parts)) + 1},
+            {"section": "Scopes", "bytes": len("## Scopes\n\n- tools\n")}])
+        first = "DDL notebook outline: design.md, sha256 {}, {} B. Read a section's body in design.md at the lines given " \
+                "before work that touches it.\n\n# Notes\n\n".format("0" * 12, len(text + "## Scopes\n\n- tools\n"))
+        self.assertEqual(got["startup"]["notebook"], len(first) + sum(part["bytes"] for part in got["notebookSections"]))
+        self.assertEqual(list(got), ["host", "startup", "notebookForm", "notebookWhole", "notebookLine", "notebookScenes",
+                                     "notebookSections", "limits", "over", "notMeasured"])
 
     def test_check_holds_both_hosts_to_the_limits_in_one_call(self):
         def check(*argv, cwd=None):
@@ -4461,6 +4489,10 @@ class ContextTest(RunFixture):
         self.assertEqual(check("--cwd=" + str(self.project), cwd=self.tmp / "elsewhere"), (0, ["CONTEXT_OK"] + unsized))
         # What is over is named per host with its size and its limit, as `--startup` lists it, and the exit is 1.
         (self.project / "design.md").write_text("n" * 48001)  # no item heading: it loads whole on both hosts
+        self.assertEqual(check(), (1, ["codex notebook: {} of 48000 B".format(  # Claude imports nothing yet
+            self.measured("--startup", "--runtime", "codex")["startup"]["notebook"])] + unsized))
+        with (self.project / "CLAUDE.md").open("a", encoding="utf-8") as fh:
+            fh.write("\n## Notebook\n\n@.ddl/outline/design.md\n")
         (self.project / "AGENTS.md").write_text("a" * 12001)
         code, lines = check()
         told = []

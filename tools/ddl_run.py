@@ -291,16 +291,25 @@ text, binary), where the object also says `unrecognized: true` after `host`. The
 takes a language code and changes nothing yet: the keys and `not measured` are fixed.
 `context --startup` prints {host, startup {notebook,
 guidance, userGuidance, memory, skills {count, bytes, notOffered?, plugins, switchedOff}}, notebookForm?,
-notebookWhole?, notebookScenes?, limits, over, notMeasured}, the static
+notebookWhole?, notebookLine, notebookScenes?, notebookSections?, limits, over, notMeasured}, the static
 sizes in bytes for the
 project of the working directory (or `--cwd`). `notebook` is what a session's context holds of the notebook at its
 start (the file the instruction file names under `## Notebook`, else the nearest `design.md` at or above the
 directory), derived in memory by the gate's own functions (start_notebook) and written nowhere: its outline, or the
 whole notebook where the instruction file's line names the notebook itself or the notebook has no outline; for Codex
 the text SessionStart injects, its header line included, for Claude what the instruction file imports. Beside
-`startup`, `notebookForm` says which (`outline` or `whole`) and `notebookWhole` is the notebook's own bytes; an
-outline over its limit adds `notebookScenes` [{scene, bytes}], the part of the outline each scene under
-`## Experience` takes. A project without a notebook has `notebook` 0 and none of the three; a notebook that cannot be
+`startup`, `notebookLine` says what the instruction file's line under `## Notebook` names, as the gate reads it
+(import_line): `outline` (the file the gate keeps under `.ddl/outline/`), `notebook` (the notebook itself) or `none`
+(no line, or one that names neither). `notebookForm` says what loads (`outline`, `whole` or `none`) and
+`notebookWhole` is the notebook's own bytes: `whole` beside the line `notebook` is the whole notebook the project
+asked for, `whole` beside `outline` a notebook that has no outline. For Claude a line that is `none` imports
+nothing: `notebook` is 0 and `notebookForm` is `none`, whatever the gate keeps; for Codex no line means the outline.
+Where Claude's line names a file below a `.ddl` directory that the gate does not write and that file is there, the
+import loads a text the gate does not read: `notebook` and `notebookForm` are `not measured`.
+An outline over its limit is itemized: `notebookSections` [{section, bytes}], the part of the outline each `## `
+section takes (what stands before the first one is in none), and `notebookScenes` [{scene, bytes}], the part each
+scene under `## Experience` takes. A project without a notebook has `notebook` 0 and neither `notebookForm` (but for
+Claude's `none`) nor `notebookWhole`; a notebook that cannot be
 read is `not measured` in `notebook`, `notebookForm` and `notebookWhole`. `guidance` is the host's own instruction
 file in the directory of the one `status` names: Claude's `CLAUDE.md` or `.claude/CLAUDE.md`, Codex's `AGENTS.md`
 (the file `status` names when it is the host's, else the first of the host's names that is a file there); a host that
@@ -5085,34 +5094,58 @@ def host_guidance(host, decision):
 
 
 def startup_notebook(host, decision):
-    """(bytes, {notebookForm, notebookWhole, notebookScenes?}) of the notebook a session of `host` starts with: the
-    UTF-8 bytes of what its context then holds (the gate's start_notebook, which SessionStart injects from: the
-    outline, or the whole notebook where the instruction file's line names the notebook itself or the notebook has
-    no outline), which of the two it is, and the bytes of the notebook itself; an outline over its limit names the
-    part each scene takes of it. (0, {}) when the project has no notebook, and `not measured` in all three when one
-    is there and cannot be read. Everything is derived in memory: no file is written, the kept outline neither."""
+    """(bytes, {notebookForm, notebookWhole, notebookLine, notebookScenes?, notebookSections?}) of the notebook a
+    session of `host` starts with: the UTF-8 bytes of what its context then holds (the gate's start_notebook, which
+    SessionStart injects from: the outline, or the whole notebook where the instruction file's line names the
+    notebook itself or the notebook has no outline), which of the two it is, the bytes of the notebook itself, and
+    what the instruction file's line names (the gate's import_line: `outline`, `notebook`, or `none` for no line
+    and for one that names neither). For Claude a line that is `none` imports nothing: 0 bytes and the form `none`,
+    whatever the gate keeps; but where the line names a file below a `.ddl` directory that the gate does not write
+    and that file is there, Claude imports a text the gate neither writes nor reads: bytes and form are
+    `not measured`. An outline over its limit names the part each of its sections and each scene takes of
+    it. (0, {notebookLine, and Claude's form `none`}) when the project has no notebook, and `not measured` in bytes,
+    form and the notebook's own bytes when one is there and cannot be read. Everything is derived in memory: no
+    file is written, the kept outline neither."""
+    loose = False  # Claude imports a file that is neither the notebook nor the outline the gate keeps
+    try:
+        kind, _, named = gate.import_line(decision)
+        line = kind if kind in ("outline", "notebook") else "none"
+        loose = host == "claude" and kind == "stray" and os.path.lexists(named)
+    except Exception:
+        line = NOT_MEASURED
+    # Nothing imports it:
+    unloaded = {"notebookForm": "none"} if host == "claude" and line == "none" and not loose else {}
     try:
         if gate.session_notebook_path(decision) is None:
-            return 0, {}
-        found, scenes = gate.read_notebook(decision), []
+            return (NOT_MEASURED, {"notebookForm": NOT_MEASURED, "notebookLine": line}) if loose else \
+                (0, dict(unloaded, notebookLine=line))
+        found, scenes, sections = gate.read_notebook(decision), [], []
         if found is None:
             raise OSError("the notebook cannot be read")
-        form, loaded, _ = gate.start_notebook(host, decision, found, scenes)
+        whole = gate.notebook_stamp(found[1])[1]
+        if loose:
+            return NOT_MEASURED, {"notebookForm": NOT_MEASURED, "notebookWhole": whole, "notebookLine": line}
+        if unloaded:
+            return 0, dict(unloaded, notebookWhole=whole, notebookLine=line)
+        form, loaded, _ = gate.start_notebook(host, decision, found, scenes, sections)
         size = len(loaded.encode("utf-8", "replace"))
-        more = {"notebookForm": form, "notebookWhole": gate.notebook_stamp(found[1])[1]}
+        more = {"notebookForm": form, "notebookWhole": whole, "notebookLine": line}
         if form == "outline" and size > STARTUP_LIMITS["notebook"]:
             more["notebookScenes"] = [{"scene": title, "bytes": part} for title, part in scenes]
+            more["notebookSections"] = [{"section": title, "bytes": part} for title, part in sections]
         return size, more
     except Exception:
-        return NOT_MEASURED, {"notebookForm": NOT_MEASURED, "notebookWhole": NOT_MEASURED}
+        if unloaded:  # still nothing loads; only the notebook's own bytes are unknown
+            return 0, dict(unloaded, notebookWhole=NOT_MEASURED, notebookLine=line)
+        return NOT_MEASURED, {"notebookForm": NOT_MEASURED, "notebookWhole": NOT_MEASURED, "notebookLine": line}
 
 
 def startup_sizes(host, cwd=None):
     """`context --startup`: {host, startup {notebook, guidance, userGuidance, memory, skills {count, bytes, notOffered
-    (Claude), plugins, switchedOff}}, notebookForm, notebookWhole, notebookScenes, limits, over,
-    notMeasured}, the static sizes in bytes of what a session of `host` starts with in the project of `cwd` (the
-    working directory); {project: false} outside a DDL project. The notebook is what startup_notebook derives, 0
-    when there is none, and the three keys after `startup` are its too; `guidance` is host_guidance. The skills a
+    (Claude), plugins, switchedOff}}, notebookForm, notebookWhole, notebookLine, notebookScenes, notebookSections,
+    limits, over, notMeasured}, the static sizes in bytes of what a session of `host` starts with in the project of
+    `cwd` (the working directory); {project: false} outside a DDL project. The notebook is what startup_notebook
+    derives, 0 when there is none, and the keys after `startup` are its too; `guidance` is host_guidance. The skills a
     plugin lists are not looked for and no settings file is read, so `skills.plugins` and `skills.switchedOff` are
     `not measured`: `count` and `bytes` are of the two skill directories alone, the skills a host's settings switch
     off among them."""
@@ -5140,7 +5173,7 @@ def startup_sizes(host, cwd=None):
     result["limits"] = dict(STARTUP_LIMITS)
     result["over"] = [name for name, limit in STARTUP_LIMITS.items() if type(sizes[name]) is int and sizes[name] > limit]
     result["notMeasured"] = unmeasured_names({key: value for key, value in result.items()
-                                              if key in ("startup", "notebookForm", "notebookWhole")})
+                                              if key in ("startup", "notebookForm", "notebookWhole", "notebookLine")})
     return result
 
 
