@@ -18,20 +18,24 @@ Three modes, one line of output on success:
                         approval, parallel-work, git-review, run and flow (P9 on the generated files), the command
                         twins and the instruction files pass the source checks, the gate copies equal
                         tools/ddl_gate.py, tools/ddl_gate_core.py and tools/ddl_run.py, the generated copies
-                        of the adapter files keep their pinned lines (P16), the byte budgets per host (P13),
-                        and dist/ on disk, when present, equals the generated trees
+                        of the adapter files keep their pinned lines (P16), the byte budgets per host (P13:
+                        each command's reading list, derived from its own sentences, the execution total, the
+                        generated run.md, the instruction file against the gate's start-up limit, the role
+                        definitions), and dist/ on disk, when present, equals the generated trees
   docs    DOCUMENTS_OK  the philosophy documents, the glossary, the READMEs and the names of earlier layouts
 
 The checks count the units the protocol must define: sections, table rows, operation steps, literals, keywords,
 bytes and sentences; they read text only. Counting does not see a rule whose meaning is inverted in place, so each
 rule in PINS must equal one whole table row, list item, paragraph or fenced block of its section and stand in the
-list item its pin names, the sections in CLOSED_SECTIONS hold pinned units only, and each line in ADAPTER_PINS
-must equal one line of its adapter file (P16). The pins are a tripwire for the core rules (approval, Git review,
-the grant, STOP, the workers' contract, saved output, the snapshot, a resource's use and its confirmation, mail
-and membership), not a proof that no rule's meaning changed: an adversarial verifier judges the meaning of the
-whole against the design. Model loading and human choice delivery need separate live tests.
+list item its pin names, the sections in CLOSED_SECTIONS hold pinned units only, each line in ADAPTER_PINS must
+equal one line of its adapter file, and the template's shared line in SHARED_PINS must equal its pin (P16). The
+pins are a tripwire for the core rules (approval, Git review, the grant, STOP, the workers' contract, saved
+output, the snapshot, a resource's use and its confirmation, mail and membership, what loads of the notebook and
+what is read before work), not a proof that no rule's meaning changed: an adversarial verifier judges the meaning
+of the whole against the design. Model loading and human choice delivery need separate live tests.
 """
 import argparse
+import ast
 import importlib.util
 import json
 import pathlib
@@ -82,6 +86,13 @@ DIRECTIVES = ("# header", "## Usage", "### Phase", "+++DETECT", "+++STOP", "+++S
 DIRECTIVE_TOKENS = {"# header": "#", "## Usage": "## Usage", "### Phase": "### Phase"}
 SHARED_PREFIXES = ("A command run from a user-level install", "1. Read the DDL protocol",
                    "2. Read the project's guidance file", "3. Read `design.md` when")
+# The shared line pinned word for word (P16): the template's line must equal it, and each command's equals the
+# template's (check_command), so the same cut in all nine places fails. It is the one place a command is told to
+# read a section's body in the original before work that touches the section.
+SHARED_PINS = {
+    "3. Read `design.md` when": "3. Read `design.md` when neither it nor its outline is in context; before work "
+                                "that touches a section, read that section's body in the original (Notebook).",
+}
 SWARM_OPERANDS = ("team", "spawn", "type", "max", "batch", "each", "collect")
 REPORT_LABELS = ("Decision:", "Recommendation:", "Consequence:", "Review detail:", "Choices:")
 # Host tool and API names: allowed only under hosts/ (P10).
@@ -171,12 +182,13 @@ CONCERNS = {"start": START_CONCERNS, "parallel-work": PARALLEL_CONCERNS, "approv
             "git-review": GIT_CONCERNS, "run": RUN_CONCERNS, "flow": FLOW_CONCERNS}
 # Pinned rules (P16): normative table rows, list items and paragraphs, by source file and section. The pins are a
 # tripwire for the core rules (approval, Git review, the grant, STOP, the workers' contract, saved output, the
-# snapshot, a resource's use and its confirmation, mail and membership), not a proof that no rule's meaning
-# changed: the meaning of the whole is judged against the design by an adversarial verifier. Each pin must equal
-# one whole logical unit of that section's live text (nested_units: a wrapped item or paragraph joined by one
-# space, the list marker left out, table pipe escapes removed, nothing else normalized; code blocks, fenced or
-# indented, and HTML comments are not live) and stand where it stands in the source: a unit inside a list item is
-# pinned as Nested with the opening words of that item, any other outside every list item.
+# snapshot, a resource's use and its confirmation, mail and membership, what loads of the notebook and what is
+# read before work), not a proof that no rule's meaning changed: the meaning of the whole is judged against the
+# design by an adversarial verifier. Each pin must equal one whole logical unit of that section's live text
+# (nested_units: a wrapped item or paragraph joined by one space, the list marker left out, table pipe escapes
+# removed, nothing else normalized; code blocks, fenced or indented, and HTML comments are not live) and stand
+# where it stands in the source: a unit inside a list item is pinned as Nested with the opening words of that
+# item, any other outside every list item.
 # A shape that a section defines in a fenced block is pinned as Block: it must equal the lines of one whole fenced
 # block of that section, outside every HTML comment. So a change that inverts a rule in place (a negation, an
 # inverted condition, a dropped or added exception, a qualifier appended to the item, a conditional item put above
@@ -375,6 +387,18 @@ PINS = {
                    "Only the human creates or changes a row; the LLM may propose. A proposal, a technology "
                    "named without reason or a delegated choice is an `Unbound:` line under the table (Formats) "
                    "and binds nothing."),
+        ),
+        "Implementation": (
+            "Loading is the host's part, in [{Host}](hosts/{host}/start.md) (read at Start): what loads is the "
+            "notebook's outline, derived mechanically from the notebook, and a section's body is read in the "
+            "original before work that touches the section; without an adapter, Phase 0 reads the notebook. The "
+            "section rules are instructions in every host; a worker reads only the sections its prompt names.",
+            "The outline file: `.ddl/outline/<the notebook's path from the work tree's top>`, in the main work "
+            "tree only; generated output that only the gate writes, never the notebook. The gate rewrites it at "
+            "SessionStart, UserPromptSubmit and Stop when it is missing or its first line lacks the notebook's "
+            "hash.",
+            "A notebook with no item heading sentences, or so small that its outline would not differ, loads "
+            "whole; no shape is forced on it.",
         ),
     },
     "protocol/parallel-work.md": {
@@ -724,18 +748,38 @@ ADAPTER_PINS = {
         "Constraints": NEVER_PINS,
     },
 }
-# Reading budgets in UTF-8 bytes (P13): each path adds its files to the previous one and is counted per host on
-# the generated tree; file names are the files of the installed skill directory, the host's implementations
-# folded into them (start in SKILL.md, the others in the operation of the same name).
-BUDGET_PATHS = (
-    ("validate", 25123, ("SKILL.md", "approval.md")),
-    ("draft", 34626, ("notebook.md",)),
-    ("realize-plan", 59369, ("parallel-work.md", "run.md")),
-    ("realize-close", 82145, ("flow.md", "close.md", "git-review.md")),
+# Reading budgets in UTF-8 bytes (P13), counted per host on the generated tree, where the host's implementations
+# are folded in (start in SKILL.md, the others in the operation of the same name). A route's reading list is derived
+# and never written here: the entry, each operation the command's own sentences say to read (READ_PHRASE: `read the
+# <title> operation`, the title one of the entry's Reading map; a citation in brackets, `(Notebook)`, is not a
+# read) and the command's file. A route is a command read whole, or a command up to the end of a phase: `/realize`
+# to the plan counts the sentences of Phase 0 and Phase 1. A command that names no operation reads the entry and
+# its file. Every limit is the measured value of the larger host, so a byte added there fails, and a changed
+# limit shows in the diff of this table, the old value beside the new.
+READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
+    ("validate", "validate", None, 42336),
+    ("draft", "draft", None, 61236),
+    ("realize-plan", "realize", 1, 81587),
+    ("realize-close", "realize", None, 98273),
+    ("reflect", "reflect", None, 54128),
+    ("commit", "commit", None, 63863),
+    ("docs", "docs", None, 41828),
+    ("refactoring", "refactoring", None, 51609),
+    ("resonate", "resonate", None, 41886),
 )
-EXECUTION_LIMIT = 82145
+# A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`. The
+# words in the title's place are a read when they are a Reading map title, an error when they only look like one
+# (a capital first letter, or a title in another case), and plain prose otherwise (`read the same operation`).
+READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
+READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
+EXECUTION_LIMIT = 82145  # the entry and every operation a command run can read
 FILE_LIMITS = {"run.md": 13139}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
+# What a session starts with. An instruction-file template is held to the gate's own start-up limit for an
+# instruction file, read from the gate's source beside this file so that the number has one home; a role
+# definition is a worker's start, each role's limit the measured value of the larger host.
+STARTUP_TABLE = ("ddl_run.py", "STARTUP_LIMITS", "guidance")  # the file, the table in it, the instruction file's key
+ROLE_LIMITS = {"explorer": 2428, "worker": 2278}
 # The folded implementations in the generated skill (P9 on dist): the file, the H2 section and the H3 sections.
 FOLDED_H3 = ("Mapping", "Observed", "Coverage")
 FOLDED_INTO = {"start": ("SKILL.md", "Host"), "approval": ("approval.md", "Implementation"),
@@ -1706,6 +1750,9 @@ def check_command_authoring(text, bodies):
     if template is not None:
         shared, shared_errors = shared_lines(template)
         errors += [f"{ident}: {e}" for e in shared_errors]
+        errors += [f"P16: {label}: the template's shared Phase 0 line must stay {pin_head(pin)!r}, word for word; "
+                   "when the line changes, change its pin in the same commit"
+                   for prefix, pin in SHARED_PINS.items() if shared.get(prefix) != pin]
         errors += [e if e.startswith("P11: ") else f"{ident}: {e}" for e in check_template(name, template, shared)]
         errors += literal_errors(ident, label, "template", template,
                                  ("+++DETECT:", "+++Report:", "**Pre-condition.**", "+++NEVER:"))
@@ -1839,25 +1886,104 @@ def check_vocabulary():
     return errors
 
 
-def check_budget(host, sizes):
-    """P13 for one host's generated protocol tree: the cumulative byte budgets of the validate, draft, realize-plan
-    and realize-close paths and the execution total (the entry and the seven operations a command run can read,
-    the implementations folded in); sizes maps the files of the skill directory to byte counts."""
-    errors, files, total = [], [], 0
-    for name, limit, additions in BUDGET_PATHS:
-        for file in additions:
-            if file in sizes:
-                files.append(file)
-                total += sizes[file]
+def reading_titles(entry):
+    """{title: file} for the rows of the entry's Reading map, in its order: the text and the target of the link in
+    each Operation cell. A command's reading sentence names an operation by that title (P13)."""
+    found = table(h2_sections(entry)[1].get("Reading map", []))
+    titles = {}
+    for row in found[1] if found else []:
+        link = re.search(r"\[([^\]]+)\]\(([^)\s#]+)\)", row[0])
+        if link:
+            titles[link[1]] = link[2]
+    return titles
+
+
+def command_reads(text, last=None):
+    """What a command's sentences say to read, each name once, in the order met (P13): the words in the title's
+    place of every READ_PHRASE outside the fences and of each READ_MORE that continues it. With `last`, the
+    sentences of the phases after Phase `last` are left out; a line outside every phase always counts."""
+    named, phase = [], None
+    for line in visible_lines(text):
+        heading = re.match(r"^### Phase (\d+): ", line)
+        if heading:
+            phase = int(heading[1])
+        elif line.startswith("## "):
+            phase = None
+        if last is not None and phase is not None and phase > last:
+            continue
+        for found in READ_PHRASE.finditer(line):
+            while found:
+                named.append(found[1])
+                found = READ_MORE.match(line, found.end())
+    return list(dict.fromkeys(named))
+
+
+def startup_limit():
+    """(bytes, None): the gate's start-up limit for an instruction file, the entry STARTUP_TABLE names, read as text
+    from the gate's source beside this file and held nowhere else; (None, the reason) when it cannot be read."""
+    file, name, key = STARTUP_TABLE
+    try:
+        source = (TOOLS / file).read_text(encoding="utf-8")
+    except OSError:
+        return None, f"tools/{file} missing"
+    found = re.search(r"(?ms)^" + name + r"\s*=\s*(\{.*?\})", source)
+    try:
+        limit = ast.literal_eval(found[1]).get(key) if found else None
+    except (ValueError, SyntaxError, TypeError, AttributeError):
+        limit = None
+    if type(limit) is not int or limit <= 0:
+        return None, f"tools/{file}: {name} gives no byte limit for {key!r}"
+    return limit, None
+
+
+def check_budget(host, tree):
+    """P13 for one host's generated tree, in bytes. Each route of READ_ROUTES: the entry, the operations its
+    command's sentences say to read (command_reads, by the titles of the generated entry's Reading map) and the
+    command's file, against the route's limit; a sentence that names no title there is an error, and so is a
+    command that no route reads whole. Then the execution total (the entry and every operation a command run can
+    read), the generated files with a limit of their own, the instruction-file template against the gate's
+    start-up limit, and each role definition (a worker's start) against its role's limit."""
+    errors = []
+    err = lambda message: errors.append(f"P13: {host} {message}")  # noqa: E731
+    prefix = DIST_PROTOCOL[host] + "/"
+    sizes = {key[len(prefix):]: len(data) for key, data in tree.items() if key.startswith(prefix)}
+    titles = reading_titles(decoded(tree.get(prefix + "SKILL.md", b"")) or "")
+    for command in COMMANDS:
+        if not any(name == command and last is None for _, name, last, _ in READ_ROUTES):
+            err(f"{command}: no route of READ_ROUTES reads the command whole")
+    for route, command, last, limit in READ_ROUTES:
+        key = f"{DIST_SKILLS[host]}/{command}/SKILL.md"
+        text = decoded(tree[key]) if key in tree else None
+        if text is None:
+            continue  # missing or not UTF-8: reported with the command twins
+        named = command_reads(text, last)
+        for name in named:
+            if name not in titles and (name[:1].isupper() or name.lower() in map(str.lower, titles)):
+                err(f"{route}: a sentence reads the {name} operation, which the Reading map does not name")
+        files = ["SKILL.md"] + [file for title, file in titles.items() if title in named]
+        total = sum(sizes.get(file, 0) for file in files) + len(tree[key])
         if total > limit:
-            errors.append(f"P13: {host} {name}: {total} bytes exceeds {limit} ({' + '.join(files)})")
+            err(f"{route}: {total} bytes exceeds {limit} ({' + '.join(files + [f'{command}/SKILL.md'])})")
     execution = ["SKILL.md"] + [f"{n}.md" for n in OPERATIONS if n not in AUTHOR_ONLY]
     total = sum(sizes.get(file, 0) for file in execution)
     if total > EXECUTION_LIMIT:
-        errors.append(f"P13: {host} execution total: {total} bytes exceeds {EXECUTION_LIMIT}")
+        err(f"execution total: {total} bytes exceeds {EXECUTION_LIMIT}")
     for file, limit in FILE_LIMITS.items():
         if sizes.get(file, 0) > limit:
-            errors.append(f"P13: {host} {file}: {sizes[file]} bytes exceeds {limit}")
+            err(f"{file}: {sizes[file]} bytes exceeds {limit}")
+    key = DIST_GUIDE[host]
+    limit, reason = startup_limit()
+    if limit is None:
+        err(f"instruction file: {reason}")
+    elif key in tree and len(tree[key]) > limit:
+        err(f"instruction file: {len(tree[key])} bytes exceeds {limit}, the gate's start-up limit ({key})")
+    roles = f"{PurePosixPath(DIST_GATE[host]).parent.parent}/agents/"
+    for key in sorted(key for key in tree if key.startswith(roles)):
+        role = PurePosixPath(key).stem
+        if role not in ROLE_LIMITS:
+            err(f"role definition without a limit in ROLE_LIMITS: {key}")
+        elif len(tree[key]) > ROLE_LIMITS[role]:
+            err(f"{role} start: {len(tree[key])} bytes exceeds {ROLE_LIMITS[role]} ({key})")
     return errors
 
 
@@ -2005,7 +2131,7 @@ def check_dist_protocol(host, tree):
                 if fragment not in slugs[target]:
                     err(f"{prefix}{name}: link fragment names no heading of {target}: {link}")
     errors += check_folded(host, prefix, texts)
-    errors += check_budget(host, {name: len(data) for name, data in protocol.items()})
+    errors += check_budget(host, tree)
     return errors
 
 

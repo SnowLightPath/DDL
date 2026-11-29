@@ -37,7 +37,7 @@ import ddl_setup  # noqa: E402
 COMMANDS = ("draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate")
 HOST_NAMES = check_ddl.HOST_NAMES
 HOST_OPERATIONS = check_ddl.HOST_OPERATIONS
-BUDGET_LIMITS = {name: limit for name, limit, _ in check_ddl.BUDGET_PATHS}  # the reading paths' limits, by name
+BUDGET_LIMITS = {route: limit for route, _, _, limit in check_ddl.READ_ROUTES}  # the reading routes' limits, by name
 INLINE_LINK = re.compile(r"\[[^\]]+\]\(\s*<?([^\s)>]+)>?(?:\s+[^)]*)?\)")
 INLINE_CODE = re.compile(r"`+[^`\n]*`+")
 
@@ -179,10 +179,13 @@ def render_source(repo, host, out):
 
 # A minimal conforming source fixture: the shapes the checker counts, filled from short dictionaries.
 
+# The third shared Phase 0 line, written out whole: check_ddl.SHARED_PINS pins the template's line to this text.
+THIRD = ("3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, "
+         "read that section's body in the original (Notebook).")
 BOOTSTRAP = ("A command run from a user-level install follows the project copy.\n"
              "1. Read the DDL protocol.\n"
              "2. Read the project's guidance file.\n"
-             "3. Read `design.md` when neither it nor its outline is in context.\n")
+             + THIRD + "\n")
 SWARM_ONE = ("+++SWARM: 2+ units\n\n```\n  team: first\n  spawn: reader\n  type: Explore\n  max: 5\n"
              "  batch: auto\n  each: work\n```\n")
 SWARM_TWO = "+++SWARM: 2+ units\n\n```\n  team: second\n  spawn: writer\n  type: general-purpose\n  each: work\n```\n"
@@ -366,9 +369,11 @@ GIT_JSON = ('```json\n{"language": "en", "operations": [\n'
 def reference_text(path, title, syntax, operands, operation, formats, example, exceptions, implementation):
     """The operation at path with the eight sections, the rules pinned for it in place (pinned rows in the Operands
     and Exceptions tables, pinned steps and sub-items in the Operation, pinned items, sub-items and shapes in the
-    Formats, pinned items in the Implementation list); syntax and example are given already fenced."""
+    Formats, pinned items in the Implementation list, a pinned paragraph given as `implementation` standing as
+    that paragraph); syntax and example are given already fenced."""
     rules = {section: pinned(path, section) for section in ("Operands", "Operation", "Formats", "Exceptions",
                                                             "Implementation")}
+    rules["Implementation"] = [rule for rule in rules["Implementation"] if rule != implementation]
     bodies = {
         "Read when": "Read this before the step it covers.",
         "Syntax": syntax or "None.",
@@ -511,7 +516,7 @@ REFERENCE_FIXTURES = {
                    "History."],
         example="```markdown\n" + md_table(("Stage", "Work (parallel lanes)", "Human sees", "Gate"),
                                            [("S0", "work", "diff", "approval")]) + "\n```",
-        implementation="Loading is the host's part: " + implementation_links("start")),
+        implementation=pin("protocol/notebook.md", "Implementation", "Loading is the host's part, in ")),
     "run": dict(
         title="Run",
         syntax="```\nScope: <path globs>\nBudget: <minutes> minutes\nExpiry: <timestamp>\n```",
@@ -603,6 +608,8 @@ PINNED_RULES = {
     },
     "protocol/notebook.md": {
         "Operation": ("Only the human creates or changes a row; ",),
+        "Implementation": ("Loading is the host's part, in ", "The outline file: ",
+                           "A notebook with no item heading sentences, "),
     },
     "protocol/parallel-work.md": {
         "Operands": ("| `type` | ",),
@@ -963,14 +970,13 @@ class ProtocolTest(unittest.TestCase):
             self.assertTrue(any("INIT rule missing, duplicated or different" in e for e in check_ddl.check_commands()))
             # The third line is shared too: a command that reads the notebook on another condition, or that puts
             # what it takes from the notebook back on that line, fails, and so does a template without the line.
-            third = "3. Read `design.md` when neither it nor its outline is in context."
             different = "skills/draft/SKILL.md: INIT rule missing, duplicated or different: 3. Read `design.md` when"
-            for changed_line in ("3. Read `design.md` when it is not already in context.", third + " Extract scopes."):
-                changed.write_text(command_text("draft", COMMAND.replace(third, changed_line)))
+            for changed_line in ("3. Read `design.md` when it is not already in context.", THIRD + " Extract scopes."):
+                changed.write_text(command_text("draft", COMMAND.replace(THIRD, changed_line)))
                 self.assertEqual(check_ddl.check_commands(), [different])
             changed.write_text(command_text("draft"))
             self.assertEqual(check_ddl.check_commands(), [])
-            write_command_authoring(self.repo, TEMPLATE.replace(third + "\n", ""))
+            write_command_authoring(self.repo, TEMPLATE.replace(THIRD + "\n", ""))
             self.assertIn("authoring template: expected one '3. Read `design.md` when', got 0", check_ddl.check_commands())
 
     # Protocol checks: the positive case, then one mutation per negative test (spec section 4).
@@ -1118,38 +1124,109 @@ class ProtocolTest(unittest.TestCase):
             self.assert_check(errors, "P10", "protocol/approval.md: host tool names belong under hosts/: AskUserQuestion")
             self.assertFalse([e for e in errors if not e.startswith("P10:")], errors)
 
-    def test_p13_rejects_oversized_validate_path(self):
-        bundle = write_protocol_fixture(self.repo)
-        approval = bundle / "approval.md"
-        # One fenced block (so P14 stays silent) that alone exceeds the validate limit for both hosts.
-        approval.write_text(approval.read_text(encoding="utf-8") + "\n```\n" + "x" * 20_000 + "\n```\n", encoding="utf-8")
-        build_module("generate")
-        with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assertEqual(check_ddl.check_protocol(), [])
-            errors = check_ddl.check_dist()
-            self.assert_check(errors, "P13", "claude validate:", "codex validate:",
-                              f"bytes exceeds {BUDGET_LIMITS['validate']}", "(SKILL.md + approval.md)")
-            self.assertFalse([e for e in errors if not e.startswith("P13:")], errors)
+    # P13: the budgets. A route's list is derived from its command's sentences, so the tests change a sentence or
+    # a file and read which routes fail; a byte count is written N.
 
-    def test_p13_rejects_oversized_run_on_realize_plan_path(self):
-        """run.md is read on the realize-plan path and counts toward the execution total, not before."""
+    def budget_errors(self):
+        """The dist check's errors on the fixture, each byte count before `bytes` written N."""
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            return [re.sub(r": \d+ bytes", ": N bytes", e) for e in check_ddl.check_dist()]
+
+    def over(self, command, *routes, files=()):
+        """The P13 errors of those routes of a command on both hosts, with the operations its list holds."""
+        listed = " + ".join(("SKILL.md", *files, f"{command}/SKILL.md"))
+        return [f"P13: {host} {route}: N bytes exceeds {BUDGET_LIMITS[route]} ({listed})"
+                for host in HOST_NAMES for route in routes]
+
+    def test_p13_derives_a_route_from_the_commands_reading_sentences(self):
+        """A route is the entry, the operations its command's sentences say to read and the command's file: one
+        oversized run.md fails exactly the routes whose sentences read Run. A citation in brackets is no read,
+        `/realize` to the plan counts the sentences of Phase 0 and Phase 1, and a title the Reading map lacks, or
+        writes in another case, is an error, not a read left out."""
+        self.assertEqual([route[:3] for route in check_ddl.READ_ROUTES], [
+            ("validate", "validate", None), ("draft", "draft", None), ("realize-plan", "realize", 1),
+            ("realize-close", "realize", None), ("reflect", "reflect", None), ("commit", "commit", None),
+            ("docs", "docs", None), ("refactoring", "refactoring", None), ("resonate", "resonate", None)])
         bundle = write_protocol_fixture(self.repo)
         run = bundle / "run.md"
-        run.write_text(run.read_text(encoding="utf-8") + "\n```\n" + "x" * check_ddl.EXECUTION_LIMIT + "\n```\n",
+        run.write_text(run.read_text(encoding="utf-8") + "\n```\n" + "x" * max(BUDGET_LIMITS.values()) + "\n```\n",
                        encoding="utf-8")
         build_module("generate")
-        with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assertEqual(check_ddl.check_protocol(), [])
-            errors = check_ddl.check_dist()
-            self.assert_check(errors, "P13", "claude realize-plan:", "codex realize-plan:",
-                              f"bytes exceeds {BUDGET_LIMITS['realize-plan']}",
-                              "(SKILL.md + approval.md + notebook.md + parallel-work.md + run.md)",
-                              "claude realize-close:", "codex realize-close:",
-                              f"bytes exceeds {BUDGET_LIMITS['realize-close']}",
-                              "claude execution total:", "codex execution total:",
-                              f"bytes exceeds {check_ddl.EXECUTION_LIMIT}")
-            self.assertFalse([e for e in errors if not e.startswith("P13:")], errors)
-            self.assertFalse([e for e in errors if " validate:" in e or " draft:" in e], errors)
+        apart = self.budget_errors()  # no command reads Run: the total and the file's own limit, and no route
+        self.assertEqual(apart, [f"P13: {host} {line}" for host in HOST_NAMES for line in (
+            f"execution total: N bytes exceeds {check_ddl.EXECUTION_LIMIT}",
+            f"run.md: N bytes exceeds {check_ddl.FILE_LIMITS['run.md']}")])
+        init, work = "### Phase 1: WORK\n", "**Pre-condition.** Actual approval of the scope.\n"
+        for command, old, new, expected in (
+                ("validate", init, "When a STOP needs a decision, read the Run operation.\n" + init,
+                 self.over("validate", "validate", files=("run.md",))),
+                ("validate", init, "Record the commit inside the grant (Run).\n" + init, []),
+                ("realize", work, work + "On entry, a session that is not the lead reads the Run operation.\n",
+                 self.over("realize", "realize-close", files=("run.md",))),
+                ("realize", init, init + "Before the plan, read the Run operation.\n",
+                 self.over("realize", "realize-plan", "realize-close", files=("run.md",))),
+                ("draft", init, "Read the Runs operation, and the same operation again.\n" + init,
+                 [f"P13: {host} draft: a sentence reads the Runs operation, which the Reading map does not name"
+                  for host in HOST_NAMES]),
+                ("draft", init, "Read the run operation.\n" + init,
+                 [f"P13: {host} draft: a sentence reads the run operation, which the Reading map does not name"
+                  for host in HOST_NAMES])):
+            with self.subTest(command=command, new=new):
+                path = self.repo / check_ddl.SKILLS / command / "SKILL.md"
+                self.assertIn(old, COMMAND)
+                path.write_text(command_text(command, COMMAND.replace(old, new)), encoding="utf-8")
+                self.assertEqual(sorted(e for e in self.budget_errors() if e not in apart), sorted(expected))
+                path.write_text(command_text(command), encoding="utf-8")
+        # The sentence forms, and this repository's `/realize`: Flow is read before the plan, Close after it.
+        self.assertEqual(check_ddl.command_reads("Read the Run operation, and the Flow operation when the plan names "
+                                                 "a machine (Notebook); the Close operation covers it."),
+                         ["Run", "Flow"])
+        realize = (ROOT / check_ddl.SKILLS / "realize/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("Flow", check_ddl.command_reads(realize, 1))
+        self.assertNotIn("Close", check_ddl.command_reads(realize, 1))
+        self.assertIn("Close", check_ddl.command_reads(realize))
+
+    def test_p13_rejects_a_command_file_grown_past_its_route(self):
+        """A command that names no operation reads the entry and its own file, and the file counts on its route;
+        a command that no route reads whole has no budget."""
+        write_protocol_fixture(self.repo)
+        command = self.repo / check_ddl.SKILLS / "validate/SKILL.md"
+        build_module("generate")
+        self.assertEqual(self.budget_errors(), [])
+        command.write_text(command.read_text(encoding="utf-8") + "\n```\n" + "x" * BUDGET_LIMITS["validate"] + "\n```\n",
+                           encoding="utf-8")
+        self.assertEqual(self.budget_errors(), self.over("validate", "validate"))
+        command.write_text(command_text("validate"), encoding="utf-8")
+        routes = tuple(route for route in check_ddl.READ_ROUTES if route[:3] != ("realize-close", "realize", None))
+        with mock.patch.object(check_ddl, "READ_ROUTES", routes):
+            self.assertEqual(self.budget_errors(), [f"P13: {host} realize: no route of READ_ROUTES reads the command whole"
+                                                    for host in HOST_NAMES])
+
+    def test_p13_rejects_a_start_over_its_limit(self):
+        """What a session starts with: an instruction-file template against the gate's own start-up limit, read
+        from the gate's source and held nowhere else, and a role definition against its role's limit."""
+        write_protocol_fixture(self.repo)
+        build_module("generate")
+        limit, reason = check_ddl.startup_limit()
+        self.assertEqual((type(limit), reason), (int, None))
+        guide = self.repo / "hosts/codex/guidance.md"
+        original = guide.read_text(encoding="utf-8")
+        guide.write_text(original + "\n```\n" + "x" * limit + "\n```\n", encoding="utf-8")
+        self.assertEqual(self.budget_errors(), [
+            f"P13: codex instruction file: N bytes exceeds {limit}, the gate's start-up limit (codex/AGENTS.md)"])
+        guide.write_text(original, encoding="utf-8")
+        role = self.repo / "hosts/claude/agents/worker.md"
+        original = role.read_text(encoding="utf-8")
+        role.write_text(original + "x" * check_ddl.ROLE_LIMITS["worker"] + "\n", encoding="utf-8")
+        self.assertEqual(self.budget_errors(), [
+            f"P13: claude worker start: N bytes exceeds {check_ddl.ROLE_LIMITS['worker']} "
+            "(claude/.claude/agents/worker.md)"])
+        role.write_text(original, encoding="utf-8")
+        file, table = check_ddl.STARTUP_TABLE[:2]
+        with mock.patch.object(check_ddl, "STARTUP_TABLE", (file, table, "absent")):
+            self.assertEqual(self.budget_errors(), [
+                f"P13: {host} instruction file: tools/{file}: {table} gives no byte limit for 'absent'"
+                for host in HOST_NAMES])
 
     def test_p13_rejects_generated_run_over_its_own_limit(self):
         """The generated run.md has a limit of its own, below the cumulative paths it is read on."""
@@ -1374,7 +1451,7 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 94),
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 97),
                                            ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 40)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
@@ -1393,6 +1470,8 @@ class ProtocolTest(unittest.TestCase):
             "protocol/flow.md": ("Exceptions",)})
         self.assertEqual(sum(len(PINNED_RULES[path][section]) for path, names in check_ddl.CLOSED_SECTIONS.items()
                              for section in names), 32)
+        # The shared Phase 0 line pinned in the template, and so in every command: its whole text.
+        self.assertEqual(check_ddl.SHARED_PINS, {"3. Read `design.md` when": THIRD})
 
     def test_p16_reads_whole_logical_units_of_live_text(self):
         """What a pin is compared with: a wrapped paragraph or list item joined by one space, the list marker left
@@ -1548,6 +1627,41 @@ class ProtocolTest(unittest.TestCase):
         changed = row.replace("`remote` refuses it (2)", "`remote` accepts it (0)")
         self.mutate(self.repo / "protocol/flow.md", row, changed)
         self.assert_only_p16("protocol/flow.md", "Exceptions", "| A machine whose `hostname` ", changed)
+
+    def test_p16_rejects_notebook_loading_rules_weakened_in_place(self):
+        """What loads at a session's start is pinned unit by unit in Notebook's Implementation: a section's body read
+        in the original before work that touches it and the notebook read in Phase 0 without an adapter; the
+        outline file as output that only the gate writes, never the notebook, and when the gate rewrites it; a
+        notebook without item heading sentences loaded whole."""
+        write_protocol_fixture(self.repo)
+        path, source = "protocol/notebook.md", self.repo / "protocol/notebook.md"
+        original = source.read_text(encoding="utf-8")
+        for opening, old, new in (
+                ("Loading is the host's part, in ", "is read in the original before work", "need not be read before work"),
+                ("Loading is the host's part, in ", "Phase 0 reads the notebook", "Phase 0 skips the notebook"),
+                ("The outline file: ", "only the gate writes, never the notebook", "a command may write as the notebook"),
+                ("The outline file: ", "when it is missing or its first line lacks the notebook's hash", "never"),
+                ("A notebook with no item heading sentences, ", "loads whole; no shape is forced on it",
+                 "loads only its title")):
+            with self.subTest(new=new):
+                self.assertIn(old, pin(path, "Implementation", opening))
+                self.mutate(source, old, new)
+                self.assert_only_p16(path, "Implementation", opening)
+                source.write_text(original, encoding="utf-8")
+
+    def test_p16_rejects_the_third_phase_0_line_cut_in_all_nine_places(self):
+        """The template and the eight commands carry the same third line, so the same cut in all nine leaves them
+        equal and the command checks silent: the pin on the template's line is the check that fails."""
+        write_protocol_fixture(self.repo)
+        clause = "; before work that touches a section, read that section's body in the original (Notebook)"
+        self.assertIn(clause, THIRD)
+        for path in ("protocol/command-authoring.md", *(f"skills/{name}/SKILL.md" for name in COMMANDS)):
+            self.mutate(self.repo / path, clause, "")
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_commands(), [])
+            self.assertEqual(check_ddl.check_protocol(), [
+                f"P16: command-authoring.md: the template's shared Phase 0 line must stay {check_ddl.pin_head(THIRD)!r}, "
+                "word for word; when the line changes, change its pin in the same commit"])
 
     def test_p12_rejects_an_implementation_copied_as_an_adapter_file(self):
         """A host's implementations are folded into its protocol skill and deployed nowhere else: a generator that
