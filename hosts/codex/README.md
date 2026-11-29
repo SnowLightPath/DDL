@@ -55,6 +55,8 @@ The hook acts only in a DDL project: one whose instruction file (`AGENTS.md`, `C
 
 `context` on the same file, with the same three selectors, prints one JSON object of how the context was used: the lead's requests and input (first, median, 95th percentile, largest; from the host's recorded usage), the share read from cache, each compaction, the workers' count and input, a Run's runner workers, and the traffic in bytes (shell output, file reads, what was written into commands, writes and worker prompts, and worker handoffs). It reads only and needs no grant, a value that cannot be derived prints `not measured` (on Codex the file reads and the worker handoffs among them), and `context --startup --runtime codex [--cwd <dir>]` prints the byte sizes of what a session in that project starts with (the notebook, the instruction files, the installed skills' descriptions; the memory index is Claude's and prints `not measured` here).
 
+`keep [--run <N-id>] -- <command>` on the same file runs a build, test or check command (it refuses any other), saves its whole output with a hash in the ledger (the Run's `out/` directory, else `.ddl/out/`) and prints a digest of at most 8,000 bytes: the exit status, the counts the output states, the saved file, the failures and warnings, and a last line saying what was left out. The call exits with the command's own status, and the hook decides it as it would decide the command alone. Without it, codex-cli 0.171.0 gave the model about 40,100 of a command's 50,000 characters, head and tail, and named no file (checked 2026-11-29).
+
 ## Before recording or sending changes
 
 The agent shows the final staged diff, exact commit message, and any requested push destination in one Git review. Approve the ready set once through the native choices. A ready commit and its push share that approval; files and languages do not get separate questions. Before that review, the Close stage brings `design.md`, its history file, and the documents up to date, so the commit is the last step and no skill follows it.
@@ -79,7 +81,7 @@ Conversations that share a Run join it with `python3 .codex/hooks/ddl_gate.py ru
 
 ## Host limits
 
-The [approval implementation](approval.md#observed) and [Git review implementation](git-review.md#observed) record the tested desktop versions, dates and Coverage limits. These checks do not establish support for every Codex surface. The [Run implementation](run.md#coverage) lists what is unverified for the grant and the counts on Codex: whether a hook process can write the grant store, and whether a hook runs for a subagent's tool call; where the host supplies no transcript path, no grant is recorded. The [Git review implementation](git-review.md#coverage) adds that the hook's answer to a permission request is unchecked live, as is whether one of your own `prompt` rules still asks after it.
+The [approval implementation](approval.md#observed) and [Git review implementation](git-review.md#observed) record the tested desktop versions, dates and Coverage limits. These checks do not establish support for every Codex surface. The [Run implementation](run.md#coverage) lists what is unverified for the grant and the counts on Codex: whether a hook process can write the grant store; where the host supplies no transcript path, no grant is recorded. The [Git review implementation](git-review.md#coverage) adds that the hook's answer to a permission request is unchecked live, as is whether one of your own `prompt` rules still asks after it.
 
 The tested **Codex CLI 0.166.0 Default** could show a question but could not collect its answer after the response ended. DDL therefore leaves the work unapproved on that route, including Git recording and sending: typed approval cannot replace the missing native Git-review answer. Other versions may behave differently; support depends on whether the interface can collect the required approval.
 
@@ -124,7 +126,7 @@ This directory holds everything that is specific to Codex: the five protocol imp
 
 ```
 hosts/codex/
-├── start.md           Phase 0 after the entry: paths, hook events, markers
+├── start.md           Phase 0 after the entry: paths, hook events, markers, the `keep` call
 ├── approval.md        the choice tool, receipt and selector limits, mutating tools, permitted calls
 ├── parallel-work.md   type, spawn, background, completion on Codex subagents
 ├── git-review.md      the helper path, the native request, the hooks' decision

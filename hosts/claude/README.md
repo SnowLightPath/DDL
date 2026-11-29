@@ -51,6 +51,8 @@ The hook acts only in a DDL project: one whose instruction file (`CLAUDE.md`, `.
 
 `context` on the same file, with the same three selectors, prints one JSON object of how the context was used: the lead's requests and input (first, median, 95th percentile, largest; from the host's recorded usage), the share read from cache, each compaction, the workers' count and input, a Run's runner workers, and the traffic in bytes (shell output, file reads, what was written into commands, writes and worker prompts, and worker handoffs). It reads only and needs no grant, a value that cannot be derived prints `not measured`, and `context --startup --runtime claude [--cwd <dir>]` prints the byte sizes of what a session in that project starts with (the notebook, the instruction files, the memory index, the installed skills' descriptions).
 
+`keep [--run <N-id>] -- <command>` on the same file runs a build, test or check command (it refuses any other), saves its whole output with a hash in the ledger (the Run's `out/` directory, else `.ddl/out/`) and prints a digest of at most 8,000 bytes: the exit status, the counts the output states, the saved file, the failures and warnings, and a last line saying what was left out. The call exits with the command's own status, and the hook decides it as it would decide the command alone. Without it, Claude Code 2.1.332 gave the model 10,040 of a failing command's 50,000 characters and saved no file (checked 2026-11-29).
+
 ## Before recording or sending changes
 
 The agent shows the final staged diff, exact commit message, and any requested push destination in one Git review. Approve the ready set once through the native choices. A ready commit and its push share that approval; files and languages do not get separate questions. Before that review, the Close stage brings `design.md`, its history file, and the documents up to date, so the commit is the last step and no command follows it.
@@ -101,7 +103,7 @@ This directory holds everything that is specific to Claude: the five protocol im
 
 ```
 hosts/claude/
-├── start.md           Phase 0 after the entry: paths, hook events, markers
+├── start.md           Phase 0 after the entry: paths, hook events, markers, the `keep` call
 ├── approval.md        the choice tool, its timeout, mutating tools, permitted calls
 ├── parallel-work.md   type, spawn, background, completion on Claude subagents
 ├── git-review.md      the helper path, the native request, the hook's decision

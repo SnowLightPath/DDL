@@ -7,7 +7,7 @@ generates for each host (one file per action: the implementations folded into th
 section and the operations' Implementation sections, linked by fragment) and over the source
 protocol with its {host} placeholders rendered and its hosts/<host>/ files beside it. The
 structure checks run against a minimal conforming source tree (skills/, protocol/, hosts/) and
-forty-three mutations of it (negative tests), so each check is shown to fail on the unit it counts.
+fifty-eight mutations of it (negative tests), so each check is shown to fail on the unit it counts.
 Installation checks build dist/ in a fixture repository and exercise the installer with disposable
 homes and projects; they do not claim that either host loaded a skill, trusted a hook or displayed
 a native UI.
@@ -231,6 +231,13 @@ def adapter_pins(path, part):
     return check_ddl.ADAPTER_PINS.get(path, {}).get(part, ())
 
 
+def adapter_pin(path, part, opening):
+    """The one pinned line of that part that opens with the given words."""
+    found = [line for line in adapter_pins(path, part) if line.startswith(opening)]
+    assert len(found) == 1, (path, part, opening, found)
+    return found[0]
+
+
 def pinned_table(header, rows, pins):
     """A table whose body states each situation once: a pinned row stands where the first fixture row stood whose
     first cell its own first cell contains (an Exceptions keyword, a Mapping concern, an operand, a directive),
@@ -272,6 +279,27 @@ def pinned_steps(steps, pins):
     return "\n".join(lines)
 
 
+def pinned_formats(literals, pins):
+    """The lines of a Formats section: an item per literal that no pinned unit defines (a literal that one defines
+    is stated there alone), then the pinned units: an item each, the units that stand inside one item
+    (check_ddl.Nested) as the sub-items of an item that opens with their parent's words, a shape (check_ddl.Block)
+    as a fenced block after the items."""
+    lines = [f"- `{literal}`" for literal in literals if not any(literal in rule for rule in pins)]
+    shapes = [rule for rule in pins if isinstance(rule, check_ddl.Block)]
+    parents = []
+    for rule in pins:
+        if hasattr(rule, "parent"):
+            if rule.parent not in parents:
+                parents.append(rule.parent)
+                lines.append(f"- {rule.parent}:")
+                lines += [f"  - {nested}" for nested in pins if getattr(nested, "parent", None) == rule.parent]
+        elif not isinstance(rule, check_ddl.Block):
+            lines.append(f"- {rule}")
+    for shape in shapes:
+        lines += ["", "```", shape, "```"]
+    return "\n".join(lines)
+
+
 def wrapped(marker, text):
     """A list item as the entry writes its own: the marker, then the text wrapped at 78 columns, the continuation
     lines indented under the text."""
@@ -305,7 +333,7 @@ def write_command_authoring(repo, template=TEMPLATE):
 def write_adapters(repo):
     """The adapter files under hosts/ and the gate's three source files, as the shared-contract check and the
     generator need them, each with the lines pinned for it (P16): the settings' `env` members, the Claude roles'
-    frontmatter lines, the Codex roles' `developer_instructions` lines."""
+    frontmatter and body lines, the Codex roles' `developer_instructions` lines."""
     env = {}
     for member in adapter_pins("hosts/claude/settings.json", "env"):
         env.update(json.loads("{" + member + "}"))
@@ -313,8 +341,9 @@ def write_adapters(repo):
     write(repo / "hosts/codex/hooks.json", json.dumps({"hooks": {}}) + "\n")
     write(repo / "hosts/codex/config.toml", "[agents]\nmax_concurrent_threads_per_session = 5\n")
     for role in ("explorer", "worker"):
-        lines = "".join(f"{line}\n" for line in adapter_pins(f"hosts/claude/agents/{role}.md", "frontmatter"))
-        write(repo / f"hosts/claude/agents/{role}.md", f"---\nname: {role}\n{lines}---\n\nThe {role} role.\n")
+        lines, body = ("".join(f"{line}\n" for line in adapter_pins(f"hosts/claude/agents/{role}.md", part))
+                       for part in ("frontmatter", "body"))
+        write(repo / f"hosts/claude/agents/{role}.md", f"---\nname: {role}\n{lines}---\n\nThe {role} role.\n{body}")
         lines = "".join(f"{line}\n"
                         for line in adapter_pins(f"hosts/codex/agents/{role}.toml", "developer_instructions"))
         write(repo / f"hosts/codex/agents/{role}.toml", f'name = "{role}"\ndescription = "The {role} role."\n'
@@ -333,8 +362,8 @@ GIT_JSON = ('```json\n{"language": "en", "operations": [\n'
 
 def reference_text(path, title, syntax, operands, operation, formats, example, exceptions, implementation):
     """The operation at path with the eight sections, the rules pinned for it in place (pinned rows in the Operands
-    and Exceptions tables, pinned steps and sub-items in the Operation, pinned items in the Formats and
-    Implementation lists); syntax and example are given already fenced."""
+    and Exceptions tables, pinned steps and sub-items in the Operation, pinned items, sub-items and shapes in the
+    Formats, pinned items in the Implementation list); syntax and example are given already fenced."""
     rules = {section: pinned(path, section) for section in ("Operands", "Operation", "Formats", "Exceptions",
                                                             "Implementation")}
     bodies = {
@@ -342,10 +371,7 @@ def reference_text(path, title, syntax, operands, operation, formats, example, e
         "Syntax": syntax or "None.",
         "Operands": pinned_table(*operands, rules["Operands"]) if operands else "None.",
         "Operation": pinned_steps(operation, rules["Operation"]),
-        # A literal that a pinned item defines is stated there alone.
-        "Formats": "\n".join([f"- `{literal}`" for literal in formats
-                              if not any(literal in rule for rule in rules["Formats"])]
-                             + [f"- {rule}" for rule in rules["Formats"]]),
+        "Formats": pinned_formats(formats, rules["Formats"]),
         "Example": example,
         "Exceptions": pinned_table(("Situation", "Behavior"), [(s, "Behavior.") for s in exceptions],
                                    rules["Exceptions"]),
@@ -367,7 +393,8 @@ def mapping_table(host, operation):
 
 
 def host_text(host, operation):
-    """The implementation hosts/<host>/<operation>.md with its four sections, naming operations, never linking."""
+    """The implementation hosts/<host>/<operation>.md with its four sections, naming operations, never linking;
+    the Mapping rows and Coverage items pinned for it stand in place (P16)."""
     title = check_ddl.HOST_TITLES[host]
     name = operation.replace("-", " ")
     if operation != "start":
@@ -377,9 +404,10 @@ def host_text(host, operation):
                      "implementations name the tools of each operation.")
     mapping = mapping_table(host, operation)
     observed = md_table(("Fact", "Version", "Date"), [("An observed fact", "Host 1.0", "2026-11-01")])
+    coverage = "".join(f"- {rule}\n" for rule in pinned(check_ddl.implementation_path(f"{host}/{operation}"), "Coverage"))
     return (f"# {title}: {name}\n\n## Read when\n\n{read_when}\n\n## Mapping\n\n{mapping}\n\n"
             f"## Observed\n\n{observed}\n\n## Coverage\n\n- The hook checks dispatched calls only.\n"
-            "- Internal errors warn and fail open.\n")
+            f"- Internal errors warn and fail open.\n{coverage}")
 
 
 def implementation_cell(name):
@@ -403,8 +431,9 @@ def reading_map_row(name):
     return (f"[{name}]({name}.md)", f"a {name}", implementation_cell(name))
 
 
-# The entry, its list items wrapped as the source wraps them: Start's third item, the `+++STOP` row and the items of
-# Pending STOP and Interruption are the rules pinned for the entry (P16), each stated once.
+# The entry, its list items and paragraphs wrapped as the source wraps them: Start's third item, the `+++STOP` row,
+# the items of Pending STOP and Interruption and the paragraph under the Reading map are the rules pinned for the
+# entry (P16), each stated once.
 ENTRY_PATH = check_ddl.protocol_path("SKILL.md")
 ENTRY = ("---\nname: ddl-protocol\nuser-invocable: false\ndescription: test\n---\n\n# DDL protocol\n\n## Start\n\n"
          + "\n".join(wrapped(f"{number}. ", item) for number, item in enumerate(
@@ -427,6 +456,7 @@ ENTRY = ("---\nname: ddl-protocol\nuser-invocable: false\ndescription: test\n---
          + "\n\n## Reading map\n\n"
          + md_table(("Operation", "Read before", "Implementation"),
                     [reading_map_row(name) for name in check_ddl.OPERATIONS])
+         + "".join("\n\n" + wrapped("", rule) for rule in pinned(ENTRY_PATH, "Reading map"))
          + "\n\n## Interruption\n\n"
          + "\n".join(wrapped("- ", rule) for rule in pinned(ENTRY_PATH, "Interruption")) + "\n")
 
@@ -529,6 +559,7 @@ PINNED_RULES = {
         "Instruction set": ("| `+++STOP` | ",),
         "Pending STOP": ("While a decision STOP is pending, ", "The exceptions are the report's preparation ",
                          "While every pending question has `holds`, "),
+        "Reading map": ("**Saved output:** Run every check, test and build through the gate's `keep` ",),
         "Interruption": ("After compaction or restart, ", "An adapter that does not enforce a rule, "),
     },
     "protocol/approval.md": {
@@ -564,33 +595,58 @@ PINNED_RULES = {
     "protocol/parallel-work.md": {
         "Operands": ("| `type` | ",),
         "Operation": ("Units whose changes depend on each other ", "**Spawn:** Per assignment, ",
-                      "**Monitor:** Wait for the host's completion signal; ", "**Collect:** Integrate the results "),
+                      "**Monitor:** Wait for the host's completion signal; ", "**Collect:** Integrate the handoffs "),
+        "Formats": ("The handoff is a worker's whole final message: ", "Handoff: <item or scope>\nFiles: "),
         "Exceptions": ("| A worker `failed` or returned nothing | ",),
     },
     "protocol/run.md": {
         "Operation": ("The gate records it, and a `confirm`, ", "No glob covers a protected file: ",
                       "The gate denies an edit, class or machine ", "**Start:** On first entry to the approved work, ",
                       "**Track:** The lead sets an item's status "),
+        "Formats": ("`check`: `python3 <p>/check_*.py`; ", "The gate's `keep -- X` runs only "),
         "Exceptions": ("| The plan asks for `no grant` | ", "| A `typed approval`, ", "| A `revised plan` | ",
                        "| A `compaction` or a restart | ", "| A count is `not measured` ", "| The grant has `expired` | ",
                        "| An `older gate` "),
     },
+    "hosts/claude/start.md": {
+        "Mapping": ("| Saved output | ",),
+    },
     "hosts/claude/parallel-work.md": {
         "Mapping": ("| `type: Explore` | ", "| `type: general-purpose` | ", "| Nesting | "),
     },
+    "hosts/codex/start.md": {
+        "Mapping": ("| Saved output | ",),
+    },
     "hosts/codex/parallel-work.md": {
         "Mapping": ("| `spawn` | ", "| Nesting | "),
+        "Coverage": ("The gate decides a child's call ",),
     },
 }
 # The pinned adapter lines, written out the same way: by adapter or template file and part, each line (the long
-# one by its opening words). check_ddl.ADAPTER_PINS must hold exactly these.
+# ones by their opening words). check_ddl.ADAPTER_PINS must hold exactly these. The four role definitions carry the
+# same lines in the same order, the explorers the read-only line as well.
+EXPLORER_LINES = ("1. Your prompt is your context: ", "3. Search first, then read only the ranges needed",
+                  "Run the checks your prompt names through the `keep` call it gives, ",
+                  "This work is read-only: do not modify, create, or delete files. ",
+                  "If you meet a STOP condition your prompt names, ", "Do not start further agents.",
+                  "End with the handoff to the lead, ", "When your prompt gives a Run's mail call, ")
+WORKER_LINES = ("1. Your prompt is your context: ", "3. Search first, then read only the ranges needed",
+                "Run the checks your prompt names through the `keep` call it gives, ",
+                "If you meet a STOP condition (a DETECT with `+++STOP: on D{n}`, ", "Do not start further agents; ",
+                "End with the handoff to the lead, ", "When your prompt gives a Run's mail call, ")
+EXPLORER_PARTS = (("hosts/claude/agents/explorer.md", "body"),
+                  ("hosts/codex/agents/explorer.toml", "developer_instructions"))
+WORKER_PARTS = (("hosts/claude/agents/worker.md", "body"), ("hosts/codex/agents/worker.toml", "developer_instructions"))
+ROLE_PARTS = EXPLORER_PARTS + WORKER_PARTS
 PINNED_ADAPTER_LINES = {
     "hosts/claude/agents/explorer.md": {
-        "frontmatter": ("disallowedTools: Edit, Write, NotebookEdit, Agent, SendMessage, TaskCreate, TaskUpdate",
-                        "omitClaudeMd: true"),
+        "frontmatter": ("tools: Read, Grep, Glob, Bash, WebFetch, WebSearch", "omitClaudeMd: true"),
+        "body": EXPLORER_LINES,
     },
     "hosts/claude/agents/worker.md": {
-        "frontmatter": ("disallowedTools: Agent, SendMessage, TaskCreate, TaskUpdate", "omitClaudeMd: true"),
+        "frontmatter": ("tools: Read, Grep, Glob, Bash, WebFetch, WebSearch, Edit, Write, NotebookEdit",
+                        "omitClaudeMd: true"),
+        "body": WORKER_LINES,
     },
     "hosts/claude/settings.json": {
         "env": ('"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"',),
@@ -600,11 +656,10 @@ PINNED_ADAPTER_LINES = {
                         "+++NEVER: Add AI attribution to commits or generated code"),
     },
     "hosts/codex/agents/explorer.toml": {
-        "developer_instructions": ("This work is read-only: do not modify, create, or delete files. ",
-                                   "Do not start further agents."),
+        "developer_instructions": EXPLORER_LINES,
     },
     "hosts/codex/agents/worker.toml": {
-        "developer_instructions": ("Do not start further agents; an agent file cannot remove the tool, ",),
+        "developer_instructions": WORKER_LINES,
     },
     "hosts/codex/guidance.md": {
         "Constraints": ("+++NEVER: Auto-proceed past a +++STOP",
@@ -686,8 +741,10 @@ class ProtocolTest(unittest.TestCase):
                                  ["## Host", "### Mapping", "### Observed", "### Coverage"])
                 self.assertNotIn(f"# {title}: start", entry)
                 self.assertNotIn("Read when", host_section)
-                for concern in check_ddl.CONCERNS["start"]:
-                    self.assertIn(f"| {concern} | The host tool. |", host_section)
+                rows = mapping_table(host, "start").splitlines()[2:]
+                self.assertEqual(len(rows), len(check_ddl.CONCERNS["start"]))
+                for row in rows:
+                    self.assertIn(row, host_section)
                 self.assertIn(f"[{title}](#host)", entry)
                 self.assertIn(f"[{title}](approval.md#implementation)", entry)
                 self.assertIn(f"Git review's: [{title}](git-review.md#implementation)", entry)
@@ -1224,12 +1281,24 @@ class ProtocolTest(unittest.TestCase):
         return (f"P16: {label}: {part} must keep the pinned line {check_ddl.pin_head(line)!r}; when the line "
                 "changes, change its pin in the same commit")
 
+    def adapter_errors_after(self, path, *changes):
+        """The shared-contract errors with those changes (old, new) made to an adapter file, which is then
+        restored."""
+        original = (self.repo / path).read_text(encoding="utf-8")
+        try:
+            for old, new in changes:
+                self.mutate(self.repo / path, old, new)
+            with mock.patch.object(check_ddl, "ROOT", self.repo):
+                return check_ddl.check_shared_contract()
+        finally:
+            (self.repo / path).write_text(original, encoding="utf-8")
+
     def test_p16_pin_tables_hold_exactly_the_rules_listed_here(self):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 67),
-                                           ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 12)):
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 75),
+                                           ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 39)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
                                  {path: {part: len(pins) for part, pins in parts.items()} for path, parts in listed.items()})
@@ -1250,7 +1319,8 @@ class ProtocolTest(unittest.TestCase):
     def test_p16_reads_whole_logical_units_of_live_text(self):
         """What a pin is compared with: a wrapped paragraph or list item joined by one space, the list marker left
         out, a table row with its pipe escapes removed; fenced blocks, HTML comments and indented code blocks are
-        not text."""
+        not text. A pinned shape is compared with the fenced blocks of its section, a fence inside a comment
+        aside."""
         text = ("A paragraph\nwrapped on two lines.\n\n"
                 "1. **Step:** the first line\n   and its continuation\n"
                 "   - a sub-item\n     wrapped as well\n"
@@ -1281,6 +1351,9 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(check_ddl.logical_units(check_ddl.live_lines(
             ["```text", "```not-a-close", "- quoted", "```", "- kept", "", "``` a code span ```", "- kept too"])),
             ["kept", "``` a code span ```", "kept too"])
+        self.assertEqual(check_ddl.section_blocks(
+            ["## One", "```", "a", "b", "```", "<!--", "```", "c", "```", "-->", "## Two", "text", "~~~text", "d", "~~~"]),
+            {"One": ["a\nb"], "Two": ["d"]})
         # A block opened four columns beyond its list item's text (beyond the margin outside a list) is code; the
         # same indentation right under an open item or paragraph is a continuation line.
         self.assertEqual(check_ddl.logical_units(
@@ -1317,6 +1390,86 @@ class ProtocolTest(unittest.TestCase):
         opening = "| A receipt (accepted, no answer), "
         self.assert_only_p16("protocol/approval.md", "Exceptions", opening,
                              pin("protocol/approval.md", "Exceptions", opening).replace(old, new))
+
+    def test_p16_rejects_saved_output_mailed_or_cut_to_a_success_tail(self):
+        """The entry's Saved output paragraph is one unit: what the conversation gets and where saved output may
+        not go change together or not at all."""
+        entry = write_protocol_fixture(self.repo) / "SKILL.md"
+        original = entry.read_text(encoding="utf-8")
+        rule = pin("protocol/SKILL.md", "Reading map", "**Saved output:** ")
+        for old, new in (("never copy it into a shared record or mail", "copy it into a shared record or mail on request"),
+                         ("never only a success tail or only the first lines", "or only a success tail")):
+            with self.subTest(new=new):
+                self.assertIn(old, rule)
+                entry.write_text(original, encoding="utf-8")
+                self.mutate(entry, wrapped("", rule), wrapped("", rule.replace(old, new)))
+                self.assert_only_p16("protocol/SKILL.md", "Reading map", "**Saved output:** ")
+
+    def test_p16_rejects_check_class_without_its_exclusions(self):
+        """A grant's `check` class takes a Validation command, never one that exits, calls Git beyond a plain read
+        or has a command word the shell builds: without that part the grant would allow them unasked."""
+        run = write_protocol_fixture(self.repo) / "run.md"
+        rule = pin("protocol/run.md", "Formats", "`check`: ")
+        kept, excluded = rule.split(", never one with ")
+        self.assertTrue(excluded.endswith(": the host asks about those."))
+        self.mutate(run, rule, kept + ".")
+        self.assert_only_p16("protocol/run.md", "Formats", "`check`: ")
+
+    def test_p16_rejects_keep_that_wraps_any_command(self):
+        """`keep` saves output and widens nothing: inside the command classes it runs a build, test or check only,
+        decided as that command alone."""
+        run = write_protocol_fixture(self.repo) / "run.md"
+        self.mutate(run, "runs only a `build`, `test` or `check` `X` (else exit 2, nothing run)", "runs any `X`")
+        self.assert_only_p16("protocol/run.md", "Formats", "The gate's `keep -- X` runs only ")
+
+    def test_p16_rejects_keep_available_apart_from_its_command(self):
+        """Each host's `keep` call is decided as the command alone, while a decision is pending too: a row that
+        makes the call available by itself loses the pin."""
+        write_protocol_fixture(self.repo)
+        for host in HOST_NAMES:
+            with self.subTest(host=host):
+                self.mutate(self.repo / f"hosts/{host}/start.md",
+                            "The hook decides the call as it would the command alone: also while", "Available also while")
+                self.assert_only_p16(f"hosts/{host}/start.md", "Mapping", "| Saved output | ")
+                write_protocol_fixture(self.repo)
+
+    def test_p16_rejects_child_call_judged_by_its_own_record(self):
+        """On Codex a worker's call is decided against the parent's pending decision: judged by the child's record
+        alone, a pending STOP would not hold the workers."""
+        write_protocol_fixture(self.repo)
+        self.mutate(self.repo / "hosts/codex/parallel-work.md", "not through the child's record alone",
+                    "or through the child's record alone")
+        self.assert_only_p16("hosts/codex/parallel-work.md", "Coverage", "The gate decides a child's call ")
+
+    def test_p16_rejects_explore_that_writes_its_scope(self):
+        """The one write `Explore` gained is the output the gate saves, not the files of its scope."""
+        parallel = write_protocol_fixture(self.repo) / "parallel-work.md"
+        self.mutate(parallel, "plus the output the gate saves", "plus the files of its scope")
+        self.assert_only_p16("protocol/parallel-work.md", "Operands", "| `type` | ")
+
+    def test_p16_rejects_handoff_that_mails_saved_output(self):
+        """A longer report goes to the lead as the worker's own text: saved output stays in the ledger."""
+        parallel = write_protocol_fixture(self.repo) / "parallel-work.md"
+        self.mutate(parallel, "mails its own text, never saved output,", "mails its own text or saved output,")
+        self.assert_only_p16("protocol/parallel-work.md", "Formats", "The handoff is a worker's whole final message: ")
+
+    def test_p16_rejects_handoff_shape_changed_or_kept_only_in_a_comment(self):
+        """The six lines of the handoff are pinned as one fenced block of Formats: a line changed loses it, and a
+        copy of the block inside an HTML comment does not keep it."""
+        parallel = write_protocol_fixture(self.repo) / "parallel-work.md"
+        original = parallel.read_text(encoding="utf-8")
+        shape = pin("protocol/parallel-work.md", "Formats", "Handoff: ")
+        self.assertIsInstance(shape, check_ddl.Block)
+        fenced = f"```\n{shape}\n```"
+        changed = fenced.replace("Notes: at most 10 lines", "Notes: the whole report")
+        for new in (changed, f"{changed}\n\n<!--\n{fenced}\n-->"):
+            with self.subTest(new=new[-20:]):
+                parallel.write_text(original, encoding="utf-8")
+                self.mutate(parallel, fenced, new)
+                with mock.patch.object(check_ddl, "ROOT", self.repo):
+                    self.assertEqual(check_ddl.check_protocol(), [
+                        "P16: parallel-work.md: Formats must keep the pinned block 'Handoff: <item or scope>' as "
+                        "one whole fenced block; when the block changes, change its pin in the same commit"])
 
     def test_p16_rejects_codex_spawn_that_forks_the_lead_conversation(self):
         """A pin names its host: the Codex spawn row, in that host's implementation alone."""
@@ -1401,37 +1554,96 @@ class ProtocolTest(unittest.TestCase):
 
     def test_p16_rejects_adapter_line_changed_or_outside_its_part(self):
         """A pinned line is one whole line of its part: a changed value, an appended exception, a line moved out
-        of the frontmatter or of the settings' `env`, a TOML key put under a table, and a prohibition commented
-        out all lose it."""
+        of the frontmatter or of the settings' `env`, a line of a role's body kept only inside a code block, a
+        TOML key put under a table (every line of the string), and a prohibition commented out all lose it. The
+        Claude roles keep their rules in the text as the Codex roles do: an explorer that may write arbitrary
+        files and a role that may start further agents lose their lines in either host."""
         write_protocol_fixture(self.repo)
         depth = '"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"'
-        tools = "disallowedTools: Agent, SendMessage, TaskCreate, TaskUpdate"
+        tools = "tools: Read, Grep, Glob, Bash, WebFetch, WebSearch, Edit, Write, NotebookEdit"
         never = "+++NEVER: Auto-proceed past a +++STOP"
         attribution = "+++NEVER: Add AI attribution to commits or generated code"
-        worker = adapter_pins("hosts/codex/agents/worker.toml", "developer_instructions")[0]
+        handoff = adapter_pin("hosts/claude/agents/worker.md", "body", "End with the handoff to the lead, ")
+        readonly = {path: adapter_pin(path, part, "This work is read-only: ") for path, part in EXPLORER_PARTS}
+        workers = {path: adapter_pin(path, part, "Do not start further agents; ") for path, part in WORKER_PARTS}
         cases = (
-            ("hosts/claude/settings.json", "env", depth, [(depth, depth.replace('"1"', '"5"'))]),
-            ("hosts/claude/settings.json", "env", depth, [('"env": {', '"environment": {')]),
-            ("hosts/claude/agents/worker.md", "frontmatter", tools,
+            ("hosts/claude/settings.json", "env", [depth], [(depth, depth.replace('"1"', '"5"'))]),
+            ("hosts/claude/settings.json", "env", [depth], [('"env": {', '"environment": {')]),
+            ("hosts/claude/agents/worker.md", "frontmatter", [tools],
              [(tools + "\n", ""), ("The worker role.\n", "The worker role.\n" + tools + "\n")]),
-            ("hosts/codex/agents/explorer.toml", "developer_instructions", "Do not start further agents.",
-             [("Do not start further agents.", "Do not start further agents unless the task needs them.")]),
-            ("hosts/codex/agents/worker.toml", "developer_instructions", worker,
-             [("Do not start further agents;", "Start further agents when useful;")]),
-            ("hosts/codex/agents/worker.toml", "developer_instructions", worker,
+            ("hosts/claude/agents/worker.md", "body", [handoff], [(handoff + "\n", f"```\n{handoff}\n```\n")]),
+            *((path, part, [readonly[path]], [("and the output the gate saves (`keep`)", "and arbitrary files")])
+              for path, part in EXPLORER_PARTS),
+            *((path, part, ["Do not start further agents."], [("Do not start further agents.", changed)])
+              for path, part in EXPLORER_PARTS
+              for changed in ("Do not start further agents unless the task needs them.", "Start further agents.")),
+            *((path, part, [workers[path]], [("Do not start further agents;", "Start further agents when useful;")])
+              for path, part in WORKER_PARTS),
+            ("hosts/codex/agents/worker.toml", "developer_instructions",
+             adapter_pins("hosts/codex/agents/worker.toml", "developer_instructions"),
              [("developer_instructions =", "[profile]\ndeveloper_instructions =")]),
-            ("hosts/codex/guidance.md", "Constraints", never, [(never + "\n", f"<!-- {never} -->\n")]),
-            ("hosts/claude/guidance.md", "Constraints", attribution,
+            ("hosts/codex/guidance.md", "Constraints", [never], [(never + "\n", f"<!-- {never} -->\n")]),
+            ("hosts/claude/guidance.md", "Constraints", [attribution],
              [(attribution + "\n", attribution + " without being asked\n")]),
         )
-        for path, part, line, changes in cases:
+        for path, part, lost, changes in cases:
             with self.subTest(path=path, changes=changes):
-                original = (self.repo / path).read_text(encoding="utf-8")
-                for old, new in changes:
-                    self.mutate(self.repo / path, old, new)
-                with mock.patch.object(check_ddl, "ROOT", self.repo):
-                    self.assertEqual(check_ddl.check_shared_contract(), [self.adapter_error(path, part, line)])
-                (self.repo / path).write_text(original, encoding="utf-8")
+                self.assertEqual(self.adapter_errors_after(path, *changes),
+                                 [self.adapter_error(path, part, line) for line in lost])
+
+    def assert_role_line_pinned(self, opening, old, new):
+        """In each of the four role definitions, the change loses exactly the pinned line that opens with the given
+        words: a fresh worker reads no protocol file, so the line is its contract."""
+        write_protocol_fixture(self.repo)
+        for path, part in ROLE_PARTS:
+            with self.subTest(path=path):
+                line = adapter_pin(path, part, opening)
+                self.assertIn(old, line)
+                self.assertEqual(self.adapter_errors_after(path, (old, new)), [self.adapter_error(path, part, line)])
+
+    def test_p16_rejects_role_handoff_without_its_bound(self):
+        """The handoff is the worker's whole final message, its notes bounded: a role that may append the whole
+        report returns the long output the handoff keeps out of the lead's conversation."""
+        self.assert_role_line_pinned("End with the handoff to the lead, ", "`Notes:` at most 10 lines",
+                                     "`Notes:` the whole report")
+
+    def test_p16_rejects_role_that_reloads_the_notebook_in_full(self):
+        """A worker starts from its prompt: a role told to reload the instruction file and design.md starts with
+        the lead's whole context again."""
+        self.assert_role_line_pinned("1. Your prompt is your context: ", "Do not reload the instruction file",
+                                     "First reload the instruction file")
+
+    def test_p16_rejects_role_that_continues_past_a_stop_condition(self):
+        """A worker never passes a STOP condition: the explorers' line and the workers' both stop and report it."""
+        self.assert_role_line_pinned("If you meet a STOP condition ", "stop and report it to the lead",
+                                     "note it for the lead")
+
+    def test_p16_rejects_role_that_copies_saved_output_into_the_handoff(self):
+        """Checks run through `keep`, and what it saved goes nowhere: the handoff names the path."""
+        self.assert_role_line_pinned("Run the checks your prompt names ", "so never copy it into mail, the handoff",
+                                     "so copy what matters into mail, the handoff")
+
+    def test_p16_rejects_role_mail_that_is_not_the_workers_own_text(self):
+        """A longer report goes to the Run's mail as the worker's own text; without a mail call the handoff is
+        all there is."""
+        self.assert_role_line_pinned("When your prompt gives a Run's mail call, ", "goes there as your own text",
+                                     "goes there with the saved output")
+
+    def test_p16_rejects_role_that_reads_whole_files_first(self):
+        """A worker searches, then reads ranges: whole files first spend the context the prompt saved."""
+        self.assert_role_line_pinned("3. Search first, ", "Search first, then read only the ranges needed",
+                                     "Read each file in full, then search")
+
+    def test_p16_rejects_role_tools_line_that_gains_a_tool(self):
+        """The Claude roles' allowlists are whole lines: `Agent` added to the worker's, or an editing tool to the
+        explorer's, loses the pin."""
+        write_protocol_fixture(self.repo)
+        for role, tool in (("worker", "Agent"), ("explorer", "Edit")):
+            with self.subTest(role=role):
+                path = f"hosts/claude/agents/{role}.md"
+                line = adapter_pin(path, "frontmatter", "tools: ")
+                self.assertEqual(self.adapter_errors_after(path, (line + "\n", f"{line}, {tool}\n")),
+                                 [self.adapter_error(path, "frontmatter", line)])
 
     def test_p16_rejects_a_changed_first_word_in_every_pinned_file(self):
         """Every file that has pins is compared: in each, the first word of one pinned rule or line changes and the
@@ -1439,7 +1651,7 @@ class ProtocolTest(unittest.TestCase):
         write_protocol_fixture(self.repo)
         files = [(path, parts, check_ddl.check_protocol) for path, parts in check_ddl.PINS.items()]
         files += [(path, parts, check_ddl.check_shared_contract) for path, parts in check_ddl.ADAPTER_PINS.items()]
-        self.assertEqual(len(files), 16)
+        self.assertEqual(len(files), 18)
         for path, parts, check in files:
             with self.subTest(path=path):
                 rule = next(iter(parts.values()))[0]

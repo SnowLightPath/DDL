@@ -9,7 +9,7 @@ Read before step 3 (Spawn) of the Parallel work operation; it maps `type`, `spaw
 | Concern | Implementation |
 |---|---|
 | Team primitive | None; the session's subagents form one implicit team, and without a task list the lead holds the `batch: none` overflow queue. |
-| `type: Explore` | `agent_type: explorer` when `.codex/agents/explorer.toml` (`name`, `description`, `developer_instructions`) is installed, else an available `default` agent with the read-only contract in its prompt. |
+| `type: Explore` | `agent_type: explorer` when `.codex/agents/explorer.toml` (`name`, `description`, `developer_instructions`; no key narrows the role) is installed, else an available `default` agent with the read-only contract in its prompt. |
 | `type: general-purpose` | `agent_type: worker` when `.codex/agents/worker.toml` is installed, else an available `default` agent with the writer contract in its prompt. |
 | `spawn` | One spawn per worker with the label as `task_name` and `fork_turns = "none"`. |
 | Background | Separate threads (`agents.enabled`, on by default) inheriting the session's sandbox and approval settings; a subagent may spawn agents of its own. |
@@ -26,10 +26,13 @@ Read before step 3 (Spawn) of the Parallel work operation; it maps `type`, `spaw
 | `fork_turns` was accepted on spawn; `"none"` started the subagent without the lead's conversation | codex-cli 0.160.1 | 2026-10-17 |
 | `codex exec --json`: a small task took 10.9 s; three at once had no rate error, one racing at start on the shared `~/.codex`; past `timeout 60` (no `turn.completed`) a child lived on in its own process group; DDL's hooks ran without a rollout (`--ephemeral`) | codex-cli 0.171.0 | 2026-11-24 |
 | A persistent run confirmed two default workers' exit 0 after the custom `explorer` symlink failed with `ELOOP`; ephemeral JSON output did not establish the child results | Codex 0.166.0 | 2026-11-02 |
+| A spawned child forked the parent's context by default; `[skills] include_instructions = false` in a role file removed nothing | codex-cli 0.171.0 | 2026-11-29 |
+| A spawned child's call fired PreToolUse, PostToolUse and, where it prompted, PermissionRequest, with the parent's `session_id` plus `agent_id` and `agent_type`; its `transcript_path` named the child's own record, a fork of the parent's up to the spawn, without what the parent recorded later; SessionStart, UserPromptSubmit and Stop fired only for the parent | codex-cli 0.171.0 | 2026-11-29 |
 
 ## Coverage
 
-- The adapter supplies the two roles as agent files and the concurrency cap; it enforces nothing inside a subagent, as an agent file cannot remove a tool, narrow the sandbox or block nesting.
+- The adapter supplies the two roles as agent files and the concurrency cap; the agent files enforce nothing inside a subagent, as an agent file cannot remove a tool, narrow the sandbox or block nesting.
+- The gate decides a child's call (a payload with `agent_id`) against the parent's pending decision, found through the payload's `session_id`, not through the child's record alone (Observed).
 - Unmeasured: a host thread cap, resuming a worker.
 - A symlinked custom agent file can fail to load (Observed), so confirm the `agent_type` actually used.
 - Which model verified is not checked by the gate; the rule is an instruction.

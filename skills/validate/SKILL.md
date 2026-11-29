@@ -41,15 +41,15 @@ When a STOP needs a decision, read the Approval operation and its implementation
   max: 5
   batch: auto
   each: |
-    Run the validation commands for {scope} listed in this prompt (the Validation block and the mechanical gates in Acceptance Gates that name {scope}).
-    Capture exit code, stderr, stdout. Edit no files; the commands may write only their own caches and build output.
-    Report PASS / FAIL plus a short output excerpt to the lead when done.
+    Run the validation commands for {scope} listed in this prompt (the Validation block and the mechanical gates in Acceptance Gates that name {scope}), as Saved output says.
+    Edit no files; the commands may write only their own caches and build output, the gate only the output it saves.
+    End with the handoff (Parallel work Formats), one `Checks` line per command with its PASS or FAIL.
   collect: lead aggregates per-scope results into a PASS/FAIL matrix
 ```
 
-Mechanical gates from Acceptance Gates that name no scope are run by the lead and reported as named results.
+Mechanical gates from Acceptance Gates that name no scope are run by the lead (Saved output) and reported as named results.
 
-Mark a check PASS only from an observed command result: its exit code and, when declared, its expected output must match. A failed worker launch, empty response, or absent result leaves the check NOT RUN. Run that check in the lead when possible and report the sequential fallback; otherwise report the blocker. Do not turn a worker or host failure into a validation success.
+Mark a check PASS only from an observed command result: its exit code and, when declared, its expected output must match. A failed worker launch, empty response, or absent result leaves the check NOT RUN. Run that check in the lead when possible (Saved output) and report the sequential fallback; otherwise report the blocker. Do not turn a worker or host failure into a validation success.
 
 +++DETECT:
   D1: Silenced Failure — A missing result, non-zero exit code, or output other than the expected value declared with the command is reported as PASS
@@ -79,6 +79,6 @@ validation references unimplemented design → `/realize`; all PASS → no next 
 
 ## Constraints
 
-+++NEVER: Edit files during /validate — it is read-only; only the declared commands write, and only their own caches and build output
++++NEVER: Edit files during /validate — it is read-only; only the declared commands write, and only their own caches and build output, and the gate the output it saves
 +++NEVER: Hardcode validation commands — they come from design.md
 +++NEVER: Auto-proceed past +++STOP — wait for user direction, even when every check passes

@@ -90,7 +90,8 @@ and this operation supplies the grammar, the checks and the template
    Formats.
 6. Write a `+++SWARM:` condition and operand block for each phase that fans
    out, by the Syntax and Operands of [Parallel work](parallel-work.md); keep
-   `each` self-contained and end it with the report to the lead.
+   `each` self-contained and end it with the handoff (its Formats), naming the
+   line that holds what the command asks for (`Needs` for findings and requests).
 7. Write `+++Report:` with the labels in Formats, naming the decision,
    evidence, and consequences this command requires.
 8. Write `## Constraints` with at least one `+++NEVER:` line; put global
@@ -205,7 +206,7 @@ A command run from a user-level install follows the project's own copy when one 
   batch: auto
   each: |
     Scan {scope} for the items this command needs.
-    Report findings to the lead when done.
+    End with the handoff (Parallel work Formats), one `Needs` line per finding.
   collect: lead merges all scope findings
 ```
 
@@ -247,7 +248,7 @@ Choices: {one batch approval interaction through Approval; item selection only w
   batch: auto
   each: |
     Apply to {scope} the approved changes listed in this prompt, and nothing else.
-    Report completion to the lead when done.
+    End with the handoff (Parallel work Formats).
   collect: lead verifies all changes applied
 ```
 

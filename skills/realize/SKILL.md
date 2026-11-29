@@ -42,9 +42,9 @@ When a STOP needs a decision, read the Approval operation and its implementation
   max: 5
   batch: auto
   each: |
-    Read {scope}, summarize its current state against the Experience items and principles in this prompt,
+    Read {scope}, summarize its current state against the Experience items and principles this prompt names,
     and report whether the code already satisfies each Binding Decision for {scope}.
-    Report findings to the lead when done.
+    End with the handoff (Parallel work Formats), one `Needs` line per finding and per Binding Decision.
   collect: lead collects read results into a unified context
 ```
 
@@ -70,10 +70,9 @@ On first entry, move into `## Binding Decisions` only the delegated `Unbound:` l
   batch: none
   each: |
     Follow the approved plan in this prompt. Generate code honoring the principles and the Binding Decisions for {scope}.
-    Work only on the Direction stage assigned to {scope}; do not start the next stage. Run {scope}'s checks after each change.
+    Work only on the Direction stage assigned to {scope}; do not start the next stage. Run {scope}'s checks after each change (Saved output).
     If the work would violate a principle or a Binding Decision, stop and report it instead of working around it.
-    Report to the lead when done: the files changed, the checks' result lines, what other lanes must do,
-    any principle or Binding Decision in the way, and any deviation from Direction.
+    End with the handoff (Parallel work Formats), one `Needs` line per deviation from Direction.
   collect: as each item finishes, lead starts the next ready one and an independent adversarial verifier for it (Parallel work), then verifies each against principles and Binding Decisions
 ```
 
@@ -104,7 +103,7 @@ For D8, stop holding only that lane (Approval, `holds`); for D9, wake, stop or r
 
 ### Phase 3: VALIDATE
 
-After a stage, run that stage's mechanical gate and the validation commands of the scopes it changed. After the last stage, run all validation commands in `design.md` and the mechanical gates in Acceptance Gates, in parallel, and mark the gates that pass (Notebook). Then combine all compatible ready human gates from the last stage and Acceptance Gates into one named STOP review set (Approval), excluding gates approved in advance. One submitted batch approval passes the named gates; mark each approved gate passed and enter Phase 4 without per-gate questions. Without Direction, the work is a single stage followed by Close. Phase 4 runs the validation commands and mechanical gates again after the Close edits. When D11 fires, STOP below; after approval, return to Phase 2 to fix what failed, then run this phase again.
+After a stage, run that stage's mechanical gate and the validation commands of the scopes it changed (Saved output). After the last stage, run all validation commands in `design.md` and the mechanical gates in Acceptance Gates the same way, in parallel, and mark the gates that pass (Notebook). Then combine all compatible ready human gates from the last stage and Acceptance Gates into one named STOP review set (Approval), excluding gates approved in advance. One submitted batch approval passes the named gates; mark each approved gate passed and enter Phase 4 without per-gate questions. Without Direction, the work is a single stage followed by Close. Phase 4 runs the validation commands and mechanical gates again after the Close edits. When D11 fires, STOP below; after approval, return to Phase 2 to fix what failed, then run this phase again.
 
 +++DETECT:
   D11: Validation Failure — any validation command or mechanical gate from `design.md` exits non-zero, cannot run, prints other than the expected value declared with it, or reports an unresolved failure
@@ -120,7 +119,7 @@ Enter this phase only when the approved plan includes the Close stage (approved 
 1. Reflect (Close step 1; retirement as Notebook says), this work's own stages included; the Git review in Phase 5 is the gate that records the result. A Binding Drift is D6: stop as in Phase 2
 2. Docs: audit and fix the documentation the change set touches
 3. Resonate: align every changed document with its language counterpart, including dated Changelog rows where the project keeps them
-4. Validate: run all validation commands in `design.md` and the mechanical gates in Acceptance Gates again; D11 stops as in Phase 3
+4. Validate: run all validation commands in `design.md` and the mechanical gates in Acceptance Gates again (Saved output); D11 stops as in Phase 3
 5. Read the Git review operation and its implementation for the current host, stage the whole change set (implementation, design.md and its history, documents), then, when the grant names `commit`, record the commit inside the grant (Run) and prepare the Git review for the push alone, which lists every commit it sends, when the plan names `remote`, or else ask nothing and enter Phase 7; without `commit` in the grant, prepare it for the commit and for the push when the plan names `remote`; a commit precedes its push in the review
 
 Apply steps 1–3 with a SWARM shaped like Phase 2's, team `realize-close`, when 2+ scopes change; the lead performs the comparison, the validation, and the review preparation.

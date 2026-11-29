@@ -44,7 +44,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
   batch: auto
   each: |
     Analyze {scope} for code quality issues.
-    Report findings to the lead when done.
+    End with the handoff (Parallel work Formats), one `Needs` line per finding.
   collect: lead collects scan results for cross-scope analysis
 ```
 
@@ -86,7 +86,7 @@ Apply every refactor inside the scopes Phase 0 selected, and a D6 or D8 fix only
   batch: auto
   each: |
     Apply to {scope} the refactors listed in this prompt, and nothing else.
-    Report completion to the lead when done.
+    End with the handoff (Parallel work Formats).
   collect: lead verifies refactors and runs validation
 ```
 
@@ -94,7 +94,7 @@ Apply every refactor inside the scopes Phase 0 selected, and a D6 or D8 fix only
 
 Run full validation:
 
-1. Run all validation commands defined in `design.md` in parallel, comparing each output with its expected value
+1. Run all validation commands defined in `design.md` in parallel (Saved output), comparing each output with its expected value
 2. Re-scan for any new Detection Targets introduced by refactoring
 3. Summarize: what was fixed, what remains, any regressions
 

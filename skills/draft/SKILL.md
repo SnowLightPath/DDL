@@ -45,7 +45,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
   each: |
     Scan {scope} for existing behavior, APIs, user touchpoints,
     and the technology it already depends on (manifests, lockfiles, config, entry points).
-    Report findings to the lead when done.
+    End with the handoff (Parallel work Formats), one `Needs` line per finding.
   collect: lead collects survey results into a unified context and lists existing technology as premises
 ```
 

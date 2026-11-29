@@ -17,7 +17,6 @@ Read when a `+++SWARM` condition is true for two or more units, before assigning
   batch: auto
   each: |
     Task per worker; {scope} resolves at runtime.
-    Report findings to the lead when done.
   collect: lead synthesizes the results
 ```
 ````
@@ -29,7 +28,7 @@ Read when a `+++SWARM` condition is true for two or more units, before assigning
 | `condition` | after `+++SWARM:` | yes | none | Predicate over the scopes in design.md or the units the command names (Direction lanes, files, document pairs, approved changes); a scope or path argument selects the units that count |
 | `team` | block | yes | none | Fan-out name, `command-phase` (Formats): the team name where the host has a team primitive, else the worker set's label |
 | `spawn` | block | yes | none | Worker label pattern, `role-{scope}` (Formats); identifies the worker in reports; the implementation says when it is also the worker's name |
-| `type` | block | no | `general-purpose` | `Explore` is read-only: no edits, no workers, and only the caches and build output of the commands its task names, inside its scope; `general-purpose` may write |
+| `type` | block | no | `general-purpose` | `Explore` is read-only: no edits, no workers, and only the caches and build output of the commands its task names, inside its scope, plus the output the gate saves; `general-purpose` may write |
 | `max` | block | no | 5 | Maximum concurrent workers |
 | `batch` | block | no | `auto` | When the units exceed `max`: `auto` batches them, `none` queues the overflow (step 2) |
 | `each` | block | yes | none | Prompt template per worker, `{scope}` or `{scopes}` (Formats) resolved at runtime; contents and contract: step 3 |
@@ -52,9 +51,9 @@ Execute the steps in order; the implementation names each step's tool; when a li
                 the host has a task list)
    ```
    Units whose changes depend on each other go in one assignment; name the merged units and the dependency in the report. In a Run, a unit is an item of 10–30 minutes with its verification. Writers never exceed the file-disjoint ready units, 2–4 per lead; spare slots verify and explore. Add a worker a minute up to `max`; halve on a rate-limit error.
-3. **Spawn:** Per assignment, start one worker of the `type` role with the host's parallel primitive, labeled `{spawn}` resolved, in the background where the host allows. The prompt is `each` resolved plus what a worker without the lead's conversation cannot see: the unit's paths from design.md, the Experience items it serves, the principles that apply, its Binding Decisions, the Direction stage, its validation commands, the rows an apply or fix phase applies (verbatim) and, in `/realize`, the approved plan. It names the files and design.md sections the worker reads (no reload of the guidance file or design.md in full) and states the contract: the worker starts no workers of its own, reports its results to the lead and, for `Explore`, works read-only. A verifier gets only the diff, the acceptance conditions and the design.md sections that give them their meaning, not the writer's conversation; it works adversarially (inverted rules, boundaries, random walks) and on another model where the host can start one (Implementation); executable checks decide, a model only advises. A worker's foreground commands end within 2 minutes.
+3. **Spawn:** Per assignment, start one worker of the `type` role with the host's parallel primitive, labeled `{spawn}` resolved, in the background where the host allows. The prompt is the assignment (`each` resolved) plus what a worker without the lead's conversation cannot see: the unit's paths from design.md, the principles that apply, its Binding Decisions, the Direction stage, the approved scope (the rows an apply or fix phase applies, verbatim; in `/realize`, the approved plan) and the acceptance conditions with its validation commands. It names the Experience items, files and design.md sections the worker reads (no reload of the guidance file or design.md in full) and states the contract: the worker starts no workers of its own, works read-only for `Explore` and ends with the handoff to the lead; the prompt gives the handoff's lines (Formats), the `keep` call (the entry's Host) and, in a Run, the mail call for a longer report, unless the role definition carries them, since a fresh worker reads no protocol file. A verifier gets only the diff, the acceptance conditions and the design.md sections that give them their meaning, not the writer's conversation; it works adversarially (inverted rules, boundaries, random walks) and on another model where the host can start one (Implementation); executable checks decide, a model only advises. A worker's foreground commands end within 2 minutes.
 4. **Monitor:** Wait for the host's completion signal; do not poll. As each worker finishes, start the next ready assignment, longest verification first (for the runner, first in the Run's items), never waiting for a wave. Once a worker reports a STOP condition, start no queued assignment: collect the running workers, then step 5.
-5. **Collect:** Integrate the results as `collect` instructs. A worker that failed, returned nothing or was never launched is not done; never infer success from an attempted spawn or wait. A worker never ends the user's turn or approves anything: one that meets a STOP condition stops and reports it, and the lead executes that STOP after collecting ([Approval](approval.md)).
+5. **Collect:** Integrate the handoffs as `collect` instructs. A worker that failed, returned nothing or was never launched is not done; never infer success from an attempted spawn or wait. A worker never ends the user's turn or approves anything: one that meets a STOP condition stops and reports it, and the lead executes that STOP after collecting ([Approval](approval.md)).
 6. **Shutdown:** Release what step 1 created (team, workers).
 
 ## Formats
@@ -63,6 +62,17 @@ Execute the steps in order; the implementation names each step's tool; when a li
 - `{scopes}`: replaces `{scope}` in `each` when units are batched: the batch's unit names, comma-separated.
 - `team`: `command-phase`, command and phase names joined by a hyphen (`realize-implement`).
 - `spawn`: `role-{scope}`, a role word and the unit (`reader-{scope}`, `writer-{scope}`).
+
+The handoff is a worker's whole final message: one `Needs` line per finding or request (a command's `each` may say what a line holds), `Files` may be `none`. A longer report stays in the ledger: the runner saves its worker's final message; another worker of a Run mails its own text, never saved output, to the lead (kind `handoff`, as the name its prompt gives) and names the mail ID in `Notes`.
+
+```
+Handoff: <item or scope>
+Files: <path> (+n −m) …
+Checks: <command> → exit <n>, <saved path or result line>
+Needs: <what another item or the lead must do | none>
+Stopped: <the principle or Binding Decision in the way | none>
+Notes: at most 10 lines
+```
 
 ## Example
 
@@ -73,7 +83,7 @@ The READ fan-out of `/realize`, resolved:
   team: realize-read
   spawn: reader-api, reader-web, reader-docs
   type: Explore
-  each: Read api (web, docs) for what this phase needs; report to the lead.
+  each: Read api (web, docs) for what this phase needs.
   collect: the lead merges the three findings before the plan STOP
 ```
 
@@ -90,4 +100,4 @@ The READ fan-out of `/realize`, resolved:
 
 ## Implementation
 
-The host's implementation, [{Host}](hosts/{host}/parallel-work.md), is folded into this section in the installed skill. Read-only is enforced only where the adapter removes a worker's tools; elsewhere the prompt contract alone holds. `each` and `collect` state the actual work; this operation authorizes nothing beyond an approved scope.
+The host's implementation, [{Host}](hosts/{host}/parallel-work.md), is folded into this section in the installed skill. `each` and `collect` state the actual work; this operation authorizes nothing beyond an approved scope.

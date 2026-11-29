@@ -2,7 +2,7 @@
 
 ## Read when
 
-Read once per Claude session, after the entry and before the first command step, for the Claude paths and hook events; the tool names are in the approval, parallel work and Git review implementations.
+Read once per Claude session, after the entry and before the first command step, for the Claude paths, hook events and the saved-output call; the tool names are in the approval, parallel work and Git review implementations.
 
 ## Mapping
 
@@ -12,6 +12,7 @@ Read once per Claude session, after the entry and before the first command step,
 | Compaction | The project `CLAUDE.md` and the memory file are re-injected from disk; the SessionStart hook re-states a pending report's ID and file. |
 | Notebook loading | The `@../design.md` import line in `.claude/CLAUDE.md` (`@design.md` from a root `CLAUDE.md`, or the project's other notebook file) loads it with the guidance at start and after compaction; subagents get it unless their definition sets `omitClaudeMd`. |
 | Adapter paths | `.claude/settings.json` (hooks, `env`, `attribution`), `.claude/agents/explorer.md` and `worker.md`, `.claude/hooks/ddl_gate.py`, the import line in `.claude/CLAUDE.md`; `bin/install.sh` mirrors them under `$HOME/.claude/`. |
+| Saved output | `python3 "$HOME/.claude/hooks/ddl_gate.py" keep [--run <N-id>] [--item <id>] [--language en|ja] -- <command>…`, or the project copy (Adapter paths). Options only before the first `--`; the command is argv without a shell: no pipe, redirect, `&&`, variable or glob; a refusal exits 2. The hook decides the call as it would the command alone: also while a decision is pending (Pending STOP). |
 | `+++DDL_PHASE` | Should, above all in a long session. |
 | `+++DDL_REPORT` | Must; the Stop hook records it (Approval Implementation). |
 
@@ -23,9 +24,11 @@ Read once per Claude session, after the entry and before the first command step,
 | An `@` import whose file does not exist was skipped silently | Claude Code 2.1.302 | 2026-10-18 |
 | A protocol file named `claude.md` beside the implementations was injected as a nested `CLAUDE.md` when a neighbouring file was read (case-insensitive filesystem) | Claude Code 2.1.316 | 2026-11-02 |
 | Invoking `ddl-protocol` by name through the `Skill` tool in a `-p` session loaded the user-level copy although the project had its own; only reading the project path reached the project copy | Claude Code 2.1.316 | 2026-11-02 |
+| Shell output of 50,000 characters: on exit 1 the model got 10,040 (lines 1–50 and 251–300 around a truncation mark, the last 200 nowhere; no file, no PostToolUse); on exit 0, a 2 KB preview and a saved file's path | Claude Code 2.1.332 | 2026-11-29 |
 
 ## Coverage
 
 - Enforced: the import line, the SessionStart re-statement and `disable-model-invocation: true` in command skill frontmatter, under trusted project or user-level settings.
 - Lookup: the `Skill` tool resolves a skill name to the user-level copy; Phase 0 reads the project copy by path (Observed).
 - Naming: never name a protocol file `claude.md` or `CLAUDE.md`; it would load as a nested instruction file (Observed).
+- `keep` is an instruction the hook does not force.

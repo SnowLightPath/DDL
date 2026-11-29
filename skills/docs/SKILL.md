@@ -43,7 +43,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
   batch: auto
   each: |
     Inventory documentation files and scan source for public APIs, exports, types in {scope}.
-    Report findings to the lead when done.
+    End with the handoff (Parallel work Formats), one `Needs` line per finding.
   collect: lead collects discovery results into a unified context
 ```
 
@@ -91,7 +91,7 @@ Apply every fix inside the documentation files Phase 0 found, and a D7 fix only 
   batch: auto
   each: |
     Apply to the {scope} documentation the fixes listed in this prompt, and nothing else.
-    Report completion to the lead when done.
+    End with the handoff (Parallel work Formats).
   collect: lead verifies all fixes applied correctly
 ```
 

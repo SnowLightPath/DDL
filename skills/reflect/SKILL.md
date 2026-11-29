@@ -45,7 +45,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
   each: |
     Scan {scope} for current implementation state,
     including the technology it actually uses (manifests, lockfiles, config, entry points).
-    Report findings to the lead when done.
+    End with the handoff (Parallel work Formats), one `Needs` line per finding.
   collect: lead also inspects design.md for internal consistency, then integrates all results
 ```
 
@@ -107,7 +107,7 @@ Apply every proposal inside design.md and its history, and a D6 or D11 proposal 
   batch: auto
   each: |
     Apply to {scope} the changes listed in this prompt, and nothing else.
-    Report completion to the lead when done.
+    End with the handoff (Parallel work Formats).
   collect: lead summarizes what changed
 ```
 

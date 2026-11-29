@@ -42,7 +42,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
   batch: auto
   each: |
     Parse both language versions of {scope}, extract section structure and content.
-    Report findings to the lead when done.
+    End with the handoff (Parallel work Formats), one `Needs` line per finding.
   collect: lead collects parsed structures into a unified context
 ```
 
@@ -88,7 +88,7 @@ Apply every proposal to BOTH language versions of the pairs Phase 0 found, and a
   batch: auto
   each: |
     Apply to both language versions of {scope} the changes listed in this prompt, and nothing else.
-    Report completion to the lead when done.
+    End with the handoff (Parallel work Formats).
   collect: lead verifies changes applied to both language versions
 ```
 

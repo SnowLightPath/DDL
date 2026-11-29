@@ -42,10 +42,9 @@ implementations.
 | `+++DDL_REPORT` | `+++DDL_REPORT` alone on a line, then the report | 0+ | output | Output heading before the decision report at every STOP, in every host, once it is prepared (Approval). |
 
 - Markdown headings mark document structure and are never instructions.
-- A `+++` line in a phase body is an instruction; the fenced block after
-  `+++SWARM:` holds its operands.
-- `+++DDL_PHASE` and `+++DDL_REPORT` are output markers: a command file writes
-  them only inside a rule, never as output lines.
+- A `+++` line in a phase body is an instruction.
+- A command file writes `+++DDL_PHASE` and `+++DDL_REPORT` only inside a rule,
+  never as output lines.
 
 ## Pending STOP
 
@@ -71,8 +70,20 @@ implementations.
 | [Run](run.md) | A plan's grant; the Run it starts and reports; a snapshot | [{Host}](hosts/{host}/run.md) |
 | [Command authoring](command-authoring.md) | Creating or changing a command | [{Host}](hosts/{host}/start.md) (at Start) |
 
-Read the operation before the action; once installed it carries the host's
-implementation (Implementation).
+Read the operation before the action, when it is not already in context; once
+installed it carries the host's implementation (Implementation). Search
+sources first, then read only the ranges needed, in the original; save a
+repeated procedure as a program called with arguments. No hit, or a stale
+index, is not proof of absence: read the original or state the doubt. Reread
+after a compaction or an edit.
+
+**Saved output:** Run every check, test and build through the gate's `keep`
+(Host): the ledger keeps the whole output and its hash; the conversation gets
+the exit status, the counts, every failure and warning, the omission and the
+path, never only a success tail or only the first lines. Saved output may
+hold secrets and the ledger is untracked: never copy it into a shared record
+or mail. Bound other long output at its source (a count, a search, a range)
+and say what was omitted and where the whole is.
 
 ## Interruption
 
