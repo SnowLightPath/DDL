@@ -41,7 +41,8 @@ Usage (the same command serves Claude Code and Codex CLI; the hook payload JSON 
   python3 tools/ddl_gate.py context (--run N-ID | --session ID | --runtime claude|codex --transcript FILE)
                                     [--over BYTES] [--language CODE]
   python3 tools/ddl_gate.py context --startup --runtime claude|codex [--cwd DIR]
-run-start, run-item, report, snapshot, resources, measure, remote, service and context (RUN_WORDS) live in
+  python3 tools/ddl_gate.py keep [--run N-ID] [--item ID] [--language en|ja] -- <command> [args…]
+run-start, run-item, report, snapshot, resources, measure, remote, service, context and keep (RUN_WORDS) live in
 tools/ddl_run.py beside this file, which `main` imports for those words only (`ddl_run.py <word> …` runs them
 too, alike); no hook event imports it. The resource table they read is this module's (read_resource_table, below).
 
@@ -135,6 +136,25 @@ Decisions (JSON on stdout; the exit status is always 0):
                       ("DDL: inside grant <id> (<kind>)"); the gate's remote, measure and service are
                       class remote-run for the resource they name (allowed when covered: a grant that
                       names it hands over code, and no resource on its reach asks each run; else nothing);
+                      the gate's `keep [--run N-ID] [--item ID] [--language en|ja] -- <command>` is decided
+                      as its command alone would be, where that is what `keep` runs: a class form of build,
+                      test or check, or (the call alone, without a redirect) a Validation command; so it is
+                      beside a held question too, where the command's own paths decide and the `--item`
+                      label decides nothing; around anything else (a read, ssh, a gate subcommand) it is
+                      nothing, and around an exit (exit_word) -> "deny", with or without a grant;
+                      a Validation command is a check by its exact text unless that text names an exit or a
+                      Git call that is no plain read (validation_exit: an option before the subcommand that
+                      sets configuration or an alias or moves Git elsewhere, a subcommand outside
+                      GIT_READ_ONLY or none in the text, a `GIT_…` assignment), or holds a word in command
+                      position that the shell builds (built_command: an expansion, a substitution, a glob,
+                      braces, `$'…'`; at the top level, in a shell's `-c` string, after env or xargs);
+                      a child agent's call (the payload names `agent_id`) is decided against its parent's
+                      record: Claude Code names it, and for Codex, whose child has a forked record of its
+                      own, it is the regular file named for the session beside that one or in an earlier
+                      day of the sessions tree (parent_record), so a decision the parent prepared after the
+                      spawn stops the child too; the gate's `mail send … --file - <<'DELIM'`, in that exact
+                      shape (mail_from_input), is decided by its first line; and a here-document operator
+                      behind a `#` or inside a quote is none (here_operator): the lines after it are read;
                       with a resource table, ssh reaches a granted compute resource only by the alias
                       of its `reach = ssh:<alias>`, a resource with `confirm` is never covered (nothing)
                       and a `codex:` one never by ssh; a path, class or machine outside every
@@ -261,6 +281,20 @@ READ_ONLY_PROGRAMS = {"cat", "head", "tail", "sed", "grep", "rg", "egrep", "fgre
                       "file", "which", "type", "echo", "printf", "pwd", "env", "diff", "cmp", "sort", "uniq", "cut",
                       "tr", "jq", "test", "[", "true", "date", "cd", "git", "codex", "claude"}
 GIT_READ_ONLY = {"status", "diff", "log", "show", "ls-files", "rev-parse", "branch", "check-ignore", "blame", "grep"}
+# Git's options before a subcommand that change nothing a Validation command's text does not show, and what parts
+# the words of such a text (validation_exit).
+GIT_PLAIN = ("--no-pager", "-P", "--no-optional-locks", "--literal-pathspecs", "--no-replace-objects")
+SEPARATORS = (";", "&", "|", "(", ")", "\n", "`")
+# What stands before a command word, as the shell reads its text (built_command): its reserved words, the words whose
+# operands are no command, and how deep code inside code is followed.
+SHELL_WORDS = ("if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "{", "}", "time", "[[", "]]",
+               "esac", "coproc")
+SHELL_HEADS = ("for", "select", "case", "function")
+COMMAND_DEPTH = 6
+# Programs that run their operands as a command, besides WRAPPERS, whose options the reader does not follow.
+RUNNERS = {"flock", "watch", "strace", "ltrace", "ionice", "taskset", "setsid", "caffeinate", "arch", "unbuffer",
+           "script", "su", "runuser", "chroot", "unshare", "nsenter", "parallel", "entr", "valgrind", "systemd-run",
+           "setpriv", "numactl", "chrt", "cpulimit", "firejail", "proxychains", "torsocks", "faketime", "fakeroot"}
 SAFE_GIT_CONFIG = {"core.pager=cat", "core.fsmonitor=false", "color.ui=never"}
 PUSH_FORM_REASON = ("DDL gate: this Git push form cannot be read as one plain `git push` by the Git review or by "
                     "Codex's approval policy. "
@@ -478,6 +512,16 @@ REMOTE_WORD = _Pattern("REMOTE_WORD", r"[A-Za-z0-9_./:=@%+,-]+")
 REMOTE_VALUES = {"--snapshot": r"[A-Za-z0-9_][A-Za-z0-9_./-]*", "--run": r"N-[0-9a-f]{12}",
                  "--item": r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}", "--timeout": r"[1-9][0-9]{0,5}"}
 ARTIFACT_GLOB = _Pattern("ARTIFACT_GLOB", r"[A-Za-z0-9_.*?+-][A-Za-z0-9_.*?/+-]*")
+# The gate's `keep` (tools/ddl_run.py) runs a command of these classes without a shell and saves its whole output in
+# the ledger: the classes, the values of its options, and the answer to one that wraps an exit.
+KEEP_CLASSES = ("build", "test", "check")
+KEEP_VALUES = {"--run": r"N-[0-9a-f]{12}", "--item": r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}", "--language": r"en|ja"}
+KEEP_EXIT = ("DDL keep: `{}` is an exit, and keep runs only a build, test or check command; an exit runs on its own, "
+             "after its confirmation")
+# A child agent's call looks for its parent's record (parent_record): the day directories it lists at most, and the
+# characters it reads of a candidate's first line, which names the session.
+PARENT_DAYS = 400
+PARENT_LINE = 1048576
 # The options each class form takes (anything else leaves the call to the host): a flag, or an option with a
 # value (the next word or `=value`) that must match its pattern ("" for any literal word, "dir" for a directory
 # inside the root).
@@ -522,7 +566,7 @@ EVENT_LIMITS = {"transcript": 1024}  # the fields kept longer: a conversation re
 ARMED_LIMIT = 8  # prepared questions one session keeps waiting for their answers; past it the oldest is let go
 # The subcommands tools/ddl_run.py holds (see run_module); tools/test_ddl_run.py pins them to its WORDS.
 RUN_WORDS = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner",
-             "restore", "mail", "run-join", "context")
+             "restore", "mail", "run-join", "context", "keep")
 CACHE = "pycache"  # the launcher's bytecode cache under the state directory (ddl_gate.py reads the same name)
 ENTRY = None  # the launcher's path as it was run; ddl_gate.py sets it (gate_path_tokens)
 # A timestamp the gate reads: date, `T`, time to the minute or finer, then `Z` or `±HH:MM` (group 8, optional
@@ -629,8 +673,12 @@ def visible_git_write(command, depth=0):
         return False
     # Quoted here-documents are data, often source code containing examples of Git commands.
     # Do not mistake their lines for shell execution or scan arbitrary program bodies.
+    # An operator behind a `#` or inside a quote is none: the lines after it run, and are read.
     command = re.sub(r"(<<-?\s*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2[^\n]*\n).*?^\t*\3\s*$",
-                     r"\1", command, flags=re.M | re.S)
+                     lambda found: found[1] if here_operator(
+                         command[command.rfind("\n", 0, found.start()) + 1:found.start() + 2],
+                         found.start() - command.rfind("\n", 0, found.start()) - 1) else found[0],
+                     command, flags=re.M | re.S)
     quote, i = None, 0
     while i < len(command):
         ch = command[i]
@@ -3764,7 +3812,9 @@ def ledger_event(root, runtime, session, kind, ts=None, nulls=(), **fields):
     cut at EVENT_TEXT_LIMIT characters, or at its field's own limit when EVENT_LIMITS names one.
 
     It never raises and prints nothing: a failed write loses the line and changes no decision. One
-    `os.write` per line on an O_APPEND descriptor, no lock, so concurrent hooks interleave whole lines.
+    `os.write` per line on an O_APPEND descriptor, no lock, so concurrent hooks interleave whole lines. No link is
+    followed: a ledger directory or an `events.jsonl` that is a symbolic link, or a file with a second name (a hard
+    link) or of another kind, gets no line.
     Two installs can each write the same hook event; a reader counts one kind, id and toolUseId once."""
     try:
         if not root:
@@ -3774,10 +3824,15 @@ def ledger_event(root, runtime, session, kind, ts=None, nulls=(), **fields):
             if value is not None or key in nulls:
                 line[key] = value[:EVENT_LIMITS.get(key, EVENT_TEXT_LIMIT)] if isinstance(value, str) else value
         data = (json.dumps(line, separators=(",", ":")) + "\n").encode("ascii")
-        fd = os.open(os.path.join(ledger_directory(root), "events.jsonl"),
-                     os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+        path = os.path.join(ledger_directory(root), "events.jsonl")
+        if os.path.islink(path):
+            return  # a link would lead the line outside the ledger
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+                     | getattr(os, "O_NONBLOCK", 0), 0o644)
         try:
-            os.write(fd, data)
+            status = os.fstat(fd)
+            if status.st_mode & 0o170000 == 0o100000 and status.st_nlink == 1:  # a regular file under this one name
+                os.write(fd, data)
         finally:
             os.close(fd)
     except Exception:
@@ -4886,13 +4941,16 @@ def write_places(runtime, payload):
 
 def heredoc_bodies_out(command):
     """(command, True): the command without its here-documents' bodies, which are data, not commands (a command
-    substitution in an unquoted body is read no more than one anywhere else)."""
+    substitution in an unquoted body is read no more than one anywhere else). Only an operator the shell reads has
+    a body (here_operator)."""
     lines, out, i = command.split("\n"), [], 0
     while i < len(lines):
         line = lines[i]
         out.append(line)
         i += 1
         for found in re.finditer(r"(?<!<)<<(?!<)(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2", line):
+            if not here_operator(line, found.start()):
+                continue  # behind a `#` or inside a quote: the lines after it are commands
             dash, delimiter = found[1], found[3]
             while i < len(lines) and (lines[i].lstrip("\t") if dash else lines[i]) != delimiter:
                 i += 1
@@ -5049,6 +5107,410 @@ def validation_commands(project, root):
     return commands
 
 
+class Unread(ValueError):
+    """Shell text the reader cannot follow: a quote or a substitution that does not close."""
+
+
+def closing(text, i, opener, closer):
+    """The index of the `closer` that ends what an `opener` before index `i` began: nested pairs, quoted strings
+    and escaped characters passed over. Unread when there is none."""
+    depth, n = 1, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "'":
+            i = text.find("'", i + 1)
+            if i < 0:
+                raise Unread()
+        elif ch == '"':
+            i += 1
+            while i < n and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+            if i >= n:
+                raise Unread()
+        elif ch == opener:
+            depth += 1
+        elif ch == closer:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    raise Unread()
+
+
+def shell_commands(text):
+    """(commands, inner) of shell text read as a POSIX shell splits it, running nothing and expanding nothing.
+
+    A command is (its words, the first character of the operator that ended it): the words between two control
+    operators (`;`, `&`, `&&`, `||`, `|`, a newline, a parenthesis), each word (as written, as it stands once quotes
+    and escapes are taken out, literal). A word is literal when the shell
+    reads it and builds nothing of it: no `$` outside single quotes (a parameter, command or arithmetic expansion,
+    `$'…'`, `$"…"`), no backtick, and outside quotes no `*`, `?` or `[` (a glob), no braces around a `,` or `..`
+    (brace expansion), no leading `~` or `=` (tilde and equals expansion) and no `<(…)` or `>(…)`. An expansion stays
+    in the word as written, so that code handed to a shell is read again as that shell reads it. Redirections and
+    their targets are no words of a command, a comment is none, and a here-document's body is data. `inner` holds
+    the command lists the shell runs inside the text: those of `$(…)`, backticks and `<(…)`, in a word, in double
+    quotes or in the body of a here-document whose delimiter is not quoted. Unread when a quote or a substitution
+    does not close."""
+    commands, inner, words, pending = [], [], [], []
+    state = {"raw": [], "plain": [], "bare": [], "literal": True, "started": False, "skip": 0}
+    n = len(text)
+
+    def expansion(at):
+        """Past the expansion that begins at `at` (`$…` or a backtick): its end; what it runs goes to `inner`."""
+        state["literal"] = False
+        if text[at] == "`":
+            end = at + 1
+            while end < n and text[end] != "`":
+                end += 2 if text[end] == "\\" else 1
+            if end >= n:
+                raise Unread()
+            inner.append(text[at + 1:end])
+            return end + 1
+        follows = text[at + 1:at + 2]
+        if follows == "(":
+            end = closing(text, at + 2, "(", ")")
+            inner.append(text[at + 2:end])
+            return end + 1
+        if follows == "{":
+            end = closing(text, at + 2, "{", "}")
+            scan(at + 2, end)  # a default or a pattern inside may run a command
+            return end + 1
+        if follows == "'":
+            end = at + 2
+            while end < n and text[end] != "'":
+                end += 2 if text[end] == "\\" else 1
+            if end >= n:
+                raise Unread()
+            return end + 1
+        end = at + 1
+        if follows.isalnum() or follows == "_":
+            while end < n and (text[end].isalnum() or text[end] == "_"):
+                end += 1
+        elif follows and follows in "@*#?$!-":
+            end += 1
+        return end
+
+    def scan(start, end):
+        """The expansions of text[start:end] that is data to the shell but for them (a `${…}`, an unquoted body)."""
+        at = start
+        while at < end:
+            if text[at] == "\\":
+                at += 2
+            elif text[at] in "$`":
+                at = expansion(at)
+            else:
+                at += 1
+
+    def end_word():
+        if state["started"]:
+            raw, bare = "".join(state["raw"]), "".join(state["bare"])
+            literal = raw in ("[", "[[", "]", "]]") or state["literal"] and not bare.startswith(("~", "=")) \
+                and not re.search(r"[*?\[]|\{[^{}]*(?:,|\.\.)[^{}]*\}", bare)
+            if state["skip"]:
+                state["skip"] -= 1  # the target of a redirect
+            else:
+                words.append((raw, "".join(state["plain"]), literal))
+        state.update(raw=[], plain=[], bare=[], literal=True, started=False)
+
+    def end_command(operator=""):
+        end_word()
+        if words:
+            commands.append((list(words), operator))
+            del words[:]
+
+    def take(raw, plain):
+        state["started"] = True
+        state["raw"].append(raw)
+        state["plain"].append(plain)
+
+    i = 0
+    while i < n:
+        ch = text[i]
+        if ch == "\\":
+            if text[i + 1:i + 2] != "\n":  # an escaped newline joins two lines
+                take(text[i:i + 2], text[i + 1:i + 2])
+            i += 2
+        elif ch == "'":
+            end = text.find("'", i + 1)
+            if end < 0:
+                raise Unread()
+            take(text[i:end + 1], text[i + 1:end])
+            i = end + 1
+        elif ch == '"':
+            end, piece = i + 1, []
+            while end < n and text[end] != '"':
+                if text[end] == "\\" and end + 1 < n:
+                    piece.append(text[end + 1] if text[end + 1] in '"\\$`' else "" if text[end + 1] == "\n"
+                                 else text[end:end + 2])
+                    end += 2
+                elif text[end] in "$`":
+                    after = expansion(end)
+                    piece.append(text[end:after])
+                    end = after
+                else:
+                    piece.append(text[end])
+                    end += 1
+            if end >= n:
+                raise Unread()
+            take(text[i:end + 1], "".join(piece))
+            i = end + 1
+        elif ch in "$`":
+            end = expansion(i)
+            take(text[i:end], text[i:end])
+            i = end
+        elif ch in " \t":
+            end_word()
+            i += 1
+        elif ch == "\n":
+            end_command("\n")
+            i += 1
+            for delimiter, quoted, dash in pending:  # the bodies of this line's here-documents
+                while i < n:
+                    end = text.find("\n", i)
+                    end = n if end < 0 else end
+                    line = text[i:end]
+                    if (line.lstrip("\t") if dash else line) == delimiter:
+                        i = min(end + 1, n)
+                        break
+                    if not quoted:
+                        scan(i, end)
+                    i = min(end + 1, n)
+            del pending[:]
+        elif ch == "#" and not state["started"]:
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+        elif ch == "&" and text[i + 1:i + 2] == ">":
+            end_word()
+            i += 1  # `&>file`: the redirect follows
+        elif ch in ";&|":
+            end_command(ch)
+            i += 2 if text[i + 1:i + 2] in ("&", "|", ";") else 1
+        elif ch in "()":
+            end_command(ch)
+            i += 1
+        elif ch in "<>":
+            if text[i + 1:i + 2] == "(":  # a process substitution: a word, and a command list
+                end = closing(text, i + 2, "(", ")")
+                inner.append(text[i + 2:end])
+                state["literal"] = False
+                take(text[i:end + 1], text[i:end + 1])
+                i = end + 1
+                continue
+            if state["started"] and "".join(state["raw"]).isdigit():
+                state.update(raw=[], plain=[], bare=[], literal=True, started=False)  # the descriptor it redirects
+            else:
+                end_word()
+            if text.startswith("<<", i) and not text.startswith("<<<", i):
+                end = i + 2
+                dash = text[end:end + 1] == "-"
+                end += dash
+                while end < n and text[end] in " \t":
+                    end += 1
+                start = end
+                while end < n and text[end] not in " \t\n;&|()<>":
+                    if text[end] == "\\":
+                        end += 1
+                    elif text[end] in "'\"":
+                        end = text.find(text[end], end + 1)
+                        if end < 0:
+                            raise Unread()
+                    end += 1
+                word = text[start:end]
+                pending.append((re.sub(r"[\\'\"]", "", word), bool(re.search(r"[\\'\"]", word)), dash))
+                i = end
+                continue
+            while i < n and text[i] in "<>&|":
+                i += 1
+            state["skip"] = 1
+        else:
+            take(ch, ch)
+            state["bare"].append(ch)
+            i += 1
+    end_command()
+    return commands, inner
+
+
+def built_command(text, depth=0):
+    """The first word in command position that the shell would build instead of read, in shell text taken as the
+    shell splits it (shell_commands), or None when every command word stands in the text literally.
+
+    Command position is the first word of a command past the shell's reserved words (`if`, `then`, `!`, `{`, …) and
+    its assignments (`NAME=value`, whose value may hold expansions), and then, past a wrapper (WRAPPERS: env, xargs,
+    command, exec, nohup, nice, time, timeout, stdbuf, sudo, doas, chronic) with its options and assignments, which
+    must be literal words themselves, the program it runs. Code handed on as a word is read the same way: the string
+    after a shell's `-c`, the words of `eval`, the first operand of `trap`, the string of `env -S`, and the command
+    after `find`'s `-exec`, `-execdir`, `-ok` and `-okdir`; so are the command lists inside substitutions. A shell
+    that takes its commands from its input (no `-c`, no script file: a here-document, a pipe) has commands no word
+    shows, and is such a word itself; a script file is named literally. A program of RUNNERS runs its operands as a
+    command behind options this reader does not know: every one of its words must be literal. What
+    xargs (`-I`) or find (`{}`) splices in from its input is no literal word either: as the program, or inside code
+    handed to a shell. The words after `for`, `select`, `case` and `function`, and the patterns of a case, are no
+    command. An interpreter's `-c` code is no shell text
+    and is not read here. A text that cannot be followed, or one nested past COMMAND_DEPTH, has such a word."""
+    if depth > COMMAND_DEPTH:
+        return "text nested too deep"
+    try:
+        commands, inner = shell_commands(text)
+    except Unread:
+        return "text that does not close a quote or a substitution"
+    cases = 0
+    for at, (words, operator) in enumerate(commands):
+        if words[0][0] == "case":
+            cases += 1
+            continue
+        if cases:  # the patterns of a clause, `a | b )`, are no commands
+            ahead = at
+            while ahead < len(commands) and commands[ahead][1] == "|":
+                ahead += 1
+            if ahead < len(commands) and commands[ahead][1] == ")":
+                continue
+            cases -= sum(1 for word in words if word[0] == "esac")
+        found = built_word(words, depth)
+        if found:
+            return found
+    for part in inner:
+        found = built_command(part, depth + 1)
+        if found:
+            return found
+    return None
+
+
+def built_word(words, depth, splice=None):
+    """built_command for the words of one command. `splice` is the string that xargs (`-I`) or find (`{}`) replaces
+    with its input: a command word or handed-on code that holds it is built from that input."""
+    k = 0
+    while k < len(words) and words[k][0] in SHELL_WORDS:
+        k += 1
+    if k < len(words) and words[k][0] in SHELL_HEADS:
+        return None
+    while k < len(words):
+        raw, plain, literal = words[k]
+        if ASSIGNMENT.match(raw):
+            k += 1
+            continue
+        if not literal or splice and splice in plain:
+            return raw
+        name, rest = plain.rsplit("/", 1)[-1], words[k + 1:]
+        if name in RUNNERS:  # it runs its operands as a command, somewhere past options this reader does not know
+            return next((word[0] for word in rest if not word[2] or splice and splice in word[1]), None) or next(
+                (found for found in (built_word(rest[j:], depth, splice) for j in range(len(rest))
+                                     if not rest[j][1].startswith("-")) if found), None)  # wherever its command begins
+        if name in WRAPPERS or name == "builtin":
+            k += 1
+            while k < len(words) and (words[k][1].startswith("-") or ASSIGNMENT.match(words[k][0]) or (
+                    name == "timeout" and re.fullmatch(r"[0-9.]+[smhd]?", words[k][1]))):
+                if ASSIGNMENT.match(words[k][0]):
+                    k += 1
+                    continue
+                if not words[k][2]:
+                    return words[k][0]
+                option = words[k][1]
+                if name == "xargs" and (option.startswith(("-I", "-i")) or option.split("=")[0] == "--replace"):
+                    splice = (words[k + 1][1] if k + 1 < len(words) else "{}") if option == "-I" else \
+                        option[2:] or "{}" if option.startswith("-") and not option.startswith("--") else \
+                        option.partition("=")[2] or "{}"
+                if option in WRAPPER_VALUES.get(name, ()):
+                    k += 1
+                    if k < len(words) and name == "env" and option == "-S":
+                        return built_command(words[k][1], depth + 1) or built_word(words[k + 1:], depth, splice)
+                    if k < len(words) and not words[k][2]:
+                        return words[k][0]
+                k += 1
+            continue  # the word after them is the program it runs
+        if name in SHELLS:
+            j = 0
+            while j < len(rest) and len(rest[j][1]) > 1 and rest[j][1][0] in "-+":
+                if not rest[j][2]:
+                    return rest[j][0]
+                flag = rest[j][1]
+                j += 2 if flag in ("-o", "+o", "-O", "+O") else 1
+                if flag[0] == "-" and not flag.startswith("--") and "c" in flag:
+                    if j < len(rest) and splice and splice in rest[j][1]:
+                        return rest[j][0]  # the code itself is spliced from the input
+                    return built_command(rest[j][1], depth + 1) if j < len(rest) else None
+                if flag[0] == "-" and not flag.startswith("--") and "s" in flag:
+                    return raw + " " + flag  # its commands come from its input
+            if j >= len(rest) or rest[j][1] == "-":
+                return raw + " (its input is its script)"  # a here-document, a pipe, a file: commands no word shows
+            return None if rest[j][2] else rest[j][0]  # a script file, by a literal name
+        if name == "eval":
+            if splice and any(splice in word[1] for word in rest):
+                return rest[0][0]
+            return built_command(" ".join(word[1] for word in rest), depth + 1)
+        if name == "trap":
+            code = [word[1] for word in rest if not word[1].startswith("-") or word[1] == "-"][:1]
+            return built_command(code[0], depth + 1) if code and code[0] not in ("", "-") else None
+        if name == "find":
+            for j, word in enumerate(rest):
+                if word[1] in ("-exec", "-execdir", "-ok", "-okdir"):
+                    run = []
+                    for following in rest[j + 1:]:
+                        if following[1] in (";", "+"):
+                            break
+                        run.append(following)
+                    found = built_word(run, depth, "{}")
+                    if found:
+                        return found
+        return None
+    return None
+
+
+def validation_exit(text):
+    """What keeps the exact text of a Validation command from being a check, or None: an exit (exit_word), or a Git
+    call the words do not show to be a plain read. The text is no literal command (`$`, subshells and quoting are
+    the notebook's own), so it is read word by word whatever the quoting, as exit_word reads it, with the separators
+    kept, and once more with quotes and backslashes taken out (`g""it`); the value of an assignment is a word of its
+    own (`G=git`). After a word that names Git (`git`, a path to it, `git-<verb>`):
+      an option before the subcommand other than GIT_PLAIN (`-c`, `--config-env`, `--exec-path`, `-C`, `--git-dir`,
+        `--work-tree`, `--namespace` and any other: they set configuration or an alias, or move Git elsewhere);
+      a subcommand that is none of GIT_READ_ONLY (an alias, a verb that writes or moves), or none before the next
+        separator (it would come from somewhere the text does not show: a variable, the input of xargs).
+    An assignment to a `GIT_…` variable, anywhere, configures Git as `-c` does. A shell's `-c` string, an
+    interpreter's `-c` code, what follows `env` or `xargs` are words of the text like any other and are read so.
+    And every word in command position must stand in the text literally (built_command): a command the shell builds
+    (an expansion, a substitution, a glob, braces, `$'…'`) is one no reading of the words can name, at the top
+    level, in a shell's `-c` string, after `env` or `xargs`. Expansions in argument position change nothing."""
+    text = text.replace("\\\n", "")  # an escaped newline joins two lines into one, and two halves into one word
+    found = exit_word(text)
+    if found:
+        return found
+    built = built_command(text)
+    if built:
+        return "a command the shell builds: " + built[:60]
+    for source, pattern in ((text, r"[;&|()\n`]|[^\s;&|()<>`'\"]+"),
+                            (re.sub(r"[\\'\"]", "", text), r"[;&|()\n`]|[^\s;&|()<>`]+")):
+        words = []
+        for word in re.findall(pattern, source):
+            words.append(word)
+            name, equal, value = word.partition("=")
+            if equal and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+                if name.startswith("GIT_"):
+                    return name + "="
+                words.append(value)
+        for i, word in enumerate(words):
+            name = word.rsplit("/", 1)[-1]
+            if name != "git" and not name.startswith("git-"):
+                continue
+            rest = ([name[4:]] if name != "git" else []) + words[i + 1:]
+            j = 0
+            while j < len(rest) and rest[j].startswith("-"):
+                if rest[j] not in GIT_PLAIN:
+                    return "git " + rest[j]
+                j += 1
+            if j >= len(rest) or rest[j] in SEPARATORS or rest[j] not in GIT_READ_ONLY:
+                return "git " + (rest[j] if j < len(rest) and rest[j] not in SEPARATORS else "with no subcommand")
+    return None
+
+
+def validation_check(command, project, root):
+    """True when the command's text is one of the notebook's Validation commands (command_lines, validation_commands)
+    and names nothing that keeps it from being a check (validation_exit): the human approved that exact text."""
+    return command_lines(command) in validation_commands(project, root) and not validation_exit(command)
+
+
 def gate_spellings():
     """{quoted spelling: the path it names} for the quoted `$HOME` and `$CLAUDE_PROJECT_DIR` spellings of an
     installed gate, which a command may use literally; the variables are read from this process."""
@@ -5071,12 +5533,32 @@ def gate_files():
                                                 os.path.join(home, ".codex", "hooks", "ddl_gate.py"))}
 
 
+def here_operator(line, at):
+    """True when the `<<` at index `at` of a line is an operator the shell reads: the text before it leaves no
+    quote open, does not escape it, and holds no unquoted `#`. Behind a `#` the operator is a comment's text and
+    inside a quote it is a string's, and the lines after it are then commands, not a body."""
+    quote, i = None, 0
+    while i < at:
+        ch = line[i]
+        if ch == "\\" and quote != "'":
+            i += 2
+            continue
+        if quote:
+            quote = None if ch == quote else quote
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#":
+            return False
+        i += 1
+    return quote is None and i == at
+
+
 def heredoc_head(command):
-    """The first line of `<head> <<'DELIM'` (quoted, so the body is data) when the body ends at DELIM and no
-    earlier line could end it; else None."""
+    """The first line of `<head> <<'DELIM'` (quoted, so the body is data) when the operator is one the shell reads
+    (here_operator), the body ends at DELIM and no earlier line could end it; else None."""
     head, newline, body = command.partition("\n")
     match = re.fullmatch(r"(.*?)[ \t]*<<[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2[ \t]*", head) if newline else None
-    if not match:
+    if not match or not here_operator(head, head.index("<<", len(match[1]))):
         return None
     lines = body.split("\n")
     if lines and lines[-1] == "":
@@ -5353,6 +5835,82 @@ def resource_use(tokens, is_gate):
     return word, name, command, []
 
 
+def keep_call(tokens, is_gate):
+    """The words of the command the gate's `keep` runs, without a shell, in the form tools/ddl_run.py reads:
+      keep [--run N-ID] [--item ID] [--language en|ja] -- <command> [args…]
+    (the options before the first `--`, each once, the command after it); False for `keep` in any other form, which
+    is the host's; None for anything else."""
+    if not PYTHON.fullmatch(tokens[0]):
+        return None
+    i = 1
+    while i < len(tokens) and PYTHON_FLAGS.fullmatch(tokens[i]):
+        i += 1
+    if i + 1 >= len(tokens) or tokens[i + 1] != "keep" or tokens[i].startswith("-") or not is_gate(tokens[i]):
+        return None
+    args = tokens[i + 2:]
+    cut = args.index("--") if "--" in args else len(args)
+    if subcommand_options(args[:cut], KEEP_VALUES) is None or not args[cut + 1:]:
+        return False
+    return args[cut + 1:]
+
+
+def kept_class_form(tokens, is_gate):
+    """segment_class's form for a command `keep` may run: a class form whose classes are all of KEEP_CLASSES (never
+    a gate subcommand, a snapshot or anything segment_class does not read); else None."""
+    form = segment_class(tokens, is_gate) if tokens else None
+    return form if form and form[0] != "gate" and set(form[0]) <= set(KEEP_CLASSES) else None
+
+
+def keep_calls(command, literal=True, alone=False):
+    """The words each `keep` call of a shell command runs: those after the `--` of `python3 [flags] <a gate file, by
+    its name> keep … --` where a segment's program stands (command_position: past assignments and wrappers such as
+    env), never where the words are another program's arguments (`echo ddl_gate.py keep -- x`). The quoted `$HOME`
+    spellings of an installed gate are the gate, and a quoted here-document's body is data. With `literal`, a
+    command that cannot be read literally has none (the hook answers for nothing it cannot read); without it the
+    words are split as they stand, for a reader of a record that decides nothing. With `alone`, only a command that
+    is one `keep` call and nothing else has any (`keep -- X ; cat big.log` has none)."""
+    if not isinstance(command, str) or "keep" not in command:
+        return []
+    head = heredoc_head(command)
+    text = head if head is not None else command
+    for spelling in gate_spellings():
+        text = text.replace(spelling, GATE_FILES[0])
+    if literal:
+        segments = shell_words(text) or []
+    else:
+        segments = []
+        for raw in (split_segments(text) or ([],))[0]:
+            try:
+                segments.append(shlex.split(raw))
+            except ValueError:
+                continue
+    found = []
+    for words in segments:
+        words = strip_redirect_tokens(words)
+        at = command_position(words) if words else None
+        rest = words[at:] if at is not None else []
+        if not rest or not PYTHON.fullmatch(rest[0]):
+            continue
+        i = 1
+        while i < len(rest) and PYTHON_FLAGS.fullmatch(rest[i]):
+            i += 1
+        if i + 1 < len(rest) and os.path.basename(rest[i]) in GATE_FILES and rest[i + 1] == "keep" \
+                and "--" in rest[i + 2:]:
+            found.append(rest[rest.index("--", i + 2) + 1:])
+    return found if not alone or len([words for words in segments if words]) == 1 else []
+
+
+def kept_exit(command):
+    """The exit (exit_word) that a `keep` call of the shell command wraps (keep_calls), or None. The arguments of a
+    class form are not read for one: `keep -- python3 tools/test_x.py -k ssh` runs a test, as it does without
+    `keep`."""
+    for kept in keep_calls(command):
+        found = None if kept_class_form(kept, lambda name: False) else exit_word(" ".join(kept))
+        if found:
+            return found
+    return None
+
+
 def resource_covered(word, name, grants, found):
     """True when an active grant names the resource of `remote`, `measure` or `service` and hands over `code`, and
     the table, as read_resource_table `found` it, lets a grant cover it: a compute resource that takes `code`,
@@ -5444,8 +6002,7 @@ def shell_grant(command, cwd, place, grants, note, held=False):
     if not place.usable(os.path.realpath(cwd)):
         return None  # a command class, a gate subcommand: only from a working directory inside the root
     check = granting(grants, "check")
-    if check and not held and command_lines(command) in validation_commands(place.project, root) \
-            and not exit_word(command):
+    if check and not held and validation_check(command, place.project, root):
         return allowed(note, [check], ["check"])  # the human approved that exact text, `$` and subshells included
     spelled, files = gate_spellings(), []
     head = heredoc_head(command)
@@ -5459,6 +6016,7 @@ def shell_grant(command, cwd, place, grants, note, held=False):
     if not parts:
         return None
     cwds, kinds, ids, host, segments, table = [cwd], [], [], False, 0, []
+    alone = sum(1 for raw_segment in parts[0] if raw_segment.strip()) == 1
 
     def resources():
         """The resource table, read once per call and only when a segment reaches a resource."""
@@ -5488,7 +6046,22 @@ def shell_grant(command, cwd, place, grants, note, held=False):
         if not redirects_are_harmless(raw_segment, masked) or network_redirect(raw_segment, masked) or not tokens:
             host = True
             continue
-        if tokens[0] == "cd":
+        kept = keep_call(tokens, is_gate)
+        if kept is False:
+            host = True
+            continue
+        if kept:
+            # The gate's `keep -- <command>` is decided as that command alone would be, and only where it is what
+            # `keep` runs: a Validation command (the call alone, with no redirect, as the exact text is read above)
+            # or a class form of KEEP_CLASSES, read below from the command's own words. Nothing else inside it
+            # (a read, ssh, a gate subcommand) is answered here, and an exit is none of these (kept_exit denies it).
+            tokens = kept
+            if check and not held and alone and not re.search(r"[<>]", masked) \
+                    and validation_check(shlex.join(kept), place.project, root):
+                kinds.append("check")
+                ids.append(check)
+                continue
+        elif tokens[0] == "cd":
             # Later segments may run in any directory seen so far (`cd` in a pipe changes nothing after it), so
             # each path is checked from all of them.
             moved = resolved(tokens[1]) if len(tokens) == 2 and not tokens[1].startswith("-") else []
@@ -5496,7 +6069,7 @@ def shell_grant(command, cwd, place, grants, note, held=False):
                 host = True
             cwds = unique(cwds + [path for path in moved if path])
             continue
-        if tokens[0] == "ssh":
+        if not kept and tokens[0] == "ssh":
             form = ssh_form(tokens)
             if form is None or SSH_SYNTAX.search(raw_segment) or piped(parts[0], ends, k):
                 # An option after the machine, a remote command that is not literal words, or input that the
@@ -5514,10 +6087,10 @@ def shell_grant(command, cwd, place, grants, note, held=False):
                 host = True
                 continue
             classes = ("remote-run",)
-        elif segment_is_read_only(raw_segment, masked):
+        elif not kept and segment_is_read_only(raw_segment, masked):
             continue
         else:
-            use = resource_use(tokens, is_gate)
+            use = None if kept else resource_use(tokens, is_gate)
             if use is not None:
                 # The gate's remote, measure and service: class remote-run for the resource they name, allowed when
                 # an active grant covers it and the class; anything else, in any form, is the host's. No input
@@ -5539,7 +6112,7 @@ def shell_grant(command, cwd, place, grants, note, held=False):
                 kinds.append("remote-run")
                 ids.append(hit)
                 continue
-            form = segment_class(tokens, is_gate)
+            form = kept_class_form(tokens, is_gate) if kept else segment_class(tokens, is_gate)
             if not form:
                 host = True
                 continue
@@ -6564,8 +7137,8 @@ def provisional_guard(runtime, payload, project, note):
     try:
         if shell:
             command = shell_command(payload.get("tool_input"))
-            validation = isinstance(command, str) and command_lines(command) in validation_commands(
-                project, project_root(project)) and not exit_word(command)  # the human approved that exact text
+            validation = isinstance(command, str) and validation_check(
+                command, project, project_root(project))  # the human approved that exact text
             leaves = not isinstance(command, str) or not validation and leaves_machine(command, call_cwd(payload))
         else:
             leaves = True  # a connector's tool, whatever its name, or the host's own way out
@@ -6678,6 +7251,14 @@ def decide_call(runtime, payload, project, note):
             note.update(rule="stop", id=pending["id"] if pending else None)
             reason = WAITING_REASON.format(pending["id"], pending["report"]) if pending else DENY_REASON
             return deny(reason + (" Shell segment is not read-only: `{}`.".format(segment) if segment else ""))
+    try:  # an exit never rides inside `keep`, whatever the grants: tools/ddl_run.py refuses it too
+        wrapped = kept_exit(shell_command(payload.get("tool_input"))) \
+            if payload.get("tool_name") in SHELL_TOOLS.get(runtime, set()) else None
+    except Exception:
+        wrapped = None
+    if wrapped:
+        note["rule"] = "keep-exit"
+        return deny(KEEP_EXIT.format(wrapped))
     if git_review is not None:
         if verdict(git_review) != "allow":
             granted = grant_commit(runtime, payload, project, note) if state is False else None
@@ -7560,6 +8141,148 @@ def handle_session_start(runtime, payload):
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n\n".join(parts)}}
 
 
+def record_names(path, session):
+    """What the first line of a record says of `session`: True when it is that session's own (Codex's `session_meta`
+    whose `id` is the session), False when it is another's (a `session_meta` with another `id`: a child's fork names
+    its parent only as `session_id`), None when the line says neither (no such line, or it cannot be read)."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            first = json.loads(fh.readline(PARENT_LINE))
+        payload = first.get("payload") if isinstance(first, dict) and first.get("type") == "session_meta" else None
+        return payload.get("id") == session if isinstance(payload, dict) and isinstance(payload.get("id"), str) else None
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
+def parent_record(payload):
+    """The parent's record for a call a child agent makes from a record of its own: None for any other call.
+
+    A child's payload names an `agent_id` and the parent's `session_id`. Claude Code names the parent's record there
+    too, and nothing changes. Codex names the child's own (`rollout-<time>-<agent_id>.jsonl`), a fork of the
+    parent's up to the spawn, in which nothing the parent prepared or asked later can be seen. So only a record
+    named for the agent is looked past, and only for one named for the session (`rollout-<time>-<session_id>.jsonl`):
+    beside the child's, and, where the child's lies in a day of Codex's `<sessions>/YYYY/MM/DD` tree, in the days
+    before it, the nearest first (the parent began no later than its child), PARENT_DAYS directories at most.
+    Only a regular file counts, never a link, and no failure here escapes. Among the files of one directory the
+    record is the newest whose first line names the session as its own (record_names); a single file whose first
+    line names no session at all is taken by its name. Without such a file the child's own record stays, and the
+    session's pending marker with it. Only a child's call pays for the search: its names are read, no file but the
+    candidates' first lines."""
+    agent, session, path = payload.get("agent_id"), payload.get("session_id"), payload.get("transcript_path")
+    if not (isinstance(agent, str) and agent and isinstance(session, str) and session and isinstance(path, str) and path):
+        return None
+    name, own, here = session + ".jsonl", os.path.basename(path), os.path.dirname(path)
+    if agent == session or not (own == agent + ".jsonl" or own.endswith("-" + agent + ".jsonl")):
+        return None  # no record of the child's own: the session's already, as Claude Code names it
+
+    def numbered(directory, digits, most=None):
+        """The entries of `directory` that are `digits` digits, largest first, none past `most`."""
+        try:
+            return sorted((entry for entry in os.listdir(directory) if len(entry) == digits and entry.isdigit()
+                           and (most is None or entry <= most)), reverse=True)
+        except OSError:
+            return []
+
+    def days():
+        """The child's directory, then the earlier days of the tree it lies in, the nearest first."""
+        yield here
+        month, day = os.path.dirname(here), os.path.basename(here)
+        year, root = os.path.dirname(month), os.path.dirname(os.path.dirname(month))
+        if not all(part.isdigit() and len(part) == size for part, size in (
+                (day, 2), (os.path.basename(month), 2), (os.path.basename(year), 4))):
+            return
+        at = (os.path.basename(year), os.path.basename(month), day)
+        for y in numbered(root, 4, at[0]):
+            for m in numbered(os.path.join(root, y), 2, at[1] if y == at[0] else None):
+                for d in numbered(os.path.join(root, y, m), 2, at[2] if (y, m) == at[:2] else None):
+                    if (y, m, d) != at:
+                        yield os.path.join(root, y, m, d)
+
+    for count, directory in enumerate(days()):
+        if count >= PARENT_DAYS:
+            break
+        found = []
+        try:
+            entries = os.listdir(directory)
+        except OSError:
+            continue
+        for entry in entries:
+            if entry == name or entry.endswith("-" + name):
+                try:
+                    status = os.lstat(os.path.join(directory, entry))
+                except OSError:
+                    continue
+                if status.st_mode & 0o170000 == 0o100000:  # a regular file: never a link, dangling or not
+                    found.append((status.st_mtime, os.path.join(directory, entry)))
+        if not found:
+            continue
+        said = {candidate: record_names(candidate, session) for _, candidate in found}
+        own_records = [pair for pair in found if said[pair[1]] is True]
+        if own_records:
+            return max(own_records)[1]
+        return found[0][1] if len(found) == 1 and said[found[0][1]] is None else None
+    return None
+
+
+def mail_from_input(command, cwd):
+    """The first line of a call that is exactly this gate's `mail send … --file -` with its text in a quoted
+    here-document, else None (the call is then read whole, as any other). The shape, all of it:
+      python3 [-I|-B|-u…] <this gate, by its real path or a quoted `$HOME` spelling> mail send
+        [--run V] [--to V] [--kind V] [--as V] --file - <<'DELIM'      (each option once, `--opt V` or `--opt=V`)
+      <the text>
+      DELIM
+    one segment of literal words and nothing else on the first line: no `#` anywhere in it (a comment would swallow
+    the operator and the text would run), white space before `<<`, the delimiter quoted and the line's last
+    character, no redirect, no other word; the delimiter's line is the command's last and no earlier line is it
+    (heredoc_head). The gate reads that body as text and runs none of it, so the call is decided by its first
+    line, as the same call with `--file <file>` is decided without the file's content."""
+    if not isinstance(command, str) or "<<" not in command or "mail" not in command:
+        return None
+    first = command.partition("\n")[0]
+    head = heredoc_head(command)
+    if head is None or "#" in first or not re.fullmatch(r".*[ \t]<<(['\"])[A-Za-z_][A-Za-z0-9_]*\1", first):
+        return None  # no `#` at all, the operator a word of its own, its quoted delimiter the line's last character
+    text = head
+    for spelling, path in gate_spellings().items():
+        if spelling in text:
+            text = text.replace(spelling, shlex.quote(path) if path else "unknown")
+    segments = shell_words(text)
+    if not segments or len(segments) != 1 or not segments[0] or not PYTHON.fullmatch(segments[0][0]):
+        return None
+    words, i = segments[0], 1
+    while i < len(words) and PYTHON_FLAGS.fullmatch(words[i]):
+        i += 1
+    if words[i + 1:i + 3] != ["mail", "send"] or not is_gate_file(words[i], cwd):
+        return None
+    found, rest = {}, words[i + 3:]
+    while rest:
+        name, equal, value = rest.pop(0).partition("=")
+        if name not in ("--run", "--to", "--kind", "--as", "--file") or name in found or not (equal or rest):
+            return None
+        found[name] = value if equal else rest.pop(0)
+    return head if found.get("--file") == "-" else None
+
+
+def as_decided(payload):
+    """The payload a tool call is decided by: the event's own, except that a child agent's call is read against its
+    parent's record (parent_record) and a `mail send` whose text comes in a here-document by its first line
+    (mail_from_input). Nothing else of the call changes, and any failure here leaves the payload as it came."""
+    try:
+        record = parent_record(payload)
+        if record:
+            payload = dict(payload, transcript_path=record)
+        inputs = payload.get("tool_input")
+        if isinstance(inputs, str):
+            inputs = json.loads(inputs)
+        head = mail_from_input(shell_command(inputs), call_cwd(payload)) if isinstance(inputs, dict) else None
+        if head is not None:
+            key = "command" if "command" in inputs else "cmd"
+            payload = dict(payload, tool_input=dict(inputs, **{key: head}))
+    except Exception:
+        pass
+    return payload
+
+
 HANDLERS = {"pre-tool-use": handle_pre_tool_use, "permission-request": handle_permission_request,
             "post-tool-use": handle_post_tool_use,
             "session-start": handle_session_start, "stop": handle_stop, "user-prompt-submit": handle_user_prompt_submit}
@@ -7667,7 +8390,7 @@ def main(argv) -> int:
         raw = sys.stdin.read()
         payload = json.loads(raw) if raw.strip() else {}
         payload = payload if isinstance(payload, dict) else {}
-        result = HANDLERS[event](runtime, payload)
+        result = HANDLERS[event](runtime, as_decided(payload))
         emit(with_mail(runtime, event, payload, result) if event in MAIL_EVENTS else result)
     except Exception as exc:  # fail-open: a broken gate must never deny by accident
         try:

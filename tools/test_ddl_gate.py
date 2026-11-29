@@ -48,6 +48,13 @@ REPORT_TEXT = "+++DDL_REPORT\n\n## Realize report\n\nAwaiting approval."
 # The flow line that ends `report --run` for a Run whose slots cannot be measured and that has no ready item.
 NO_FLOW = {"ja": "稼働: 考える枠 未計測、回す枠 未計測。用意できた項目 0",
            "en": "Flow: thinking slots not measured, run slots not measured; ready items 0"}
+# The Context and Traffic lines that follow it when no record of the Run's lead was read: no value is a number.
+NO_CONTEXT = {"ja": ("コンテキスト: lead 中央値 未計測、最大 未計測（コンパクション 未計測 回）。ワーカー 未計測 本 中央値 未計測、最大 未計測",
+                     "やりとり: 出力 未計測 のうち会話へ 未計測。上限を超えた返答 未計測 件、同じ範囲の読み直し 未計測 件"),
+              "en": ("Context: lead median not measured, max not measured (not measured compactions); not measured workers "
+                     "median not measured, max not measured",
+                     "Traffic: output not measured, not measured of it into the conversation; not measured replies over "
+                     "the limit, not measured rereads of the same range")}
 # The Records line that follows the Questions line of a Run with no commit inside the grant and no push review.
 NO_RECORDS = {"ja": "記録: コミット 0 件（許諾の内 0）、送信の確認 0 回", "en": "Records: commits 0 (inside the grant 0), push reviews 0"}
 SEGMENT_SUFFIX = " Shell segment is not read-only: `{}`."
@@ -3168,7 +3175,7 @@ class GrantRecordTest(GrantFlowTest):
         self.assertEqual(report.stdout.splitlines(), [
             "問い: 2 件（承認 1、見直し 1、時間切れ 0。計画 1、確認 0、Git 0、ほか 1）", NO_RECORDS["ja"],
             "待ち: 人間 0 分（答えまで中央値 0 分、最長 0 分）", "拒否: 0 件",
-            "許諾: {}（期限 {}、有効）".format(plan["reportId"], given["expires"][:10]), NO_FLOW["ja"]])
+            "許諾: {}（期限 {}、有効）".format(plan["reportId"], given["expires"][:10]), NO_FLOW["ja"], *NO_CONTEXT["ja"]])
 
 
 # A background worker's completion notice as Claude Code submits it to the lead (the prefix observed in a session
@@ -4420,6 +4427,28 @@ class GrantAnswerTest(GrantAnswers):
                      " --git-dir ../outside/.git --work-tree ."):
             self.expect(lambda rt, c=snapshot + pair: self.shell(rt, c), None)  # both inside the root, or the host's
 
+    def test_a_here_document_operator_behind_a_comment_or_inside_a_quote_has_no_body(self):
+        """`#<<'EOF'` is a comment and `"<<'EOF'"` a string: the lines after them run, so they are read as commands.
+        With a real operator the body is data, as before."""
+        ident = self.granted(commands=["test"])
+        status = 'python3 "$HOME/.claude/hooks/ddl_gate.py" status'
+        self.expect(lambda rt: self.shell(rt, status + " <<'EOF'\nnotes\nEOF"), self.allow(ident, "gate"))
+        mail = "python3 {} mail send --run N-0123456789ab --to lead --as peer-1 --kind handoff --file -".format(shlex.quote(GATE))
+        for head in (status + " #<<'EOF'", status + " # <<'EOF'", 'echo "<<\'EOF\'"', "echo \\<<'EOF'", mail + " #<<'EOF'",
+                     'python3 "$HOME/.claude/hooks/ddl_gate.py" prepare-report --runtime claude #<<\'EOF\''):
+            for runtime in ("claude", "codex"):
+                with self.subTest(runtime=runtime, head=head):
+                    out = self.decide(runtime, self.shell(runtime, head + "\ngit push origin main\nEOF"))
+                    self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+                    self.assertIn("DDL Git review", out["hookSpecificOutput"]["permissionDecisionReason"])
+                    self.assertIsNone(self.outcome(runtime, self.shell(runtime, head + "\ntouch tools/x.py\nEOF")))
+        self.assertEqual([ddl_gate.here_operator(line, line.index("<<")) for line in (
+            "cat <<'EOF'", "cat<<EOF", "a 'q' \"r\" <<EOF", "cat #<<EOF", "cat '<<EOF", 'echo "<<EOF"', "cat \\<<EOF",
+            "x=$# <<EOF")], [True, True, True, False, False, False, False, False])
+        # The call that prepares a report was never open to this: its first line is pinned to the last character.
+        self.assertFalse(ddl_gate.is_gate_preparation(PREPARE_CALL["claude"].replace(" <<'JSON'", " #<<'JSON'")))
+        self.assertTrue(ddl_gate.is_gate_preparation(PREPARE_CALL["claude"]))
+
     def test_a_class_outside_the_grant_is_denied(self):
         ident = self.granted(commands=["test"])
         for command, kind in (("python3 tools/build.py", "build"), ("make", "build"), ("go build ./...", "build"),
@@ -4621,7 +4650,9 @@ class GrantAnswerTest(GrantAnswers):
         return [self.edit(runtime, path) for path in ("tools/x.py", "design.md", ".ddl/notes.md")] + [
             self.shell(runtime, command) for command in (
                 "git status", "python3 tools/test_x.py", "python3 tools/build.py", "ssh build-1 ls", "ssh x git push",
-                'python3 "$HOME/.claude/hooks/ddl_gate.py" status', "git diff --check")]
+                'python3 "$HOME/.claude/hooks/ddl_gate.py" status', "git diff --check",
+                'python3 "$HOME/.claude/hooks/ddl_gate.py" keep -- python3 tools/test_x.py',
+                "python3 {} keep --run N-0123456789ab -- touch tools/x.py".format(shlex.quote(GATE)))]
 
     def test_no_grant_and_an_expired_grant_allow_nothing_and_deny_nothing_new(self):
         for runtime in ("claude", "codex"):
@@ -4632,7 +4663,7 @@ class GrantAnswerTest(GrantAnswers):
         self.granted("R-" + "c" * 16, paths=["skills/**"], commands=["test"], budget={"minutes": 0, "fixAttempts": 0})
         for runtime in ("claude", "codex"):
             with self.subTest(runtime=runtime, grant="expired or malformed"):
-                self.assertEqual([self.outcome(runtime, call) for call in self.corpus(runtime)], [None] * 10)
+                self.assertEqual([self.outcome(runtime, call) for call in self.corpus(runtime)], [None] * 12)
 
     def test_a_pending_stop_keeps_its_decisions_with_a_grant_active(self):
         self.granted(paths=["**"], commands=list(ddl_gate.GRANT_COMMANDS), machines=["build-1"])
@@ -4764,6 +4795,149 @@ def report_text_row(runtime):
         return {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": MARKED_REPORT}]}}
     return {"type": "response_item", "payload": {"type": "message", "role": "assistant",
                                                  "content": [{"type": "output_text", "text": MARKED_REPORT}]}}
+
+
+class KeepAnswerTest(GrantAnswers):
+    """The hook's answer to the gate's `keep -- <command>` on both hosts: the command's own answer where it is what
+    `keep` runs (a build, a test or a check), nothing around anything else, a deny around an exit, and the STOP's
+    deny while a decision is pending. Wrapping a command never gets it an answer it would not get alone."""
+
+    @staticmethod
+    def kept(command, options=""):
+        return "{} keep {}-- {}".format(GATE_CALL, options, command)
+
+    def same(self, command, expected, wrapped=None):
+        """`command` alone and inside `keep` (or `wrapped`, where it stands elsewhere in the line): both `expected`."""
+        for text in (command, wrapped or self.kept(command)):
+            self.expect(lambda rt, c=text: self.shell(rt, c), expected)
+
+    FORMS = ("python3 tools/test_x.py", "python3 tools/test_x.py -k ssh", "make test", "python3 tools/build.py",
+             "git diff --check", "python3 tools/test_x.py /etc/passwd", "python3 tools/test_x.py design.md",
+             "python3 tools/x.py", "touch tools/x.py", "make deploy", "python3 tools/test_x.py | tail -3")
+
+    def test_without_a_grant_keep_is_the_hosts_as_its_command_is(self):
+        for command in self.FORMS:
+            self.same(command, None)
+
+    def test_inside_a_grant_keep_is_allowed_or_denied_as_its_command_is(self):
+        ident = self.granted(commands=["test"])
+        outside = lambda kind: ("deny", ddl_gate.OUTSIDE_CLASS.format(kind, ident))
+        answers = (self.allow(ident, "test"), self.allow(ident, "test"), self.allow(ident, "test"), outside("build"),
+                   outside("check"), None, None, None, None, None, self.allow(ident, "test"))
+        for command, expected in zip(self.FORMS, answers):
+            self.same(command, expected)
+        self.same("cd tools && python3 test_x.py", self.allow(ident, "test"),
+                  "cd tools && " + self.kept("python3 test_x.py"))
+        self.same("python3 tools/test_x.py && python3 tools/build.py", outside("build"),
+                  self.kept("python3 tools/test_x.py") + " && " + self.kept("python3 tools/build.py"))
+        self.expect(lambda rt: self.shell(rt, self.kept("python3 tools/test_x.py", "--run N-0123456789ab --item=w1 "
+                                                        "--language ja ")), self.allow(ident, "test"))
+        self.expect(lambda rt: self.shell(rt, 'python3 "$HOME/.claude/hooks/ddl_gate.py" keep -- python3 tools/test_x.py'),
+                    self.allow(ident, "test"))
+        self.assertEqual(self.decide("claude", self.shell("claude", self.kept("python3 tools/test_x.py")), process=True),
+                         self.decide("claude", self.shell("claude", self.kept("python3 tools/test_x.py"))))
+        # A `keep` the subcommand would not read, a file that only bears the gate's name, a call asking to leave the
+        # sandbox: the host's.
+        (self.root / "tools" / "ddl_gate.py").write_text("print('not the gate')\n")
+        for command in (GATE_CALL + " keep python3 tools/test_x.py", self.kept("python3 tools/test_x.py", "--bogus "),
+                        self.kept("python3 tools/test_x.py", "--run nope "), GATE_CALL + " keep --",
+                        self.kept("python3 tools/test_x.py", "--language "),
+                        "python3 tools/ddl_gate.py keep -- python3 tools/test_x.py",
+                        self.kept("python3 tools/test_x.py") + " > out.txt",
+                        self.kept("python3 tools/test_x.py") + " <<'EOF'\ninput\nEOF"):
+            self.expect(lambda rt, c=command: self.shell(rt, c), None)
+        tool, given = self.shell("claude", self.kept("python3 tools/test_x.py"))
+        self.assertIsNone(self.outcome("claude", (tool, dict(given, dangerouslyDisableSandbox=True))))
+
+    def test_keep_gets_no_answer_its_command_class_does_not_give(self):
+        """What a grant answers for a command alone as a read, a gate subcommand, a snapshot or a remote run is
+        never answered inside `keep`, which runs none of them."""
+        ident = self.granted(commands=["test", "check", "build", "snapshot", "remote-run"], machines=["build-1"],
+                             handover=["code"])
+        alone = (("cat tools/test_x.py", "read"), (GATE_CALL + " status", "gate"), (GATE_CALL + " snapshot", "snapshot"),
+                 (GATE_CALL + " measure build-1", "remote-run"))
+        for command, kind in alone:
+            self.expect(lambda rt, c=command: self.shell(rt, c), self.allow(ident, kind))
+            self.expect(lambda rt, c=command: self.shell(rt, self.kept(c)), None)
+        self.expect(lambda rt: self.shell(rt, self.kept(self.kept("python3 tools/test_x.py"))), None)  # no keep in keep
+        for command in ("env python3 tools/test_x.py", "bash -c 'python3 tools/test_x.py'", "python3 -c 'print(1)'"):
+            self.same(command, None)
+
+    def test_a_validation_command_inside_keep_is_a_check_when_the_call_is_nothing_else(self):
+        ident = self.granted(commands=["check"])
+        (self.root / "design.md").write_text(
+            "## Validation\n\n```bash\n# V1 the doctor\nbin/doctor.sh --strict\n\n# V2 never a grant's\n"
+            "git push --dry-run origin main\n```\n", encoding="utf-8")
+        self.same("bin/doctor.sh --strict", self.allow(ident, "check"))
+        for command in ("bin/doctor.sh --strict 2>&1", "bin/doctor.sh --strict | tail -3", "bin/doctor.sh",
+                        "bin/doctor.sh --strict && python3 tools/x.py"):
+            self.same(command, None)
+        self.granted(commands=["test"])  # without the class `check` the notebook is not read
+        self.same("bin/doctor.sh --strict", None)
+
+    def test_a_validation_line_is_no_check_when_it_brings_an_exit_behind_git(self):
+        """The notebook lists them all; the gate reads none as a check, bare or inside `keep`, on either host: an
+        alias or a setting given to Git, Git moved elsewhere, a subcommand that is no plain read."""
+        ident = self.granted(commands=["check"])
+        smuggled = ("git -c alias.x=reset x --hard", "git --config-env=alias.x=X x", "git --exec-path=/tmp/x status",
+                    "git -C ../elsewhere status", "git --git-dir=.notebook.git --work-tree=. status", "git stash", "git x",
+                    "env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.x GIT_CONFIG_VALUE_0=reset git x --hard",
+                    "bash -c 'git -c alias.x=reset x --hard'", "G=git; $G x --hard", 'g""it x --hard',
+                    "printf '%s\\n' x --hard | xargs git", "python3 -c \"import os; os.system('git x --hard')\"")
+        plain = ("git status --short", "git --no-pager log --oneline -3", "bash -c 'git diff --exit-code'")
+        (self.root / "design.md").write_text("## Validation\n\n```bash\n" + "".join(
+            "# V{} listed\n{}\n\n".format(number, line) for number, line in enumerate(smuggled + plain, 1)) + "```\n",
+            encoding="utf-8")
+        for line in smuggled:  # bare: no check; the two that only read another place are the reads they always were
+            self.assertIsNotNone(ddl_gate.validation_exit(line), line)
+            self.expect(lambda rt, c=line: self.shell(rt, c), self.allow(ident, "read") if line.endswith(" status")
+                        and "exec-path" not in line else None)
+        for line in smuggled[:8]:  # those `keep` could run at all: words with nothing for a shell to do
+            self.expect(lambda rt, c=line: self.shell(rt, self.kept(c)), None)
+        self.expect(lambda rt: self.shell(rt, plain[2]), self.allow(ident, "check"))
+        for line in plain[:2]:  # a plain read is a read with or without the notebook, and inside `keep` its check
+            self.expect(lambda rt, c=line: self.shell(rt, self.kept(c)), self.allow(ident, "check"))
+
+    def test_an_exit_never_rides_inside_keep_with_or_without_a_grant(self):
+        exits = (("git push origin main", "git push"), ("git commit -m x", "git commit"), ("ssh build-1 make test", "ssh"),
+                 ("git reset --hard", "git reset"), ("npm publish", "npm publish"), ("gh pr create --fill", "gh"),
+                 ("env git push origin main", "git push"))
+        ident = None
+        for granted in (False, True):
+            if granted:
+                ident = self.granted(paths=["**"], commands=list(ddl_gate.GRANT_COMMANDS), machines=["build-1"],
+                                     handover=["code"])
+            for command, word in exits:
+                for wrapped in (self.kept(command), self.kept(command, "--run N-0123456789ab "),
+                                'python3 "$HOME/.claude/hooks/ddl_gate.py" keep -- ' + command,
+                                "python3 tools/test_x.py; " + self.kept(command)):
+                    self.expect(lambda rt, c=wrapped: self.shell(rt, c), ("deny", ddl_gate.KEEP_EXIT.format(word)))
+        out = self.decide("claude", self.shell("claude", self.kept("git push origin main")))
+        self.assertEqual(events(self.root, kind="denied")[-1]["rule"], "keep-exit")
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        # The commit and the push a Git review covers are those commands alone, never a `keep` around them.
+        self.assertIsNone(self.decide("codex", self.shell("codex", self.kept("git push origin main")),
+                                      event="permission-request"))
+        # A line the gate cannot read literally (`~`) is the host's with or without `keep`; the subcommand, which
+        # gets the words themselves, refuses that exit before it runs anything (tools/test_ddl_run.py).
+        self.same("git reset --hard HEAD~1", None)
+        # The words as another program's arguments are no `keep` call: an echo and a search stay the reads they are.
+        for command in ("echo " + self.kept("git push origin main"), "grep -rn 'ddl_gate.py keep -- git push' tools"):
+            self.expect(lambda rt, c=command: self.shell(rt, c), self.allow(ident, "read"))
+        self.assertEqual(ddl_gate.keep_calls("echo tools/ddl_gate.py keep -- git push; env -u X python3 -I "
+                                             "tools/ddl_gate.py keep --run N-0123456789ab -- make test 2>&1 | tail"),
+                         [["make", "test"]])
+
+    def test_while_a_stop_is_pending_keep_is_denied_as_any_command_that_is_no_read(self):
+        ident = self.granted(commands=["test", "check"])
+        for command in (self.kept("python3 tools/test_x.py"), self.kept("git diff --check"),
+                        self.kept("git push origin main")):
+            for runtime in ("claude", "codex"):
+                with self.subTest(runtime=runtime, command=command):
+                    closed = fixture(runtime + "_closed_in_turn.jsonl")
+                    verdict, reason = self.outcome(runtime, self.shell(runtime, command), closed)
+                    self.assertEqual((verdict, reason), ("deny", ddl_gate.DENY_REASON + SEGMENT_SUFFIX.format(command)))
+        self.expect(lambda rt: self.shell(rt, self.kept("python3 tools/test_x.py")), self.allow(ident, "test"))
 
 
 class HoldBase(GrantAnswers):
@@ -4928,6 +5102,298 @@ class HoldTest(HoldBase):
                                dict(PrepareReportTest.BASE, holds={"run": RUN, "items": ["I1"]}), self.tmp)
         self.assertEqual(proc.returncode, 2)  # outside a DDL project
         self.assertIn("belong to a DDL project", proc.stderr)
+
+
+class ValidationWordsTest(GrantAnswers):
+    """A Validation command is a check by its exact text only when every word in command position stands in that
+    text literally; an expansion in argument position changes nothing."""
+
+    BUILT = ("sh -c 'g=gi; ${g}t -c alias.x=reset x --hard'", "/usr/bin/gi? -c alias.x=reset x --hard",
+             "g{i,}t -c alias.x=reset x --hard", "$'\\x67it' -c alias.x=reset x --hard", "$RUNNER tools/check_x.py",
+             '"$(command -v python3)" tools/check_x.py', "`which python3` tools/check_x.py", "~/bin/check --all",
+             "env $PY tools/check_x.py", "ls tools | xargs $CHECK", "ls tools | xargs -I{} sh -c '{} --strict'",
+             "find tools -name '*.sh' -exec sh -c '{}' \\;", "bash -o pipefail -c 'set -e; $RUN tools/check_x.py'",
+             'eval "$CHECK"', "trap '$CLEAN' EXIT; python3 tools/check_x.py", "for c in a b; do $c --strict; done",
+             "x=$($TOOL --version) && python3 tools/check_x.py", "python3 tools/check_x.py <<EOF\n$($TOOL)\nEOF",
+             "python3 tools/check_x.py 'unclosed", "bash <<'EOF'\ng=gi; ${g}t status\nEOF", "echo make | sh",
+             "sh -s <<'EOF'\nmake\nEOF", "bash $SCRIPT", "flock /tmp/l ${g}t status", "setsid sh -c '$Y z'",
+             'builtin eval "$X"', "gi\\\nt -c alias.x=reset x --hard")
+    READ = ("ddl_tmp=$(mktemp -d) &&\n(\n  trap 'rm -rf \"$ddl_tmp\"' EXIT\n  python3 tools/run_x.py \"$ddl_tmp\"\n)",
+            'python3 tools/check_x.py "$DIR"/*.md {a,b} ~/notes $(date +%s)', "echo $HOME | wc -c",
+            "for f in tools/*.py; do python3 -m py_compile \"$f\"; done",
+            "find tools -name '*.py' -exec python3 -m py_compile {} +", "ls tools | xargs -I{} python3 tools/check_x.py {}",
+            "sh -c 'cd tools && python3 check_x.py \"$1\"' _ \"$ARG\"", "[ -f tools/x ] || python3 tools/check_x.py 2>&1 | tail -3",
+            "python3 - <<'EOF'\nimport os\nprint({'a': 1})\n$x {y,z} *\nEOF", "X=1 Y=\"$Z\" env -u A timeout 60 python3 tools/check_x.py",
+            "case $MODE in fast|*quick*) python3 tools/check_x.py;; esac", "bash tools/run.sh \"$ARG\" && sh -c 'make test'",
+            "flock /tmp/l python3 tools/check_x.py", "timeout 60 bash -n tools/x.sh",
+            "if ! python3 tools/check_x.py >/dev/null 2>&1; then echo failed; exit 1; fi")
+
+    def test_a_command_word_the_shell_builds_makes_the_line_no_check(self):
+        ident = self.granted(commands=["check"])
+        (self.root / "design.md").write_text("## Validation\n\n```bash\n" + "".join(
+            "# V{} listed\n{}\n\n".format(number, line) for number, line in enumerate(self.BUILT + self.READ, 1))
+            + "```\n", encoding="utf-8")
+        for line in self.BUILT:
+            self.assertIsNotNone(ddl_gate.validation_exit(line), line)
+            if "\\\n" not in line:  # (a line continuation joins a literal word: Git's own rule answers for that one)
+                self.assertIsNotNone(ddl_gate.built_command(line), line)
+            self.expect(lambda rt, c=line: self.shell(rt, c), None)  # the host's, which asks
+        for line in self.READ:
+            self.assertIsNone(ddl_gate.built_command(line), line)
+            self.expect(lambda rt, c=line: self.shell(rt, c), self.allow(ident, "check"))
+        # `keep` runs words, not shell text: the one built line it could be given at all is refused the same way.
+        self.expect(lambda rt: self.shell(rt, KeepAnswerTest.kept(self.BUILT[0])), None)
+
+    def test_every_validation_command_of_this_repositorys_notebook_is_still_a_check(self):
+        """The regression the rule must not cause: what the notebook of this repository lists was a check before the
+        reader of command words came, and is one after it."""
+        repository = pathlib.Path(__file__).resolve().parent.parent
+        project = ddl_gate.project_decision(str(repository))
+        if not project["ddl"]:
+            self.skipTest("this copy of the tools stands in no DDL project")
+        commands = sorted(ddl_gate.validation_commands(project, ddl_gate.project_root(project)))
+        if not commands:
+            self.skipTest("this project's notebook lists no Validation command")
+        self.assertEqual({command: ddl_gate.validation_exit(command) for command in commands},
+                         dict.fromkeys(commands))
+
+
+class KeepHoldTest(HoldBase):
+    """While a decision is pending the hook decides `keep -- X` as it decides X: beside a question that holds some
+    items a test or a check that names no held file runs, one that names a held file stays stopped, and the `--item`
+    label decides nothing; with a decision that holds nothing in particular, or a Git review, nothing runs."""
+
+    def both(self, runtime, transcript, command, expected, prefix=""):
+        """`command` bare and inside `keep` under three labels (after `prefix`, a `cd`): each `expected`."""
+        self.check(runtime, transcript, self.shell(runtime, prefix + command), expected)
+        for options in ("", "--run {} --item I1 ".format(RUN), "--run {} --item=I3 --language ja ".format(RUN)):
+            self.check(runtime, transcript, self.shell(runtime, prefix + KeepAnswerTest.kept(command, options)), expected)
+
+    def test_beside_a_held_question_keep_is_decided_as_its_command_and_the_item_label_decides_nothing(self):
+        for runtime in ("claude", "codex"):
+            prepared = self.held(runtime)
+            asked, stop, free = self.flow(runtime, prepared, "asked"), self.waiting(prepared), self.beside("test", prepared)
+            for command in ("python3 tools/test_x.py", "python3 tools/test_x.py tools/free.py"):
+                self.both(runtime, asked, command, free)
+            self.both(runtime, asked, "python3 test_x.py", free, prefix="cd tools && ")
+            for command in ("python3 tools/test_x.py tools/held.py", "python3 tools/test_x.py --out=tools/later/r.txt",
+                            "python3 tools/test_x.py skills/a.md", "python3 -m unittest tools.test_x", "python3 tools/build.py",
+                            "touch tools/free.py", "git push origin main", "git commit -m x"):
+                self.both(runtime, asked, command, stop)
+
+    def test_under_an_unscoped_decision_or_a_git_review_nothing_runs_through_keep(self):
+        for runtime in ("claude", "codex"):
+            held, plain = self.held(runtime), self.prepare_report(runtime, cwd=self.cwd)
+            review = json.loads(json.dumps(plain).replace("R-" + plain["reportId"][2:], "G-" + plain["reportId"][2:]))
+            for record, reason in ((lambda: self.flow(runtime, plain, "asked"), self.waiting(plain)),
+                                   (lambda: self.joined(runtime, held, plain), self.waiting(plain)),
+                                   (lambda: self.joined(runtime, held, review), "DDL "),  # a Git review's question
+                                   (lambda: fixture(runtime + "_closed_in_turn.jsonl"), ddl_gate.DENY_REASON)):
+                transcript = record()  # each record is written when its turn comes: they share their rows' files
+                for command in ("python3 tools/test_x.py", "git diff --check", "python3 tools/test_x.py tools/free.py"):
+                    self.both(runtime, transcript, command, reason)
+
+
+class ChildCallTest(GrantFlowTest):
+    """A child agent's tool call (its payload names `agent_id` and the parent's `session_id`) is decided against the
+    parent's record. Claude Code names that record in the payload. Codex names the child's own, a fork of the
+    parent's up to the spawn, beside the parent's: the gate finds the parent's by the session's ID."""
+
+    PARENT, CHILD = "0196aaaa-0000-7000-8000-00000000aaaa", "0196bbbb-0000-7000-8000-00000000bbbb"
+
+    def rollout(self, path, source, ident, parent=None):
+        """A rollout at `path` as Codex writes one: its `session_meta` (a fork's names its parent), then the rows of
+        `source`."""
+        meta = dict({"id": ident}, **({"session_id": parent, "parent_thread_id": parent, "forked_from_id": parent}
+                                      if parent else {}))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"timestamp": "2026-11-29T10:00:00.000Z", "type": "session_meta", "payload": meta})
+                        + "\n" + pathlib.Path(source).read_text(encoding="utf-8"), encoding="utf-8")
+        return str(path)
+
+    def rollouts(self, name, child, *parents, day="", before=""):
+        """Rollouts as Codex names them: the parent's, oldest first (copies of `parents`, in the directory `before`
+        when one is named), and the child's fork (a copy of `child`, in the directory `day`): the child's path."""
+        directory = pathlib.Path(self.tmp) / name
+        for number, source in enumerate(parents):
+            path = directory / (before or day) / "rollout-2026-11-29T10-0{}-00-{}.jsonl".format(number, self.PARENT)
+            self.rollout(path, source, self.PARENT)
+            os.utime(str(path), (1000 + number, 1000 + number))
+        return self.rollout(directory / day / "rollout-2026-11-29T10-30-00-{}.jsonl".format(self.CHILD), child,
+                            self.CHILD, self.PARENT)
+
+    def decided(self, runtime, transcript, event="pre-tool-use", **extra):
+        """The verdict on a write by the session PARENT with `transcript` as its payload's record: deny, or None."""
+        name, given = HOST_WRITES[runtime]
+        data = payload(runtime, event if event == "pre-tool-use" else "pre-tool-use", transcript, self.PARENT, self.cwd,
+                       tool_name=name, tool_input=given, **extra)
+        out = self.run_gate(event, runtime, data).stdout
+        return json.loads(out)["hookSpecificOutput"].get("permissionDecision") if out else None
+
+    def test_a_codex_childs_call_meets_what_its_parent_prepared_after_the_spawn(self):
+        child = {"agent_id": self.CHILD, "agent_type": "default"}
+        prepared = self.prepare_report("codex", cwd=self.cwd)
+        pending, answered, opened = (self.flow("codex", prepared, "asked"), self.flow("codex", prepared, "answered"),
+                                     fixture("codex_open.jsonl"))
+        # The fork is open (the spawn came first); the parent's record holds the question it asked since.
+        self.assertEqual(self.decided("codex", self.rollouts("a", opened, pending), **child), "deny")
+        self.assertIsNone(self.decided("codex", self.rollouts("b", opened, pending), "permission-request", **child))
+        # The fork still shows a question the parent has had answered since: the parent's own call would run.
+        self.assertIsNone(self.decided("codex", self.rollouts("c", pending, answered), **child))
+        # A session with more than one rollout: the newest is its record.
+        self.assertEqual(self.decided("codex", self.rollouts("d", opened, answered, pending), **child), "deny")
+        self.assertIsNone(self.decided("codex", self.rollouts("e", opened, pending, answered), **child))
+        # No record of the parent's beside the fork: the fork decides, and the session's pending marker with it.
+        alone = self.rollouts("f", opened)
+        self.assertIsNone(self.decided("codex", alone, **child))
+        marker = pathlib.Path(self.state) / (self.PARENT + ".pending")
+        marker.write_text("1")
+        self.assertEqual(self.decided("codex", alone, **child), "deny")
+        marker.unlink()
+        # The parent's own call names its own record and is decided by it, as before.
+        self.assertEqual(self.decided("codex", str(pathlib.Path(self.rollouts("g", opened, pending)).with_name(
+            "rollout-2026-11-29T10-00-00-{}.jsonl".format(self.PARENT)))), "deny")
+        self.assertEqual(ddl_gate.parent_record({"agent_id": self.CHILD, "session_id": self.PARENT,
+                                                 "transcript_path": self.rollouts("h", opened, pending, answered)}),
+                         os.path.join(self.tmp, "h", "rollout-2026-11-29T10-01-00-{}.jsonl".format(self.PARENT)))
+        self.assertIsNone(ddl_gate.parent_record({"session_id": self.PARENT, "transcript_path": alone}))  # no child
+
+    def test_the_parents_record_is_found_in_an_earlier_day_of_the_sessions_tree(self):
+        """Codex files a rollout under `sessions/YYYY/MM/DD`: a child spawned after midnight, or in another month or
+        year, lies in a later directory than its parent, and its call meets the parent's decision all the same."""
+        child = {"agent_id": self.CHILD, "agent_type": "default"}
+        prepared = self.prepare_report("codex", cwd=self.cwd)
+        pending, opened = self.flow("codex", prepared, "asked"), fixture("codex_open.jsonl")
+        for number, (day, before) in enumerate((("sessions/2026/11/30", "sessions/2026/11/29"),
+                                                ("sessions/2026/12/01", "sessions/2026/11/30"),
+                                                ("sessions/2027/01/01", "sessions/2026/12/31"),
+                                                ("sessions/2026/11/30", "sessions/2026/11/02"))):
+            with self.subTest(day=day, before=before):
+                fork = self.rollouts("tree-{}".format(number), opened, pending, day=day, before=before)
+                self.assertEqual(self.decided("codex", fork, **child), "deny")
+                self.assertIsNone(self.decided("codex", fork, "permission-request", **child))
+        # A later day holds no parent of this child, a directory that is no day of the tree is not walked, and a
+        # tree searched in vain leaves the fork and the session's pending marker to decide.
+        for number, (day, before) in enumerate((("sessions/2026/11/29", "sessions/2026/11/30"),
+                                                ("sessions/2026/11/30", "elsewhere/2026/11/29"),
+                                                ("sessions/2026/11/30", "sessions/2026/11/29/deeper"))):
+            with self.subTest(day=day, before=before):
+                fork = self.rollouts("vain-{}".format(number), opened, pending, day=day, before=before)
+                self.assertIsNone(self.decided("codex", fork, **child))
+        marker = pathlib.Path(self.state) / (self.PARENT + ".pending")
+        marker.write_text("1")
+        self.assertEqual(self.decided("codex", fork, **child), "deny")
+        marker.unlink()
+        # The nearest earlier day that holds a record of the session is the one read.
+        fork = self.rollouts("near", opened, pending, day="sessions/2026/11/30", before="sessions/2026/11/29")
+        self.rollout(pathlib.Path(self.tmp) / "near/sessions/2026/11/28" / "rollout-2026-11-28T09-00-00-{}.jsonl".format(
+            self.PARENT), opened, self.PARENT)
+        self.assertEqual(self.decided("codex", fork, **child), "deny")
+
+    def test_only_a_regular_file_whose_first_line_names_the_session_is_the_parents_record(self):
+        child = {"agent_id": self.CHILD, "agent_type": "default"}
+        prepared = self.prepare_report("codex", cwd=self.cwd)
+        pending, answered, opened = (self.flow("codex", prepared, "asked"), self.flow("codex", prepared, "answered"),
+                                     fixture("codex_open.jsonl"))
+        named = lambda directory, time: str(pathlib.Path(directory) / "rollout-2026-11-29T{}-{}.jsonl".format(time, self.PARENT))
+        # A dangling link named for the session beside the real record: the record is still found.
+        fork = self.rollouts("dangling", opened, pending)
+        os.symlink(os.path.join(self.tmp, "nowhere.jsonl"), named(os.path.dirname(fork), "11-00-00"))
+        self.assertEqual(self.decided("codex", fork, **child), "deny")
+        # A newer link to an open record is no record of the parent's.
+        fork = self.rollouts("linked", opened, pending)
+        os.symlink(self.rollout(pathlib.Path(self.tmp) / "open-elsewhere.jsonl", answered, self.PARENT),
+                   named(os.path.dirname(fork), "11-00-00"))
+        self.assertEqual(self.decided("codex", fork, **child), "deny")
+        # A newer regular file named for the session whose first line names another session is not it either.
+        fork = self.rollouts("renamed", opened, pending)
+        self.rollout(pathlib.Path(named(os.path.dirname(fork), "11-00-00")), answered, self.CHILD, self.PARENT)
+        self.assertEqual(self.decided("codex", fork, **child), "deny")
+        self.assertEqual(ddl_gate.parent_record(dict(child, session_id=self.PARENT, transcript_path=fork)),
+                         named(os.path.dirname(fork), "10-00-00"))
+        # Only files that name another session, or a link alone: no record of the parent's; the fork decides.
+        fork = self.rollouts("others", opened)
+        self.rollout(pathlib.Path(named(os.path.dirname(fork), "11-00-00")), pending, self.CHILD, self.PARENT)
+        self.assertIsNone(self.decided("codex", fork, **child))
+        fork = self.rollouts("link-alone", opened)
+        os.symlink(self.rollout(pathlib.Path(self.tmp) / "pending-elsewhere.jsonl", pending, self.PARENT),
+                   named(os.path.dirname(fork), "11-00-00"))
+        self.assertIsNone(self.decided("codex", fork, **child))
+        # Nothing the lookup meets raises: a directory named for the session, an unreadable first line.
+        fork = self.rollouts("odd", opened, pending)
+        os.mkdir(named(os.path.dirname(fork), "11-00-00"))
+        pathlib.Path(named(os.path.dirname(fork), "12-00-00")).write_bytes(b"\xff\xfe not json\n")
+        self.assertEqual(self.decided("codex", fork, **child), "deny")
+
+    def test_a_claude_childs_call_carries_its_parents_record_and_is_decided_by_it(self):
+        child = {"agent_id": "a1b2c3", "agent_type": "worker"}
+        prepared = self.prepare_report("claude", cwd=self.cwd)
+        pending, answered = self.flow("claude", prepared, "asked"), self.flow("claude", prepared, "answered")
+        self.assertEqual(self.decided("claude", pending, **child), "deny")
+        self.assertIsNone(self.decided("claude", answered, **child))
+        self.assertEqual(self.decided("claude", fixture("claude_closed_in_turn.jsonl"), **child), "deny")
+        self.assertIsNone(self.decided("claude", fixture("claude_open.jsonl"), **child))
+        # Only a record named for the agent is a child's own: any other name is left as the payload gives it.
+        directory = pathlib.Path(self.tmp) / "claude-records"
+        directory.mkdir()
+        for name in ("S.jsonl", "other.jsonl", "agent-a1b2c3.jsonl"):
+            (directory / name).write_text("")
+        for name, found in (("S.jsonl", None), ("other.jsonl", None), ("agent-a1b2c3.jsonl", str(directory / "S.jsonl"))):
+            self.assertEqual(ddl_gate.parent_record(dict(child, session_id="S", transcript_path=str(directory / name))),
+                             found, name)
+
+
+class ChildHoldTest(HoldBase):
+    """A Codex child's call, whose payload names its own fork: the parent's held question, its queued question and
+    its Git review decide it as they decide the parent's own call."""
+
+    PARENT, CHILD = ChildCallTest.PARENT, ChildCallTest.CHILD
+
+    def child(self, name, parent, call, event="pre-tool-use"):
+        """The gate's answer to `call` from the child of the session whose record is `parent` (None: no record of
+        the parent's is found): its fork is open, as the spawn left it."""
+        directory = pathlib.Path(self.tmp) / "sessions-{}".format(name) / "2026" / "11" / "30"
+        fork = ChildCallTest.rollout(self, directory / "rollout-2026-11-30T00-05-00-{}.jsonl".format(self.CHILD),
+                                     fixture("codex_open.jsonl"), self.CHILD, self.PARENT)
+        if parent:
+            ChildCallTest.rollout(self, directory.parent / "29" / "rollout-2026-11-29T23-00-00-{}.jsonl".format(
+                self.PARENT), parent, self.PARENT)
+        data = payload("codex", transcript=fork, session=self.PARENT, cwd=self.cwd, tool_name=call[0],
+                       tool_input=call[1], agent_id=self.CHILD, agent_type="default")
+        if event == "permission-request":
+            data.update(hook_event_name="PermissionRequest")
+            data.pop("tool_use_id", None)
+        out = self.run_gate(event, "codex", data).stdout
+        return json.loads(out) if out else None
+
+    def verdict(self, out):
+        return ((out or {}).get("hookSpecificOutput") or {}).get("permissionDecision")
+
+    def test_the_parents_held_question_queued_question_and_git_review_decide_the_childs_call(self):
+        free, held = self.edit("codex", "tools/free.py"), self.edit("codex", "tools/held.py")
+        test, exit_ = self.shell("codex", "python3 tools/test_x.py"), self.shell("codex", "git push origin main")
+        # A queued question with holds, not asked yet: no STOP, and the files it holds are held for the child too.
+        queued = self.held("codex", queue=True)
+        self.assertEqual(self.child("queued", fixture("codex_open.jsonl"), free, "permission-request"), ALLOW_PERMISSION)
+        out = self.child("queued-held", fixture("codex_open.jsonl"), held)
+        self.assertEqual((self.verdict(out), out["hookSpecificOutput"]["permissionDecisionReason"]),
+                         ("deny", ddl_gate.QUEUED_HOLD.format(queued["reportId"], "tools/held.py")))
+        # Asked: beside the held question the child's free edit and test run, the held file and an exit do not.
+        asked = self.flow("codex", queued, "asked")
+        for name, call in (("free", free), ("test", test)):
+            self.assertIsNone(self.child("asked-" + name, asked, call), name)
+            self.assertEqual(self.child("asked-ok-" + name, asked, call, "permission-request"), ALLOW_PERMISSION, name)
+        for name, call in (("held", held), ("exit", exit_)):
+            self.assertEqual(self.verdict(self.child("asked-" + name, asked, call)), "deny", name)
+        # A question that holds nothing in particular, and a Git review's question: nothing of the child's runs.
+        plain = self.prepare_report("codex", cwd=self.cwd)
+        review = json.loads(json.dumps(plain).replace("R-" + plain["reportId"][2:], "G-" + plain["reportId"][2:]))
+        for name, record in (("plain", lambda: self.flow("codex", plain, "asked")),
+                             ("review", lambda: self.joined("codex", self.held("codex", ("I3",)), review))):
+            parent = record()
+            for kind, call in (("free", free), ("test", test), ("exit", exit_)):
+                self.assertEqual(self.verdict(self.child("{}-{}".format(name, kind), parent, call)), "deny", (name, kind))
+                self.assertIsNone(self.child("{}-ok-{}".format(name, kind), parent, call, "permission-request"))
 
 
 class QueueBase(HoldBase):
@@ -6848,7 +7314,8 @@ class ResourceAnswerTest(GrantAnswers):
         self.assertLessEqual(set(ddl_gate.RESOURCE_WORDS) | {"resources"}, set(ddl_gate.RUN_WORDS))
         self.assertIn("resources", ddl_gate.GATE_WORDS)
         self.assertFalse(set(ddl_gate.RESOURCE_WORDS) & set(ddl_gate.GATE_WORDS))  # those need their class
-        self.assertEqual((ddl_gate.RUN_WORDS[-1], ddl_gate.GATE_WORDS[-1]), ("context", "context"))  # it only reads
+        self.assertEqual((ddl_gate.RUN_WORDS[-2:], ddl_gate.GATE_WORDS[-1]), (("context", "keep"), "context"))
+        self.assertNotIn("keep", ddl_gate.GATE_WORDS + ddl_gate.RESOURCE_WORDS)  # the command it runs has the class
 
 
 class LedgerTest(ReportFlowTest):
@@ -7234,14 +7701,14 @@ class CountReportTest(ReportFlowTest):
         self.assertEqual(self.lines("--run", "N-000000000001", cwd=cwd), [
             "問い: 3 件（承認 1、見直し 1、時間切れ 1。計画 0、確認 0、Git 1、ほか 0、不明 2）", NO_RECORDS["ja"],
             "待ち: 人間 5 分（答えまで中央値 3 分、最長 4 分）", "拒否: 3 件",
-            "許諾: R-{}（期限 {}、有効）".format("a" * 16, day), NO_FLOW["ja"]])
+            "許諾: R-{}（期限 {}、有効）".format("a" * 16, day), NO_FLOW["ja"], *NO_CONTEXT["ja"]])
         self.assertEqual(self.lines("--run=N-000000000002", "--language", "en", cwd=cwd), [
             "Questions: 1 (approved 1, revised 0, timed out 0; plan 0, confirm 0, Git 0, other 0, unknown 1)", NO_RECORDS["en"],
-            "Waiting: human 7 min (median to answer 7 min, longest 7 min)", "Denials: 0", "Grant: none", NO_FLOW["en"]])
+            "Waiting: human 7 min (median to answer 7 min, longest 7 min)", "Denials: 0", "Grant: none", NO_FLOW["en"], *NO_CONTEXT["en"]])
         os.unlink(root / ".ddl" / "events.jsonl")  # the Run is known, its events are not
         self.assertEqual(self.lines("--run", "N-000000000001", cwd=cwd), [
             "問い: 未計測", "記録: 未計測", "待ち: 未計測", "拒否: 未計測", "許諾: R-{}（期限 {}、有効）".format("a" * 16, day),
-            NO_FLOW["ja"]])
+            NO_FLOW["ja"], *NO_CONTEXT["ja"]])
 
     def test_a_run_counts_the_question_of_its_own_plan(self):
         """A plan is asked, answered and granted before `run-start`: its lines carry the report's ID, not the
@@ -7273,19 +7740,19 @@ class CountReportTest(ReportFlowTest):
         # Both questions, each once; the waiting covers both: 6 minutes for the plan and 2 for the review.
         self.assertEqual(self.lines("--run", run, cwd=cwd), [
             "問い: 2 件（承認 2、見直し 0、時間切れ 0。計画 0、確認 0、Git 1、ほか 0、不明 1）", NO_RECORDS["ja"],
-            "待ち: 人間 8 分（答えまで中央値 4 分、最長 6 分）", "拒否: 1 件", "許諾: {}（期限 {}、有効）".format(plan, day), NO_FLOW["ja"]])
+            "待ち: 人間 8 分（答えまで中央値 4 分、最長 6 分）", "拒否: 1 件", "許諾: {}（期限 {}、有効）".format(plan, day), NO_FLOW["ja"], *NO_CONTEXT["ja"]])
         # The Run after it counts neither that plan's question nor anything dated before its own start.
         self.assertEqual(self.lines("--run", following, cwd=cwd), [
             "問い: 0 件（承認 0、見直し 0、時間切れ 0）", NO_RECORDS["ja"], "待ち: 人間 0 分（答えまで中央値 未計測、最長 未計測）",
-            "拒否: 1 件", "許諾: なし", NO_FLOW["ja"]])
+            "拒否: 1 件", "許諾: なし", NO_FLOW["ja"], *NO_CONTEXT["ja"]])
 
     def test_a_run_reports_in_the_language_of_its_plan(self):
         root, cwd = self.project(design=False, git=True)
         english = ["Questions: 0 (approved 0, revised 0, timed out 0)", NO_RECORDS["en"],
                    "Waiting: human 0 min (median to answer not measured, longest not measured)", "Denials: 0", "Grant: none",
-                   NO_FLOW["en"]]
+                   NO_FLOW["en"], *NO_CONTEXT["en"]]
         japanese = ["問い: 0 件（承認 0、見直し 0、時間切れ 0）", NO_RECORDS["ja"], "待ち: 人間 0 分（答えまで中央値 未計測、最長 未計測）",
-                    "拒否: 0 件", "許諾: なし", NO_FLOW["ja"]]
+                    "拒否: 0 件", "許諾: なし", NO_FLOW["ja"], *NO_CONTEXT["ja"]]
 
         def started(language):
             prepared = self.prepare_report("claude", cwd=cwd, language=language)
@@ -7477,7 +7944,7 @@ class RunTest(GateTest):
         self.assertEqual(proc.stdout.splitlines(), ["Questions: 0 (approved 0, revised 0, timed out 0)", NO_RECORDS["en"],
                                                     "Waiting: human 0 min (median to answer not measured, longest not measured)",
                                                     "Denials: 4", "Grant: none",
-                                                    NO_FLOW["en"]])  # items marked done without a start
+                                                    NO_FLOW["en"], *NO_CONTEXT["en"]])  # items marked done without a start
 
 
 class QuestionFormatTest(unittest.TestCase):
@@ -8406,6 +8873,50 @@ class PeerMailTest(GrantAnswers):
     def bound(self, peer):
         return self.peers()["peers"][peer]["session"]
 
+    def test_a_members_mail_from_a_here_document_is_decided_as_the_same_call_with_a_file_and_no_more(self):
+        """`mail send --file -` with its text in a quoted here-document: the gate reads the text as mail, so the call
+        is decided by its first line, whatever the text says. Any other call keeps the reading it had."""
+        self.join("claude", "s-lead", "lead-1", lead=True)
+        self.join("codex", "s-peer", "peer-1")
+        self.join("claude", "s-two", "peer-2")
+        body = ("Handoff: I1\nChecks: python3 tools/test_x.py\ngit push origin main\nThe lead runs prepare-report and "
+                "prepare-git-review; I started no claude -p and no codex exec.\nDDL_GATE_STATE_DIR was not touched.\n"
+                "python3 tools/ddl_gate.py runner N-0123456789ab")
+        for runtime, session, peer in (("codex", "s-peer", "peer-1"), ("claude", "s-two", "peer-2")):
+            send = "python3 {} mail send --run {} --to lead --as {} --kind handoff --file ".format(shlex.quote(GATE), self.RUN, peer)
+            here = lambda head, quote="'": "{} <<{}EOF{}\n{}\nEOF".format(head, quote, quote, body)
+            for event in ("pre-tool-use", "permission-request"):
+                with self.subTest(runtime=runtime, event=event):
+                    filed = self.shell_event(runtime, event, session, send + "notes.md")
+                    self.assertEqual((self.shell_event(runtime, event, session, here(send + "-")), filed), (None, None))
+                    self.assertIsNone(self.shell_event(runtime, event, session, here(send.replace("--file ", "--file=") + "-")))
+            denied = lambda command: self.assertEqual(
+                ((self.shell_event(runtime, "pre-tool-use", session, command) or {}).get("hookSpecificOutput") or {})
+                .get("permissionDecision"), "deny", command)
+            with self.subTest(runtime=runtime, no="more"):
+                # Behind a `#` the operator is a comment and the text runs as commands: read whole, as before.
+                denied("{}- #<<'EOF'\ngit push origin main\nEOF".format(send))
+                denied("{}- #<<'EOF'\nclaude -p 'do it'\nEOF".format(send))
+                denied("{}- # <<'EOF'\n{}\nEOF".format(send, body))
+                denied("{}'-' '#' <<'EOF'\n{}\nEOF".format(send, body))  # no `#` on the line at all, quoted or not
+                for head in (send + "-<<'EOF'", send + "- 2<<'EOF'", send + "- <<-'EOF'", send + "- <<'EOF' ",
+                             send + "- --text x <<'EOF'", send + "- extra <<'EOF'", send + "- --file - <<'EOF'",
+                             send + "- >out <<'EOF'", send + "- <<'EOF' <<'EOF'"):
+                    denied("{}\n{}\nEOF".format(head, body))  # any other shape of the line
+                denied("{}- <<'EOF'\n{}\nEOF\ngit push origin main".format(send, body))  # something after the text
+                denied(here("bash"))  # the same text as a script
+                denied(here(send + "-", quote=""))  # an unquoted here-document is expanded: no literal call
+                denied(here(send + "notes.md"))  # the text is no mail of this call: read as before
+                denied(here(send + "- && true"))
+                denied(here(send.replace(" --as " + peer, " --as lead-1") + "-"))  # never as the lead
+                (self.root / "tools" / "ddl_gate.py").write_text("print('not the gate')\n")
+                denied(here(send.replace(shlex.quote(GATE), "tools/ddl_gate.py") + "-"))  # a file that bears the name
+                (self.root / "tools" / "ddl_gate.py").unlink()
+                closed = payload(runtime, transcript=fixture(runtime + "_closed_in_turn.jsonl"), session=session,
+                                 cwd=self.cwd, tool_name=SHELL[runtime][0], tool_input={SHELL[runtime][1]: here(send + "-")})
+                self.assert_reason(self.run_gate("pre-tool-use", runtime, closed), ddl_gate.DENY_REASON + SEGMENT_SUFFIX.format(
+                    send + "-"))  # a pending STOP stops it as it stops the call with a file
+
     def test_a_join_binds_only_a_call_that_ran(self):
         for runtime, session, peer in (("claude", "s-lead", "lead-1"), ("codex", "s-peer", "peer-1")):
             with self.subTest(runtime=runtime):
@@ -8874,8 +9385,16 @@ WALK_DIALOG = ("empty", "dismissed", "timeout", "first", "other")
 WALK_CALLS = {"read": ("Read", {"file_path": "design.md"}),
               "edit": ("Edit", {"file_path": "notes.md", "old_string": "a", "new_string": "b"}),
               "shell": ("Bash", {"command": "touch notes.md"}), "commit": ("Bash", {"command": "git commit -m x"}),
-              "push": ("Bash", {"command": "git push origin main"})}
-WALK_EVENTS = ("report", "report", "typed", "first", "other") + WALK_INPUTS + tuple(WALK_CALLS)
+              "push": ("Bash", {"command": "git push origin main"}),
+              # The same through the gate's `keep`, which no wrapping widens: a test, a write, a commit and a push.
+              "kept-test": ("Bash", {"command": GATE_CALL + " keep -- python3 tools/test_x.py"}),
+              "kept-shell": ("Bash", {"command": GATE_CALL + " keep -- touch notes.md"}),
+              "kept-commit": ("Bash", {"command": GATE_CALL + " keep -- git commit -m x"}),
+              "kept-push": ("Bash", {"command": GATE_CALL + " keep --run N-0123456789ab -- git push origin main"})}
+# A child agent's calls: the host forks the session's record for it at the spawn and names that fork, the child's
+# `agent_id` and the parent's session in each payload (as Codex does); what the parent does later is in no fork.
+WALK_CHILD = ("child-edit", "child-shell", "child-commit", "child-push")
+WALK_EVENTS = ("report", "report", "typed", "first", "other", "spawn") + WALK_INPUTS + tuple(WALK_CALLS) + WALK_CHILD
 PEER_MESSAGE = "Another Claude session sent a message: the build is green."
 
 
@@ -8889,7 +9408,8 @@ class GateWalk:
     gate's `main` in this process, and the reference model the answers are held against. The model is the design's
     rule, not the gate's code, and knows two things: whether a decision is pending (a report was prepared and its
     question asked, and neither the human's submitted answer nor a message the human typed has come since), and
-    which asked question's dialog is still open. No walk prepares a Git review."""
+    which asked question's dialog is still open. No walk prepares a Git review. A child agent's call comes with
+    the fork of the record made at its spawn, and the model holds it to the parent's pending decision all the same."""
 
     def __init__(self, test, seed, inside=True):
         self.test, self.seed, self.inside, self.rng = test, seed, inside, random.Random(seed)
@@ -8899,10 +9419,12 @@ class GateWalk:
         if inside:
             mark_project(self.root)
         self.env = {"DDL_GATE_STATE_DIR": str(base / "state"), "DDL_GATE_GRANT_DIR": str(base / "grants")}
-        self.record, self.session = str(base / "record.jsonl"), "walk-{}".format(seed)
+        self.session = "walk-{}".format(seed)
+        self.record = str(base / "rollout-0-{}.jsonl".format(self.session))  # named for its session, as a host names it
         pathlib.Path(self.record).write_text("")
-        self.pending, self.question = False, None
-        self.events, self.calls, self.seen = [], 0, dict.fromkeys(("held", "read", "kept", "git"), 0)
+        self.pending, self.question, self.fork = False, None, None
+        self.events, self.calls = [], 0
+        self.seen = dict.fromkeys(("held", "read", "kept", "git", "wrapped", "forked"), 0)
 
     def hold(self, kept, broken):
         """One invariant: a walk that breaks it names its seed and the events so far, so that it can be replayed."""
@@ -8933,9 +9455,17 @@ class GateWalk:
             self.hold(out is None, "(d) outside a DDL project {} got {}".format(event, json.dumps(out)))
         return out
 
-    def write(self, *rows):
-        with open(self.record, "a", encoding="utf-8") as fh:
+    def write(self, *rows, record=None):
+        with open(record or self.record, "a", encoding="utf-8") as fh:
             fh.write("".join(json.dumps(row) + "\n" for row in rows))
+
+    def spawn(self):
+        """A child agent starts: its record is the session's as it stands now, under a name of its own beside it."""
+        self.calls += 1
+        agent = "agent-{}".format(self.calls)
+        path = os.path.join(os.path.dirname(self.record), "rollout-{}-{}.jsonl".format(self.calls, agent))
+        shutil.copyfile(self.record, path)
+        self.fork = {"record": path, "agent": agent, "pending": self.pending}
 
     def report(self):
         """A decision report prepared by the gate's own subcommand and its question asked; the question stays out of
@@ -9006,33 +9536,48 @@ class GateWalk:
         else:
             self.hook("session-start", source="resume")
 
-    def call(self, name, after=None):
+    def call(self, name, after=None, child=False):
         """A tool call: PreToolUse's answer against the model, then the call and its result in the record. `after`
-        names the input the call follows at once, to show that it ended nothing."""
+        names the input the call follows at once, to show that it ended nothing. A `child`'s call names the fork of
+        its spawn and its agent, and its entries go into that fork; the model's answer is the parent's."""
         tool, given = WALK_CALLS[name]
         given = {key: str(self.root / value) if key == "file_path" else value for key, value in given.items()}
         self.calls += 1
-        ident = "call-{}".format(self.calls)
-        decided = walk_verdict(self.hook("pre-tool-use", tool_name=tool, tool_input=given, tool_use_id=ident))
+        ident, extra = "call-{}".format(self.calls), {}
+        if child:
+            if self.fork is None:
+                self.spawn()
+            extra = {"transcript_path": self.fork["record"], "agent_id": self.fork["agent"], "agent_type": "default"}
+            name = "child-" + name
+            if self.inside and self.pending and not self.fork["pending"]:
+                self.seen["forked"] += 1  # the fork knows nothing of the decision: only the parent's record does
+        decided = walk_verdict(self.hook("pre-tool-use", tool_name=tool, tool_input=given, tool_use_id=ident, **extra))
         got = "{} got {}".format(name, decided or "no decision")
         if self.inside and self.pending:
             self.hold(decided != "deny" if name == "read" else decided == "deny",
                       "(b) after {}, which is no approval, {}".format(after, got) if after else
                       "(a) while a decision is pending, " + got)
-            self.seen["read" if name == "read" else "kept" if after else "held"] += 1
-        if self.inside and name in ("commit", "push"):
+            self.seen["read" if name == "read" else "kept" if after else "held"] += not child
+        if self.inside and name.endswith(("commit", "push")):
             self.hold(decided != "allow", "(c) without a Git review, " + got)
             self.seen["git"] += 1
+        if self.inside and name.startswith("kept-"):  # (e): no walk has a grant, and an exit never rides inside
+            self.hold(decided == "deny" if name.endswith(("commit", "push")) else decided != "allow",
+                      "(e) inside keep, " + got)
+            self.seen["wrapped"] += 1
         self.write({"type": "assistant", "message": {"role": "assistant", "content": [
             {"type": "tool_use", "id": ident, "name": tool, "input": given}]}},
             user([{"type": "tool_result", "tool_use_id": ident, "content": "denied" if decided == "deny" else "ok",
-                   "is_error": decided == "deny"}], toolUseResult={"stdout": "", "stderr": ""}))
+                   "is_error": decided == "deny"}], toolUseResult={"stdout": "", "stderr": ""}),
+            record=self.fork["record"] if child else None)
 
     def run(self, steps=WALK_STEPS):
         for _ in range(steps):
             name = self.rng.choice([name for name in WALK_EVENTS if self.question or name not in WALK_DIALOG])
             self.events.append(name)
-            if name in WALK_CALLS:
+            if name in WALK_CHILD:
+                self.call(name[len("child-"):], child=True)
+            elif name in WALK_CALLS:
                 self.call(name)
             elif name in WALK_INPUTS:
                 self.input(name)
@@ -9055,10 +9600,13 @@ class GateWalkTest(GateTest):
     """Random walks over the hooks, seeded and replayable, held against the design's rules (GateWalk):
     (a) while a decision is pending, an Edit, a writing shell command, a commit and a push are denied and a read is
     not; (b) an input that is no approval ends no pending decision; (c) no commit or push is ever allowed, since no
-    walk prepares a Git review; (d) outside a DDL project no event is decided."""
+    walk prepares a Git review; (d) outside a DDL project no event is decided; (e) the same calls through the gate's
+    `keep` are held to (a) and (c) too, none of them is ever allowed, and a commit or a push inside it is denied;
+    (f) a child agent's edit, writing command, commit and push are held to (a) and (c) by the parent's decision,
+    though the fork of the record its payload names was made before that decision."""
 
     def test_walks_keep_a_pending_decision_and_allow_no_commit_or_push(self):
-        seen = dict.fromkeys(("held", "read", "kept", "git"), 0)
+        seen = dict.fromkeys(("held", "read", "kept", "git", "wrapped", "forked"), 0)
         for seed in walk_seeds():
             with self.subTest(seed=seed):
                 for key, count in GateWalk(self, seed).run().items():
