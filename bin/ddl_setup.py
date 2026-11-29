@@ -104,33 +104,41 @@ its own, `fish -C`, and a runner's option that takes a command as one string (`n
 escaped or quoted parenthesis inside a command substitution; a wildcard over a relative `bin`
 directory such as `.venv/bin/*` (only one over a system directory is a finding).
 
-The start-up check (doctor). A session starts with material it did not ask for: the notebook, the
-project's instruction file, the host's user-level instruction file, Claude's memory index for the
-project, and the descriptions of the skills (for Claude Code those of the skills it offers to the
-model; the line also says how many it does not offer). For each installed host doctor asks that host's
-installed gate (`<its hooks>/ddl_gate.py context --startup --runtime <host> --cwd <the current
-directory>`) and prints a section `== start-up (<host>)` before the exit audit: one line per
-material with its bytes, and `of <limit>` where the gate gives a limit (the notebook has none yet);
-a value the gate could not derive is printed as `not measured` and is never a finding. The limits
-are the gate's, and doctor counts by the numbers alone: a material is over its limit when the
-gate's output gives it a whole-number size and a whole-number limit and the size is the larger. Its
-line has the status `over` and says which file to shorten: the user-level instruction file belongs
-to the personal environment, the project's to the project. A name the gate lists in its `over`
-without such numbers is never counted; where that list differs from what the numbers give, one
-line says so. The section ends with `start-up: N over a limit (not counted)`. A check that was not
-made is one line `start-up check could not run: …` that says why and ends with `(run install)`, at
-most one in a section: a gate that is not installed, fails or does not answer in 30 seconds,
-output that is no JSON object or holds no sizes, a gate that names no limits (an older one) or
-limits that cannot be read (the sizes it gave are still printed), and a check made in part, where
-the gate gives a size and no limit for the project's or the user-level instruction file, the
-memory index or the skills (the line names the limits that are missing; a material that is not
-measured or not there needs none), or a limit for a material without a size. Like the exit
-audit's, all of this is information and changes neither the counts nor the exit code;
-`doctor --strict` counts each material over its limit as `not OK`, ends that line with
-`(counted)`, and prints and counts a check that could not run as `not OK`, once for the section:
-strict does not pass a check it did not make. Only where the gate itself answers that the current
-directory is no DDL project (`{"project": false}`) is there nothing to check: one line says that
-nothing is measured, and nothing is counted.
+The start-up check (doctor). A session starts with material it did not ask for: the notebook's
+outline (or the whole notebook), the project's instruction file, the host's user-level instruction
+file, Claude's memory index for the project, and the descriptions of the skills (for Claude Code
+those of the skills it offers to the model; the line also says how many it does not offer). For each
+installed host doctor asks that host's installed gate (`<its hooks>/ddl_gate.py context --startup
+--runtime <host> --cwd <the current directory>`) and prints a section `== start-up (<host>)` before
+the exit audit: one line per material with its bytes `of <limit>`; a value the gate could not derive
+is printed as `not measured` and is never a finding. The notebook's line gives the bytes of what
+loads, says which form that is as the gate reports it (`its outline`, `whole`, `nothing loads`) and
+adds the bytes of the notebook itself. The limits are the gate's, and doctor counts by the numbers
+alone: a material is over its limit when the gate's output gives it a whole-number size and a
+whole-number limit and the size is the larger. Its line has the status `over` and says what to
+shorten: the user-level instruction file belongs to the personal environment, the project's file and
+the notebook to the project, and an outline is shortened in the notebook (retire scenes, tidy the
+items' heading sentences). Under an outline over its limit, lines `notebook's outline by section: …`
+and `… by scene: …` give the bytes of each part as the gate itemizes them, in its order; no line is
+longer than 500 characters, so a long list goes on in further lines. Where the gate reports that the
+instruction file's line under `## Notebook` names the notebook itself, so that the whole notebook
+loads, one line says so, quotes the line the generated template has for the outline (Codex's has
+none) and names the template's section; that is the project's choice and is never counted. A name
+the gate lists in its `over` without such numbers is never counted; where that list differs from
+what the numbers give, one line says so. The section ends with
+`start-up: N over a limit (not counted)`. A check that was not made is one line
+`start-up check could not run: …` that says why and ends with `(run install)`, at most one in a
+section: a gate that is not installed, fails or does not answer in 30 seconds, output that is no
+JSON object or holds no sizes, a gate that names no limits (an older one) or limits that cannot be
+read (the sizes it gave are still printed), and a check made in part, where the gate gives a size
+and no limit for one of these five materials (the line names the limits that are missing: an older
+gate has none for the notebook; a material that is not measured or not there needs none), or a limit
+for a material without a size. Like the exit audit's, all of this is information and changes neither
+the counts nor the exit code; `doctor --strict` counts each material over its limit as `not OK`,
+ends that line with `(counted)`, and prints and counts a check that could not run as `not OK`, once
+for the section: strict does not pass a check it did not make. Only where the gate itself answers
+that the current directory is no DDL project (`{"project": false}`) is there nothing to check: one
+line says that nothing is measured, and nothing is counted.
 
 The grant store (`$DDL_GATE_GRANT_DIR`, else `$XDG_STATE_HOME/ddl-gate`, else
 `$HOME/.local/state/ddl-gate`) is created by the gate hook when it first needs it, never by
@@ -1761,8 +1769,14 @@ def doctor_grant_store(report):
 # current directory (`context --startup`: bytes) and names the limits; doctor renders that JSON and counts by its
 # numbers. The limits live in the gate alone, and the gate's own list `over` is only compared with what they give.
 NOT_MEASURED = "not measured"  # the gate's word for a value it could not derive
-STARTUP_MATERIALS = ("notebook", "guidance", "userGuidance", "memory", "skills")  # the gate's names, in printed order
-STARTUP_LIMITED = ("guidance", "userGuidance", "memory", "skills")  # a measured one needs a limit; the notebook has none yet
+# The gate's names, in printed order. A measured one needs a limit: an older gate has none for the notebook.
+STARTUP_MATERIALS = ("notebook", "guidance", "userGuidance", "memory", "skills")
+# The gate's `notebookForm`, in the words of the notebook's line: what a session's context holds of it at the start.
+NOTEBOOK_FORMS = {"outline": "its outline", "whole": "whole", "none": "nothing loads"}
+OUTLINE_SHORTEN = "shorten the outline in the project's notebook: retire scenes or tidy the items' heading sentences"
+# The gate's lists for an outline over its limit, each with the key of a part's title: [{<key>, bytes}].
+OUTLINE_PARTS = (("notebookSections", "section"), ("notebookScenes", "scene"))
+OUTLINE_TITLE = 80  # characters of one part's title in a line
 STARTUP_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{0,39}")
 STARTUP_UNRUN = "start-up check could not run"
 STARTUP_TIMEOUT = 30  # seconds for one call of the installed gate
@@ -1777,7 +1791,8 @@ def is_size(value):
 def startup_words(key):
     """For each material the gate measures for `key`: (what a line calls it, how to shorten one over its limit).
     The user-level instruction file belongs to the personal environment, the project's to the project. The
-    user-level directory is the one the gate reads: `$CODEX_HOME` before `$HOME/.codex` for Codex."""
+    notebook's words are for one that loads whole: its outline has OUTLINE_SHORTEN. The user-level directory is
+    the one the gate reads: `$CODEX_HOME` before `$HOME/.codex` for Codex."""
     rt = RUNTIMES[key]
     user = home() / rt["home"]
     if key == "codex" and os.environ.get("CODEX_HOME"):
@@ -1795,19 +1810,69 @@ def startup_words(key):
     }
 
 
+def outline_parts(data):
+    """The lines under an outline over its limit, from the gate's lists (OUTLINE_PARTS): `notebook's outline by
+    <section|scene>: <title>: <n> B; …`, the parts in the gate's order. No line is longer than LINE_LIMIT: a list
+    goes on in a further line that starts the same way, and a title is one line of at most OUTLINE_TITLE characters.
+    A part the gate gives no title or neither a whole-number size nor `not measured` is left out, and so is a list
+    the gate does not send."""
+    lines = []
+    for listed, key in OUTLINE_PARTS:
+        parts, head, line = data.get(listed), f"notebook's outline by {key}: ", ""
+        for part in parts if isinstance(parts, list) else []:
+            title, size = (part.get(key), part.get("bytes")) if isinstance(part, dict) else (None, None)
+            title = " ".join(title.split()) if isinstance(title, str) else ""
+            if not (title and (is_size(size) or size == NOT_MEASURED)):
+                continue
+            title = title if len(title) <= OUTLINE_TITLE else title[:OUTLINE_TITLE - 1] + "…"
+            told = f"{title}: {size} B" if is_size(size) else f"{title}: {NOT_MEASURED}"
+            if line and len(line) + 2 + len(told) > LINE_LIMIT:
+                lines.append(("info", line))
+                line = ""
+            line = f"{line}; {told}" if line else head + told
+        if line:
+            lines.append(("info", line))
+    return lines
+
+
+def whole_notebook_line(key):
+    """What doctor says where the instruction file's line under `## Notebook` names the notebook itself, so that
+    the whole notebook loads: that, and the line the instruction file DDL generates for `key` has there for the
+    outline, read from that template (the first `@…` line of its `## Notebook` section whose path holds
+    `.ddl/outline/`). The template is named for that section either way: it says how another place writes the
+    line, and what loads where it has none (Codex's). Doctor edits no line."""
+    rt = RUNTIMES[key]
+    template, section, line = ROOT / rt["project_src"] / rt["instruction"], False, None
+    for row in read_text(template).splitlines():
+        if row.startswith("## "):
+            section = row.strip() == "## Notebook"
+        elif section and re.fullmatch(r"@\S*\.ddl/outline/\S+", row.strip()):
+            line = row.strip()
+            break
+    return ("notebook: the project instruction file's line under `## Notebook` names the notebook itself, so the "
+            "whole notebook loads; " + (f"the template's line there loads the outline: `{line}` (" if line else
+                                        "the template has no line for the outline (")
+            + f"see `## Notebook` of {pretty(template)})")
+
+
 def startup_lines(key, text, strict=False):
     """One host's start-up section from the text its gate printed for `context --startup`, as [(status, text)].
 
-    `info`: one line per material with its bytes, and `of <limit>` where the gate gives a limit; a value the gate
-    could not derive is printed as `not measured`. `over`: a material whose size and limit are both whole numbers
-    in that text, the size the larger; the line says which file to shorten. Nothing else is a finding: not a name
-    the gate lists in its `over`, not a size without a limit, not a limit without a size. Where the gate's `over`
-    differs from what the numbers give, one line says so. `unrun`: the check was not made, and the line says why
-    and what to do; a section holds at most one. That is text that is no JSON object or holds no sizes, a gate
-    that names no limits (an older one) or limits that cannot be read (the sizes are still printed), and a check
-    made in part: a measured size of STARTUP_LIMITED without a limit, or a limit whose material has no size (a
-    material that is not measured or not there needs no limit). The caller counts `over` and `unrun` as not OK
-    only with strict. Only the gate's own answer `{"project": false}` means there is nothing to check.
+    `info`: one line per material with its bytes `of <limit>`; a value the gate could not derive is printed as
+    `not measured`. The notebook's line says which form loads as the gate reports it (`notebookForm`, in
+    NOTEBOOK_FORMS' words) and adds the bytes of the notebook itself (`notebookWhole`); a key the gate does not
+    send adds nothing. `over`: a material whose size and limit are both whole numbers in that text, the size the
+    larger; the line says what to shorten, and under an outline over its limit the gate's parts follow
+    (outline_parts). Nothing else is a finding: not a name the gate lists in its `over`, not a size without a
+    limit, not a limit without a size, and not a whole notebook the instruction file's line asks for
+    (`notebookLine` is `notebook` and `notebookForm` is `whole`: one `info` line, whole_notebook_line; none for a
+    notebook that has no outline, and none where nothing loads). Where the gate's `over` differs from what the
+    numbers give, one line says so. `unrun`: the check was not made, and the line says why and what to do; a
+    section holds at most one. That is text that is no JSON object or holds no sizes, a gate that names no limits
+    (an older one) or limits that cannot be read (the sizes are still printed), and a check made in part: a
+    measured size of STARTUP_MATERIALS without a limit, or a limit whose material has no size (a material that
+    is not measured or not there needs no limit). The caller counts `over` and `unrun` as not OK only with
+    strict. Only the gate's own answer `{"project": false}` means there is nothing to check.
     """
     try:
         data = json.loads(text)
@@ -1829,10 +1894,17 @@ def startup_lines(key, text, strict=False):
     if unread:
         limits = {}
     words, lines, found, unlimited, unsized = startup_words(key), [], [], [], []
+    # Beside `startup`, for the notebook: which form loads, and the bytes of the notebook itself.
+    form, whole = data.get("notebookForm"), data.get("notebookWhole")
+    form = form if isinstance(form, str) and form in NOTEBOOK_FORMS else None
     # A material only a newer gate limits is checked by its numbers too; its name is all doctor has for it.
     for name in STARTUP_MATERIALS + tuple(name for name in limits if name not in STARTUP_MATERIALS):
         what, shorten = words.get(name, (name, "the installed gate limits it; this doctor does not know where it lives"))
         value, limit, more = sizes.get(name), limits.get(name), ""
+        if name == "notebook":
+            what += f" ({NOTEBOOK_FORMS[form]})" if form else ""
+            more = f"; the notebook itself is {whole} B" if is_size(whole) else ""
+            shorten = OUTLINE_SHORTEN if form == "outline" else shorten
         if name == "skills":  # {count, bytes, notOffered, plugins}: the bytes are those of the descriptions
             group = value if isinstance(value, dict) else {}
             value, count, kept_back = group.get("bytes"), group.get("count"), group.get("notOffered")
@@ -1848,16 +1920,19 @@ def startup_lines(key, text, strict=False):
         elif not is_size(value):
             unsized += [name] if limit is not None else []
             lines.append(("info", f"{what}: no size in the installed gate's output{more}"))
-        elif limit is None:
-            lacking = name in STARTUP_LIMITED and not unread
-            unlimited += [name] if lacking else []
-            lines.append(("info", f"{what}: {value} B{more}" + (
-                " (no limit in the installed gate's output)" if lacking else "" if unread else " (no limit yet)")))
+        elif limit is None:  # one of STARTUP_MATERIALS: any other name comes from the limits
+            unlimited += [] if unread else [name]
+            lines.append(("info", f"{what}: {value} B{more}"
+                                  + ("" if unread else " (no limit in the installed gate's output)")))
         elif value > limit:
             found.append(name)
             lines.append(("over", f"{what}: {value} of {limit} B{more}; {shorten}"))
         else:
             lines.append(("info", f"{what}: {value} of {limit} B{more}"))
+        if name == "notebook" and form == "outline" and name in found:
+            lines += outline_parts(data)
+        elif name == "notebook" and form == "whole" and data.get("notebookLine") == "notebook":
+            lines.append(("info", whole_notebook_line(key)))
     if unread:
         return lines + [("unrun", f"{STARTUP_UNRUN}: {unread}")]
     listed, counted = data.get("over"), "doctor counts by the sizes and limits"

@@ -46,10 +46,11 @@ FIXTURES = ROOT / "tools/fixtures"
 AUDIT = "== exit audit"
 STARTUP = "== start-up (Claude Code)"
 # What a gate prints for `context --startup`, and the two fields a gate with limits adds to it.
-SIZES = {"host": "claude", "startup": {"notebook": 90000, "guidance": 9000, "userGuidance": 15210, "memory": "not measured",
+SIZES = {"host": "claude", "startup": {"notebook": 31000, "guidance": 9000, "userGuidance": 15210, "memory": "not measured",
                                        "skills": {"count": 20, "bytes": 5972, "plugins": "not measured"}},
+         "notebookForm": "outline", "notebookWhole": 90000, "notebookLine": "outline",
          "notMeasured": ["startup.memory", "startup.skills.plugins"]}
-LIMITS = {"guidance": 12000, "userGuidance": 12000, "memory": 6000, "skills": 8000}
+LIMITS = {"notebook": 48000, "guidance": 12000, "userGuidance": 12000, "memory": 6000, "skills": 8000}
 
 
 def summary(exits, wrappers, counted="not counted", unaudited=0):
@@ -1329,7 +1330,7 @@ class SetupTest(unittest.TestCase):
             _, lines = self.doctor("--claude", *["--strict"][:strict])
             self.assertEqual(lines[lines.index(STARTUP):lines.index(AUDIT)], [
                 STARTUP,
-                "info      notebook: 90000 B (no limit yet)",
+                "info      notebook (its outline): 31000 of 48000 B; the notebook itself is 90000 B",
                 "info      project instruction file: 9000 of 12000 B",
                 "over      ~/.claude/CLAUDE.md: 15210 of 12000 B; shorten it in the personal environment "
                 "(it is not the project's file)",
@@ -1350,9 +1351,8 @@ class SetupTest(unittest.TestCase):
         differs = "info      start-up: the installed gate lists {} as over, its sizes and limits give {}; " \
                   "doctor counts by the sizes and limits"
         for data, count, said in (
-                # A name without a size or without a limit is never a finding, and the notebook has no limit yet.
+                # A name without a size is never a finding.
                 ({"startup": {}, "limits": {}, "over": ["ghost"]}, 0, differs.format("ghost", "nothing")),
-                ({"startup": {"notebook": 1}, "limits": {}, "over": ["notebook"]}, 0, differs.format("notebook", "nothing")),
                 (dict(SIZES, limits=LIMITS, over=["userGuidance", "memory"]), 1,
                  differs.format("userGuidance, memory", "userGuidance")),
                 # A size above its limit is one, also where the gate does not list it.
@@ -1364,7 +1364,6 @@ class SetupTest(unittest.TestCase):
                 lines, report = self.startup(strict=True)
                 self.assertEqual(lines[-2:], [said, f"info      start-up: {count} over a limit (counted)"])
                 self.assertEqual((len([line for line in lines if line.startswith("over")]), report.ok, report.bad), (count, 0, count))
-        self.assertEqual(lines[1], "info      notebook: 90000 B (no limit yet)")
         # The skills Claude Code does not offer to the model are told beside the count; the bytes alone are judged.
         for skills, line in (({"count": 1, "bytes": 8001, "notOffered": 8}, "over      skill descriptions (1 skill; 8 not offered "
                               "to the model): 8001 of 8000 B; shorten the `description` of the SKILL.md files in "
@@ -1377,10 +1376,59 @@ class SetupTest(unittest.TestCase):
         self.stand_in_gate(json.dumps(dict(SIZES, project=False, limits=LIMITS, over=["userGuidance"])))
         self.assertEqual(self.startup(strict=True)[1].bad, 1)
 
+    def test_start_up_says_which_form_of_the_notebook_loads_and_itemizes_an_outline_over_its_limit(self):
+        def told(size, form, line, whole=90000, key="claude", **more):
+            """The section's lines about the notebook from a gate that reports this size, form and line."""
+            data = dict(SIZES, startup=dict(SIZES["startup"], notebook=size, userGuidance=1), notebookForm=form,
+                        notebookWhole=whole, notebookLine=line, limits=LIMITS, over=["notebook"][:size > 48000], **more)
+            lines, _ = self.in_home(ddl_setup.startup_lines, key, json.dumps(data))
+            return [(status, text) for status, text in lines if text.startswith("notebook")]
+
+        # An outline over its limit: what to shorten, then the gate's parts, each list on as many lines as the cap asks.
+        parts = {"notebookSections": [{"section": "Intent", "bytes": 700}, {"section": "Experience", "bytes": 47301}],
+                 "notebookScenes": [{"scene": f"E{n} " + "x" * 60, "bytes": 1000 + n} for n in range(1, 11)]
+                 + [{"scene": "y" * 200, "bytes": 5}, {"scene": "no size"}, "no part"]}
+        over = told(48001, "outline", "outline", **parts)
+        self.assertEqual(over[:2], [
+            ("over", "notebook (its outline): 48001 of 48000 B; the notebook itself is 90000 B; shorten the outline in the "
+                     "project's notebook: retire scenes or tidy the items' heading sentences"),
+            ("info", "notebook's outline by section: Intent: 700 B; Experience: 47301 B")])
+        scenes = [text for _, text in over[2:]]
+        self.assertEqual((len(scenes), [text[:30] for text in scenes]), (2, ["notebook's outline by scene: E"] * 2))
+        self.assertLessEqual(max(map(len, scenes)), ddl_setup.LINE_LIMIT)
+        self.assertEqual(re.findall(r"(E\d+) x{60}: (\d+) B", " ".join(scenes)), [(f"E{n}", str(1000 + n)) for n in range(1, 11)])
+        self.assertTrue(scenes[1].endswith("; " + "y" * 79 + "…: 5 B"), scenes[1])
+        # It counts like any material over its limit; an outline within its limit is not itemized.
+        self.stand_in_gate(json.dumps(dict(SIZES, startup=dict(SIZES["startup"], notebook=48001, userGuidance=1),
+                                           limits=LIMITS, over=["notebook"], **parts)))
+        self.assertEqual([self.startup(strict)[1].bad for strict in (False, True)], [0, 1])
+        self.assertEqual(told(48000, "outline", "outline", **parts), [
+            ("info", "notebook (its outline): 48000 of 48000 B; the notebook itself is 90000 B")])
+        # The whole notebook the instruction file's line asks for: one line quotes the template's line for the outline.
+        names = "notebook: the project instruction file's line under `## Notebook` names the notebook itself, so the " \
+                "whole notebook loads; "
+        template = ddl_setup.ROOT / "dist/claude/.claude/CLAUDE.md"
+        imports = [row for row in template.read_text(encoding="utf-8").splitlines() if row.startswith("@")]
+        self.assertEqual(len(imports), 1, imports)
+        self.assertEqual(told(90000, "whole", "notebook"), [
+            ("over", "notebook (whole): 90000 of 48000 B; the notebook itself is 90000 B; shorten the notebook in the project"),
+            ("info", names + f"the template's line there loads the outline: `{imports[0]}` (see `## Notebook` of {template})")])
+        self.assertEqual(told(120, "whole", "notebook", whole=11, key="codex"), [
+            ("info", "notebook (whole): 120 of 48000 B; the notebook itself is 11 B"),
+            ("info", names + "the template has no line for the outline (see `## Notebook` of "
+                     f"{ddl_setup.ROOT / 'dist/codex/AGENTS.md'})")])
+        # No such line for a notebook that has no outline, nor where nothing loads, nor from a gate without these keys.
+        self.assertEqual(told(11, "whole", "outline", whole=11), [
+            ("info", "notebook (whole): 11 of 48000 B; the notebook itself is 11 B")])
+        self.assertEqual(told(0, "none", "none"), [
+            ("info", "notebook (nothing loads): 0 of 48000 B; the notebook itself is 90000 B")])
+        lines, _ = self.in_home(ddl_setup.startup_lines, "claude", json.dumps({"startup": {"notebook": 11}, "limits": LIMITS}))
+        self.assertEqual([line for line in lines if line[1].startswith("notebook")], [("info", "notebook: 11 of 48000 B")])
+
     def test_a_start_up_check_that_could_not_run_says_why_and_counts_only_under_strict(self):
         unrun = "start-up check could not run: "
         sizes = [STARTUP,
-                 "info      notebook: 90000 B",
+                 "info      notebook (its outline): 31000 B; the notebook itself is 90000 B",
                  "info      project instruction file: 9000 B",
                  "info      ~/.claude/CLAUDE.md: 15210 B",
                  "info      memory index of this project: not measured",
@@ -1413,6 +1461,14 @@ class SetupTest(unittest.TestCase):
         self.assertEqual((lines[-2:], report.bad), ([
             "not OK    " + unrun + "the installed gate gives no limit for guidance, skills and a limit without a size "
             "for memory (run install)", "info      start-up: 1 over a limit (counted)"], 2))
+        # An older gate limits the other materials and not the notebook: its size is printed and not checked.
+        self.stand_in_gate(json.dumps({"startup": SIZES["startup"], "over": ["userGuidance"],
+                                       "limits": {name: LIMITS[name] for name in LIMITS if name != "notebook"}}))
+        lines, report = self.startup(strict=True)
+        self.assertEqual((lines[1], lines[-2:], report.bad), (
+            "info      notebook: 31000 B (no limit in the installed gate's output)",
+            ["not OK    " + unrun + "the installed gate gives no limit for notebook (run install)",
+             "info      start-up: 1 over a limit (counted)"], 2))
         # A gate that does not answer, and none at all.
         self.stand_in_gate("", "__import__('time').sleep(30)")
         with mock.patch.object(ddl_setup, "STARTUP_TIMEOUT", 0.5):
@@ -1434,29 +1490,56 @@ class SetupTest(unittest.TestCase):
         (self.home / ".claude/CLAUDE.md").write_text("x" * 40)
         project = self.base / "project"
         project.mkdir()
-        (project / "CLAUDE.md").write_text("→ DDL-PROTOCOL\n", encoding="utf-8")  # 17 bytes
+        # The instruction file's line names the notebook itself, so a session's context holds the notebook's 11 bytes.
+        guidance = "→ DDL-PROTOCOL\n\n## Notebook\n\n@design.md\n"
+        (project / "CLAUDE.md").write_text(guidance, encoding="utf-8")
         (project / "design.md").write_text("# Notebook\n")
         code, lines = self.doctor("--claude", "--codex", cwd=project)
         self.assertEqual(code, 0, lines)
         claude, codex, audit = (lines.index(mark) for mark in (STARTUP, "== start-up (Codex)", AUDIT))
         self.assertLess(lines.index("== gate"), claude)
-        section = lines[claude + 1:codex]
-        self.assertEqual((len(section), audit - codex), (6, 7), lines[claude:audit])
-        # A gate with limits adds `of <limit>` to a size and says that the notebook has none; nothing here is near one.
-        self.assertEqual([re.sub(r" of \d+ B$", " B", line).replace(" (no limit yet)", "") for line in section[:4]], [
-            "info      notebook: 11 B",
-            "info      project instruction file: 17 B",
+        # The line about that import follows the notebook's where the gate reports the instruction file's line
+        # (`notebookLine`); it is pinned with a stand-in gate's output, and left out of the count here.
+        section, other = ([line for line in lines[start + 1:end] if not line.startswith("info      notebook: ")]
+                          for start, end in ((claude, codex), (codex, audit)))
+        self.assertEqual((len(section), len(other)), (6, 6), lines[claude:audit])
+        # Each size is `of <limit>`, the gate's own number; nothing here is near one.
+        self.assertEqual([re.sub(r" of \d+ B", " B", line) for line in section[:4]], [
+            "info      notebook (whole): 11 B; the notebook itself is 11 B",
+            f"info      project instruction file: {len(guidance.encode())} B",
             "info      ~/.claude/CLAUDE.md: 40 B",
             "info      memory index of this project: not measured"])
+        self.assertEqual([len(re.findall(r" of \d+ B", line)) for line in section[:5]], [1, 1, 1, 0, 1])
         # Every installed skill is told: Claude Code's as offered to the model or not, Codex's as listed.
         told = re.match(r"info      skill descriptions \((\d+) skills?(?:; (\d+) not offered to the model)?\): \d+ ", section[4])
         self.assertEqual(sum(int(number or 0) for number in told.groups()), len(ddl_setup.SKILLS), section[4])
-        self.assertRegex(lines[codex + 5], rf"^info      skill descriptions \({len(ddl_setup.SKILLS)} skills\): \d+ ")
-        self.assertRegex(lines[codex + 3], r"^info      ~/\.codex/AGENTS\.md: 0 (of \d+ )?B$")
-        for last in (section[5], lines[audit - 1]):
+        self.assertRegex(other[4], rf"^info      skill descriptions \({len(ddl_setup.SKILLS)} skills\): \d+ ")
+        self.assertRegex(other[2], r"^info      ~/\.codex/AGENTS\.md: 0 of \d+ B$")
+        self.assertRegex(other[0], r"^info      notebook \(whole\): \d+ of \d+ B; the notebook itself is 11 B$")
+        for last in (section[5], other[5]):
             self.assertTrue(last.startswith("info      start-up: "), last)
         self.assertRegex(lines[-1], r"^\d+ OK, 0 not OK$")
         self.assertFalse(self.state.exists() or self.grants.exists(), "the start-up check only reads")
+
+    def test_doctor_counts_as_over_the_materials_the_gate_s_context_check_names(self):
+        self.install()
+        (self.home / ".claude/CLAUDE.md").write_text("x" * 300000)  # far over a limit, whatever the gate's number is
+        project = self.base / "project"
+        project.mkdir()
+        (project / "CLAUDE.md").write_text("→ DDL-PROTOCOL\n\n## Notebook\n\n@design.md\n", encoding="utf-8")
+        (project / "design.md").write_text("# Notebook\n" + "x" * 400000)
+        check = subprocess.run([sys.executable, "-I", str(self.home / RUNTIMES["claude"]["gate"]), "context", "--check",
+                                "--cwd", str(project)], env=self.env, capture_output=True, text=True, timeout=60)
+        named = re.findall(r"^(claude|codex) (\w+): (\d+ of \d+ B)$", check.stdout, re.M)
+        _, lines = self.doctor("--claude", "--codex", cwd=project)
+        counted, host = [], None
+        for line in lines[lines.index(STARTUP):lines.index(AUDIT)]:
+            host = {STARTUP: "claude", "== start-up (Codex)": "codex"}.get(line, host)
+            counted += [(host, re.search(r": (\d+ of \d+ B)", line).group(1))] if line.startswith("over ") else []
+        self.assertEqual((check.returncode, sorted(counted)), (1, sorted((host, size) for host, _, size in named)),
+                         (check.stdout, check.stderr, lines))
+        self.assertLessEqual({("claude", "notebook"), ("claude", "userGuidance")}, {found[:2] for found in named}, check.stdout)
+        self.assertFalse([line for line in lines if "as over, its sizes and limits give" in line], lines)
 
     # ---- the durable grant store ----
 
