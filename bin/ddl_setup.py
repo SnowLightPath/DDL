@@ -21,7 +21,8 @@ both come from `hosts/<host>/guidance.md`).
              install removes it, probe the configured hooks in a temporary home (an unreviewed commit
              or push is denied; on Claude an edit inside a grant written into that home's store is
              allowed), run the gate's tests, check the gate's grant store, say whether the current
-             directory is a DDL project, and audit the user-level settings for exits (below); prints
+             directory is a DDL project, print what a session of each host starts with there (the
+             start-up check, below), and audit the user-level settings for exits (below); prints
              `N OK, M not OK` and exits 1 when M > 0
   uninstall  remove the links that point at DDL, retired ones included, and the merged entries (an
              entry is removed only when its value is the one DDL wrote); a settings file left empty
@@ -102,6 +103,34 @@ a variable stands for; a redirection before the command word; `env -S` other tha
 its own, `fish -C`, and a runner's option that takes a command as one string (`npx -c`); an
 escaped or quoted parenthesis inside a command substitution; a wildcard over a relative `bin`
 directory such as `.venv/bin/*` (only one over a system directory is a finding).
+
+The start-up check (doctor). A session starts with material it did not ask for: the notebook, the
+project's instruction file, the host's user-level instruction file, Claude's memory index for the
+project, and the descriptions of the skills (for Claude Code those of the skills it offers to the
+model; the line also says how many it does not offer). For each installed host doctor asks that host's
+installed gate (`<its hooks>/ddl_gate.py context --startup --runtime <host> --cwd <the current
+directory>`) and prints a section `== start-up (<host>)` before the exit audit: one line per
+material with its bytes, and `of <limit>` where the gate gives a limit (the notebook has none yet);
+a value the gate could not derive is printed as `not measured` and is never a finding. The limits
+are the gate's, and doctor counts by the numbers alone: a material is over its limit when the
+gate's output gives it a whole-number size and a whole-number limit and the size is the larger. Its
+line has the status `over` and says which file to shorten: the user-level instruction file belongs
+to the personal environment, the project's to the project. A name the gate lists in its `over`
+without such numbers is never counted; where that list differs from what the numbers give, one
+line says so. The section ends with `start-up: N over a limit (not counted)`. A check that was not
+made is one line `start-up check could not run: …` that says why and ends with `(run install)`, at
+most one in a section: a gate that is not installed, fails or does not answer in 30 seconds,
+output that is no JSON object or holds no sizes, a gate that names no limits (an older one) or
+limits that cannot be read (the sizes it gave are still printed), and a check made in part, where
+the gate gives a size and no limit for the project's or the user-level instruction file, the
+memory index or the skills (the line names the limits that are missing; a material that is not
+measured or not there needs none), or a limit for a material without a size. Like the exit
+audit's, all of this is information and changes neither the counts nor the exit code;
+`doctor --strict` counts each material over its limit as `not OK`, ends that line with
+`(counted)`, and prints and counts a check that could not run as `not OK`, once for the section:
+strict does not pass a check it did not make. Only where the gate itself answers that the current
+directory is no DDL project (`{"project": false}`) is there nothing to check: one line says that
+nothing is measured, and nothing is counted.
 
 The grant store (`$DDL_GATE_GRANT_DIR`, else `$XDG_STATE_HOME/ddl-gate`, else
 `$HOME/.local/state/ddl-gate`) is created by the gate hook when it first needs it, never by
@@ -1728,6 +1757,171 @@ def doctor_grant_store(report):
         report.good(f"{name} (only its owner can enter)")
 
 
+# The start-up check. The installed gate measures what a session of a host starts with in the project of the
+# current directory (`context --startup`: bytes) and names the limits; doctor renders that JSON and counts by its
+# numbers. The limits live in the gate alone, and the gate's own list `over` is only compared with what they give.
+NOT_MEASURED = "not measured"  # the gate's word for a value it could not derive
+STARTUP_MATERIALS = ("notebook", "guidance", "userGuidance", "memory", "skills")  # the gate's names, in printed order
+STARTUP_LIMITED = ("guidance", "userGuidance", "memory", "skills")  # a measured one needs a limit; the notebook has none yet
+STARTUP_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{0,39}")
+STARTUP_UNRUN = "start-up check could not run"
+STARTUP_TIMEOUT = 30  # seconds for one call of the installed gate
+PROJECT_SKILLS = {"claude": ".claude/skills", "codex": ".agents/skills"}
+
+
+def is_size(value):
+    """A whole number of bytes (JSON's true and false are none)."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def startup_words(key):
+    """For each material the gate measures for `key`: (what a line calls it, how to shorten one over its limit).
+    The user-level instruction file belongs to the personal environment, the project's to the project. The
+    user-level directory is the one the gate reads: `$CODEX_HOME` before `$HOME/.codex` for Codex."""
+    rt = RUNTIMES[key]
+    user = home() / rt["home"]
+    if key == "codex" and os.environ.get("CODEX_HOME"):
+        user = pathlib.Path(os.environ["CODEX_HOME"])
+    return {
+        "notebook": ("notebook", "shorten the notebook in the project"),
+        "guidance": ("project instruction file", "shorten it in the project (the file the `DDL project` line names)"),
+        "userGuidance": (pretty(user / rt["instruction"]),
+                         "shorten it in the personal environment (it is not the project's file)"),
+        "memory": ("memory index of this project",
+                   f"shorten its MEMORY.md below {pretty(user / 'projects')}, in the personal environment"),
+        "skills": ("skill descriptions",
+                   f"shorten the `description` of the SKILL.md files in {pretty(user / 'skills')} (the personal "
+                   f"environment) or in the project's {PROJECT_SKILLS[key]}"),
+    }
+
+
+def startup_lines(key, text, strict=False):
+    """One host's start-up section from the text its gate printed for `context --startup`, as [(status, text)].
+
+    `info`: one line per material with its bytes, and `of <limit>` where the gate gives a limit; a value the gate
+    could not derive is printed as `not measured`. `over`: a material whose size and limit are both whole numbers
+    in that text, the size the larger; the line says which file to shorten. Nothing else is a finding: not a name
+    the gate lists in its `over`, not a size without a limit, not a limit without a size. Where the gate's `over`
+    differs from what the numbers give, one line says so. `unrun`: the check was not made, and the line says why
+    and what to do; a section holds at most one. That is text that is no JSON object or holds no sizes, a gate
+    that names no limits (an older one) or limits that cannot be read (the sizes are still printed), and a check
+    made in part: a measured size of STARTUP_LIMITED without a limit, or a limit whose material has no size (a
+    material that is not measured or not there needs no limit). The caller counts `over` and `unrun` as not OK
+    only with strict. Only the gate's own answer `{"project": false}` means there is nothing to check.
+    """
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError, RecursionError):
+        data = None
+    if not isinstance(data, dict):
+        return [("unrun", f"{STARTUP_UNRUN}: the installed gate printed no JSON object (run install)")]
+    if len(data) == 1 and data.get("project") is False:  # the gate's whole answer outside a DDL project
+        return [("info", "start-up: the current directory is not a DDL project, so nothing is measured")]
+    sizes = data.get("startup")
+    if not isinstance(sizes, dict):
+        return [("unrun", f"{STARTUP_UNRUN}: the installed gate's output holds no sizes (run install)")]
+    limits, unread = data.get("limits"), ""
+    if limits is None:
+        unread = "the installed gate names no limits, an older gate (run install)"
+    elif not (isinstance(limits, dict)
+              and all(STARTUP_NAME.fullmatch(name) and is_size(limit) for name, limit in limits.items())):
+        unread = "the installed gate's limits cannot be read (run install)"
+    if unread:
+        limits = {}
+    words, lines, found, unlimited, unsized = startup_words(key), [], [], [], []
+    # A material only a newer gate limits is checked by its numbers too; its name is all doctor has for it.
+    for name in STARTUP_MATERIALS + tuple(name for name in limits if name not in STARTUP_MATERIALS):
+        what, shorten = words.get(name, (name, "the installed gate limits it; this doctor does not know where it lives"))
+        value, limit, more = sizes.get(name), limits.get(name), ""
+        if name == "skills":  # {count, bytes, notOffered, plugins}: the bytes are those of the descriptions
+            group = value if isinstance(value, dict) else {}
+            value, count, kept_back = group.get("bytes"), group.get("count"), group.get("notOffered")
+            # Claude Code offers the model no skill that says `disable-model-invocation: true`: the gate leaves
+            # those out of count and bytes and says how many they are. Any other value there is passed over.
+            told = ([f"{count} skill{'' if count == 1 else 's'}"] if is_size(count) else []) \
+                + ([f"{kept_back} not offered to the model"] if is_size(kept_back) and kept_back else [])
+            what += f" ({'; '.join(told)})" if told else ""
+            if group.get("plugins") == NOT_MEASURED:
+                more = "; those of plugins not measured"
+        if value == NOT_MEASURED:  # never a finding
+            lines.append(("info", f"{what}: {NOT_MEASURED}{more}"))
+        elif not is_size(value):
+            unsized += [name] if limit is not None else []
+            lines.append(("info", f"{what}: no size in the installed gate's output{more}"))
+        elif limit is None:
+            lacking = name in STARTUP_LIMITED and not unread
+            unlimited += [name] if lacking else []
+            lines.append(("info", f"{what}: {value} B{more}" + (
+                " (no limit in the installed gate's output)" if lacking else "" if unread else " (no limit yet)")))
+        elif value > limit:
+            found.append(name)
+            lines.append(("over", f"{what}: {value} of {limit} B{more}; {shorten}"))
+        else:
+            lines.append(("info", f"{what}: {value} of {limit} B{more}"))
+    if unread:
+        return lines + [("unrun", f"{STARTUP_UNRUN}: {unread}")]
+    listed, counted = data.get("over"), "doctor counts by the sizes and limits"
+    if not (isinstance(listed, list) and all(isinstance(name, str) and STARTUP_NAME.fullmatch(name) for name in listed)):
+        lines.append(("info", f"start-up: the installed gate's `over` is not a list of names; {counted}"))
+    elif set(listed) != set(found):
+        lines.append(("info", f"start-up: the installed gate lists {', '.join(dict.fromkeys(listed)) or 'nothing'} as over, "
+                              f"its sizes and limits give {', '.join(found) or 'nothing'}; {counted}"))
+    missing = ([f"no limit for {', '.join(unlimited)}"] if unlimited else []) \
+        + ([f"a limit without a size for {', '.join(unsized)}"] if unsized else [])
+    if missing:  # one line for the section, however many materials
+        lines.append(("unrun", f"{STARTUP_UNRUN}: the installed gate gives {' and '.join(missing)} (run install)"))
+    lines.append(("info", f"start-up: {len(found)} over a limit ({'counted' if strict else 'not counted'})"))
+    return lines
+
+
+def doctor_startup(keys, report, strict=False):
+    """Print what a session of each host starts with in the project of the current directory, as that host's
+    installed gate measures it (startup_lines).
+
+    Like the exit audit's, the findings carry their own status word and stay out of the OK and not OK counts,
+    and a check that could not run is information: a gate that is not installed, fails, does not answer or
+    prints what cannot be read gets one line that says why and what to do. With strict each material over its
+    limit counts as not OK, and so does each check that could not run: strict must not pass what it has not
+    checked. Returns the counts per status.
+    """
+    counts = {"over": 0, "unrun": 0}
+
+    def note(status, text):
+        if status in counts:
+            counts[status] += 1
+        if status == "unrun":
+            (report.fail if strict else report.info)(text)
+            return
+        report.bad += int(strict and status == "over")
+        report.line(status, text)
+
+    for key in keys:
+        rt = RUNTIMES[key]
+        print(f"== start-up ({rt['label']})")
+        gate = home() / rt["home"] / "hooks" / GATE_MARK
+        if not os.path.isfile(gate):
+            note("unrun", f"{STARTUP_UNRUN}: {pretty(gate)} is not installed (run install)")
+            continue
+        command = [sys.executable, "-I", str(gate), "context", "--startup", "--runtime", key, "--cwd", os.getcwd()]
+        try:  # no input: a gate that does not know the subcommand must not wait for a hook's payload
+            proc = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8",
+                                  errors="replace", timeout=STARTUP_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            note("unrun", f"{STARTUP_UNRUN}: {pretty(gate)} did not answer in {STARTUP_TIMEOUT} seconds (run install)")
+            continue
+        except (OSError, ValueError) as error:
+            why = getattr(error, "strerror", None) or type(error).__name__
+            note("unrun", f"{STARTUP_UNRUN}: {pretty(gate)}: {why} (run install)")
+            continue
+        if proc.returncode != 0:
+            said = (proc.stderr.strip() or proc.stdout.strip() or "it printed nothing").splitlines()[-1].strip()
+            note("unrun", f"{STARTUP_UNRUN}: {pretty(gate)} exited {proc.returncode}: {said[:200]} (run install)")
+            continue
+        for status, text in startup_lines(key, proc.stdout, strict):
+            note(status, text)
+    return counts
+
+
 # One shard of the gate's suite: load tools/test_ddl_gate.py from its installed path, run every N-th test of the
 # sorted test IDs (round robin, so the shards are even), and print one tally line: the tests run and any that failed.
 SHARD_TALLY = "DDL-GATE-SHARD"
@@ -1838,6 +2032,7 @@ def cmd_doctor(args, report):
     doctor_grant_store(report)
     passed, last = gate_suite()
     (report.good if passed else report.fail)(f"python3 tools/test_ddl_gate.py: {last}")
+    doctor_startup(keys, report, strict=args.strict)
     doctor_exit_audit(keys, report, strict=args.strict)
     print(f"{report.ok} OK, {report.bad} not OK")
     return 1 if report.bad else 0
@@ -1910,7 +2105,8 @@ def main(argv):
     parser.add_argument("--project", metavar="DIR", help="install: copy the per-project layout into DIR instead")
     parser.add_argument("--dry-run", action="store_true", help="print the actions without performing them")
     parser.add_argument("--strict", action="store_true",
-                        help="doctor: count each finding of the exit audit, and each rule it could not read, as not OK")
+                        help="doctor: count each finding of the exit audit, each rule it could not read, each "
+                             "start-up material over its limit and each start-up check that could not run as not OK")
     if hasattr(sys.stdout, "reconfigure"):  # a terminal that cannot show `…` gets `?` in its place, not a traceback
         sys.stdout.reconfigure(errors="replace")
     args = parser.parse_args(argv)
