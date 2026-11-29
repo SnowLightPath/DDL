@@ -3,12 +3,12 @@
 
 Three modes, one line of output on success:
 
-  source  SOURCE_OK     the eight commands under skills/ with the shared Phase 0 lines read from the template in
-                        protocol/command-authoring.md (phases, STOP, SWARM values, +++DETECT headers: P11; the
-                        template in both forms: P8), the protocol source (the entry P1, the eight operations P2-P8
-                        and P15, the implementations under hosts/<host>/ P9, the vocabulary P10, duplicated
-                        sentences P14, the rules pinned word for word P16), the guidance twins
-                        hosts/<host>/guidance.md and the adapter files under hosts/ with the lines pinned in
+  source  SOURCE_OK     the eight commands under skills/, and no other command file there, with the shared Phase 0
+                        lines read from the template in protocol/command-authoring.md (phases, STOP, SWARM values,
+                        +++DETECT headers: P11; the template in both forms: P8), the protocol source (the entry P1,
+                        the eight operations P2-P8 and P15, the implementations under hosts/<host>/ P9, the
+                        vocabulary P10, duplicated sentences P14, the rules pinned word for word P16), the guidance
+                        twins hosts/<host>/guidance.md and the adapter files under hosts/ with the lines pinned in
                         them (P16)
   dist    DIST_OK       the trees tools/build.py generates, in memory: each host's protocol is one file per
                         action (the entry and the eight operations, no hosts/ path or link, no implementation
@@ -19,23 +19,25 @@ Three modes, one line of output on success:
                         twins and the instruction files pass the source checks, the gate copies equal
                         tools/ddl_gate.py, tools/ddl_gate_core.py and tools/ddl_run.py, the generated copies
                         of the adapter files keep their pinned lines (P16), the byte budgets per host (P13:
-                        each command's reading list, derived from its own sentences, the execution total, the
-                        generated run.md, the instruction file against the gate's start-up limit, the role
-                        definitions), and dist/ on disk, when present, equals the generated trees
+                        each command's reading list, derived from its own sentences, every other way a command
+                        names an operation outside brackets being an error, the execution total, the generated
+                        run.md, the instruction file against the gate's start-up limit, the role definitions),
+                        and dist/ on disk, when present, equals the generated trees
   docs    DOCUMENTS_OK  the philosophy documents, the glossary, the READMEs and the names of earlier layouts
 
 The checks count the units the protocol must define: sections, table rows, operation steps, literals, keywords,
 bytes and sentences; they read text only. Counting does not see a rule whose meaning is inverted in place, so each
 rule in PINS must equal one whole table row, list item, paragraph or fenced block of its section and stand in the
-list item its pin names, the sections in CLOSED_SECTIONS hold pinned units only, each line in ADAPTER_PINS must
-equal one line of its adapter file, and the template's shared line in SHARED_PINS must equal its pin (P16). The
-pins are a tripwire for the core rules (approval, Git review, the grant, STOP, the workers' contract, saved
-output, the snapshot, a resource's use and its confirmation, mail and membership, what loads of the notebook and
-what is read before work), not a proof that no rule's meaning changed: an adversarial verifier judges the meaning
-of the whole against the design. Model loading and human choice delivery need separate live tests.
+list item its pin names, itself pinned, the sections in CLOSED_SECTIONS hold pinned units only, each line in
+ADAPTER_PINS must equal one line of its adapter file, and the template's shared line in SHARED_PINS must equal its
+pin (P16). The pins are a tripwire for the core rules (approval, Git review, the grant, STOP, the workers'
+contract, saved output, the snapshot, a resource's use and its confirmation, mail and membership, what loads of the
+notebook and what is read before work), not a proof that no rule's meaning changed: an adversarial verifier judges
+the meaning of the whole against the design. Model loading and human choice delivery need separate live tests.
 """
 import argparse
 import ast
+import bisect
 import importlib.util
 import json
 import pathlib
@@ -188,7 +190,8 @@ CONCERNS = {"start": START_CONCERNS, "parallel-work": PARALLEL_CONCERNS, "approv
 # (nested_units: a wrapped item or paragraph joined by one space, the list marker left out, table pipe escapes
 # removed, nothing else normalized; code blocks, fenced or indented, and HTML comments are not live) and stand
 # where it stands in the source: a unit inside a list item is pinned as Nested with the opening words of that
-# item, any other outside every list item.
+# item, any other outside every list item. The item a Nested unit stands in is pinned whole itself (its own
+# sentence, without its sub-items), so the words above a pinned rule cannot turn it round.
 # A shape that a section defines in a fenced block is pinned as Block: it must equal the lines of one whole fenced
 # block of that section, outside every HTML comment. So a change that inverts a rule in place (a negation, an
 # inverted condition, a dropped or added exception, a qualifier appended to the item, a conditional item put above
@@ -199,7 +202,7 @@ CONCERNS = {"start": START_CONCERNS, "parallel-work": PARALLEL_CONCERNS, "approv
 # here needs the matching edit there.
 class Nested(str):
     """A pinned unit that stands inside a list item (a sub-item, or a paragraph of the item): the unit's text,
-    with the opening words of that item as `parent`."""
+    with the opening words of that item as `parent`. The item is a pin of the same section."""
 
     def __new__(cls, parent, text):
         unit = super().__new__(cls, text)
@@ -255,6 +258,8 @@ PINS = {
     },
     "protocol/approval.md": {
         "Operation": (
+            "**Present.** Prepare the complete report into its file (Formats; none: Exceptions), then emit "
+            "`+++DDL_REPORT` on its own line and a short report:",
             Nested("**Present.**",
                    "Batch approval is the default: stable IDs, a brief shared purpose, a numbered list of "
                    "recommended actions with their material effects; incompatible alternatives become separate "
@@ -264,6 +269,7 @@ PINS = {
                    "Name every design.md human gate whose evidence is ready, with the evidence, and every "
                    "detection that needs a STOP here; one submission passes them all. Never postpone a "
                    "prerequisite gate to bundle it with a later one whose evidence is not ready."),
+            "**Wait and resume.** Make the native question the final tool interaction while waiting:",
             Nested("**Wait and resume.**",
                    "Synchronous: wait for the actual human answer. Asynchronous: end the turn once the request "
                    "is accepted; a host-required final message holds only the same report and the pending "
@@ -383,6 +389,7 @@ PINS = {
     },
     "protocol/notebook.md": {
         "Operation": (
+            "**Binding Decisions:** One row per decision (Formats).",
             Nested("**Binding Decisions:**",
                    "Only the human creates or changes a row; the LLM may propose. A proposal, a technology "
                    "named without reason or a delegated choice is an `Unbound:` line under the table (Formats) "
@@ -408,6 +415,7 @@ PINS = {
             "gate saves; `general-purpose` may write |",
         ),
         "Operation": (
+            "**Scale:** Count the units that match the condition:",
             Nested("**Scale:**",
                    "Units whose changes depend on each other go in one assignment; name the merged units and "
                    "the dependency in the report. In a Run, a unit is an item of 10–30 minutes with its "
@@ -456,6 +464,8 @@ PINS = {
     },
     "protocol/run.md": {
         "Operation": (
+            "**Grant:** State the grant in the plan's short report, not its detail (Syntax), and pass it as "
+            "`grant` to each preparation ([Approval](approval.md) Formats).",
             Nested("**Grant:**",
                    "The gate records it, and a `confirm`, from the human's submitted answer to the unchanged "
                    "prepared question if it is the latest human input; for a grant without `confirm` asked "
@@ -480,6 +490,9 @@ PINS = {
             "([Notebook](notebook.md)).",
         ),
         "Formats": (
+            "Command classes, literal words and harmless redirects (`<p>`, tests, packages inside the root, other "
+            "paths also in the temporary directory; only the options listed, a script any arguments; no word "
+            "naming a protected file):",
             Nested("Command classes, literal words and harmless redirects",
                    "`check`: `python3 <p>/check_*.py`; `bash -n <file>…`; `git diff --check`; `make check|lint`; a "
                    "command of the notebook's Validation blocks, matched with each line's whitespace collapsed, "
@@ -755,23 +768,29 @@ ADAPTER_PINS = {
 # read) and the command's file. A route is a command read whole, or a command up to the end of a phase: `/realize`
 # to the plan counts the sentences of Phase 0 and Phase 1. A command that names no operation reads the entry and
 # its file. Every limit is the measured value of the larger host, so a byte added there fails, and a changed
-# limit shows in the diff of this table, the old value beside the new.
+# limit shows in the diff of this table, the old value beside the new. A read cannot leave a list by rewording:
+# reading_scan fails every other way a command names an operation.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
     ("validate", "validate", None, 42336),
-    ("draft", "draft", None, 61236),
-    ("realize-plan", "realize", 1, 81587),
-    ("realize-close", "realize", None, 98273),
+    ("draft", "draft", None, 74397),
+    ("realize-plan", "realize", 1, 81577),
+    ("realize-close", "realize", None, 98263),
     ("reflect", "reflect", None, 54128),
-    ("commit", "commit", None, 63863),
+    ("commit", "commit", None, 73393),
     ("docs", "docs", None, 41828),
     ("refactoring", "refactoring", None, 51609),
     ("resonate", "resonate", None, 41886),
 )
-# A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`. The
-# words in the title's place are a read when they are a Reading map title, an error when they only look like one
-# (a capital first letter, or a title in another case), and plain prose otherwise (`read the same operation`).
+# A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
+# one line. The words in the title's place are a read when they are a Reading map title, an error when they only
+# look like one (a capital first letter, or a title in another case), and plain prose otherwise (`read the same
+# operation`). NEGATED: the words right before a reading sentence that negate its verb (`never read`, `does not
+# read`, `not to read`, `no session reads`); a negation further back belongs to other words (`a session that is
+# not the lead reads`).
 READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
+NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
+                     r"|\bno [\w'-]+(?: to)?) $")
 EXECUTION_LIMIT = 82145  # the entry and every operation a command run can read
 FILE_LIMITS = {"run.md": 13139}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
@@ -1189,9 +1208,10 @@ def pin_place(parent):
 def pin_errors(path, text):
     """The messages (without a prefix) for one protocol source file (P16), read from its live lines. Each rule
     PINS pins must equal one whole logical unit of its section and stand where its pin says: in the list item that
-    opens with the pin's parent words, or outside every list item; a Block must equal one whole fenced block of
-    its section. A section CLOSED_SECTIONS names holds the pinned units and no other. A fence that never closes is
-    an error of the file. A unit is named by its first 60 characters, a block by its first line."""
+    opens with the pin's parent words, or outside every list item; the list item a pinned rule stands in must be
+    pinned whole as well, since its own sentence governs the rules under it; a Block must equal one whole fenced
+    block of its section. A section CLOSED_SECTIONS names holds the pinned units and no other. A fence that never
+    closes is an error of the file. A unit is named by its first 60 characters, a block by its first line."""
     lines = text.splitlines()
     messages = unclosed_fence_errors(lines)
     pinned, closed = PINS.get(path, {}), CLOSED_SECTIONS.get(path, ())
@@ -1200,6 +1220,8 @@ def pin_errors(path, text):
     bodies, blocks = h2_sections("\n".join(live_lines(lines)))[1], section_blocks(lines)
     for section in (*pinned, *(name for name in closed if name not in pinned)):
         rules, found = pinned.get(section, ()), nested_units(bodies.get(section, []))
+        whole = [rule for rule in rules if not isinstance(rule, Block)]
+        unpinned = []  # the list items that hold a pinned rule and are not pinned themselves
         for rule in rules:
             if isinstance(rule, Block):
                 if rule not in blocks.get(section, []):
@@ -1215,6 +1237,12 @@ def pin_errors(path, text):
             elif not any((parent or "").startswith(wanted) if wanted else parent is None for parent in places):
                 messages.append(f"{section} must keep the pinned rule {pin_head(rule)!r} {pin_place(wanted)}, "
                                 f"not {pin_place(places[0])}; when the rule moves, change its pin in the same commit")
+            elif wanted and not any(parent in whole for parent in places if parent.startswith(wanted)):
+                unpinned += [parent for parent in places if parent.startswith(wanted) and parent not in unpinned]
+        for parent in unpinned:
+            messages.append(f"{section} must pin the list item that opens {pin_head(parent)!r}: it holds a pinned "
+                            "rule, and its own sentence can negate that rule; when the item changes, change its "
+                            "pin in the same commit")
         if section in closed:
             spare = list(rules)
             for unit in closed_units([unit for unit, _ in found]):
@@ -1436,31 +1464,23 @@ def check_command(label, text, shared_lines):
         previous = line
     if not any(line.startswith("+++NEVER:") for line in lines):
         errors.append(f"{label}: missing command constraints")
-    raw = text.splitlines()
-    for i, line in enumerate(lines):
-        if not line.startswith("+++SWARM:"):
+    for number, _, operands in swarm_blocks(text):
+        if operands is None:
+            errors.append(f"{label}:{number}: SWARM needs an operand block")
             continue
-        j = i + 1
-        while j < len(raw) and not raw[j].strip():
-            j += 1
-        if j == len(raw) or not raw[j].startswith("```"):
-            errors.append(f"{label}:{i + 1}: SWARM needs an operand block")
-            continue
-        end = next((k for k in range(j + 1, len(raw)) if raw[k].startswith("```")), len(raw))
-        operands = raw[j + 1:end]
         for field in ("team", "spawn", "each"):
             count = sum(bool(re.match(r"^\s{0,2}" + field + r":", x)) for x in operands)
             if count != 1:
-                errors.append(f"{label}:{i + 1}: SWARM needs one {field}, got {count}")
+                errors.append(f"{label}:{number}: SWARM needs one {field}, got {count}")
         for field, valid in (("type", ("Explore", "general-purpose")), ("batch", ("auto", "none"))):
             for x in operands:
                 m = re.match(r"^\s{0,2}" + field + r":\s*(.*?)\s*$", x)
                 if m and m[1] not in valid:
-                    errors.append(f"P11: {label}:{i + 1}: SWARM {field} must be {' or '.join(valid)}, got {m[1]!r}")
+                    errors.append(f"P11: {label}:{number}: SWARM {field} must be {' or '.join(valid)}, got {m[1]!r}")
         for x in operands:
             m = re.match(r"^\s{0,2}max:\s*(.*?)\s*$", x)
             if m and not re.fullmatch(r"[1-9]\d*", m[1]):
-                errors.append(f"P11: {label}:{i + 1}: SWARM max must be a positive integer, got {m[1]!r}")
+                errors.append(f"P11: {label}:{number}: SWARM max must be a positive integer, got {m[1]!r}")
     if re.search(r"§\s*\d", text):
         errors.append(f"{label}: obsolete numbered protocol reference")
     if "DESIGN" + ".md" in text:
@@ -1487,7 +1507,9 @@ def guide_headings(text):
 
 
 def check_commands():
-    """The eight commands against the template's shared lines, the template itself, and the guidance twins."""
+    """The eight commands against the template's shared lines, the template itself, and the guidance twins. A
+    SKILL.md under skills/ outside the eight is an error: no check reads it, no budget counts it and the
+    generator leaves it out."""
     name, template, shared, errors = template_shared()
     if template is not None:
         errors += check_template(name, template, shared)
@@ -1497,6 +1519,11 @@ def check_commands():
             errors += check_command(path, read(path), shared)
         except OSError:
             errors.append(f"missing command: {path}")
+    known = {f"{SKILLS}/{command}/SKILL.md" for command in COMMANDS}
+    for found in sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / SKILLS).rglob("*")
+                        if path.name.lower() == "skill.md"):
+        if found not in known:
+            errors.append(f"unknown command: {found} is not one of COMMANDS, so it is neither checked nor generated")
     texts = {}
     for host, (path, prefix) in GUIDES.items():
         try:
@@ -1898,24 +1925,119 @@ def reading_titles(entry):
     return titles
 
 
-def command_reads(text, last=None):
-    """What a command's sentences say to read, each name once, in the order met (P13): the words in the title's
-    place of every READ_PHRASE outside the fences and of each READ_MORE that continues it. With `last`, the
-    sentences of the phases after Phase `last` are left out; a line outside every phase always counts."""
-    named, phase = [], None
-    for line in visible_lines(text):
+def swarm_blocks(text):
+    """[(the number of a `+++SWARM:` line, the number of the line that opens its operand block, the block's lines)]
+    for the SWARM directives outside the fences; the last two are None when no fenced block follows the line."""
+    lines, raw, found = visible_lines(text), text.splitlines(), []
+    for i, line in enumerate(lines):
+        if not line.startswith("+++SWARM:"):
+            continue
+        j = i + 1
+        while j < len(raw) and not raw[j].strip():
+            j += 1
+        if j == len(raw) or not raw[j].startswith("```"):
+            found.append((i + 1, None, None))
+            continue
+        end = next((k for k in range(j + 1, len(raw)) if raw[k].startswith("```")), len(raw))
+        found.append((i + 1, j + 1, raw[j + 1:end]))
+    return found
+
+
+def title_mentions(titles):
+    """The pattern for a Reading map title before `operation` or `operations`: in any case, the words apart by
+    any white space, a line break included, the title also as a link, in emphasis or in a code span. None without
+    titles."""
+    names = [r"\s+".join(map(re.escape, title.split())) for title in sorted(titles, key=len, reverse=True)]
+    if not names:
+        return None
+    return re.compile(r"(?<![\w-])(" + "|".join(names) + r")(?:[\]*_`]|\([^()\s]*\))*\s+operations?(?![\w-])",
+                      re.IGNORECASE)
+
+
+def bracketed(text, start, end):
+    """True when text[start:end] stands inside round brackets that open and close in its own paragraph."""
+    low = text.rfind("\n\n", 0, start) + 1
+    high = text.find("\n\n", end)
+    opened = []
+    for at in range(low, len(text) if high < 0 else high):
+        if text[at] == "(":
+            opened.append(at)
+        elif text[at] == ")" and opened and opened.pop() < start and end <= at:
+            return True
+    return False
+
+
+def quoted(line, column):
+    """True when that column of the line stands in a code span or between double quotation marks."""
+    if any(span.start() < column < span.end() for span in INLINE_CODE.finditer(line)):
+        return True
+    before = INLINE_CODE.sub("", line[:column])
+    return before.count('"') % 2 == 1 or before.rfind("“") > before.rfind("”")
+
+
+def reading_scan(text, titles):
+    """([(phase, title)], messages) for one command (P13): what its sentences say to read, in the order met, each
+    with the number of the phase it stands in (None outside every phase), and the messages, without a prefix, for
+    every other way the text names an operation. A read is a READ_PHRASE outside the fences, and each READ_MORE
+    that continues it, whose title the Reading map (`titles`) holds. Any other place where one of those titles
+    stands before `operation` or `operations` (title_mentions) is a citation inside round brackets and an error
+    outside them, so a reworded, split or recased read fails and is not left out. A reading sentence fails when
+    words before it negate it or when it stands in a code span or quotation marks, and so does an operation named
+    in a SWARM operand block: the block instructs workers, and a worker reads no protocol file."""
+    lines = [line if line.strip() else "" for line in visible_lines(text)]
+    body = "\n".join(lines)
+    starts, phases, phase = [0], [], None
+    for line in lines:
+        starts.append(starts[-1] + len(line) + 1)
         heading = re.match(r"^### Phase (\d+): ", line)
         if heading:
             phase = int(heading[1])
         elif line.startswith("## "):
             phase = None
-        if last is not None and phase is not None and phase > last:
-            continue
-        for found in READ_PHRASE.finditer(line):
-            while found:
-                named.append(found[1])
-                found = READ_MORE.match(line, found.end())
-    return list(dict.fromkeys(named))
+        phases.append(phase)
+    row = lambda at: bisect.bisect_right(starts, at) - 1  # noqa: E731 - the index of the line that holds an offset
+    mentions = title_mentions(titles)
+    canonical = {" ".join(title.lower().split()): title for title in titles}
+    reads, messages, read_at = [], [], set()
+    for first in READ_PHRASE.finditer(body):
+        at = row(first.start())
+        before = " ".join(body[body.rfind("\n\n", 0, first.start()) + 1:first.start()].split()) + " "
+        found = first
+        while found:
+            name = found[1]
+            read_at.add(found.start(1))
+            if name not in titles:
+                if name[:1].isupper() or name.lower() in map(str.lower, titles):
+                    messages.append(f"a sentence reads the {name} operation, which the Reading map does not name")
+            elif NEGATED.search(before):
+                messages.append(f"line {at + 1}: a negated sentence reads the {name} operation; say what is not "
+                                "read in other words")
+            elif quoted(lines[at], first.start() - starts[at]):
+                messages.append(f"line {at + 1}: the reading sentence for the {name} operation stands in a code "
+                                "span or quotation marks; an example belongs in a fence")
+            else:
+                reads.append((phases[at], name))
+            found = READ_MORE.match(body, found.end())
+    for found in mentions.finditer(body) if mentions else ():
+        if found.start(1) not in read_at and not bracketed(body, found.start(), found.end()):
+            title = canonical[" ".join(found[1].lower().split())]
+            messages.append(f"line {row(found.start()) + 1}: {' '.join(found[0].split())!r} is neither a reading "
+                            f"sentence (`read the {title} operation`, then any `, and the <title> operation`, on "
+                            "one line) nor a citation in brackets")
+    for _, opened, operands in swarm_blocks(text) if mentions else ():
+        block = "\n".join(operands or [])
+        for found in mentions.finditer(block):
+            title = canonical[" ".join(found[1].lower().split())]
+            messages.append(f"line {opened + 1 + block.count(chr(10), 0, found.start())}: a SWARM operand block "
+                            f"names the {title} operation; a worker reads no protocol file")
+    return reads, messages
+
+
+def command_reads(text, titles, last=None):
+    """The titles of reading_scan, each once, in the order met. With `last`, the sentences of the phases after
+    Phase `last` are left out; a line outside every phase always counts."""
+    return list(dict.fromkeys(title for phase, title in reading_scan(text, titles)[0]
+                              if last is None or phase is None or phase <= last))
 
 
 def startup_limit():
@@ -1937,29 +2059,31 @@ def startup_limit():
 
 
 def check_budget(host, tree):
-    """P13 for one host's generated tree, in bytes. Each route of READ_ROUTES: the entry, the operations its
-    command's sentences say to read (command_reads, by the titles of the generated entry's Reading map) and the
-    command's file, against the route's limit; a sentence that names no title there is an error, and so is a
-    command that no route reads whole. Then the execution total (the entry and every operation a command run can
-    read), the generated files with a limit of their own, the instruction-file template against the gate's
-    start-up limit, and each role definition (a worker's start) against its role's limit."""
+    """P13 for one host's generated tree, in bytes. Each command: the messages of reading_scan, by the titles of
+    the generated entry's Reading map, and an error when no route reads it whole. Each route of READ_ROUTES: the
+    entry, the operations its command's sentences say to read and the command's file, against the route's limit.
+    Then the execution total (the entry and every operation a command run can read), the generated files with a
+    limit of their own, the instruction-file template against the gate's start-up limit, and each role definition
+    (a worker's start) against its role's limit."""
     errors = []
     err = lambda message: errors.append(f"P13: {host} {message}")  # noqa: E731
     prefix = DIST_PROTOCOL[host] + "/"
     sizes = {key[len(prefix):]: len(data) for key, data in tree.items() if key.startswith(prefix)}
     titles = reading_titles(decoded(tree.get(prefix + "SKILL.md", b"")) or "")
-    for command in COMMANDS:
+    texts = {}
+    for command in dict.fromkeys((*COMMANDS, *(name for _, name, _, _ in READ_ROUTES))):
         if not any(name == command and last is None for _, name, last, _ in READ_ROUTES):
             err(f"{command}: no route of READ_ROUTES reads the command whole")
-    for route, command, last, limit in READ_ROUTES:
         key = f"{DIST_SKILLS[host]}/{command}/SKILL.md"
-        text = decoded(tree[key]) if key in tree else None
-        if text is None:
-            continue  # missing or not UTF-8: reported with the command twins
-        named = command_reads(text, last)
-        for name in named:
-            if name not in titles and (name[:1].isupper() or name.lower() in map(str.lower, titles)):
-                err(f"{route}: a sentence reads the {name} operation, which the Reading map does not name")
+        texts[command] = decoded(tree[key]) if key in tree else None
+        if texts[command] is not None:  # missing or not UTF-8: reported with the command twins
+            for message in reading_scan(texts[command], titles)[1]:
+                err(f"{command}: {message}")
+    for route, command, last, limit in READ_ROUTES:
+        if texts[command] is None:
+            continue
+        key = f"{DIST_SKILLS[host]}/{command}/SKILL.md"
+        named = command_reads(texts[command], titles, last)
         files = ["SKILL.md"] + [file for title, file in titles.items() if title in named]
         total = sum(sizes.get(file, 0) for file in files) + len(tree[key])
         if total > limit:

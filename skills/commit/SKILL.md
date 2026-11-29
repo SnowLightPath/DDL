@@ -33,7 +33,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
 
 ### Phase 1: CLOSE
 
-Read the Close operation before the Close scan.
+Read the Close operation and the Notebook operation before the Close scan.
 
 Run the Close scan, then the verification checks:
 

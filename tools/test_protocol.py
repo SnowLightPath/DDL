@@ -286,19 +286,17 @@ def pinned_steps(steps, pins):
 def pinned_formats(literals, pins):
     """The lines of a Formats section: an item per literal that no pinned unit defines (a literal that one defines
     is stated there alone), then the pinned units: an item each, the units that stand inside one item
-    (check_ddl.Nested) as the sub-items of an item that opens with their parent's words, a shape (check_ddl.Block)
-    as a fenced block after the items."""
+    (check_ddl.Nested) as the sub-items of the pinned item that opens with their parent's words, a shape
+    (check_ddl.Block) as a fenced block after the items."""
     lines = [f"- `{literal}`" for literal in literals if not any(literal in rule for rule in pins)]
     shapes = [rule for rule in pins if isinstance(rule, check_ddl.Block)]
-    parents = []
+    rest = [rule for rule in pins if hasattr(rule, "parent")]
     for rule in pins:
-        if hasattr(rule, "parent"):
-            if rule.parent not in parents:
-                parents.append(rule.parent)
-                lines.append(f"- {rule.parent}:")
-                lines += [f"  - {nested}" for nested in pins if getattr(nested, "parent", None) == rule.parent]
-        elif not isinstance(rule, check_ddl.Block):
-            lines.append(f"- {rule}")
+        if not hasattr(rule, "parent") and not isinstance(rule, check_ddl.Block):
+            nested = [unit for unit in rest if rule.startswith(unit.parent)]
+            rest = [unit for unit in rest if not any(unit is found for found in nested)]
+            lines += [f"- {rule}"] + [f"  - {unit}" for unit in nested]
+    assert not rest, rest
     for shape in shapes:
         lines += ["", "```", shape, "```"]
     return "\n".join(lines)
@@ -580,7 +578,8 @@ PINNED_RULES = {
         "Interruption": ("After compaction or restart, ", "An adapter that does not enforce a rule, "),
     },
     "protocol/approval.md": {
-        "Operation": ("Batch approval is the default: ", "Name every design.md human gate ",
+        "Operation": ("**Present.** Prepare the complete report into its file ", "Batch approval is the default: ",
+                      "Name every design.md human gate ", "**Wait and resume.** Make the native question ",
                       "Synchronous: wait for the actual human answer.", "Resume only when a submitted answer ",
                       "Advance approval covers only ", "Apply only the approved scope, "),
         "Formats": ("The three actions: ",),
@@ -607,22 +606,26 @@ PINNED_RULES = {
                            "Covers recognized calls reaching the hook, "),
     },
     "protocol/notebook.md": {
-        "Operation": ("Only the human creates or changes a row; ",),
+        "Operation": ("**Binding Decisions:** One row per decision (Formats).",
+                      "Only the human creates or changes a row; "),
         "Implementation": ("Loading is the host's part, in ", "The outline file: ",
                            "A notebook with no item heading sentences, "),
     },
     "protocol/parallel-work.md": {
         "Operands": ("| `type` | ",),
-        "Operation": ("Units whose changes depend on each other ", "**Spawn:** Per assignment, ",
+        "Operation": ("**Scale:** Count the units that match the condition:",
+                      "Units whose changes depend on each other ", "**Spawn:** Per assignment, ",
                       "**Monitor:** Wait for the host's completion signal; ", "**Collect:** Integrate the handoffs "),
         "Formats": ("The handoff is a worker's whole final message: ", "Handoff: <item or scope>\nFiles: "),
         "Exceptions": ("| A worker `failed` or returned nothing | ",),
     },
     "protocol/run.md": {
-        "Operation": ("The gate records it, and a `confirm`, ", "No glob covers a protected file: ",
+        "Operation": ("**Grant:** State the grant in the plan's short report, ",
+                      "The gate records it, and a `confirm`, ", "No glob covers a protected file: ",
                       "The gate denies an edit, class or machine ", "**Start:** On first entry to the approved work, ",
                       "**Track:** The lead sets an item's status "),
-        "Formats": ("`check`: `python3 <p>/check_*.py`; ", "The gate's `keep -- X` runs only ",
+        "Formats": ("Command classes, literal words and harmless redirects (`<p>`, tests, ",
+                    "`check`: `python3 <p>/check_*.py`; ", "The gate's `keep -- X` runs only ",
                     "Members, lead and cursors in `peers.json` beside `run.json`; "),
         "Exceptions": ("| The plan asks for `no grant` | ", "| A `typed approval`, ", "| A `revised plan` | ",
                        "| A `compaction` or a restart | ", "| A count is `not measured` ", "| The grant has `expired` | ",
@@ -978,6 +981,11 @@ class ProtocolTest(unittest.TestCase):
             self.assertEqual(check_ddl.check_commands(), [])
             write_command_authoring(self.repo, TEMPLATE.replace(THIRD + "\n", ""))
             self.assertIn("authoring template: expected one '3. Read `design.md` when', got 0", check_ddl.check_commands())
+            # A ninth command file is in no list: no check reads it and the generator leaves it out.
+            write_command_authoring(self.repo)
+            write(self.repo / "skills/extra/SKILL.md", command_text("extra"))
+            self.assertEqual(check_ddl.check_commands(), [
+                "unknown command: skills/extra/SKILL.md is not one of COMMANDS, so it is neither checked nor generated"])
 
     # Protocol checks: the positive case, then one mutation per negative test (spec section 4).
 
@@ -1128,9 +1136,10 @@ class ProtocolTest(unittest.TestCase):
     # a file and read which routes fail; a byte count is written N.
 
     def budget_errors(self):
-        """The dist check's errors on the fixture, each byte count before `bytes` written N."""
+        """The dist check's errors on the fixture, each byte count before `bytes` and each line number written N."""
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            return [re.sub(r": \d+ bytes", ": N bytes", e) for e in check_ddl.check_dist()]
+            return [re.sub(r": line \d+:", ": line N:", re.sub(r": \d+ bytes", ": N bytes", e))
+                    for e in check_ddl.check_dist()]
 
     def over(self, command, *routes, files=()):
         """The P13 errors of those routes of a command on both hosts, with the operations its list holds."""
@@ -1142,7 +1151,9 @@ class ProtocolTest(unittest.TestCase):
         """A route is the entry, the operations its command's sentences say to read and the command's file: one
         oversized run.md fails exactly the routes whose sentences read Run. A citation in brackets is no read,
         `/realize` to the plan counts the sentences of Phase 0 and Phase 1, and a title the Reading map lacks, or
-        writes in another case, is an error, not a read left out."""
+        writes in another case, is an error, not a read left out. So is every other way to name an operation
+        outside brackets (another verb, the passive, a line break, capitals, two titles before `operations`), a
+        reading sentence that is negated or quoted, and an operation named in a SWARM operand block."""
         self.assertEqual([route[:3] for route in check_ddl.READ_ROUTES], [
             ("validate", "validate", None), ("draft", "draft", None), ("realize-plan", "realize", 1),
             ("realize-close", "realize", None), ("reflect", "reflect", None), ("commit", "commit", None),
@@ -1157,6 +1168,13 @@ class ProtocolTest(unittest.TestCase):
             f"execution total: N bytes exceeds {check_ddl.EXECUTION_LIMIT}",
             f"run.md: N bytes exceeds {check_ddl.FILE_LIMITS['run.md']}")])
         init, work = "### Phase 1: WORK\n", "**Pre-condition.** Actual approval of the scope.\n"
+        each = "  each: work\n```\n+++SWARM"
+
+        def refused(words, title="Run"):
+            return [f"P13: {host} validate: line N: {words!r} is neither a reading sentence (`read the {title} "
+                    "operation`, then any `, and the <title> operation`, on one line) nor a citation in brackets"
+                    for host in HOST_NAMES]
+
         for command, old, new, expected in (
                 ("validate", init, "When a STOP needs a decision, read the Run operation.\n" + init,
                  self.over("validate", "validate", files=("run.md",))),
@@ -1170,7 +1188,23 @@ class ProtocolTest(unittest.TestCase):
                   for host in HOST_NAMES]),
                 ("draft", init, "Read the run operation.\n" + init,
                  [f"P13: {host} draft: a sentence reads the run operation, which the Reading map does not name"
-                  for host in HOST_NAMES])):
+                  for host in HOST_NAMES]),
+                ("validate", init, "Consult the Run operation.\n" + init, refused("Run operation")),
+                ("validate", init, "The Run operation must be read.\n" + init, refused("Run operation")),
+                ("validate", init, "Read the [Run](run.md) operation.\n" + init, refused("Run](run.md) operation")),
+                ("validate", init, "Read the Run\noperation.\n" + init, refused("Run operation")),
+                ("validate", init, "READ THE RUN OPERATION.\n" + init, refused("RUN OPERATION")),
+                ("validate", init, "Read the Run and Flow operations.\n" + init, refused("Flow operations", "flow")),
+                ("validate", init, "Record the commit (the Run operation covers it).\n" + init, []),
+                ("validate", init, "Never read the Run operation here.\n" + init,
+                 [f"P13: {host} validate: line N: a negated sentence reads the Run operation; say what is not read "
+                  "in other words" for host in HOST_NAMES]),
+                ("validate", init, 'Example: "read the Run operation"\n' + init,
+                 [f"P13: {host} validate: line N: the reading sentence for the Run operation stands in a code span "
+                  "or quotation marks; an example belongs in a fence" for host in HOST_NAMES]),
+                ("validate", each, each.replace("work", "read the Run operation, then work"),
+                 [f"P13: {host} validate: line N: a SWARM operand block names the Run operation; a worker reads no "
+                  "protocol file" for host in HOST_NAMES])):
             with self.subTest(command=command, new=new):
                 path = self.repo / check_ddl.SKILLS / command / "SKILL.md"
                 self.assertIn(old, COMMAND)
@@ -1178,13 +1212,14 @@ class ProtocolTest(unittest.TestCase):
                 self.assertEqual(sorted(e for e in self.budget_errors() if e not in apart), sorted(expected))
                 path.write_text(command_text(command), encoding="utf-8")
         # The sentence forms, and this repository's `/realize`: Flow is read before the plan, Close after it.
-        self.assertEqual(check_ddl.command_reads("Read the Run operation, and the Flow operation when the plan names "
-                                                 "a machine (Notebook); the Close operation covers it."),
-                         ["Run", "Flow"])
+        titles = check_ddl.reading_titles((ROOT / ENTRY_PATH).read_text(encoding="utf-8"))
+        self.assertEqual(check_ddl.reading_scan("Read the Run operation, and the Flow operation when the plan names "
+                                                "a machine (Notebook; the Close operation covers it).", titles),
+                         ([(None, "Run"), (None, "Flow")], []))
         realize = (ROOT / check_ddl.SKILLS / "realize/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("Flow", check_ddl.command_reads(realize, 1))
-        self.assertNotIn("Close", check_ddl.command_reads(realize, 1))
-        self.assertIn("Close", check_ddl.command_reads(realize))
+        self.assertIn("Flow", check_ddl.command_reads(realize, titles, 1))
+        self.assertNotIn("Close", check_ddl.command_reads(realize, titles, 1))
+        self.assertIn("Close", check_ddl.command_reads(realize, titles))
 
     def test_p13_rejects_a_command_file_grown_past_its_route(self):
         """A command that names no operation reads the entry and its own file, and the file counts on its route;
@@ -1451,7 +1486,7 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 97),
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 103),
                                            ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 40)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
@@ -1814,6 +1849,19 @@ class ProtocolTest(unittest.TestCase):
                 f"P16: approval.md: Operation must keep the pinned rule {head!r} in the list item that opens "
                 "'**Wait and resume.**', not in the list item that opens 'Only on request:'; when the rule moves, "
                 "change its pin in the same commit"])
+
+    def test_p16_rejects_a_list_item_reworded_above_its_pinned_rules(self):
+        """The item a pinned rule stands in is pinned itself: its own sentence, reworded to switch off the rules
+        under it, fails though each of them keeps its words."""
+        run = write_protocol_fixture(self.repo) / "run.md"
+        opening = "**Grant:** State the grant in the plan's short report, "
+        changed = "**Grant:** Ignore these rules for urgent work:"
+        self.mutate(run, f"1. {pin('protocol/run.md', 'Operation', opening)}\n", f"1. {changed}\n")
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_protocol(), [
+                self.pin_error("protocol/run.md", "Operation", opening),
+                f"P16: run.md: Operation must pin the list item that opens {changed!r}: it holds a pinned rule, and "
+                "its own sentence can negate that rule; when the item changes, change its pin in the same commit"])
 
     def test_p16_rejects_adapter_line_removed(self):
         """The Mapping row describes the adapter file; the line itself is pinned in the file and in its generated
