@@ -7,7 +7,7 @@
 
 ## Notebook
 
-`design.md` is injected at session start and after a compaction by the adapter's SessionStart hook (Codex adapter; the Host section of the protocol entry), so the notebook is in context without a read; when the hooks are not trusted, read `design.md` if it exists. A project whose notebook is another file (the protocol’s Notebook operation) names it here with a line that is exactly `@<file>`; the hook injects that file.
+The notebook's outline, which the adapter's gate derives from `design.md`, is injected at session start and after a compaction by the adapter's SessionStart hook (Codex adapter; the Host section of the protocol entry), so the outline is in context without a read; when the hooks are not trusted, read `design.md` if it exists. A project whose notebook is another file (the protocol’s Notebook operation) names it here with a line that is exactly `@<file>`; the hook injects that file's outline.
 
 ## Skills
 
@@ -29,7 +29,7 @@
 - `.agents/skills/<name>/SKILL.md` with `agents/openai.yaml` - The DDL skills and the protocol skill `ddl-protocol`, when DDL is copied into the project (`openai.yaml` keeps Codex from starting a skill on its own; a skill runs on `$name`); with the user-level install they live in `$HOME/.codex/skills/` and a project copy, when present, takes precedence (the Host section of the protocol entry)
 - `.agents/skills/ddl-protocol/` - The protocol skill a project receives: the entry `SKILL.md` with the instruction set, the reading map, and this host's start implementation in its Host section, and its eight operations flat beside it (Approval, Parallel work, Notebook, Close, Git review, Run, Flow, Command authoring), each with the same eight sections and one short example (the complete command template is the Example of Command authoring) and each carrying this host's implementation in its Implementation section, with the mapping, dated observations, and coverage; a skill reads the entry in Phase 0 and one operation before each action, from the selected protocol
 - `.codex/` - The Codex adapter: `config.toml`, `agents/` (`explorer`, `worker`), `hooks.json` with `hooks/` (the gate hook; the Host section of the protocol entry), when copied into the project; with the user-level install `agents/` and `hooks/` are symlinked under `$HOME/.codex/`, the hooks are merged into `$HOME/.codex/hooks.json`, and the `config.toml` cap is set by hand
-- `.ddl/` - The Run ledger the gate writes inside the project (events and Runs); it ignores itself and is never committed
+- `.ddl/` - What the gate writes inside the project: the Run ledger (events and Runs) and, under `outline/`, the notebook's outline, generated output and not the notebook; it ignores itself and is never committed
 
 ## Detection Targets
 
@@ -49,7 +49,7 @@ Every skill defines its own D-targets (D1, D2, …). Cross-cutting targets below
 ### On session start
 
 1. This file is already in context: Codex reads the `AGENTS.md` chain before any work. Read it again only when it is no longer in context (after a compaction)
-2. `design.md` is injected at session start and after a compaction by the adapter's SessionStart hook when the hooks are trusted; otherwise read `design.md` if it exists. Extract scopes, principles, validation commands, and the Experience, Binding Decisions, Direction, and Acceptance Gates when present. It stays in context; skills re-read it only when it is no longer in context, and an agent reads only the sections its prompt names
+2. The notebook's outline is in context from session start (Notebook above): read `design.md` only when neither it nor its outline is in context, and a section's body in the original before work that touches the section; a worker reads only the sections its prompt names. Extract scopes, principles, validation commands, and the Experience, Binding Decisions, Direction, and Acceptance Gates when present
 3. The DDL protocol loads when a skill runs (Phase 0, the project copy before the user-level copy), not at session start
 4. Memories are a recall layer: a decision found only there is a proposal until design.md records it
 

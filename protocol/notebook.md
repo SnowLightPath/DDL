@@ -100,4 +100,7 @@ At Close, S0, S1 and the plan line move to `design-history.md` under `## 2026-10
 
 ## Implementation
 
-Loading is the host's part, in [{Host}](hosts/{host}/start.md) (read at Start); without an adapter, Phase 0 reads the notebook. The section rules are instructions in every host; a worker reads only the sections its prompt names.
+Loading is the host's part, in [{Host}](hosts/{host}/start.md) (read at Start): what loads is the notebook's outline, derived mechanically from the notebook, and a section's body is read in the original before work that touches the section; without an adapter, Phase 0 reads the notebook. The section rules are instructions in every host; a worker reads only the sections its prompt names.
+
+- The outline file: `.ddl/outline/<the notebook's path from the work tree's top>`, in the main work tree only; generated output that only the gate writes, never the notebook. The gate rewrites it at SessionStart, UserPromptSubmit and Stop when it is missing or its first line lacks the notebook's hash.
+- A notebook with no item heading sentences, or so small that its outline would not differ, loads whole; no shape is forced on it.

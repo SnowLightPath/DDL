@@ -72,11 +72,12 @@ implementations.
 | [Command authoring](command-authoring.md) | Creating or changing a command | [{Host}](hosts/{host}/start.md) (at Start) |
 
 Read the operation before the action, when it is not already in context; once
-installed it carries the host's implementation (Implementation). Search
-sources first, then read only the ranges needed, in the original; save a
-repeated procedure as a program called with arguments. No hit, or a stale
-index, is not proof of absence: read the original or state the doubt. Reread
-after a compaction or an edit.
+installed it carries the host's implementation (Implementation). A session
+starts with the notebook's outline in context, not its sections' bodies
+(Notebook Implementation). Search sources first, then read only the ranges
+needed, in the original; save a repeated procedure as a program called with
+arguments. No hit, or a stale index, is not proof of absence: read the
+original or state the doubt. Reread after a compaction or an edit.
 
 **Saved output:** Run every check, test and build through the gate's `keep`
 (Host): the ledger keeps the whole output and its hash; the conversation gets
@@ -93,8 +94,9 @@ branch, index or file; `--git-dir` and `--work-tree` inside the root.
 ## Interruption
 
 - After compaction or restart, reconstruct the phase and durable state from
-  the notebook, passed marks, git and the current files; reload operations no
-  longer in context, and rebuild a pending report not present verbatim before
-  presenting it again.
+  the notebook's outline, the ledger, passed marks, git and the current
+  files; read again in the original only the operations and notebook sections
+  the work needs and the context no longer holds, and rebuild a pending report
+  not present verbatim before presenting it again.
 - An adapter that does not enforce a rule, or cannot be used, leaves the rule
   an instruction; claim no broader coverage.

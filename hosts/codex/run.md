@@ -12,7 +12,7 @@ Read before a plan names a grant, with the Run operation; it names the grant sto
 | Decision | PreToolUse denies a call step 1 denies and returns nothing for one it allows, which the PermissionRequest hook then allows; none for a call run by a shell other than bash, sh, zsh or dash, and only a read's from a `workdir` outside the root. |
 | Event record | The hook's events append to `.ddl/events.jsonl`. |
 | Answer time | From the ledger: the hook's clock at the question's PreToolUse call and at the reply's UserPromptSubmit; from a rollout, the `timestamp` of those two lines (unmeasured; none gives `not measured`). |
-| Subcommands | `python3 "$HOME/.codex/hooks/ddl_gate.py" report --run <N-id>` (or `--session <id>`, or `--runtime codex --transcript <file>`); `context (--run <N-id> | --session <id> | --runtime claude|codex --transcript <file>) [--over <bytes>]` and `context --startup --runtime claude|codex [--cwd <dir>]` (each reads only), `run-start` (JSON on stdin), `run-item <N-id> <item> <status>` and `run-join <N-id> --peer <name> --runtime claude|codex [--lead]` likewise, or the project copy, from inside the project; unavailable while a decision is pending. |
+| Subcommands | By the Snapshot row's gate path and clause (Host): `report --run <N-id>` (or `--session <id>`, or `--runtime codex --transcript <file>`), `context (--run <N-id> | --session <id> | --runtime claude|codex --transcript <file>) [--over <bytes>]` and `context --startup --runtime claude|codex [--cwd <dir>]` (each reads only), `run-start` (JSON on stdin), `run-item <N-id> <item> <status>` and `run-join <N-id> --peer <name> --runtime claude|codex [--lead]`. |
 
 ## Observed
 

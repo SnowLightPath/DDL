@@ -181,7 +181,8 @@ def render_source(repo, host, out):
 
 BOOTSTRAP = ("A command run from a user-level install follows the project copy.\n"
              "1. Read the DDL protocol.\n"
-             "2. Read the project's guidance file.\n")
+             "2. Read the project's guidance file.\n"
+             "3. Read `design.md` when neither it nor its outline is in context.\n")
 SWARM_ONE = ("+++SWARM: 2+ units\n\n```\n  team: first\n  spawn: reader\n  type: Explore\n  max: 5\n"
              "  batch: auto\n  each: work\n```\n")
 SWARM_TWO = "+++SWARM: 2+ units\n\n```\n  team: second\n  spawn: writer\n  type: general-purpose\n  each: work\n```\n"
@@ -943,6 +944,17 @@ class ProtocolTest(unittest.TestCase):
             self.assertTrue(any("SWARM needs one team, got 2" in e for e in errors), errors)
             changed.write_text(command_text("draft", COMMAND.replace("1. Read the DDL protocol.", "1. Read the DDL protocol first.")))
             self.assertTrue(any("INIT rule missing, duplicated or different" in e for e in check_ddl.check_commands()))
+            # The third line is shared too: a command that reads the notebook on another condition, or that puts
+            # what it takes from the notebook back on that line, fails, and so does a template without the line.
+            third = "3. Read `design.md` when neither it nor its outline is in context."
+            different = "skills/draft/SKILL.md: INIT rule missing, duplicated or different: 3. Read `design.md` when"
+            for changed_line in ("3. Read `design.md` when it is not already in context.", third + " Extract scopes."):
+                changed.write_text(command_text("draft", COMMAND.replace(third, changed_line)))
+                self.assertEqual(check_ddl.check_commands(), [different])
+            changed.write_text(command_text("draft"))
+            self.assertEqual(check_ddl.check_commands(), [])
+            write_command_authoring(self.repo, TEMPLATE.replace(third + "\n", ""))
+            self.assertIn("authoring template: expected one '3. Read `design.md` when', got 0", check_ddl.check_commands())
 
     # Protocol checks: the positive case, then one mutation per negative test (spec section 4).
 

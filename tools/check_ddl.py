@@ -80,7 +80,7 @@ DIRECTIVES = ("# header", "## Usage", "### Phase", "+++DETECT", "+++STOP", "+++S
               "+++Report", "+++DDL_PHASE", "+++DDL_REPORT")
 DIRECTIVE_TOKENS = {"# header": "#", "## Usage": "## Usage", "### Phase": "### Phase"}
 SHARED_PREFIXES = ("A command run from a user-level install", "1. Read the DDL protocol",
-                   "2. Read the project's guidance file")
+                   "2. Read the project's guidance file", "3. Read `design.md` when")
 SWARM_OPERANDS = ("team", "spawn", "type", "max", "batch", "each", "collect")
 REPORT_LABELS = ("Decision:", "Recommendation:", "Consequence:", "Review detail:", "Choices:")
 # Host tool and API names: allowed only under hosts/ (P10).
@@ -228,9 +228,10 @@ PINS = {
             "whole is.",
         ),
         "Interruption": (
-            "After compaction or restart, reconstruct the phase and durable state from the notebook, passed "
-            "marks, git and the current files; reload operations no longer in context, and rebuild a pending "
-            "report not present verbatim before presenting it again.",
+            "After compaction or restart, reconstruct the phase and durable state from the notebook's outline, "
+            "the ledger, passed marks, git and the current files; read again in the original only the "
+            "operations and notebook sections the work needs and the context no longer holds, and rebuild a "
+            "pending report not present verbatim before presenting it again.",
             "An adapter that does not enforce a rule, or cannot be used, leaves the rule an instruction; claim no "
             "broader coverage.",
         ),
@@ -648,13 +649,13 @@ ADAPTER_PINS = {
 # the generated tree; file names are the files of the installed skill directory, the host's implementations
 # folded into them (start in SKILL.md, the others in the operation of the same name).
 BUDGET_PATHS = (
-    ("validate", 23809, ("SKILL.md", "approval.md")),
-    ("draft", 32716, ("notebook.md",)),
-    ("realize-plan", 57361, ("parallel-work.md", "run.md")),
-    ("realize-close", 80803, ("flow.md", "close.md", "git-review.md")),
+    ("validate", 25278, ("SKILL.md", "approval.md")),
+    ("draft", 34781, ("notebook.md",)),
+    ("realize-plan", 59339, ("parallel-work.md", "run.md")),
+    ("realize-close", 82252, ("flow.md", "close.md", "git-review.md")),
 )
-EXECUTION_LIMIT = 80803
-FILE_LIMITS = {"run.md": 13041}  # a generated file's own limit, the host's implementation folded in
+EXECUTION_LIMIT = 82252
+FILE_LIMITS = {"run.md": 12954}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # The folded implementations in the generated skill (P9 on dist): the file, the H2 section and the H3 sections.
 FOLDED_H3 = ("Mapping", "Observed", "Coverage")
@@ -1201,7 +1202,7 @@ def authoring_template():
 
 
 def shared_lines(template):
-    """({prefix: line}, errors): the three shared Phase 0 lines, exactly once each in the template."""
+    """({prefix: line}, errors): the four shared Phase 0 lines, exactly once each in the template."""
     shared, errors = {}, []
     lines = visible_lines(template)
     for prefix in SHARED_PREFIXES:

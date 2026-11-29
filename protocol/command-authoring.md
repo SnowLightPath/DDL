@@ -27,10 +27,10 @@ and this operation supplies the grammar, the checks and the template
 
 ### Phase 0: INIT
 
-<the three shared Phase 0 lines, verbatim from the template in Example>
-3. Read `design.md` when it is not already in context — <what to extract>
-4. If no `design.md` exists → <fallback behavior>
-5. <further INIT steps, optional>
+<the four shared Phase 0 lines, verbatim from the template in Example>
+4. <what the command takes from the notebook>
+5. If no `design.md` exists → <fallback behavior>
+6. <further INIT steps, optional>
 
 ### Phase N: NAME                 N from 1, consecutive; at least one work phase before REPORT
 
@@ -78,7 +78,7 @@ and this operation supplies the grammar, the checks and the template
    command shipped with DDL; the template is the Claude form, and a project in
    Codex writes that host's form (Formats). Set `name` in the frontmatter to
    the directory name.
-2. Keep the shared Phase 0 lines (Formats) verbatim and edit lines 3 and 4
+2. Keep the shared Phase 0 lines (Formats) verbatim and edit lines 4 and 5
    only; the checker compares every command against the template.
 3. Define the phases, numbered from 0 and consecutive, with the roles and
    requirements in Operands.
@@ -156,13 +156,13 @@ policy:
 - Output markers `+++DDL_PHASE: <PhaseName>` and `+++DDL_REPORT`: a command
   file writes them only inside a rule, never as literal output (entry:
   Instruction set).
-- Shared Phase 0 lines: the project-copy sentence and numbered lines 1 and 2
+- Shared Phase 0 lines: the project-copy sentence and numbered lines 1 to 3
   of the template in Example, the only copy; no other section repeats them.
 
 ## Example
 
 The complete command as the source skill; its Phase 0 sentence and lines 1
-and 2 are the shared lines:
+to 3 are the shared lines:
 
 ````markdown
 ---
@@ -191,8 +191,9 @@ A command run from a user-level install follows the project's own copy when one 
 
 1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `.agents/skills/ddl-protocol/SKILL.md` in Codex, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `$HOME/.codex/skills/ddl-protocol/SKILL.md` in Codex). Follow its Start steps before continuing.
 2. Read the project's guidance file when it is not already in context (the host loads `AGENTS.md` for Codex, and `CLAUDE.md` or `.claude/CLAUDE.md` for Claude Code, at session start), and any applicable command overlay.
-3. Read `design.md` when it is not already in context — extract relevant items
-4. If no `design.md` exists → fallback behavior
+3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, read that section's body in the original (Notebook).
+4. Extract relevant items
+5. If no `design.md` exists → fallback behavior
 
 ### Phase 1: SURVEY
 
@@ -269,7 +270,7 @@ Re-scan the changed scopes and summarize. Name a next command only when work thi
 |---|---|
 | A project copy of the command exists (`.claude/skills/<name>/SKILL.md`, `.agents/skills/<name>/SKILL.md`, or the file the project's instruction file names) | It runs (the Phase 0 sentence), whatever order the host lists the two copies in (host lookup: the start implementation's Coverage). An older self-contained project copy follows its own rules. |
 | A `commands/<name>.md` overlay exists at the project root | It adds project facts to the command unless it declares itself a full override; Phase 0 line 2 reads it when it applies. |
-| No notebook: `design.md` is absent and the project names no other file | Phase 0 line 4 states the command's fallback: refuse with the reason, or run the reduced behavior the command names. Never invent notebook sections. |
+| No notebook: `design.md` is absent and the project names no other file | Phase 0 line 5 states the command's fallback: refuse with the reason, or run the reduced behavior the command names. Never invent notebook sections. |
 | Missing file: a required protocol file is absent, unreadable, or of uncertain version | Stop as the entry's Start says. |
 | A host tool name would explain a step | State the meaning; the host's implementation maps it (entry: Start). |
 | A domain phase name (SCAN, COMPARE, COMMIT, REVIEW) | Map it to a role in Operands. |

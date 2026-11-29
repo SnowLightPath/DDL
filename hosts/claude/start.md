@@ -9,9 +9,9 @@ Read once per Claude session, after the entry and before the first command step,
 | Concern | Implementation |
 |---|---|
 | Session start | In context already, never to be read again: the user and project `CLAUDE.md` (or `.claude/CLAUDE.md`) and the automatic memory file; nested `CLAUDE.md` files and path-scoped rules load on demand. |
-| Compaction | The project `CLAUDE.md` and the memory file are re-injected from disk; the SessionStart hook re-states a pending report's ID and file. |
-| Notebook loading | The `@../design.md` import line in `.claude/CLAUDE.md` (`@design.md` from a root `CLAUDE.md`, or the project's other notebook file) loads it with the guidance at start and after compaction; subagents get it unless their definition sets `omitClaudeMd`. |
-| Adapter paths | `.claude/settings.json` (hooks, `env`, `attribution`), `.claude/agents/explorer.md` and `worker.md`, `.claude/hooks/ddl_gate.py`, the import line in `.claude/CLAUDE.md`; `bin/install.sh` mirrors them under `$HOME/.claude/`. |
+| Compaction | The project `CLAUDE.md` and the memory file are re-injected from disk, the outline's import with them; the SessionStart hook re-states a pending report's ID and file. |
+| Notebook loading | The `@../.ddl/outline/design.md` import line in `.claude/CLAUDE.md` (`@.ddl/outline/design.md` from a root `CLAUDE.md`; another notebook file: its path in place of `design.md`) loads the gate's outline file (Notebook Implementation) with the guidance at start and after compaction; subagents get it unless their definition sets `omitClaudeMd`. The SessionStart hook injects nothing; its line says when it wrote the file at this start, or keeps none. |
+| Adapter paths | `.claude/settings.json` (hooks, `env`, `attribution`), `.claude/agents/explorer.md` and `worker.md`, `.claude/hooks/ddl_gate.py`, the import line in `.claude/CLAUDE.md`; `bin/install.sh` mirrors them under `$HOME/.claude/`. In the project alone: the outline file under `.ddl/outline/`. |
 | Saved output | `python3 "$HOME/.claude/hooks/ddl_gate.py" keep [--run <N-id>] [--item <id>] [--language en|ja] -- <command>…`, or the project copy (Adapter paths). Options only before the first `--`; the command is argv without a shell: no pipe, redirect, `&&`, variable or glob; a refusal exits 2. The hook decides the call as it would the command alone: also while a decision is pending (Pending STOP). |
 | Snapshot | `python3 "$HOME/.claude/hooks/ddl_gate.py" snapshot [--run <N-id>] [--item <id>] [--git-dir <dir> --work-tree <dir>]` (or `snapshot list`), or the project copy, from inside the project; unavailable while a decision is pending. |
 | `+++DDL_PHASE` | Should, above all in a long session. |
@@ -23,13 +23,17 @@ Read once per Claude session, after the entry and before the first command step,
 |---|---|---|
 | A fresh session quoted design.md without reading a file: the `@../design.md` import loaded it with `.claude/CLAUDE.md` | Claude Code 2.1.302 | 2026-10-18 |
 | An `@` import whose file does not exist was skipped silently | Claude Code 2.1.302 | 2026-10-18 |
+| A `claude -p` session quoted the head line, the tail line and line 1,100 of a 61,640 B file without a tool: the `@../.ddl/outline/design.md` import loaded it whole from an ignored dot-directory, with no approval question | Claude Code 2.1.332 | 2026-11-29 |
+| The head line it quoted was the one a project SessionStart hook replaced on disk in that run: the import was read before the hook's rewrite | Claude Code 2.1.332 | 2026-11-29 |
 | A protocol file named `claude.md` beside the implementations was injected as a nested `CLAUDE.md` when a neighbouring file was read (case-insensitive filesystem) | Claude Code 2.1.316 | 2026-11-02 |
+| After one `Read` of `sub/.claude/skills/x/SKILL.md` the nested `sub/.claude/CLAUDE.md` arrived in a system reminder | Claude Code 2.1.332 | 2026-11-29 |
 | Invoking `ddl-protocol` by name through the `Skill` tool in a `-p` session loaded the user-level copy although the project had its own; only reading the project path reached the project copy | Claude Code 2.1.316 | 2026-11-02 |
 | Shell output of 50,000 characters: on exit 1 the model got 10,040 (lines 1–50 and 251–300 around a truncation mark, the last 200 nowhere; no file, no PostToolUse); on exit 0, a 2 KB preview and a saved file's path | Claude Code 2.1.332 | 2026-11-29 |
 
 ## Coverage
 
 - Enforced: the import line, the SessionStart re-statement and `disable-model-invocation: true` in command skill frontmatter, under trusted project or user-level settings.
+- Outline: the import is read before the hook's rewrite (Observed), so it is stale until the next start or compaction when the notebook changes outside a session and absent at a first start; at a start the hook's line names the file to read. No file in a linked work tree; the whole notebook under an older import line. Unverified: the import's re-read after a compaction.
 - Lookup: the `Skill` tool resolves a skill name to the user-level copy; Phase 0 reads the project copy by path (Observed).
 - Naming: never name a protocol file `claude.md` or `CLAUDE.md`; it would load as a nested instruction file (Observed).
 - `keep` is an instruction the hook does not force.

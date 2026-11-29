@@ -12,7 +12,7 @@ Read with the Run operation before a plan names a grant; it names the gate's gra
 | Decision | PreToolUse answers a call step 1 allows with `permissionDecision: allow`, reason `DDL: inside grant <R-id> (<kind>)`, and one it denies with `deny`. |
 | Event record | The hook's five events append to `.ddl/events.jsonl`. |
 | Answer time | From a transcript: the `timestamp` of the question's tool-call entry and of its answer's (`toolUseResult.answers`); from the ledger, the hook's clock at the question's PreToolUse call and that answer `timestamp`. One carrying `afkTimeoutMs` counts as a timeout (approval). |
-| Subcommands | `python3 "$HOME/.claude/hooks/ddl_gate.py" report --run <N-id>` (or `--session <id>`, or `--runtime claude --transcript <file>`), `context (--run <N-id> | --session <id> | --runtime claude|codex --transcript <file>) [--over <bytes>]` and `context --startup --runtime claude|codex [--cwd <dir>]` (each reads only), `run-start` (JSON on stdin), `run-item <N-id> <item> <status>` and `run-join <N-id> --peer <name> --runtime claude|codex [--lead]` likewise, or the project copy, from inside the project; unavailable while a decision is pending. |
+| Subcommands | By the Snapshot row's gate path and clause (Host): `report --run <N-id>` (or `--session <id>`, or `--runtime claude --transcript <file>`), `context (--run <N-id> | --session <id> | --runtime claude|codex --transcript <file>) [--over <bytes>]` and `context --startup --runtime claude|codex [--cwd <dir>]` (each reads only), `run-start` (JSON on stdin), `run-item <N-id> <item> <status>` and `run-join <N-id> --peer <name> --runtime claude|codex [--lead]`. |
 
 ## Observed
 

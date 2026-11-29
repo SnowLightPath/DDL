@@ -24,9 +24,10 @@ A command run from a user-level install follows the project's own copy when one 
 
 1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `.agents/skills/ddl-protocol/SKILL.md` in Codex, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `$HOME/.codex/skills/ddl-protocol/SKILL.md` in Codex). Follow its Start steps before continuing.
 2. Read the project's guidance file when it is not already in context (the host loads `AGENTS.md` for Codex, and `CLAUDE.md` or `.claude/CLAUDE.md` for Claude Code, at session start), and any applicable command overlay.
-3. Read `design.md` when it is not already in context — extract scopes, validation commands, principles, Experience, Binding Decisions, Direction, and Acceptance Gates (the Close scan reads them)
-4. If no `design.md` exists → skip the design.md checks and say so in the report
-5. Run `git status` and `git diff --staged` to understand current state
+3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, read that section's body in the original (Notebook).
+4. Extract scopes, validation commands, principles, Experience, Binding Decisions, Direction, and Acceptance Gates (the Close scan reads these sections whole)
+5. If no `design.md` exists → skip the design.md checks and say so in the report
+6. Run `git status` and `git diff --staged` to understand current state
 
 When a STOP needs a decision, read the Approval operation and its implementation for the current host before presenting the decision.
 

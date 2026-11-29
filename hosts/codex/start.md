@@ -9,8 +9,8 @@ Read once per Codex session after the entry and before the first command step; i
 | Concern | Implementation |
 |---|---|
 | Session start | The `AGENTS.md` chain (global, then the project root down to the working directory) is read once per run before any work; memories are injected when `memories.use_memories` is on. |
-| Compaction | The conversation is summarized; the SessionStart hook (Notebook loading) runs again, injects the notebook and re-states a pending report's ID and file. |
-| Notebook loading | The SessionStart hook in `.codex/hooks.json` (`session-start --runtime codex`, `additionalContextLimit: 0`) injects the notebook as additional context at every SessionStart event (wiring: Approval Implementation): the file a line that is exactly `@<file>` under `## Notebook` of the instruction file names, else the nearest `design.md` at or above the working directory, when the hook is enabled and trusted. |
+| Compaction | The conversation is summarized; the SessionStart hook (Notebook loading) runs again, injects the outline and re-states a pending report's ID and file. |
+| Notebook loading | The SessionStart hook in `.codex/hooks.json` (`session-start --runtime codex`, `additionalContextLimit: 0`) injects the notebook's outline (Notebook Implementation) as additional context at every SessionStart event (wiring: Approval Implementation), derived then from the file a line that is exactly `@<file>` under `## Notebook` of the instruction file names, else the nearest `design.md` at or above the working directory, when the hook is enabled and trusted. |
 | Adapter paths | `.codex/config.toml`, `.codex/agents/`, `.codex/hooks.json`, `.codex/hooks/` and the project `AGENTS.md`; `bin/install.sh` puts the same files under `$HOME/.codex/`, except `config.toml`, which is set by hand. Project-local configuration needs project trust, user-level hooks do not; review new or changed hooks in `/hooks` when the host asks. |
 | Saved output | `python3 "$HOME/.codex/hooks/ddl_gate.py" keep [--run <N-id>] [--item <id>] [--language en|ja] -- <command>…`, or the project copy (Adapter paths). Options only before the first `--`; the command is argv without a shell: no pipe, redirect, `&&`, variable or glob; a refusal exits 2. The hook decides the call as it would the command alone: also while a decision is pending (Pending STOP). |
 | Snapshot | `python3 "$HOME/.codex/hooks/ddl_gate.py" snapshot [--run <N-id>] [--item <id>] [--git-dir <dir> --work-tree <dir>]` (or `snapshot list`), or the project copy, from inside the project; unavailable while a decision is pending. |
@@ -29,5 +29,5 @@ Read once per Codex session after the entry and before the first command step; i
 
 - Lookup: Codex lists a project skill and a user-level skill of the same name both; Phase 0 reads the project copy by path.
 - Enforced: the SessionStart injection above and `allow_implicit_invocation: false` in `agents/openai.yaml` of command skills, under the trust in Adapter paths.
-- Limits: an untrusted project, a disabled hook or a host that does not run hooks leaves Phase 0 to read the notebook; the GUI and hook trust in another host are unverified.
+- Limits: an untrusted project, a disabled hook or a host that does not run hooks leaves Phase 0 to read `design.md`; a notebook changed after the event shows at the next start or compaction; the outline's injection (Observed: the whole notebook's), the GUI and hook trust in another host are unverified.
 - `keep` is an instruction the hook does not force.
