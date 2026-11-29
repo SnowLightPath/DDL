@@ -23,7 +23,7 @@ The last row of Direction (writer: Notebook):
 
 Run Close after the last implementation stage's gates are marked passed, in this order:
 
-1. **Reflect:** Compare the code with design.md as `/reflect` does in COMPARE: add the Experience the code revealed; check every Binding Decision; retire what passed into the history (Notebook step 6); correct Scopes and Validation entries that no longer match the repository. Write design.md and the history as they will read after the commit. A Binding Drift stops here (the command's Binding detection) for the user to resolve.
+1. **Reflect:** Compare the code with design.md, read whole in the original, not its outline, as `/reflect` does in COMPARE: add the Experience the code revealed; check every Binding Decision; retire what passed into the history (Notebook step 6); correct Scopes and Validation entries that no longer match the repository. Write design.md and the history as they will read after the commit. A Binding Drift stops here (the command's Binding detection) for the user to resolve.
 2. **Docs:** Audit the documentation the change set touches as `/docs` does (stale versions, references, sections, examples, names) and fix it.
 3. **Resonate:** Align every changed document with its language counterpart as `/resonate` does, dated Changelog rows included where the project keeps them.
 4. **Validate:** Run the Validation block and the mechanical Acceptance Gates after the Close edits (the entry's Saved output); a failure stops (the command's validation detection).

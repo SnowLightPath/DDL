@@ -26,7 +26,6 @@ Read once per Claude session, after the entry and before the first command step,
 | A `claude -p` session quoted the head line, the tail line and line 1,100 of a 61,640 B file without a tool: the `@../.ddl/outline/design.md` import loaded it whole from an ignored dot-directory, with no approval question | Claude Code 2.1.332 | 2026-11-29 |
 | The head line it quoted was the one a project SessionStart hook replaced on disk in that run: the import was read before the hook's rewrite | Claude Code 2.1.332 | 2026-11-29 |
 | A protocol file named `claude.md` beside the implementations was injected as a nested `CLAUDE.md` when a neighbouring file was read (case-insensitive filesystem) | Claude Code 2.1.316 | 2026-11-02 |
-| After one `Read` of `sub/.claude/skills/x/SKILL.md` the nested `sub/.claude/CLAUDE.md` arrived in a system reminder | Claude Code 2.1.332 | 2026-11-29 |
 | Invoking `ddl-protocol` by name through the `Skill` tool in a `-p` session loaded the user-level copy although the project had its own; only reading the project path reached the project copy | Claude Code 2.1.316 | 2026-11-02 |
 | Shell output of 50,000 characters: on exit 1 the model got 10,040 (lines 1–50 and 251–300 around a truncation mark, the last 200 nowhere; no file, no PostToolUse); on exit 0, a 2 KB preview and a saved file's path | Claude Code 2.1.332 | 2026-11-29 |
 
