@@ -136,10 +136,13 @@ section: a gate that is not installed, fails or does not answer in 30 seconds, o
 JSON object or holds no sizes, a gate that names no limits (an older one) or limits that cannot be
 read (the sizes it gave are still printed), and a check made in part, where the gate gives a size
 and no limit for one of these five materials (the line names the limits that are missing: an older
-gate has none for the notebook; a material that is not measured or not there needs none), or a limit
+gate has none for the notebook; a material that is not measured or not there needs none, except the
+notebook, which needs its limit whatever the gate gives for its size unless the gate says that
+nothing of it loads), or a limit
 for a material without a size, and a notebook the gate reports as `not measured` in a DDL project:
 what loads of it was not sized, so nothing was held against its limit (the gate's `context --check`
-exits 1 for it; where limits are missing too, the one line gives both reasons). Like the exit
+exits 1 for it; where limits are missing too, all of them or the notebook's, the one line gives both
+reasons). Like the exit
 audit's, all of this is information and changes neither
 the counts nor the exit code; `doctor --strict` counts each material over its limit as `not OK`,
 ends that line with `(counted)`, and prints and counts a check that could not run as `not OK`, once
@@ -1776,7 +1779,8 @@ def doctor_grant_store(report):
 # current directory (`context --startup`: bytes) and names the limits; doctor renders that JSON and counts by its
 # numbers. The limits live in the gate alone, and the gate's own list `over` is only compared with what they give.
 NOT_MEASURED = "not measured"  # the gate's word for a value it could not derive
-# The gate's names, in printed order. A measured one needs a limit: an older gate has none for the notebook.
+# The gate's names, in printed order. A measured one needs a limit, the notebook measured or not: an older gate
+# has none for it.
 STARTUP_MATERIALS = ("notebook", "guidance", "userGuidance", "memory", "skills")
 # The gate's `notebookForm`, in the words of the notebook's line: what a session's context holds of it at the start.
 NOTEBOOK_FORMS = {"outline": "its outline", "whole": "whole", "none": "nothing loads"}
@@ -1882,10 +1886,12 @@ def startup_lines(key, text, strict=False):
     section holds at most one. That is text that is no JSON object or holds no sizes, a gate that names no limits
     (an older one) or limits that cannot be read (the sizes are still printed), and a check made in part: a
     measured size of STARTUP_MATERIALS without a limit, or a limit whose material has no size (a material that
-    is not measured or not there needs no limit), and a notebook that is `not measured` (NOTEBOOK_UNMEASURED:
-    the gate's `context --check` exits 1 for it; with limits missing too, the one line gives both reasons). The
-    caller counts `over` and `unrun` as not OK only with strict. Only the gate's own answer `{"project": false}`
-    means there is nothing to check.
+    is not measured or not there needs no limit, except the notebook, which needs its limit whatever the gate gives
+    for its size unless the gate's form says that nothing of it loads), and a notebook that is `not measured`
+    (NOTEBOOK_UNMEASURED: the gate's `context --check` exits 1 for it; with limits missing too, all of them or
+    the notebook's, the one line gives both reasons). So a DDL project's section that holds no `unrun` held what
+    loads of the notebook against its limit. The caller counts `over` and `unrun` as not OK only with strict. Only
+    the gate's own answer `{"project": false}` means there is nothing to check.
     """
     try:
         data = json.loads(text)
@@ -1945,12 +1951,16 @@ def startup_lines(key, text, strict=False):
             lines.append(("over", f"{what}: {value} of {limit} B{more}; {shorten}"))
         else:
             lines.append(("info", f"{what}: {value} of {limit} B{more}"))
+        # What loads of the notebook is held against its limit or the check was not made: without a size too, a
+        # gate that gives no limit for it has checked nothing of it, unless it says that nothing loads.
+        if name == "notebook" and form != "none" and limit is None and not is_size(value) and not unread:
+            unlimited.append(name)
         if name == "notebook" and form == "outline" and name in found:
             lines += outline_parts(data)
         elif name == "notebook" and form == "whole" and data.get("notebookLine") == "notebook":
             lines.append(("info", whole_notebook_line(key)))
     if unread:
-        return lines + [("unrun", f"{STARTUP_UNRUN}: {unread}")]
+        return lines + [("unrun", f"{STARTUP_UNRUN}: {'; '.join([unread] + why)}")]
     listed, counted = data.get("over"), "doctor counts by the sizes and limits"
     if not (isinstance(listed, list) and all(isinstance(name, str) and STARTUP_NAME.fullmatch(name) for name in listed)):
         lines.append(("info", f"start-up: the installed gate's `over` is not a list of names; {counted}"))

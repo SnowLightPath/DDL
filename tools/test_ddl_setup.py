@@ -1314,16 +1314,16 @@ class SetupTest(unittest.TestCase):
 
     # ---- doctor's start-up check ----
 
-    def stand_in_gate(self, text, code=0):
-        """Put a file in the place of Claude Code's installed gate that prints `text` and exits `code`."""
-        gate = self.home / RUNTIMES["claude"]["gate"]
+    def stand_in_gate(self, text, code=0, key="claude"):
+        """Put a file in the place of the installed gate of host `key` that prints `text` and exits `code`."""
+        gate = self.home / RUNTIMES[key]["gate"]
         gate.parent.mkdir(parents=True, exist_ok=True)
         gate.write_text(f"import sys\nsys.stdout.write({text!r})\nsys.exit({code})\n")
 
-    def startup(self, strict=False):
-        """doctor's start-up check of Claude Code alone: (printed lines, the report with its counts)."""
+    def startup(self, strict=False, key="claude"):
+        """doctor's start-up check of host `key` alone: (printed lines, the report with its counts)."""
         report = ddl_setup.Report()
-        _, out = self.in_home(ddl_setup.doctor_startup, ["claude"], report, strict)
+        _, out = self.in_home(ddl_setup.doctor_startup, [key], report, strict)
         return out.splitlines(), report
 
     def test_a_start_up_material_over_its_limit_is_named_and_counted_only_under_strict(self):
@@ -1354,8 +1354,9 @@ class SetupTest(unittest.TestCase):
         differs = "info      start-up: the installed gate lists {} as over, its sizes and limits give {}; " \
                   "doctor counts by the sizes and limits"
         for data, count, said in (
-                # A name without a size is never a finding.
-                ({"startup": {}, "limits": {}, "over": ["ghost"]}, 0, differs.format("ghost", "nothing")),
+                # A name without a size is never a finding; where the gate says that nothing of the notebook loads,
+                # a notebook without a size and a limit leaves nothing unchecked.
+                ({"startup": {}, "notebookForm": "none", "limits": {}, "over": ["ghost"]}, 0, differs.format("ghost", "nothing")),
                 (dict(SIZES, limits=LIMITS, over=["userGuidance", "memory"]), 1,
                  differs.format("userGuidance, memory", "userGuidance")),
                 # A size above its limit is one, also where the gate does not list it.
@@ -1401,10 +1402,11 @@ class SetupTest(unittest.TestCase):
         self.assertLessEqual(max(map(len, scenes)), ddl_setup.LINE_LIMIT)
         self.assertEqual(re.findall(r"(E\d+) x{60}: (\d+) B", " ".join(scenes)), [(f"E{n}", str(1000 + n)) for n in range(1, 11)])
         self.assertTrue(scenes[1].endswith("; " + "y" * 79 + "…: 5 B"), scenes[1])
-        # It counts like any material over its limit; an outline within its limit is not itemized.
-        self.stand_in_gate(json.dumps(dict(SIZES, startup=dict(SIZES["startup"], notebook=48001, userGuidance=1),
-                                           limits=LIMITS, over=["notebook"], **parts)))
-        self.assertEqual([self.startup(strict)[1].bad for strict in (False, True)], [0, 1])
+        # It counts like any material over its limit, on either host; an outline within its limit is not itemized.
+        for key in RUNTIMES:
+            self.stand_in_gate(json.dumps(dict(SIZES, startup=dict(SIZES["startup"], notebook=48001, userGuidance=1),
+                                               limits=LIMITS, over=["notebook"], **parts)), key=key)
+            self.assertEqual([self.startup(strict, key)[1].bad for strict in (False, True)], [0, 1], key)
         self.assertEqual(told(48000, "outline", "outline", **parts), [
             ("info", "notebook (its outline): 48000 of 48000 B; the notebook itself is 90000 B")])
         # The whole notebook the instruction file's line asks for: one line quotes the template's line for the outline.
@@ -1454,16 +1456,29 @@ class SetupTest(unittest.TestCase):
         text = '{"startup":{"guidance":1000000},"limits":{},"over":[]}'
         lines, _ = self.in_home(ddl_setup.startup_lines, "claude", text, True)
         self.assertEqual([line for line in lines if line[0] != "info"], [
-            ("unrun", unrun + "the installed gate gives no limit for guidance (run install)")])
+            ("unrun", unrun + "the installed gate gives no limit for notebook, guidance (run install)")])
         self.stand_in_gate(text)
         self.assertEqual([self.startup(strict)[1].bad for strict in (False, True)], [0, 1])
+        # What loads of the notebook is held against its limit or the check was not made: a gate that gives no limit
+        # for it passes nothing of it, whatever it gives for the size (nothing, no number, no key at all).
+        no_limit = unrun + "the installed gate gives no limit for notebook (run install)"
+        for data in ({"startup": {"notebook": None}, "limits": {}, "notMeasured": ["startup.notebook"]},
+                     {"startup": {"notebook": "unknown", "guidance": 1}, "limits": {"guidance": 12000}},
+                     {"startup": {}, "notebookForm": "outline", "limits": {}},
+                     {"startup": {}, "notebookForm": "whole", "limits": {}},
+                     {"startup": {"guidance": 1}, "limits": {"guidance": 12000}}):
+            self.stand_in_gate(json.dumps(data))
+            for strict, word, bad in ((False, "info      ", 0), (True, "not OK    ", 1)):
+                with self.subTest(data=data, strict=strict):
+                    lines, report = self.startup(strict)
+                    self.assertEqual(([line for line in lines if unrun in line], report.bad), ([word + no_limit], bad))
         # So is a limit whose material has no size. It is one not OK for the section; the other materials are checked.
         self.stand_in_gate(json.dumps({"startup": {"guidance": 1000000, "userGuidance": 12001, "skills": {"bytes": 1}},
                                        "limits": {"userGuidance": 12000, "memory": 6000}, "over": ["userGuidance"]}))
         lines, report = self.startup(strict=True)
         self.assertEqual((lines[-2:], report.bad), ([
-            "not OK    " + unrun + "the installed gate gives no limit for guidance, skills and a limit without a size "
-            "for memory (run install)", "info      start-up: 1 over a limit (counted)"], 2))
+            "not OK    " + unrun + "the installed gate gives no limit for notebook, guidance, skills and a limit without "
+            "a size for memory (run install)", "info      start-up: 1 over a limit (counted)"], 2))
         # An older gate limits the other materials and not the notebook: its size is printed and not checked.
         self.stand_in_gate(json.dumps({"startup": SIZES["startup"], "over": ["userGuidance"],
                                        "limits": {name: LIMITS[name] for name in LIMITS if name != "notebook"}}))
@@ -1477,14 +1492,21 @@ class SetupTest(unittest.TestCase):
         unmeasured = "the installed gate could not measure the project's notebook (see that the notebook can be read)"
         data = dict(SIZES, startup=dict(SIZES["startup"], notebook="not measured", userGuidance=1),
                     notebookForm="not measured", notebookWhole="not measured", limits=LIMITS, over=[])
-        self.stand_in_gate(json.dumps(data))
-        for strict, word, bad in ((False, "info      ", 0), (True, "not OK    ", 1)):
-            lines, report = self.startup(strict)
-            self.assertEqual((lines[1], lines[-2], report.bad),
-                             ("info      notebook: not measured", word + unrun + unmeasured, bad))
-        lines, _ = self.in_home(ddl_setup.startup_lines, "claude", json.dumps(dict(data, limits={"notebook": 48000})))
-        self.assertEqual([text for status, text in lines if status == "unrun"], [
-            unrun + "the installed gate gives no limit for guidance, userGuidance, skills (run install); " + unmeasured])
+        for key in RUNTIMES:  # on either host
+            self.stand_in_gate(json.dumps(data), key=key)
+            for strict, word, bad in ((False, "info      ", 0), (True, "not OK    ", 1)):
+                lines, report = self.startup(strict, key)
+                self.assertEqual((lines[1], lines[-2], report.bad),
+                                 ("info      notebook: not measured", word + unrun + unmeasured, bad), key)
+        # Limits that are missing, in part or all of them, take no reason away: the one line keeps the notebook's own.
+        for limits, missing in (({"notebook": 48000}, "the installed gate gives no limit for guidance, userGuidance, skills"),
+                                ({}, "the installed gate gives no limit for notebook, guidance, userGuidance, skills"),
+                                (None, "the installed gate names no limits, an older gate"),
+                                ({"notebook": "48000"}, "the installed gate's limits cannot be read")):
+            with self.subTest(limits=limits):
+                lines, _ = self.in_home(ddl_setup.startup_lines, "claude", json.dumps(dict(data, limits=limits)))
+                self.assertEqual([text for status, text in lines if status == "unrun"], [
+                    f"{unrun}{missing} (run install); {unmeasured}"])
         # A gate that does not answer, and none at all.
         self.stand_in_gate("", "__import__('time').sleep(30)")
         with mock.patch.object(ddl_setup, "STARTUP_TIMEOUT", 0.5):
