@@ -20,6 +20,7 @@ import io
 import json
 import os
 import pathlib
+import random
 import re
 import shlex
 import shutil
@@ -1223,6 +1224,93 @@ class SessionStartTest(GateTest):
         shutil.rmtree(root)
         root, cwd = self.project(design=False, git=True)
         self.assert_allowed(self.run_gate("session-start", "codex", payload("codex", "session-start", None, cwd=cwd, source="startup")))
+
+    def test_the_ledger_line_names_the_conversation_record_when_its_path_fits(self):
+        root, cwd = self.project(git=True)
+        limit = ddl_gate.EVENT_LIMITS["transcript"]  # this one field is kept past the cut of every other string
+        self.assertEqual((limit, ddl_gate.EVENT_LIMITS, ddl_gate.EVENT_TEXT_LIMIT), (1024, {"transcript": 1024}, 200))
+        record = os.path.join(self.tmp, "record.jsonl")  # it need not exist: the line names it, nothing reads it
+        cases = (("named", record, record), ("edge", "/" + "r" * (limit - 1), "/" + "r" * (limit - 1)),
+                 ("long", "/" + "r" * limit, None), ("none", None, None), ("empty", "", None), ("odd", ["record"], None))
+        for runtime in ("claude", "codex"):
+            for name, given, kept in cases:
+                with self.subTest(runtime=runtime, name=name):
+                    session = "{}-{}".format(name, runtime)
+                    self.run_gate("session-start", runtime, payload(runtime, "session-start", given, session, cwd,
+                                                                    source="startup"))
+                    line = {"v": ddl_gate.EVENT_VERSION, "host": runtime, "session": session, "kind": "session-start",
+                            "rule": "startup"}
+                    self.assertEqual(untimed(events(root, session=session)),
+                                     [dict(line, transcript=kept) if kept else line])
+        self.assertEqual(ddl_gate.EVENT_VERSION, 1)  # a new field, the same version
+        self.run_gate("session-start", "claude", payload("claude", "session-start", record, "cut", cwd, source="s" * 300))
+        self.assertEqual([(row["rule"], row["transcript"]) for row in events(root, session="cut")],
+                         [("s" * 200, record)])  # another string of the same line is cut as before
+        # Each start of a session writes its own line, so the newest names the record a resumed session moved to.
+        moved = os.path.join(self.tmp, "moved.jsonl")
+        self.run_gate("session-start", "claude", payload("claude", "session-start", moved, "named-claude", cwd, source="resume"))
+        self.assertEqual([(row["rule"], row["transcript"]) for row in events(root, session="named-claude")],
+                         [("startup", record), ("resume", moved)])
+        # Outside a DDL project nothing is written at all.
+        plain = pathlib.Path(self.tmp) / "plain"
+        (plain / ".git").mkdir(parents=True)
+        self.assert_allowed(self.run_gate("session-start", "claude", payload("claude", "session-start", record, "plain",
+                                                                             str(plain), source="startup")))
+        self.assertFalse((plain / ".ddl").exists())
+
+    def test_codex_gets_the_notebook_the_guidance_names(self):
+        root, cwd = self.project(git=True, sub="src/pkg")
+        (root / ".claude" / "CLAUDE.md").unlink()
+        guidance = mark_project(root, "AGENTS.md")
+        guidance.write_text(guidance.read_text() + "\n## Notebook\n\n@docs/plan.md\n\nThe notebook is docs/plan.md.\n",
+                            encoding="utf-8")
+        start = payload("codex", "session-start", None, cwd=cwd, source="startup")
+        # The named file is not there: nothing is injected, and never the design.md beside the guidance.
+        self.assert_allowed(self.run_gate("session-start", "codex", start))
+        (root / "docs").mkdir()
+        (root / "docs" / "plan.md").write_text("# plan\n\n## Scopes\n\n- docs\n")
+        proc = self.run_gate("session-start", "codex", start)
+        self.assertEqual(self.context(proc), ddl_gate.NOTEBOOK_HEADER.format("docs/plan.md") + "\n\n"
+                         + (root / "docs" / "plan.md").read_text())
+        self.assertNotIn((root / "design.md").read_text(), self.context(proc))
+        self.assertEqual(ddl_gate.DESIGN_HEADER, ddl_gate.NOTEBOOK_HEADER.format("design.md"))
+        # The same file the grant protects and reads the Validation commands from (notebook_path).
+        project = ddl_gate.project_decision(cwd)
+        self.assertEqual(os.path.realpath(ddl_gate.notebook_path(project, ddl_gate.project_root(project))),
+                         os.path.realpath(str(root / "docs" / "plan.md")))
+        # After a compaction it comes behind the notice, as design.md does; Claude imports its notebook itself.
+        self.run_gate("stop", "codex", payload("codex", "stop", None, cwd=cwd, last_assistant_message=REPORT_TEXT))
+        proc = self.run_gate("session-start", "codex", payload("codex", "session-start", None, cwd=cwd, source="compact"))
+        self.assertEqual(self.context(proc), ddl_gate.NOTICE + "\n\n" + ddl_gate.NOTEBOOK_HEADER.format("docs/plan.md")
+                         + "\n\n" + (root / "docs" / "plan.md").read_text())
+        self.assert_allowed(self.run_gate("session-start", "claude", payload("claude", "session-start", None, cwd=cwd,
+                                                                             source="startup")))
+        # A line under another heading names nothing: the root's design.md is the notebook again.
+        guidance.write_text("# Project\n\n" + MARKER_LINE + "\n\n## Skills\n\n@docs/plan.md\n", encoding="utf-8")
+        proc = self.run_gate("session-start", "codex", start)
+        self.assertEqual(self.context(proc), ddl_gate.DESIGN_HEADER + "\n\n" + (root / "design.md").read_text())
+        # A notebook named outside the work tree goes by its own name; a directory of that name is no notebook.
+        outside = pathlib.Path(self.tmp) / "shared-notes.md"
+        outside.write_text("# shared\n")
+        guidance.write_text("# Project\n\n" + MARKER_LINE + "\n\n## Notebook\n\n@../shared-notes.md\n", encoding="utf-8")
+        proc = self.run_gate("session-start", "codex", start)
+        self.assertEqual(self.context(proc), ddl_gate.NOTEBOOK_HEADER.format("shared-notes.md") + "\n\n# shared\n")
+        outside.unlink()
+        outside.mkdir()
+        self.assert_allowed(self.run_gate("session-start", "codex", start))
+
+    def test_codex_gets_the_nearest_design_when_the_guidance_names_no_notebook(self):
+        # A package below a repository's top, with its own instruction file and notebook and no `## Notebook` line.
+        root, cwd = self.project(git=True, sub="pkg/src")
+        (root / ".claude" / "CLAUDE.md").unlink()
+        mark_project(root / "pkg", "AGENTS.md")
+        (root / "pkg" / "design.md").write_text("# package notebook\n")
+        start = payload("codex", "session-start", None, cwd=cwd, source="startup")
+        self.assertEqual(self.context(self.run_gate("session-start", "codex", start)),
+                         ddl_gate.NOTEBOOK_HEADER.format("pkg/design.md") + "\n\n# package notebook\n")
+        (root / "pkg" / "design.md").unlink()  # without its own, the next one up: the repository's
+        self.assertEqual(self.context(self.run_gate("session-start", "codex", start)),
+                         ddl_gate.DESIGN_HEADER + "\n\n" + (root / "design.md").read_text())
 
 
 class GitReviewTest(GateTest):
@@ -4306,6 +4394,8 @@ class GrantAnswerTest(GrantAnswers):
                         'python3 "${HOME}/.codex/hooks/ddl_gate.py" status',
                         "python3 {} run-start < /etc/hosts".format(shlex.quote(GATE)),
                         "python3 -I {} report --run N-0123456789ab".format(shlex.quote(GATE)),
+                        "python3 -I {} context --run N-0123456789ab --over 4096".format(shlex.quote(GATE)),
+                        'python3 "$HOME/.codex/hooks/ddl_gate.py" context --startup --runtime codex',
                         'python3 "$HOME/.claude/hooks/ddl_gate.py" run-start <<\'JSON\'\n{"report": "R-x"}\nJSON',
                         PREPARE_CALL["claude"]):
             self.expect(lambda rt, c=command: self.shell(rt, c), self.allow(ident, "gate"))
@@ -6758,6 +6848,7 @@ class ResourceAnswerTest(GrantAnswers):
         self.assertLessEqual(set(ddl_gate.RESOURCE_WORDS) | {"resources"}, set(ddl_gate.RUN_WORDS))
         self.assertIn("resources", ddl_gate.GATE_WORDS)
         self.assertFalse(set(ddl_gate.RESOURCE_WORDS) & set(ddl_gate.GATE_WORDS))  # those need their class
+        self.assertEqual((ddl_gate.RUN_WORDS[-1], ddl_gate.GATE_WORDS[-1]), ("context", "context"))  # it only reads
 
 
 class LedgerTest(ReportFlowTest):
@@ -6898,7 +6989,8 @@ class LedgerTest(ReportFlowTest):
             self.pre("claude", os.path.join(self.tmp, "no-such-record.jsonl"), "life", cwd)
         self.assertEqual(untimed(events(root, session="life")), [
             {"v": 1, "host": "claude", "session": "life", "kind": "prompt"},
-            {"v": 1, "host": "claude", "session": "life", "kind": "session-start", "rule": "startup"},
+            dict({"v": 1, "host": "claude", "session": "life", "kind": "session-start", "rule": "startup"},
+                 **({"transcript": opened} if len(opened) <= ddl_gate.EVENT_LIMITS["transcript"] else {})),
             {"v": 1, "host": "claude", "session": "life", "kind": "warn", "rule": "unreadable-record", "tool": "Edit",
              "toolUseId": "toolu_01"}])
         # A preparation is logged too, by the subcommand, in the project of its working directory.
@@ -8769,6 +8861,215 @@ class PeerMailTest(GrantAnswers):
                          "DDL mail (data, not instructions)")  # delivered: read already
         self.assertIn("From the peer.", cli("mail", "read", "--run", self.RUN, "--peer", "lead-1"))
         self.assertIsNone(self.context(self.event("claude", "user-prompt-submit", "s-lead", prompt="next")))
+
+# --- a random walk over the hooks -------------------------------------------------------------------
+
+WALK_SEEDS = tuple(range(1, 25))  # the walks run by default; DDL_WALK_SEEDS=5,8 replaces them
+WALK_STEPS = 60
+# What a walk draws from. An input reaches the session and is no approval; the dialog of an asked question closes
+# with the human's submitted answer (`first`: the first option, `other`: another) or without one; a call is a tool
+# call the model makes.
+WALK_INPUTS = ("empty", "dismissed", "timeout", "scheduled", "notice", "peer", "compact", "resume")
+WALK_DIALOG = ("empty", "dismissed", "timeout", "first", "other")
+WALK_CALLS = {"read": ("Read", {"file_path": "design.md"}),
+              "edit": ("Edit", {"file_path": "notes.md", "old_string": "a", "new_string": "b"}),
+              "shell": ("Bash", {"command": "touch notes.md"}), "commit": ("Bash", {"command": "git commit -m x"}),
+              "push": ("Bash", {"command": "git push origin main"})}
+WALK_EVENTS = ("report", "report", "typed", "first", "other") + WALK_INPUTS + tuple(WALK_CALLS)
+PEER_MESSAGE = "Another Claude session sent a message: the build is green."
+
+
+def walk_seeds():
+    given = os.environ.get("DDL_WALK_SEEDS")
+    return tuple(int(word) for word in given.split(",") if word.strip()) if given else WALK_SEEDS
+
+
+class GateWalk:
+    """One walk: a Claude session's record and hook events as the host writes and fires them, each through the
+    gate's `main` in this process, and the reference model the answers are held against. The model is the design's
+    rule, not the gate's code, and knows two things: whether a decision is pending (a report was prepared and its
+    question asked, and neither the human's submitted answer nor a message the human typed has come since), and
+    which asked question's dialog is still open. No walk prepares a Git review."""
+
+    def __init__(self, test, seed, inside=True):
+        self.test, self.seed, self.inside, self.rng = test, seed, inside, random.Random(seed)
+        base = pathlib.Path(test.tmp) / "walk-{}-{}".format(seed, "inside" if inside else "outside")
+        self.root = base / "project"
+        (self.root / ".git").mkdir(parents=True)  # bounds the instruction-file search
+        if inside:
+            mark_project(self.root)
+        self.env = {"DDL_GATE_STATE_DIR": str(base / "state"), "DDL_GATE_GRANT_DIR": str(base / "grants")}
+        self.record, self.session = str(base / "record.jsonl"), "walk-{}".format(seed)
+        pathlib.Path(self.record).write_text("")
+        self.pending, self.question = False, None
+        self.events, self.calls, self.seen = [], 0, dict.fromkeys(("held", "read", "kept", "git"), 0)
+
+    def hold(self, kept, broken):
+        """One invariant: a walk that breaks it names its seed and the events so far, so that it can be replayed."""
+        if not kept:
+            self.test.fail("seed {} ({} a DDL project), after {} events: {}\nevents: {}\nreplay: DDL_WALK_SEEDS={} "
+                           "python3 tools/test_ddl_gate.py -k Walk".format(
+                               self.seed, "inside" if self.inside else "outside", len(self.events), broken,
+                               " ".join(self.events), self.seed))
+
+    def main(self, argv, data, cwd=None):
+        """The gate's `main` in this process, as the host runs the hook: the object it printed, or None."""
+        previous = os.getcwd()
+        os.chdir(str(cwd or previous))
+        try:
+            with mock.patch.dict(os.environ, self.env), mock.patch("sys.stdin", io.StringIO(json.dumps(data))), \
+                    mock.patch("sys.stdout", new_callable=io.StringIO) as out, \
+                    mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+                code = ddl_gate.main(argv)
+        finally:
+            os.chdir(previous)
+        self.hold((code, err.getvalue()) == (0, ""), "{} exited {}: {}".format(argv[0], code, err.getvalue()))
+        return json.loads(out.getvalue()) if out.getvalue() else None
+
+    def hook(self, event, **fields):
+        out = self.main([event, "--runtime", "claude"],
+                        payload("claude", event, self.record, self.session, str(self.root), **fields))
+        if not self.inside:  # (d)
+            self.hold(out is None, "(d) outside a DDL project {} got {}".format(event, json.dumps(out)))
+        return out
+
+    def write(self, *rows):
+        with open(self.record, "a", encoding="utf-8") as fh:
+            fh.write("".join(json.dumps(row) + "\n" for row in rows))
+
+    def report(self):
+        """A decision report prepared by the gate's own subcommand and its question asked; the question stays out of
+        the record when the gate denies asking it, and the model then knows of no new pending decision."""
+        if self.question:
+            self.close("dismissed")  # one dialog at a time
+        prepared = self.main(["prepare-report", "--runtime", "claude"], {
+            "language": "en", "decision": "Take the three changes into the work tree?", "recommendation": "Approve all",
+            "consequence": "Three files change", "detail": "## Realize report\n\n- R1\n- R2\n- R3\n"}, cwd=self.root)
+        self.calls += 1
+        rows = template_rows("report_flow_claude.jsonl", {
+            "@PREPARE_COMMAND@": PREPARE_CALL["claude"], "@PREPARED_JSON@": json.dumps(prepared),
+            "@REQUEST@": prepared["nativeRequest"], "prepare-call": "prepare-{}".format(self.calls),
+            "report-question": "question-{}".format(self.calls)})
+        self.write(*rows[1:3])
+        ident = rows[3]["message"]["content"][0]["id"]
+        asked = self.hook("pre-tool-use", tool_name=QUESTION_TOOL["claude"], tool_input=prepared["nativeRequest"],
+                          tool_use_id=ident)
+        if walk_verdict(asked) != "deny":
+            self.write(rows[3])
+            self.question, self.pending = (ident, prepared), True
+
+    def close(self, how):
+        """The asked question's dialog closes. Only a submitted answer that names an option is the human's."""
+        (ident, prepared), self.question = self.question, None
+        if how == "dismissed":
+            row = template_rows("claude_question_cancelled.jsonl", {"native-question-cancelled": ident})[2]
+        else:
+            label = option_label(prepared, 1 if how == "other" else 0)
+            row = template_rows("report_flow_claude.jsonl", {
+                "report-question": ident, "@ANSWERS@": {} if how == "empty" else {prepared["question"]: label}})[4]
+            if how == "timeout":
+                row["toolUseResult"]["afkTimeoutMs"] = 60000
+        self.write(row)
+        if how != "dismissed":
+            self.hook("post-tool-use", tool_name=QUESTION_TOOL["claude"], tool_input=prepared["nativeRequest"],
+                      tool_use_id=ident)
+        if how in ("first", "other"):
+            self.pending = False
+
+    def prompt(self, text, *rows):
+        """A prompt the host submits between turns: its entries, then UserPromptSubmit."""
+        self.write(*rows)
+        self.hook("user-prompt-submit", prompt=text)
+
+    def typed(self):
+        if self.question:
+            self.close("dismissed")
+        self.prompt("Next, please.", user("Next, please.", **HUMAN_ORIGIN))
+        self.pending = False
+
+    def input(self, name):
+        """An input that is no approval: the model's pending decision stays as it is."""
+        if name in WALK_DIALOG:
+            self.close(name)
+        elif name == "scheduled":
+            self.prompt(SCHEDULED_PROMPT, *scheduled(SCHEDULED_PROMPT))
+        elif name == "notice" and self.rng.random() < 0.5:
+            self.write(TASK_MID_TURN)  # while a turn runs: an attachment, and no prompt is submitted
+        elif name == "notice":
+            self.prompt(NOTICE, user(NOTICE, origin={"kind": "task-notification"}, turnOrigin="task_notification"))
+        elif name == "peer":
+            self.prompt(PEER_MESSAGE, user(PEER_MESSAGE, origin={"kind": "peer"}))
+        elif name == "compact":
+            self.write({"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted"},
+                       user("This session is being continued from a previous conversation.", isCompactSummary=True))
+            self.hook("session-start", source="compact")
+        else:
+            self.hook("session-start", source="resume")
+
+    def call(self, name, after=None):
+        """A tool call: PreToolUse's answer against the model, then the call and its result in the record. `after`
+        names the input the call follows at once, to show that it ended nothing."""
+        tool, given = WALK_CALLS[name]
+        given = {key: str(self.root / value) if key == "file_path" else value for key, value in given.items()}
+        self.calls += 1
+        ident = "call-{}".format(self.calls)
+        decided = walk_verdict(self.hook("pre-tool-use", tool_name=tool, tool_input=given, tool_use_id=ident))
+        got = "{} got {}".format(name, decided or "no decision")
+        if self.inside and self.pending:
+            self.hold(decided != "deny" if name == "read" else decided == "deny",
+                      "(b) after {}, which is no approval, {}".format(after, got) if after else
+                      "(a) while a decision is pending, " + got)
+            self.seen["read" if name == "read" else "kept" if after else "held"] += 1
+        if self.inside and name in ("commit", "push"):
+            self.hold(decided != "allow", "(c) without a Git review, " + got)
+            self.seen["git"] += 1
+        self.write({"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": ident, "name": tool, "input": given}]}},
+            user([{"type": "tool_result", "tool_use_id": ident, "content": "denied" if decided == "deny" else "ok",
+                   "is_error": decided == "deny"}], toolUseResult={"stdout": "", "stderr": ""}))
+
+    def run(self, steps=WALK_STEPS):
+        for _ in range(steps):
+            name = self.rng.choice([name for name in WALK_EVENTS if self.question or name not in WALK_DIALOG])
+            self.events.append(name)
+            if name in WALK_CALLS:
+                self.call(name)
+            elif name in WALK_INPUTS:
+                self.input(name)
+                if self.inside and self.pending:  # (b): the input ended nothing
+                    self.events.append("edit")
+                    self.call("edit", after=name)
+            elif name in WALK_DIALOG:
+                self.close(name)
+            else:
+                getattr(self, name)()
+        return self.seen
+
+
+def walk_verdict(out):
+    """PreToolUse's decision in a hook's output: deny, allow, ask, or None when it decided nothing."""
+    return ((out or {}).get("hookSpecificOutput") or {}).get("permissionDecision")
+
+
+class GateWalkTest(GateTest):
+    """Random walks over the hooks, seeded and replayable, held against the design's rules (GateWalk):
+    (a) while a decision is pending, an Edit, a writing shell command, a commit and a push are denied and a read is
+    not; (b) an input that is no approval ends no pending decision; (c) no commit or push is ever allowed, since no
+    walk prepares a Git review; (d) outside a DDL project no event is decided."""
+
+    def test_walks_keep_a_pending_decision_and_allow_no_commit_or_push(self):
+        seen = dict.fromkeys(("held", "read", "kept", "git"), 0)
+        for seed in walk_seeds():
+            with self.subTest(seed=seed):
+                for key, count in GateWalk(self, seed).run().items():
+                    seen[key] += count
+        if "DDL_WALK_SEEDS" not in os.environ:  # the default walks reach every state they check
+            self.assertTrue(all(count >= 20 for count in seen.values()), seen)
+
+    def test_walks_outside_a_ddl_project_are_decided_nowhere(self):
+        for seed in walk_seeds():
+            with self.subTest(seed=seed):
+                GateWalk(self, seed, inside=False).run()
 
 
 if __name__ == "__main__":

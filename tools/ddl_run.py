@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """DDL Run subcommands: the counts of `report`, the Run's record (`run-start`, `run-item`), its
-snapshots (`snapshot`), and its resources (`resources`, `measure`, `remote`, `service`).
+snapshots (`snapshot`), its resources (`resources`, `measure`, `remote`, `service`), and how a
+conversation used its context (`context`).
 
 They run a few times per plan, outside any hook, so they live apart from the gate's code
 (`tools/ddl_gate_core.py`, which the hook's entry `tools/ddl_gate.py` loads on every hook call). The
@@ -29,6 +30,9 @@ Usage (from inside the project; the project and its `.ddl/` ledger come from the
   python3 tools/ddl_run.py mail send --run <N-id> --to <lead|all|peer> [--kind note|amend|handoff]
                                      (--text <one line> | --file <file>) [--as <peer>]
   python3 tools/ddl_run.py mail read --run <N-id> --peer <peer> [--all]
+  python3 tools/ddl_run.py context (--run <N-id> | --session <id> | --runtime claude|codex --transcript <file>)
+                                   [--over <bytes>] [--language <code>]
+  python3 tools/ddl_run.py context --startup --runtime claude|codex [--cwd <dir>]
 
 `run-start` writes `.ddl/runs/<N-id>/run.json` from {report, items, slots?} and prints {run, path}; `slots`
 {think, run} are the Run's thinking and run slots (default 5 and 0). An item's kind is write, verify, explore,
@@ -205,6 +209,74 @@ ref outside refs/ddl/snapshots/ or one that names no commit, an unknown or a run
 files, a path whose directory resolves outside the work tree, and a file to restore with uncommitted changes that
 an item outside them also owns.
 
+`context` prints one JSON object that says how a conversation used its context, read line by line from what the host
+recorded and changing nothing: {scope ({run} | {session} | {transcript}), host, lead {requests, input {first, median,
+p95, max}, cacheRead, compactions [{trigger, pre, post, next}]}, workers {count, requests, input {median, max}},
+traffic {shell {calls, bytes, over}, reads {calls, bytes, over, repeats}, other {calls, bytes}, inputs {shell, write,
+agent}, handoffs {count, bytes}}, skippedLines, notMeasured}, and for a Run `runner` {count, turnInput {median,
+max}} after `workers` and `untimed` after `skippedLines`. Token counts are the host's own usage records and nothing
+else, text sizes are UTF-8 bytes, and a value that cannot be derived is the string `not measured`, its dotted name
+listed again in `notMeasured`: a number never stands for a value that was not derived. Every line of a file read is
+parsed, and `skippedLines` counts the lines that hold text and are no JSON, whose content is therefore in no number
+here: in the lead's record, its workers' records and, for a Run, the runner's outputs (`not measured` when the lead's
+record was not read). A request is one usage record that names input: a Claude reply's
+`message.usage`, counted once per `message.id` (else `requestId`), its input the sum of `input_tokens`,
+`cache_creation_input_tokens` and `cache_read_input_tokens`; for Codex the `usage` of a `token_usage_record` entry
+when the rollout holds any (one per request, the request that compacts among them), else a `token_count` event's
+`last_token_usage`, one whose running total did not move being the same request told again (`input_tokens` holds
+`cached_input_tokens` in both). `median` and `p95` are nearest-rank, `first` is the first request's input, `cacheRead`
+the cache-read input over all input (two decimals; `not measured` when a request names no cache-read field), and a
+compaction's `next` the input of the first request after it (Claude's `compact_boundary` gives trigger, pre and post;
+a Codex `compacted` entry gives `pre` alone, the `usage.input_tokens` of its `latest_token_usage_record`, when it
+carries one). The workers are the Claude subagent records beside the main one (`<session>/subagents/agent-<id>.jsonl`)
+and the Codex rollouts whose first line names the lead's thread, or one of those, as `parent_thread_id` (looked for in
+the lead's directory and, in the host's `YYYY/MM/DD` tree, the days from it on); `workers.input` is over each worker's
+largest request. The whole of `workers` is `not measured` when they cannot be found although there were some (a Claude
+record that shows calls starting workers and has no subagents directory that can be listed; a Codex rollout that names
+no thread, a directory of its days that cannot be listed, or a rollout in them that cannot be read, which may be a
+worker's), `workers.requests` and `workers.input` when one worker's record cannot be read, and `workers.input` alone
+when one worker's record names no usage. `runner` is the runner's outputs of the Run's items (`out/<item>.jsonl`): how
+many, and `turnInput` over each one's largest object with `usage`, which the hosts print once per turn and which is
+that turn's total over its requests, so it is kept apart from the workers' requests; `not measured` when the Run has no
+runner output, and `turnInput` alone when one output cannot be read or names no usage. Traffic is the lead's: a tool
+result's size is its text (a string, or the `text` of each block), filed by the tool of the call it answers: a shell
+tool (the gate's, and Codex's custom tool `exec`), the file-read tool (Claude's `Read`), the tool that starts a
+worker, and `other` for the rest and for a result whose call the record does not show; `over` counts results larger
+than `--over` bytes (CONTEXT_OVER by default); `repeats` counts a read of the same file and range (offset, limit,
+pages) as an earlier one with no compaction and no edit of that file by an editing tool between them; `inputs` are the
+bytes of every string the model wrote into its shell calls, its editing calls (Claude's editing tools, Codex's
+`apply_patch`) and its worker-starting calls (Claude's `Agent`, Codex's `spawn_agent`). `handoffs` are the workers'
+reports as they reached the lead: for Claude the result of the call that started the worker, and, when that result is
+the receipt of a start in the background (`toolUseResult.isAsync`; the receipt is filed with `other`), the task
+notification that carries the worker's `result`, a `user` entry or a `queued_command` attachment, by the bytes of its
+text; `not measured` when the record shows calls starting workers and no report of theirs. Codex reads files through
+its shell and hands a worker's result back apart from the call that started it, so its `reads` and `handoffs` are not
+measured, and what its `spawn_agent` returns is filed with `other`. `--session` reads the record its newest
+`session-start` ledger line names (`transcript`); `--run` reads its lead's: the session its lead peer bound
+(peers.json), else the session that answered (else asked) the plan's question. `--session` and `--transcript` take the
+whole record; `--run` counts from the Run's `startedAt` on: the requests, compactions, calls and results of the
+entries whose `timestamp` is at or after it (an entry without one has no place there and is not counted, and `untimed`
+says how many requests such entries held, in the lead's record and its workers', `not measured` when the lead's record
+was not read; what is not counted still tells which call a result answers and which read is a repeat) and the workers
+with an entry there. With no record named, or one that cannot be read, every key the record gives (`lead`, `workers`,
+`traffic`; the host too, unless the ledger names it) is `not measured`; so it is for a Run whose start cannot be read
+or whose lead's record carries no time, and for a file that holds no entry of the named host (the other host's record,
+text, binary), where the object also says `unrecognized: true` after `host`. The exit status is still 0. `--language`
+takes a language code and changes nothing yet: the keys and `not measured` are fixed.
+`context --startup` prints {host, startup {notebook,
+guidance, userGuidance, memory, skills {count, bytes, plugins}}, notMeasured}, the static sizes in bytes for the
+project of the working directory (or `--cwd`): the notebook SessionStart injects for that directory (the file the
+instruction file names under `## Notebook`, else the nearest `design.md` at or above it), the instruction file
+`status` names, the host's user-level instruction file (`$HOME/.claude/CLAUDE.md`; `AGENTS.md` in `$CODEX_HOME`, else
+`$HOME/.codex`), Claude's memory index for the project (`$HOME/.claude/projects/<the ledger root, every character but
+a letter or digit turned into a dash>/memory/MEMORY.md`; `not measured` when it is not there, and for Codex), and the
+`description` of the frontmatter of each `SKILL.md` one directory below the host's user-level and project skill
+directories (`$HOME/.claude/skills` and `.claude/skills`; `skills` in `$CODEX_HOME`, else `$HOME/.codex`, and
+`.agents/skills`): how many, and the bytes of their descriptions (the key's value without its quotes and its indented
+continuation lines, stripped and joined by a space). The skills that plugins list are not looked for, so
+`skills.plugins` is `not measured` and `count` and `bytes` are of those two directories alone. A file that is not
+there counts 0. Outside a DDL project it prints {project: false}. A usage error prints `DDL context: …` and exits 2.
+
 The import boundary: this module imports the gate's code `ddl_gate_core` from its own directory,
 symbolic links resolved, so an installed `~/.claude/hooks/ddl_run.py` link finds the gate beside the
 file it points at, and reads through it what the hook shares: project detection and the ledger root,
@@ -227,7 +299,7 @@ if HERE not in sys.path:
 import ddl_gate_core as gate  # noqa: E402
 
 WORDS = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner",
-         "restore", "mail", "run-join")
+         "restore", "mail", "run-join", "context")
 RUN_ID_BYTES = 6  # a Run ID is N- and these random bytes in hex
 RUN_ID = re.compile(r"N-[0-9a-f]{%d}" % (2 * RUN_ID_BYTES))
 ITEM_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}")
@@ -257,8 +329,8 @@ RUNNER_USAGE = ("usage: ddl_gate.py runner <N-id> [--max <n>] [--stagger <second
                 "[--model <model>] [--host codex|claude]")
 SNAPSHOT_USAGE = ("usage: ddl_gate.py snapshot [--run N-ID] [--item ID] [--git-dir DIR --work-tree DIR] "
                   "| snapshot list [--run N-ID] [--git-dir DIR --work-tree DIR]")
-USAGE = ("usage: ddl_run.py report|run-start|run-item|snapshot|resources|measure|remote|service|runner|restore … "
-         "({}; {}; {}; {}; and the resource words and restore in the module's docstring)").format(
+USAGE = ("usage: ddl_run.py report|run-start|run-item|snapshot|resources|measure|remote|service|runner|restore|context … "
+         "({}; {}; {}; {}; and the resource words, restore and context in the module's docstring)").format(
              REPORT_USAGE, RUN_USAGE, SNAPSHOT_USAGE, RUNNER_USAGE)
 SNAPSHOT_REFS = "refs/ddl/snapshots"
 SNAPSHOT_FLAGS = {"make": ("--run", "--item", "--git-dir", "--work-tree"), "list": ("--run", "--git-dir", "--work-tree")}
@@ -3562,6 +3634,729 @@ def kinds_report(argv):
 KINDS_USAGE = "usage: ddl_gate.py report --kinds [--since <date>] [--language ja|en]"
 
 
+# --- context -----------------------------------------------------------------------------------
+# How a conversation used its context, from what the hosts recorded. It reads; it writes nothing, and no hook
+# decision reads it back. Token counts are the host's usage records, never a count made here; text sizes are bytes.
+
+NOT_MEASURED = "not measured"
+CONTEXT_OVER = 8192  # bytes past which one tool result counts as `over`, unless --over names another size
+CONTEXT_USAGE = ("usage: ddl_gate.py context (--run N-ID | --session ID | --runtime claude|codex --transcript FILE) "
+                 "[--over BYTES] [--language CODE] | context --startup --runtime claude|codex [--cwd DIR]")
+# What a tool call is, per host: shell work (the gate's shell tools and, for Codex, the custom tool `exec` its
+# newer builds record it as), a file read, an edit, the start of a worker. Codex reads files through its shell and
+# returns a worker's result apart from the call that started it.
+CONTEXT_TOOLS = {"claude": {"shell": set(gate.SHELL_TOOLS["claude"]), "read": {"Read"}, "write": set(gate.EDIT_KEYS),
+                            "worker": {"Agent", "Task"}},
+                 "codex": {"shell": set(gate.SHELL_TOOLS["codex"]) | {"exec"}, "read": set(), "write": {"apply_patch"},
+                           "worker": {"spawn_agent"}}}
+CONTEXT_UNREAD = {"claude": (), "codex": ("reads", "handoffs")}  # the traffic a host's record does not show
+READ_RANGE = ("offset", "limit", "pages")  # what makes two reads of one file the same read
+# The entries of a Codex rollout: a file that holds none of them (and for Claude, see claude_entry) is no record of
+# the host it was named for.
+CODEX_KINDS = ("session_meta", "response_item", "event_msg", "turn_context", "compacted", "token_usage_record")
+# A worker's report as Claude Code hands it to the lead apart from the call that started it: a task notification
+# that carries the worker's result (one without it tells of a background command, not of a worker).
+TASK_REPORT = re.compile(r"\s*<task-notification>.*<result>", re.S)
+META_LINE = 1048576  # characters read of a rollout's first line, which names its session and the one that started it
+FRONTMATTER_LINES = 200  # lines of a SKILL.md read for its frontmatter
+
+
+def utf8_bytes(text):
+    return len(text.encode("utf-8", "surrogatepass"))
+
+
+def text_bytes(value):
+    """The UTF-8 bytes of every string in a tool call's input, whatever its keys."""
+    if isinstance(value, str):
+        return utf8_bytes(value)
+    if isinstance(value, dict):
+        return sum(text_bytes(inner) for inner in value.values())
+    if isinstance(value, list):
+        return sum(text_bytes(inner) for inner in value)
+    return 0
+
+
+def result_bytes(content):
+    """The UTF-8 bytes of a tool result's text: the string itself, or the `text` of each block of a list."""
+    if isinstance(content, list):
+        return sum(utf8_bytes(block["text"]) for block in content
+                   if isinstance(block, dict) and isinstance(block.get("text"), str))
+    return text_bytes(content)
+
+
+def plain_text(content):
+    """The text of a message as a host records it: the string itself, or the `text` of each block of a list."""
+    if isinstance(content, list):
+        return "".join(block["text"] for block in content
+                       if isinstance(block, dict) and isinstance(block.get("text"), str))
+    return content if isinstance(content, str) else ""
+
+
+def usage_input(usage):
+    """(input tokens, those read from the cache) of one usage record, None when it names no input: Claude's three
+    input fields summed, or Codex's `input_tokens`, which holds its `cached_input_tokens` already. The second is
+    None when the record carries neither cache-read field: what it does not say is not a zero."""
+    if not isinstance(usage, dict):
+        return None
+
+    def count(name):
+        value = usage.get(name)
+        return value if type(value) is int and value > 0 else 0
+
+    total = count("input_tokens") + count("cache_creation_input_tokens") + count("cache_read_input_tokens")
+    if not total:
+        return None
+    if not any(type(usage.get(name)) is int for name in ("cache_read_input_tokens", "cached_input_tokens")):
+        return total, None
+    return total, min(total, count("cache_read_input_tokens") or count("cached_input_tokens"))
+
+
+def nearest_rank(values, percent):
+    """The nearest-rank percentile of a list that is not empty: the value at rank ceil(percent/100 × n)."""
+    ordered = sorted(values)
+    return ordered[max(1, -(-percent * len(ordered) // 100)) - 1]
+
+
+class Tally:
+    """What one conversation record shows: its requests' input, its compactions and its tool traffic. With `since`
+    (seconds since the epoch) it counts the entries from that time on and only follows the others, those before it
+    and those without a time: which calls, replies and reads there were."""
+
+    def __init__(self, host, over=CONTEXT_OVER, since=None):
+        self.host, self.over, self.since = host, over, since
+        self.live, self.placed = since is None, True  # the entry being read is one to count; it has a place in time
+        self.known = self.timed = self.entered = False  # an entry of the host's was read; one with a time; one to count
+        self.inputs, self.cached, self.total = [], 0, 0
+        self.uncached = 0  # the requests whose record names no cache-read field
+        self.skipped = 0  # the lines that hold text and are no JSON
+        self.untimed = 0  # under `since`, the requests of entries without a time
+        self.compactions, self.waiting = [], []
+        self.calls = {}  # a call's ID -> where its result is filed
+        self.read = {}  # a file -> the ranges read since the last compaction or edit of it
+        self.spawned = 0  # the calls that started a worker
+        self.traffic = {"shell": {"calls": 0, "bytes": 0, "over": 0},
+                        "reads": {"calls": 0, "bytes": 0, "over": 0, "repeats": 0},
+                        "other": {"calls": 0, "bytes": 0},
+                        "inputs": {"shell": 0, "write": 0, "agent": 0},
+                        "handoffs": {"count": 0, "bytes": 0}}
+
+    def at(self, entry):
+        """Place an entry of the host's: one to count when its `timestamp` is at or after `since`. An entry without
+        a time that can be read has no place: it is followed and not counted, whatever the entry before it was."""
+        self.known = True
+        if self.since is not None:
+            moment = gate.iso_seconds(entry.get("timestamp"))
+            self.placed = moment is not None
+            self.timed, self.live = self.timed or self.placed, self.placed and moment >= self.since
+        self.entered = self.entered or self.live
+
+    def request(self, total, cached):
+        """One request of `total` input tokens, `cached` of them read from the cache (None: its record says nothing
+        of the cache)."""
+        if not self.live:
+            self.untimed += not self.placed
+            return
+        self.inputs.append(total)
+        self.total += total
+        self.cached, self.uncached = self.cached + (cached or 0), self.uncached + (cached is None)
+        for compaction in self.waiting:
+            compaction["next"] = total
+        self.waiting = []
+
+    def compaction(self, trigger=None, pre=None, post=None):
+        """A compaction: what the host recorded of it, and `next` once a request follows. Every read before it is
+        gone from the context, so a later read of the same range is no repeat."""
+        self.read = {}
+        if not self.live:
+            return
+        tokens = lambda value: value if type(value) is int and value >= 0 else NOT_MEASURED
+        found = {"trigger": trigger if isinstance(trigger, str) and trigger else NOT_MEASURED, "pre": tokens(pre),
+                 "post": tokens(post), "next": NOT_MEASURED}
+        self.compactions.append(found)
+        self.waiting.append(found)
+
+    def call(self, ident, name, value):
+        """One tool call, once per ID: where its result is filed, the bytes the model wrote into it, a repeated
+        read, and an edit, after which a read of that file is no repeat. The result of a call that starts a worker
+        is a handoff where the host returns the worker's result there, and another result where it does not."""
+        if isinstance(ident, str) and ident in self.calls:
+            return
+        name, tools = name if isinstance(name, str) else None, CONTEXT_TOOLS[self.host]
+        kind = ("shell" if name in tools["shell"] else "reads" if name in tools["read"] else
+                "worker" if name in tools["worker"] else "write" if name in tools["write"] else "other")
+        filed = kind if kind in ("shell", "reads") else \
+            "handoffs" if kind == "worker" and "handoffs" not in CONTEXT_UNREAD[self.host] else "other"
+        if isinstance(ident, str):
+            self.calls[ident] = filed
+        if self.live:
+            self.spawned += kind == "worker"
+            if filed != "handoffs":
+                self.traffic[filed]["calls"] += 1
+            if kind in ("shell", "write", "worker"):
+                self.traffic["inputs"]["agent" if kind == "worker" else kind] += text_bytes(value)
+        key = "file_path" if kind == "reads" else gate.EDIT_KEYS.get(name) if kind == "write" else None
+        path = value.get(key) if key and isinstance(value, dict) else None
+        if not isinstance(path, str):
+            return
+        path = os.path.normpath(path)
+        if kind == "write":
+            self.read.pop(path, None)
+        elif kind == "reads":
+            span = json.dumps([value.get(key) for key in READ_RANGE], sort_keys=True, default=str)
+            ranges = self.read.setdefault(path, set())
+            if span in ranges and self.live:
+                self.traffic["reads"]["repeats"] += 1
+            ranges.add(span)
+
+    def result(self, ident, size, receipt=False):
+        """One tool result of `size` bytes, filed by the tool of the call it answers. A result whose call the record
+        does not show is another's, and so is a `receipt`: what a worker started in the background returns at once,
+        which is no report of its work."""
+        if not self.live:
+            return
+        filed = self.calls.get(ident) if isinstance(ident, str) else None
+        if filed is None or (receipt and filed == "handoffs"):
+            if filed is None and isinstance(ident, str):
+                self.calls[ident] = "other"
+            filed = "other"
+            self.traffic[filed]["calls"] += 1
+        part = self.traffic[filed]
+        part["bytes"] += size
+        if filed == "handoffs":
+            part["count"] += 1
+        elif "over" in part and size > self.over:
+            part["over"] += 1
+
+    def handoff(self, size):
+        """A worker's report of `size` bytes that reached the lead apart from the call that started the worker."""
+        if self.live:
+            self.traffic["handoffs"]["count"] += 1
+            self.traffic["handoffs"]["bytes"] += size
+
+
+def claude_entry(entry):
+    """Whether a line's object is an entry of a Claude transcript: a reply or a `user` entry with its message, a
+    `system` entry with its subtype, an attachment."""
+    kind = entry.get("type")
+    return (kind in ("assistant", "user") and isinstance(entry.get("message"), dict)) or \
+        (kind == "system" and isinstance(entry.get("subtype"), str)) or \
+        (kind == "attachment" and isinstance(entry.get("attachment"), dict))
+
+
+def claude_record(path, tally, lead=True):
+    """Read a Claude transcript into `tally`, line by line; every line is parsed, and one that holds text and is no
+    JSON is counted (`tally.skipped`). A reply is several entries with one `message.id` and the same usage: it is
+    one request. With `lead`, entries of a sidechain are another conversation's and are passed over; without it (a
+    subagent's own record) only the requests are read. A worker's report is the result of the call that started it,
+    unless that result is the receipt of a start in the background (`toolUseResult.isAsync`): then the report is the
+    task notification that follows, a `user` entry or, while a turn runs, a `queued_command` attachment."""
+    seen = set()
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                entry = json.loads(line)
+            except (ValueError, RecursionError):
+                tally.skipped += bool(line.strip())
+                continue
+            if not isinstance(entry, dict) or not claude_entry(entry):
+                continue
+            tally.at(entry)
+            if lead and entry.get("isSidechain"):
+                continue
+            kind, message = entry.get("type"), entry.get("message")
+            if kind == "system" and entry.get("subtype") == "compact_boundary":
+                meta = entry.get("compactMetadata")
+                meta = meta if isinstance(meta, dict) else {}
+                tally.compaction(meta.get("trigger"), meta.get("preTokens"), meta.get("postTokens"))
+            if kind == "attachment" and lead and entry["attachment"].get("type") == "queued_command":
+                text = plain_text(entry["attachment"].get("prompt"))
+                if TASK_REPORT.match(text):
+                    tally.handoff(utf8_bytes(text))
+            if kind not in ("assistant", "user"):
+                continue
+            if kind == "assistant":
+                ident = message.get("id") or entry.get("requestId")
+                try:
+                    told = ident in seen
+                except TypeError:
+                    ident, told = None, False
+                found = None if told else usage_input(message.get("usage"))
+                if found:
+                    if ident is not None:
+                        seen.add(ident)
+                    tally.request(*found)
+            if not lead:
+                continue
+            if kind == "user":
+                text = plain_text(message.get("content"))
+                if TASK_REPORT.match(text):
+                    tally.handoff(utf8_bytes(text))
+            receipt = entry.get("toolUseResult")
+            receipt = isinstance(receipt, dict) and receipt.get("isAsync") is True
+            for block in gate.entry_blocks(entry):
+                if kind == "assistant" and block.get("type") == "tool_use":
+                    tally.call(block.get("id"), block.get("name"), block.get("input"))
+                elif kind == "user" and block.get("type") == "tool_result":
+                    tally.result(block.get("tool_use_id"), result_bytes(block.get("content")), receipt)
+
+
+def codex_record(path, tally, lead=True):
+    """Read a Codex rollout into `tally`, line by line (every line is parsed, and one that holds text and is no
+    JSON is counted, as claude_record does), and give its thread ID (the first `session_meta`). Its
+    requests are its `token_usage_record` entries when it holds any (one per request, the request that compacts
+    among them), else its `token_count` events, one whose running total did not move telling the request before it
+    again. Which of the two it is shows only at the end, so requests and compactions are kept in their order, each
+    with its place in the window, and counted then. `lead` is taken as claude_record takes it: of a worker's
+    rollout the requests alone are used."""
+    thread, running, flow = None, None, []
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                entry = json.loads(line)
+            except (ValueError, RecursionError):
+                tally.skipped += bool(line.strip())
+                continue
+            payload = entry.get("payload") if isinstance(entry, dict) else None
+            if not isinstance(payload, dict) or entry.get("type") not in CODEX_KINDS:
+                continue
+            tally.at(entry)
+            kind, part = entry.get("type"), payload.get("type")
+            if kind == "session_meta":
+                thread = thread or (payload.get("id") if isinstance(payload.get("id"), str) else None)
+            elif kind == "compacted":
+                # The host records neither why nor the tokens after; a newer build names the request before it.
+                latest = payload.get("latest_token_usage_record")
+                latest = latest.get("usage") if isinstance(latest, dict) else None
+                flow.append(((tally.live, tally.placed), "compacted",
+                             latest.get("input_tokens") if isinstance(latest, dict) else None))
+            elif kind == "token_usage_record":
+                found = usage_input(payload.get("usage"))
+                if found:
+                    flow.append(((tally.live, tally.placed), "record") + found)
+            elif kind == "event_msg" and part == "token_count":
+                info = payload.get("info")
+                if not isinstance(info, dict) or (info.get("total_token_usage") is not None
+                                                  and info.get("total_token_usage") == running):
+                    continue
+                running = info.get("total_token_usage")
+                found = usage_input(info.get("last_token_usage"))
+                if found:
+                    flow.append(((tally.live, tally.placed), "count") + found)
+            elif kind == "response_item" and part in ("function_call", "custom_tool_call", "local_shell_call"):
+                value = payload.get({"function_call": "arguments", "custom_tool_call": "input"}.get(part, "action"))
+                if part == "function_call" and isinstance(value, str):
+                    try:
+                        value = json.loads(value)
+                    except ValueError:
+                        pass  # arguments that are no JSON: their text as written
+                tally.call(payload.get("call_id") or payload.get("id"),
+                           "local_shell" if part == "local_shell_call" else payload.get("name"), value)
+            elif kind == "response_item" and part in ("function_call_output", "custom_tool_call_output"):
+                tally.result(payload.get("call_id"), result_bytes(payload.get("output")))
+    source = "record" if any(item[1] == "record" for item in flow) else "count"
+    for place, kind, *found in flow:
+        tally.live, tally.placed = place
+        if kind == "compacted":
+            tally.compaction(pre=found[0])
+        elif kind == source:
+            tally.request(*found)
+    return thread
+
+
+def claude_workers(path):
+    """The subagent transcripts beside a Claude main transcript: `<session>/subagents/agent-<id>.jsonl`; None when
+    that directory is not there or cannot be listed."""
+    directory = os.path.join(os.path.splitext(path)[0], "subagents")
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return None
+    return [os.path.join(directory, name) for name in names
+            if name.startswith("agent-") and name.endswith(".jsonl") and os.path.isfile(os.path.join(directory, name))]
+
+
+def rollout_parent(path):
+    """(thread ID, the thread that started it or None) from a rollout's first line, its `session_meta`. A rollout
+    that cannot be read raises OSError: whose child it is cannot be told."""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        first = fh.readline(META_LINE)
+    try:
+        entry = json.loads(first)
+    except (ValueError, RecursionError):
+        return None, None
+    payload = entry.get("payload") if isinstance(entry, dict) and entry.get("type") == "session_meta" else None
+    if not isinstance(payload, dict) or not isinstance(payload.get("id"), str):
+        return None, None
+    spawn = payload.get("source")
+    for key in ("subagent", "thread_spawn"):
+        spawn = spawn.get(key) if isinstance(spawn, dict) else None
+    parent = spawn.get("parent_thread_id") if isinstance(spawn, dict) else None
+    return payload["id"], parent if isinstance(parent, str) else None
+
+
+def codex_workers(path, thread):
+    """The rollouts of the sessions `thread` started and of those they started in turn. They are looked for among
+    the `rollout-*.jsonl` files of the lead's directory and, when that is a day of the host's sessions tree
+    (`YYYY/MM/DD`), of every day from it on: a child starts after its parent. None when they cannot be looked
+    for: the lead's rollout names no thread, or a directory that may hold one of them cannot be listed, or a rollout
+    there cannot be read (it may be one of them, and what it started cannot be followed)."""
+    if not thread:
+        return None
+    directory = os.path.dirname(os.path.abspath(path))
+    days, date = [directory], directory.split(os.sep)[-3:]
+    numbered = lambda name, width: len(name) == width and name.isdigit()
+    try:
+        if len(date) == 3 and numbered(date[0], 4) and numbered(date[1], 2) and numbered(date[2], 2):
+            top, days = os.path.dirname(os.path.dirname(os.path.dirname(directory))), []
+            levels = [((), top)]
+            for width in (4, 2, 2):
+                levels = [(stamp + (name,), os.path.join(parent, name)) for stamp, parent in levels
+                          for name in sorted(os.listdir(parent))
+                          if numbered(name, width) and os.path.isdir(os.path.join(parent, name))]
+            days = [day for stamp, day in levels if stamp >= tuple(date)]
+        children = {}
+        for day in days:
+            for name in sorted(os.listdir(day)):
+                child = os.path.join(day, name)
+                if name.startswith("rollout-") and name.endswith(".jsonl") and os.path.isfile(child):
+                    ident, parent = rollout_parent(child)
+                    if parent and ident != thread:
+                        children.setdefault(parent, []).append((ident, child))
+    except OSError:
+        return None
+    found, known, queue = [], {thread}, [thread]
+    while queue:
+        for ident, child in children.get(queue.pop(0), ()):
+            if ident not in known:
+                known.add(ident)
+                queue.append(ident)
+                found.append(child)
+    return found
+
+
+def worker_requests(host, path, thread, tally, read):
+    """The request inputs of each worker of the lead record at `path`, read into `tally` by `read`; None in the
+    place of a worker whose record cannot be read or, under the tally's window, placed in time (none of its entries
+    carries one). A worker none of whose entries lies in the window is another time's and is left out. None for
+    all of them when they cannot be found although there were some: a Claude record that shows calls starting
+    workers and has no directory of theirs, a Codex rollout whose children cannot be looked for. The lines of their
+    records that are no JSON, and their requests without a time, are added to the tally's."""
+    found = claude_workers(path) if host == "claude" else codex_workers(path, thread)
+    if found is None:
+        return None if host == "codex" or tally.spawned else []
+    workers = []
+    for worker in found:
+        requests = Tally(host, tally.over, tally.since)
+        try:
+            read(worker, requests, lead=False)
+        except OSError:
+            workers.append(None)  # a worker's record that cannot be read still was a worker
+            continue
+        finally:
+            tally.skipped, tally.untimed = tally.skipped + requests.skipped, tally.untimed + requests.untimed
+        if tally.since is None or requests.entered:
+            workers.append(requests.inputs)
+        elif not requests.timed:
+            workers.append(None)
+    return workers
+
+
+def runner_turns(root, run):
+    """(turns, skipped). Turns: for each item of the Run whose runner output is there (`out/<item>.jsonl`, a
+    regular file below a real directory), the input of each object in it that carries `usage` (Codex's
+    `turn.completed`, Claude's result: the total of a turn, which is many requests); None in the place of an output
+    that cannot be read. Skipped: the lines of those outputs that hold text and are no JSON."""
+    directory = os.path.join(root, gate.LEDGER, "runs", run["id"], "out")
+    found, skipped = [], 0
+    if os.path.islink(directory):
+        return found, skipped
+    for item in run["items"]:
+        ident = item.get("id") if isinstance(item, dict) else None
+        if not isinstance(ident, str) or not ITEM_ID.fullmatch(ident):
+            continue
+        path, inputs = os.path.join(directory, ident + WORKER_FILES["events"]), []
+        if os.path.islink(path) or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    try:
+                        event = json.loads(line)
+                    except (ValueError, RecursionError):
+                        skipped += bool(line.strip())
+                        continue
+                    usage = usage_input(event.get("usage")) if isinstance(event, dict) else None
+                    if usage:
+                        inputs.append(usage[0])
+        except OSError:
+            inputs = None
+        found.append(inputs)
+    return found, skipped
+
+
+def runner_part(turns):
+    """`runner` of a Run from runner_turns' turns: {count, turnInput {median, max}}, the runner's workers and the
+    spread of each one's largest turn total; `not measured` when the Run has no runner output, and the spread alone
+    when one output cannot be read or names no usage: the spread of the others is not the spread of all."""
+    if not turns:
+        return NOT_MEASURED
+    told = all(turns)
+    return {"count": len(turns),
+            "turnInput": {"median": nearest_rank([max(inputs) for inputs in turns], 50) if told else NOT_MEASURED,
+                          "max": max(max(inputs) for inputs in turns) if told else NOT_MEASURED}}
+
+
+def unmeasured(value):
+    """`value` with every value in it replaced by `not measured`; a list is one value."""
+    return {key: unmeasured(inner) for key, inner in value.items()} if isinstance(value, dict) else NOT_MEASURED
+
+
+def unmeasured_names(value, prefix=""):
+    """The dotted names of the keys whose value is `not measured`, each once, in the object's order."""
+    if value == NOT_MEASURED:
+        return [prefix]
+    inner = list(value.items()) if isinstance(value, dict) else [(None, item) for item in value] \
+        if isinstance(value, list) else []
+    names = []
+    for key, item in inner:
+        for name in unmeasured_names(item, prefix if key is None else (prefix + "." + key if prefix else key)):
+            if name not in names:
+                names.append(name)
+    return names
+
+
+def context_parts(tally, workers):
+    """{lead, workers, traffic} of one lead record's tally and its workers (worker_requests). What the record does
+    not say is `not measured`: the share read from the cache when there is no request or one of them names no cache
+    field, the handoffs when workers were started and no report of theirs is in the record, the workers when they
+    cannot be found, their requests and input when one of their records cannot be read, and their input alone when
+    one of their records names no usage."""
+    inputs = tally.inputs
+    spread = {"first": inputs[0], "median": nearest_rank(inputs, 50), "p95": nearest_rank(inputs, 95),
+              "max": max(inputs)} if inputs else dict.fromkeys(("first", "median", "p95", "max"), NOT_MEASURED)
+    traffic = dict(tally.traffic)
+    for name in CONTEXT_UNREAD[tally.host]:
+        traffic[name] = unmeasured(traffic[name])
+    if tally.spawned and not tally.traffic["handoffs"]["count"]:
+        traffic["handoffs"] = unmeasured(traffic["handoffs"])
+    told = workers is not None and None not in workers
+    largest = [max(requests) for requests in workers] if told and all(workers) else []
+    found = {"count": NOT_MEASURED if workers is None else len(workers),
+             "requests": sum(len(requests) for requests in workers) if told else NOT_MEASURED,
+             "input": {"median": nearest_rank(largest, 50) if largest else NOT_MEASURED,
+                       "max": max(largest) if largest else NOT_MEASURED}}
+    share = round(tally.cached / tally.total, 2) if tally.total and not tally.uncached else NOT_MEASURED
+    return {"lead": {"requests": len(inputs), "input": spread, "cacheRead": share, "compactions": tally.compactions},
+            "workers": found, "traffic": traffic}
+
+
+def context_measure(scope, host, path, over, since=None, runner=None, skipped=0):
+    """The object `context` prints for one lead record: `path` read as `host` wrote it, with its workers' records;
+    from `since` on when that is given (the start of a Run, seconds since the epoch), and with `runner` (runner_part)
+    for a Run. Without a host or a record that can be read, every key the record gives is `not measured`; so it is
+    for a file that holds no entry of the named host (the object then says `unrecognized`), and under `since` for a
+    record none of whose entries carries a time. `skippedLines` counts the lines that hold text and are no JSON in
+    the files read (the lead's record, its workers', and `skipped` of the runner's outputs), and for a Run
+    `untimed` the requests of entries without a time, which no window holds; both are `not measured` when the
+    lead's record was not read."""
+    parts, foreign, lines, untimed = None, False, NOT_MEASURED, NOT_MEASURED
+    if host in gate.RUNTIMES and isinstance(path, str) and path:
+        tally, read = Tally(host, over, since), claude_record if host == "claude" else codex_record
+        try:
+            thread = read(path, tally)
+            foreign = not tally.known
+            if tally.known and (since is None or tally.timed):
+                parts = context_parts(tally, worker_requests(host, path, thread, tally, read))
+            lines, untimed = tally.skipped + skipped, tally.untimed
+        except OSError:
+            parts = None  # the lead's record cannot be read: nothing can be derived
+    if parts is None:
+        parts = unmeasured(context_parts(Tally("claude"), []))
+    result = {"scope": scope, "host": host if host in gate.RUNTIMES else NOT_MEASURED}
+    if foreign:
+        result["unrecognized"] = True
+    result.update(lead=parts["lead"], workers=parts["workers"])
+    if runner is not None:
+        result["runner"] = runner
+    result["traffic"] = parts["traffic"]
+    result["skippedLines"] = lines
+    if "run" in scope:
+        result["untimed"] = untimed
+    result["notMeasured"] = unmeasured_names({key: value for key, value in result.items() if key != "scope"})
+    return result
+
+
+def session_record(events, session):
+    """(the conversation record's path, the host) of a session: its newest `session-start` ledger line that names a
+    `transcript`; without one, no path and the host of its newest `session-start` line, when there is any."""
+    host = None
+    for event in reversed(events or []):
+        if event.get("kind") != "session-start" or event.get("session") != session:
+            continue
+        host = host or event.get("host")
+        if isinstance(event.get("transcript"), str) and event["transcript"]:
+            return event["transcript"], event.get("host")
+    return None, host
+
+
+def run_lead(root, run, events):
+    """(session, host) of the Run's lead: the session its lead peer bound (peers.json beside run.json), else the
+    session that answered, else asked, the plan's question (the events `report --run` counts for the Run by the
+    plan's report ID); (None, the lead peer's host or None) when the ledger names none."""
+    host = None
+    try:
+        peers = read_peers(root, run["id"])
+        lead = peers["peers"].get(peers["lead"]) if peers["lead"] is not None else None
+    except (ValueError, TypeError, KeyError):
+        lead = None
+    if isinstance(lead, dict):
+        host = lead.get("runtime")
+        if isinstance(lead.get("session"), str) and lead["session"]:
+            return lead["session"], host
+    plan = run.get("report")
+    for kind in ("answered", "asked"):
+        for event in reversed(events or []):
+            if event.get("kind") == kind and isinstance(plan, str) and event.get("id") == plan \
+                    and isinstance(event.get("session"), str) and event["session"]:
+                return event["session"], event.get("host") or host
+    return None, host
+
+
+def file_size(path):
+    """The bytes of the regular file at `path`: 0 when there is none, `not measured` when that cannot be told."""
+    import stat
+    try:
+        status = os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return 0
+    except (OSError, ValueError):
+        return NOT_MEASURED
+    return status.st_size if stat.S_ISREG(status.st_mode) else 0
+
+
+def description_bytes(path):
+    """The UTF-8 bytes of the `description` in a SKILL.md's frontmatter (between its first line `---` and the next):
+    the value on the key's line and the indented lines that continue it, each stripped and joined by one space,
+    without the quotes around it or a block scalar's indicator; 0 without one, None when the file cannot be read."""
+    parts, inside = [], False
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            if fh.readline().strip() != "---":
+                return 0
+            for number, line in enumerate(fh):
+                if number >= FRONTMATTER_LINES or line.rstrip() == "---":
+                    break
+                if inside:
+                    if line.strip() and not line[0].isspace():
+                        break  # the next key
+                    parts.append(line.strip())
+                elif line.startswith("description:"):
+                    inside, value = True, line[len("description:"):].strip()
+                    parts.append("" if re.fullmatch(r"[>|][+-]?", value) else value)
+    except OSError:
+        return None
+    text = " ".join(part for part in parts if part)
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        text = text[1:-1]
+    return utf8_bytes(text)
+
+
+def skill_sizes(directories):
+    """{count, bytes} of the skills one directory below each of `directories`: every `<name>/SKILL.md`, and the
+    bytes of their descriptions (`not measured` when one of them cannot be read). A directory named twice counts once."""
+    count, size, seen = 0, 0, set()
+    for directory in directories:
+        real = os.path.realpath(directory)
+        try:
+            names = sorted(os.listdir(directory)) if real not in seen else []
+        except OSError:
+            continue
+        seen.add(real)
+        for name in names:
+            path = os.path.join(directory, name, "SKILL.md")
+            if not os.path.isfile(path):
+                continue
+            count += 1
+            found = description_bytes(path)
+            size = NOT_MEASURED if found is None or size == NOT_MEASURED else size + found
+    return {"count": count, "bytes": size}
+
+
+def startup_sizes(host, cwd=None):
+    """`context --startup`: {host, startup {notebook, guidance, userGuidance, memory, skills {count, bytes, plugins}},
+    notMeasured}, the static sizes in bytes of what a session of `host` starts with in the project of `cwd` (the
+    working directory); {project: false} outside a DDL project. The notebook is the file SessionStart injects for
+    that directory (the gate's session_notebook_path), 0 when there is none. The skills a plugin lists are not
+    looked for, so `skills.plugins` is `not measured` and `count` and `bytes` are of the two skill directories
+    alone."""
+    decision = gate.project_decision(os.path.abspath(cwd) if cwd else os.getcwd())
+    if not decision["ddl"]:
+        return {"project": False}
+    top, home = gate.project_root(decision), os.path.expanduser("~")
+    if host == "claude":
+        user, skills = os.path.join(home, ".claude"), os.path.join(top, ".claude", "skills")
+        slug = re.sub(r"[^A-Za-z0-9]", "-", gate.ledger_root(decision))
+        memory = os.path.join(user, "projects", slug, "memory", "MEMORY.md")
+        memory = file_size(memory) if os.path.isfile(memory) else NOT_MEASURED
+        guidance = os.path.join(user, "CLAUDE.md")
+    else:
+        user, skills = os.environ.get("CODEX_HOME") or os.path.join(home, ".codex"), os.path.join(top, ".agents", "skills")
+        memory, guidance = NOT_MEASURED, os.path.join(user, "AGENTS.md")
+    try:
+        notebook = gate.session_notebook_path(decision)
+        notebook = file_size(notebook) if notebook else 0
+    except (OSError, TypeError, KeyError, AttributeError, ValueError):
+        notebook = NOT_MEASURED
+    result = {"host": host, "startup": {
+        "notebook": notebook, "guidance": file_size(decision["source"]),
+        "userGuidance": file_size(guidance), "memory": memory,
+        "skills": dict(skill_sizes([os.path.join(user, "skills"), skills]), plugins=NOT_MEASURED)}}
+    result["notMeasured"] = unmeasured_names(result)
+    return result
+
+
+def context_command(argv):
+    """`context`: the object to print (the module's docstring says what it holds); ValueError for a usage error, a
+    Run outside its project or one the ledger does not hold."""
+    options = word_options(argv, ("--run", "--session", "--transcript", "--runtime", "--over", "--language", "--cwd"),
+                           ("--startup",), CONTEXT_USAGE)
+    runtime, language = options.get("--runtime"), options.get("--language")
+    if runtime not in (None,) + gate.RUNTIMES or (language is not None and not gate.LANGUAGE_CODE.fullmatch(language)):
+        raise ValueError(CONTEXT_USAGE)
+    if "--startup" in options:
+        if set(options) - {"--startup", "--runtime", "--cwd"} or runtime is None or options.get("--cwd") == "":
+            raise ValueError(CONTEXT_USAGE)
+        return startup_sizes(runtime, options.get("--cwd"))
+    modes = [name for name in ("--run", "--session", "--transcript") if name in options]
+    if len(modes) != 1 or "--cwd" in options or not options[modes[0]] \
+            or (modes[0] == "--transcript") != (runtime is not None):
+        raise ValueError(CONTEXT_USAGE)
+    mode, value, over = modes[0], options[modes[0]], options.get("--over", str(CONTEXT_OVER))
+    if not re.fullmatch(r"[0-9]{1,15}", over):
+        raise ValueError("--over takes a size in bytes, a whole number.")
+    over = int(over)
+    if mode == "--transcript":
+        return context_measure({"transcript": value}, runtime, value, over)
+    if mode == "--run" and not RUN_ID.fullmatch(value):
+        raise ValueError(CONTEXT_USAGE)
+    root, _ = gate.cwd_ledger()
+    if not root and mode == "--run":
+        raise ValueError("Run {} needs its DDL project as the working directory.".format(value))
+    if mode == "--session":
+        path, host = session_record(ledger_lines(root, ("session-start",)) if root else None, value)
+        return context_measure({"session": value}, host, path, over)
+    run = load_run(root, value)
+    events = ledger_lines(root, ("session-start", "asked", "answered"))
+    session, host = run_lead(root, run, events)
+    path, recorded = session_record(events, session) if session else (None, None)
+    # The Run's part of its lead's record begins at the Run's start; a Run whose start cannot be read has no part
+    # that can be told, so its record is not read at all.
+    since = gate.iso_seconds(run.get("startedAt"))
+    turns, skipped = runner_turns(root, run)
+    return context_measure({"run": value}, recorded or host, path if since is not None else None, over, since,
+                           runner_part(turns), skipped)
+
+
 def main(argv) -> int:
     """One of WORDS and its arguments, as `ddl_gate.py` takes them; anything else is a usage error (exit 2)."""
     if argv and argv[0] == "report":
@@ -3620,6 +4415,13 @@ def main(argv) -> int:
             return 0
         except Exception as exc:  # a usage error or a refusal: nothing was restored
             print("DDL restore: " + str(exc), file=sys.stderr)
+            return 2
+    if argv and argv[0] == "context":
+        try:
+            gate.emit(context_command(argv[1:]))
+            return 0
+        except Exception as exc:  # a usage error, or a Run this project's ledger does not hold
+            print("DDL context: " + str(exc), file=sys.stderr)
             return 2
     if argv and argv[0] == "runner":
         try:

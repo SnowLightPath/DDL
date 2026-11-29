@@ -3346,6 +3346,567 @@ class KindsTest(RunFixture):
         self.assertEqual((code, stderr), (0, ""), stdout)
         return stdout.splitlines()
 
+CONTEXT_CLAUDE = FIXTURES / "context-claude-main.jsonl"
+CONTEXT_CODEX = FIXTURES / "context-codex" / "rollout-2026-11-20T11-00-00-thread-lead.jsonl"
+UNMEASURED = "not measured"
+# What `context --over 20` derives from the two lead fixtures and the records beside them. Claude: ten replies (one
+# of two entries), a sidechain, a synthetic reply, one without usage and a torn line counted as skipped; six reads of
+# one file (two repeats: not the one after an edit, another range, or the first after the compaction); three subagents
+# (one without usage, so the spread of their input is not measured). Codex: six requests told by its usage records
+# (one of them the request that compacts, which no count event tells), a compaction that names the tokens before it,
+# shell work under three names, a child and its child read from their count events, one told twice (not the session
+# another thread started, nor the one nobody started).
+CONTEXT_CLAUDE_PARTS = {
+    "lead": {"requests": 10, "input": {"first": 2000, "median": 4000, "p95": 9000, "max": 9000}, "cacheRead": 0.89,
+             "compactions": [{"trigger": "auto", "pre": 9100, "post": 1200, "next": 1500}]},
+    "workers": {"count": 3, "requests": 3, "input": {"median": UNMEASURED, "max": UNMEASURED}},
+    "traffic": {"shell": {"calls": 1, "bytes": 14, "over": 0}, "reads": {"calls": 6, "bytes": 94, "over": 1, "repeats": 2},
+                "other": {"calls": 3, "bytes": 32}, "inputs": {"shell": 18, "write": 20, "agent": 42},
+                "handoffs": {"count": 1, "bytes": 25}}}
+CONTEXT_CLAUDE_UNMEASURED = ["workers.input.median", "workers.input.max"]
+CONTEXT_CODEX_PARTS = {
+    "lead": {"requests": 6, "input": {"first": 1000, "median": 2000, "p95": 5200, "max": 5200}, "cacheRead": 0.76,
+             "compactions": [{"trigger": UNMEASURED, "pre": 5200, "post": UNMEASURED, "next": 800}]},
+    "workers": {"count": 2, "requests": 3, "input": {"median": 400, "max": 900}},
+    "traffic": {"shell": {"calls": 3, "bytes": 29, "over": 0},
+                "reads": {"calls": UNMEASURED, "bytes": UNMEASURED, "over": UNMEASURED, "repeats": UNMEASURED},
+                "other": {"calls": 3, "bytes": 56}, "inputs": {"shell": 39, "write": 79, "agent": 47},
+                "handoffs": {"count": UNMEASURED, "bytes": UNMEASURED}}}
+CONTEXT_CODEX_UNMEASURED = ["lead.compactions.trigger", "lead.compactions.post",
+                            "traffic.reads.calls", "traffic.reads.bytes", "traffic.reads.over", "traffic.reads.repeats",
+                            "traffic.handoffs.count", "traffic.handoffs.bytes"]
+# The Claude fixture from 10:00:13 on, as a Run that started then counts it: five of its replies, three of its reads
+# (one a repeat: what was read before still tells), the one call that started a worker and its report.
+CONTEXT_CLAUDE_LATER = {
+    "lead": {"requests": 5, "input": {"first": 8000, "median": 3000, "p95": 9000, "max": 9000}, "cacheRead": 0.87,
+             "compactions": [{"trigger": "auto", "pre": 9100, "post": 1200, "next": 1500}]},
+    "workers": {"count": 3, "requests": 3, "input": {"median": UNMEASURED, "max": UNMEASURED}},
+    "traffic": {"shell": {"calls": 0, "bytes": 0, "over": 0}, "reads": {"calls": 3, "bytes": 27, "over": 0, "repeats": 1},
+                "other": {"calls": 2, "bytes": 11}, "inputs": {"shell": 0, "write": 0, "agent": 42},
+                "handoffs": {"count": 1, "bytes": 25}}}
+# Without a record nothing is derived: every key holds the string, and `notMeasured` names each.
+CONTEXT_NOTHING = {
+    "lead": {"requests": UNMEASURED, "input": dict.fromkeys(("first", "median", "p95", "max"), UNMEASURED),
+             "cacheRead": UNMEASURED, "compactions": UNMEASURED},
+    "workers": {"count": UNMEASURED, "requests": UNMEASURED, "input": {"median": UNMEASURED, "max": UNMEASURED}},
+    "traffic": {"shell": dict.fromkeys(("calls", "bytes", "over"), UNMEASURED),
+                "reads": dict.fromkeys(("calls", "bytes", "over", "repeats"), UNMEASURED),
+                "other": dict.fromkeys(("calls", "bytes"), UNMEASURED),
+                "inputs": dict.fromkeys(("shell", "write", "agent"), UNMEASURED),
+                "handoffs": dict.fromkeys(("count", "bytes"), UNMEASURED)}}
+CONTEXT_NOTHING_NAMES = [
+    "lead.requests", "lead.input.first", "lead.input.median", "lead.input.p95", "lead.input.max", "lead.cacheRead",
+    "lead.compactions", "workers.count", "workers.requests", "workers.input.median", "workers.input.max",
+    "traffic.shell.calls", "traffic.shell.bytes", "traffic.shell.over", "traffic.reads.calls", "traffic.reads.bytes",
+    "traffic.reads.over", "traffic.reads.repeats", "traffic.other.calls", "traffic.other.bytes", "traffic.inputs.shell",
+    "traffic.inputs.write", "traffic.inputs.agent", "traffic.handoffs.count", "traffic.handoffs.bytes"]
+NO_WORKERS = {"count": 0, "requests": 0, "input": {"median": UNMEASURED, "max": UNMEASURED}}
+NOT_FOUND = CONTEXT_NOTHING["workers"]  # workers there were, or may have been, and no way to find their records
+
+
+def context_reply(ident, tokens, *blocks):
+    """A Claude assistant entry: one reply of `tokens` input (None: it names no usage) with its content blocks."""
+    message = {"id": ident, "role": "assistant", "content": list(blocks)}
+    if tokens is not None:
+        message["usage"] = {"input_tokens": tokens, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+                            "output_tokens": 1}
+    return {"type": "assistant", "message": message}
+
+
+def context_call(ident, name, **given):
+    return {"type": "tool_use", "id": ident, "name": name, "input": given}
+
+
+def context_result(ident, content):
+    return {"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": ident, "content": content}]}}
+
+
+def user_text(text):
+    """A Claude `user` entry whose content is text: a prompt, or what the host hands the model between turns."""
+    return {"type": "user", "message": {"role": "user", "content": text}}
+
+
+def queued_text(text):
+    """What reaches the model while a turn runs, as Claude Code records it: an attachment and no `user` entry."""
+    return {"type": "attachment", "attachment": {"type": "queued_command", "prompt": text}}
+
+
+def codex_count(total, last, cached=0):
+    """A Codex `token_count` event: the running total of input and the request's own."""
+    return {"type": "event_msg", "payload": {"type": "token_count", "info": {
+        "total_token_usage": {"input_tokens": total}, "last_token_usage": {"input_tokens": last,
+                                                                             "cached_input_tokens": cached}}}}
+
+
+class ContextTest(RunFixture):
+    """`context`: what a Claude transcript and a Codex rollout show (requests counted once, compactions, workers,
+    tool traffic), a Run's and a session's record found through the ledger, what is `not measured`, the static sizes
+    of `--startup`, and the word's place in the lists. Every record is a synthetic fixture or written here."""
+    maxDiff = None
+
+    def measured(self, *argv, cwd=None, **env):
+        """The one object a `context` call prints, with exit status 0 and nothing on standard error."""
+        got, stdout, stderr = self.call("context", *argv, cwd=cwd, **env)
+        self.assertEqual((got, stderr), (0, ""), stdout)
+        lines = stdout.splitlines()
+        self.assertEqual(len(lines), 1, stdout)
+        return json.loads(lines[0])
+
+    def refuses(self, *argv, says="usage: ddl_gate.py context", cwd=None):
+        got, stdout, stderr = self.call("context", *argv, cwd=cwd)
+        self.assertEqual((got, stdout), (2, ""), stderr)
+        self.assertTrue(stderr.startswith("DDL context: "), stderr)
+        self.assertIn(says, stderr)
+
+    def rows(self, name, rows):
+        """A record of `rows` (objects, or lines as written) in the test's directory: its path."""
+        path = self.tmp / "records" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join((row if isinstance(row, str) else json.dumps(row)) + "\n" for row in rows),
+                        encoding="utf-8")
+        return str(path)
+
+    def claude_copy(self, name):
+        """The Claude fixture with its subagents' records beside it, under the test's directory: the main one's path."""
+        target = self.tmp / "records" / (name + ".jsonl")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(str(CONTEXT_CLAUDE), str(target))
+        shutil.copytree(str(CONTEXT_CLAUDE.with_suffix("")), str(target.with_suffix("")))
+        return str(target)
+
+    def codex_copy(self, name):
+        """The Codex fixtures (the lead, its child and grandchild, two unrelated) in one directory: the lead's path."""
+        target = self.tmp / "records" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(str(CONTEXT_CODEX.parent), str(target))
+        return str(target / CONTEXT_CODEX.name)
+
+    def started(self, session, transcript, host="claude", source="startup"):
+        """The gate's own SessionStart for `session` in the project: the ledger line it wrote."""
+        payload = {"session_id": session, "cwd": str(self.project), "hook_event_name": "SessionStart",
+                   "source": source, "transcript_path": transcript}
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.handle_session_start(host, payload)
+        return self.events("session-start")[-1]
+
+    def ledger(self, host, session, kind, **fields):
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, host, session, kind, **fields)
+
+    def test_a_claude_record_counts_each_reply_once_with_its_compaction_subagents_and_traffic(self):
+        got = self.measured("--runtime", "claude", "--transcript", str(CONTEXT_CLAUDE), "--over", "20")
+        self.assertEqual(got, {"scope": {"transcript": str(CONTEXT_CLAUDE)}, "host": "claude", **CONTEXT_CLAUDE_PARTS,
+                               "skippedLines": 1, "notMeasured": CONTEXT_CLAUDE_UNMEASURED})
+        self.assertEqual(list(got), ["scope", "host", "lead", "workers", "traffic", "skippedLines", "notMeasured"])
+        self.assertEqual([list(got[key]) for key in ("lead", "workers", "traffic")],
+                         [["requests", "input", "cacheRead", "compactions"], ["count", "requests", "input"],
+                          ["shell", "reads", "other", "inputs", "handoffs"]])
+        # The same record through the other option form, with a language, and outside any project: the same numbers.
+        for argv, cwd in ((["--transcript=" + str(CONTEXT_CLAUDE), "--runtime=claude", "--over=20", "--language", "ja"], None),
+                          (["--over", "20", "--transcript", str(CONTEXT_CLAUDE), "--runtime", "claude"], self.tmp / "elsewhere")):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.measured(*argv, cwd=cwd), got)
+        # Without the worker whose record names no usage, the spread over each worker's largest request is told.
+        told = self.claude_copy("told")
+        os.remove(os.path.join(told[:-len(".jsonl")], "subagents", "agent-a3.jsonl"))
+        self.assertEqual(self.measured("--runtime", "claude", "--transcript", told)["workers"],
+                         {"count": 2, "requests": 3, "input": {"median": 500, "max": 700}})
+        # A worker's record that cannot be read is a worker all the same, and nothing is known of its requests.
+        alone = self.claude_copy("alone")
+        if hasattr(os, "geteuid") and os.geteuid() != 0:
+            os.chmod(os.path.join(alone[:-len(".jsonl")], "subagents", "agent-a2.jsonl"), 0)
+            got = self.measured("--runtime", "claude", "--transcript", alone, "--over", "20")
+            self.assertEqual(got["workers"], {"count": 3, "requests": UNMEASURED, "input": NOT_FOUND["input"]})
+            self.assertEqual(got["notMeasured"], CONTEXT_NOTHING_NAMES[8:11])
+        # The record alone, its subagents' directory gone although it shows a call that started a worker: the lead's
+        # numbers stay, and the workers are not measured (a record that started none has none: NO_WORKERS, below).
+        shutil.rmtree(alone[:-len(".jsonl")])
+        got = self.measured("--runtime", "claude", "--transcript", alone, "--over", "20")
+        self.assertEqual((got["lead"], got["traffic"]), (CONTEXT_CLAUDE_PARTS["lead"], CONTEXT_CLAUDE_PARTS["traffic"]))
+        self.assertEqual((got["workers"], got["notMeasured"]), (NOT_FOUND, CONTEXT_NOTHING_NAMES[7:11]))
+
+    def test_a_codex_rollout_counts_each_request_once_and_finds_the_sessions_it_started(self):
+        got = self.measured("--runtime", "codex", "--transcript", str(CONTEXT_CODEX), "--over", "20")
+        self.assertEqual(got, {"scope": {"transcript": str(CONTEXT_CODEX)}, "host": "codex", **CONTEXT_CODEX_PARTS,
+                               "skippedLines": 0, "notMeasured": CONTEXT_CODEX_UNMEASURED})
+        # A rollout beside the lead's that cannot be read may be a session it started, and what that one started
+        # cannot be followed: the workers are not measured, none of them counted.
+        if hasattr(os, "geteuid") and os.geteuid() != 0:
+            hidden = self.codex_copy("hidden")
+            os.chmod(str(next(pathlib.Path(hidden).parent.glob("*-child.jsonl"))), 0)
+            got = self.measured("--runtime", "codex", "--transcript", hidden, "--over", "20")
+            self.assertEqual((got["lead"], got["workers"]), (CONTEXT_CODEX_PARTS["lead"], NOT_FOUND))
+        # In the host's tree of days a child that started on a later day is found, and no earlier day is read.
+        names = {path.name.rsplit("-", 1)[-1][:-len(".jsonl")]: path for path in CONTEXT_CODEX.parent.iterdir()}
+        tree = self.tmp / "sessions"
+        for name, day in (("lead", "2026/11/20"), ("other", "2026/11/20"), ("child", "2026/11/21"),
+                          ("grandchild", "2026/12/01"), ("alone", "2027/01/02")):
+            (tree / day).mkdir(parents=True, exist_ok=True)
+            shutil.copy(str(names[name]), str(tree / day / names[name].name))
+        early = [json.loads(line) for line in names["child"].read_text(encoding="utf-8").splitlines()]
+        early[0]["payload"]["id"] = "thread-early"
+        (tree / "2026" / "11" / "19").mkdir()
+        (tree / "2026" / "11" / "19" / "rollout-2026-11-19T09-00-00-thread-early.jsonl").write_text(
+            "".join(json.dumps(row) + "\n" for row in early), encoding="utf-8")
+        (tree / "2026" / "notes").mkdir()  # no month: passed over
+        lead = str(tree / "2026" / "11" / "20" / CONTEXT_CODEX.name)
+        got = self.measured("--runtime", "codex", "--transcript", lead, "--over", "20")
+        self.assertEqual({key: got[key] for key in CONTEXT_CODEX_PARTS}, CONTEXT_CODEX_PARTS)
+        # A rollout that names no session of its own: what it started cannot be looked for, so it is not measured.
+        bare = self.rows("bare/rollout-2026-11-20T12-00-00-bare.jsonl", [codex_count(700, 700, 350)])
+        self.rows("bare/rollout-2026-11-20T12-05-00-child.jsonl", early)
+        got = self.measured("--runtime", "codex", "--transcript", bare)
+        self.assertEqual((got["lead"]["requests"], got["lead"]["cacheRead"], got["workers"]), (1, 0.5, NOT_FOUND))
+
+    def test_over_counts_the_results_past_the_named_size_in_bytes(self):
+        self.assertEqual(ddl_run.CONTEXT_OVER, 8192)
+        path = self.rows("over.jsonl", [
+            context_reply("m1", 10, context_call("b1", "Bash", command="a"), context_call("b2", "Bash", command="b"),
+                          context_call("r1", "Read", file_path="/work/a.md")),
+            context_result("b1", "x" * 8192), context_result("b2", "x" * 8193),
+            context_result("r1", [{"type": "text", "text": "é" * 4097}])])  # 8194 bytes in 4097 characters
+        for over, shell, reads in (((), 1, 1), (("--over", "0"), 2, 1), (("--over", "8193"), 0, 1), (("--over=8194",), 0, 0)):
+            with self.subTest(over=over):
+                traffic = self.measured("--runtime", "claude", "--transcript", path, *over)["traffic"]
+                self.assertEqual((traffic["shell"], traffic["reads"]),
+                                 ({"calls": 2, "bytes": 16385, "over": shell},
+                                  {"calls": 1, "bytes": 8194, "over": reads, "repeats": 0}))
+        for bad in ("-1", "x", "1.5", ""):
+            with self.subTest(bad=bad):
+                self.refuses("--runtime", "claude", "--transcript", path, "--over", bad, says="--over takes a size in bytes")
+
+    def test_median_and_p95_are_nearest_rank_and_not_the_largest(self):
+        values = list(range(20, 0, -1))  # 1 to 20, out of order
+        self.assertEqual([ddl_run.nearest_rank(values, percent) for percent in (1, 50, 95, 100)], [1, 10, 19, 20])
+        self.assertEqual(ddl_run.nearest_rank(values + [21], 95), 20)  # rank ceil(19.95) of 21
+        path = self.rows("twenty.jsonl", [context_reply("m%d" % tokens, tokens) for tokens in values])
+        self.assertEqual(self.measured("--runtime", "claude", "--transcript", path)["lead"]["input"],
+                         {"first": 20, "median": 10, "p95": 19, "max": 20})
+
+    def test_a_workers_report_is_a_handoff_and_the_receipt_of_its_start_is_not(self):
+        note = ("<task-notification>\n<task-id>t1</task-id>\n<status>completed</status>\n<result>Two lines.</result>\n"
+                "</task-notification>")
+        ended = "<task-notification>\n<task-id>t2</task-id>\n<status>completed</status>\n</task-notification>"
+        started = context_reply("m1", 10, context_call("a1", "Agent", prompt="one"), context_call("a2", "Agent", prompt="two"))
+        receipt = dict(context_result("a2", "started"), toolUseResult={"isAsync": True, "status": "async_launched"})
+        # A worker started in the background returns a receipt at once: no report, so it is filed with the rest.
+        path = self.rows("receipt.jsonl", [started, context_result("a1", "done"), receipt])
+        traffic = self.measured("--runtime", "claude", "--transcript", path)["traffic"]
+        self.assertEqual((traffic["handoffs"], traffic["other"]), ({"count": 1, "bytes": 4}, {"calls": 1, "bytes": 7}))
+        # Its report comes later as a task notification with the result, between turns or while one runs; the end of
+        # a background command and a typed message are no reports.
+        path = self.rows("reports.jsonl", [started, receipt, user_text(note), queued_text(note), user_text(ended),
+                                           queued_text("A typed message.")])
+        traffic = self.measured("--runtime", "claude", "--transcript", path)["traffic"]
+        self.assertEqual((traffic["handoffs"], traffic["other"]),
+                         ({"count": 2, "bytes": 2 * len(note)}, {"calls": 1, "bytes": 7}))
+        # Workers were started and no report of theirs is in the record: nothing is known of the handoffs.
+        got = self.measured("--runtime", "claude", "--transcript", self.rows("started.jsonl", [started, receipt]))
+        self.assertEqual((got["traffic"]["handoffs"], got["traffic"]["other"], got["notMeasured"][-2:]),
+                         (CONTEXT_NOTHING["traffic"]["handoffs"], {"calls": 1, "bytes": 7}, CONTEXT_NOTHING_NAMES[-2:]))
+
+    def test_a_file_that_holds_no_entry_of_the_named_host_is_unrecognized(self):
+        text = self.rows("notes.txt", ["Plain text.", "More of it."])
+        blob = self.tmp / "records" / "blob.bin"
+        blob.write_bytes(bytes(range(256)) * 8)
+        empty = self.rows("empty.jsonl", [])
+        turns = str(FIXTURES / "context-runner-codex.jsonl")  # JSON lines that are no rollout's
+        # The file was read all the same: its lines that hold text and are no JSON are counted (the Claude fixture's
+        # torn line; of the binary one, the nine that are not blank).
+        for runtime, path, skipped in (("claude", str(CONTEXT_CODEX), 0), ("codex", str(CONTEXT_CLAUDE), 1),
+                                       ("claude", text, 2), ("codex", text, 2), ("claude", str(blob), 9),
+                                       ("codex", str(blob), 9), ("codex", turns, 0), ("claude", empty, 0)):
+            with self.subTest(runtime=runtime, path=path):
+                got = self.measured("--runtime", runtime, "--transcript", path)
+                self.assertEqual(got, {"scope": {"transcript": path}, "host": runtime, "unrecognized": True,
+                                       **CONTEXT_NOTHING, "skippedLines": skipped, "notMeasured": CONTEXT_NOTHING_NAMES})
+                self.assertEqual(list(got)[:3], ["scope", "host", "unrecognized"])
+
+    def test_what_cannot_be_derived_is_not_measured_and_named_again(self):
+        def nothing(scope, host):
+            names = CONTEXT_NOTHING_NAMES if host != UNMEASURED else ["host"] + CONTEXT_NOTHING_NAMES
+            return {"scope": scope, "host": host, **CONTEXT_NOTHING, "skippedLines": UNMEASURED,
+                    "notMeasured": names + ["skippedLines"]}
+
+        # No record: a session the ledger does not know, one whose start named no record, one whose record is gone.
+        self.assertEqual(self.measured("--session", "S-unknown"), nothing({"session": "S-unknown"}, UNMEASURED))
+        self.assertNotIn("transcript", self.started("S-bare", None, host="codex"))
+        self.assertEqual(self.measured("--session", "S-bare"), nothing({"session": "S-bare"}, "codex"))
+        gone = str(self.tmp / "gone.jsonl")
+        self.assertEqual(self.started("S-gone", gone)["transcript"], gone)
+        self.assertEqual(self.measured("--session", "S-gone"), nothing({"session": "S-gone"}, "claude"))
+        # Outside a DDL project there is no ledger to name one; a record that cannot be read gives nothing either.
+        self.assertEqual(self.measured("--session", "S-gone", cwd=self.tmp / "elsewhere"),
+                         nothing({"session": "S-gone"}, UNMEASURED))
+        for runtime, path in (("claude", gone), ("codex", str(self.tmp))):
+            with self.subTest(path=path):
+                self.assertEqual(self.measured("--runtime", runtime, "--transcript", path),
+                                 nothing({"transcript": path}, runtime))
+        # A record without usage: no request, so nothing about input; its traffic is counted all the same, and so
+        # is its line that is no JSON (the list is JSON, and no entry).
+        quiet = self.rows("quiet.jsonl", [context_reply("m1", None, context_call("b1", "Bash", command="ls")),
+                                          context_result("b1", "a\n"), "not json", "[1, 2]"])
+        got = self.measured("--runtime", "claude", "--transcript", quiet)
+        self.assertEqual(got["lead"], {"requests": 0, "input": dict.fromkeys(("first", "median", "p95", "max"), UNMEASURED),
+                                       "cacheRead": UNMEASURED, "compactions": []})
+        self.assertEqual((got["workers"], got["traffic"]["shell"], got["traffic"]["inputs"], got["skippedLines"]),
+                         (NO_WORKERS, {"calls": 1, "bytes": 2, "over": 0}, {"shell": 2, "write": 0, "agent": 0}, 1))
+        self.assertEqual(got["notMeasured"], ["lead.input.first", "lead.input.median", "lead.input.p95", "lead.input.max",
+                                              "lead.cacheRead", "workers.input.median", "workers.input.max"])
+        # A request whose usage names no cache field says nothing of the share read from the cache, and the share
+        # over the other requests is not the share over all.
+        bare = self.rows("uncached.jsonl", [context_reply("m0", 100),
+                                            {"type": "assistant", "message": {"id": "m1", "usage": {"input_tokens": 5}}}])
+        got = self.measured("--runtime", "claude", "--transcript", bare)
+        self.assertEqual((got["lead"]["requests"], got["lead"]["cacheRead"], got["notMeasured"][0]),
+                         (2, UNMEASURED, "lead.cacheRead"))
+        quiet = self.rows("rollout-quiet.jsonl", [{"type": "session_meta", "payload": {"id": "thread-quiet"}},
+                                                  {"type": "event_msg", "payload": {"type": "token_count", "info": None}}])
+        got = self.measured("--runtime", "codex", "--transcript", quiet)
+        self.assertEqual((got["lead"]["requests"], got["lead"]["input"]["max"], got["lead"]["cacheRead"]),
+                         (0, UNMEASURED, UNMEASURED))
+        # A compaction recorded without its tokens, and one no request follows; Codex records none of the three.
+        boundary = {"type": "system", "subtype": "compact_boundary"}
+        path = self.rows("compacted.jsonl", [context_reply("m1", 100), dict(boundary, compactMetadata={
+            "trigger": "manual", "preTokens": 90}), context_reply("m2", 40), boundary])
+        got = self.measured("--runtime", "claude", "--transcript", path)
+        self.assertEqual(got["lead"]["compactions"], [
+            {"trigger": "manual", "pre": 90, "post": UNMEASURED, "next": 40},
+            {"trigger": UNMEASURED, "pre": UNMEASURED, "post": UNMEASURED, "next": UNMEASURED}])
+        self.assertEqual(got["notMeasured"], ["lead.compactions.post", "lead.compactions.trigger", "lead.compactions.pre",
+                                              "lead.compactions.next", "workers.input.median", "workers.input.max"])
+        path = self.rows("rollout-compacted.jsonl", [codex_count(500, 500), {"type": "compacted", "payload": {
+            "message": "A summary."}}])
+        self.assertEqual(self.measured("--runtime", "codex", "--transcript", path)["lead"]["compactions"],
+                         [dict.fromkeys(("trigger", "pre", "post", "next"), UNMEASURED)])
+
+    def test_a_session_is_read_from_the_record_its_newest_session_start_names(self):
+        first = self.rows("first.jsonl", [context_reply("m1", 111)])
+        self.assertEqual(self.started("S-1", first)["transcript"], first)
+        got = self.measured("--session", "S-1")
+        self.assertEqual((got["scope"], got["host"], got["lead"]["requests"], got["lead"]["input"]["max"]),
+                         ({"session": "S-1"}, "claude", 1, 111))
+        second = self.claude_copy("second")
+        self.started("S-1", second, source="resume")
+        self.started("S-2", first)  # another session's record
+        # A path the ledger line would cut is left out of it, and the record named before it is still the newest.
+        self.assertNotIn("transcript", self.started("S-1", "/" + "r" * 1024, source="compact"))
+        self.assertEqual(self.measured("--session", "S-1", "--over", "20"),
+                         {"scope": {"session": "S-1"}, "host": "claude", **CONTEXT_CLAUDE_PARTS, "skippedLines": 1,
+                          "notMeasured": CONTEXT_CLAUDE_UNMEASURED})
+        rollout = self.codex_copy("codex")
+        self.assertEqual(self.started("S-3", rollout, host="codex")["transcript"], rollout)
+        self.assertEqual(self.measured("--session", "S-3", "--over", "20"),
+                         {"scope": {"session": "S-3"}, "host": "codex", **CONTEXT_CODEX_PARTS, "skippedLines": 0,
+                          "notMeasured": CONTEXT_CODEX_UNMEASURED})
+
+    def test_a_run_is_read_from_its_start_on_in_its_leads_record_with_its_runners_outputs_apart(self):
+        run = self.start_run([{"id": name, "kind": "write"} for name in ("I1", "I2", "I3", "I4")])
+        plan, scope = self.run_record(run)["report"], {"run": run}
+        unread = ["skippedLines", "untimed"]  # no record of the lead's was read: neither is known
+        names = CONTEXT_NOTHING_NAMES[:11] + ["runner"] + CONTEXT_NOTHING_NAMES[11:] + unread
+        nothing = {"scope": scope, "host": UNMEASURED, **CONTEXT_NOTHING, "runner": UNMEASURED,
+                   **dict.fromkeys(unread, UNMEASURED), "notMeasured": ["host"] + names}
+        got = self.measured("--run", run)
+        self.assertEqual(got, nothing)  # nobody asked the plan's question yet, and no runner ran
+        self.assertEqual(list(got), ["scope", "host", "lead", "workers", "runner", "traffic", "skippedLines", "untimed",
+                                     "notMeasured"])
+        # The runner's outputs: a Codex turn, a Claude result; not a file that is no item's, nor a link. Each usage
+        # there is a turn's total, so it is told apart from the workers' requests, and whatever is known of the lead.
+        out = self.run_dir(run) / "out"
+        out.mkdir()
+        shutil.copy(str(FIXTURES / "context-runner-codex.jsonl"), str(out / "I1.jsonl"))
+        shutil.copy(str(FIXTURES / "context-runner-claude.jsonl"), str(out / "I2.jsonl"))
+        (out / "stray.jsonl").write_text('{"type":"turn.completed","usage":{"input_tokens":99999}}\n')
+        os.symlink(str(out / "stray.jsonl"), str(out / "I4.jsonl"))
+        runner = {"count": 2, "turnInput": {"median": 300, "max": 1200}}
+        nothing = dict(nothing, host="claude", runner=runner, notMeasured=CONTEXT_NOTHING_NAMES + unread)
+        # Its lead is the session that asked the plan's question; while that session named no record, nothing of
+        # the lead is derived.
+        self.started("S-asker", None)
+        self.ledger("claude", "S-asker", "asked", id=plan)
+        self.ledger("claude", "S-other", "asked", id="R-" + "0" * 16)  # another report's question
+        self.assertEqual(self.measured("--run", run), nothing)
+        # The Run's part of the record begins at the Run's start: a reply before it is not the Run's, and one of an
+        # entry without a time has no place in it: it is left out and counted as untimed, whatever came before it.
+        # A record that carries no time at all cannot be placed.
+        record = self.run_dir(run) / "run.json"
+        record.write_text(json.dumps(dict(self.run_record(run), startedAt="2026-11-20T10:00:13.000Z")))
+        self.started("S-asker", self.rows("small.jsonl", [
+            dict(context_reply("m0", 999), timestamp="2026-11-20T10:00:12.999Z"),
+            dict(context_reply("m1", 321), timestamp="2026-11-20T10:00:13.000Z"), context_reply("m2", 123)]))
+        got = self.measured("--run", run)
+        self.assertEqual((got["scope"], got["host"], got["lead"]["requests"], got["lead"]["input"]["first"],
+                          got["lead"]["input"]["max"], got["untimed"]), (scope, "claude", 1, 321, 321, 1))
+        self.assertEqual((got["workers"], got["runner"]), (NO_WORKERS, runner))
+        self.started("S-asker", self.rows("untimed.jsonl", [context_reply("m1", 321)]))
+        self.assertEqual(self.measured("--run", run), dict(nothing, skippedLines=0, untimed=1,
+                                                           notMeasured=CONTEXT_NOTHING_NAMES))
+        # The session that answered it comes before the one that asked.
+        self.started("S-lead", self.claude_copy("lead"))
+        self.ledger("claude", "S-lead", "answered", id=plan, choice=0)
+        got = self.measured("--run", run, "--over", "20")
+        self.assertEqual(got, {"scope": scope, "host": "claude", **CONTEXT_CLAUDE_LATER, "runner": runner,
+                               "skippedLines": 1, "untimed": 0, "notMeasured": CONTEXT_CLAUDE_UNMEASURED})
+        # The lead peer's bound session comes before both; until it is bound the question's session stays.
+        code, _, stderr = self.call("run-join", run, "--peer", "codex-lead", "--runtime", "codex", "--lead")
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(self.measured("--run", run, "--over", "20"), got)
+        # A Run that started later counts only the workers with an entry from then on.
+        record.write_text(json.dumps(dict(self.run_record(run), startedAt="2026-11-20T10:00:34.000Z")))
+        got = self.measured("--run", run)
+        self.assertEqual((got["lead"]["requests"], got["workers"]),  # one of the two names no usage
+                         (0, {"count": 2, "requests": 1, "input": NOT_FOUND["input"]}))
+        peers = self.run_dir(run) / "peers.json"
+        joined = json.loads(peers.read_text())
+        joined["peers"]["codex-lead"]["session"] = "S-peer"  # as the gate's hook binds it
+        peers.write_text(json.dumps(joined))
+        self.assertEqual(self.measured("--run", run), dict(nothing, host="codex"))
+        self.started("S-peer", self.codex_copy("peer"), host="codex")
+        self.assertEqual(self.measured("--run", run, "--over", "20"),
+                         {"scope": scope, "host": "codex", **CONTEXT_CODEX_PARTS, "runner": runner,
+                          "skippedLines": 0, "untimed": 0, "notMeasured": CONTEXT_CODEX_UNMEASURED})
+        # A worker of the runner's that named no usage: the spread of the others is not the spread of all, and its
+        # line that is no JSON is counted with the record's.
+        (out / "I3.jsonl").write_text('{"type":"error","message":"sample"}\nnot json\n')
+        got = self.measured("--run", run)
+        self.assertEqual((got["runner"], got["skippedLines"]),
+                         ({"count": 3, "turnInput": {"median": UNMEASURED, "max": UNMEASURED}}, 1))
+        # A Run is found in its own project's ledger only.
+        self.refuses("--run", "N-ffffffffffff", says="not in this project's ledger")
+        self.refuses("--run", run, cwd=self.tmp / "elsewhere", says="needs its DDL project as the working directory")
+        self.refuses("--run", "N-1")
+
+    def test_startup_prints_the_static_sizes_for_each_host_and_nothing_outside_a_ddl_project(self):
+        def skill(base, name, text):
+            path = base / name / "SKILL.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+
+        project, home = self.project, self.home
+        (project / "CLAUDE.md").write_text("# Project\n\n" + MARKER_LINE + "\n\n## Notebook\n\n@notes/plan.md\n",
+                                           encoding="utf-8")
+        guidance = (project / "CLAUDE.md").stat().st_size
+        (project / "notes").mkdir()
+        (project / "notes" / "plan.md").write_text("n" * 321)
+        (project / "design.md").write_text("d" * 99)  # not the notebook the guidance names
+        claude = home / ".claude"
+        skill(claude / "skills", "alpha", "---\nname: alpha\ndescription: Alpha skill\n---\n\n# alpha\n\ndescription: body\n")
+        skill(claude / "skills", "beta", "---\ndescription: \"Quoted: β\"\nname: beta\n---\n")
+        skill(claude / "skills", "gamma", "---\nname: gamma\ndescription: >-\n  folded line one\n\n  line two\nhint: x\n---\n")
+        skill(claude / "skills", "delta", "# delta\n\nNo frontmatter.\n")
+        skill(claude / "skills" / "alpha", "deeper", "---\ndescription: not one directory below\n---\n")
+        (claude / "skills" / "epsilon").mkdir()
+        (claude / "skills" / "loose.md").write_text("---\ndescription: a file, not a skill\n---\n")
+        skill(project / ".claude" / "skills", "local", "---\ndescription: Local\n---\n")
+        def sized(host, sizes):
+            """The object for `sizes`: what is not measured in them is named again (the plugins' skills never are)."""
+            return {"host": host, "startup": sizes, "notMeasured": [
+                "startup." + name for name in ("memory",) if sizes[name] == UNMEASURED] + ["startup.skills.plugins"]}
+
+        sizes = {"notebook": 321, "guidance": guidance, "userGuidance": 0, "memory": UNMEASURED,
+                 "skills": {"count": 5, "bytes": 11 + 10 + 24 + 0 + 5, "plugins": UNMEASURED}}
+        got = self.measured("--startup", "--runtime", "claude")
+        self.assertEqual(got, sized("claude", sizes))
+        self.assertEqual(got["notMeasured"], ["startup.memory", "startup.skills.plugins"])
+        (claude / "CLAUDE.md").write_text("u" * 45)
+        memory = claude / "projects" / re.sub(r"[^A-Za-z0-9]", "-", self.root) / "memory" / "MEMORY.md"
+        memory.parent.mkdir(parents=True)
+        memory.write_text("m" * 77)
+        (project / "notes" / "plan.md").unlink()  # a notebook that is not there counts nothing
+        sizes.update(notebook=0, userGuidance=45, memory=77)
+        self.assertEqual(self.measured("--startup", "--runtime", "claude"), sized("claude", sizes))
+        (project / "src").mkdir()
+        for argv, cwd in ((["--startup", "--runtime=claude", "--cwd", str(project / "src")], self.tmp / "elsewhere"),
+                          (["--runtime", "claude", "--startup"], project / "src")):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.measured(*argv, cwd=cwd), sized("claude", sizes))
+        # Codex: its own user-level file and skill directories, by default under the home; no memory is derived.
+        codex = dict(sizes, userGuidance=0, memory=UNMEASURED, skills={"count": 0, "bytes": 0, "plugins": UNMEASURED})
+        self.assertEqual(self.measured("--startup", "--runtime", "codex"), sized("codex", codex))
+        (home / ".codex").mkdir()
+        (home / ".codex" / "AGENTS.md").write_text("a" * 33)
+        skill(home / ".codex" / "skills", "one", "---\ndescription: One\n---\n")
+        skill(project / ".agents" / "skills", "two", "---\nname: two\ndescription: 'Two!'\n---\n")
+        codex.update(userGuidance=33, skills={"count": 2, "bytes": 7, "plugins": UNMEASURED})
+        self.assertEqual(self.measured("--startup", "--runtime", "codex"), sized("codex", codex))
+        codex.update(userGuidance=0, skills={"count": 1, "bytes": 4, "plugins": UNMEASURED})
+        self.assertEqual(self.measured("--startup", "--runtime", "codex", CODEX_HOME=str(self.tmp / "codex-home")),
+                         sized("codex", codex))
+        # Outside a DDL project there is nothing to size.
+        for argv, cwd in ((["--startup", "--runtime", "claude"], self.tmp / "elsewhere"),
+                          (["--startup", "--runtime", "codex", "--cwd", str(self.tmp / "elsewhere")], project)):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.measured(*argv, cwd=cwd), {"project": False})
+
+    def test_startup_sizes_the_notebook_session_start_injects_for_the_directory(self):
+        # No notebook is named: below the repository's design.md a package's own is the nearer one.
+        (self.project / "design.md").write_text("r")
+        (self.project / "pkg").mkdir()
+        (self.project / "pkg" / "design.md").write_text("pp")
+        for cwd, size in ((self.project, 1), (self.project / "pkg", 2)):
+            with self.subTest(cwd=cwd):
+                with mock.patch.dict(os.environ, self.env, clear=True):
+                    injected = ddl_gate_core.session_notebook(ddl_gate_core.project_decision(str(cwd)))[1]
+                got = self.measured("--startup", "--runtime", "codex", "--cwd", str(cwd))
+                self.assertEqual((got["startup"]["notebook"], len(injected)), (size, size))
+
+    def test_a_usage_error_exits_2_and_prints_nothing(self):
+        for argv in ([], ["--bogus"], ["--session"], ["--session", ""], ["--session", "S", "--run", "N-0123456789ab"],
+                     ["--transcript", "x"], ["--transcript", "x", "--runtime", "gemini"],
+                     ["--session", "S", "--runtime", "claude"], ["--run", "N-0123456789ab", "--runtime", "codex"],
+                     ["--session", "S", "--language", "!"], ["--session", "S", "--session", "S"],
+                     ["--session", "S", "--cwd", "."], ["--startup"], ["--startup", "--runtime", "gemini"],
+                     ["--startup", "--runtime", "claude", "--over", "1"], ["--startup", "--runtime", "claude", "--cwd", ""],
+                     ["--startup", "--runtime", "claude", "--session", "S"],
+                     ["--startup", "--runtime", "claude", "--language", "en"], ["--startup=1", "--runtime", "claude"]):
+            with self.subTest(argv=argv):
+                self.refuses(*argv)
+        self.assertEqual(self.events("session-start"), [])  # and it wrote nothing
+
+    def test_context_is_the_last_run_word_and_needs_no_class(self):
+        words = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner",
+                 "restore", "mail", "run-join", "context")
+        self.assertEqual((ddl_run.WORDS, ddl_gate_core.RUN_WORDS), (words, words))
+        self.assertEqual(launcher().SUBCOMMANDS, ("status", "prepare-report", "prepare-git-review") + words)
+        self.assertEqual(ddl_gate_core.RUN_WORDS[4:8], ddl_run.RESOURCE_WORDS)  # appended: no word moved
+        self.assertIn("context", ddl_gate_core.GATE_WORDS)  # it reads and prints numbers, as `report` does
+        self.assertIn(" context ", ddl_run.__doc__)
+
+
+class ContextBoundaryTest(SplitTest):
+    def test_session_start_names_the_record_without_the_run_module_and_context_loads_it_once(self):
+        records = {"claude": [context_reply("m1", 1234)], "codex": [codex_count(4321, 4321)]}
+        for runtime, rows in records.items():
+            record = self.tmp / (runtime + ".jsonl")
+            record.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            proc = self.run_script(GATE, ["session-start", "--runtime", runtime],
+                                   self.payload(runtime, "session-start", self.project, session="S-" + runtime,
+                                                transcript=str(record), source="startup"),
+                                   flags=("-I", "-X", "importtime"))
+            self.assertEqual((proc.returncode, proc.stdout), (0, ""), proc.stderr)
+            self.assertNotIn("ddl_run", imported(proc.stderr))
+        lines = [json.loads(line) for line in (self.project / ".ddl" / "events.jsonl").read_text().splitlines()]
+        self.assertEqual([(line["kind"], line["host"], line["session"], line["transcript"], line["v"]) for line in lines],
+                         [("session-start", runtime, "S-" + runtime, str(self.tmp / (runtime + ".jsonl")), 1)
+                          for runtime in records])
+        for runtime, largest in (("claude", 1234), ("codex", 4321)):
+            outcomes = []
+            for script in (GATE, RUN):
+                with self.subTest(runtime=runtime, script=pathlib.Path(script).name):
+                    proc = self.run_script(script, ["context", "--session", "S-" + runtime],
+                                           flags=("-I", "-X", "importtime"))
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    names = imported(proc.stderr)
+                    self.assertEqual((names.count("ddl_gate_core"), names.count("ddl_run")), (1, 0 if script == RUN else 1))
+                    got = json.loads(proc.stdout)
+                    self.assertEqual((got["host"], got["lead"]["requests"], got["lead"]["input"]["max"]),
+                                     (runtime, 1, largest))
+                    outcomes.append(proc.stdout)
+            self.assertEqual(outcomes[0], outcomes[1])  # either entry prints the same object
+
+
 class ResourceBoundaryTest(SplitTest):
     def test_the_resource_words_load_the_run_module_through_the_gate_and_no_hook_event_does(self):
         for word in ddl_run.RESOURCE_WORDS:

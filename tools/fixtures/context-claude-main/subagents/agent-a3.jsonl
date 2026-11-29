@@ -1,0 +1,1 @@
+{"type":"assistant","timestamp":"2026-11-20T10:00:36.000Z","sessionId":"context-sample","requestId":"req_msg_c1","message":{"id":"msg_c1","role":"assistant","model":"sample-model","content":[{"type":"text","text":"A worker whose record names no usage."}]},"isSidechain":true,"agentId":"a3"}

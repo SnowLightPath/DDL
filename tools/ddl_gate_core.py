@@ -38,9 +38,12 @@ Usage (the same command serves Claude Code and Codex CLI; the hook payload JSON 
   python3 tools/ddl_gate.py snapshot list [--run N-ID] [--git-dir DIR --work-tree DIR]
   python3 tools/ddl_gate.py resources | measure <machine> | remote <machine> [options] -- <command>
   python3 tools/ddl_gate.py service <name> --prompt-file FILE [--schema FILE]
-run-start, run-item, report, snapshot, resources, measure, remote and service (RUN_WORDS) live in tools/ddl_run.py
-beside this file, which `main` imports for those words only (`ddl_run.py <word> …` runs them too, alike); no hook
-event imports it. The resource table they read is this module's (read_resource_table, below).
+  python3 tools/ddl_gate.py context (--run N-ID | --session ID | --runtime claude|codex --transcript FILE)
+                                    [--over BYTES] [--language CODE]
+  python3 tools/ddl_gate.py context --startup --runtime claude|codex [--cwd DIR]
+run-start, run-item, report, snapshot, resources, measure, remote, service and context (RUN_WORDS) live in
+tools/ddl_run.py beside this file, which `main` imports for those words only (`ddl_run.py <word> …` runs them
+too, alike); no hook event imports it. The resource table they read is this module's (read_resource_table, below).
 
 prepare-report reads JSON {language, decision, recommendation, consequence, detail, options?,
 multiSelect?, grant?, confirm?, holds?, queue?, provisional?} on stdin, writes report.md and report.json under `<state dir>/reports/<id>/`,
@@ -151,7 +154,15 @@ Decisions (JSON on stdout; the exit status is always 0):
                       `scheduled`, with the same text), with rule `scheduled`; prints nothing
   session-start       compact/resume while CLOSED -> additionalContext with a notice (naming the
                       pending ID and report when known);
-                      codex also gets design.md injected (claude imports it through CLAUDE.md)
+                      codex also gets the notebook injected (claude imports it through CLAUDE.md): the
+                      file the instruction file names by an `@<file>` line under `## Notebook` and no
+                      other (nothing when that file is not there); when it names none, the nearest
+                      design.md from the working directory up to the top of the work tree, a package's
+                      own before the repository's (the grant's protection and the Validation commands
+                      read notebook_path: the named file, else design.md at that top); nothing when
+                      there is no such file;
+                      its ledger line carries `transcript`, the conversation record's path, when the
+                      payload names one of at most 1,024 characters (tools/ddl_run.py's `context` reads it)
 
 State: the conversation record (`transcript_path`) is read from the end. A readable record is
 authoritative for Claude; Codex keeps a pending marker authoritative even over an OPEN record
@@ -235,7 +246,8 @@ DENY_REASON = ("DDL gate: a +++DDL_REPORT was emitted after the last human messa
                "tools may run only to clarify the report.")
 NOTICE = ("DDL gate: a +++DDL_REPORT is awaiting the user's approval. Re-emit the report (the protocol's Approval "
           "operation) and wait; do not continue the phase.")
-DESIGN_HEADER = "# design.md (injected by the DDL adapter; it stays in context, do not re-read)"
+NOTEBOOK_HEADER = "# {} (injected by the DDL adapter; it stays in context, do not re-read)"
+DESIGN_HEADER = NOTEBOOK_HEADER.format("design.md")
 UNREADABLE = ("DDL gate: could not read the conversation record and no marker exists; the +++STOP rule is "
               "enforced by instruction only for this call.")
 INTERNAL = "DDL gate: internal error ({}: {}); the call was allowed (fail-open)."
@@ -458,7 +470,7 @@ SSH_OPTION = _Pattern("SSH_OPTION", r"BatchMode=yes|ConnectTimeout=\d+")
 # A remote command is literal words only: nothing a shell on either side would read as quoting or syntax.
 SSH_SYNTAX = _Pattern("SSH_SYNTAX", r"['\"\\$`<>]")
 GATE_WORDS = ("status", "report", "run-start", "run-item", "prepare-report", "prepare-git-review",
-              "resources")  # need no class
+              "resources", "context")  # need no class
 # The gate's subcommands that reach the resource they name (class remote-run), the words of the command `remote`
 # runs there (literal: nothing a remote shell reads as syntax), and the values of their options.
 RESOURCE_WORDS = ("remote", "measure", "service")
@@ -506,10 +518,11 @@ PROJECT_KEY_LENGTH = 16  # hex digits of the SHA-256 of the resolved ledger root
 LEDGER = ".ddl"  # at the root of the main work tree; it ignores itself
 EVENT_VERSION = 1
 EVENT_TEXT_LIMIT = 200  # characters kept of a label, tool name or rule in one ledger line
+EVENT_LIMITS = {"transcript": 1024}  # the fields kept longer: a conversation record's path, whole or not at all
 ARMED_LIMIT = 8  # prepared questions one session keeps waiting for their answers; past it the oldest is let go
 # The subcommands tools/ddl_run.py holds (see run_module); tools/test_ddl_run.py pins them to its WORDS.
 RUN_WORDS = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner",
-             "restore", "mail", "run-join")
+             "restore", "mail", "run-join", "context")
 CACHE = "pycache"  # the launcher's bytecode cache under the state directory (ddl_gate.py reads the same name)
 ENTRY = None  # the launcher's path as it was run; ddl_gate.py sets it (gate_path_tokens)
 # A timestamp the gate reads: date, `T`, time to the minute or finer, then `Z` or `±HH:MM` (group 8, optional
@@ -3747,7 +3760,8 @@ def ledger_directory(root):
 
 def ledger_event(root, runtime, session, kind, ts=None, nulls=(), **fields):
     """Append one event line to `<root>/.ddl/events.jsonl`; fields that are None are left out, except those
-    `nulls` names, which are written as null (an answer's `choice` when the human typed free text).
+    `nulls` names, which are written as null (an answer's `choice` when the human typed free text). A string is
+    cut at EVENT_TEXT_LIMIT characters, or at its field's own limit when EVENT_LIMITS names one.
 
     It never raises and prints nothing: a failed write loses the line and changes no decision. One
     `os.write` per line on an O_APPEND descriptor, no lock, so concurrent hooks interleave whole lines.
@@ -3758,7 +3772,7 @@ def ledger_event(root, runtime, session, kind, ts=None, nulls=(), **fields):
         line = {"v": EVENT_VERSION, "ts": ts or utc_stamp(), "host": runtime, "session": session, "kind": kind}
         for key, value in fields.items():
             if value is not None or key in nulls:
-                line[key] = value[:EVENT_TEXT_LIMIT] if isinstance(value, str) else value
+                line[key] = value[:EVENT_LIMITS.get(key, EVENT_TEXT_LIMIT)] if isinstance(value, str) else value
         data = (json.dumps(line, separators=(",", ":")) + "\n").encode("ascii")
         fd = os.open(os.path.join(ledger_directory(root), "events.jsonl"),
                      os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
@@ -4978,9 +4992,9 @@ def exit_word(text):
     return None
 
 
-def notebook_path(project, root):
+def named_notebook(project):
     """The notebook the guidance names: the instruction file's `@<file>` import under its Notebook heading
-    (resolved from that file), else the root's design.md."""
+    (resolved from that file); None when it names none."""
     source, section = project.get("source"), False
     try:
         with open(source, encoding="utf-8", errors="replace") as fh:
@@ -4991,7 +5005,12 @@ def notebook_path(project, root):
                     return os.path.join(os.path.dirname(source), line.strip()[1:])
     except (OSError, TypeError):
         pass
-    return os.path.join(root, "design.md")
+    return None
+
+
+def notebook_path(project, root):
+    """The notebook the guidance names (named_notebook), else the root's design.md."""
+    return named_notebook(project) or os.path.join(root, "design.md")
 
 
 def command_lines(text):
@@ -7479,23 +7498,34 @@ def handle_user_prompt_submit(runtime, payload):
     return None
 
 
-def find_design_md(cwd) -> pathlib.Path | None:
-    """design.md in cwd or a parent, stopping at the repository root (`.git`) or at $HOME."""
-    if not cwd:
-        return None
+def session_notebook_path(project):
+    """The file SessionStart injects as the notebook, None when there is none. When the project's instruction file
+    names one (its `@<file>` line under `## Notebook`), that file and no other: nothing when it is not there. When
+    it names none, the nearest design.md from the working directory up to the top of the work tree (the directory
+    holding `.git`; $HOME and above excluded), so that a package with its own instruction file and notebook below a
+    repository's gets its own. tools/ddl_run.py's `context --startup` sizes the same file."""
+    path = named_notebook(project)
+    if path is None:
+        path = next((candidate for candidate in (os.path.join(directory, "design.md")
+                                                 for directory in instruction_directories(project["cwd"]))
+                     if os.path.isfile(candidate)), None)
+    return path if path is not None and os.path.isfile(path) else None
+
+
+def session_notebook(project):
+    """(name, text) of the notebook SessionStart injects (session_notebook_path). The name is the file's path from
+    the top of the work tree (its own name when it lies outside); None when there is no such file or it cannot be
+    read."""
     try:
-        home = pathlib.Path.home()
-    except Exception:
-        home = None
-    here = pathlib.Path(cwd)
-    for cand in [here] + list(here.parents):
-        if cand == home:
-            break
-        if (cand / "design.md").is_file():
-            return cand / "design.md"
-        if (cand / ".git").exists():
-            break
-    return None
+        root, path = project_root(project), session_notebook_path(project)
+        if path is None:
+            return None
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except (OSError, TypeError, KeyError, AttributeError, ValueError):
+        return None
+    parts = relative_parts(os.path.realpath(path), root)
+    return ("/".join(parts) if parts else os.path.basename(path)), text
 
 
 def handle_session_start(runtime, payload):
@@ -7509,8 +7539,12 @@ def handle_session_start(runtime, payload):
         session_file(payload.get("session_id"), ".session-epoch").write_text(now)  # no later prompt's epoch hides it
         disarm(payload.get("session_id"))  # the asked report now predates the epoch; a recorded grant stays
     try:
+        # The conversation record's path, for `context --session` and `--run`; one the ledger would cut is left out.
+        record = payload.get("transcript_path")
         ledger_event(ledger_root(project), runtime, payload.get("session_id"), "session-start",
-                     rule=source if isinstance(source, str) else None)
+                     rule=source if isinstance(source, str) else None,
+                     transcript=record if isinstance(record, str) and 0 < len(record) <= EVENT_LIMITS["transcript"]
+                     else None)
     except Exception:
         pass
     if payload.get("source") in ("compact", "resume"):
@@ -7518,9 +7552,9 @@ def handle_session_start(runtime, payload):
         if state is True:
             parts.append(PENDING_NOTICE.format(pending["id"], pending["report"]) if pending else NOTICE)
     if runtime == "codex":
-        design = find_design_md(payload.get("cwd"))
-        if design is not None:
-            parts.append(DESIGN_HEADER + "\n\n" + design.read_text(encoding="utf-8", errors="replace"))
+        notebook = session_notebook(project)
+        if notebook is not None:
+            parts.append(NOTEBOOK_HEADER.format(notebook[0]) + "\n\n" + notebook[1])
     if not parts:
         return None
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n\n".join(parts)}}

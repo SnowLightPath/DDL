@@ -4,7 +4,8 @@
 The gate's code is `ddl_gate_core.py` beside this file (symbolic links resolved) and its Run subcommands
 are `ddl_run.py`; the core's docstring documents the events, the subcommands and the decisions. This file
 takes the same arguments: `<event> --runtime claude|codex` for the hook events, and the subcommands status,
-prepare-report, prepare-git-review, report, run-start, run-item and snapshot.
+prepare-report, prepare-git-review and the Run words (SUBCOMMANDS below: report, run-start, run-item, snapshot,
+context and the rest).
 
 It exists for start-up time: Python compiles a script's source on every start but loads an imported
 module's compiled bytecode. The launcher keeps bytecode in the private cache `<state dir>/pycache` (the
@@ -27,7 +28,7 @@ CACHE = "pycache"  # the same name as ddl_gate_core.CACHE
 # named here because a missing core cannot name them; tools/test_ddl_run.py pins them to the core's. Any other
 # first argument, a hook event or not, fails open when the core is missing: a hook must never deny by accident.
 SUBCOMMANDS = ("status", "prepare-report", "prepare-git-review", "report", "run-start", "run-item", "snapshot",
-               "resources", "measure", "remote", "service", "runner", "restore", "mail", "run-join")
+               "resources", "measure", "remote", "service", "runner", "restore", "mail", "run-join", "context")
 
 
 def cache_path():
