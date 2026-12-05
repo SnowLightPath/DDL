@@ -12,7 +12,10 @@ installed copy and that the next install overwrites it) and then the bytes of th
 Where `agents/` is itself a link to a directory kept elsewhere, the copies are written, checked and
 removed in that directory, and each line about one names it: `~/.codex/agents/worker.toml (in <the
 directory the file is in>)`. A link is DDL's when its target ends with the source's path in `dist/` as
-whole path components, whatever checkout it is in.
+whole path components, whatever checkout it is in; the target is read as written, apart from a doubled
+slash, a `.` component and a slash at the end, and `..` is never worked out. Every line the three
+commands print shows a control character of a name spelled out (`\\n`, `\\t`, `\\x1b`), so that no name
+of a directory or target of a link can end a line and begin another.
 `install`, `doctor`, and `--project`
 build `dist/` first (`tools/build.py`, from `skills/`, `protocol/`, `hosts/`, and the gate's three files
 `tools/ddl_gate.py`, `tools/ddl_gate_core.py` and `tools/ddl_run.py`), so a fresh clone works. The gate
@@ -179,7 +182,9 @@ starts there without the project's instructions. doctor prints that line for a h
 about (`--claude`, `--codex`, or each whose home directory exists) and says nothing of the other
 host's file. The line is information and changes neither the counts nor the exit code;
 `doctor --strict` prints it as `not OK` and counts it. There is no such line outside a DDL project,
-nor where each host has a file of its own, whatever that file holds.
+nor where each host has a file of its own, whatever that file holds. doctor reads the line only where
+the gate prints it, right after a first line that says `DDL project: yes (<file>:<line>)`; a line
+of the same shape anywhere else in the status is information and is never counted.
 
 The grant store (`$DDL_GATE_GRANT_DIR`, else `$XDG_STATE_HOME/ddl-gate`, else
 `$HOME/.local/state/ddl-gate`) is created by the gate hook when it first needs it, never by
@@ -257,6 +262,8 @@ RUNTIMES = {
 # The gate's `status` line for a host that has no instruction file of its own in a DDL project (HOST_FILE_LINE in
 # tools/ddl_gate_core.py): the host, its own file names, the file that carries the marker and the marker's line.
 HOST_FILE_LINE = re.compile(r"Instruction file: none for ({}) \((.+)\); the marker is in (.+):(\d+)".format("|".join(RUNTIMES)))
+# The gate's first `status` line in a DDL project, whole: the instruction file with the marker and the marker's line.
+PROJECT_LINE = re.compile(r"DDL project: yes \(.+:\d+\)")
 
 
 def build_module():
@@ -277,6 +284,16 @@ def ensure_dist(report):
 LINE_LIMIT = 500  # characters of one printed line
 
 
+def visible(text):
+    """The text with each control character spelled out (`\\n`, `\\r`, `\\t`, `\\x1b`), and so the two Unicode
+    line separators and a lone surrogate (a byte of a name that is no text). A name of a directory, a link's target
+    or a line another program printed can hold any of them: printed as it is, it would end the line and begin one
+    that reads like a result, or move the cursor. Every other character stays as it is."""
+    return "".join(char.encode("unicode_escape").decode("ascii")
+                   if char < " " or "\x7f" <= char <= "\x9f" or char in "\u2028\u2029" or "\ud800" <= char <= "\udfff"
+                   else char for char in str(text))
+
+
 class Report:
     def __init__(self, dry_run=False):
         self.ok = 0
@@ -284,6 +301,7 @@ class Report:
         self.dry_run = dry_run
 
     def line(self, status, text):
+        text = visible(text)  # whatever the text carries, it is one line
         if len(text) > LINE_LIMIT:  # no line grows with what a file or a rule holds
             text = text[:LINE_LIMIT - 1] + "…"
         print(f"{status:<10}{text}")
@@ -622,12 +640,17 @@ def replace_file(path, text, follow=True):
 
 def points_at_ddl(link, rel_source):
     """True when the symlink's target ends with the DDL-relative source path as whole path components
-    (any DDL checkout): a target under `…/not-dist/…` does not end with `dist/…` and is the user's."""
+    (any DDL checkout): a target under `…/not-dist/…` does not end with `dist/…` and is the user's.
+    The target is read as it is written, with what changes no path left out: a doubled slash, a `.`
+    component, a slash at the end. No link is resolved, and `..` stays a component like any other, since
+    what it leads to depends on the links before it: a target with `..` before the source's path is
+    DDL's, one with `..` inside it is not known to be and is left to the user."""
     try:
-        target = os.readlink(link).rstrip("/")
+        target = os.readlink(link)
     except OSError:
         return False
-    return target == rel_source or target.endswith("/" + rel_source)
+    wanted = rel_source.split("/")
+    return [part for part in target.split("/") if part not in ("", ".")][-len(wanted):] == wanted
 
 
 def retired_links(base, rt):
@@ -731,12 +754,12 @@ def cmd_install(args, report):
 def install_project(args, report):
     dest = pathlib.Path(args.project).resolve()
     if not dest.is_dir():
-        raise SystemExit(f"{dest}: not a directory")
+        raise SystemExit(visible(f"{dest}: not a directory"))
     for key in [k for k in RUNTIMES if getattr(args, k)] or list(RUNTIMES):
         rt = RUNTIMES[key]
         src = ROOT / rt["project_src"]
         target = (dest / rt["project_dst"]).resolve()
-        print(f"== {rt['label']} -> {target}")
+        print(visible(f"== {rt['label']} -> {target}"))
         for path in sorted(p for p in src.rglob("*") if p.is_file()):
             rel = path.relative_to(src)
             out = target / rel
@@ -2157,13 +2180,18 @@ def doctor_project(keys, report, strict=False):
     the marker (HOST_FILE_LINE): that host's sessions start there without the project's instructions. The line is
     printed for a selected host only: a run for one host says nothing of the other host's file. Like the exit
     audit's findings it is information; with strict it is not OK. Returns the hosts named.
+
+    The gate prints that line right after its first one, and only in a DDL project. It is read there alone, under
+    a first line that is whole (PROJECT_LINE): a line of that shape anywhere else, which the name of a directory
+    with a line break in it can put into the status, is information like every other line and is never counted.
     """
     status = subprocess.run([sys.executable, "-I", str(ROOT / "tools/ddl_gate.py"), "status", "--cwd", os.getcwd()],
                             capture_output=True, text=True)
     named = []
     # One line per check: a status that prints several lines (it adds grant lines when a grant exists) keeps the column.
-    for line in status.stdout.strip().splitlines() or [f"DDL project: unknown ({status.stderr.strip() or status.returncode})"]:
-        missing = HOST_FILE_LINE.fullmatch(line)
+    lines = status.stdout.strip().splitlines() or [f"DDL project: unknown ({status.stderr.strip() or status.returncode})"]
+    for index, line in enumerate(lines):
+        missing = HOST_FILE_LINE.fullmatch(line) if index == 1 and PROJECT_LINE.fullmatch(lines[0]) else None
         if not missing:
             report.info(line)
         elif missing.group(1) in keys:

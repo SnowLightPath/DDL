@@ -720,6 +720,39 @@ class SetupTest(unittest.TestCase):
                     self.assertIn(f"OK        unlink ~/{rel}\n", out)
                     self.assertEqual(os.path.lexists(self.home / rel), bool(options))
 
+    def test_a_ddl_link_whose_target_is_spelled_another_way_is_ddls_for_install_doctor_and_uninstall(self):
+        self.install()
+        # The same files as install links, each named with what changes no path: a doubled slash, a `.`, a slash
+        # at the end; and with `..` in front of DDL's path, where it changes nothing of what follows.
+        spelled = {".claude/skills/draft": ("dist/claude/.claude/skills/draft", f"{ROOT}/dist//claude/.claude/skills/draft"),
+                   ".claude/skills/realize": ("dist/claude/.claude/skills/realize", f"{ROOT}/./dist/claude/./.claude/skills/realize/"),
+                   ".codex/hooks/ddl_run.py": ("dist/codex/.codex/hooks/ddl_run.py", f"{ROOT}//dist/codex/.codex/hooks//ddl_run.py"),
+                   ".codex/skills/docs": ("dist/codex/.agents/skills/docs", f"{ROOT}/tools/../dist/codex/.agents/skills/docs")}
+        # `..` inside DDL's path is not worked out: install and doctor follow the link, uninstall leaves it and says so.
+        inside = ".claude/skills/commit"
+        for rel, target in {**{rel: target for rel, (_, target) in spelled.items()},
+                            inside: f"{ROOT}/dist/claude/../claude/.claude/skills/commit"}.items():
+            (self.home / rel).unlink()
+            os.symlink(target, self.home / rel)
+        code, out = self.run_main("install", "--claude", "--codex")
+        self.assertEqual(code, 0, out)
+        code, lines = self.doctor("--claude", "--codex")
+        self.assertEqual(code, 0, lines)
+        for rel, (source, target) in spelled.items():
+            with self.subTest(rel=rel):
+                self.assertIn(f"OK        link ~/{rel} (unchanged)\n", out)
+                self.assertIn(f"OK        ~/{rel} -> {source}", lines)
+                self.assertEqual(os.readlink(self.home / rel), target)
+        for options in (["--dry-run"], []):
+            code, out = self.run_main("uninstall", "--claude", "--codex", *options)
+            self.assertEqual(code, 0, out)
+            for rel in spelled:
+                with self.subTest(rel=rel, options=options):
+                    self.assertIn(f"OK        unlink ~/{rel}\n", out)
+                    self.assertEqual(os.path.lexists(self.home / rel), bool(options))
+            self.assertIn(f"info      ~/{inside} is not DDL's; left in place\n", out)
+        self.assertTrue(os.path.islink(self.home / inside))
+
     def test_doctor_hook_probes_link_every_gate_file_into_their_disposable_home(self):
         base = self.base / "standin"
         (base / "hooks").mkdir(parents=True)
@@ -1369,6 +1402,52 @@ class SetupTest(unittest.TestCase):
 
     # ---- what a printed line may carry ----
 
+    def test_a_name_with_control_characters_never_ends_a_printed_line_or_begins_one(self):
+        name = "kept\nnot OK    injected\r\x1b[31m by a\tname\u2028OK        injected"
+        shown = "kept\\nnot OK    injected\\r\\x1b[31m by a\\tname\\u2028OK        injected"
+        kept = self.base / name
+        kept.mkdir()
+        where = f"(in {os.path.realpath(self.base)}/{shown})"
+        codex = self.home / ".codex"
+        (codex / "skills").mkdir(parents=True)
+        (codex / "agents").symlink_to(kept)  # the copies are written there, and each line names the directory
+        _, source, _ = self.agent_copies()
+
+        def results(out):
+            """The printed lines, none of which a character of the name may end or begin."""
+            self.assertEqual([char for char in "\r\t\x1b\u2028" if char in out], [])
+            lines = out.splitlines()
+            self.assertEqual([line for line in lines if not re.match(r"(OK|not OK|info) +\S|== |\(dry run|\d+ OK, ", line)], [])
+            self.assertEqual([line for line in lines if re.match(r"(OK|not OK) +injected", line)], [])
+            return lines
+
+        for options in (["--dry-run"], []):
+            os.symlink(f"/nowhere/{name}", codex / "skills/draft")  # a link install re-points, naming what it was
+            code, out = self.run_main("install", "--codex", *options)
+            self.assertEqual(code, 0, out)
+            lines = results(out)
+            self.assertIn(f"OK        copy ~/.codex/agents/explorer.toml {where} from {source['explorer']}", lines)
+            self.assertIn(f"OK        link ~/.codex/skills/draft -> {ROOT / 'dist/codex/.agents/skills/draft'} "
+                          f"(was /nowhere/{shown})", lines)
+            (codex / "skills/draft").unlink()
+        os.symlink(f"/nowhere/{name}", codex / "skills/draft")
+        code, lines = self.doctor("--codex", cwd=kept)  # run in that directory: the gate's status names it too
+        lines = results("\n".join(lines))
+        wrong = f"not OK    ~/.codex/skills/draft -> /nowhere/{shown} (expected {ROOT / 'dist/codex/.agents/skills/draft'})"
+        self.assertEqual((code, [line for line in lines if line.startswith("not OK")]), (1, [wrong]))
+        self.assertRegex(lines[-1], r"^\d+ OK, 1 not OK$")  # the lines that read `not OK` are the ones counted
+        self.assertIn(f"OK        ~/.codex/agents/worker.toml {where} is a copy of dist/codex/.codex/agents/worker.toml", lines)
+        for options in (["--dry-run"], []):
+            code, out = self.run_main("uninstall", "--codex", *options)
+            self.assertEqual(code, 0, out)
+            self.assertIn(f"OK        remove ~/.codex/agents/worker.toml {where}", results(out))
+        # The per-project copy names the project's directory in its heading and in every line.
+        project = self.base / ("project\nOK        injected\t" + "x")
+        project.mkdir()
+        code, out = self.run_main("install", "--project", str(project), "--codex", "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"== Codex -> {os.path.realpath(self.base)}/project\\nOK        injected\\tx", results(out))
+
     def test_no_printed_line_carries_the_text_of_a_rule(self):
         # Invented credentials, put together here so that no scanner of the repository takes one for real.
         token = "ghp_" + "0aB1cD2eF3gH4iJ5kL6m" + "N7oP8qR9sT0uV1wX"
@@ -1965,6 +2044,43 @@ class SetupTest(unittest.TestCase):
                     self.assertEqual(lines, [line for line in ["info      " + printed[0], shown,
                                                                *("info      " + text for text in printed[2:])] if line])
                     self.assertEqual((report.ok, report.bad), (0, bad))
+
+    def test_doctor_reads_the_gate_s_line_only_right_after_a_whole_first_line_that_says_yes(self):
+        codex = "Instruction file: none for codex (AGENTS.md); the marker is in .claude/CLAUDE.md:5"
+        yes, grant = "DDL project: yes (/project/.claude/CLAUDE.md:5)", "Grant: one"
+        printed = []
+        real = subprocess.run
+
+        def run(command, *args, **options):
+            if isinstance(command, list) and "status" in command:  # a stand-in for the gate's status
+                return subprocess.CompletedProcess(command, 0, stdout="\n".join(printed) + "\n", stderr="")
+            return real(command, *args, **options)
+
+        # A line of the gate's shape that the gate did not print there: after a first line that says no, that is
+        # broken off (the name of a directory ended it), or that says something else; further down; before it.
+        elsewhere = [['DDL project: no (no "→ DDL-PROTOCOL" line up to /a directory', codex, "of that name)"],
+                     ["DDL project: yes (/a directory", codex, "of that name/.claude/CLAUDE.md:5)"],
+                     ["DDL project: unknown (2)", codex], [yes, grant, codex], [codex, yes], [codex]]
+        with mock.patch.object(ddl_setup.subprocess, "run", run):
+            for printed in elsewhere:
+                with self.subTest(printed=printed):
+                    lines, report = self.project_lines(self.base, "codex", strict=True)
+                    self.assertEqual((lines, report.bad), (["info      " + line for line in printed], 0))
+            printed = [yes, codex, grant]  # where the gate prints it, it counts as before
+            lines, report = self.project_lines(self.base, "codex", strict=True)
+            self.assertEqual((lines, report.bad), (["info      " + yes, "not OK    " + codex, "info      " + grant], 1))
+        # The gate itself, in directories whose names hold such a line: outside a DDL project and inside one
+        # where both hosts have their file, nothing is counted, and no line begins with what the name holds.
+        for marked in (False, True):
+            with self.subTest(marked=marked):
+                project = self.base / f"a directory {int(marked)}\n{codex}\nof that name"
+                (project / ".git").mkdir(parents=True)  # the search for the marker ends here, so the status names it
+                if marked:
+                    (project / "AGENTS.md").write_text("→ DDL-PROTOCOL\n", encoding="utf-8")
+                    (project / "CLAUDE.md").write_text("")
+                lines, report = self.project_lines(project, "claude", "codex", strict=True)
+                self.assertEqual(([line[:10] for line in lines], report.bad), (["info      "] * len(lines), 0), lines)
+                self.assertTrue(lines[0].startswith("info      DDL project: " + ("yes (" if marked else "no (")), lines)
 
     def test_doctor_counts_as_over_the_materials_the_gate_s_context_check_names(self):
         self.install()
