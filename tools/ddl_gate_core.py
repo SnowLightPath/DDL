@@ -96,7 +96,10 @@ or AGENTS.md in the event's `cwd` or a parent, up to the directory holding `.git
 contains the line `→ DDL-PROTOCOL` (`->` is accepted). Elsewhere every event returns at once, before
 any transcript, marker or Git read. The decision is cached as `<state dir>/<session_id>.project`:
 pre-tool-use and stop reuse it while `cwd` and the instruction file's mtime are unchanged;
-user-prompt-submit and session-start recompute it. `status` prints the decision for a directory.
+user-prompt-submit and session-start recompute it. `status` prints the decision for a directory, and
+in a DDL project one line more for a host that has no instruction file of its own beside the one with
+the marker (HOST_FILE_LINE: `Instruction file: none for codex (AGENTS.md); the marker is in
+.claude/CLAUDE.md:5`); a file of that host's that is there is not read.
 Only json, os and sys are imported up front; the other modules load on first use in a DDL project,
 and tools/ddl_run.py only for its subcommands (RUN_WORDS). The bytecode cache is `<state dir>/pycache`
 (0700): the gate creates it when it acts in a DDL project, never elsewhere, and the launcher uses it
@@ -184,6 +187,11 @@ Decisions (JSON on stdout; the exit status is always 0):
                       (codex_prompt_rule); any other Codex prompt is the human's; prints nothing
   session-start       compact/resume while CLOSED -> additionalContext with a notice (naming the
                       pending ID and report when known);
+                      a host that has no instruction file of its own beside the one with the marker
+                      (host_file_missing) is told so at every start, after that notice and before the
+                      notebook (HOST_FILE_NOTICE, at most 420 bytes: the missing file and the marker's
+                      place, that the DDL commands are its skills and the protocol is read first, that a
+                      +++STOP waits for the human's answer, and to tell the user);
                       codex also gets the notebook injected in the form the line of its own instruction
                       file (AGENTS.md) asks for (start_notebook): its outline (notebook_outline) under
                       OUTLINE_HEADER for a line that names the outline file, for no line and for no
@@ -3666,6 +3674,15 @@ MARKER = "→ DDL-PROTOCOL"
 MARKERS = (MARKER, "-> DDL-PROTOCOL")
 INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md")
 HOST_FILES = {"claude": INSTRUCTION_FILES[:2], "codex": INSTRUCTION_FILES[2:]}  # each host's own among them
+# A host that has no instruction file of its own beside the one that carries the marker (host_file_missing): the
+# host, its own names, the marker's file and line. `status` prints HOST_FILE_LINE with it, a line the install's
+# doctor repeats and reads; SessionStart gives that host HOST_FILE_NOTICE, at most 420 bytes whatever the line number.
+HOST_FILE_MISSING = "none for {} ({}); the marker is in {}:{}"
+HOST_FILE_LINE = "Instruction file: {}"
+HOST_FILE_NOTICE = ("DDL: this is a DDL project without an instruction file for this host: {0}. The DDL commands are "
+                    "this host's skills; read the protocol (the ddl-protocol skill) before one runs. Never pass a "
+                    "+++STOP without the human's submitted answer. Tell the user the file is missing (template: "
+                    "hosts/{1}/guidance.md of the DDL install).")
 
 
 def instruction_directories(cwd):
@@ -3720,6 +3737,18 @@ def host_source(runtime, project):
         return source
     return next((path for path in (os.path.join(source[:-len(name) - 1], own) for own in HOST_FILES[runtime])
                  if os.path.isfile(path)), None)
+
+
+def host_file_missing(runtime, project):
+    """HOST_FILE_MISSING for the host `runtime` when it has no instruction file of its own in the directory of the
+    file that makes this a DDL project (host_source), else None: the host, its own names, and the marker's file by
+    its name there with the marker's line. A file of the host's that is there is not read: what it holds decides
+    nothing here. Only one host can lack its file, since the marker's file is one host's own."""
+    if host_source(runtime, project) is not None:
+        return None
+    source = project["source"]
+    name = max((n for n in INSTRUCTION_FILES if source.endswith(os.sep + n)), key=len)
+    return HOST_FILE_MISSING.format(runtime, ", ".join(HOST_FILES[runtime]), name, project["line"])
 
 
 def host_sources(runtime, project):
@@ -3779,7 +3808,9 @@ def bytecode_cache():
 
 
 def project_status(argv) -> int:
-    """`status [--cwd DIR]`: one line saying whether DIR (default: the current directory) is a DDL project."""
+    """`status [--cwd DIR]`: one line saying whether DIR (default: the current directory) is a DDL project; in one,
+    a line for a host that has no instruction file of its own there (HOST_FILE_LINE), then the grants and the open
+    questions."""
     cwd, rest = os.getcwd(), list(argv)
     while rest:
         arg = rest.pop(0)
@@ -3793,7 +3824,11 @@ def project_status(argv) -> int:
     decision = project_decision(cwd)
     if decision["ddl"]:
         print("DDL project: yes ({}:{})".format(decision["source"], decision["line"]))
-        try:  # one more line per recorded grant; a project without one prints exactly the line above
+        for host in RUNTIMES:  # a host whose sessions start here without an instruction file of their own
+            missing = host_file_missing(host, decision)
+            if missing:
+                print(HOST_FILE_LINE.format(missing))
+        try:  # one more line per recorded grant; a project without one prints no more than the lines above
             key = project_key(ledger_root(decision))
             for record in grant_records(key):
                 print("Grant: " + grant_summary(record, "en"))
@@ -9301,6 +9336,12 @@ def handle_session_start(runtime, payload):
         state, pending = pending_scan(runtime, payload)
         if state is True:
             parts.append(PENDING_NOTICE.format(pending["id"], pending["report"]) if pending else NOTICE)
+    try:  # a host that starts here without an instruction file of its own is told so, at every start
+        missing = host_file_missing(runtime, project)
+        if missing:
+            parts.append(HOST_FILE_NOTICE.format(missing, runtime))
+    except Exception:
+        pass  # nor does this step change what else a start says
     try:
         notebook = start_text(runtime, project)
         if notebook is not None:

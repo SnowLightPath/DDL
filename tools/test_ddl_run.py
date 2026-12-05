@@ -4418,11 +4418,19 @@ class ContextTest(RunFixture):
             return got["startup"]["notebook"], got.get("notebookForm"), got.get("notebookWhole")
 
         def injected(cwd=project):
-            """The bytes a Codex SessionStart adds to the context in `cwd`; the gate keeps the outline file on the way."""
+            """The bytes of the notebook a Codex SessionStart adds to the context in `cwd`; the gate keeps the outline
+            file on the way. Where Codex has no AGENTS.md the start first says so (the gate's HOST_FILE_NOTICE):
+            that notice is no notebook, `--startup` sizes it under no material, and it is taken off here."""
             with mock.patch.dict(os.environ, self.env, clear=True):
                 out = ddl_gate_core.handle_session_start("codex", {
                     "session_id": "S-start", "cwd": str(cwd), "hook_event_name": "SessionStart", "source": "startup"})
-            return len(out["hookSpecificOutput"]["additionalContext"].encode("utf-8"))
+            added = out["hookSpecificOutput"]["additionalContext"]
+            missing = ddl_gate_core.host_file_missing("codex", ddl_gate_core.project_decision(str(cwd)))
+            if missing:
+                notice = ddl_gate_core.HOST_FILE_NOTICE.format(missing, "codex") + "\n\n"
+                self.assertTrue(added.startswith(notice), added[:120])
+                added = added[len(notice):]
+            return len(added.encode("utf-8"))
 
         # No notebook is named: below the repository's design.md a package's own is the nearer one. Neither has an
         # item heading, so each loads whole: Codex is given it under a header. Claude's instruction file has no line
@@ -4591,6 +4599,7 @@ class ContextTest(RunFixture):
 class ContextBoundaryTest(SplitTest):
     def test_session_start_names_the_record_without_the_run_module_and_context_loads_it_once(self):
         records = {"claude": [context_reply("m1", 1234)], "codex": [codex_count(4321, 4321)]}
+        (self.project / "AGENTS.md").write_text("# Project\n", encoding="utf-8")  # each host has its own file: no notice
         for runtime, rows in records.items():
             record = self.tmp / (runtime + ".jsonl")
             record.write_text("".join(json.dumps(row) + "\n" for row in rows))

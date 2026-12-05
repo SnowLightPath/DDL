@@ -125,6 +125,20 @@ def mark_project(root, name=".claude/CLAUDE.md", line=MARKER_LINE):
     return path
 
 
+# What a session starts with where its host has no instruction file of its own beside the one with the marker, and
+# the line `status` prints for that host: the default project (mark_project) is such a one for Codex.
+HOST_NAMES = {"claude": "CLAUDE.md, .claude/CLAUDE.md", "codex": "AGENTS.md"}
+HOST_LINE = "Instruction file: none for {} ({}); the marker is in {}:{}\n"
+HOST_NOTICE = ("DDL: this is a DDL project without an instruction file for this host: none for {0} ({1}); the marker "
+               "is in {2}:{3}. The DDL commands are this host's skills; read the protocol (the ddl-protocol skill) "
+               "before one runs. Never pass a +++STOP without the human's submitted answer. Tell the user the file is "
+               "missing (template: hosts/{0}/guidance.md of the DDL install).")
+
+
+def host_notice(runtime="codex", marker=".claude/CLAUDE.md", line=3):
+    return HOST_NOTICE.format(runtime, HOST_NAMES[runtime], marker, line)
+
+
 # The default project of a payload: a DDL project whose `.git` bounds the instruction-file search.
 PROJECT = pathlib.Path(tempfile.mkdtemp(prefix="ddl-gate-project-"))
 atexit.register(shutil.rmtree, str(PROJECT), True)
@@ -1389,7 +1403,9 @@ class SessionStartTest(GateTest):
     def test_codex_startup_injects_design(self):
         root, cwd = self.project()
         proc = self.run_gate("session-start", "codex", payload("codex", "session-start", None, cwd=cwd, source="startup"))
-        self.assertEqual(self.context(proc), ddl_gate.DESIGN_HEADER + "\n\n" + (root / "design.md").read_text())
+        # The project has no AGENTS.md, which the start says first (test_a_host_without_its_own_instruction_file…).
+        self.assertEqual(self.context(proc), host_notice() + "\n\n" + ddl_gate.DESIGN_HEADER + "\n\n"
+                         + (root / "design.md").read_text())
 
     def test_codex_compact_notice_precedes_design(self):
         root, cwd = self.project()
@@ -1397,17 +1413,17 @@ class SessionStartTest(GateTest):
             with self.subTest(source=source):
                 proc = self.run_gate("session-start", "codex", payload("codex", "session-start", fixture("codex_closed_in_turn.jsonl"),
                                                                        cwd=cwd, source=source))
-                self.assertEqual(self.context(proc), ddl_gate.NOTICE + "\n\n" + ddl_gate.DESIGN_HEADER + "\n\n"
-                                 + (root / "design.md").read_text())
+                self.assertEqual(self.context(proc), ddl_gate.NOTICE + "\n\n" + host_notice() + "\n\n"
+                                 + ddl_gate.DESIGN_HEADER + "\n\n" + (root / "design.md").read_text())
         proc = self.run_gate("session-start", "codex", payload("codex", "session-start", fixture("codex_closed_in_turn.jsonl"),
                                                                cwd=cwd, source="startup"))
-        self.assertTrue(self.context(proc).startswith(ddl_gate.DESIGN_HEADER))
+        self.assertTrue(self.context(proc).startswith(host_notice() + "\n\n" + ddl_gate.DESIGN_HEADER))
 
     def test_codex_compact_uses_marker_when_record_is_null(self):
         root, cwd = self.project(design=False, git=True)
         self.run_gate("stop", "codex", payload("codex", "stop", None, last_assistant_message=REPORT_TEXT))
         proc = self.run_gate("session-start", "codex", payload("codex", "session-start", None, cwd=cwd, source="compact"))
-        self.assertEqual(self.context(proc), ddl_gate.NOTICE)
+        self.assertEqual(self.context(proc), ddl_gate.NOTICE + "\n\n" + host_notice())
 
     def test_claude_never_injects_design(self):
         root, cwd = self.project()
@@ -1425,19 +1441,22 @@ class SessionStartTest(GateTest):
 
     def test_no_design_and_open_prints_nothing(self):
         root, cwd = self.project(design=False, git=True)
+        (root / "AGENTS.md").write_text("# Project\n", encoding="utf-8")  # Codex's own: no word about a missing file
         self.assert_allowed(self.run_gate("session-start", "codex", payload("codex", "session-start", fixture("codex_open.jsonl"),
                                                                             cwd=cwd, source="compact")))
 
     def test_design_found_from_subdirectory(self):
         root, cwd = self.project(git=True, sub="src/pkg")
         proc = self.run_gate("session-start", "codex", payload("codex", "session-start", None, cwd=cwd, source="startup"))
-        self.assertTrue(self.context(proc).startswith(ddl_gate.DESIGN_HEADER))
+        self.assertTrue(self.context(proc).startswith(host_notice() + "\n\n" + ddl_gate.DESIGN_HEADER))
 
     def test_search_stops_at_git_root(self):
         root, cwd = self.project(design=True, sub="inner")
         (root / "inner" / ".git").mkdir()  # a nested repository root hides the outer design.md
         mark_project(root / "inner", "CLAUDE.md")  # the inner project is DDL by its own instruction file
-        self.assert_allowed(self.run_gate("session-start", "codex", payload("codex", "session-start", None, cwd=cwd, source="startup")))
+        proc = self.run_gate("session-start", "codex", payload("codex", "session-start", None, cwd=cwd,
+                                                               source="startup"))
+        self.assertEqual(self.context(proc), host_notice(marker="CLAUDE.md"))  # no notebook: the word about AGENTS.md
 
     def test_codex_injects_nothing_without_the_marker_or_without_design(self):
         root, cwd = self.project(git=True, marker=False)
@@ -1446,7 +1465,9 @@ class SessionStartTest(GateTest):
                                                                                 cwd=cwd, source=source)))
         shutil.rmtree(root)
         root, cwd = self.project(design=False, git=True)
-        self.assert_allowed(self.run_gate("session-start", "codex", payload("codex", "session-start", None, cwd=cwd, source="startup")))
+        proc = self.run_gate("session-start", "codex", payload("codex", "session-start", None, cwd=cwd,
+                                                               source="startup"))
+        self.assertEqual(self.context(proc), host_notice())  # no notebook is injected: only the word about AGENTS.md
 
     def test_the_ledger_line_names_the_conversation_record_when_its_path_fits(self):
         root, cwd = self.project(git=True)
@@ -1506,8 +1527,9 @@ class SessionStartTest(GateTest):
         proc = self.run_gate("session-start", "codex", payload("codex", "session-start", None, cwd=cwd, source="compact"))
         self.assertEqual(self.context(proc), ddl_gate.NOTICE + "\n\n" + ddl_gate.NOTEBOOK_HEADER.format("docs/plan.md")
                          + "\n\n" + (root / "docs" / "plan.md").read_text())
-        self.assert_allowed(self.run_gate("session-start", "claude", payload("claude", "session-start", None, cwd=cwd,
-                                                                             source="startup")))
+        proc = self.run_gate("session-start", "claude", payload("claude", "session-start", None, cwd=cwd,
+                                                                source="startup"))
+        self.assertEqual(self.context(proc), host_notice("claude", "AGENTS.md"))  # only that it has no file of its own
         # A line under another heading names nothing: the root's design.md is the notebook again.
         guidance.write_text("# Project\n\n" + MARKER_LINE + "\n\n## Skills\n\n@docs/plan.md\n", encoding="utf-8")
         proc = self.run_gate("session-start", "codex", start)
@@ -1521,6 +1543,65 @@ class SessionStartTest(GateTest):
         outside.unlink()
         outside.mkdir()
         self.assert_allowed(self.run_gate("session-start", "codex", start))
+
+    def test_a_host_without_its_own_instruction_file_is_told_so_at_every_start(self):
+        """The running host that has no instruction file of its own beside the one with the marker gets one notice
+        of at most 420 bytes at every start: which file is missing and where the marker is, that the DDL commands are
+        its skills and the protocol is read first, that a +++STOP waits for the human's answer, and to tell the user.
+        A file of the host's that is there is not read, and the ledger's line of the start is the one it always was."""
+        root, cwd = self.project(design=False, git=True, sub="src")
+        told = ("DDL: this is a DDL project without an instruction file for this host: none for codex (AGENTS.md); the "
+                "marker is in .claude/CLAUDE.md:3. The DDL commands are this host's skills; read the protocol (the "
+                "ddl-protocol skill) before one runs. Never pass a +++STOP without the human's submitted answer. Tell "
+                "the user the file is missing (template: hosts/codex/guidance.md of the DDL install).")
+        self.assertEqual(host_notice(), told)
+
+        def start(runtime, directory, source="startup", session="host"):
+            proc = self.run_gate("session-start", runtime, payload(runtime, "session-start", None, session,
+                                                                   str(directory), source=source))
+            return self.context(proc) if proc.stdout else None
+
+        for source in ("startup", "resume", "compact", "clear"):
+            with self.subTest(source=source):
+                self.assertEqual(start("codex", cwd, source), told)
+                self.assertIsNone(start("claude", cwd, source))  # Claude's file is the one with the marker
+        self.assertLessEqual(len(told.encode("utf-8")), 420)
+        line = {"v": ddl_gate.EVENT_VERSION, "host": "codex", "session": "host", "kind": "session-start"}
+        self.assertEqual(untimed(events(root, host="codex")),
+                         [dict(line, rule=source) for source in ("startup", "resume", "compact", "clear")])
+        # A file of Codex's own ends it, whatever it holds: empty, or without the marker.
+        for content in ("", "# Notes without the marker\n"):
+            (root / "AGENTS.md").write_text(content, encoding="utf-8")
+            self.assertIsNone(start("codex", cwd))
+        (root / "AGENTS.md").unlink()
+        (root / "src" / "AGENTS.md").write_text("# Below the marker's directory\n", encoding="utf-8")
+        self.assertEqual(start("codex", cwd), told)  # only a file beside the marker's is the project's
+        # The other way round, the marker far down Codex's file: Claude is told, in its own names, and Codex is not.
+        other = pathlib.Path(self.tmp) / "other"
+        (other / ".git").mkdir(parents=True)
+        (other / "AGENTS.md").write_text("\n" * 99999 + MARKER_LINE + "\n", encoding="utf-8")
+        said = start("claude", other)
+        self.assertEqual(said, told.replace("codex (AGENTS.md)", "claude (CLAUDE.md, .claude/CLAUDE.md)").replace(
+            ".claude/CLAUDE.md:3", "AGENTS.md:100000").replace("hosts/codex/", "hosts/claude/"))
+        self.assertEqual(said, host_notice("claude", "AGENTS.md", 100000))
+        self.assertLessEqual(len(said.encode("utf-8")), 420)
+        # The longest form it can take, with any line number a file can have, stays within the size.
+        self.assertLessEqual(len(host_notice("claude", "AGENTS.md", 2 ** 63).encode("utf-8")), 420)
+        self.assertIsNone(start("codex", other))
+        (other / ".claude").mkdir()
+        (other / ".claude" / "CLAUDE.md").write_text("# Notes without the marker\n", encoding="utf-8")
+        self.assertIsNone(start("claude", other))
+        # A pending report comes first, the notebook last; and outside a DDL project no start says anything.
+        (root / "design.md").write_text("# design.md\n\n## Scopes\n\n- tools\n")
+        self.run_gate("stop", "codex", payload("codex", "stop", None, "held", cwd, last_assistant_message=REPORT_TEXT))
+        self.assertEqual(start("codex", cwd, "compact", "held"), ddl_gate.NOTICE + "\n\n" + told + "\n\n"
+                         + ddl_gate.DESIGN_HEADER + "\n\n" + (root / "design.md").read_text())
+        bare = pathlib.Path(self.tmp) / "bare"
+        (bare / ".git").mkdir(parents=True)
+        (bare / "CLAUDE.md").write_text("# Notes without the marker\n", encoding="utf-8")
+        for runtime in ("claude", "codex"):
+            self.assertIsNone(start(runtime, bare))
+        self.assertFalse((bare / ".ddl").exists())
 
     def test_codex_gets_the_nearest_design_when_the_guidance_names_no_notebook(self):
         # A package below a repository's top, with its own instruction file and notebook and no `## Notebook` line.
@@ -1554,9 +1635,14 @@ class OutlineTest(GateTest):
         return root, cwd, root / ".ddl" / "outline" / "design.md"
 
     def fire(self, runtime, event, cwd, **extra):
-        """One hook event in `cwd`: the context it adds, or None."""
+        """One hook event in `cwd`: the context it adds, or None. What a start first says to a host that has no
+        instruction file of its own there (SessionStartTest has that notice) is left out: these tests read the
+        notebook's part of a start, in projects where one host or the other often has no file."""
         proc = self.run_gate(event, runtime, payload(runtime, event, None, "outline", cwd, **extra))
-        return self.context(proc) if proc.stdout else None
+        said = self.context(proc) if proc.stdout else None
+        if said and said.startswith(HOST_NOTICE[:HOST_NOTICE.index("{")]):
+            said = said.partition("\n\n")[2] or None
+        return said
 
     def start(self, runtime, cwd, source="startup"):
         return self.fire(runtime, "session-start", cwd, source=source)
@@ -3086,7 +3172,9 @@ class ReportStopTest(ReportFlowTest):
                 self.assertTrue(self.marker(session).exists())
                 proc = self.run_gate("session-start", runtime, payload(runtime, "session-start", transcript, session,
                                                                        source="compact"))
-                self.assertEqual(self.context(proc), ddl_gate.PENDING_NOTICE.format(prepared["reportId"], prepared["report"]))
+                pending = ddl_gate.PENDING_NOTICE.format(prepared["reportId"], prepared["report"])
+                # The default project has no AGENTS.md, which a Codex start says after the pending report.
+                self.assertEqual(self.context(proc), pending + ("\n\n" + host_notice() if runtime == "codex" else ""))
                 # Compaction retires the ID: the report is prepared again under a new one.
                 self.assert_reason(self.call(runtime, transcript, QUESTION_TOOL[runtime], prepared["nativeRequest"], session),
                                    ddl_gate.PREDATES.format(prepared["reportId"]))
@@ -3723,8 +3811,9 @@ class GrantRecordTest(GrantFlowTest):
                 self.assertEqual(report[3], "許諾: {}（期限 {}、有効）".format(prepared["reportId"], given["expires"][:10]))
 
     def test_status_lists_grants_and_marks_an_expired_one(self):
-        first = "DDL project: yes ({}:3)\n".format(self.root / ".claude" / "CLAUDE.md")
-        self.assertEqual(self.subcommand(["status", "--cwd", self.cwd]).stdout, first)  # no grant: today's bytes
+        codex = HOST_LINE.format("codex", HOST_NAMES["codex"], ".claude/CLAUDE.md", 3)  # no AGENTS.md here: said first
+        first = "DDL project: yes ({}:3)\n".format(self.root / ".claude" / "CLAUDE.md") + codex
+        self.assertEqual(self.subcommand(["status", "--cwd", self.cwd]).stdout, first)  # no grant: no line more
         self.assert_no_grant()  # and status creates nothing
         given = grant()
         prepared = self.prepared("claude", grant=given)
@@ -3741,7 +3830,7 @@ class GrantRecordTest(GrantFlowTest):
                          + "Grant: {} (expires {}, valid)\n".format(prepared["reportId"], given["expires"][:10]))
         # Another project has its own key and sees none of them.
         self.assertEqual(self.subcommand(["status", "--cwd", str(PROJECT)]).stdout,
-                         "DDL project: yes ({}:3)\n".format(PROJECT / ".claude" / "CLAUDE.md"))
+                         "DDL project: yes ({}:3)\n".format(PROJECT / ".claude" / "CLAUDE.md") + codex)
 
     def test_a_recorded_grant_answers_for_its_calls_and_never_under_a_pending_stop(self):
         for runtime in ("claude", "codex"):
@@ -9385,8 +9474,10 @@ class ProjectScopeTest(GateTest):
     def test_status_prints_the_decision(self):
         root, cwd = self.project(design=False, git=True, sub="src")
         plain = self.plain()
-        yes = "DDL project: yes ({}:3)\n".format(root / ".claude" / "CLAUDE.md")
-        yes_real = "DDL project: yes ({}:3)\n".format(root.resolve() / ".claude" / "CLAUDE.md")  # os.getcwd() is resolved
+        codex = HOST_LINE.format("codex", HOST_NAMES["codex"], ".claude/CLAUDE.md", 3)  # the project has no AGENTS.md
+        yes = "DDL project: yes ({}:3)\n".format(root / ".claude" / "CLAUDE.md") + codex
+        # os.getcwd() is resolved
+        yes_real = "DDL project: yes ({}:3)\n".format(root.resolve() / ".claude" / "CLAUDE.md") + codex
         no = 'DDL project: no (no "→ DDL-PROTOCOL" line up to {})\n'.format(plain)
         for argv, directory, expected in (([], cwd, yes_real), (["--cwd", cwd], self.tmp, yes), (["--cwd=" + str(plain)], cwd, no),
                                           (["--cwd", str(plain / "src" / "deep")], cwd, no)):
@@ -9396,6 +9487,74 @@ class ProjectScopeTest(GateTest):
         proc = subprocess.run([sys.executable, "-I", GATE, "status", "--bogus"], capture_output=True, text=True)
         self.assertEqual(proc.returncode, 2)
         self.assertIn("usage", proc.stderr)
+
+    def test_status_names_the_host_that_has_no_instruction_file_of_its_own(self):
+        """One more line for the host whose sessions start in the project without an instruction file of their own
+        beside the one that carries the marker: the host, its names, the marker's file and line. A file of that
+        host's that is there is not read, and outside a DDL project nothing is said of either host."""
+        codex = "Instruction file: none for codex (AGENTS.md); the marker is in {}"
+        claude = "Instruction file: none for claude (CLAUDE.md, .claude/CLAUDE.md); the marker is in {}"
+        marked, plain = "# Project\n\n" + MARKER_LINE + "\n", "# Notes without the marker\n"
+        cases = [  # (name, the files of the project's top, the lines after the first)
+            ("Claude's nested file alone, the marker on line 5",
+             {".claude/CLAUDE.md": "# Project\n\nText.\n\n" + MARKER_LINE + "\n"},
+             [codex.format(".claude/CLAUDE.md:5")]),
+            ("Claude's file at the top alone", {"CLAUDE.md": marked}, [codex.format("CLAUDE.md:3")]),
+            ("Codex's file alone", {"AGENTS.md": marked}, [claude.format("AGENTS.md:3")]),
+            ("Codex's file, the marker with the other arrow", {"AGENTS.md": "-> DDL-PROTOCOL\n"},
+             [claude.format("AGENTS.md:1")]),
+            ("both, each with the marker", {".claude/CLAUDE.md": marked, "AGENTS.md": marked}, []),
+            ("Claude's with the marker, Codex's without", {".claude/CLAUDE.md": marked, "AGENTS.md": plain}, []),
+            ("Claude's with the marker, Codex's empty", {"CLAUDE.md": marked, "AGENTS.md": ""}, []),
+            ("Codex's with the marker, Claude's at the top without", {"AGENTS.md": marked, "CLAUDE.md": plain}, []),
+            ("Codex's with the marker, Claude's nested without", {"AGENTS.md": marked, ".claude/CLAUDE.md": ""}, []),
+            ("Codex's name is a directory", {".claude/CLAUDE.md": marked, "AGENTS.md/notes.md": plain},
+             [codex.format(".claude/CLAUDE.md:3")]),
+            ("Claude's directory holds another file", {"AGENTS.md": marked, ".claude/settings.json": "{}\n"},
+             [claude.format("AGENTS.md:3")]),
+            ("only Claude's local file beside Codex's", {"AGENTS.md": marked, "CLAUDE.local.md": plain},
+             [claude.format("AGENTS.md:3")]),
+            ("Codex's file only in the directory below", {".claude/CLAUDE.md": marked, "src/AGENTS.md": plain},
+             [codex.format(".claude/CLAUDE.md:3")])]
+        for n, (name, files, expected) in enumerate(cases):
+            with self.subTest(case=name):
+                root = pathlib.Path(self.tmp) / "host-{}".format(n)
+                (root / ".git").mkdir(parents=True)
+                (root / "src").mkdir()
+                for relative, content in files.items():
+                    (root / relative).parent.mkdir(parents=True, exist_ok=True)
+                    (root / relative).write_text(content, encoding="utf-8")
+                for cwd in (root, root / "src"):  # the files beside the marker's are read, wherever the call is made
+                    proc = self.subcommand(["status", "--cwd", str(cwd)])
+                    self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+                    lines = proc.stdout.splitlines()
+                    self.assertTrue(lines[0].startswith("DDL project: yes ({}".format(root)), lines)
+                    self.assertEqual(lines[1:], expected)
+        # A name that is a link to nothing is no file; one that leads to a file is the host's file.
+        root = pathlib.Path(self.tmp) / "host-link"
+        (root / ".git").mkdir(parents=True)
+        mark_project(root)
+        (root / "AGENTS.md").symlink_to(root / "shared.md")
+        self.assertEqual(self.subcommand(["status", "--cwd", str(root)]).stdout.splitlines()[1:],
+                         [codex.format(".claude/CLAUDE.md:3")])
+        (root / "shared.md").write_text(plain, encoding="utf-8")
+        self.assertEqual(self.subcommand(["status", "--cwd", str(root)]).stdout.splitlines()[1:], [])
+        # The marker's file below the top of the repository: only its directory is looked in, as for the notebook
+        # line (host_source), so a file of the host's at the top is not this project's.
+        root = pathlib.Path(self.tmp) / "host-below"
+        (root / ".git").mkdir(parents=True)
+        (root / "AGENTS.md").write_text(plain, encoding="utf-8")
+        mark_project(root / "pkg")
+        self.assertEqual(self.subcommand(["status", "--cwd", str(root / "pkg")]).stdout.splitlines()[1:],
+                         [codex.format(".claude/CLAUDE.md:3")])
+        self.assertEqual(self.subcommand(["status", "--cwd", str(root)]).stdout.splitlines()[1:], [])  # no project
+        # Outside a DDL project the one line stands alone, whichever host's file is there without the marker.
+        for name in ("AGENTS.md", "CLAUDE.md"):
+            with self.subTest(outside=name):
+                bare = self.plain("bare-" + name)
+                (bare / name).write_text(plain, encoding="utf-8")
+                self.assertEqual(self.subcommand(["status", "--cwd", str(bare)]).stdout,
+                                 'DDL project: no (no "→ DDL-PROTOCOL" line up to {})\n'.format(bare))
 
     def test_non_ddl_path_loads_no_heavy_module(self):
         root = str(self.plain())
@@ -10784,6 +10943,7 @@ class GateWalk:
             if codex:  # what Claude imports is what Codex is given, each form under its own header
                 given = OUTLINE_HEADER + "\n\n" + body if body.startswith("DDL notebook outline: ") else \
                     ddl_gate.DESIGN_HEADER + "\n\n" + text
+                given = host_notice() + "\n\n" + given  # the walk's project has no AGENTS.md: a start says so first
                 self.hold(((out or {}).get("hookSpecificOutput") or {}).get("additionalContext") == given,
                           "(g) a Codex start was not given the kept outline")
             self.seen["fresh"] += self.stale
