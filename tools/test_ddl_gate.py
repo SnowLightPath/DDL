@@ -139,6 +139,18 @@ def host_notice(runtime="codex", marker=".claude/CLAUDE.md", line=3):
     return HOST_NOTICE.format(runtime, HOST_NAMES[runtime], marker, line)
 
 
+def host_of(proc):
+    """The host a gate process ran for: the `--runtime` of its command, a list of arguments or a shell line."""
+    args = proc.args if isinstance(proc.args, str) else " ".join(str(arg) for arg in proc.args)
+    return re.search(r"--runtime[ =](claude|codex)\b", args)[1]
+
+
+def host_text(runtime, text):
+    """One of the gate's texts in the wording `runtime` is given: Codex has its own for the four that say how to
+    wait while a decision is pending (it holds the turn open with `sleep`); Claude's are the texts themselves."""
+    return ddl_gate.pending_text(runtime, text)
+
+
 # The default project of a payload: a DDL project whose `.git` bounds the instruction-file search.
 PROJECT = pathlib.Path(tempfile.mkdtemp(prefix="ddl-gate-project-"))
 atexit.register(shutil.rmtree, str(PROJECT), True)
@@ -632,6 +644,46 @@ class ToolClassificationTest(unittest.TestCase):
             with self.subTest(tool=name, tool_input=tool_input):
                 self.assertEqual(ddl_gate.is_mutating("codex", name, tool_input), (mutating, ""))
 
+    def test_codex_sleep_is_a_wait_only_with_its_one_whole_duration(self):
+        """Codex holds a turn open with `sleep`, which new input to the turn ends early. It changes nothing with
+        exactly the one key `duration_ms`, a whole number from 1 to 43,200,000 (what the tool itself takes: an
+        unsigned integer, no other field); any other input is a call like any other, and so is any other name.
+        The tool has two exact names here, its own and the one the host makes for hooks by joining its namespace
+        `clock` to it; no rule strips a namespace, and no other tool has a second name."""
+        limit = 12 * 60 * 60 * 1000
+        self.assertEqual((ddl_gate.SLEEP_MS, ddl_gate.SLEEP_TOOLS), (limit, ("sleep", "clocksleep")))
+        for tool in ("sleep", "clocksleep"):
+            for value in (1, 2, 60000, limit - 1, limit):
+                with self.subTest(tool=tool, duration_ms=value):
+                    self.assertEqual(ddl_gate.is_mutating("codex", tool, {"duration_ms": value}), (False, ""))
+        refused = [{}, {"duration_ms": 0}, {"duration_ms": -1}, {"duration_ms": limit + 1}, {"duration_ms": 10 ** 30},
+                   {"duration_ms": True}, {"duration_ms": False}, {"duration_ms": 1.0}, {"duration_ms": 60000.0},
+                   {"duration_ms": 1.5}, {"duration_ms": float("inf")}, {"duration_ms": "60000"}, {"duration_ms": None},
+                   {"duration_ms": [60000]}, {"duration_ms": {"ms": 60000}}, {"duration_ms": 60000, "then": "go on"},
+                   {"duration_ms": 60000, "terminate": False}, {"duration_ms": 60000, "timeout_ms": 1},
+                   {"timeout_ms": 60000}, {"Duration_ms": 60000}, {"duration_ms ": 60000}, {"duration": 60000},
+                   None, [], [60000], 60000, "60000", "not json", '{"duration_ms": 60000}']
+        for tool in ("sleep", "clocksleep"):
+            for tool_input in refused:
+                with self.subTest(tool=tool, tool_input=tool_input):
+                    self.assertEqual(ddl_gate.is_mutating("codex", tool, tool_input), (True, ""))
+        for name in ("Sleep", "SLEEP", "sleep ", " sleep", "sleep_ms", "sleeps", "wait_sleep", "clock.sleep",
+                     "clock_sleep", "clock__sleep", "clock:sleep", "clock/sleep", "clock sleep", "mcp__clock__sleep",
+                     "xclocksleep", "clocksleepx", "Clocksleep", "clockSleep", "ClockSleep", "clocksleep ",
+                     "functionssleep", "functions.sleep", "sleepclock", "clock", "", None, 7, ("sleep", "clocksleep")):
+            with self.subTest(tool=name):  # a look-alike is an unknown tool, like any other
+                self.assertEqual(ddl_gate.is_mutating("codex", name, {"duration_ms": 60000}), (True, ""))
+        # Claude has neither: each name is an unknown tool there, whatever it is given.
+        for tool in ("sleep", "clocksleep"):
+            self.assertEqual(ddl_gate.is_mutating("claude", tool, {"duration_ms": 60000}), (True, ""))
+        # The waits that were there take what they took, under the names they had: `sleep`'s key is none of theirs.
+        for tool in ("wait", "wait_agent", "write_stdin", "collaborationwait_agent", "collaborationwait"):
+            self.assertEqual(ddl_gate.is_mutating("codex", tool, {"duration_ms": 60000}), (True, ""))
+        self.assertEqual(ddl_gate.is_mutating("codex", "collaborationwait_agent", {"timeout_ms": 1000}), (True, ""))
+        for tool in ("sleep", "clocksleep"):  # nor are theirs its
+            for tool_input in ({"timeout_ms": 1000}, {"chars": ""}, {"ids": ["a"], "timeout_ms": 1000}):
+                self.assertEqual(ddl_gate.is_mutating("codex", tool, tool_input), (True, ""))
+
     def test_malformed_polling_inputs_are_not_confirmed_reads(self):
         for name in ("write_stdin", "wait", "wait_agent"):
             for tool_input in (None, [], "not json", "[]"):
@@ -694,6 +746,10 @@ HUMAN_CASES = [  # (description, entry, is human)
     ("legacy peer message", user("Another Claude session sent a message: hi"), False),
     ("legacy message from another session", user('<cross-session-message from="bridge:session_0a1b">hi'), False),
     ("legacy text that only names that tag", user("<cross-session-message>hi</cross-session-message>"), True),
+    ("legacy message from an agent of the session", user('<agent-message from="worker-1">hi'), False),
+    ("legacy message from a teammate", user('<teammate-message teammate_id="lead" summary="s">hi'), False),
+    ("legacy text that only names an agent's tag", user("<agent-message>hi</agent-message>"), True),
+    ("legacy text that only names a teammate's tag", user("<teammate-message>hi</teammate-message>"), True),
     ("legacy task notification", user("<task-notification>\n<task-id>1</task-id>"), False),
     ("legacy system reminder", user("  \n<system-reminder>x</system-reminder>"), False),
     ("legacy local command", user("<local-command-stdout>x</local-command-stdout>"), False),
@@ -726,6 +782,10 @@ HUMAN_CASES = [  # (description, entry, is human)
     ("message typed mid-turn", TYPED_MID_TURN, True),
     ("task notification mid-turn", TASK_MID_TURN, False),
     ("coordinator message mid-turn", queued({"kind": "coordinator"}, humanTurn=True), False),
+    ("message from another session or agent queued mid-turn",
+     queued({"kind": "peer", "from": "bridge:session_0a1b", "name": "peer", "body": "hi"}, isMeta=True), False),
+    ("the same without its meta mark", queued({"kind": "peer", "from": "bridge:session_0a1b"}), False),
+    ("the same marked as a human's turn", queued({"kind": "peer"}, humanTurn=True), False),
     ("hand-back mid-turn, origin without a kind", queued({"producer": "agent"}), False),
     ("mid-turn message without an origin", queued(None, humanTurn=True), False),
     ("mid-turn origin not an object", queued("human"), False),
@@ -881,7 +941,7 @@ class GateTest(unittest.TestCase):
         out = json.loads(proc.stdout)["hookSpecificOutput"]
         self.assertEqual(out["hookEventName"], "PreToolUse")
         self.assertEqual(out["permissionDecision"], "deny")
-        expected = ddl_gate.DENY_REASON + (SEGMENT_SUFFIX.format(segment) if segment else "")
+        expected = host_text(host_of(proc), ddl_gate.DENY_REASON) + (SEGMENT_SUFFIX.format(segment) if segment else "")
         self.assertEqual(out["permissionDecisionReason"], expected)
 
     def assert_reason(self, proc, reason):
@@ -1011,6 +1071,64 @@ class CodexPreToolUseTest(GateTest):
                 self.assert_denied(self.run_gate("pre-tool-use", "codex", payload("codex", transcript=transcript)))
         self.assert_allowed(self.run_gate("pre-tool-use", "codex", payload("codex", transcript=fixture("codex_open.jsonl"),
                                                                             tool_name="request_user_input_async")))
+
+    def test_codex_is_told_to_hold_the_turn_and_claude_what_it_was_told(self):
+        """The four texts that say how to wait while a decision is pending. Claude's are the texts they were, byte
+        for byte; Codex is told to keep the turn open with `sleep` until the answer arrives in that turn, and to
+        stop with `interface unavailable` where it has no such tool, in a sentence or two that name no other tool."""
+        claude = {
+            "DENY_REASON":
+                "DDL gate: a +++DDL_REPORT was emitted after the last human message, so this STOP is pending (the "
+                "protocol's Approval operation). End the turn and wait for the user's approval; read-only tools may "
+                "run only to clarify the report.",
+            "NOTICE":
+                "DDL gate: a +++DDL_REPORT is awaiting the user's approval. Re-emit the report (the protocol's "
+                "Approval operation) and wait; do not continue the phase.",
+            "WAITING_REASON": "DDL STOP: {} is waiting for the user's answer (report: {})",
+            "PENDING_NOTICE":
+                "DDL gate: report {} is awaiting the user's answer (report: {}). Prepare it again under a new ID and "
+                "ask its question; do not continue the phase."}
+        codex = {
+            "DENY_REASON":
+                "DDL gate: a +++DDL_REPORT was emitted after the last human message, so this STOP is pending (the "
+                "protocol's Approval operation). Keep the turn open and wait with `sleep` until the user's answer "
+                "arrives in this turn (where there is no `sleep`, stop with `interface unavailable`); read-only tools "
+                "may run only to clarify the report.",
+            "NOTICE":
+                "DDL gate: a +++DDL_REPORT is awaiting the user's approval. Re-emit the report (the protocol's "
+                "Approval operation) and keep the turn open with `sleep` until the answer arrives in this turn (where "
+                "there is no `sleep`, stop with `interface unavailable`); do not continue the phase.",
+            "WAITING_REASON":
+                "DDL STOP: {} is waiting for the user's answer (report: {}). Keep the turn open and wait with `sleep` "
+                "until the answer arrives in this turn (where there is no `sleep`, stop with `interface unavailable`).",
+            "PENDING_NOTICE":
+                "DDL gate: report {} is awaiting the user's answer (report: {}). Prepare it again under a new ID, ask "
+                "its question and keep the turn open with `sleep` until the answer arrives in this turn (where there "
+                "is no `sleep`, stop with `interface unavailable`); do not continue the phase."}
+        for name in claude:
+            with self.subTest(text=name):
+                text = getattr(ddl_gate, name)
+                self.assertEqual((text, ddl_gate.pending_text("claude", text)), (claude[name], claude[name]))
+                told = ddl_gate.pending_text("codex", text)
+                self.assertEqual(told, codex[name])
+                self.assertNotIn("nd the turn", told)  # Codex is never told to end the turn while its question waits
+                self.assertRegex(told, r"until the (user's )?answer arrives in this turn \(where there is no `sleep`,")
+                self.assertEqual(re.findall(r"`([^`]+)`", told), ["sleep", "sleep", "interface unavailable"])
+                self.assertNotIn("clock", told)  # the model's name for the tool, never the name a hook is given
+                self.assertEqual(told.count("{}"), text.count("{}"))
+                self.assertLessEqual(len(re.findall(r"\. |\.$", told)), 2, told)  # a sentence or two
+        self.assertEqual(set(ddl_gate.CODEX_TEXTS), {getattr(ddl_gate, name) for name in claude})
+        # Any other text is the same for both hosts.
+        for text in (ddl_gate.PREPARE_FIRST, ddl_gate.ASK_UNCHANGED, ddl_gate.GIT_REVIEW_REASON, "any other text"):
+            self.assertEqual(ddl_gate.pending_text("codex", text), text)
+            self.assertEqual(ddl_gate.pending_text("claude", text), text)
+        # What the gate says is what the text says: a text-only STOP on each host, at a call and at a compaction.
+        for runtime in ("claude", "codex"):
+            closed = fixture(runtime + "_closed_in_turn.jsonl")
+            proc = self.run_gate("pre-tool-use", runtime, payload(runtime, transcript=closed))
+            self.assert_reason(proc, (codex if runtime == "codex" else claude)["DENY_REASON"])
+            proc = self.run_gate("session-start", runtime, payload(runtime, "session-start", closed, source="compact"))
+            self.assertTrue(self.context(proc).startswith((codex if runtime == "codex" else claude)["NOTICE"]))
 
     def test_native_question_receipt_answer_and_newer_report(self):
         # These hand-written fixtures use observed native envelopes, not the reader's implementation.
@@ -1334,7 +1452,7 @@ class AdapterDispatchTest(GateTest):
 
                 start = self.adapter_payload(runtime, "session-start", str(transcript), session, source="resume")
                 for proc in self.run_adapter(runtime, "session-start", start):
-                    self.assertIn(ddl_gate.NOTICE, self.context(proc))
+                    self.assertIn(host_text(runtime, ddl_gate.NOTICE), self.context(proc))
                     if runtime == "codex":
                         self.assertIn("# Isolated adapter fixture", self.context(proc))
 
@@ -1353,7 +1471,7 @@ class AdapterDispatchTest(GateTest):
                 self.assert_adapter_allowed(self.run_adapter(runtime, "pre-tool-use", pre))
                 for proc in self.run_adapter(runtime, "session-start", start):
                     if proc.stdout:
-                        self.assertNotIn(ddl_gate.NOTICE, self.context(proc))
+                        self.assertNotIn(ddl_gate.NOTICE[:60], self.context(proc))  # neither host's wording of it
 
 
 class MarkerTest(GateTest):
@@ -1413,8 +1531,8 @@ class SessionStartTest(GateTest):
             with self.subTest(source=source):
                 proc = self.run_gate("session-start", "codex", payload("codex", "session-start", fixture("codex_closed_in_turn.jsonl"),
                                                                        cwd=cwd, source=source))
-                self.assertEqual(self.context(proc), ddl_gate.NOTICE + "\n\n" + host_notice() + "\n\n"
-                                 + ddl_gate.DESIGN_HEADER + "\n\n" + (root / "design.md").read_text())
+                self.assertEqual(self.context(proc), host_text("codex", ddl_gate.NOTICE) + "\n\n" + host_notice()
+                                 + "\n\n" + ddl_gate.DESIGN_HEADER + "\n\n" + (root / "design.md").read_text())
         proc = self.run_gate("session-start", "codex", payload("codex", "session-start", fixture("codex_closed_in_turn.jsonl"),
                                                                cwd=cwd, source="startup"))
         self.assertTrue(self.context(proc).startswith(host_notice() + "\n\n" + ddl_gate.DESIGN_HEADER))
@@ -1423,7 +1541,7 @@ class SessionStartTest(GateTest):
         root, cwd = self.project(design=False, git=True)
         self.run_gate("stop", "codex", payload("codex", "stop", None, last_assistant_message=REPORT_TEXT))
         proc = self.run_gate("session-start", "codex", payload("codex", "session-start", None, cwd=cwd, source="compact"))
-        self.assertEqual(self.context(proc), ddl_gate.NOTICE + "\n\n" + host_notice())
+        self.assertEqual(self.context(proc), host_text("codex", ddl_gate.NOTICE) + "\n\n" + host_notice())
 
     def test_claude_never_injects_design(self):
         root, cwd = self.project()
@@ -1525,8 +1643,9 @@ class SessionStartTest(GateTest):
         # After a compaction it comes behind the notice, as design.md does; Claude imports its notebook itself.
         self.run_gate("stop", "codex", payload("codex", "stop", None, cwd=cwd, last_assistant_message=REPORT_TEXT))
         proc = self.run_gate("session-start", "codex", payload("codex", "session-start", None, cwd=cwd, source="compact"))
-        self.assertEqual(self.context(proc), ddl_gate.NOTICE + "\n\n" + ddl_gate.NOTEBOOK_HEADER.format("docs/plan.md")
-                         + "\n\n" + (root / "docs" / "plan.md").read_text())
+        self.assertEqual(self.context(proc), "\n\n".join((
+            host_text("codex", ddl_gate.NOTICE), ddl_gate.NOTEBOOK_HEADER.format("docs/plan.md"),
+            (root / "docs" / "plan.md").read_text())))
         proc = self.run_gate("session-start", "claude", payload("claude", "session-start", None, cwd=cwd,
                                                                 source="startup"))
         self.assertEqual(self.context(proc), host_notice("claude", "AGENTS.md"))  # only that it has no file of its own
@@ -1594,7 +1713,8 @@ class SessionStartTest(GateTest):
         # A pending report comes first, the notebook last; and outside a DDL project no start says anything.
         (root / "design.md").write_text("# design.md\n\n## Scopes\n\n- tools\n")
         self.run_gate("stop", "codex", payload("codex", "stop", None, "held", cwd, last_assistant_message=REPORT_TEXT))
-        self.assertEqual(start("codex", cwd, "compact", "held"), ddl_gate.NOTICE + "\n\n" + told + "\n\n"
+        self.assertEqual(start("codex", cwd, "compact", "held"), host_text("codex", ddl_gate.NOTICE) + "\n\n" + told
+                         + "\n\n"
                          + ddl_gate.DESIGN_HEADER + "\n\n" + (root / "design.md").read_text())
         bare = pathlib.Path(self.tmp) / "bare"
         (bare / ".git").mkdir(parents=True)
@@ -2378,6 +2498,36 @@ class GitReviewTest(GateTest):
                 f.write(json.dumps(row) + "\n")
             self.blocked(self.check(runtime))
 
+    def test_a_codex_exec_turn_is_no_input_and_its_envelope_approves_no_git_review(self):
+        """A turn that `codex exec` started is no human input for the Git review's proof: the human's approval
+        before it still matches, and a reply envelope in its message approves nothing, however far into the turn the
+        message stands. The same envelope in a turn of the human's own is the approval it always was."""
+        review = self.prepare("codex")
+        rows = self.record("codex", review)  # asked in one turn, approved in the next
+        asked, turn = rows[:4], CODEX_TURN_ID
+        envelope = codex_reply("git-review-call", review["question"]["title"], review["question"]["options"][0])
+        self.assertEqual(rows[5]["payload"]["item"]["content"][0]["text"], envelope)
+        write_rows(self.transcript, rows + exec_turn("Commit what was reviewed."))
+        self.passed("codex", self.check("codex"))  # the approval stands behind the turn: nobody spoke in it
+        write_rows(self.transcript, rows + exec_turn("Commit what was reviewed.", trigger="composer"))
+        self.blocked(self.check("codex"))  # typed text after the approval voids it, as before
+        for name, later in (("the turn's message", exec_turn(envelope)),
+                            ("far into the turn", exec_turn(envelope, before=ddl_gate.SCHEDULED_LINES + 1)),
+                            ("the turn still running", exec_turn(envelope)[:-1]),
+                            ("twice", exec_turn(envelope) + exec_turn(envelope, CODEX_OTHER_TURN))):
+            with self.subTest(envelope=name):
+                write_rows(self.transcript, asked + later)
+                self.blocked(self.check("codex"))
+                with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}):
+                    self.assertIsNone(ddl_gate.native_git_choice("codex", str(self.transcript)))
+                # The human's approval afterwards, in a turn of its own, is still the approval.
+                write_rows(self.transcript, asked + later + rows[4:])
+                self.passed("codex", self.check("codex"))
+        for trigger in ("composer", "send_user_message_async_question", "remote_ios", "exec_resume", None):
+            with self.subTest(trigger=trigger):
+                write_rows(self.transcript, asked + exec_turn(envelope, trigger=trigger))
+                self.passed("codex", self.check("codex"))
+
     def test_missing_answer_or_request_denies_but_report_text_is_not_required(self):
         for runtime in ("claude", "codex"):
             review = self.prepare(runtime)
@@ -2422,7 +2572,7 @@ class GitReviewTest(GateTest):
         rows = self.record("codex", review, variant="_reasoning", desktop=True)
         self.assertFalse(any(row["payload"].get("type") in ("message", "agent_message", "reasoning") for row in rows))
         pending = {"id": review["reviewId"], "report": review["report"]}
-        waiting = ddl_gate.WAITING_REASON.format(review["reviewId"], review["report"])
+        waiting = host_text("codex", ddl_gate.WAITING_REASON).format(review["reviewId"], review["report"])
         unrelated = {"questions": [{"title": "Which file first?", "options": ["A", "B"]}]}
         altered = json.loads(json.dumps(review["nativeRequest"]))
         altered["questions"][0]["title"] += " (changed)"
@@ -3038,7 +3188,7 @@ class ReportStopTest(ReportFlowTest):
             with self.subTest(runtime=runtime):
                 prepared = self.prepare_report(runtime)
                 pending = {"id": prepared["reportId"], "report": prepared["report"]}
-                waiting = ddl_gate.WAITING_REASON.format(prepared["reportId"], prepared["report"])
+                waiting = host_text(runtime, ddl_gate.WAITING_REASON).format(prepared["reportId"], prepared["report"])
                 for stage in ("prepared", "asked"):
                     transcript = self.flow(runtime, prepared, stage)
                     self.assertEqual(self.scan(runtime, transcript), (True, pending))
@@ -3057,7 +3207,7 @@ class ReportStopTest(ReportFlowTest):
     def test_codex_desktop_report_holds_writes_until_answered(self):
         prepared = self.prepare_report("codex")
         pending = {"id": prepared["reportId"], "report": prepared["report"]}
-        waiting = ddl_gate.WAITING_REASON.format(prepared["reportId"], prepared["report"])
+        waiting = host_text("codex", ddl_gate.WAITING_REASON).format(prepared["reportId"], prepared["report"])
         unrelated = {"questions": [{"title": "Which file first?", "options": ["A", "B"]}]}
         altered = json.loads(json.dumps(prepared["nativeRequest"]))
         altered["questions"][0]["title"] += " (changed)"
@@ -3141,8 +3291,8 @@ class ReportStopTest(ReportFlowTest):
                     with self.subTest(command=command):
                         out = json.loads(self.call(runtime, transcript, shell, {key: command}).stdout)
                         self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
-                        self.assertTrue(out["hookSpecificOutput"]["permissionDecisionReason"].startswith(
-                            ddl_gate.WAITING_REASON.format(prepared["reportId"], prepared["report"])))
+                        self.assertTrue(out["hookSpecificOutput"]["permissionDecisionReason"].startswith(host_text(
+                            runtime, ddl_gate.WAITING_REASON).format(prepared["reportId"], prepared["report"])))
 
     def test_stale_unknown_or_changed_ids_are_denied(self):
         for runtime in ("claude", "codex"):
@@ -3172,7 +3322,7 @@ class ReportStopTest(ReportFlowTest):
                 self.assertTrue(self.marker(session).exists())
                 proc = self.run_gate("session-start", runtime, payload(runtime, "session-start", transcript, session,
                                                                        source="compact"))
-                pending = ddl_gate.PENDING_NOTICE.format(prepared["reportId"], prepared["report"])
+                pending = host_text(runtime, ddl_gate.PENDING_NOTICE).format(prepared["reportId"], prepared["report"])
                 # The default project has no AGENTS.md, which a Codex start says after the pending report.
                 self.assertEqual(self.context(proc), pending + ("\n\n" + host_notice() if runtime == "codex" else ""))
                 # Compaction retires the ID: the report is prepared again under a new one.
@@ -3627,7 +3777,7 @@ class GrantRecordTest(GrantFlowTest):
                 prepared, session = self.prepared(runtime), runtime + "-open"
                 self.assert_allowed(self.ask(runtime, prepared, session))
                 transcript = self.flow(runtime, prepared, "asked")  # Codex: the request receipt and the turn's end
-                waiting = ddl_gate.WAITING_REASON.format(prepared["reportId"], prepared["report"])
+                waiting = host_text(runtime, ddl_gate.WAITING_REASON).format(prepared["reportId"], prepared["report"])
                 self.assert_reason(self.tool(runtime, transcript, session), waiting)
                 self.assert_allowed(self.stop(runtime, transcript, session))
                 self.assert_no_grant()
@@ -4111,7 +4261,17 @@ NOTICE = ("<task-notification>\n<task-id>a0b1c2d3e4f5a6b7c</task-id>\n<status>co
 # opening tag observed in a session record's queue operations on 2026-12-05; the names and the body are made up).
 CROSS_SESSION = ('<cross-session-message from="bridge:session_0a1b2c3d" from-name="peer" from-mode="default">\n'
                  "The build is green.\n</cross-session-message>")
-CODEX_TURN_ID = "0a1b2c3d-0000-7000-8000-00000000e4ec"
+# A message from an agent of the same session and a teammate's, as Claude Code submits them (the opening tags
+# observed in session records on 2026-12-05; the names and the bodies are made up).
+AGENT_MESSAGE = '<agent-message from="worker-1">\nThe build is green.\n</agent-message>'
+TEAMMATE_MESSAGE = '<teammate-message teammate_id="lead" summary="status">\nThe build is green.\n</teammate-message>'
+# Such a message queued while a turn runs: the attachment the human's own queued text makes, with a peer origin and
+# marked meta (the shape observed in a session record on 2026-12-05; every value here is made up).
+PEER_MID_TURN = {text: queued({"kind": "peer", "from": "bridge:session_0a1b2c3d", "name": "peer",
+                               "body": "The build is green."}, isMeta=True, prompt=text)
+                 for text in (CROSS_SESSION, AGENT_MESSAGE)}
+CODEX_TURN_ID, CODEX_OTHER_TURN = "0a1b2c3d-0000-7000-8000-00000000e4ec", "0a1b2c3d-0000-7000-8000-0000000c0de0"
+CODEX_FILLER = {"type": "response_item", "payload": {"type": "message", "role": "developer", "content": []}}
 
 
 def codex_started(turn, trigger="composer", **fields):
@@ -4124,6 +4284,16 @@ def codex_started(turn, trigger="composer", **fields):
            "collaboration_mode_kind": "default"}
     row.update(fields)
     return {"timestamp": "2026-12-01T00:00:00.000Z", "ordinal": 1, "type": "event_msg", "payload": row}
+
+
+def exec_turn(text, turn=CODEX_TURN_ID, before=3, trigger="exec"):
+    """A whole turn that `codex exec` (or `codex exec resume`) started, as a rollout holds it: the start, the rows
+    Codex writes before the prompt (3 to 12 of them in the records seen), the prompt as the turn's one UserMessage,
+    what the model said, and the turn's end. `trigger` makes it a turn of another origin."""
+    return [codex_started(turn, trigger)] + [CODEX_FILLER] * before + [codex_message(text, turn), {
+        "type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [
+            {"type": "output_text", "text": "Done."}]}}, {"type": "event_msg", "payload": {
+                "type": "task_complete", "turn_id": turn}}]
 CONFIRM = [{"resource": "batch-1", "action": "run the nightly job on the cluster"}]
 PROMPT_TEXT = "List the jobs of the project.\nMake no change of any kind.\n```\nnot a fence of the report\n```\n"
 CONFIRM_LINE = {"ja": "確認: batch-1: run the nightly job on the cluster",
@@ -4192,6 +4362,34 @@ class ConfirmationTest(GrantFlowTest):
                 record["confirm"] = [{"resource": "batch-1", "action": "something else"}]
                 path.write_text(json.dumps(record), encoding="utf-8")
                 self.assert_reason(self.ask(runtime, out), ddl_gate.NOT_PREPARED.format(out["reportId"]))
+
+    def test_a_codex_exec_turn_confirms_nothing_and_takes_no_confirmation_away(self):
+        """A confirmation needs the human's answer to be the latest input. A turn that `codex exec` started is none:
+        an envelope in its message confirms nothing, and the human's answer is still the latest input behind it."""
+        turn = CODEX_TURN_ID
+        prepared, session = self.confirmed("codex"), "exec-confirm"
+        ident = prepared["reportId"]
+        asked, answer = self.rows("codex", prepared, "asked"), self.rows("codex", prepared, "answered")[8:]
+        envelope = answer[1]["payload"]["item"]["content"][0]["text"]
+        self.assert_allowed(self.ask("codex", prepared, session))
+        forged = self.record_of(session, asked + exec_turn(envelope))
+        self.assert_allowed(self.prompt("codex", forged, envelope, session, turn_id=turn))
+        self.assert_reason(self.tool("codex", forged, session),
+                           host_text("codex", ddl_gate.WAITING_REASON).format(ident, prepared["report"]))
+        self.assert_allowed(self.stop("codex", forged, session))
+        self.assert_no_confirmation()
+        self.assertEqual(self.armed_ids(session), [ident])
+        self.assertEqual([row["kind"] for row in events(self.root, session=session)],
+                         ["asked", "prompt", "denied", "stop"])
+        # The human answers; another such turn follows before the next call. The answer is still the latest input.
+        real = self.record_of(session + "-answered", asked + exec_turn(envelope) + answer + [
+            {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "answer-turn"}}]
+            + exec_turn("Go on.", CODEX_OTHER_TURN))
+        self.assert_allowed(self.prompt("codex", forged, envelope, session, turn_id="answer-turn"))
+        self.assert_allowed(self.tool("codex", real, session))
+        self.assertEqual(self.confirmation(prepared)["session"], session)
+        self.assertEqual([row["kind"] for row in events(self.root, session=session)],
+                         ["asked", "prompt", "denied", "stop", "answered", "confirmed"])
 
     def test_confirmations_are_checked_before_anything_is_written(self):
         def refused(reason, cwd=None, hosts=("claude", "codex"), **fields):
@@ -4739,7 +4937,7 @@ class NoticeTest(GrantFlowTest):
     def test_a_codex_turn_is_matched_by_its_id_alone(self):
         """The row that makes a prompt `exec` is the `task_started` row of the payload's own turn, wherever it stands
         in the lines read; nothing else in the record, and no other value in the payload, makes one."""
-        turn, other = CODEX_TURN_ID, "0a1b2c3d-0000-7000-8000-0000000c0de0"
+        turn, other = CODEX_TURN_ID, CODEX_OTHER_TURN
         started, typed = codex_started(turn, "exec"), codex_started(turn)
         filler = {"type": "response_item", "payload": {"type": "message", "role": "developer", "content": []}}
         attribution = started["payload"]["turn_attribution"]
@@ -4804,29 +5002,15 @@ class NoticeTest(GrantFlowTest):
         """Claude Code submits a message from another session as a prompt that begins with its opening tag, at a
         turn's start and when it was queued mid-turn: no human spoke, so a prepared question can still be asked.
         The human's own text arrives as a prompt of its own and ends the wait."""
-        prepared, session = self.prepared("claude"), "claude-cross-session"
-        ident = prepared["reportId"]
-        marker, epoch = self.marker_and_epoch(session)
-        entry = user(CROSS_SESSION, origin={"kind": "peer"})
-        record = self.record_of(session, self.rows("claude", prepared, "prepared") + [entry])
-        for text in (CROSS_SESSION, "\n  " + CROSS_SESSION):
-            self.assert_allowed(self.prompt("claude", record, text, session))
-            self.assertEqual((marker.read_text(), epoch.read_text()), ("1", "12345"))
-        self.assert_allowed(self.call("claude", record, QUESTION_TOOL["claude"], prepared["nativeRequest"], session,
-                                      cwd=self.cwd, tool_use_id="report-question"))  # no `predates`
-        self.assertEqual(self.armed_ids(session), [ident])
-        self.assert_allowed(self.prompt("claude", self.flow("claude", prepared, "asked"), CROSS_SESSION, session))
-        self.assertEqual(self.armed_ids(session), [ident])
-        self.assert_allowed(self.prompt("claude", self.flow("claude", prepared, "asked"), "Next, please.", session))
-        self.assertFalse(marker.exists())
-        self.assertNotEqual(epoch.read_text(), "12345")
-        self.assertFalse(self.armed(session))
-        self.assertEqual([(row["kind"], row.get("id"), row.get("rule")) for row in events(self.root, session=session)],
-                         [("prompt", None, "notification"), ("prompt", None, "notification"), ("asked", ident, None),
-                          ("prompt", None, "notification"), ("prompt", None, None)])
+        self.another_sender_is_no_human(CROSS_SESSION, "claude-cross-session")
         # Text that only names the tag, or quotes the message further in, is typed: it retires the prepared question.
         for n, text in enumerate(("<cross-session-message>\nThe build is green.\n</cross-session-message>",
-                                  "See this: " + CROSS_SESSION)):
+                                  "See this: " + CROSS_SESSION,
+                                  "<agent-message>\nThe build is green.\n</agent-message>",
+                                  "See this: " + AGENT_MESSAGE,
+                                  "<teammate-message>\nThe build is green.\n</teammate-message>",
+                                  "See this: " + TEAMMATE_MESSAGE, "<agent-messages from=\"worker-1\">",
+                                  "<teammate-message-of-mine teammate_id=\"lead\">")):
             with self.subTest(typed=text):
                 typed, session = self.prepared("claude"), "claude-typed-tag-{}".format(n)
                 marker, epoch = self.marker_and_epoch(session)
@@ -4837,6 +5021,367 @@ class NoticeTest(GrantFlowTest):
                                              cwd=self.cwd), ddl_gate.PREDATES.format(typed["reportId"]))
                 self.assertEqual([(row["kind"], row.get("rule")) for row in events(self.root, session=session)][:1],
                                  [("prompt", None)])
+
+    def another_sender_is_no_human(self, message, session):
+        """`message`, submitted as a prompt at a turn's start and after a question was asked, keeps the marker, the
+        epoch and the asked question (rule `notification`), so a prepared question can still be asked; the human's
+        own prompt afterwards ends the wait."""
+        prepared = self.prepared("claude")
+        ident = prepared["reportId"]
+        marker, epoch = self.marker_and_epoch(session)
+        entry = user(message, origin={"kind": "peer"})
+        record = self.record_of(session, self.rows("claude", prepared, "prepared") + [entry])
+        for text in (message, "\n  " + message):
+            self.assert_allowed(self.prompt("claude", record, text, session))
+            self.assertEqual((marker.read_text(), epoch.read_text()), ("1", "12345"))
+        self.assert_allowed(self.call("claude", record, QUESTION_TOOL["claude"], prepared["nativeRequest"], session,
+                                      cwd=self.cwd, tool_use_id="report-question"))  # no `predates`
+        self.assertEqual(self.armed_ids(session), [ident])
+        self.assert_allowed(self.prompt("claude", self.flow("claude", prepared, "asked"), message, session))
+        self.assertEqual(self.armed_ids(session), [ident])
+        self.assert_allowed(self.prompt("claude", self.flow("claude", prepared, "asked"), "Next, please.", session))
+        self.assertFalse(marker.exists())
+        self.assertNotEqual(epoch.read_text(), "12345")
+        self.assertFalse(self.armed(session))
+        self.assertEqual([(row["kind"], row.get("id"), row.get("rule")) for row in events(self.root, session=session)],
+                         [("prompt", None, "notification"), ("prompt", None, "notification"), ("asked", ident, None),
+                          ("prompt", None, "notification"), ("prompt", None, None)])
+
+    def test_a_message_from_an_agent_or_a_teammate_is_no_human(self):
+        """Claude Code submits a message from an agent of the same session, and a teammate's, as a prompt that
+        begins with its own opening tag: like a message from another session it is never the human's approval and
+        ends no wait. On Codex the text decides nothing: there such a prompt is typed."""
+        for n, message in enumerate((AGENT_MESSAGE, TEAMMATE_MESSAGE)):
+            with self.subTest(message=message[:18]):
+                self.another_sender_is_no_human(message, "claude-other-sender-{}".format(n))
+                prepared, session = self.prepared("codex"), "codex-other-sender-{}".format(n)
+                self.assert_allowed(self.ask("codex", prepared, session))
+                marker, epoch = self.marker_and_epoch(session)
+                self.assert_allowed(self.prompt("codex", self.flow("codex", prepared, "asked"), message, session))
+                self.assertFalse(marker.exists())
+                self.assertEqual([(row["kind"], row.get("rule")) for row in events(self.root, session=session)],
+                                 [("asked", None), ("prompt", None)])
+
+    def test_in_the_record_a_codex_exec_turn_is_no_input_and_holds_no_answer(self):
+        """The record's readers pass over a turn that `codex exec` started, as UserPromptSubmit does: its start and
+        its message end no wait and void no answer, and a reply envelope in its message answers nothing on any route
+        (the pending STOP, the answer's line, the grant's proof). The human's answer before or after it counts as it
+        did, and so does that envelope in a turn of any other origin or of none recorded."""
+        turn, other, said = CODEX_TURN_ID, CODEX_OTHER_TURN, "Summarize the state of the work."
+
+        def asked_question(session, marked=True):
+            """A grant's question, asked: its parts, and the marker and epoch as the turn's end left them."""
+            prepared = self.prepared("codex")
+            self.assert_allowed(self.ask("codex", prepared, session))
+            answer = self.rows("codex", prepared, "answered")[8:]  # the start of the answer's turn, and the reply
+            return (prepared, self.rows("codex", prepared, "asked"), answer,
+                    ddl_gate.codex_text(answer[1]["payload"]["item"]),
+                    self.marker_and_epoch(session) if marked else None)
+
+        def lines(session):
+            return [(row["kind"], row.get("id"), row.get("rule")) for row in events(self.root, session=session)]
+
+        def read(record, key):
+            with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}):
+                return (ddl_gate.native_git_choice("codex", record), ddl_gate.answer_past_input("codex", record),
+                        ddl_gate.armed_close_codex(record, key), ddl_gate.armed_close_codex(record, key, True))
+
+        # 1. The turn stands between the question and the human's answer: it ends no wait, and the answer grants.
+        session = "exec-between"
+        prepared, asked, answer, envelope, (marker, epoch) = asked_question(session)
+        ident, pending = prepared["reportId"], {"id": prepared["reportId"], "report": prepared["report"]}
+        waiting = host_text("codex", ddl_gate.WAITING_REASON).format(ident, prepared["report"])
+        between = self.record_of(session, asked + exec_turn(said))
+        self.assertEqual(self.scan("codex", between), (True, pending))
+        typed = self.record_of(session + "-typed", asked + exec_turn(said, trigger="composer"))
+        self.assertEqual(self.scan("codex", typed), (False, None))  # the same rows in a turn the human started end it
+        with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}):
+            self.assertEqual(ddl_gate.pending_signals("codex", between), {tuple(ident.split("-"))})
+        self.assert_allowed(self.prompt("codex", between, said, session, turn_id=turn))
+        marker.unlink()  # the record alone holds the wait now
+        self.assert_reason(self.tool("codex", between, session), waiting)
+        self.assert_allowed(self.prompt("codex", between, envelope, session, turn_id="answer-turn"))
+        self.assert_allowed(self.tool("codex", self.record_of(session + "-answered", asked + exec_turn(said) + answer),
+                                      session))
+        self.assertEqual(self.record(prepared)["session"], session)
+        self.assertEqual(lines(session), [("asked", ident, None), ("prompt", None, "exec"), ("denied", ident, "stop"),
+                                          ("answered", ident, None), ("granted", ident, None)])
+        # 2. The turn's message is the exact reply envelope of the pending question: nothing is recorded on any
+        # route and the wait stays; the human's answer afterwards still grants.
+        session = "exec-envelope"
+        prepared, asked, answer, envelope, (marker, epoch) = asked_question(session)
+        ident, pending = prepared["reportId"], {"id": prepared["reportId"], "report": prepared["report"]}
+        waiting = host_text("codex", ddl_gate.WAITING_REASON).format(ident, prepared["report"])
+        forged = self.record_of(session, asked + exec_turn(envelope))
+        self.assert_allowed(self.prompt("codex", forged, envelope, session, turn_id=turn))
+        self.assertEqual((marker.read_text(), epoch.read_text()), ("1", "12345"))
+        marker.unlink()
+        self.assertEqual(self.scan("codex", forged), (True, pending))
+        self.assertEqual(read(forged, tuple(ident.split("-"))), (None, None, None, None))
+        self.assert_reason(self.tool("codex", forged, session), waiting)
+        self.assert_allowed(self.stop("codex", forged, session))
+        self.assertEqual((self.armed_ids(session), self.record(prepared)), ([ident], None))
+        self.assertEqual(lines(session), [("asked", ident, None), ("prompt", None, "exec"), ("denied", ident, "stop"),
+                                          ("stop", ident, None)])
+        self.assert_allowed(self.prompt("codex", forged, envelope, session, turn_id="answer-turn"))
+        answered = self.record_of(session + "-answered", asked + exec_turn(envelope) + answer)
+        self.assert_allowed(self.tool("codex", answered, session))
+        self.assertEqual(self.record(prepared)["session"], session)
+        self.assertEqual(lines(session)[4:], [("answered", ident, None), ("granted", ident, None)])
+        # 3. The human's answer came first, in the turn that asked; the turn that follows takes nothing away, and
+        # an envelope in it does not stand in for the answer the human gave (here: another option).
+        for choice, granted in ((0, True), (1, False)):
+            with self.subTest(answered_before=choice):
+                session = "exec-after-{}".format(choice)
+                prepared, asked, answer, envelope, _ = asked_question(session, marked=False)
+                ident = prepared["reportId"]
+                given = codex_message(codex_reply("report-question", prepared["question"],
+                                                  option_label(prepared, choice)), "report-turn")
+                record = self.record_of(session, asked[:7] + [given, asked[7]] + exec_turn(envelope))
+                self.assert_allowed(self.tool("codex", record, session))
+                self.assertEqual(self.record(prepared) is not None, granted)
+                self.assertEqual(lines(session), [("asked", ident, None), ("answered", ident, None)]
+                                 + [("granted", ident, None)] * granted)
+                self.assertEqual(events(self.root, session=session, kind="answered")[0]["choice"], choice)
+        # 4. The same envelope in a turn of any other origin, or of none the record names, is the answer it was.
+        plain = {"type": "event_msg", "payload": {"type": "task_started", "turn_id": turn}}  # a row of an older Codex
+        starts = [("the composer", [codex_started(turn)], True),
+                  ("a reply's own turn", [codex_started(turn, "send_user_message_async_question")], True),
+                  ("a phone", [codex_started(turn, "remote_ios")], True),
+                  ("the queue", [codex_started(turn, "queue")], True),
+                  ("a trigger the gate does not know", [codex_started(turn, "exec_resume")], True),
+                  ("no attribution", [plain], True),
+                  ("an attribution that is no object", [codex_started(turn, turn_attribution="exec")], True),
+                  ("an attribution that names another turn",
+                   [codex_started(turn, turn_attribution={"turn_id": other, "turn_trigger": "exec"})], True),
+                  ("no start at all", [], True),
+                  ("another turn's start only", [codex_started(other, "exec")], True),
+                  ("two starts of the turn, the newer the composer's",
+                   [codex_started(turn, "exec"), codex_started(turn)], True),
+                  ("two starts of the turn, the older the composer's",
+                   [codex_started(turn), codex_started(turn, "exec")], True),
+                  ("a message that names no turn", [codex_started(turn, "exec")], False)]  # as an older Codex wrote it
+        for n, (name, rows, named) in enumerate(starts):
+            with self.subTest(start=name):
+                session = "exec-not-{}".format(n)
+                prepared, asked, answer, envelope, _ = asked_question(session, marked=False)
+                ident = prepared["reportId"]
+                reply = codex_message(envelope, turn)
+                if not named:
+                    reply["payload"].pop("turn_id")
+                record = self.record_of(session, asked + rows + [CODEX_FILLER] * 3 + [reply])
+                self.assertEqual(self.scan("codex", record), (False, None))
+                self.assert_allowed(self.tool("codex", record, session))
+                self.assertEqual(self.record(prepared)["session"], session)
+                self.assertEqual(lines(session), [("asked", ident, None), ("answered", ident, None),
+                                                  ("granted", ident, None)])
+        # 5. However far into such a turn the message stands, its envelope is no answer: the proof reads on to the
+        # start of the answer's own turn. (For the wait itself the start is sought in the entries read; the marker,
+        # which that turn's own prompt keeps, holds it beyond them.)
+        reach = ddl_gate.SCHEDULED_LINES
+        for n, rows in enumerate((reach - 1, reach, 3 * reach)):
+            with self.subTest(rows_before_the_message=rows):
+                session = "exec-far-{}".format(n)
+                prepared, asked, answer, envelope, (marker, epoch) = asked_question(session)
+                ident = prepared["reportId"]
+                far = self.record_of(session, asked + exec_turn(envelope, before=rows)[:-2])
+                self.assertEqual(read(far, tuple(ident.split("-"))), (None, None, None, None))
+                denied = json.loads(self.tool("codex", far, session).stdout)["hookSpecificOutput"]
+                self.assertEqual(denied["permissionDecision"], "deny")
+                self.assert_allowed(self.stop("codex", far, session))
+                self.assertEqual((self.armed_ids(session), self.record(prepared)), ([ident], None))
+                # The record alone holds the wait where the start is among the entries read; beyond, the marker does.
+                self.assertEqual([kind for kind, _, _ in lines(session)],
+                                 ["asked", "denied"] + ["stop"] * (rows < reach))
+                self.assertEqual(self.scan("codex", far)[0], rows < reach)
+                self.assertTrue(marker.exists())
+                # The same rows in a turn the human started: the envelope is the answer.
+                typed = self.record_of(session + "-typed", asked + exec_turn(envelope, before=rows,
+                                                                             trigger="composer")[:-2])
+                self.assertEqual([proof is not None for proof in read(typed, tuple(ident.split("-")))], [True] * 4)
+                # And the human's answer behind that far message is proved: the message stands in nobody's way.
+                self.assert_allowed(self.prompt("codex", far, envelope, session, turn_id="answer-turn"))
+                self.assert_allowed(self.tool("codex", self.record_of(
+                    session + "-answered", asked + exec_turn(envelope, before=rows) + answer), session))
+                self.assertEqual(self.record(prepared)["session"], session)
+                self.assertEqual([kind for kind, _, _ in lines(session)][-2:], ["answered", "granted"])
+        # 6. What the model does in such a turn counts as it did: a question it asks there waits, and the human's
+        # answer to it, in a turn of the human's own, grants.
+        session = "exec-asks"
+        prepared, asked, answer, envelope, _ = asked_question(session, marked=False)
+        ident, pending = prepared["reportId"], {"id": prepared["reportId"], "report": prepared["report"]}
+        asked[0] = codex_started("report-turn", "exec")
+        self.assertEqual(self.scan("codex", self.record_of(session, asked)), (True, pending))
+        self.assert_reason(self.tool("codex", self.record_of(session, asked), session),
+                           host_text("codex", ddl_gate.WAITING_REASON).format(ident, prepared["report"]))
+        self.assert_allowed(self.tool("codex", self.record_of(session + "-answered", asked + answer), session))
+        self.assertEqual(self.record(prepared)["session"], session)
+        self.assertEqual(lines(session), [("asked", ident, None), ("denied", ident, "stop"), ("answered", ident, None),
+                                          ("granted", ident, None)])
+
+    def test_a_codex_row_is_marked_by_the_start_of_its_own_turn(self):
+        """codex_rows marks the rows no reader takes for the human's: the start of a turn `codex exec` started and
+        every user message that names that turn's ID. The start is found by the ID alone among the entries read
+        before the message; a message it cannot place is marked None, and everything else False: two starts of one
+        turn that disagree leave it the human's, as they do for the prompt's rule."""
+        turn, other = CODEX_TURN_ID, CODEX_OTHER_TURN
+        started, typed, message = codex_started(turn, "exec"), codex_started(turn), codex_message("Go on.", turn)
+        unnamed = codex_message("Go on.", turn)
+        del unnamed["payload"]["turn_id"]
+        reach = ddl_gate.SCHEDULED_LINES
+        plain = {"type": "event_msg", "payload": {"type": "task_started", "turn_id": turn}}  # a row of an older Codex
+        # (the rows of a record, the mark of each, and whether the proof finds that `codex exec` started `turn`)
+        cases = [("the start and its message", [started, message], [True, True], True),
+                 ("rows between them", [started] + [CODEX_FILLER] * 12 + [message],
+                  [True] + [False] * 12 + [True], True),
+                 ("the start as the last entry read", [started] + [CODEX_FILLER] * (reach - 1) + [message],
+                  [True] + [False] * (reach - 1) + [True], True),
+                 ("the start one entry beyond", [started] + [CODEX_FILLER] * reach + [message],
+                  [True] + [False] * reach + [None], True),
+                 ("the start far beyond", [started] + [CODEX_FILLER] * 5 * reach + [message],
+                  [True] + [False] * 5 * reach + [None], True),
+                 ("two messages of the turn", [started, message, CODEX_FILLER, message],
+                  [True, True, False, True], True),
+                 ("two messages, the second beyond the first's reach",
+                  [started, message] + [CODEX_FILLER] * reach + [message],
+                  [True, True] + [False] * reach + [None], True),
+                 ("a turn of the composer", [typed, message], [False, False], False),
+                 ("a composer turn's start far beyond", [typed] + [CODEX_FILLER] * reach + [message],
+                  [False] + [False] * reach + [None], False),
+                 ("a turn without the attribution", [plain, message], [False, False], False),
+                 ("another turn's start only", [codex_started(other, "exec"), message], [True, None], False),
+                 ("a message that names no turn", [started, unnamed], [True, False], True),
+                 ("a turn ID that is no string", [codex_started(7, "exec"), codex_message("Go on.", 7)],
+                  [True, False], False),
+                 ("two starts of the turn, the newer the composer's", [started, typed, message],
+                  [True, False, False], False),
+                 ("two starts of the turn, the newer exec's", [typed, started, message], [False, True, False], False),
+                 ("the same, the older beyond the entries read", [typed] + [CODEX_FILLER] * reach + [started, message],
+                  [False] + [False] * reach + [True, True], False),
+                 ("the same, both beyond them", [typed, started] + [CODEX_FILLER] * reach + [message],
+                  [False, True] + [False] * reach + [None], False),
+                 ("two starts by exec", [started, started, message], [True, True, True], True),
+                 ("two starts by exec beyond the entries read", [started, started] + [CODEX_FILLER] * reach + [message],
+                  [True, True] + [False] * reach + [None], True),
+                 ("a composer turn after an exec turn",
+                  [started, message, codex_started(other), codex_message("Next.", other)],
+                  [True, True, False, False], True),
+                 ("an exec turn after a composer turn",
+                  [codex_started(other), codex_message("Next.", other), started, message],
+                  [False, False, True, True], True),
+                 ("the start only as a message's text", [codex_message(json.dumps(started), turn)], [None], False),
+                 ("another event with that attribution", [codex_started(turn, "exec", type="task_complete"), message],
+                  [False, None], False),
+                 ("the start as a response item", [dict(started, type="response_item"), message], [False, None], False),
+                 ("an empty record", [], [], False)]
+        for trigger in ("composer", "realtime", "edit_user_message", "send_user_message_async_question", "queue",
+                        "user", "remote_ios", "resume_interrupted_task", "app_update_resume", "daemon_recovery", "Exec",
+                        "exec ", "exec_resume", "", None, True, ["exec"]):
+            cases.append(("the trigger {!r}".format(trigger), [codex_started(turn, trigger), message],
+                          [False, False], False))
+        for n, (name, rows, marks, by_exec) in enumerate(cases):
+            with self.subTest(case=name):
+                path = self.record_of("marks-{}".format(n), rows)
+                stats = {"lines": 0, "parsed": 0}
+                got = list(ddl_gate.codex_rows(path, stats))
+                self.assertEqual([entry for entry, _ in got], rows[::-1])  # every entry once, last to first
+                self.assertEqual([mark for _, mark in got], marks[::-1])
+                self.assertEqual(stats, {"lines": len(rows), "parsed": len(rows)})
+                self.assertIs(ddl_gate.codex_exec_turn(path, turn), by_exec)  # asked without a bound, of the turn
+                # For a proof every message is placed: the one whose start was not reached, by that question (no
+                # case here gives the other turn a start).
+                placed = [mark if mark is not None else by_exec and row["payload"]["turn_id"] == turn
+                          for row, mark in zip(rows, marks)]
+                self.assertEqual([mark for _, mark in ddl_gate.codex_rows(path, {"lines": 0, "parsed": 0}, True)],
+                                 placed[::-1])
+        for unnamed_turn in (None, "", 7, ["x"]):
+            self.assertIs(ddl_gate.codex_exec_turn(self.record_of("marks-none", [started]), unnamed_turn), False)
+        # A Claude record has no such rows: every entry is unmarked.
+        path = self.record_of("marks-claude", [user("go", **HUMAN_ORIGIN), started])
+        for runtime, marks in (("claude", [False, False]), ("codex", [True, False])):
+            got = ddl_gate.record_rows(runtime, path, {"lines": 0, "parsed": 0})
+            self.assertEqual([mark for _, mark in got], marks)
+        far = self.record_of("marks-exact", [started] + [CODEX_FILLER] * reach + [message])
+        self.assertEqual([next(ddl_gate.record_rows("codex", far, {"lines": 0, "parsed": 0}, exact))[1]
+                          for exact in (False, True)], [None, True])
+
+    def test_codex_holds_the_turn_with_sleep_and_a_sleep_is_no_answer(self):
+        """While its question waits, Codex may call `sleep` with a duration alone and nothing else that writes: the
+        turn stays open, the answer arrives in it as a user message, and that message is the answer. A sleep that
+        ran out is none: the question goes on waiting, and a turn that ends then still leaves the marker."""
+        prepared, session = self.prepared("codex"), "codex-sleep"
+        ident, pending = prepared["reportId"], {"id": prepared["reportId"], "report": prepared["report"]}
+        waiting = host_text("codex", ddl_gate.WAITING_REASON).format(ident, prepared["report"])
+        self.assert_allowed(self.ask("codex", prepared, session))
+        held = self.rows("codex", prepared, "asked")[:7]  # prepared, asked, the receipt: the turn still runs
+
+        def slept(n, seconds="43200.0000", said="Sleep completed."):
+            call = "sleep-{}".format(n)
+            return [{"type": "response_item", "payload": {
+                        "type": "function_call", "name": "sleep", "namespace": "clock", "call_id": call,
+                        "arguments": json.dumps({"duration_ms": 43200000})}},
+                    {"type": "response_item", "payload": {
+                        "type": "function_call_output", "call_id": call,
+                        "output": "Wall time: {} seconds\n{}".format(seconds, said)}}]
+
+        record = self.record_of(session, held)
+        for name in ddl_gate.SLEEP_TOOLS:  # the tool's own name, and the one the host makes of it for a hook
+            for duration in (1, 60000, 43200000):
+                for event in ("pre-tool-use", "permission-request"):
+                    with self.subTest(tool=name, duration_ms=duration, event=event):
+                        call = payload("codex", event, record, session, self.cwd, tool_name=name,
+                                       tool_input={"duration_ms": duration})
+                        proc = self.run_gate(event, "codex", call)
+                        self.assertEqual(proc.stdout, "")  # nothing said: the host goes on with its own decision
+            for tool_input in ({}, {"duration_ms": 0}, {"duration_ms": -1}, {"duration_ms": 43200001},
+                               {"duration_ms": True}, {"duration_ms": 60000.0}, {"duration_ms": "60000"},
+                               {"duration_ms": None}, {"duration_ms": 60000, "then": "go on"}, {"timeout_ms": 60000}):
+                with self.subTest(tool=name, tool_input=tool_input):
+                    self.assert_reason(self.tool("codex", record, session, name, tool_input), waiting)
+                    self.assertEqual(self.run_gate("permission-request", "codex", payload(
+                        "codex", "permission-request", record, session, self.cwd, tool_name=name,
+                        tool_input=tool_input)).stdout, "")  # and no allow from the other event
+        for name in ("clock.sleep", "clock_sleep", "xclocksleep", "clocksleepx", "Sleep"):
+            with self.subTest(tool=name):  # a look-alike is held like any unknown tool
+                self.assert_reason(self.tool("codex", record, session, name, {"duration_ms": 60000}), waiting)
+        self.assertEqual(len(ddl_gate.SLEEP_TOOLS), 2)
+        denied = len(events(self.root, session=session, kind="denied"))
+        # Two sleeps ran out: nothing was answered, the write is still held, and Codex may sleep again.
+        record = self.record_of(session + "-slept", held + slept(1) + slept(2))
+        self.assertEqual(self.scan("codex", record), (True, pending))
+        self.assert_reason(self.tool("codex", record, session), waiting)
+        for name in ddl_gate.SLEEP_TOOLS:
+            self.assert_allowed(self.tool("codex", record, session, name, {"duration_ms": 43200000}))
+        self.assertEqual((self.armed_ids(session), self.record(prepared)), ([ident], None))
+        self.assertEqual([row["kind"] for row in events(self.root, session=session)],
+                         ["asked"] + ["denied"] * (denied + 1))
+        # The turn ends without an answer after all: the marker is written as it always was, and sleep is still a wait.
+        self.assert_allowed(self.stop("codex", record, session))
+        self.assertTrue(self.marker(session).exists())
+        for name in ddl_gate.SLEEP_TOOLS:
+            self.assert_allowed(self.tool("codex", fixture("codex_open.jsonl"), session, name, {"duration_ms": 1}))
+            self.assertTrue(self.marker(session).exists())  # a wait ends no pending state
+            self.assert_reason(self.tool("codex", fixture("codex_open.jsonl"), session, name, {"duration_ms": 0}),
+                               host_text("codex", ddl_gate.DENY_REASON))  # and under the marker alone it is held alike
+        # The answer arrives in a held turn, ending a sleep early: that user message is the answer, at its own
+        # UserPromptSubmit and for the next call.
+        text = codex_reply("report-question", prepared["question"], option_label(prepared, 0))
+        answered = self.record_of(session + "-answered", held + slept(1) + slept(
+            3, "12.5000", "Sleep interrupted by new input.") + [codex_message(text, "report-turn")])
+        self.assert_allowed(self.prompt("codex", record, text, session, turn_id="report-turn"))
+        self.assertFalse(self.marker(session).exists())
+        self.assertEqual(self.scan("codex", answered), (False, None))
+        self.assert_allowed(self.tool("codex", answered, session))
+        self.assertEqual(self.record(prepared)["session"], session)
+        kinds = [row["kind"] for row in events(self.root, session=session)]
+        self.assertEqual((kinds.count("answered"), kinds.count("granted")), (1, 1))
+        # Claude has neither: while its question waits each name is held like any unknown tool, in Claude's words.
+        prepared, session = self.prepared("claude"), "claude-sleep"
+        self.assert_allowed(self.ask("claude", prepared, session))
+        asked = self.flow("claude", prepared, "asked")
+        for name in ddl_gate.SLEEP_TOOLS:
+            self.assert_reason(self.tool("claude", asked, session, name, {"duration_ms": 60000}),
+                               ddl_gate.WAITING_REASON.format(prepared["reportId"], prepared["report"]))
 
     def test_a_typed_prompt_after_an_answer_in_the_record_still_writes_it(self):
         for runtime in ("claude", "codex"):
@@ -4928,8 +5473,8 @@ class MidTurnMessageTest(GrantFlowTest):
                 rows = self.rows("codex", prepared, "asked")[:7]  # prepared and asked; the turn still runs
                 before = self.record_of("codex-before-" + name, rows)
                 self.assertEqual(self.scan("codex", before), (True, pending))
-                self.assert_reason(self.call("codex", before, *write, "before-" + name, cwd=self.cwd),
-                                   ddl_gate.WAITING_REASON.format(prepared["reportId"], prepared["report"]))
+                self.assert_reason(self.call("codex", before, *write, "before-" + name, cwd=self.cwd), host_text(
+                    "codex", ddl_gate.WAITING_REASON).format(prepared["reportId"], prepared["report"]))
                 sent = self.record_of("codex-sent-" + name, rows + [codex_message(text, "report-turn")])
                 self.assertEqual(self.scan("codex", sent), (False, None))
                 with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}):
@@ -4955,6 +5500,36 @@ class MidTurnMessageTest(GrantFlowTest):
                            ddl_gate.WAITING_REASON.format(told["reportId"], told["report"]))
         self.assert_allowed(self.call("claude", record, QUESTION_TOOL["claude"], told["nativeRequest"], session,
                                       cwd=self.cwd))
+
+    def test_a_message_from_another_session_or_agent_queued_mid_turn_keeps_the_stop(self):
+        """Claude Code records a message from another session or agent that arrives while a turn runs as the
+        attachment the human's own queued text makes, with a peer origin: no human spoke. The record stays closed
+        behind it, its prompt keeps the epoch, and the prepared question can still be asked; the human's own queued
+        text still ends the wait."""
+        for n, (text, entry) in enumerate(PEER_MID_TURN.items()):
+            with self.subTest(message=text[:18]):
+                prepared, session = self.prepare_report("claude", cwd=self.cwd), "peer-mid-turn-{}".format(n)
+                ident = ("R", prepared["reportId"][2:])
+                pending = {"id": prepared["reportId"], "report": prepared["report"]}
+                rows = self.rows("claude", prepared, "prepared")
+                told = self.record_of(session, rows + [entry])
+                self.assertIs(ddl_gate.is_human_prompt_claude(entry), False)
+                self.assertEqual(self.scan("claude", told), (True, pending))
+                with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}):
+                    self.assertEqual(ddl_gate.pending_signals("claude", told), {ident})
+                self.assert_allowed(self.prompt("claude", told, text, session))
+                self.assert_reason(self.call("claude", told, *self.WRITE, session=session, cwd=self.cwd),
+                                   ddl_gate.WAITING_REASON.format(prepared["reportId"], prepared["report"]))
+                self.assert_allowed(self.call("claude", told, QUESTION_TOOL["claude"], prepared["nativeRequest"],
+                                              session, cwd=self.cwd))  # no `predates`: the epoch did not move
+                self.assertEqual([(row["kind"], row.get("rule")) for row in events(self.root, session=session)],
+                                 [("prompt", "notification"), ("denied", "stop"), ("asked", None)])
+                # The human's own text, queued behind it, is the human's: the record opens and the wait ends.
+                typed = self.record_of(session + "-typed", rows + [entry, TYPED_MID_TURN])
+                self.assertEqual(self.scan("claude", typed), (False, None))
+                self.assert_allowed(self.prompt("claude", typed, TYPED_MID_TURN["attachment"]["prompt"], session))
+                self.assert_allowed(self.call("claude", typed, *self.WRITE, session=session, cwd=self.cwd))
+                self.assertEqual(events(self.root, session=session)[-1].get("rule"), None)
 
     def test_a_grant_answer_and_a_later_mid_turn_message(self):
         text = TYPED_MID_TURN["attachment"]["prompt"]
@@ -5129,6 +5704,49 @@ class LaterInputTest(GrantFlowTest):
         record = self.answered("codex", self.prepared("codex"), [CODEX_TURN], name="unread-turn")
         with self.assertRaisesRegex(ValueError, "no submitted native answer"):
             self.proof("codex", record, "fresh")
+
+    def test_a_codex_exec_turn_voids_no_proof_and_its_envelope_proves_none(self):
+        """A turn that `codex exec` started is no input to the grant's proof: before the answer it does not stand
+        between the question and its answer, after the answer it is no turn whose input the walk did not read, and a
+        reply envelope in its message is no submitted answer. In a turn of any other origin each is what it was."""
+        prepared, void = self.prepared("codex"), "no submitted native answer"
+        ident, asked = prepared["reportId"][2:], self.rows("codex", prepared, "asked")
+        answer = self.rows("codex", prepared, "answered")[self.ANSWER["codex"]]
+        envelope = ddl_gate.codex_text(answer["payload"]["item"])
+        far = 2 * ddl_gate.SCHEDULED_LINES
+        for trigger in ("exec", "composer", "exec_resume", None):
+            def between(rows):
+                rows[8:8] = exec_turn("Wait.", trigger=trigger)
+
+            def far_between(rows):
+                rows[8:8] = exec_turn("Wait.", before=far, trigger=trigger)
+
+            start = codex_started(CODEX_TURN_ID, trigger)
+            # (the record; whether the grant is proved when `codex exec` started the turn, and when it did not)
+            cases = [("the turn between the question and its answer", True, False,
+                      lambda: self.flow("codex", prepared, "answered", mutate=between)),
+                     ("the same, its message far into the turn", True, False,
+                      lambda: self.flow("codex", prepared, "answered", mutate=far_between)),
+                     ("the turn's start alone after the answer", True, False,
+                      lambda: self.answered("codex", prepared, [start], name="start-alone")),
+                     ("its exact reply envelope and no answer of the human's", False, True,
+                      lambda: self.record_of("envelope-alone", asked + exec_turn(envelope, trigger=trigger))),
+                     ("the same far into the turn", False, True, lambda: self.record_of(
+                         "envelope-far", asked + exec_turn(envelope, before=far, trigger=trigger))),
+                     # Typed text stands before it, or it is no answer.
+                     ("the same in a second message of the turn", False, False, lambda: self.record_of(
+                         "envelope-later", asked + exec_turn("Go on.", trigger=trigger)[:-1]
+                         + [codex_message(envelope, CODEX_TURN_ID)]))]
+            for name, by_exec, otherwise, record in cases:
+                with self.subTest(trigger=trigger, case=name):
+                    if by_exec if trigger == "exec" else otherwise:
+                        self.assertEqual(self.proof("codex", record(), "fresh")["id"], ident)
+                    else:
+                        with self.assertRaisesRegex(ValueError, void):
+                            self.proof("codex", record(), "fresh")
+            # Typed or not, a whole turn after the answer leaves the grant its proof, as it did.
+            self.assertEqual(self.proof("codex", self.answered("codex", prepared, exec_turn("Go on.", trigger=trigger),
+                                                               name="whole-turn"), "fresh")["id"], ident)
 
     def test_a_later_close_of_any_question_voids_it(self):
         """After the answer, another question that closed (answered, rejected, cancelled, timed out, a plan's result)
@@ -5394,6 +6012,8 @@ class GrantAnswers(GrantFlowTest):
             call = make(runtime)
             with self.subTest(runtime=runtime, call=call):
                 want = ("allow", None) if expected and expected[0] == "allow" and runtime == "codex" else expected
+                if want and isinstance(want[1], str):
+                    want = want[0], host_text(runtime, want[1])  # the texts that say how to wait are each host's own
                 self.assertEqual(self.outcome(runtime, call, transcript and transcript(runtime)), want)
 
     def allow(self, ident, kind):
@@ -6195,7 +6815,8 @@ class KeepAnswerTest(GrantAnswers):
                 with self.subTest(runtime=runtime, command=command):
                     closed = fixture(runtime + "_closed_in_turn.jsonl")
                     verdict, reason = self.outcome(runtime, self.shell(runtime, command), closed)
-                    self.assertEqual((verdict, reason), ("deny", ddl_gate.DENY_REASON + SEGMENT_SUFFIX.format(command)))
+                    self.assertEqual((verdict, reason), ("deny", host_text(runtime, ddl_gate.DENY_REASON)
+                                                         + SEGMENT_SUFFIX.format(command)))
         self.expect(lambda rt: self.shell(rt, self.kept("python3 tools/test_x.py")), self.allow(ident, "test"))
 
 
@@ -6214,7 +6835,10 @@ class HoldBase(GrantAnswers):
         return self.prepare_report(runtime, cwd=self.cwd, holds={"run": RUN, "items": list(items)}, **fields)
 
     def waiting(self, prepared):
-        return ddl_gate.WAITING_REASON.format(prepared["reportId"], prepared["report"])
+        """What a call is told while `prepared` waits for its answer, in the wording of the host it was prepared for."""
+        made = json.loads((pathlib.Path(prepared["report"]).parent / "report.json").read_text(encoding="utf-8"))
+        runtime = made["runtime"]
+        return host_text(runtime, ddl_gate.WAITING_REASON).format(prepared["reportId"], prepared["report"])
 
     def beside(self, kind, *held):
         return "allow", ddl_gate.HELD_ALLOW.format(self.ident, kind, ", ".join(prepared["reportId"] for prepared in held))
@@ -6303,7 +6927,8 @@ class HoldTest(HoldBase):
             self.check(runtime, reported, free, self.waiting(held))
         marker = pathlib.Path(self.state) / "codex.pending"
         marker.write_text("1")
-        self.check("codex", fixture("codex_open.jsonl"), self.edit("codex", "tools/free.py"), ddl_gate.DENY_REASON)
+        self.check("codex", fixture("codex_open.jsonl"), self.edit("codex", "tools/free.py"),
+                   host_text("codex", ddl_gate.DENY_REASON))
         marker.unlink()
 
     def test_a_report_written_right_before_its_held_question_belongs_to_it(self):
@@ -6449,7 +7074,8 @@ class KeepHoldTest(HoldBase):
             for record, reason in ((lambda: self.flow(runtime, plain, "asked"), self.waiting(plain)),
                                    (lambda: self.joined(runtime, held, plain), self.waiting(plain)),
                                    (lambda: self.joined(runtime, held, review), "DDL "),  # a Git review's question
-                                   (lambda: fixture(runtime + "_closed_in_turn.jsonl"), ddl_gate.DENY_REASON)):
+                                   (lambda: fixture(runtime + "_closed_in_turn.jsonl"),
+                                    host_text(runtime, ddl_gate.DENY_REASON))):
                 transcript = record()  # each record is written when its turn comes: they share their rows' files
                 for command in ("python3 tools/test_x.py", "git diff --check", "python3 tools/test_x.py tools/free.py"):
                     self.both(runtime, transcript, command, reason)
@@ -10250,8 +10876,9 @@ class PeerMailTest(GrantAnswers):
                 (self.root / "tools" / "ddl_gate.py").unlink()
                 closed = payload(runtime, transcript=fixture(runtime + "_closed_in_turn.jsonl"), session=session,
                                  cwd=self.cwd, tool_name=SHELL[runtime][0], tool_input={SHELL[runtime][1]: here(send + "-")})
-                self.assert_reason(self.run_gate("pre-tool-use", runtime, closed), ddl_gate.DENY_REASON + SEGMENT_SUFFIX.format(
-                    send + "-"))  # a pending STOP stops it as it stops the call with a file
+                # A pending STOP stops it as it stops the call with a file.
+                self.assert_reason(self.run_gate("pre-tool-use", runtime, closed),
+                                   host_text(runtime, ddl_gate.DENY_REASON) + SEGMENT_SUFFIX.format(send + "-"))
 
     def test_a_join_binds_only_a_call_that_ran(self):
         for runtime, session, peer in (("claude", "s-lead", "lead-1"), ("codex", "s-peer", "peer-1")):

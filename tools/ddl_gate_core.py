@@ -15,7 +15,8 @@ gate denies covered mutating calls and any question other than the prepared one.
 a pending STOP and a Git review from the question and its answer, never from assistant text, and
 reads no thinking block or reasoning item. The assistant follows the protocol's Approval
 operation: a synchronous question waits for the actual answer and can resume approved work in the
-same turn; an asynchronous request receipt ends the turn while awaiting the actual answer.
+same turn; after an asynchronous request's receipt Codex holds the turn open with `sleep` until the
+answer arrives in it (what the gate tells Codex while a STOP is pending says so: CODEX_TEXTS).
 Whether a human reply approves the current report and scope remains the assistant's judgment.
 Ordinary Git commits and pushes have an additional, independent guard: a prepared content review
 and an actual matching native choice are required even after STOP opens and even when native
@@ -108,7 +109,11 @@ else may write; otherwise the interpreter's own bytecode settings apply and noth
 the source.
 
 Decisions (JSON on stdout; the exit status is always 0):
-  pre-tool-use        CLOSED and the tool may mutate -> permissionDecision "deny";
+  pre-tool-use        CLOSED and the tool may mutate -> permissionDecision "deny"; Codex's `sleep` (also under
+                      its flattened name `clocksleep`: SLEEP_TOOLS) is a wait like `wait`, `wait_agent` and an
+                      empty `write_stdin` when its input is the one key `duration_ms`, a whole number from 1 to
+                      43,200,000 (SLEEP_MS): it passes and ends nothing, and with any other input it is a call
+                      like any other;
                       a question carrying an ID must equal the prepared request (else "deny"), and
                       while CLOSED a question without the pending ID is denied; a Claude call of 2 to 4
                       questions passes when each is a queued report's unchanged question, and each is
@@ -176,7 +181,9 @@ Decisions (JSON on stdout; the exit status is always 0):
                       notebook's outline file current, as user-prompt-submit and session-start do)
   user-prompt-submit  first records the answers the record already holds, then removes the marker (a human
                       spoke); on Claude a prompt that starts like a worker's completion notice, a message
-                      from another session or another envelope (NOT_HUMAN_PREFIXES) is no human: it keeps
+                      from another session, from an agent of this one or from a teammate (it begins
+                      `<cross-session-message `, `<agent-message ` or `<teammate-message `) or another
+                      envelope (NOT_HUMAN_PREFIXES) is no human: it keeps
                       the marker, the epoch and the asked questions and is logged as `prompt` with rule
                       `notification`; so is a prompt the host fired on a schedule (the record's newest
                       `user` entry is `isMeta`, turnOrigin `scheduled`, with the same text), with rule
@@ -220,7 +227,9 @@ State: the conversation record (`transcript_path`) is read from the end. A reada
 authoritative for Claude; Codex keeps a pending marker authoritative even over an OPEN record
 until the marker is cleared. An answered AskUserQuestion and an approved plan count as human input
 (toolUseResult / permissionDecision from the user), and so does a message the human typed mid-turn (a
-queued_command attachment of human origin). A prepared ID older than the session's
+queued_command attachment of human origin; one of another origin, a peer's message, is none). In a Codex
+record a turn that `codex exec` started is no human input (codex_rows): its start and its user messages end
+no wait and void no proof, and a reply envelope in one answers nothing. A prepared ID older than the session's
 `.git-epoch` (resume, compaction, fork, clear, or a new prompt) covers nothing. A grant without confirmations,
 asked alone and not queued, is the exception (approved_report): typed text after the human's submitted first
 option does not void it, nor does an epoch that moved after that answer, unless a later close of any question
@@ -335,9 +344,11 @@ PUSH_FORM_REASON = ("DDL gate: this Git push form cannot be read as one plain `g
                     "Run a separate literal `git push ...` with the tool's working directory set to the intended "
                     "repository, only if that preserves the original options and configuration. Do not silently "
                     "discard required options; explain the limitation instead. No command was rewritten.")
-NOT_HUMAN_PREFIXES = ("Another Claude session sent a message", "<cross-session-message ", "<task-notification>",
-                      "<system-reminder>", "<local-command", "<command-name>", "[Request interrupted")
-# Record lines, from the end, in which a prompt's own scheduled entry (Claude) or its turn's start (Codex) is sought.
+NOT_HUMAN_PREFIXES = ("Another Claude session sent a message", "<cross-session-message ", "<agent-message ",
+                      "<teammate-message ", "<task-notification>", "<system-reminder>", "<local-command",
+                      "<command-name>", "[Request interrupted")
+# Record lines, from the end, in which a prompt's own scheduled entry (Claude) or its turn's start (Codex) is sought;
+# and the entries before a user message of a Codex record in which the start of its turn is sought (codex_rows).
 SCHEDULED_LINES = 64
 ASSIGNMENT = _Pattern("ASSIGNMENT", r"[A-Za-z_][A-Za-z0-9_]*=")
 REDIRECT = _Pattern("REDIRECT", r">>?")
@@ -467,6 +478,35 @@ LOCAL_GIT = {"status", "diff", "log", "show", "ls-files", "rev-parse", "branch",
 GIT_QUESTION_MISMATCH = "DDL Git review: the question does not match prepared review {}; ask it unchanged"
 PENDING_NOTICE = ("DDL gate: report {} is awaiting the user's answer (report: {}). Prepare it again under a new ID "
                   "and ask its question; do not continue the phase.")
+# Codex's wording of the four texts that tell a host how to wait while a decision is pending (pending_text). Its
+# question returns a receipt at once and the reply arrives as a user message inside the turn that is still active,
+# so Codex is told to keep the turn open with its `sleep` tool, which new input to the turn ends early, and to stop
+# where it has no such tool. Claude is told the texts themselves.
+CODEX_TEXTS = {
+    DENY_REASON: ("DDL gate: a +++DDL_REPORT was emitted after the last human message, so this STOP is pending (the "
+                  "protocol's Approval operation). Keep the turn open and wait with `sleep` until the user's answer "
+                  "arrives in this turn (where there is no `sleep`, stop with `interface unavailable`); read-only "
+                  "tools may run only to clarify the report."),
+    NOTICE: ("DDL gate: a +++DDL_REPORT is awaiting the user's approval. Re-emit the report (the protocol's Approval "
+             "operation) and keep the turn open with `sleep` until the answer arrives in this turn (where there is "
+             "no `sleep`, stop with `interface unavailable`); do not continue the phase."),
+    WAITING_REASON: ("DDL STOP: {} is waiting for the user's answer (report: {}). Keep the turn open and wait with "
+                     "`sleep` until the answer arrives in this turn (where there is no `sleep`, stop with `interface "
+                     "unavailable`)."),
+    PENDING_NOTICE: ("DDL gate: report {} is awaiting the user's answer (report: {}). Prepare it again under a new ID, "
+                     "ask its question and keep the turn open with `sleep` until the answer arrives in this turn "
+                     "(where there is no `sleep`, stop with `interface unavailable`); do not continue the phase.")}
+# Codex registers `sleep` under a namespace and flattens the name for hooks; which name a real host sends is unverified.
+SLEEP_TOOLS = ("sleep", "clocksleep")
+SLEEP_MS = 12 * 60 * 60 * 1000  # the longest one `sleep` takes: `duration_ms` is a whole number from 1 to this
+
+
+def pending_text(runtime, text):
+    """`text`, one of the texts that tell a host what to do while a decision is pending, in that host's wording:
+    Codex's own where it has one (CODEX_TEXTS), else the text itself, which is Claude's."""
+    return CODEX_TEXTS.get(text, text) if runtime == "codex" else text
+
+
 # Codex Desktop can wrap the gate's JSON in four steps: content list, text, parsed exec result,
 # and its output JSON. Deeper nesting is not the gate's own output.
 ENVELOPE_DEPTH = 4
@@ -2953,11 +2993,13 @@ def native_git_choice(runtime, path):
     Match native request/result IDs, not an approval word, an assistant-authored receipt, or any
     assistant text: the question itself carries the review (its ID line). The walk stops at the
     matching request; a later human message, compaction, or unreadable record invalidates the proof.
+    On Codex a turn that `codex exec` started is no human input (codex_rows, each message placed exactly): its
+    start and its message are passed over, so a reply envelope in such a turn is no answer.
     """
     stats = {"lines": 0, "parsed": 0}
     answer, request_id, title = None, None, None
     try:
-        for entry in iter_entries_reversed(path, stats):
+        for entry, exec_turn in record_rows(runtime, path, stats, True):
             if _git_review_deadline and time.monotonic() >= _git_review_deadline:
                 return None
             if entry.get("isSidechain"):
@@ -2982,7 +3024,7 @@ def native_git_choice(runtime, path):
                     if len(result) != 1 or len(refs) != 1 or not refs[0]:
                         return None
                     answer, request_id = next(iter(result.values())), refs[0]
-            else:
+            elif not exec_turn:
                 payload = entry.get("payload", {})
                 kind, typ = entry.get("type"), payload.get("type")
                 if kind == "event_msg" and typ == "task_started" and answer is None:
@@ -3017,11 +3059,12 @@ def answer_past_input(runtime, path):
     it: typed text, a message typed mid-turn, and on Codex a plain UserMessage and the turn it starts. A later close
     of any question (an answer, a rejection or cancel, a timeout, a plan's result; on Codex any output of a question
     call but its plain receipt), a human input between the question and its answer, a compaction or an unreadable
-    record still does. approved_report proves only a grant alone, asked alone and not queued, from it."""
+    record still does. approved_report proves only a grant alone, asked alone and not queued, from it. A turn that
+    `codex exec` started is passed over as in native_git_choice: it is no input, and it holds no answer."""
     stats = {"lines": 0, "parsed": 0}
     answer, request_id, title, stamp, typed, closed = None, None, None, None, False, {}
     try:
-        for entry in iter_entries_reversed(path, stats):
+        for entry, exec_turn in record_rows(runtime, path, stats, True):
             if entry.get("isSidechain"):
                 continue
             if entry.get("isCompactSummary") or entry.get("type") == "compacted":
@@ -3054,6 +3097,8 @@ def answer_past_input(runtime, path):
                         or len(refs) != 1 or not refs[0]:
                     return None
                 answer, request_id, stamp = next(iter(answers.values())), refs[0], iso_seconds(entry.get("timestamp"))
+                continue
+            if exec_turn:
                 continue
             payload = entry.get("payload")
             payload = payload if isinstance(payload, dict) else {}
@@ -3374,6 +3419,101 @@ def iter_entries_reversed(path, stats):
             yield entry
 
 
+def codex_exec_start(entry, turn=None):
+    """Whether a Codex rollout entry is the `task_started` row of a turn that `codex exec` (or `codex exec resume`)
+    started: its turn_attribution.turn_trigger is "exec" and the attribution names no other turn than the row does.
+    None when the entry is no `task_started` row, or not the one of the turn `turn` when one is asked for. A row
+    without the attribution and any other trigger (`composer`, `realtime`, `edit_user_message`,
+    `send_user_message_async_question`, and one this gate does not know) is False: the human's turn."""
+    row = entry.get("payload") if isinstance(entry, dict) else None
+    if not isinstance(row, dict) or entry.get("type") != "event_msg" or row.get("type") != "task_started":
+        return None
+    own = row.get("turn_id")
+    if turn is not None and own != turn:
+        return None
+    origin = row.get("turn_attribution")
+    return isinstance(origin, dict) and origin.get("turn_trigger") == "exec" and origin.get("turn_id", own) == own
+
+
+def codex_rows(path, stats, exact=False):
+    """(entry, mark) for the entries of a Codex rollout from the last to the first (iter_entries_reversed). The mark
+    is True for a row that is no human input because `codex exec` started its turn: the turn's `task_started` row
+    (codex_exec_start), and every `item_completed` UserMessage row that names that turn's ID, whatever it holds: a
+    reply envelope there is no answer. No reader takes such a row for the human's: it ends no wait, moves no
+    boundary and voids no later answer.
+
+    The start of a message's turn is found by the turn ID alone, among the entries behind the message and the
+    SCHEDULED_LINES entries before it (in the records seen it stood 3 to 12 rows before the first message of a turn
+    `codex exec` started, which had no other). A message whose turn's start is not among them is marked None, which
+    the readers of the pending state take for the human's (every call reads that state, and the marker holds a wait
+    whatever the record says); with `exact`, for the proof of an answer, codex_exec_turn reads on to the start
+    however far it is. False is everything else: a message without a turn ID, one of a turn with another trigger
+    or without the attribution, and one of a turn two of whose starts disagree (no record seen had two; the
+    prompt's rule reads them alike, codex_prompt_rule). Each of those is the human's."""
+    rows, ahead, turns = iter_entries_reversed(path, stats), [], {}
+
+    def pull():
+        entry = next(rows, None)
+        started = codex_exec_start(entry) if entry is not None else None
+        if started is not None and isinstance(entry["payload"].get("turn_id"), str):
+            turns[entry["payload"]["turn_id"]] = started and turns.get(entry["payload"]["turn_id"], True)
+        return entry
+
+    while True:
+        entry = ahead.pop(0) if ahead else pull()
+        if entry is None:
+            return
+        started = codex_exec_start(entry)
+        if started is not None:
+            yield entry, started
+            continue
+        payload = entry.get("payload")
+        item = payload.get("item") if isinstance(payload, dict) and entry.get("type") == "event_msg" \
+            and payload.get("type") == "item_completed" else None
+        turn = payload.get("turn_id") if isinstance(item, dict) and item.get("type") == "UserMessage" else None
+        if not isinstance(turn, str) or not turn:
+            yield entry, False
+            continue
+        while len(ahead) < SCHEDULED_LINES:  # all of them, so that every start of the turn among them is heard
+            more = pull()
+            if more is None:
+                break
+            ahead.append(more)
+        if exact and turn not in turns:
+            turns[turn] = codex_exec_turn(path, turn)
+        yield entry, turns.get(turn)
+
+
+def record_rows(runtime, path, stats, exact=False):
+    """codex_rows for a Codex rollout; for a Claude record its entries from the last to the first, none marked."""
+    if runtime == "codex":
+        return codex_rows(path, stats, exact)
+    return ((entry, False) for entry in iter_entries_reversed(path, stats))
+
+
+def codex_exec_turn(path, turn):
+    """True when the rollout has a `task_started` row of the turn `turn` and each one says that `codex exec` started
+    it (codex_exec_start). The record is read from the end, parsing only the lines that name a turn's start: as far
+    as the first such row that says otherwise, and to its beginning when none does. False for no turn ID and for
+    a record without such a row: the human's turn. codex_rows asks this for the proof of an answer, of a message
+    whose turn's start it did not reach: a reply envelope is never an answer in a turn `codex exec` started, however
+    far into the turn it stands, and no message of such a turn stands between a question and its answer."""
+    found = False
+    if not isinstance(turn, str) or not turn:
+        return found
+    for line in iter_lines_reversed(path):
+        if "task_started" not in line:
+            continue
+        try:
+            started = codex_exec_start(json.loads(line), turn)
+        except ValueError:
+            continue
+        if started is False:
+            return False
+        found = found or started is True
+    return found
+
+
 def has_report(text) -> bool:
     return isinstance(text, str) and REPORT.search(text) is not None
 
@@ -3434,8 +3574,8 @@ def is_human_prompt_claude(entry) -> bool:
         return False
     if entry.get("type") == "attachment":
         # Claude Code records a message typed mid-turn only as this attachment (no `user` entry follows), and
-        # UserPromptSubmit fires for it. Task notifications, a coordinator's and a hand-back share the type and the
-        # prompt mode, so only the human origin counts.
+        # UserPromptSubmit fires for it. Task notifications, a coordinator's, a hand-back and a message from another
+        # session or agent (origin `peer`) share the type and the prompt mode, so only the human origin counts.
         attachment = entry.get("attachment")
         origin = attachment.get("origin") if isinstance(attachment, dict) else None
         return isinstance(attachment, dict) and attachment.get("type") == "queued_command" \
@@ -3606,13 +3746,14 @@ def scan_codex(path):
     """Same contract as scan_claude, for a Codex rollout file.
 
     Only `item_completed`/UserMessage and `task_started` mark the human's turn: user-role messages also
-    carry injected context (AGENTS.md, environment), so they cannot be the signal."""
+    carry injected context (AGENTS.md, environment), so they cannot be the signal. Neither marks it in a turn that
+    `codex exec` started (codex_rows): the walk goes on behind such a turn."""
     stats = {"lines": 0, "parsed": 0}
     closed = False
     try:
-        for entry in iter_entries_reversed(path, stats):
+        for entry, exec_turn in codex_rows(path, stats):
             payload = entry.get("payload")
-            if not isinstance(payload, dict):
+            if exec_turn or not isinstance(payload, dict):
                 continue
             kind, ptype = entry.get("type"), payload.get("type")
             if kind == "event_msg" and ptype == "task_started":
@@ -4592,6 +4733,9 @@ def is_mutating(runtime, tool_name, tool_input) -> tuple[bool, str]:
     if tool_name in SAFE_TOOLS.get(runtime, set()):
         return False, ""
     if runtime == "codex" and isinstance(tool_input, dict):
+        if tool_name in SLEEP_TOOLS:  # a wait for the turn's next input and nothing else: the one key the tool takes
+            value = tool_input.get("duration_ms")
+            return not (set(tool_input) == {"duration_ms"} and type(value) is int and 1 <= value <= SLEEP_MS), ""
         fields = {"write_stdin": {"session_id", "chars", "max_output_tokens", "yield_time_ms"},
                   "wait": {"ids", "timeout_ms", "cell_id", "max_tokens", "yield_time_ms", "terminate"},
                   "wait_agent": {"timeout_ms"}}
@@ -6761,7 +6905,7 @@ def pending_signals(runtime, path):
     writes the report, then asks) belongs to that question."""
     stats, found, asked = {"lines": 0, "parsed": 0}, set(), False  # walking back: `asked` is later in the turn
     try:
-        for entry in iter_entries_reversed(path, stats):
+        for entry, exec_turn in record_rows(runtime, path, stats):
             if runtime == "claude":
                 if entry.get("isSidechain"):
                     continue
@@ -6779,8 +6923,8 @@ def pending_signals(runtime, path):
                     idents = [ident] if ident else []
             else:
                 payload = entry.get("payload")
-                if not isinstance(payload, dict):
-                    continue
+                if exec_turn or not isinstance(payload, dict):
+                    continue  # a turn `codex exec` started is no human input: the walk goes on behind it
                 kind, ptype = entry.get("type"), payload.get("type")
                 if kind == "event_msg" and ptype == "task_started":
                     break
@@ -7185,13 +7329,14 @@ def claude_batch_close(entry, text):
 
 def armed_close_codex(path, ident, typed=False):
     """Same contract as armed_close_claude for a Codex rollout: the reply envelope to the question's call. With
-    `typed` the walk goes on past typed text after the reply."""
+    `typed` the walk goes on past typed text after the reply. The message of a turn that `codex exec` started is
+    passed over (codex_rows, each message placed exactly), so an envelope in such a turn closes nothing."""
     reply = stamp = None
-    for entry in iter_entries_reversed(path, {"lines": 0, "parsed": 0}):
+    for entry, exec_turn in codex_rows(path, {"lines": 0, "parsed": 0}, True):
         payload = entry.get("payload")
         if entry.get("type") == "compacted":
             return None
-        if not isinstance(payload, dict):
+        if exec_turn or not isinstance(payload, dict):
             continue
         kind, ptype, item = entry.get("type"), payload.get("type"), payload.get("item")
         if kind == "event_msg" and ptype == "item_completed" and isinstance(item, dict) and item.get("type") == "UserMessage":
@@ -7787,7 +7932,8 @@ def decide_call(runtime, payload, project, note):
             if held is not None:
                 return held
             note.update(rule="stop", id=pending["id"] if pending else None)
-            reason = WAITING_REASON.format(pending["id"], pending["report"]) if pending else DENY_REASON
+            reason = pending_text(runtime, WAITING_REASON).format(pending["id"], pending["report"]) if pending \
+                else pending_text(runtime, DENY_REASON)
             return deny(reason + (" Shell segment is not read-only: `{}`.".format(segment) if segment else ""))
     try:  # an exit never rides inside `keep`, whatever the grants: tools/ddl_run.py refuses it too
         wrapped = kept_exit(shell_command(payload.get("tool_input"))) \
@@ -8660,16 +8806,12 @@ def codex_prompt_rule(payload):
             if "task_started" not in line:
                 continue
             try:
-                entry = json.loads(line)
+                started = codex_exec_start(json.loads(line), turn)
             except ValueError:
                 continue
-            row = entry.get("payload") if isinstance(entry, dict) else None
-            if not isinstance(row, dict) or entry.get("type") != "event_msg" or row.get("type") != "task_started" \
-                    or row.get("turn_id") != turn:
+            if started is None:
                 continue
-            origin = row.get("turn_attribution")
-            if not isinstance(origin, dict) or origin.get("turn_trigger") != "exec" \
-                    or origin.get("turn_id", turn) != turn:
+            if not started:
                 return None
             rule = "exec"  # read on: no other row of this turn, in the lines read, may say otherwise
     except Exception:  # whatever fails while the record is read leaves the prompt the human's
@@ -8721,7 +8863,8 @@ def handle_user_prompt_submit(runtime, payload):
             "scheduled" if scheduled_prompt(payload.get("transcript_path"), prompt) else None
     elif runtime == "codex":
         # A child agent's spawn or message, and a turn that `codex exec` started: no human spoke there either,
-        # whatever the prompt holds. A question's reply envelope arrives in a turn of its own and is read below.
+        # whatever the prompt holds. A question's reply envelope arrives in the turn that held on for it, or in a
+        # turn of its own, and is read below.
         rule = codex_prompt_rule(payload)
     if rule:
         ledger_event(ledger_root(project), runtime, session, "prompt", rule=rule)
@@ -9335,7 +9478,8 @@ def handle_session_start(runtime, payload):
     if payload.get("source") in ("compact", "resume"):
         state, pending = pending_scan(runtime, payload)
         if state is True:
-            parts.append(PENDING_NOTICE.format(pending["id"], pending["report"]) if pending else NOTICE)
+            parts.append(pending_text(runtime, PENDING_NOTICE).format(pending["id"], pending["report"]) if pending
+                         else pending_text(runtime, NOTICE))
     try:  # a host that starts here without an instruction file of its own is told so, at every start
         missing = host_file_missing(runtime, project)
         if missing:
