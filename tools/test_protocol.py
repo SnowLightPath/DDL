@@ -7,7 +7,7 @@ generates for each host (one file per action: the implementations folded into th
 section and the operations' Implementation sections, linked by fragment) and over the source
 protocol with its {host} placeholders rendered and its hosts/<host>/ files beside it. The
 structure checks run against a minimal conforming source tree (skills/, protocol/, hosts/) and
-sixty-eight mutations of it (negative tests), so each check is shown to fail on the unit it counts.
+sixty-nine mutations of it (negative tests), so each check is shown to fail on the unit it counts.
 Installation checks build dist/ in a fixture repository and exercise the installer with disposable
 homes and projects; they do not claim that either host loaded a skill, trusted a hook or displayed
 a native UI.
@@ -1597,6 +1597,15 @@ class ProtocolTest(unittest.TestCase):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "approval.md", "Resume only when a submitted answer", "Resume without waiting for")
         self.assert_only_p16("protocol/approval.md", "Operation", "Resume only when a submitted answer ")
+
+    def test_p16_rejects_asynchronous_wait_that_ends_the_turn_on_every_host(self):
+        """An asynchronous host keeps its question answerable as its implementation says: the rule put back to a
+        turn that ends at the receipt on every host, which loses the answer where the host clears the question
+        then, fails."""
+        bundle = write_protocol_fixture(self.repo)
+        self.mutate(bundle / "approval.md", "keep the question answerable: as the implementation says, hold the turn "
+                    "open or end it once the request is accepted", "end the turn once the request is accepted")
+        self.assert_only_p16("protocol/approval.md", "Operation", "Synchronous: wait for the actual human answer.")
 
     def test_p16_rejects_receipt_or_silence_read_as_approval(self):
         bundle = write_protocol_fixture(self.repo)

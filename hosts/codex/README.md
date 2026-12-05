@@ -3,9 +3,9 @@
 Use DDL in the **Codex GUI** to describe what you want, review recommendations together, and keep the design aligned with the code.
 
 > [!NOTE]
-> **CLI notice:** The tested Codex CLI 0.166.0 Default cannot accept approval choices after a response ends.
+> **CLI notice:** The tested Codex CLI 0.166.0 Default cannot accept approval choices after a response ends, and a prompt given to `codex exec` or `codex exec resume` does not end a pending STOP.
 >
-> Use the GUI for decisions that need approval. See [supported use and limitations](#host-limits).
+> Use the GUI for decisions that need approval: DDL keeps the response running there, with Codex's `sleep` tool, until you answer the question. See [supported use and limitations](#host-limits).
 
 ## Quick start
 
@@ -90,6 +90,8 @@ Conversations that share a Run join it with `python3 .codex/hooks/ddl_gate.py ru
 The [approval implementation](approval.md#observed) and [Git review implementation](git-review.md#observed) record the tested desktop versions, dates and Coverage limits. These checks do not establish support for every Codex surface. The [Run implementation](run.md#coverage) lists what is unverified for the grant and the counts on Codex: whether a hook process can write the grant store; where the host supplies no transcript path, no grant is recorded. The [Git review implementation](git-review.md#coverage) adds that the hook's answer to a permission request is unchecked live, as is whether one of your own `prompt` rules still asks after it.
 
 The tested **Codex CLI 0.166.0 Default** could show a question but could not collect its answer after the response ended. DDL therefore leaves the work unapproved on that route, including Git recording and sending: typed approval cannot replace the missing native Git-review answer. Other versions may behave differently; support depends on whether the interface can collect the required approval.
+
+In the GUI, on **Codex Desktop 0.171.0-alpha.13.2 and 0.173.0-alpha.4.1**, a question whose response ended first was never answered, so DDL holds the response open with `sleep` instead of ending it. That the question stays answerable meanwhile, and that your answer ends the wait early, follows from the tools' descriptions and Codex's public source (rust-v0.171.0) and is not yet confirmed on a live host.
 
 See the [native question observations](../../docs/maintainers/README.md#native-question-observations) for request receipts, timeout metadata, and the distinction between tool arguments and app-server schema fields.
 

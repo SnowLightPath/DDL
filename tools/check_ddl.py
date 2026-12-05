@@ -275,11 +275,12 @@ PINS = {
                    "Name every design.md human gate whose evidence is ready, with the evidence, and every "
                    "detection that needs a STOP here; one submission passes them all. Never postpone a "
                    "prerequisite gate to bundle it with a later one whose evidence is not ready."),
-            "**Wait and resume.** Make the native question the final tool interaction while waiting:",
+            "**Wait and resume.** Make the native question the final tool interaction while waiting, except a wait "
+            "the implementation names:",
             Nested("**Wait and resume.**",
-                   "Synchronous: wait for the actual human answer. Asynchronous: end the turn once the request "
-                   "is accepted; a host-required final message holds only the same report and the pending "
-                   "status."),
+                   "Synchronous: wait for the actual human answer. Asynchronous: keep the question answerable: as "
+                   "the implementation says, hold the turn open or end it once the request is accepted; a "
+                   "host-required final message holds only the same report and the pending status."),
             Nested("**Wait and resume.**",
                    "Resume only when a submitted answer to the current report authorizes the work and scope now "
                    "proposed: verify the question/report association and the selected action, not an approval "
@@ -794,15 +795,15 @@ ADAPTER_PINS = {
 # or by its file. A reading sentence deleted outright, or reworded into a citation in brackets, does leave it:
 # that is the adversarial verifier's to see.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
-    ("validate", "validate", None, 42798),
-    ("draft", "draft", None, 82073),
-    ("realize-plan", "realize", 1, 89311),
-    ("realize-close", "realize", None, 99931),
-    ("reflect", "reflect", None, 55829),
-    ("commit", "commit", None, 74974),
-    ("docs", "docs", None, 42290),
-    ("refactoring", "refactoring", None, 53198),
-    ("resonate", "resonate", None, 42348),
+    ("validate", "validate", None, 43299),
+    ("draft", "draft", None, 82461),
+    ("realize-plan", "realize", 1, 89723),
+    ("realize-close", "realize", None, 101315),
+    ("reflect", "reflect", None, 56330),
+    ("commit", "commit", None, 76448),
+    ("docs", "docs", None, 42792),
+    ("refactoring", "refactoring", None, 53699),
+    ("resonate", "resonate", None, 42850),
 )
 # A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
 # one line. The words in the title's place are a read when they are a Reading map title, an error when they only
@@ -814,7 +815,7 @@ READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
                      r"|\bno [\w'-]+(?: to)?) $")
-EXECUTION_LIMIT = 83726  # the entry and every operation a command run can read
+EXECUTION_LIMIT = 85168  # the entry and every operation a command run can read
 FILE_LIMITS = {"run.md": 13131}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # What a session starts with. An instruction-file template is held to the gate's own start-up limit for an

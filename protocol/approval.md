@@ -34,8 +34,8 @@ Run these steps in order:
    - Open item selection only on request, in the interface's actual schema: a native checklist, multi-select or grouped form with one submission where the host supports it, else complete compatible subsets as native choices; never a serial question per proposal.
    - Prepare materially changed proposals again, preserving unaffected item IDs and still-valid approval.
    - Ask queued questions together, 2–4 per native call, most held first, when the human is back or no unheld work is left (notify once).
-3. **Wait and resume.** Make the native question the final tool interaction while waiting:
-   - Synchronous: wait for the actual human answer. Asynchronous: end the turn once the request is accepted; a host-required final message holds only the same report and the pending status.
+3. **Wait and resume.** Make the native question the final tool interaction while waiting, except a wait the implementation names:
+   - Synchronous: wait for the actual human answer. Asynchronous: keep the question answerable: as the implementation says, hold the turn open or end it once the request is accepted; a host-required final message holds only the same report and the pending status.
    - A synchronous answer is an input boundary even within the same turn; never ask the user to retype it.
    - Resume only when a submitted answer to the current report authorizes the work and scope now proposed: verify the question/report association and the selected action, not an approval word; a voluntary, unambiguous written `approve`, `yes` or `OK` stays valid for the report it clearly addresses.
    - Advance approval covers only design.md human gates listed in the report, when the answer names them or says they need not stop: they do not fire; mark each at once (Formats), pass them without ending the turn, and list each in the REPORT with what it would have shown.
