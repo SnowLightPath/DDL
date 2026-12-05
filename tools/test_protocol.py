@@ -7,7 +7,7 @@ generates for each host (one file per action: the implementations folded into th
 section and the operations' Implementation sections, linked by fragment) and over the source
 protocol with its {host} placeholders rendered and its hosts/<host>/ files beside it. The
 structure checks run against a minimal conforming source tree (skills/, protocol/, hosts/) and
-sixty-nine mutations of it (negative tests), so each check is shown to fail on the unit it counts.
+seventy mutations of it (negative tests), so each check is shown to fail on the unit it counts.
 Installation checks build dist/ in a fixture repository and exercise the installer with disposable
 homes and projects; they do not claim that either host loaded a skill, trusted a hook or displayed
 a native UI.
@@ -1606,6 +1606,14 @@ class ProtocolTest(unittest.TestCase):
         self.mutate(bundle / "approval.md", "keep the question answerable: as the implementation says, hold the turn "
                     "open or end it once the request is accepted", "end the turn once the request is accepted")
         self.assert_only_p16("protocol/approval.md", "Operation", "Synchronous: wait for the actual human answer.")
+
+    def test_p16_rejects_grant_recorded_for_the_asking_sessions_project(self):
+        """A grant belongs to the project its report was prepared in: recorded for whichever project the asking
+        session stands in, an approval given from one clone would grant another."""
+        bundle = write_protocol_fixture(self.repo)
+        self.mutate(bundle / "run.md", "for the project the report was prepared in",
+                    "for the project of the session that asked")
+        self.assert_only_p16("protocol/run.md", "Operation", "The gate records it, and a `confirm`, ")
 
     def test_p16_rejects_receipt_or_silence_read_as_approval(self):
         bundle = write_protocol_fixture(self.repo)
