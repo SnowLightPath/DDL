@@ -635,6 +635,24 @@ PINS = {
             "project; unavailable while a decision is pending. |",
         ),
     },
+    "hosts/codex/approval.md": {
+        "Mapping": (
+            "| Receipt | Async `accepted: true` is a receipt, not an answer: give no final message after it and "
+            "hold the turn with `sleep` (`duration_ms`, at most 12 hours a call, again when one runs out) until "
+            "the reply arrives in the same turn. |",
+            "| Timeout | Turn completion can clear the question (Observed): a screen without `sleep` cannot "
+            "collect approval (`interface unavailable`). |",
+        ),
+    },
+    "hosts/codex/git-review.md": {
+        "Mapping": (
+            "| `nativeRequest` | Unchanged as the `request_user_input_async` arguments (`title` with the five "
+            "lines, option labels; no descriptions or selection mode); after the receipt hold the turn "
+            "(Approval's Receipt row) for the `UserMessage` reply, which the hook matches by call ID, question "
+            "and selected action; an unreadable or unsupported reply denies even under `never`, "
+            "`bypassPermissions` or `dontAsk`. |",
+        ),
+    },
     "hosts/codex/flow.md": {
         "Mapping": (
             "| Subcommands | By the Snapshot row's gate path and clause (Host): `mail send --run <N-id> --to "
@@ -796,15 +814,15 @@ ADAPTER_PINS = {
 # or by its file. A reading sentence deleted outright, or reworded into a citation in brackets, does leave it:
 # that is the adversarial verifier's to see.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
-    ("validate", "validate", None, 44197),
-    ("draft", "draft", None, 83496),
-    ("realize-plan", "realize", 1, 90758),
-    ("realize-close", "realize", None, 102350),
-    ("reflect", "reflect", None, 57228),
-    ("commit", "commit", None, 76775),
-    ("docs", "docs", None, 43690),
-    ("refactoring", "refactoring", None, 54597),
-    ("resonate", "resonate", None, 43748),
+    ("validate", "validate", None, 45116),
+    ("draft", "draft", None, 84415),
+    ("realize-plan", "realize", 1, 91677),
+    ("realize-close", "realize", None, 103269),
+    ("reflect", "reflect", None, 58147),
+    ("commit", "commit", None, 77694),
+    ("docs", "docs", None, 44609),
+    ("refactoring", "refactoring", None, 55516),
+    ("resonate", "resonate", None, 44667),
 )
 # A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
 # one line. The words in the title's place are a read when they are a Reading map title, an error when they only
@@ -816,7 +834,7 @@ READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
                      r"|\bno [\w'-]+(?: to)?) $")
-EXECUTION_LIMIT = 86203  # the entry and every operation a command run can read
+EXECUTION_LIMIT = 87122  # the entry and every operation a command run can read
 FILE_LIMITS = {"run.md": 13268}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # What a session starts with. An instruction-file template is held to the gate's own start-up limit for an

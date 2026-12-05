@@ -13,7 +13,7 @@ Read with the Approval operation before a STOP or a design.md human gate; it nam
 | Receipt | An empty or dismissed result is no submission. |
 | Timeout | The host-only field `afkTimeoutMs` marks idle auto-resolution (Observed); the gate places no boundary on it. |
 | Mutating tools | Edit, Write, NotebookEdit, writing Bash, TaskCreate, TaskUpdate, `Agent`, `SendMessage` (MCP: the entry's Pending STOP). |
-| Human input boundary | An answered `AskUserQuestion`, an approved plan or a mid-turn message (`queued_command` attachment, `origin.kind` `human`); a `SendMessage` or a scheduled prompt (a `user` entry with `isMeta` true and `turnOrigin` `scheduled`) is not one. |
+| Human input boundary | An answered `AskUserQuestion`, an approved plan or a mid-turn message (`queued_command` attachment, `origin.kind` `human`); a message from another session or an agent of this one (`SendMessage`; a prompt beginning `<cross-session-message `, `<agent-message ` or `<teammate-message `; ledger rule `notification`) or a scheduled prompt (a `user` entry with `isMeta` true and `turnOrigin` `scheduled`) is not one and keeps the wait. |
 | Prepare | `python3 "$HOME/.claude/hooks/ddl_gate.py" prepare-report --runtime claude <<'EOF'`, the input JSON (Formats), `EOF`; or the project copy (start: Adapter paths). |
 | Hook | `.claude/hooks/ddl_gate.py` in `.claude/settings.json` (`--runtime claude`); permitted while pending: Read, Grep, Glob, LS, NotebookRead, WebFetch, WebSearch, ToolSearch, ListAgents, ReadNotifications, TaskGet, TaskList, `AskUserQuestion`, and Bash for the preparation and the literal reads (Approval Implementation). |
 

@@ -7,7 +7,7 @@ generates for each host (one file per action: the implementations folded into th
 section and the operations' Implementation sections, linked by fragment) and over the source
 protocol with its {host} placeholders rendered and its hosts/<host>/ files beside it. The
 structure checks run against a minimal conforming source tree (skills/, protocol/, hosts/) and
-seventy mutations of it (negative tests), so each check is shown to fail on the unit it counts.
+seventy-one mutations of it (negative tests), so each check is shown to fail on the unit it counts.
 Installation checks build dist/ in a fixture repository and exercise the installer with disposable
 homes and projects; they do not claim that either host loaded a skill, trusted a hook or displayed
 a native UI.
@@ -661,6 +661,12 @@ PINNED_RULES = {
     },
     "hosts/codex/start.md": {
         "Mapping": ("| Saved output | ", "| Snapshot | "),
+    },
+    "hosts/codex/approval.md": {
+        "Mapping": ("| Receipt | ", "| Timeout | "),
+    },
+    "hosts/codex/git-review.md": {
+        "Mapping": ("| `nativeRequest` | ",),
     },
     "hosts/codex/flow.md": {
         "Mapping": ("| Subcommands | ", "| Resources | ", "| Mail | "),
@@ -1510,7 +1516,7 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 109),
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 112),
                                            ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 40)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
@@ -1614,6 +1620,32 @@ class ProtocolTest(unittest.TestCase):
         self.mutate(bundle / "run.md", "for the project the report was prepared in",
                     "for the project of the session that asked")
         self.assert_only_p16("protocol/run.md", "Operation", "The gate records it, and a `confirm`, ")
+
+    def test_p16_rejects_codex_wait_weakened_in_place(self):
+        """Codex's side of the asynchronous wait is pinned row by row: after the receipt the turn is held, the
+        receipt is no answer, the wait is called again when it runs out, a screen without it cannot collect
+        approval, and a Git review waits the same way."""
+        write_protocol_fixture(self.repo)
+        held = ("give no final message after it and hold the turn with `sleep` (`duration_ms`, at most 12 hours a call, "
+                "again when one runs out) until the reply arrives in the same turn")
+        cases = (
+            ("hosts/codex/approval.md", "| Receipt | ", held, "end the turn after the receipt"),
+            ("hosts/codex/approval.md", "| Receipt | ", f"is a receipt, not an answer: {held}", "approves: resume at once"),
+            ("hosts/codex/approval.md", "| Receipt | ", ", again when one runs out", ""),
+            ("hosts/codex/approval.md", "| Timeout | ",
+             ": a screen without `sleep` cannot collect approval (`interface unavailable`)", ""),
+            ("hosts/codex/git-review.md", "| `nativeRequest` | ",
+             "after the receipt hold the turn (Approval's Receipt row) for the `UserMessage` reply",
+             "end the turn after the receipt and wait for the `UserMessage` reply"),
+        )
+        for path, opening, old, new in cases:
+            with self.subTest(path=path, new=new):
+                source = self.repo / path
+                original = source.read_text(encoding="utf-8")
+                self.assertIn(old, pin(path, "Mapping", opening))
+                self.mutate(source, old, new)
+                self.assert_only_p16(path, "Mapping", opening)
+                source.write_text(original, encoding="utf-8")
 
     def test_p16_rejects_receipt_or_silence_read_as_approval(self):
         bundle = write_protocol_fixture(self.repo)
@@ -2076,7 +2108,7 @@ class ProtocolTest(unittest.TestCase):
         write_protocol_fixture(self.repo)
         files = [(path, parts, check_ddl.check_protocol) for path, parts in check_ddl.PINS.items()]
         files += [(path, parts, check_ddl.check_shared_contract) for path, parts in check_ddl.ADAPTER_PINS.items()]
-        self.assertEqual(len(files), 21)
+        self.assertEqual(len(files), 23)
         for path, parts, check in files:
             with self.subTest(path=path):
                 rule = next(iter(parts.values()))[0]
