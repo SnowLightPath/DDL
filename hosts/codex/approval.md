@@ -38,5 +38,5 @@ Read before a STOP or design.md human gate, with Approval; names the choice tool
 - Untested: synchronous choice and independent host-cwd behavior.
 - Unverified on the real host: that the selector stays while `sleep` runs and that an answer ends it early (derived from the tool descriptions and the public source at rust-v0.171.0).
 - In `codex exec` a turn's `task_started` row was stamped before the UserPromptSubmit hook ran (Observed); unverified: Codex Desktop, and a hook that runs before the row is flushed. Without the row the prompt counts as the human's, as before.
-- Where the host flattens namespaced names (Observed), the gate permits `sleep` also as `clocksleep`, but knows `wait_agent` and `list_agents` only by their bare names: those two are denied while a decision is pending, and nothing that must be denied passes.
+- Where the host flattens namespaced names (Observed), `sleep`, `wait_agent` and `list_agents` pass under both names (`clocksleep`, `collaborationwait_agent`, `collaborationlist_agents`); any other namespaced tool name is held while a decision is pending.
 - Outside DDL projects (a working-directory-to-repository-root instruction file, below `$HOME`, carries `→ DDL-PROTOCOL`), each hook event returns at once.

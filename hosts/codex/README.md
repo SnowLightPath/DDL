@@ -93,7 +93,7 @@ The tested **Codex CLI 0.166.0 Default** could show a question but could not col
 
 In the GUI, on **Codex Desktop 0.171.0-alpha.13.2 and 0.173.0-alpha.4.1**, a question whose response ended first was never answered, so DDL holds the response open with `sleep` instead of ending it. That the question stays answerable meanwhile, and that your answer ends the wait early, follows from the tools' descriptions and Codex's public source (rust-v0.171.0) and is not yet confirmed on a live host.
 
-In **`codex exec` 0.171.0** (2026-12-05) the hook received a tool that Codex registers under a namespace by its flattened name: `clock.sleep` arrived as `clocksleep`, and `collaboration.list_agents` as `collaborationlist_agents`. While a decision is pending the gate permits the `sleep` wait under both names, but it knows `wait_agent` and `list_agents` only by their bare names, so on such a host those two calls are denied until you answer; nothing that must be denied is permitted by this.
+In **`codex exec` 0.171.0** (2026-12-05) the hook received a tool that Codex registers under a namespace by its flattened name: `clock.sleep` arrived as `clocksleep`, and `collaboration.list_agents` as `collaborationlist_agents`. While a decision is pending the gate lets `sleep` and the two waits `wait_agent` and `list_agents` pass under both names, the bare one and the flattened one, and holds every other namespaced tool name until you answer.
 
 See the [native question observations](../../docs/maintainers/README.md#native-question-observations) for request receipts, timeout metadata, and the distinction between tool arguments and app-server schema fields.
 
