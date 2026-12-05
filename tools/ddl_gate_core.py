@@ -115,10 +115,11 @@ the source.
 
 Decisions (JSON on stdout; the exit status is always 0):
   pre-tool-use        CLOSED and the tool may mutate -> permissionDecision "deny"; Codex's `sleep` (also under
-                      its flattened name `clocksleep`: SLEEP_TOOLS) is a wait like `wait`, `wait_agent` and an
-                      empty `write_stdin` when its input is the one key `duration_ms`, a whole number from 1 to
-                      43,200,000 (SLEEP_MS): it passes and ends nothing, and with any other input it is a call
-                      like any other;
+                      its flattened name `clocksleep`: SLEEP_TOOLS) is a wait like `wait`, `wait_agent` (also
+                      `collaborationwait_agent`) and an empty `write_stdin` when its input is the one key
+                      `duration_ms`, a whole number from 1 to 43,200,000 (SLEEP_MS): it passes and ends nothing,
+                      and with any other input it is a call like any other; `list_agents` is a read under the
+                      name `collaborationlist_agents` too;
                       a question carrying an ID must equal the prepared request (else "deny"), and
                       while CLOSED a question without the pending ID is denied; a Claude call of 2 to 4
                       questions passes when each is a queued report's unchanged question, and each is
@@ -165,7 +166,11 @@ Decisions (JSON on stdout; the exit status is always 0):
                       record: Claude Code names it, and for Codex, whose child has a forked record of its
                       own, it is the regular file named for the session beside that one or in an earlier
                       day of the sessions tree (parent_record), so a decision the parent prepared after the
-                      spawn stops the child too; the gate's `mail send … --file - <<'DELIM'`, in that exact
+                      spawn stops the child too; an event of a Codex child proves and records no answer
+                      (child_event: no `answered` line, no grant, no confirmation, no Git review match,
+                      whichever record its payload reaches, since the agent that started a child wrote the
+                      first message of the child's record), and the session's own next event records what
+                      its record holds; the gate's `mail send … --file - <<'DELIM'`, in that exact
                       shape (mail_from_input), is decided by its first line; and a here-document operator
                       behind a `#` or inside a quote is none (here_operator): the lines after it are read;
                       a Git write and a ledger write are looked for in the command as it stands and as bash
@@ -184,19 +189,25 @@ Decisions (JSON on stdout; the exit status is always 0):
   stop                writes the marker file when the turn ended with a report; prints nothing
                       (it also records an approved grant the tool path has not seen yet, and keeps the
                       notebook's outline file current, as user-prompt-submit and session-start do)
-  user-prompt-submit  first records the answers the record already holds, then removes the marker (a human
-                      spoke); on Claude a prompt that starts like a worker's completion notice, a message
-                      from another session, from an agent of this one or from a teammate (it begins
+  user-prompt-submit  first decides whose prompt it is. The human's records the answers the record already
+                      holds and then removes the marker (a human spoke). Any other is no human: it keeps
+                      the marker, the epoch and the asked questions, is logged as `prompt` with its rule and
+                      records nothing else, no answer either (the session's next tool call or Stop records
+                      one the record holds). On Claude, with rule `notification`: a prompt that starts,
+                      behind blanks and byte-order marks (past_lead), like a worker's completion notice, a
+                      message from another session, from an agent of this one or from a teammate (it begins
                       `<cross-session-message `, `<agent-message ` or `<teammate-message `) or another
-                      envelope (NOT_HUMAN_PREFIXES) is no human: it keeps
-                      the marker, the epoch and the asked questions and is logged as `prompt` with rule
-                      `notification`; so is a prompt the host fired on a schedule (the record's newest
-                      `user` entry is `isMeta`, turnOrigin `scheduled`, with the same text), with rule
-                      `scheduled`; on Codex so is a prompt whose payload names a child agent (`agent_id`:
-                      its spawn, or a message sent to it), with rule `agent`, and one whose own turn the
-                      record shows as started by `codex exec` (the `task_started` row of the payload's
-                      `turn_id` carries turn_attribution.turn_trigger `exec`), with rule `exec`
-                      (codex_prompt_rule); any other Codex prompt is the human's; prints nothing
+                      envelope (NOT_HUMAN_PREFIXES), and a prompt whose own row the record already holds as
+                      another's (recorded_prompt: in the last SCHEDULED_LINES lines, the newest `user` entry
+                      or a `queued_command` attachment with the prompt's text that the record's reading does
+                      not take for the human's, as a message a peer queued in plain words); with rule
+                      `scheduled`: a prompt the host fired on a schedule (that `user` entry is `isMeta`,
+                      turnOrigin `scheduled`). On Codex, with rule `agent`: a prompt whose payload names a
+                      child agent (`agent_id`: its spawn, or a message sent to it); with rule `exec`: one
+                      whose own turn `codex exec` started (a `task_started` row that names the payload's
+                      `turn_id` carries turn_attribution.turn_trigger `exec`, wherever in the record it
+                      stands and whatever another start row of that turn says: exec_turns,
+                      codex_prompt_rule); any other Codex prompt is the human's; prints nothing
   session-start       compact/resume while CLOSED -> additionalContext with a notice (naming the
                       pending ID and report when known);
                       a host that has no instruction file of its own beside the one with the marker
@@ -234,7 +245,15 @@ until the marker is cleared. An answered AskUserQuestion and an approved plan co
 (toolUseResult / permissionDecision from the user), and so does a message the human typed mid-turn (a
 queued_command attachment of human origin; one of another origin, a peer's message, is none). In a Codex
 record a turn that `codex exec` started is no human input (codex_rows): its start and its user messages end
-no wait and void no proof, and a reply envelope in one answers nothing. A prepared ID older than the session's
+no wait and void no proof, and a reply envelope in one answers nothing. Which turns those are is read once,
+for the prompt's hook and every reading of the record alike (exec_turns): each `task_started` row whose
+trigger is `exec` makes the turns it names such turns, at any distance from their messages; a turn with no such
+row, a trigger the gate does not know and a row without attribution stay the human's. The turns are remembered
+per record, in `<state dir>/turns/<a hash of the record's path>.json` beside the bytes they were read from, so
+a later call reads only what the record gained since (a start row written after a hook ran is found by the
+next). A memory that is missing, unreadable, another user's or another file's costs one reading of the whole
+record and never the decision; one that cannot be written costs that reading at every call. A prepared ID
+older than the session's
 `.git-epoch` (resume, compaction, fork, clear, or a new prompt) covers nothing. A grant without confirmations,
 asked alone and not queued, is the exception (approved_report): typed text after the human's submitted first
 option does not void it, nor does an epoch that moved after that answer, unless a later close of any question
@@ -323,7 +342,8 @@ INTERNAL = "DDL gate: internal error ({}: {}); the call was allowed (fail-open).
 READ_ONLY_TOOLS = {"Read", "Grep", "Glob", "WebFetch", "WebSearch", "ToolSearch", "ListAgents", "ReadNotifications",
                    "LS", "NotebookRead"}
 SAFE_TOOLS = {"claude": READ_ONLY_TOOLS | {"TaskGet", "TaskList", "AskUserQuestion"},
-              "codex": {"view_image", "list_agents", "request_user_input", "request_user_input_async"}}
+              "codex": {"view_image", "list_agents", "collaborationlist_agents", "request_user_input",
+                        "request_user_input_async"}}
 SHELL_TOOLS = {"claude": {"Bash"}, "codex": {"Bash", "shell", "exec_command", "local_shell", "shell_command"}}
 READ_ONLY_PROGRAMS = {"cat", "head", "tail", "sed", "grep", "rg", "egrep", "fgrep", "wc", "ls", "find", "stat",
                       "file", "which", "type", "echo", "printf", "pwd", "env", "diff", "cmp", "sort", "uniq", "cut",
@@ -352,9 +372,13 @@ PUSH_FORM_REASON = ("DDL gate: this Git push form cannot be read as one plain `g
 NOT_HUMAN_PREFIXES = ("Another Claude session sent a message", "<cross-session-message ", "<agent-message ",
                       "<teammate-message ", "<task-notification>", "<system-reminder>", "<local-command",
                       "<command-name>", "[Request interrupted")
-# Record lines, from the end, in which a prompt's own scheduled entry (Claude) or its turn's start (Codex) is sought;
-# and the entries before a user message of a Codex record in which the start of its turn is sought (codex_rows).
+# Record lines, from the end, in which a Claude prompt's own row is sought (recorded_prompt).
 SCHEDULED_LINES = 64
+# What the gate remembers of a Codex record's turns (exec_turns): the memory's schema, the bytes before the remembered
+# end whose hash shows that the record only grew, and the bytes of a record read at a time.
+TURNS_VERSION = 1
+TURNS_TAIL = 256
+TURNS_BLOCK = 1 << 20
 ASSIGNMENT = _Pattern("ASSIGNMENT", r"[A-Za-z_][A-Za-z0-9_]*=")
 REDIRECT = _Pattern("REDIRECT", r">>?")
 # A whole token that is a harmless redirect (`2>&1`, `2>/dev/null`, `<in`) or a bare operator (`>`, `2>>`, `<`).
@@ -504,7 +528,12 @@ CODEX_TEXTS = {
     PENDING_NOTICE: ("DDL gate: report {} is awaiting the user's answer (report: {}). Prepare it again under a new ID, "
                      "ask its question and keep the turn open with `sleep` until the answer arrives in this turn "
                      "(where there is no `sleep`, stop with `interface unavailable`); do not continue the phase.")}
-# Codex registers `sleep` under a namespace and flattens the name for hooks; which name a real host sends is unverified.
+# A tool that Codex registers under a namespace reaches a hook by its flattened name, namespace and name joined
+# without a separator: two `codex exec` 0.171.0 sessions sent `clocksleep` (namespace `clock`) and
+# `collaborationlist_agents` (namespace `collaboration`) on 2026-12-05. So `sleep`, `list_agents` (SAFE_TOOLS) and
+# `wait_agent` (is_mutating, whose flattened name follows from the other two and was not seen itself) are each known
+# by both names, the plain one for a host that registers the tool without a namespace. Nothing strips a namespace:
+# every other name is the tool's own, as written here.
 SLEEP_TOOLS = ("sleep", "clocksleep")
 SLEEP_MS = 12 * 60 * 60 * 1000  # the longest one `sleep` takes: `duration_ms` is a whole number from 1 to this
 
@@ -3028,13 +3057,13 @@ def native_git_choice(runtime, path):
     Match native request/result IDs, not an approval word, an assistant-authored receipt, or any
     assistant text: the question itself carries the review (its ID line). The walk stops at the
     matching request; a later human message, compaction, or unreadable record invalidates the proof.
-    On Codex a turn that `codex exec` started is no human input (codex_rows, each message placed exactly): its
-    start and its message are passed over, so a reply envelope in such a turn is no answer.
+    On Codex a turn that `codex exec` started is no human input (codex_rows): its start and its message are passed
+    over, so a reply envelope in such a turn is no answer.
     """
     stats = {"lines": 0, "parsed": 0}
     answer, request_id, title = None, None, None
     try:
-        for entry, exec_turn in record_rows(runtime, path, stats, True):
+        for entry, exec_turn in record_rows(runtime, path, stats):
             if _git_review_deadline and time.monotonic() >= _git_review_deadline:
                 return None
             if entry.get("isSidechain"):
@@ -3099,7 +3128,7 @@ def answer_past_input(runtime, path):
     stats = {"lines": 0, "parsed": 0}
     answer, request_id, title, stamp, typed, closed = None, None, None, None, False, {}
     try:
-        for entry, exec_turn in record_rows(runtime, path, stats, True):
+        for entry, exec_turn in record_rows(runtime, path, stats):
             if entry.get("isSidechain"):
                 continue
             if entry.get("isCompactSummary") or entry.get("type") == "compacted":
@@ -3174,7 +3203,22 @@ def answer_past_input(runtime, path):
     return None
 
 
+def child_event(runtime, payload):
+    """True for a Codex event whose payload names a child agent (a non-empty string `agent_id`). No answer is taken
+    from the record of such an event, whatever it holds and whichever record it is: the first message of a child's
+    own record is written by the agent that started it, so nothing there is the human's, and the record such a
+    payload leads to is not known to be another. Such an event writes no `answered`, proves no grant and no
+    confirmation, and matches no Git review; the session's own next event reads its own record. The pending state
+    is another matter: the parent's decision still decides a child's call (as_decided). Claude Code names the
+    parent's record in a child's payload, and a child's entries in it are marked as a sidechain and never read, so
+    there the record stays a source."""
+    agent = payload.get("agent_id")
+    return runtime == "codex" and isinstance(agent, str) and bool(agent)
+
+
 def approved_git_review(runtime, payload):
+    if child_event(runtime, payload):
+        raise ValueError("a child agent's call proves no answer; the session that asked runs the reviewed command.")
     proof = native_git_choice(runtime, payload.get("transcript_path"))
     if not proof:
         raise ValueError("no submitted native answer to a prepared Git review question is recorded.")
@@ -3227,7 +3271,9 @@ def approved_report(runtime, payload, ident=None):
     A grant without confirmations, asked alone and not queued, is proved also from the latest submitted answer that
     later typed text or a message typed mid-turn follows (answer_past_input), and may predate the epoch when the epoch
     moved after that answer's time, never when it predates the last resume, compaction, fork or clear
-    (`.session-epoch`)."""
+    (`.session-epoch`). A Codex child agent's event proves nothing (child_event)."""
+    if child_event(runtime, payload):
+        raise ValueError("a child agent's event proves no answer.")
     path, session = payload.get("transcript_path"), payload.get("session_id")
     proof = native_git_choice(runtime, path)
     if not proof and ident and runtime == "claude":
@@ -3422,11 +3468,12 @@ def git_review_guard(runtime, payload, note=None):
 
 # --- conversation records -------------------------------------------------------------------
 
-def iter_lines_reversed(path, block=65536):
-    """Yield the lines of a file from the last to the first, decoded leniently."""
+def iter_lines_reversed(path, block=65536, end=None):
+    """Yield the lines of a file from the last to the first, decoded leniently; with `end`, those of its first `end`
+    bytes."""
     with open(path, "rb") as fh:
         fh.seek(0, os.SEEK_END)
-        pos = fh.tell()
+        pos = fh.tell() if end is None else min(end, fh.tell())
         tail = b""
         while pos > 0:
             step = min(block, pos)
@@ -3439,9 +3486,10 @@ def iter_lines_reversed(path, block=65536):
         yield tail.decode("utf-8", "replace")
 
 
-def iter_entries_reversed(path, stats):
-    """Yield the JSON objects of a JSONL file right to left; `stats` counts non-blank and parsed lines."""
-    for line in iter_lines_reversed(path):
+def iter_entries_reversed(path, stats, end=None):
+    """Yield the JSON objects of a JSONL file right to left (with `end`, of its first `end` bytes); `stats` counts
+    non-blank and parsed lines."""
+    for line in iter_lines_reversed(path, end=end):
         if not line.strip():
             continue
         stats["lines"] += 1
@@ -3454,99 +3502,152 @@ def iter_entries_reversed(path, stats):
             yield entry
 
 
-def codex_exec_start(entry, turn=None):
-    """Whether a Codex rollout entry is the `task_started` row of a turn that `codex exec` (or `codex exec resume`)
-    started: its turn_attribution.turn_trigger is "exec" and the attribution names no other turn than the row does.
-    None when the entry is no `task_started` row, or not the one of the turn `turn` when one is asked for. A row
-    without the attribution and any other trigger (`composer`, `realtime`, `edit_user_message`,
-    `send_user_message_async_question`, and one this gate does not know) is False: the human's turn."""
+def codex_start(entry):
+    """(started by `codex exec`, the turn IDs the row names) for the `task_started` row of a Codex rollout; None for
+    any other entry. `codex exec` (or `codex exec resume`) started the turn when the row's
+    turn_attribution.turn_trigger is "exec". A row without the attribution and any other trigger (`composer`,
+    `realtime`, `edit_user_message`, `send_user_message_async_question`, and one this gate does not know) say it did
+    not: the human's turn. The IDs are the row's own `turn_id` and the attribution's, each a non-empty string; in
+    every record seen the two are one."""
     row = entry.get("payload") if isinstance(entry, dict) else None
     if not isinstance(row, dict) or entry.get("type") != "event_msg" or row.get("type") != "task_started":
         return None
-    own = row.get("turn_id")
-    if turn is not None and own != turn:
-        return None
     origin = row.get("turn_attribution")
-    return isinstance(origin, dict) and origin.get("turn_trigger") == "exec" and origin.get("turn_id", own) == own
+    origin = origin if isinstance(origin, dict) else {}
+    names = {name for name in (row.get("turn_id"), origin.get("turn_id")) if isinstance(name, str) and name}
+    return origin.get("turn_trigger") == "exec", names
 
 
-def codex_rows(path, stats, exact=False):
+def exec_starts(data):
+    """The IDs of the turns that `codex exec` started by the `task_started` rows in `data`, lines of a Codex rollout
+    as bytes: every turn that such a row with the trigger `exec` names (codex_start). Only a line that holds the
+    bytes `task_started`, as the host writes the word, is parsed."""
+    found, at = set(), data.find(b"task_started")
+    while at >= 0:
+        first, last = data.rfind(b"\n", 0, at) + 1, data.find(b"\n", at)
+        last = len(data) if last < 0 else last
+        try:
+            started = codex_start(json.loads(data[first:last].decode("utf-8", "replace")))
+        except ValueError:
+            started = None  # a truncated or foreign line
+        if started and started[0]:
+            found |= started[1]
+        at = data.find(b"task_started", last)
+    return found
+
+
+def turn_memory(path):
+    """`<state dir>/turns/<hash of the record's path>.json`: what exec_turns remembers of the record at `path`. It is
+    kept by the record, not by the session: a child agent's call that is decided by its parent's record and the
+    parent's own calls share it."""
+    name = sha256_hex(os.path.abspath(path).encode("utf-8", "surrogateescape"))[:32]
+    return os.path.join(state_base(), "turns", name + ".json")
+
+
+def record_tail(fh, end):
+    """The SHA-256 of the TURNS_TAIL bytes before `end` in the open record `fh` (of all of them, when fewer)."""
+    fh.seek(max(0, end - TURNS_TAIL))
+    return sha256_hex(fh.read(min(end, TURNS_TAIL)))
+
+
+def remembered_turns(memory, fh, node, size):
+    """(end, turns) as the file `memory` holds them, when it is this user's own file and speaks of the record `fh` as
+    it still stands: the same file (device and inode `node`), `size` bytes long and so no shorter than the
+    remembered end, with the bytes before that end that it had (record_tail). Else (0, no turns), whatever is wrong
+    with the memory (missing, unreadable, another user's, of another schema, of a record that was replaced or cut):
+    the record is then read from its beginning, and no turn is taken for the human's because the memory failed."""
+    try:
+        with open(memory, encoding="utf-8") as kept:
+            own = not hasattr(os, "getuid") or os.fstat(kept.fileno()).st_uid == os.getuid()
+            known = json.load(kept) if own else None
+        end, turns = known["end"], known["exec"]
+        if known["version"] == TURNS_VERSION and known["node"] == node and type(end) is int and 0 <= end <= size \
+                and type(turns) is list and all(type(turn) is str for turn in turns) \
+                and known["tail"] == record_tail(fh, end):
+            return end, set(turns)
+    except Exception:
+        pass
+    return 0, set()
+
+
+def remember_turns(memory, fh, node, end, turns):
+    """Write what exec_turns read of the record `fh` up to `end`. A failure costs the next call that reading again
+    and nothing else."""
+    try:
+        private_directory(os.path.dirname(memory))
+        write_whole(memory, json.dumps({"version": TURNS_VERSION, "node": node, "end": end,
+                                        "tail": record_tail(fh, end), "exec": sorted(turns)}))
+    except Exception:
+        pass
+
+
+def exec_turns(path):
+    """(turns, end): the IDs of the turns of the Codex rollout at `path` that `codex exec` (or `codex exec resume`)
+    started, and the number of the record's bytes this reading stands for. Every reader of a Codex record asks
+    here whose input a turn is, so that all of them decide alike: the prompt's rule (codex_prompt_rule), the pending
+    state, and the proofs of an answer, a grant, a confirmation and a Git review (codex_rows, which reads the same
+    `end` bytes and no row written after them).
+
+    A turn is one `codex exec` started when any `task_started` row names it with the trigger `exec` (codex_start),
+    whatever another start row of that turn says and however far the row stands from the turn's messages. Every
+    other turn is the human's: one whose start rows carry another trigger or no attribution, and one without a
+    start row (an older record).
+
+    The decision is remembered (turn_memory): the IDs found, and the end of the last whole line read. A later call
+    reads only the bytes the record gained since, so a start row that was not yet written is found by the call
+    after it, and the record is read whole only once. An unfinished last line is read on every call and never
+    remembered. Without a usable memory (remembered_turns) the record is read from its beginning, each time until
+    the memory can be written. OSError when the record cannot be read."""
+    memory = turn_memory(path)
+    with open(path, "rb") as fh:
+        status = os.fstat(fh.fileno())
+        size, node = status.st_size, [status.st_dev, status.st_ino]
+        start, turns = remembered_turns(memory, fh, node, size)
+        at, carry, known = start, b"", len(turns)
+        fh.seek(start)
+        while at + len(carry) < size:
+            chunk = fh.read(min(TURNS_BLOCK, size - at - len(carry)))
+            if not chunk:
+                break
+            cut = chunk.rfind(b"\n") + 1
+            if not cut:
+                carry += chunk
+                continue
+            turns |= exec_starts(carry + chunk[:cut])
+            at, carry = at + len(carry) + cut, chunk[cut:]
+        if at != start or len(turns) != known:
+            remember_turns(memory, fh, node, at, turns)
+        return turns | exec_starts(carry), at + len(carry)
+
+
+def codex_rows(path, stats):
     """(entry, mark) for the entries of a Codex rollout from the last to the first (iter_entries_reversed). The mark
-    is True for a row that is no human input because `codex exec` started its turn: the turn's `task_started` row
-    (codex_exec_start), and every `item_completed` UserMessage row that names that turn's ID, whatever it holds: a
-    reply envelope there is no answer. No reader takes such a row for the human's: it ends no wait, moves no
-    boundary and voids no later answer.
+    is True for a row that is no human input because `codex exec` started its turn (exec_turns): a `task_started`
+    row that says so itself or names such a turn, and every `item_completed` UserMessage row whose `turn_id` is such
+    a turn's, whatever it holds: a reply envelope there is no answer. No reader takes a marked row for the human's:
+    it ends no wait, moves no boundary and voids no later answer.
 
-    The start of a message's turn is found by the turn ID alone, among the entries behind the message and the
-    SCHEDULED_LINES entries before it (in the records seen it stood 3 to 12 rows before the first message of a turn
-    `codex exec` started, which had no other). A message whose turn's start is not among them is marked None, which
-    the readers of the pending state take for the human's (every call reads that state, and the marker holds a wait
-    whatever the record says); with `exact`, for the proof of an answer, codex_exec_turn reads on to the start
-    however far it is. False is everything else: a message without a turn ID, one of a turn with another trigger
-    or without the attribution, and one of a turn two of whose starts disagree (no record seen had two; the
-    prompt's rule reads them alike, codex_prompt_rule). Each of those is the human's."""
-    rows, ahead, turns = iter_entries_reversed(path, stats), [], {}
-
-    def pull():
-        entry = next(rows, None)
-        started = codex_exec_start(entry) if entry is not None else None
-        if started is not None and isinstance(entry["payload"].get("turn_id"), str):
-            turns[entry["payload"]["turn_id"]] = started and turns.get(entry["payload"]["turn_id"], True)
-        return entry
-
-    while True:
-        entry = ahead.pop(0) if ahead else pull()
-        if entry is None:
-            return
-        started = codex_exec_start(entry)
+    A message belongs to a turn by its turn ID alone, wherever the turn's start stands. Everything else is marked
+    False and is the human's where it is input at all: a message without a turn ID, and one of a turn that no start
+    row gives to `codex exec`."""
+    turns, end = exec_turns(path)
+    for entry in iter_entries_reversed(path, stats, end):
+        started = codex_start(entry)
         if started is not None:
-            yield entry, started
+            yield entry, started[0] or not turns.isdisjoint(started[1])
             continue
         payload = entry.get("payload")
         item = payload.get("item") if isinstance(payload, dict) and entry.get("type") == "event_msg" \
             and payload.get("type") == "item_completed" else None
         turn = payload.get("turn_id") if isinstance(item, dict) and item.get("type") == "UserMessage" else None
-        if not isinstance(turn, str) or not turn:
-            yield entry, False
-            continue
-        while len(ahead) < SCHEDULED_LINES:  # all of them, so that every start of the turn among them is heard
-            more = pull()
-            if more is None:
-                break
-            ahead.append(more)
-        if exact and turn not in turns:
-            turns[turn] = codex_exec_turn(path, turn)
-        yield entry, turns.get(turn)
+        yield entry, isinstance(turn, str) and turn in turns
 
 
-def record_rows(runtime, path, stats, exact=False):
+def record_rows(runtime, path, stats):
     """codex_rows for a Codex rollout; for a Claude record its entries from the last to the first, none marked."""
     if runtime == "codex":
-        return codex_rows(path, stats, exact)
+        return codex_rows(path, stats)
     return ((entry, False) for entry in iter_entries_reversed(path, stats))
-
-
-def codex_exec_turn(path, turn):
-    """True when the rollout has a `task_started` row of the turn `turn` and each one says that `codex exec` started
-    it (codex_exec_start). The record is read from the end, parsing only the lines that name a turn's start: as far
-    as the first such row that says otherwise, and to its beginning when none does. False for no turn ID and for
-    a record without such a row: the human's turn. codex_rows asks this for the proof of an answer, of a message
-    whose turn's start it did not reach: a reply envelope is never an answer in a turn `codex exec` started, however
-    far into the turn it stands, and no message of such a turn stands between a question and its answer."""
-    found = False
-    if not isinstance(turn, str) or not turn:
-        return found
-    for line in iter_lines_reversed(path):
-        if "task_started" not in line:
-            continue
-        try:
-            started = codex_exec_start(json.loads(line), turn)
-        except ValueError:
-            continue
-        if started is False:
-            return False
-        found = found or started is True
-    return found
 
 
 def has_report(text) -> bool:
@@ -3597,6 +3698,14 @@ def is_dialog_answer_claude(entry) -> bool:
     return "plan" in result and "approved your plan" in tool_result_text(entry)
 
 
+def past_lead(text):
+    """`text` without the whitespace and the byte-order marks it begins with: a tag behind them still opens it."""
+    at = 0
+    while at < len(text) and (text[at].isspace() or text[at] == "\ufeff"):
+        at += 1
+    return text[at:]
+
+
 def is_human_prompt_claude(entry) -> bool:
     """True when a `user` entry is something the human typed, queued, accepted, or decided in a dialog, or an
     `attachment` entry is a message the human typed while a turn ran (a queued_command of human origin)."""
@@ -3629,7 +3738,7 @@ def is_human_prompt_claude(entry) -> bool:
     if "turnOrigin" in entry:
         return entry.get("turnOrigin") == "human"
     # Legacy entries carry no origin: judge the text itself (an image-only entry counts as not human).
-    text = claude_text(entry).lstrip()
+    text = past_lead(claude_text(entry))
     return bool(text) and not text.startswith(NOT_HUMAN_PREFIXES)
 
 
@@ -4793,7 +4902,7 @@ def is_mutating(runtime, tool_name, tool_input) -> tuple[bool, str]:
             return not (set(tool_input) == {"duration_ms"} and type(value) is int and 1 <= value <= SLEEP_MS), ""
         fields = {"write_stdin": {"session_id", "chars", "max_output_tokens", "yield_time_ms"},
                   "wait": {"ids", "timeout_ms", "cell_id", "max_tokens", "yield_time_ms", "terminate"},
-                  "wait_agent": {"timeout_ms"}}
+                  "wait_agent": {"timeout_ms"}, "collaborationwait_agent": {"timeout_ms"}}
         if tool_name in fields and set(tool_input) <= fields[tool_name]:
             if tool_name == "write_stdin":
                 return (tool_input.get("chars", "") != ""), ""
@@ -7385,9 +7494,9 @@ def claude_batch_close(entry, text):
 def armed_close_codex(path, ident, typed=False):
     """Same contract as armed_close_claude for a Codex rollout: the reply envelope to the question's call. With
     `typed` the walk goes on past typed text after the reply. The message of a turn that `codex exec` started is
-    passed over (codex_rows, each message placed exactly), so an envelope in such a turn closes nothing."""
+    passed over (codex_rows), so an envelope in such a turn closes nothing."""
     reply = stamp = None
-    for entry, exec_turn in codex_rows(path, {"lines": 0, "parsed": 0}, True):
+    for entry, exec_turn in codex_rows(path, {"lines": 0, "parsed": 0}):
         payload = entry.get("payload")
         if entry.get("type") == "compacted":
             return None
@@ -7499,9 +7608,10 @@ def observe_answers(runtime, payload, root):
     With nothing armed this is one stat. A question whose answer the record does not hold yet stays armed,
     also behind a question asked after it, until a typed prompt, a compaction or a resume retires them all. The
     answer to a grant without confirmations, not queued, is found also behind typed text (that prompt's own record
-    entry included), since its proof reads past it."""
+    entry included), since its proof reads past it. A Codex child agent's event closes nothing (child_event): the
+    questions stay armed for the session's own next event."""
     session = payload.get("session_id")
-    if not os.path.exists(asked_marker(session)):
+    if child_event(runtime, payload) or not os.path.exists(asked_marker(session)):
         return
     find = armed_close_codex if runtime == "codex" else armed_close_claude
     armed = armed_questions(session)
@@ -8836,63 +8946,73 @@ def handle_stop(runtime, payload):
     return None
 
 
-def scheduled_prompt(path, prompt):
-    """True when Claude's record shows `prompt` as one the host fired on a schedule (cron, /loop: a new turn while
-    the session is idle): its newest `user` entry, sidechains aside, is `isMeta` with turnOrigin "scheduled" and
-    carries that text. At most SCHEDULED_LINES lines are read from the end; anything else is False, a human prompt
-    (an entry not written yet costs at worst a preparation)."""
+def queued_text(entry) -> str:
+    """The text of a message that Claude Code queued while a turn ran, from its `queued_command` attachment entry;
+    "" for any other entry."""
+    attachment = entry.get("attachment")
+    if entry.get("type") != "attachment" or not isinstance(attachment, dict) \
+            or attachment.get("type") != "queued_command":
+        return ""
+    return claude_text({"message": {"content": attachment.get("prompt")}})
+
+
+def recorded_prompt(path, prompt):
+    """Why Claude's record shows `prompt` as one no human typed, or None: by the prompt's own row, where the record
+    already holds it. At most SCHEDULED_LINES lines are read from the end, sidechains aside, for the newest row that
+    carries the prompt's text (blanks around it aside): the newest `user` entry, or a message queued while a turn
+    ran (queued_text), which later tool results may stand behind.
+
+    `scheduled`: that `user` entry is `isMeta` with turnOrigin "scheduled" (cron, /loop: a new turn the host fired
+    while the session was idle). `notification`: the row is one the record's own reading takes for no human input
+    (is_human_prompt_claude: a queued message whose origin is not the human's, a `user` entry of another origin),
+    though nothing at the prompt's start says so. None: the row is the human's, or it is not among the lines read
+    (not written yet, which costs at worst a preparation; then only the prompt's start can tell), or the record
+    cannot be read. A prompt without text has no row to find."""
+    wanted, newest = prompt.strip(), True
+    if not wanted:
+        return None
     try:
         for n, line in enumerate(iter_lines_reversed(path)):
             if n >= SCHEDULED_LINES:
-                return False
+                return None
             try:
                 entry = json.loads(line) if line.strip() else None
             except ValueError:
                 continue
-            if not isinstance(entry, dict) or entry.get("isSidechain") or entry.get("type") != "user":
+            if not isinstance(entry, dict) or entry.get("isSidechain"):
                 continue
-            return entry.get("isMeta") is True and entry.get("turnOrigin") == "scheduled" \
-                and claude_text(entry).strip() == prompt.strip()
+            if entry.get("type") == "user":
+                own, newest = newest and claude_text(entry).strip() == wanted, False
+                if own and entry.get("isMeta") is True and entry.get("turnOrigin") == "scheduled":
+                    return "scheduled"
+            else:
+                own = queued_text(entry).strip() == wanted
+            if own:
+                return None if is_human_prompt_claude(entry) else "notification"
     except (OSError, TypeError, AttributeError):
-        return False
-    return False
+        return None
+    return None
 
 
 def codex_prompt_rule(payload):
     """Why a Codex prompt is not the human's, or None when it is the human's.
 
     `agent`: the payload names a child agent (a non-empty string `agent_id`), so the prompt is the child's spawn or
-    a message sent to it. `exec`: the record shows the prompt's own turn as started by `codex exec` (or `codex exec
-    resume`): the `task_started` row whose `turn_id` is the payload's carries turn_attribution.turn_trigger "exec".
-    That row is found by its turn ID alone, never by its place or by the prompt's text, in at most SCHEDULED_LINES
-    lines from the end. Everything else is the human's: no `turn_id` in the payload, no such row (not written yet,
-    or beyond the lines read), a record that cannot be read, a row without the attribution, any other trigger
-    (`composer`, `realtime`, `edit_user_message`, and one this gate does not know), an attribution that names
-    another turn, and two rows of that turn that disagree."""
+    a message sent to it. `exec`: the record gives the prompt's own turn, the payload's `turn_id`, to `codex exec`
+    (or `codex exec resume`): a `task_started` row with the trigger `exec` names it, wherever that row stands
+    (exec_turns, the one reading every reader of the record shares). The turn is found by its ID alone, never by its
+    place or by the prompt's text. Everything else is the human's: no `turn_id` in the payload, no such row (not
+    written yet: the next reading finds it), a record that cannot be read, a row without the attribution, and any
+    other trigger (`composer`, `realtime`, `edit_user_message`, and one this gate does not know)."""
     agent, turn, path = payload.get("agent_id"), payload.get("turn_id"), payload.get("transcript_path")
     if isinstance(agent, str) and agent:
         return "agent"
     if not (isinstance(turn, str) and turn and isinstance(path, str) and path):
         return None
-    rule = None
     try:
-        for n, line in enumerate(iter_lines_reversed(path)):
-            if n >= SCHEDULED_LINES:
-                break
-            if "task_started" not in line:
-                continue
-            try:
-                started = codex_exec_start(json.loads(line), turn)
-            except ValueError:
-                continue
-            if started is None:
-                continue
-            if not started:
-                return None
-            rule = "exec"  # read on: no other row of this turn, in the lines read, may say otherwise
+        return "exec" if turn in exec_turns(path)[0] else None
     except Exception:  # whatever fails while the record is read leaves the prompt the human's
         return None
-    return rule
 
 
 def prompt_note(runtime, payload, project, answered):
@@ -8926,25 +9046,27 @@ def handle_user_prompt_submit(runtime, payload):
     if not project["ddl"]:
         return None
     session = payload.get("session_id")
-    try:  # first: an answer the record already holds is recorded before anything below retires its question
-        observe_answers(runtime, payload, ledger_root(project))
-    except Exception:
-        pass
     refresh_outline(project)  # whoever submitted the prompt: the notebook may have changed between turns
+    # Whose prompt it is comes first: nothing is read as an answer before that is known.
     prompt, rule = payload.get("prompt"), None
     if runtime == "claude" and isinstance(prompt, str):
-        # A background worker's completion notice, or another envelope the host submits as a prompt, and a prompt the
-        # host fires on a schedule: no human spoke, so the marker, the epoch and the asked questions stay as they are.
-        rule = "notification" if prompt.lstrip().startswith(NOT_HUMAN_PREFIXES) else \
-            "scheduled" if scheduled_prompt(payload.get("transcript_path"), prompt) else None
+        # A background worker's completion notice, or another envelope the host submits as a prompt (also behind a
+        # byte-order mark), a message the record shows as queued by another sender, and a prompt the host fires on a
+        # schedule: no human spoke, so the marker, the epoch and the asked questions stay as they are.
+        rule = "notification" if past_lead(prompt).startswith(NOT_HUMAN_PREFIXES) else \
+            recorded_prompt(payload.get("transcript_path"), prompt)
     elif runtime == "codex":
         # A child agent's spawn or message, and a turn that `codex exec` started: no human spoke there either,
         # whatever the prompt holds. A question's reply envelope arrives in the turn that held on for it, or in a
         # turn of its own, and is read below.
         rule = codex_prompt_rule(payload)
-    if rule:
+    if rule:  # its line and nothing else: such a prompt answers nothing, and no answer is looked for at its event
         ledger_event(ledger_root(project), runtime, session, "prompt", rule=rule)
         return None
+    try:  # the human's prompt: an answer the record holds is recorded before anything below retires its question
+        observe_answers(runtime, payload, ledger_root(project))
+    except Exception:
+        pass
     marker_path(session).unlink(missing_ok=True)
     # Revoke older preparations immediately, even if the new prompt has not reached the
     # asynchronous transcript yet. A possible matching native submission is not itself a grant:
