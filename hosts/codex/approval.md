@@ -31,10 +31,12 @@ Read before a STOP or design.md human gate, with Approval; names the choice tool
 | Of 19 async report questions in Default mode, 13 ended the turn first and were never answered, 3 were answered in the same turn (2.1 to 21.2 s after the call, before the final message) and 3 were refused re-asks | Codex Desktop 0.171.0-alpha.13.2, 0.173.0-alpha.4.1 | 2026-12-05 |
 | The tool definitions describe `sleep` as "Pause execution for a specified duration. The sleep ends early when new input arrives for the active turn. Returns the elapsed wall-clock time.", its one argument `duration_ms` as "Must be between 1 and 43200000" | Codex Desktop 0.173.0-alpha.4.1 | 2026-12-05 |
 | After none of 33 async receipts was a wait (`sleep`, `wait`, `wait_agent`) called before the answer, typed input, final message or turn end; after 11 the model went on with other tool calls, and answers that came then arrived mid-turn as a `UserMessage` (two measured: 37.5 s and 215.9 s after the call) | Codex Desktop 0.171.0-alpha.13.2, 0.173.0-alpha.4.1; codex exec 0.172.0, 0.173.0 | 2026-12-05 |
+| In two `codex exec` sessions the model's tools were `functions.wait`, `clock.sleep` (one argument, `duration_ms`) and, under `collaboration.`, `spawn_agent`, `wait_agent`, `list_agents`, `interrupt_agent`; PreToolUse got a namespaced tool by its flattened name, namespace and name joined without a separator (`clocksleep`, `collaborationlist_agents`), a default-namespace tool by its bare name; the turn's `task_started` row (trigger `exec`) was stamped 1.25 s before the UserPromptSubmit hook ran, the prompt's own row written after it | codex exec 0.171.0 | 2026-12-05 |
 
 ## Coverage
 
 - Untested: synchronous choice and independent host-cwd behavior.
 - Unverified on the real host: that the selector stays while `sleep` runs and that an answer ends it early (derived from the tool descriptions and the public source at rust-v0.171.0).
-- Unverified: whether a turn's `task_started` row is on disk when the hook runs; without it the prompt counts as the human's, as before.
+- In `codex exec` a turn's `task_started` row was stamped before the UserPromptSubmit hook ran (Observed); unverified: Codex Desktop, and a hook that runs before the row is flushed. Without the row the prompt counts as the human's, as before.
+- Where the host flattens namespaced names (Observed), the gate permits `sleep` also as `clocksleep`, but knows `wait_agent` and `list_agents` only by their bare names: those two are denied while a decision is pending, and nothing that must be denied passes.
 - Outside DDL projects (a working-directory-to-repository-root instruction file, below `$HOME`, carries `→ DDL-PROTOCOL`), each hook event returns at once.
