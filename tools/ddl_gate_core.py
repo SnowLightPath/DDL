@@ -60,12 +60,15 @@ may carry a `grant` {paths, commands, machines, handover, budget {minutes, fixAt
 When the user's resource table exists ($XDG_CONFIG_HOME/ddl/resources.toml, else ~/.config/ddl/resources.toml),
 each machine is a declared compute resource, `handover` names data kinds (code, personal, business) and each
 machine takes every kind handed over; an invalid table refuses a grant that names machines; without a table the
-names are free. It is hashed into the report ID with the project key, adds one generated line to the question and
-a block to report.md, and is written once to the user-level store ($DDL_GATE_GRANT_DIR, else
-$XDG_STATE_HOME/ddl-gate, else $HOME/.local/state/ddl-gate) as `<project key>/grants/R-<id>.json`
-when the record proves that the human submitted the first option of the unchanged question; after
-that only its expiry ends it. The record appears whole or not at all, and a file that does not parse
-as that grant's record is no grant. A report may also carry `confirm`, 1 to 4 {resource, action} for
+names are free. It is hashed into the report ID with the project key and the project's root (the report's `root`,
+the ledger root it was prepared in), adds one generated line to the question, which begins with the name of that
+root's directory (`Grant: in DDL, …`, `許諾: DDL で…`; shown), and a block to report.md, and is written once to
+the user-level store ($DDL_GATE_GRANT_DIR, else $XDG_STATE_HOME/ddl-gate, else $HOME/.local/state/ddl-gate) as
+`<project key>/grants/R-<id>.json` when the record proves that the human submitted the first option of the
+unchanged question; after that only its expiry ends it. The record and its `granted` line belong to the report's
+own project (report_project), whichever DDL project the asking session is in: a report without `root`, or whose
+root is no longer that DDL project, records nothing. The record appears whole or not at all, and a file that does
+not parse as that grant's record is no grant. A report may also carry `confirm`, 1 to 4 {resource, action} for
 compute resources of the table (a resource with `confirm = "each run"` runs only so), bound to what runs: an
 ssh resource's action is the exact command, and a service's entry adds `prompt`, a file of at most 32 KiB in
 the project (not protected) or a temporary directory, whose text report.md shows whole and whose SHA-256 is kept,
@@ -85,8 +88,9 @@ meanwhile (edits and what commands name), a provisional one keeps every exit wai
 asked yet (a systemMessage; it never blocks). `replaces: <R-id>` (with `queue: true`) asks an open one again (the
 same Run and items, snapshot, decision line and option labels) and takes over its marker; `status` lists them. In a DDL project the gate appends one JSON line per event to
 `.ddl/events.jsonl` at the root of the main work tree (a silent pass writes nothing; an approved
-grant that was not recorded leaves a `warn` line whose rule is `grant-proof` or `grant-store`; a recorded
-confirmation writes `confirmed`, one not recorded a `warn` of `confirm-proof` or `confirm-store`).
+grant that was not recorded leaves a `warn` line whose rule is `grant-proof` or `grant-store`, with its `reason`
+in one line; a recorded confirmation writes `confirmed`, one not recorded a `warn` of `confirm-proof` or
+`confirm-store`).
 `run-start` writes `.ddl/runs/<N-id>/run.json` from {report, items}; `run-item` sets one item's
 status; `report` prints four lines: questions, waiting, denials, grant; and `snapshot` commits the work
 tree under `refs/ddl/snapshots/` without moving a branch, the index or a file (tools/ddl_run.py says more).
@@ -100,7 +104,8 @@ pre-tool-use and stop reuse it while `cwd` and the instruction file's mtime are 
 user-prompt-submit and session-start recompute it. `status` prints the decision for a directory, and
 in a DDL project one line more for a host that has no instruction file of its own beside the one with
 the marker (HOST_FILE_LINE: `Instruction file: none for codex (AGENTS.md); the marker is in
-.claude/CLAUDE.md:5`); a file of that host's that is there is not read.
+.claude/CLAUDE.md:5`); a file of that host's that is there is not read. Each line it prints shows a control
+character of a path spelled out (shown), so a directory's name never begins a line of its own.
 Only json, os and sys are imported up front; the other modules load on first use in a DDL project,
 and tools/ddl_run.py only for its subcommands (RUN_WORDS). The bytecode cache is `<state dir>/pycache`
 (0700): the gate creates it when it acts in a DDL project, never elsewhere, and the launcher uses it
@@ -435,7 +440,10 @@ REPORT_OPTIONAL_KEYS = ("holds", "queue", "provisional", "replaces")
 # The marks preparation adds beside them: the report's kind, a design.md gate, a plan's promotion candidates, and a
 # grant's commit that the repository's hooks (or a second Git directory's) send to a Git review. Each is hashed into
 # the ID when present, like the optional keys, so a report without them keeps its bytes and ID, and one with them loads.
-REPORT_MARK_KEYS = ("kind", "gate", "promote", "commitHooks", "secondHooks")
+# `root` is the resolved ledger root of the project the report was prepared in, beside `projectKey`: its grant and
+# confirmations are recorded for that project (report_project). A report prepared outside a DDL project has none,
+# and neither has an older gate's record, which therefore records nothing.
+REPORT_MARK_KEYS = ("kind", "gate", "promote", "commitHooks", "secondHooks", "root")
 HOLD_ITEMS = (1, 16)  # items one question may hold
 RUN_ID_SOURCE, ITEM_ID_SOURCE = r"N-[0-9a-f]{12}", r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}"  # as tools/ddl_run.py reads them
 SNAPSHOT_REFS = "refs/ddl/snapshots/"
@@ -527,6 +535,9 @@ GRANT_BUDGET = {"minutes": (1, 10080), "fixAttempts": (0, 10)}
 GRANT_NAME_LIMIT = 80  # characters of one machine or handed-over entry
 # The question's extra line, then the three lines of the block in report.md.
 GRANT_LABELS = {"ja": ("許諾", "範囲", "予算", "期限"), "en": ("Grant", "Scope", "Budget", "Expiry")}
+# How the grant line begins: the name of the directory of the project that receives the grant (project_name).
+GRANT_PLACE = {"ja": "{} で", "en": "in {}, "}
+NAME_LIMIT = 64
 # A grant's `commit` in a repository that runs commit hooks is never allowed inside it (commit_allow): the plan says
 # so, in the grant line after the command classes and in report.md after the grant's block (record key commitHooks).
 COMMIT_HOOKS_PART = {"ja": "commit は hook があるため Git の確認", "en": "commit goes to a Git review (commit hooks)"}
@@ -1449,6 +1460,25 @@ def fit_line(text):
     return text if len(text) <= QUESTION_LINE_LIMIT else text[:QUESTION_LINE_LIMIT - len(ELLIPSIS)] + ELLIPSIS
 
 
+def shown(text, limit=None):
+    """`text` as part of one line a human or the install's doctor reads: each control character spelled out (`\\n`,
+    `\\t`, `\\x1b`), and so the two Unicode line separators and a lone surrogate (a byte of a name that is no text),
+    so that no name of a directory or file can end a line and begin another, or move the cursor. Every other character
+    stays as it is: an ordinary path keeps its bytes. With `limit`, at most that many characters (cut with an
+    ellipsis)."""
+    text = str(text)
+    if not text.isprintable():  # nothing printable is spelled out, so most text is done here
+        text = "".join(char.encode("unicode_escape").decode("ascii") if char < " " or "\x7f" <= char <= "\x9f"
+                       or char in "\u2028\u2029" or "\ud800" <= char <= "\udfff" else char for char in text)
+    return text if limit is None or len(text) <= limit else text[:limit - len(ELLIPSIS)] + ELLIPSIS
+
+
+def project_name(root):
+    """The name the question's grant line shows for the project rooted at `root`: the directory's own name (the path
+    itself when it has none), by shown, at most NAME_LIMIT characters."""
+    return shown(os.path.basename(root) or root, NAME_LIMIT)
+
+
 def fit_subject(make, subject):
     """`make(subject)`, shortening the commit subject first so the whole line stays within the limit."""
     line = make(subject)
@@ -2015,10 +2045,12 @@ def confirm_block(language, confirm):
     return "\n\n".join(parts)
 
 
-def grant_line(language, grant, hooks=False, second=()):
+def grant_line(language, grant, hooks=False, second=(), place=None):
     """The value of the question's generated grant line: sizes, command classes, budget and the expiry date; with
     `hooks` (the record's commitHooks), the note that its commit goes to a Git review, right after the classes, and
-    with `second` (secondHooks: second Git directories that run a commit hook) the same for those, after it.
+    with `second` (secondHooks: second Git directories that run a commit hook) the same for those, after it. With
+    `place` (the record's root: the project that receives the grant) it begins with that directory's name
+    (GRANT_PLACE, project_name), so the human sees where the grant goes before choosing.
 
     Paths, machines and handed-over data are counted here and spelled out in the report's grant block."""
     budget, day = grant["budget"], grant["expires"][:10]
@@ -2026,17 +2058,18 @@ def grant_line(language, grant, hooks=False, second=()):
     lang = "ja" if is_japanese(language) else "en"
     hooked = [COMMIT_HOOKS_PART[lang]] if hooks else []
     hooked += [SECOND_HOOKS_PART[lang].format(SECOND_HOOKS_JOIN[lang].join(second))] if second else []
+    where = GRANT_PLACE[lang].format(project_name(place)) if isinstance(place, str) and place else ""
     if is_japanese(language):
         parts = ["編集 {} 範囲".format(len(paths)), "命令 " + "・".join(commands) if commands else "命令なし", *hooked,
                  "マシン {} 台".format(len(machines)) if machines else "マシンなし"]
         parts += ["引き継ぎ {} 件".format(len(handover))] if handover else []
         parts += ["{} 分".format(budget["minutes"]), "直し {} 回".format(budget["fixAttempts"]), "期限 " + day]
-        return fit_line("、".join(parts))
+        return fit_line(where + "、".join(parts))
     parts = ["edit " + counted(len(paths), "scope"), "commands " + ", ".join(commands) if commands else "no commands",
              *hooked, counted(len(machines), "machine") if machines else "no machines"]
     parts += ["{} handed over".format(len(handover))] if handover else []
     parts += [counted(budget["minutes"], "minute"), counted(budget["fixAttempts"], "fix attempt"), "expires " + day]
-    return fit_line("; ".join(parts))
+    return fit_line(where + "; ".join(parts))
 
 
 def grant_block(language, grant):
@@ -2068,7 +2101,7 @@ def report_question(record, path):
         label = GRANT_LABELS["ja" if is_japanese(record["language"]) else "en"][0]
         hooks = record.get("commitHooks") is True
         question += "\n" + label + ": " + grant_line(record["language"], record["grant"], hooks,
-                                                     record.get("secondHooks") or ())
+                                                     record.get("secondHooks") or (), record.get("root"))
         if (record.get("promote") or {}).get("line"):
             label = PROMOTE_LABELS["ja" if is_japanese(record["language"]) else "en"]
             question += "\n" + label + ": " + record["promote"]["line"]
@@ -2765,9 +2798,9 @@ def prepare_report(runtime, data):
         raise ValueError("multiSelect is available on Claude only; a Codex question takes one answer.")
     created = time.time()
     try:
-        _, project = cwd_ledger()
+        ledger, project = cwd_ledger()
     except OSError:  # no working directory to read: no project
-        project = None
+        ledger = project = None
     grant = data.get("grant")
     if grant is not None:
         validated_grant(grant, created)
@@ -2790,6 +2823,8 @@ def prepare_report(runtime, data):
     if data.get("gate") is not None and not isinstance(data["gate"], bool):
         raise ValueError("gate is true or false: whether the report asks a design.md human gate.")
     marks = {key: data[key] for key in ("kind", "gate") if data.get(key) is not None}
+    if project is not None:
+        marks["root"] = ledger  # where the grant and the confirmations are recorded (report_project)
     if grant is not None and "commit" in grant["commands"]:
         if repository_hooks():
             marks["commitHooks"] = True
@@ -3963,16 +3998,17 @@ def project_status(argv) -> int:
             print("usage: ddl_gate.py status [--cwd DIR]", file=sys.stderr)
             return 2
     decision = project_decision(cwd)
+    say = lambda line: print(shown(line))  # a directory's name never ends a line and begins another (shown)
     if decision["ddl"]:
-        print("DDL project: yes ({}:{})".format(decision["source"], decision["line"]))
+        say("DDL project: yes ({}:{})".format(decision["source"], decision["line"]))
         for host in RUNTIMES:  # a host whose sessions start here without an instruction file of their own
             missing = host_file_missing(host, decision)
             if missing:
-                print(HOST_FILE_LINE.format(missing))
+                say(HOST_FILE_LINE.format(missing))
         try:  # one more line per recorded grant; a project without one prints no more than the lines above
             key = project_key(ledger_root(decision))
             for record in grant_records(key):
-                print("Grant: " + grant_summary(record, "en"))
+                say("Grant: " + grant_summary(record, "en"))
             markers = sorted(open_markers(key).values(), key=lambda record: str(record.get("createdAt")))
             for label, wanted in (("Provisional", True), ("Queued", None)):  # open questions, oldest first
                 for record in markers:
@@ -3982,13 +4018,13 @@ def project_status(argv) -> int:
                     age = "{} min".format(int((time.time() - started) // 60)) if started else "?"
                     extra = ", snapshot {}".format(record["snapshot"]) if record.get("snapshot") else ""
                     again = ", asked again from {}".format(record["id"]) if record["id"] != record["current"] else ""
-                    print("{}: {} (Run {}{}, open {}{})".format(label, record["current"],
-                                                               (record.get("holds") or {}).get("run") or "-", extra, age, again))
+                    run = (record.get("holds") or {}).get("run") or "-"
+                    say("{}: {} (Run {}{}, open {}{})".format(label, record["current"], run, extra, age, again))
         except Exception:
             pass
     else:
         searched = list(instruction_directories(cwd))
-        print('DDL project: no (no "{}" line up to {})'.format(MARKER, searched[-1] if searched else cwd))
+        say('DDL project: no (no "{}" line up to {})'.format(MARKER, searched[-1] if searched else cwd))
     return 0
 
 
@@ -4216,21 +4252,22 @@ def proved_grant(runtime, payload, root, ident, approved_at=None):
     """The record of the grant the human just approved under `ident`, ready for the store.
 
     The proof raises when it does not hold. It reads the latest submitted answer, so it also raises when
-    that answer belongs to another question than `ident`, or to a report of another project."""
-    record, key = proved_report(runtime, payload, root, ident)
+    that answer belongs to another question than `ident`. The record is for the report's own project
+    (report_project), which need not be the one of the session that asked (`root`, its ledger root)."""
+    record, own, key = proved_report(runtime, payload, root, ident)
     if not record["grant"]:
         raise ValueError("the report carries no grant.")
-    return {"id": ident, "projectKey": key, "root": root, "grant": record["grant"],
+    return {"id": ident, "projectKey": key, "root": own, "grant": record["grant"],
             "approvedAt": approved_at or utc_stamp(), "session": payload.get("session_id"), "host": runtime}
 
 
 def proved_confirmation(runtime, payload, root, ident, approved_at=None):
     """The record of the confirmations the human just approved under `ident`, ready for the store: each item
     unused. The proof is the grant's (proved_report); it raises when it does not hold."""
-    record, key = proved_report(runtime, payload, root, ident)
+    record, own, key = proved_report(runtime, payload, root, ident)
     if not record["confirm"]:
         raise ValueError("the report carries no confirmation.")
-    return {"id": ident, "projectKey": key, "root": root,
+    return {"id": ident, "projectKey": key, "root": own,
             "items": [dict({"resource": item["resource"], "action": item["action"], "used": None},
                            **{key: item[key] for key in ("digest", "schemaDigest", "approve") if key in item})
                       for item in record["confirm"]],
@@ -4238,15 +4275,33 @@ def proved_confirmation(runtime, payload, root, ident, approved_at=None):
 
 
 def proved_report(runtime, payload, root, ident):
-    """(report record, project key) of the report the latest submitted answer approved, when that is `ident` and it
-    was prepared in the project rooted at `root`; ValueError otherwise."""
+    """(report record, ledger root, project key) of the report the latest submitted answer approved, when that is
+    `ident`, with the project it was prepared in (report_project; `root` is the asking session's ledger root);
+    ValueError otherwise."""
     record = approved_report(runtime, payload, tuple(ident.split("-")) if isinstance(ident, str) else None)
-    key = project_key(root)
     if "R-" + record["id"] != ident:
         raise ValueError("the latest submitted answer is for another question.")
-    if not key or record["projectKey"] != key:
-        raise ValueError("the report was prepared in another project.")
-    return record, key
+    return (record, *report_project(record, root))
+
+
+def report_project(record, root=None):
+    """(ledger root, project key) of the project the prepared report `record` belongs to: the record's own `root`,
+    when its project key is the record's `projectKey` and it still is a DDL project's ledger root: the one of the
+    session that asks (`root`), or a directory that is found to be one now. The approval is recorded there, whatever
+    project the session is in. ValueError says what is missing: a report prepared outside a DDL project, an older
+    gate's record (no `root`), a root that is not the hashed key's, and a project that is gone or no DDL project
+    any more. `root` and `projectKey` are hashed into the report's ID, so a record edited after preparation is no
+    prepared report at all (load_report)."""
+    own, key = record.get("root"), record.get("projectKey")
+    if not isinstance(key, str) or not key:
+        raise ValueError("the report was prepared outside a DDL project.")
+    if not isinstance(own, str) or not own:
+        raise ValueError("the report names no project root (an older gate prepared it); prepare the report again.")
+    if project_key(own) != key:
+        raise ValueError("the report's root is not the project it was prepared in.")
+    if own != root and ledger_root(project_decision(own)) != own:
+        raise ValueError("the report's project is no DDL project any more; prepare the report again from inside it.")
+    return own, key
 
 
 def store_grant(body):
@@ -5188,7 +5243,7 @@ def ledger_guard(runtime, payload, project):
     roots = {ledger_root(project)} | ({member["root"]} if member and member.get("root") else set())
     hit = protected_hit(places, [root for root in roots if root])
     if hit:
-        return deny(LEDGER_REASON.format(hit))
+        return deny(LEDGER_REASON.format(shown(hit)))
     if not readable:
         return deny(LEDGER_REASON.format("a write the gate cannot place: name its directory and target literally"))
     return None
@@ -6666,7 +6721,7 @@ def edit_grant(paths, deletes, cwd, place, grants, note):
             miss = miss or "/".join(parts)
         ids.append(hit)
     if miss:
-        return refused(note, "grant-paths", grants, OUTSIDE_PATHS.format(miss, names))
+        return refused(note, "grant-paths", grants, OUTSIDE_PATHS.format(shown(miss), names))
     return None if host else allowed(note, ids, ["edit"])
 
 
@@ -7365,8 +7420,13 @@ def note_answer(runtime, payload, root, armed, close):
     confirmations, `confirmed` or such a `warn`.
 
     The warning's rule is `grant-proof` (`confirm-proof`) when the record does not prove the approval and
-    `grant-store` (`confirm-store`) when the store could not take the record. Nothing is retried: the question
-    is closed either way."""
+    `grant-store` (`confirm-store`) when the store could not take the record, and its `reason` says why in one line
+    (warn_reason). Nothing is retried: the question is closed either way.
+
+    `root` is the ledger root of the session that asked, where its `asked` line is: the `answered` line and a `warn`
+    go there. The record and its `granted` (`confirmed`) line go to the report's own project (report_project), and
+    when that is another one its ledger gets the `answered` line too, before them: the plan's answer and the session
+    that gave it are read there."""
     session, ident = payload.get("session_id"), armed["id"]
     labels, label, seconds = armed.get("options") or [], close["label"], iso_seconds(close["ts"])
     stamp = None if seconds is None else utc_stamp(seconds)  # the host's own time of the answer, when it wrote one
@@ -7379,6 +7439,7 @@ def note_answer(runtime, payload, root, armed, close):
         settle_provisional(root, runtime, session, ident, choice, close["toolUseId"], stamp)  # once: Codex's reply did
     if choice != 0 or close["timeout"]:
         return
+    told = {root}  # the ledgers that hold this answer's line
     for flag, prove, store, where, reader, done in (
             ("grant", proved_grant, store_grant, grant_file, read_grant, "granted"),
             ("confirm", proved_confirmation, store_confirmation, confirmation_file, read_confirmation, "confirmed")):
@@ -7389,13 +7450,28 @@ def note_answer(runtime, payload, root, armed, close):
             body = prove(runtime, payload, root, ident, stamp)
             rule = flag + "-store"
             written = store(body)
-        except Exception:
-            key = project_key(root)
+        except Exception as exc:
+            try:  # where an earlier approval's record would be: the report's own project, when it still names one
+                key = report_project(load_report(ident[2:], runtime), root)[1]
+            except Exception:
+                key = project_key(root)
             if not key or not reader(where(key, ident), ident):  # an earlier approval's record is no loss
-                ledger_event(root, runtime, session, "warn", id=ident, rule=rule, toolUseId=close["toolUseId"])
+                ledger_event(root, runtime, session, "warn", id=ident, rule=rule, toolUseId=close["toolUseId"],
+                             reason=warn_reason(exc))
             continue
         if written:
-            ledger_event(root, runtime, session, done, id=ident, toolUseId=close["toolUseId"])
+            if body["root"] not in told:
+                told.add(body["root"])
+                ledger_event(body["root"], runtime, session, "answered", ts=stamp, id=ident,
+                             toolUseId=close["toolUseId"], choice=choice, label=label, timeout=False)
+            ledger_event(body["root"], runtime, session, done, id=ident, toolUseId=close["toolUseId"])
+
+
+def warn_reason(exc):
+    """Why an approval was not recorded, as the one line a `warn` keeps: the gate's own sentence (a ValueError's
+    text, line breaks flattened), and for any other error the name of its type, since its text may hold a path."""
+    text = fit_line(exc).strip() if isinstance(exc, ValueError) else ""
+    return text or type(exc).__name__
 
 
 def settle_provisional(root, runtime, session, ident, choice, tool_use_id, ts=None):
@@ -8546,7 +8622,7 @@ def peer_guard(runtime, payload, project, note):
     hit = gate_dirs_hit(runtime, payload, member) if member is not None else None
     if hit:
         note.update(rule="ledger")
-        return deny(LEDGER_REASON.format(hit))
+        return deny(LEDGER_REASON.format(shown(hit)))
     if isinstance(command, str) and re.search(r"ddl_(?:gate|run)|mail", command):
         if member is not None:  # one of the four stdin calls: here and below it is the call with the path written out
             command = spelled_stdin_call(command, call_cwd(payload)) or command
@@ -9428,7 +9504,7 @@ def start_text(runtime, project):
     instruction file here or none of its files has a line (nothing imports the kept file), or when it imports the
     notebook itself."""
     notebook = read_notebook(project)
-    brief = lambda shown: shown if len(shown) <= 300 else "…" + shown[-299:]
+    brief = lambda text: shown(text) if len(shown(text)) <= 300 else "…" + shown(text)[-299:]  # a path, on one line
 
     def stray(named):
         """OUTLINE_REASONS' word for an import of `named`, shown from the top of the work tree when it lies in it."""

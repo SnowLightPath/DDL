@@ -250,6 +250,43 @@ class DirectInvocationTest(SplitTest):
         self.assertEqual((returncode, stdout), (2, ""))
         self.assertIn(started["run"], stderr)
 
+    def test_a_run_starts_only_in_the_project_its_report_was_prepared_in(self):
+        """A plan's report belongs to the project it was prepared in, whichever session approved it: its Run starts
+        there, with the grant the store holds under that project's key, and is refused in any other project."""
+        other = self.tmp / "other"
+        (other / ".git").mkdir(parents=True)
+        (other / "AGENTS.md").write_text("# Project\n\n" + MARKER_LINE + "\n", encoding="utf-8")
+        grant = {"paths": ["tools/**"], "commands": ["test"], "machines": [], "handover": [],
+                 "budget": {"minutes": 60, "fixAttempts": 1}, "expires": "2099-01-01T00:00:00+00:00"}
+        data = {"language": "en", "decision": "Split the gate", "recommendation": "Approve",
+                "consequence": "Three files", "detail": "## Plan\n\n- I1\n", "grant": grant}
+        proc = self.run_script(GATE, ["prepare-report", "--runtime", "codex"], data, other)
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        prepared = json.loads(proc.stdout)
+        record = json.loads((pathlib.Path(prepared["report"]).parent / "report.json").read_text(encoding="utf-8"))
+        root, key = os.path.realpath(str(other)), ddl_gate_core.project_key(os.path.realpath(str(other)))
+        self.assertEqual((record["root"], record["projectKey"]), (root, key))
+        self.assertEqual(prepared["question"].splitlines()[5].split(", ")[0], "Grant: in other")
+        # The approval's record, as the gate writes it for the report's own project from a session of any project.
+        path = self.grants / key / "grants" / (prepared["reportId"] + ".json")
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"id": prepared["reportId"], "projectKey": key, "root": root, "grant": grant,
+                                    "approvedAt": "2026-11-24T00:00:00Z", "session": "S", "host": "codex"}))
+        start = {"report": prepared["reportId"], "items": [{"id": "I1", "kind": "write", "files": ["tools/x.py"]}]}
+        for cwd in (self.project, self.unrelated):
+            with self.subTest(cwd=cwd.name):
+                returncode, stdout, stderr = self.same(["run-start"], start, cwd)
+                self.assertEqual((returncode, stdout), (2, ""))
+                self.assertFalse((cwd / ".ddl" / "runs").exists())
+        self.assertIn("report {} was prepared in another project.".format(prepared["reportId"]),
+                      self.same(["run-start"], start, self.project)[2])
+        proc = self.run_script(RUN, ["run-start"], start, other)
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        path = pathlib.Path(json.loads(proc.stdout)["path"])
+        run = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual((run["report"], run["grant"]), (prepared["reportId"], prepared["reportId"]))
+        self.assertTrue(path.is_relative_to(pathlib.Path(root) / ".ddl" / "runs"))
+
     def test_ddl_run_without_one_of_its_words_is_a_usage_error(self):
         for argv in ([], ["status"], ["prepare-report", "--runtime", "claude"], ["pre-tool-use", "--runtime", "claude"]):
             with self.subTest(argv=argv):
