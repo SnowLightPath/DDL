@@ -7,7 +7,7 @@ generates for each host (one file per action: the implementations folded into th
 section and the operations' Implementation sections, linked by fragment) and over the source
 protocol with its {host} placeholders rendered and its hosts/<host>/ files beside it. The
 structure checks run against a minimal conforming source tree (skills/, protocol/, hosts/) and
-seventy-one mutations of it (negative tests), so each check is shown to fail on the unit it counts.
+seventy-two mutations of it (negative tests), so each check is shown to fail on the unit it counts.
 Installation checks build dist/ in a fixture repository and exercise the installer with disposable
 homes and projects; they do not claim that either host loaded a skill, trusted a hook or displayed
 a native UI.
@@ -653,6 +653,9 @@ PINNED_RULES = {
     "hosts/claude/start.md": {
         "Mapping": ("| Saved output | ", "| Snapshot | "),
     },
+    "hosts/claude/approval.md": {
+        "Mapping": ("| Human input boundary | ",),
+    },
     "hosts/claude/flow.md": {
         "Mapping": ("| Subcommands | ", "| Resources | ", "| Mail | "),
     },
@@ -663,7 +666,7 @@ PINNED_RULES = {
         "Mapping": ("| Saved output | ", "| Snapshot | "),
     },
     "hosts/codex/approval.md": {
-        "Mapping": ("| Receipt | ", "| Timeout | "),
+        "Mapping": ("| Receipt | ", "| Timeout | ", "| Human input boundary | "),
     },
     "hosts/codex/git-review.md": {
         "Mapping": ("| `nativeRequest` | ",),
@@ -1516,7 +1519,7 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 112),
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 114),
                                            ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 40)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
@@ -1639,6 +1642,36 @@ class ProtocolTest(unittest.TestCase):
              "end the turn after the receipt and wait for the `UserMessage` reply"),
         )
         for path, opening, old, new in cases:
+            with self.subTest(path=path, new=new):
+                source = self.repo / path
+                original = source.read_text(encoding="utf-8")
+                self.assertIn(old, pin(path, "Mapping", opening))
+                self.mutate(source, old, new)
+                self.assert_only_p16(path, "Mapping", opening)
+                source.write_text(original, encoding="utf-8")
+
+    def test_p16_rejects_input_that_is_not_the_humans_read_as_human_input(self):
+        """What ends a wait is pinned for each host: on Codex a child agent's prompt and a turn `codex exec` started
+        keep it, a reply envelope inside such a turn is no answer, and only an unknown trigger stays the human's;
+        on Claude a message from another session or agent and a scheduled prompt keep it."""
+        write_protocol_fixture(self.repo)
+        opening = "| Human input boundary | "
+        cases = (
+            ("hosts/codex/approval.md", "Not one, so the wait stays: a prompt", "Also one, ending the wait: a prompt"),
+            ("hosts/codex/approval.md", "where a reply envelope is never an answer", "where a reply envelope is an answer"),
+            ("hosts/codex/approval.md", "An unknown trigger is the human's.", "An unknown trigger is not the human's."),
+            ("hosts/claude/approval.md",
+             "`origin.kind` `human`); a message from another session or an agent of this one (`SendMessage`; a prompt "
+             "beginning `<cross-session-message `, `<agent-message ` or `<teammate-message `; ledger rule "
+             "`notification`) or a scheduled prompt",
+             "`origin.kind` `human`) or a message from another session or an agent of this one; a scheduled prompt"),
+            ("hosts/claude/approval.md",
+             ") or a scheduled prompt (a `user` entry with `isMeta` true and `turnOrigin` `scheduled`) is not one and "
+             "keeps the wait.",
+             ") is not one and keeps the wait; a scheduled prompt (a `user` entry with `isMeta` true and `turnOrigin` "
+             "`scheduled`) is one."),
+        )
+        for path, old, new in cases:
             with self.subTest(path=path, new=new):
                 source = self.repo / path
                 original = source.read_text(encoding="utf-8")
@@ -2108,7 +2141,7 @@ class ProtocolTest(unittest.TestCase):
         write_protocol_fixture(self.repo)
         files = [(path, parts, check_ddl.check_protocol) for path, parts in check_ddl.PINS.items()]
         files += [(path, parts, check_ddl.check_shared_contract) for path, parts in check_ddl.ADAPTER_PINS.items()]
-        self.assertEqual(len(files), 23)
+        self.assertEqual(len(files), 24)
         for path, parts, check in files:
             with self.subTest(path=path):
                 rule = next(iter(parts.values()))[0]

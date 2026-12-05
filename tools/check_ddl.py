@@ -596,6 +596,15 @@ PINS = {
             "project; unavailable while a decision is pending. |",
         ),
     },
+    "hosts/claude/approval.md": {
+        "Mapping": (
+            "| Human input boundary | An answered `AskUserQuestion`, an approved plan or a mid-turn message "
+            "(`queued_command` attachment, `origin.kind` `human`); a message from another session or an agent of "
+            "this one (`SendMessage`; a prompt beginning `<cross-session-message `, `<agent-message ` or "
+            "`<teammate-message `; ledger rule `notification`) or a scheduled prompt (a `user` entry with `isMeta` "
+            "true and `turnOrigin` `scheduled`) is not one and keeps the wait. |",
+        ),
+    },
     "hosts/claude/flow.md": {
         "Mapping": (
             "| Subcommands | By the Snapshot row's gate path and clause (Host): `mail send --run <N-id> --to "
@@ -642,6 +651,11 @@ PINS = {
             "the reply arrives in the same turn. |",
             "| Timeout | Turn completion can clear the question (Observed): a screen without `sleep` cannot "
             "collect approval (`interface unavailable`). |",
+            "| Human input boundary | An `item_completed` `UserMessage`: the reply, in the held turn or recognized "
+            "by `UserPromptSubmit` after a turn's end, or a mid-turn message (Observed). Not one, so the wait "
+            "stays: a prompt whose payload names a child agent (`agent_id`; ledger rule `agent`) and a turn that "
+            "`codex exec` or its `resume` started (trigger `exec`, Observed; rule `exec`), where a reply envelope "
+            "is never an answer. An unknown trigger is the human's. |",
         ),
     },
     "hosts/codex/git-review.md": {

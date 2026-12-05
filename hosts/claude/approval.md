@@ -26,6 +26,7 @@ Read with the Approval operation before a STOP or a design.md human gate; it nam
 | Under Remote Control 38 messages of one session recorded the decision reports only as a signed thinking block with a one- or two-sentence summary; the native question and answer were verbatim | Claude Code 2.1.317 in the record, 2.1.319 binary | 2026-11-07 |
 | 205 mid-turn messages, 2026-10-28 to 11-24, left no `user` entry; UserPromptSubmit fired 41 ms after one | Claude Code 2.1.311 to 2.1.331 | 2026-11-25 |
 | Scheduled prompts (cron, `/loop` wakeup) arrived only while the session was idle, each as a new turn with `promptSource` `system`: one live, 85 recorded | Claude Code 2.1.331 live, 2.1.325 to 2.1.330 recorded | 2026-11-25 |
+| A message from another session arrived as a prompt beginning `<cross-session-message from=…`, one from an agent of the session as `<agent-message from=…`; queued mid-turn each was a `queued_command` attachment with `origin.kind` `peer` and `isMeta` true; the gate logged 5 of 5 such prompts as the human's until this rule | Claude Code 2.1.337 | 2026-12-05 |
 
 ## Coverage
 
