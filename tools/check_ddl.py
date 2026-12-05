@@ -525,6 +525,8 @@ PINS = {
             Nested("Command classes, literal words and harmless redirects",
                    "The gate's `keep -- X` runs only a `build`, `test` or `check` `X` (else exit 2, nothing run) "
                    "and is decided as `X` alone, grant or no grant."),
+            "The question's extra lines (Approval Formats): `Grant` (`許諾`), which names that project's directory "
+            "first (`Grant: in <dir>, …`, `許諾: <dir> で…`), then `Confirm` (`確認`).",
             "Members, lead and cursors in `peers.json` beside `run.json`; `run-join` prints a one-time `bind` "
             "nonce (kept hashed) that binds the calling session, rejoining takes `--bind <nonce>`.",
         ),
@@ -586,6 +588,11 @@ PINS = {
     },
     "hosts/claude/start.md": {
         "Mapping": (
+            "| Session start | In context already, never to be read again: the user and project `CLAUDE.md` (or "
+            "`.claude/CLAUDE.md`) and the automatic memory file; nested `CLAUDE.md` files and path-scoped rules "
+            "load on demand. In a DDL project whose root has no instruction file of Claude's the SessionStart "
+            "hook says so, and the gate's `status` and doctor name the missing file (`Instruction file: none for "
+            "claude (CLAUDE.md, .claude/CLAUDE.md); …`). |",
             '| Saved output | `python3 "$HOME/.claude/hooks/ddl_gate.py" keep [--run <N-id>] [--item <id>] '
             "[--language en|ja] -- <command>…`, or the project copy (Adapter paths). Options only before the "
             "first `--`; the command is argv without a shell: no pipe, redirect, `&&`, variable or glob; a "
@@ -634,6 +641,10 @@ PINS = {
     },
     "hosts/codex/start.md": {
         "Mapping": (
+            "| Session start | The `AGENTS.md` chain (global, then the project root down to the working "
+            "directory) is read once per run before any work; memories are injected when `memories.use_memories` "
+            "is on. In a DDL project whose root has no `AGENTS.md` the SessionStart hook says so, and the gate's "
+            "`status` and doctor name the missing file (`Instruction file: none for codex (AGENTS.md); …`). |",
             '| Saved output | `python3 "$HOME/.codex/hooks/ddl_gate.py" keep [--run <N-id>] [--item <id>] '
             "[--language en|ja] -- <command>…`, or the project copy (Adapter paths). Options only before the "
             "first `--`; the command is argv without a shell: no pipe, redirect, `&&`, variable or glob; a "
@@ -685,6 +696,14 @@ PINS = {
     },
     "hosts/codex/parallel-work.md": {
         "Mapping": (
+            "| `type: Explore` | `agent_type: explorer` when `.codex/agents/explorer.toml` (`name`, `description`, "
+            "`developer_instructions`; no key narrows the role) is installed as a regular file (the user-level "
+            "install copies it under `$HOME/.codex/agents/` behind one marker comment line: Codex does not follow "
+            "a symlinked role file); else, or refused at spawn (`agent type is currently not available`), an "
+            "available `default` agent with the read-only contract in its prompt, and the report says so. |",
+            "| `type: general-purpose` | `agent_type: worker` when `.codex/agents/worker.toml` is installed "
+            "likewise; else, or refused likewise, an available `default` agent with the writer contract in its "
+            "prompt, and the report says so. |",
             '| `spawn` | One spawn per worker with the label as `task_name` and `fork_turns = "none"`. |',
             "| Nesting | No mechanism; the roles' `developer_instructions` repeat the no-workers rule. |",
         ),

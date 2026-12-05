@@ -7,7 +7,7 @@ generates for each host (one file per action: the implementations folded into th
 section and the operations' Implementation sections, linked by fragment) and over the source
 protocol with its {host} placeholders rendered and its hosts/<host>/ files beside it. The
 structure checks run against a minimal conforming source tree (skills/, protocol/, hosts/) and
-seventy-two mutations of it (negative tests), so each check is shown to fail on the unit it counts.
+seventy-five mutations of it (negative tests), so each check is shown to fail on the unit it counts.
 Installation checks build dist/ in a fixture repository and exercise the installer with disposable
 homes and projects; they do not claim that either host loaded a skill, trusted a hook or displayed
 a native UI.
@@ -636,6 +636,7 @@ PINNED_RULES = {
                       "**Track:** The lead sets an item's status "),
         "Formats": ("Command classes, literal words and harmless redirects (`<p>`, tests, ",
                     "`check`: `python3 <p>/check_*.py`; ", "The gate's `keep -- X` runs only ",
+                    "The question's extra lines (Approval Formats): ",
                     "Members, lead and cursors in `peers.json` beside `run.json`; "),
         "Exceptions": ("| The plan asks for `no grant` | ", "| A `typed approval`, ", "| A `revised plan` | ",
                        "| A `compaction` or a restart | ", "| A count is `not measured` ", "| The grant has `expired` | ",
@@ -651,7 +652,7 @@ PINNED_RULES = {
         "Exceptions": ("| A machine whose `hostname` is this machine's | ",),
     },
     "hosts/claude/start.md": {
-        "Mapping": ("| Saved output | ", "| Snapshot | "),
+        "Mapping": ("| Session start | ", "| Saved output | ", "| Snapshot | "),
     },
     "hosts/claude/approval.md": {
         "Mapping": ("| Human input boundary | ",),
@@ -663,7 +664,7 @@ PINNED_RULES = {
         "Mapping": ("| `type: Explore` | ", "| `type: general-purpose` | ", "| Nesting | "),
     },
     "hosts/codex/start.md": {
-        "Mapping": ("| Saved output | ", "| Snapshot | "),
+        "Mapping": ("| Session start | ", "| Saved output | ", "| Snapshot | "),
     },
     "hosts/codex/approval.md": {
         "Mapping": ("| Receipt | ", "| Timeout | ", "| Human input boundary | "),
@@ -675,7 +676,7 @@ PINNED_RULES = {
         "Mapping": ("| Subcommands | ", "| Resources | ", "| Mail | "),
     },
     "hosts/codex/parallel-work.md": {
-        "Mapping": ("| `spawn` | ", "| Nesting | "),
+        "Mapping": ("| `type: Explore` | ", "| `type: general-purpose` | ", "| `spawn` | ", "| Nesting | "),
         "Coverage": ("The gate decides a child's call ",),
     },
 }
@@ -931,7 +932,8 @@ class ProtocolTest(unittest.TestCase):
                 # The installed entry carries the host's start implementation folded in as its Host section.
                 self.assertEqual(entry.encode("utf-8"), files[f"{check_ddl.DIST_PROTOCOL[host]}/SKILL.md"])
                 self.assertIn("\n## Host\n\n### Mapping\n", entry)
-                self.assertIn("| Session start | The host tool. |", entry)
+                self.assertIn(pin(f"hosts/{host}/start.md", "Mapping", "| Session start | "), entry)
+                self.assertIn("| Compaction | The host tool. |", entry)
                 self.assertIn(f"[{check_ddl.HOST_TITLES[host]}](#host)", entry)
                 self.assertNotIn("hosts/", entry)
                 self.assertFalse((installed / "hosts").exists())
@@ -1519,7 +1521,7 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 114),
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 119),
                                            ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 40)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
@@ -1670,6 +1672,69 @@ class ProtocolTest(unittest.TestCase):
              "keeps the wait.",
              ") is not one and keeps the wait; a scheduled prompt (a `user` entry with `isMeta` true and `turnOrigin` "
              "`scheduled`) is one."),
+        )
+        for path, old, new in cases:
+            with self.subTest(path=path, new=new):
+                source = self.repo / path
+                original = source.read_text(encoding="utf-8")
+                self.assertIn(old, pin(path, "Mapping", opening))
+                self.mutate(source, old, new)
+                self.assert_only_p16(path, "Mapping", opening)
+                source.write_text(original, encoding="utf-8")
+
+    def test_p16_rejects_grant_line_that_omits_the_projects_directory(self):
+        """The question's `Grant` line names first the project the grant is recorded for, in both languages: without
+        the name, an answer given in one clone cannot be told from one that grants another."""
+        bundle = write_protocol_fixture(self.repo)
+        self.mutate(bundle / "run.md", "which names that project's directory first (`Grant: in <dir>, …`, "
+                    "`許諾: <dir> で…`)", "which omits the project's directory (`Grant: …`, `許諾: …`)")
+        self.assert_only_p16("protocol/run.md", "Formats", "The question's extra lines (Approval Formats): ")
+
+    def test_p16_rejects_codex_role_rows_weakened_in_place(self):
+        """Codex's two role rows are pinned whole: a role file is a regular file, since Codex starts no role whose
+        file is a link, and a role that is not installed or is refused at spawn runs as the default agent with the
+        role's contract in its prompt, which the report says."""
+        write_protocol_fixture(self.repo)
+        path = "hosts/codex/parallel-work.md"
+        cases = (
+            ("| `type: Explore` | ",
+             "is installed as a regular file (the user-level install copies it under `$HOME/.codex/agents/` behind "
+             "one marker comment line: Codex does not follow a symlinked role file)", "is installed as a symlink"),
+            ("| `type: Explore` | ",
+             "an available `default` agent with the read-only contract in its prompt, and the report says so",
+             "silently skip the work without starting an agent"),
+            ("| `type: Explore` | ", ", or refused at spawn (`agent type is currently not available`)", ""),
+            ("| `type: general-purpose` | ",
+             "an available `default` agent with the writer contract in its prompt, and the report says so",
+             "silently skip the work without starting an agent"),
+            ("| `type: general-purpose` | ", "with the writer contract in its prompt, and the report says so",
+             "with the writer contract in its prompt"),
+        )
+        for opening, old, new in cases:
+            with self.subTest(opening=opening, new=new):
+                source = self.repo / path
+                original = source.read_text(encoding="utf-8")
+                self.assertIn(old, pin(path, "Mapping", opening))
+                self.mutate(source, old, new)
+                self.assert_only_p16(path, "Mapping", opening)
+                source.write_text(original, encoding="utf-8")
+
+    def test_p16_rejects_start_row_that_never_mentions_a_missing_instruction_file(self):
+        """Each host's Session start row is pinned whole: in a DDL project without that host's own instruction file
+        the SessionStart hook says so, and the gate's `status` and doctor name the file."""
+        write_protocol_fixture(self.repo)
+        opening = "| Session start | "
+        cases = (
+            ("hosts/codex/start.md", "the SessionStart hook says so, and the gate's `status` and doctor name the "
+             "missing file", "the SessionStart hook, the gate's `status` and doctor never mention the missing file"),
+            ("hosts/codex/start.md", " In a DDL project whose root has no `AGENTS.md` the SessionStart hook says so, "
+             "and the gate's `status` and doctor name the missing file (`Instruction file: none for codex "
+             "(AGENTS.md); …`).", ""),
+            ("hosts/claude/start.md", "the SessionStart hook says so, and the gate's `status` and doctor name the "
+             "missing file", "the SessionStart hook, the gate's `status` and doctor never mention the missing file"),
+            ("hosts/claude/start.md", " In a DDL project whose root has no instruction file of Claude's the "
+             "SessionStart hook says so, and the gate's `status` and doctor name the missing file (`Instruction "
+             "file: none for claude (CLAUDE.md, .claude/CLAUDE.md); …`).", ""),
         )
         for path, old, new in cases:
             with self.subTest(path=path, new=new):
