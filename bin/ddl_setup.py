@@ -33,7 +33,8 @@ both come from `hosts/<host>/guidance.md`).
              install removes it, probe the configured hooks in a temporary home (an unreviewed commit
              or push is denied; on Claude an edit inside a grant written into that home's store is
              allowed), run the gate's tests, check the gate's grant store, say whether the current
-             directory is a DDL project, print what a session of each host starts with there (the
+             directory is a DDL project and, in one, which selected host has no instruction file of
+             its own there (below), print what a session of each host starts with there (the
              start-up check, below), and audit the user-level settings for exits (below); prints
              `N OK, M not OK` and exits 1 when M > 0
   uninstall  remove the links that point at DDL, retired ones included, and the merged entries (an
@@ -169,6 +170,17 @@ for the section: strict does not pass a check it did not make. Only where the ga
 that the current directory is no DDL project (`{"project": false}`) is there nothing to check: one
 line says that nothing is measured, and nothing is counted.
 
+The project's instruction files (doctor). Under `== gate` doctor repeats what the gate's `status`
+prints for the current directory: whether it is a DDL project and which line of which instruction
+file says so, then the grants and the open questions. In a DDL project the gate adds
+`Instruction file: none for <host> (<that host's file names>); the marker is in <file>:<line>` for a
+host that has no instruction file of its own beside the one with the marker: a session of that host
+starts there without the project's instructions. doctor prints that line for a host it was asked
+about (`--claude`, `--codex`, or each whose home directory exists) and says nothing of the other
+host's file. The line is information and changes neither the counts nor the exit code;
+`doctor --strict` prints it as `not OK` and counts it. There is no such line outside a DDL project,
+nor where each host has a file of its own, whatever that file holds.
+
 The grant store (`$DDL_GATE_GRANT_DIR`, else `$XDG_STATE_HOME/ddl-gate`, else
 `$HOME/.local/state/ddl-gate`) is created by the gate hook when it first needs it, never by
 install. doctor checks that only its owner can enter it; its hook probes and its run of the
@@ -240,6 +252,11 @@ RUNTIMES = {
         "instruction": "AGENTS.md",
     },
 }
+
+
+# The gate's `status` line for a host that has no instruction file of its own in a DDL project (HOST_FILE_LINE in
+# tools/ddl_gate_core.py): the host, its own file names, the file that carries the marker and the marker's line.
+HOST_FILE_LINE = re.compile(r"Instruction file: none for ({}) \((.+)\); the marker is in (.+):(\d+)".format("|".join(RUNTIMES)))
 
 
 def build_module():
@@ -2132,6 +2149,29 @@ def doctor_startup(keys, report, strict=False):
     return counts
 
 
+def doctor_project(keys, report, strict=False):
+    """Print what the gate's `status` says of the current directory, one line each: whether it is a DDL project
+    and by which line of which instruction file, then the grants and the open questions.
+
+    In a DDL project the gate adds a line for a host that has no instruction file of its own beside the one with
+    the marker (HOST_FILE_LINE): that host's sessions start there without the project's instructions. The line is
+    printed for a selected host only: a run for one host says nothing of the other host's file. Like the exit
+    audit's findings it is information; with strict it is not OK. Returns the hosts named.
+    """
+    status = subprocess.run([sys.executable, "-I", str(ROOT / "tools/ddl_gate.py"), "status", "--cwd", os.getcwd()],
+                            capture_output=True, text=True)
+    named = []
+    # One line per check: a status that prints several lines (it adds grant lines when a grant exists) keeps the column.
+    for line in status.stdout.strip().splitlines() or [f"DDL project: unknown ({status.stderr.strip() or status.returncode})"]:
+        missing = HOST_FILE_LINE.fullmatch(line)
+        if not missing:
+            report.info(line)
+        elif missing.group(1) in keys:
+            named.append(missing.group(1))
+            (report.fail if strict else report.info)(line)
+    return named
+
+
 # One shard of the gate's suite: load tools/test_ddl_gate.py from its installed path, run every N-th test of the
 # sorted test IDs (round robin, so the shards are even), and print one tally line: the tests run and any that failed.
 SHARD_TALLY = "DDL-GATE-SHARD"
@@ -2252,11 +2292,7 @@ def cmd_doctor(args, report):
             if "agents.max_concurrent_threads_per_session" not in toml_scalars(read_text(config)):
                 report.info(f"{pretty(config)} does not set [agents] max_concurrent_threads_per_session (optional; SWARM uses max: 5)")
     print("== gate")
-    status = subprocess.run([sys.executable, "-I", str(ROOT / "tools/ddl_gate.py"), "status", "--cwd", os.getcwd()],
-                            capture_output=True, text=True)
-    # One line per check: a status that prints several lines (it adds grant lines when a grant exists) keeps the column.
-    for line in status.stdout.strip().splitlines() or [f"DDL project: unknown ({status.stderr.strip() or status.returncode})"]:
-        report.info(line)
+    doctor_project(keys, report, strict=args.strict)
     doctor_grant_store(report)
     passed, last = gate_suite()
     (report.good if passed else report.fail)(f"python3 tools/test_ddl_gate.py: {last}")
@@ -2353,7 +2389,8 @@ def main(argv):
     parser.add_argument("--dry-run", action="store_true", help="print the actions without performing them")
     parser.add_argument("--strict", action="store_true",
                         help="doctor: count each finding of the exit audit, each rule it could not read, each "
-                             "start-up material over its limit and each start-up check that could not run as not OK")
+                             "start-up material over its limit, each start-up check that could not run and, in a DDL "
+                             "project, a selected host without an instruction file of its own as not OK")
     if hasattr(sys.stdout, "reconfigure"):  # a terminal that cannot show `…` gets `?` in its place, not a traceback
         sys.stdout.reconfigure(errors="replace")
     args = parser.parse_args(argv)

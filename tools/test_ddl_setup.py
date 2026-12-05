@@ -1893,6 +1893,79 @@ class SetupTest(unittest.TestCase):
         self.assertRegex(lines[-1], r"^\d+ OK, 0 not OK$")
         self.assertFalse(self.state.exists() or self.grants.exists(), "the start-up check only reads")
 
+    def project_lines(self, project, *runtimes, strict=False):
+        """doctor's lines from the gate's `status` alone, run in `project`: (printed lines, the report with its counts)."""
+        report, cwd = ddl_setup.Report(), os.getcwd()
+        os.chdir(project)
+        try:
+            _, out = self.in_home(ddl_setup.doctor_project, list(runtimes), report, strict)
+        finally:
+            os.chdir(cwd)
+        return out.splitlines(), report
+
+    def test_doctor_names_a_selected_host_without_an_instruction_file_and_counts_it_only_under_strict(self):
+        self.install()
+        marked = "# Project\n\nIts own instructions.\n\n→ DDL-PROTOCOL\n\n## Notebook\n\n@design.md\n"
+        for missing, other, held, names, whole in (
+                ("codex", "claude", ".claude/CLAUDE.md", "AGENTS.md", True),
+                ("codex", "claude", "CLAUDE.md", "AGENTS.md", False),
+                ("claude", "codex", "AGENTS.md", "CLAUDE.md, .claude/CLAUDE.md", True)):
+            with self.subTest(missing=missing, held=held):
+                project = self.base / f"project of {held.replace('/', ' ')}"
+                (project / held).parent.mkdir(parents=True)
+                (project / held).write_text(marked, encoding="utf-8")
+                (project / "design.md").write_text("# Notebook\n")
+                said = f"Instruction file: none for {missing} ({names}); the marker is in {held}:5"
+                for runtimes in ((missing,), ("claude", "codex")):
+                    for strict in (False, True):
+                        lines, report = self.project_lines(project, *runtimes, strict=strict)
+                        self.assertRegex(lines[0], rf"^info      DDL project: yes \(.*{re.escape(held)}:5\)$")
+                        self.assertEqual(lines[1:], [("not OK    " if strict else "info      ") + said])
+                        self.assertEqual((report.ok, report.bad), (0, int(strict)))
+                # A run for the other host alone says nothing of this host's file, strict or not.
+                for strict in (False, True):
+                    lines, report = self.project_lines(project, other, strict=strict)
+                    self.assertEqual((len(lines), report.bad), (1, 0), lines)
+                if whole:  # the whole doctor: the line stands under `== gate`, and strict alone makes it the one `not OK`
+                    code, lines = self.doctor("--claude", "--codex", cwd=project)
+                    self.assertEqual((code, lines[lines.index("== gate") + 2]), (0, "info      " + said), lines)
+                    code, lines = self.doctor("--claude", "--codex", "--strict", cwd=project)
+                    self.assertEqual((code, lines[lines.index("== gate") + 2]), (1, "not OK    " + said), lines)
+                    self.assertEqual([line for line in lines if line.startswith("not OK")], ["not OK    " + said])
+                    code, lines = self.doctor("--" + other, "--strict", cwd=project)
+                    self.assertEqual((code, [line for line in lines if "Instruction file" in line]), (0, []), lines)
+                # A file of that host's is there, whatever it holds: no line.
+                (project / names.split(", ")[-1]).parent.mkdir(exist_ok=True)
+                (project / names.split(", ")[-1]).write_text("")
+                lines, report = self.project_lines(project, "claude", "codex", strict=True)
+                self.assertEqual((len(lines), report.bad), (1, 0), lines)
+        # Outside a DDL project the gate says so, and nothing about a host's file.
+        lines, report = self.project_lines(self.base, "claude", "codex", strict=True)
+        self.assertEqual((len(lines), lines[0][:25], report.bad), (1, "info      DDL project: no", 0), lines)
+
+    def test_doctor_keeps_the_order_of_the_status_lines_and_counts_only_the_line_it_knows(self):
+        codex = "Instruction file: none for codex (AGENTS.md); the marker is in .claude/CLAUDE.md:12"
+        # Lines of another form are the gate's to explain: printed like any line of the status, never counted.
+        unknown = ["Instruction file: none for gemini (GEMINI.md); the marker is in AGENTS.md:1",
+                   "Instruction file: none for codex", "Note: " + codex, codex + " (and more)"]
+        printed = ["DDL project: yes (/project/.claude/CLAUDE.md:12)", codex, *unknown, "Grant: one"]
+        real = subprocess.run
+
+        def run(command, *args, **options):
+            if isinstance(command, list) and "status" in command:  # a stand-in for the gate's status
+                return subprocess.CompletedProcess(command, 0, stdout="\n".join(printed) + "\n", stderr="")
+            return real(command, *args, **options)
+
+        with mock.patch.object(ddl_setup.subprocess, "run", run):
+            for runtimes, strict, shown, bad in (
+                    (("codex",), False, "info      " + codex, 0), (("claude", "codex"), True, "not OK    " + codex, 1),
+                    (("claude",), True, None, 0), (("claude",), False, None, 0)):
+                with self.subTest(runtimes=runtimes, strict=strict):
+                    lines, report = self.project_lines(self.base, *runtimes, strict=strict)
+                    self.assertEqual(lines, [line for line in ["info      " + printed[0], shown,
+                                                               *("info      " + text for text in printed[2:])] if line])
+                    self.assertEqual((report.ok, report.bad), (0, bad))
+
     def test_doctor_counts_as_over_the_materials_the_gate_s_context_check_names(self):
         self.install()
         (self.home / ".claude/CLAUDE.md").write_text("x" * 300000)  # far over a limit, whatever the gate's number is
