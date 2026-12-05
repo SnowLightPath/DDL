@@ -4,7 +4,12 @@
 DDL is installed into the environment, not into each project: the skills, the agent definitions
 and the gate hook are symlinked from this checkout's generated layout `dist/` into
 `$HOME/.claude/` and `$HOME/.codex/`, and the adapter's settings fragment is merged into
-`$HOME/.claude/settings.json` and `$HOME/.codex/hooks.json`. `install`, `doctor`, and `--project`
+`$HOME/.claude/settings.json` and `$HOME/.codex/hooks.json`. The Codex agent definitions
+(`$HOME/.codex/agents/explorer.toml` and `worker.toml`) are the exception: Codex opens an agent
+definition without following links, lists the role of a linked one and refuses to start it, so
+each is installed as a regular file, one marker line (a TOML comment that says the file is DDL's
+installed copy and that the next install overwrites it) and then the bytes of the file in `dist/`.
+`install`, `doctor`, and `--project`
 build `dist/` first (`tools/build.py`, from `skills/`, `protocol/`, `hosts/`, and the gate's three files
 `tools/ddl_gate.py`, `tools/ddl_gate_core.py` and `tools/ddl_run.py`), so a fresh clone works. The gate
 hook is those three files side by side in each runtime's `hooks/`: `ddl_gate.py` (the entry the settings
@@ -16,8 +21,11 @@ both come from `hosts/<host>/guidance.md`).
   install    build dist/, create or repoint the symlinks, and merge the fragment (idempotent; existing
              settings are kept, DDL's own entries are replaced so a path change takes effect); a
              retired link that points into a DDL build (the Codex push rule `rules/ddl.rules`, which
-             DDL no longer installs) is removed and named
-  doctor     build dist/, check every link and merged entry, report a retired link as not OK until
+             DDL no longer installs) is removed and named; a copy is written where nothing is, takes
+             the place of a link (whose target is named and left as it is) and of a file that begins
+             with the marker line, and is refused, with the file kept, where anything else is
+  doctor     build dist/, check every link, copy and merged entry (a copy is OK only as a regular file
+             equal to the marker line and the bytes in dist/), report a retired link as not OK until
              install removes it, probe the configured hooks in a temporary home (an unreviewed commit
              or push is denied; on Claude an edit inside a grant written into that home's store is
              allowed), run the gate's tests, check the gate's grant store, say whether the current
@@ -25,10 +33,13 @@ both come from `hosts/<host>/guidance.md`).
              start-up check, below), and audit the user-level settings for exits (below); prints
              `N OK, M not OK` and exits 1 when M > 0
   uninstall  remove the links that point at DDL, retired ones included, and the merged entries (an
-             entry is removed only when its value is the one DDL wrote); a settings file left empty
+             entry is removed only when its value is the one DDL wrote); a copy is removed when what
+             follows its marker line is the definition this checkout holds (`hosts/codex/agents/`),
+             and a marked file that differs is left in place and named; a settings file left empty
              is removed; no backup is written on uninstall; needs no dist/ (the fragment is generated
-             in memory when its file is absent); the gate's grant store is left in place and named
-             when it holds anything, and removed when it is empty
+             in memory when its file is absent, and a copy is compared with its tracked source); the
+             gate's grant store is left in place and named when it holds anything, and removed when
+             it is empty
 
 A settings file that is not what DDL can work with (unreadable, not UTF-8, not valid JSON, not a
 JSON object at its top level, or holding what cannot be written back as JSON: a number out of
@@ -38,7 +49,11 @@ uninstall print that line, leave the file as it is, go on with the other runtime
 same holds in install and doctor for a `hooks`, `env` or `attribution` entry of another JSON
 type; uninstall leaves such an entry alone, since nothing of DDL's can be in it, and still removes
 DDL's entries from the others. A file or directory install or uninstall may not read or change
-ends the run with one `not OK` line and exit 1. A settings file gets its new content in one step:
+ends the run with one `not OK` line and exit 1. The place of a copy is the exception: where it may
+not be looked at (its directory cannot be searched), each command prints one `not OK` line for it,
+and install and uninstall write and remove nothing there, go on, and exit 1; a file there that
+cannot be read is not known to be DDL's and is kept like any other file of the user's. A settings
+file gets its new content in one step:
 the content is written to a new file beside it, which then takes its place, so a write that fails
 leaves the old file whole; a settings file that is a link stays one.
 
@@ -180,6 +195,8 @@ GATE_MARK = "ddl_gate.py"
 # The gate's files under each runtime's hooks/: the entry the settings name, the code it loads from beside itself,
 # and the Run subcommands that code imports. Each is linked, checked and removed on its own.
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
+# The first line of a file DDL installs as a copy, where the host does not follow a link: a TOML comment.
+COPY_MARK = b"# DDL's installed copy: the next DDL install overwrites this file."
 
 # Every source path points into the generated layout dist/ (tools/build.py), never at skills/, protocol/, or hosts/.
 RUNTIMES = {
@@ -187,6 +204,7 @@ RUNTIMES = {
         "home": ".claude",
         "label": "Claude Code",
         "retired": {},  # home-relative link -> (its former source in dist/, the first line of its former copy)
+        "copies": {},  # home-relative file -> (its source in dist/, the tracked file the build copies there unchanged)
         "links": {**{f"skills/{n}": f"dist/claude/.claude/skills/{n}" for n in SKILLS},
                   "agents/explorer.md": "dist/claude/.claude/agents/explorer.md",
                   "agents/worker.md": "dist/claude/.claude/agents/worker.md",
@@ -202,9 +220,11 @@ RUNTIMES = {
         "home": ".codex",
         "label": "Codex",
         "links": {**{f"skills/{n}": f"dist/codex/.agents/skills/{n}" for n in SKILLS},
-                  "agents/explorer.toml": "dist/codex/.codex/agents/explorer.toml",
-                  "agents/worker.toml": "dist/codex/.codex/agents/worker.toml",
                   **{f"hooks/{n}": f"dist/codex/.codex/hooks/{n}" for n in GATE_FILES}},
+        # Codex opens an agent definition without following links: it lists the role of a linked file and
+        # refuses to start it. These are installed as regular files that begin with COPY_MARK.
+        "copies": {f"agents/{n}.toml": (f"dist/codex/.codex/agents/{n}.toml", f"hosts/codex/agents/{n}.toml")
+                   for n in ("explorer", "worker")},
         # The push confirmation rule DDL once linked here; the gate now answers a reviewed push itself.
         "retired": {"rules/ddl.rules": ("dist/codex/.codex/rules/ddl.rules", "# DDL adapter for Codex: command rules")},
         "settings": "hooks.json",
@@ -355,6 +375,46 @@ def same_file(link, source):
     return os.path.realpath(link) == os.path.realpath(source)
 
 
+def after_mark(data):
+    """What follows the marker line in a file's bytes; None when the first line is not COPY_MARK. The
+    line may end with a line feed, with a carriage return before it, or with the file."""
+    first, _, rest = data.partition(b"\n")
+    return rest if first.removesuffix(b"\r") == COPY_MARK else None
+
+
+def file_bytes(path, marked=False):
+    """The bytes of a regular file that is no link; None for anything else (nothing there, a link, a
+    directory, a pipe) and for a file that cannot be read. Nothing but a regular file is opened. With
+    marked=True also None for a file whose first line is not COPY_MARK: of a file that is not DDL's no
+    more than the length of that line is read."""
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return None
+        with open(path, "rb") as file:
+            head = file.read(len(COPY_MARK) + 2) if marked else b""
+            if marked and after_mark(head) is None:
+                return None
+            return head + file.read()
+    except OSError:
+        return None
+
+
+def installed_copy(path):
+    """What stands where DDL installs a copy: ("absent", None), ("link", its target), ("marked", the
+    file's bytes) for a regular file that begins with the marker line, and ("other", None) for
+    everything else (a file without that line, one that cannot be read, a directory): not DDL's.
+    A place that may not be looked at is none of these: ("unseen", why), and nothing is done there."""
+    try:
+        if stat.S_ISLNK(os.lstat(path).st_mode):
+            return "link", os.readlink(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return "absent", None
+    except OSError as error:
+        return "unseen", error.strerror or type(error).__name__
+    data = file_bytes(path, marked=True)
+    return ("other", None) if data is None else ("marked", data)
+
+
 def is_empty_directory(path):
     """True for a directory, not a link to one, that holds nothing; False when it cannot be listed."""
     try:
@@ -494,20 +554,23 @@ def write_json(path, data, report, backup=True):
     return True
 
 
-def replace_file(path, text):
-    """Give a user's file new content in one step: the text goes to a new file beside it, which
-    then takes its place, so a write that fails leaves the old content whole. A link is followed
-    (a settings file kept elsewhere stays a link) and an existing file keeps its mode."""
-    data = text.encode("utf-8")  # before anything is touched: text that cannot be written changes nothing
-    target = pathlib.Path(os.path.realpath(path))
+def replace_file(path, text, follow=True):
+    """Give a user's file new content in one step: the text (or bytes) goes to a new file beside it,
+    which then takes its place, so a write that fails leaves the old content whole. A link is followed
+    (a settings file kept elsewhere stays a link) and an existing file keeps its mode. With
+    follow=False a link is not followed: the new file takes the link's place, and what the link
+    pointed at is left as it is."""
+    # Before anything is touched: text that cannot be written changes nothing.
+    data = text if isinstance(text, bytes) else text.encode("utf-8")
+    target = pathlib.Path(os.path.realpath(path)) if follow else pathlib.Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     handle, scratch = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".ddl-new")
     try:
         with os.fdopen(handle, "wb") as out:
             out.write(data)
-        if target.exists():
+        if target.exists() and not target.is_symlink():
             shutil.copymode(target, scratch)
-        else:  # mkstemp makes a private file; a new settings file gets the mode any new file would
+        else:  # mkstemp makes a private file; a new file gets the mode any new file would
             mask = os.umask(0)
             os.umask(mask)
             os.chmod(scratch, 0o666 & ~mask)
@@ -550,7 +613,9 @@ def cmd_install(args, report):
     if args.project:
         return install_project(args, report)
     keys = selected_runtimes(args)
-    refused = 0  # settings files left unmerged: they alone make install exit 1, as other `not OK` lines never did
+    # Settings files left unmerged and copies whose place may not be looked at: they alone make install exit 1,
+    # as other `not OK` lines never did.
+    refused = 0
     for key in keys:
         rt = RUNTIMES[key]
         base = home() / rt["home"]
@@ -577,6 +642,27 @@ def cmd_install(args, report):
                     link.parent.mkdir(parents=True, exist_ok=True)
                     link.symlink_to(source)
                 report.good(f"link {pretty(link)} -> {source}")
+        for rel, (src, _) in rt["copies"].items():
+            source = ROOT / src
+            path = base / rel
+            wanted = file_bytes(source)
+            if wanted is None:
+                report.fail(f"{src} missing in {ROOT} (run python3 tools/build.py?)")
+                continue
+            wanted = COPY_MARK + b"\n" + wanted
+            state, found = installed_copy(path)
+            if state == "unseen":
+                report.fail(f"{pretty(path)} cannot be looked at ({found}); copy not written")
+                refused += 1
+            elif state == "other":  # the user's: a file without the marker line, one that cannot be read, a directory
+                report.fail(f"{pretty(path)} exists and is not DDL's copy; move it away and run install again")
+            elif state == "marked" and found == wanted:
+                report.good(f"copy {pretty(path)} (unchanged)")
+            else:
+                if not report.dry_run:
+                    replace_file(path, wanted, follow=False)  # a link is replaced, never written through
+                was = {"absent": "", "link": f" (was a link to {found})", "marked": " (updated)"}[state]
+                report.good(f"copy {pretty(path)} from {source}{was}")
         for link in retired_links(base, rt):
             old = os.readlink(link)
             if not report.dry_run:
@@ -2105,6 +2191,23 @@ def cmd_doctor(args, report):
                 report.fail(f"{pretty(link)} is not a symlink")
             else:
                 report.fail(f"{pretty(link)} missing")
+        for rel, (src, _) in rt["copies"].items():
+            path = base / rel
+            wanted = file_bytes(ROOT / src)
+            state, found = installed_copy(path)
+            if state == "marked" and wanted is not None and found == COPY_MARK + b"\n" + wanted:
+                report.good(f"{pretty(path)} is a copy of {src}")
+            elif state == "marked":
+                report.fail(f"{pretty(path)} differs from {src} (run install)")
+            elif state == "link":
+                report.fail(f"{pretty(path)} -> {found}: {rt['label']} does not open this file through a link "
+                            "(run install to put a copy in its place)")
+            elif state == "other":
+                report.fail(f"{pretty(path)} is not DDL's copy (move it away and run install)")
+            elif state == "unseen":
+                report.fail(f"{pretty(path)} cannot be looked at ({found})")
+            else:
+                report.fail(f"{pretty(path)} missing (run install)")
         doctor_retired(rt, base, report)
         settings_path = base / rt["settings"]
         fragment = fragment_for(rt)
@@ -2141,7 +2244,7 @@ def cmd_doctor(args, report):
 
 
 def cmd_uninstall(args, report):
-    refused = 0  # settings files whose fragment could not be removed
+    refused = 0  # settings files whose fragment could not be removed, and copies whose place may not be looked at
     for key in selected_runtimes(args):
         rt = RUNTIMES[key]
         base = home() / rt["home"]
@@ -2154,6 +2257,24 @@ def cmd_uninstall(args, report):
                 report.good(f"unlink {pretty(link)}")
             elif os.path.lexists(link):
                 report.info(f"{pretty(link)} is not DDL's; left in place")
+        for rel, (src, tracked) in rt["copies"].items():
+            path = base / rel
+            state, found = installed_copy(path)
+            if state == "link" and points_at_ddl(path, src):  # an install from before the copies left it
+                if not report.dry_run:
+                    path.unlink()
+                report.good(f"unlink {pretty(path)}")
+            elif state == "marked" and after_mark(found) == file_bytes(ROOT / tracked):
+                if not report.dry_run:
+                    path.unlink()
+                report.good(f"remove {pretty(path)}")
+            elif state == "marked":  # the marker line and other content: nothing says the difference is DDL's
+                report.info(f"{pretty(path)} differs from DDL's {tracked}; left in place (delete it by hand)")
+            elif state == "unseen":
+                report.fail(f"{pretty(path)} cannot be looked at ({found}); left in place")
+                refused += 1
+            elif state != "absent":
+                report.info(f"{pretty(path)} is not DDL's; left in place")
         for link in retired_links(base, rt):  # an install from before its retirement left it
             if not report.dry_run:
                 link.unlink()

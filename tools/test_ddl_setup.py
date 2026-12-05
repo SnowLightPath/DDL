@@ -76,6 +76,9 @@ ROOT_USER = hasattr(os, "geteuid") and os.geteuid() == 0  # file modes do not st
 REPORT = "+++DDL_REPORT\n\n## Realize report\n\nAwaiting approval."
 # The gate's files in each runtime's hooks/: the entry the settings name, the code it loads, the Run subcommands.
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
+# The Codex agent definitions are installed as regular files: this line, then the bytes of the file in dist/.
+AGENTS = ("explorer", "worker")
+COPY_MARK = b"# DDL's installed copy: the next DDL install overwrites this file.\n"
 RUNTIMES = {
     "claude": {"home": ".claude", "settings": "settings.json", "project_settings": ".claude/settings.json",
                "instruction": ".claude/CLAUDE.md", "gate": ".claude/hooks/ddl_gate.py", "dist": "dist/claude/.claude",
@@ -387,6 +390,254 @@ class SetupTest(unittest.TestCase):
             for name in GATE_FILES:
                 self.assertIn(f"OK        unlink ~/{rt['home']}/hooks/{name}\n", out)
             self.assertFalse((self.home / rt["home"] / "hooks").exists())
+
+    # ---- the Codex agent definitions: regular files, since Codex opens one without following links ----
+
+    def agent_copies(self):
+        """The Codex agent definitions by name: (where install puts each, its file in dist/, the bytes install writes)."""
+        placed = {name: self.home / f".codex/agents/{name}.toml" for name in AGENTS}
+        source = {name: ROOT / f"dist/codex/.codex/agents/{name}.toml" for name in AGENTS}
+        return placed, source, {name: COPY_MARK + source[name].read_bytes() for name in AGENTS}
+
+    def test_codex_agent_definitions_are_regular_files_and_every_other_entry_stays_a_link(self):
+        out = self.install()
+        placed, source, wanted = self.agent_copies()
+        written = {}
+        for name in AGENTS:
+            with self.subTest(name=name):
+                self.assertEqual((placed[name].is_symlink(), placed[name].read_bytes()), (False, wanted[name]))
+                self.assertIn(f"OK        copy ~/.codex/agents/{name}.toml from {source[name]}\n", out)
+                # Uninstall compares with the tracked definition: the build copies it unchanged.
+                self.assertEqual(source[name].read_bytes(), (ROOT / f"hosts/codex/agents/{name}.toml").read_bytes())
+                if sys.version_info >= (3, 11):  # the marker is a comment: the copy reads as the definition does
+                    import tomllib
+                    self.assertEqual(tomllib.loads(placed[name].read_text(encoding="utf-8")),
+                                     tomllib.loads(source[name].read_text(encoding="utf-8")))
+                written[name] = (placed[name].stat().st_ino, placed[name].stat().st_mtime_ns)
+                claude = self.home / f".claude/agents/{name}.md"
+                self.assertEqual((claude.is_symlink(), os.path.realpath(claude)),
+                                 (True, str((ROOT / f"dist/claude/.claude/agents/{name}.md").resolve())))
+                self.assertIn(f"OK        link ~/.claude/agents/{name}.md -> ", out)
+        for runtime, rt in RUNTIMES.items():
+            for kind, count in (("skills", len(ddl_setup.SKILLS)), ("hooks", len(GATE_FILES))):
+                with self.subTest(runtime=runtime, kind=kind):
+                    entries = list((self.home / rt["home"] / kind).iterdir())
+                    self.assertEqual((len(entries), all(entry.is_symlink() for entry in entries)), (count, True), entries)
+        # A second install writes nothing there, and doctor holds each copy against dist/.
+        code, out = self.run_main("install", "--claude", "--codex")
+        self.assertEqual(code, 0, out)
+        for name in AGENTS:
+            self.assertIn(f"OK        copy ~/.codex/agents/{name}.toml (unchanged)\n", out)
+            self.assertEqual((placed[name].stat().st_ino, placed[name].stat().st_mtime_ns, placed[name].read_bytes()),
+                             (*written[name], wanted[name]))
+        code, lines = self.doctor("--claude", "--codex")
+        self.assertEqual(code, 0, lines)
+        for name in AGENTS:
+            self.assertIn(f"OK        ~/.codex/agents/{name}.toml is a copy of dist/codex/.codex/agents/{name}.toml", lines)
+            self.assertIn(f"OK        ~/.claude/agents/{name}.md -> dist/claude/.claude/agents/{name}.md", lines)
+
+    def test_install_puts_a_copy_in_the_place_of_an_agent_link_and_of_a_marked_file(self):
+        self.install()
+        placed, source, wanted = self.agent_copies()
+        tracked = {name: source[name].read_bytes() for name in AGENTS}
+        own = self.base / "own/worker.toml"
+        own.parent.mkdir()
+        own.write_text('name = "the user\'s own"\n')
+
+        def reinstalled(was):
+            """install, first as a dry run that writes nothing, puts both copies there and says what each was."""
+            before = {name: (placed[name].is_symlink(), placed[name].read_bytes()) for name in AGENTS}
+            for options in (["--dry-run"], []):
+                code, out = self.run_main("install", "--codex", *options)
+                self.assertEqual(code, 0, out)
+                for name in AGENTS:
+                    self.assertIn(f"OK        copy ~/.codex/agents/{name}.toml from {source[name]} ({was[name]})\n", out)
+                    self.assertEqual((placed[name].is_symlink(), placed[name].read_bytes()),
+                                     before[name] if options else (False, wanted[name]))
+            self.assertEqual(self.doctor("--codex")[0], 0)
+
+        def not_ok(lines):
+            return [line for line in lines if line.startswith("not OK")]
+
+        # The link an older install left, and a link to a file of the user's: each is replaced, never written through.
+        for name, target in (("explorer", source["explorer"]), ("worker", own)):
+            placed[name].unlink()
+            placed[name].symlink_to(target)
+        code, lines = self.doctor("--codex")
+        self.assertEqual(code, 1, lines)
+        self.assertEqual(not_ok(lines), [
+            f"not OK    ~/.codex/agents/{name}.toml -> {target}: Codex does not open this file through a link "
+            "(run install to put a copy in its place)" for name, target in (("explorer", source["explorer"]), ("worker", own))])
+        reinstalled({"explorer": f"was a link to {source['explorer']}", "worker": f"was a link to {own}"})
+        self.assertEqual(own.read_text(), 'name = "the user\'s own"\n')
+        self.assertEqual({name: source[name].read_bytes() for name in AGENTS}, tracked)
+        # A marked file that differs is DDL's to rewrite: an older definition, and one whose every line an editor
+        # ended with a carriage return and a line feed, the marker's own line too.
+        placed["explorer"].write_bytes(COPY_MARK + b'name = "an older definition"\n')
+        placed["worker"].write_bytes(wanted["worker"].replace(b"\n", b"\r\n"))
+        code, lines = self.doctor("--codex")
+        self.assertEqual(code, 1, lines)
+        self.assertEqual(not_ok(lines), [f"not OK    ~/.codex/agents/{name}.toml differs from "
+                                         f"dist/codex/.codex/agents/{name}.toml (run install)" for name in AGENTS])
+        reinstalled(dict.fromkeys(AGENTS, "updated"))
+        # A marker line that ends with the file, and a copy that is gone.
+        placed["explorer"].write_bytes(COPY_MARK[:-1])
+        placed["worker"].unlink()
+        code, lines = self.doctor("--codex")
+        self.assertEqual(code, 1, lines)
+        self.assertEqual(not_ok(lines), [
+            "not OK    ~/.codex/agents/explorer.toml differs from dist/codex/.codex/agents/explorer.toml (run install)",
+            "not OK    ~/.codex/agents/worker.toml missing (run install)"])
+        code, out = self.run_main("install", "--codex")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"OK        copy ~/.codex/agents/explorer.toml from {source['explorer']} (updated)\n", out)
+        self.assertIn(f"OK        copy ~/.codex/agents/worker.toml from {source['worker']}\n", out)
+        self.assertEqual({name: placed[name].read_bytes() for name in AGENTS}, wanted)
+
+    def test_an_agent_file_that_is_not_ddls_copy_is_refused_and_kept(self):
+        self.install()
+        placed, source, wanted = self.agent_copies()
+        worker = placed["worker"]
+
+        def a_file_of_the_users():
+            worker.write_text('name = "the user\'s own"\n')
+
+        def an_empty_file():
+            worker.write_bytes(b"")
+
+        def the_marker_on_the_second_line():
+            worker.write_bytes(b"\n" + wanted["worker"])
+
+        def the_marker_with_more_words():
+            worker.write_bytes(COPY_MARK[:-1] + b" Mine now.\n" + source["worker"].read_bytes())
+
+        def a_directory():
+            worker.mkdir()
+            (worker / "kept.toml").write_text("kept\n")
+
+        def an_unreadable_copy():
+            worker.write_bytes(wanted["worker"])
+            worker.chmod(0)
+
+        def kept():
+            if worker.is_dir():
+                return sorted(path.name for path in worker.iterdir())
+            mode = stat.S_IMODE(worker.stat().st_mode)
+            return mode, worker.stat().st_ino, worker.read_bytes() if mode & 0o400 else worker.stat().st_size
+
+        def cleared():
+            shutil.rmtree(worker) if worker.is_dir() else worker.unlink()
+
+        cases = [a_file_of_the_users, an_empty_file, the_marker_on_the_second_line, the_marker_with_more_words, a_directory]
+        if not ROOT_USER:
+            cases.append(an_unreadable_copy)
+        for prepare in cases:
+            with self.subTest(case=prepare.__name__):
+                cleared()
+                prepare()
+                before = kept()
+                for options in (["--dry-run"], []):
+                    code, out = self.run_main("install", "--codex", *options)
+                    self.assertEqual(code, 0, out)  # a line that is `not OK` for this leaves install's exit status as it was
+                    self.assertIn("not OK    ~/.codex/agents/worker.toml exists and is not DDL's copy; "
+                                  "move it away and run install again\n", out)
+                    self.assertIn("OK        copy ~/.codex/agents/explorer.toml (unchanged)\n", out)
+                    self.assertEqual(kept(), before)
+                code, lines = self.doctor("--codex")
+                self.assertEqual(code, 1, lines)
+                self.assertEqual([line for line in lines if line.startswith("not OK")],
+                                 ["not OK    ~/.codex/agents/worker.toml is not DDL's copy (move it away and run install)"])
+                code, out = self.run_main("uninstall", "--codex", "--dry-run")
+                self.assertEqual(code, 0, out)
+                self.assertIn("info      ~/.codex/agents/worker.toml is not DDL's; left in place\n", out)
+                self.assertIn("OK        remove ~/.codex/agents/explorer.toml\n", out)
+                self.assertEqual((kept(), placed["explorer"].read_bytes()), (before, wanted["explorer"]))
+        # Uninstall leaves it where it is, and the directory that still holds it.
+        cleared()
+        a_file_of_the_users()
+        code, out = self.run_main("uninstall", "--codex")
+        self.assertEqual(code, 0, out)
+        self.assertIn("info      ~/.codex/agents/worker.toml is not DDL's; left in place\n", out)
+        self.assertEqual(sorted(path.name for path in worker.parent.iterdir()), ["worker.toml"])
+        self.assertEqual(worker.read_text(), 'name = "the user\'s own"\n')
+
+    @unittest.skipIf(ROOT_USER, "file modes do not stop root")
+    def test_an_agents_directory_nobody_may_search_is_a_line_in_each_command_and_exit_1(self):
+        self.install()
+        agents = self.home / ".codex/agents"
+        agents.chmod(0)
+        self.addCleanup(agents.chmod, 0o700)
+        unseen = ["not OK    ~/.codex/agents/{}.toml cannot be looked at (Permission denied)".format(name) for name in AGENTS]
+        code, lines = self.doctor("--codex")
+        self.assertEqual(code, 1, lines)
+        self.assertEqual([line for line in lines if line.startswith("not OK")], unseen)
+        for command, tail in (("install", "; copy not written"), ("uninstall", "; left in place")):
+            with self.subTest(command=command):
+                code, out = self.run_main(command, "--codex")
+                self.assertEqual(code, 1, out)
+                self.assertEqual([line for line in out.splitlines() if line.startswith("not OK")],
+                                 [line + tail for line in unseen])
+        # Nothing was written or removed there, and the rest of the uninstall was done.
+        agents.chmod(0o700)
+        _, _, wanted = self.agent_copies()
+        self.assertEqual({path.stem: path.read_bytes() for path in agents.iterdir()}, wanted)
+        self.assertEqual(sorted(path.name for path in (self.home / ".codex").iterdir()), ["agents"])
+
+    def test_uninstall_removes_the_agent_copies_install_wrote_and_keeps_a_changed_one(self):
+        self.install()
+        placed, source, wanted = self.agent_copies()
+        changed = wanted["worker"] + b"# a line the user added\n"
+        placed["worker"].write_bytes(changed)
+        for options in (["--dry-run"], []):
+            code, out = self.run_main("uninstall", "--codex", *options)
+            self.assertEqual(code, 0, out)
+            self.assertIn("OK        remove ~/.codex/agents/explorer.toml\n", out)
+            self.assertIn("info      ~/.codex/agents/worker.toml differs from DDL's hosts/codex/agents/worker.toml; "
+                          "left in place (delete it by hand)\n", out)
+            self.assertEqual((placed["explorer"].exists(), placed["worker"].read_bytes()), (bool(options), changed))
+        # The link an older install left is still removed, and so is a copy whose marker line alone ends another way;
+        # the directory uninstall left empty goes with them.
+        self.install()
+        placed["explorer"].unlink()
+        placed["explorer"].symlink_to(source["explorer"])
+        placed["worker"].write_bytes(COPY_MARK[:-1] + b"\r\n" + source["worker"].read_bytes())
+        out = self.cli("uninstall", "--codex")
+        self.assertIn("OK        unlink ~/.codex/agents/explorer.toml\n", out)
+        self.assertIn("OK        remove ~/.codex/agents/worker.toml\n", out)
+        self.assertFalse((self.home / ".codex/agents").exists(), "the directory uninstall left empty is removed")
+        # A link of the user's in that place is not DDL's, and neither is an agent definition of another name.
+        self.install()
+        own = self.base / "own.toml"
+        own.write_text('name = "the user\'s own"\n')
+        placed["explorer"].unlink()
+        placed["explorer"].symlink_to(own)
+        custom = self.codex_file("agents/custom.toml", 'name = "custom"\n')
+        out = self.cli("uninstall", "--codex")
+        self.assertIn("info      ~/.codex/agents/explorer.toml is not DDL's; left in place\n", out)
+        self.assertIn("OK        remove ~/.codex/agents/worker.toml\n", out)
+        self.assertEqual((os.readlink(placed["explorer"]), own.read_text(), custom.read_text(), placed["worker"].exists()),
+                         (str(own), 'name = "the user\'s own"\n', 'name = "custom"\n', False))
+
+    def test_uninstall_from_a_checkout_without_dist_removes_the_agent_copies(self):
+        self.install()
+        placed, _, _ = self.agent_copies()
+        checkout = self.base / "checkout"  # the sources uninstall reads, and no dist/
+        for name in ("hosts", "protocol", "skills"):
+            shutil.copytree(ROOT / name, checkout / name)
+        for name in ("bin/ddl_setup.py", "tools/build.py", *(f"tools/{name}" for name in GATE_FILES)):
+            (checkout / name).parent.mkdir(exist_ok=True)
+            shutil.copyfile(ROOT / name, checkout / name)
+        proc = subprocess.run([sys.executable, "-I", str(checkout / "bin/ddl_setup.py"), "uninstall", "--claude", "--codex"],
+                              env=self.env, cwd=self.base, capture_output=True, text=True, timeout=120)
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        for name in AGENTS:
+            self.assertIn(f"OK        remove ~/.codex/agents/{name}.toml\n", proc.stdout)
+            self.assertIn(f"OK        unlink ~/.claude/agents/{name}.md\n", proc.stdout)
+            self.assertFalse(os.path.lexists(placed[name]))
+        self.assertFalse((checkout / "dist").exists(), "uninstall builds nothing")
+        for runtime, rt in RUNTIMES.items():
+            with self.subTest(runtime=runtime):
+                self.assertEqual(sorted(path.name for path in (self.home / rt["home"]).iterdir()), [])
 
     def test_doctor_hook_probes_link_every_gate_file_into_their_disposable_home(self):
         base = self.base / "standin"
