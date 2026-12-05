@@ -172,11 +172,16 @@ Decisions (JSON on stdout; the exit status is always 0):
                       (it also records an approved grant the tool path has not seen yet, and keeps the
                       notebook's outline file current, as user-prompt-submit and session-start do)
   user-prompt-submit  first records the answers the record already holds, then removes the marker (a human
-                      spoke); on Claude a prompt that starts like a worker's completion notice or another
-                      envelope (NOT_HUMAN_PREFIXES) is no human: it keeps the marker, the epoch and the
-                      asked questions and is logged as `prompt` with rule `notification`; so is a prompt the
-                      host fired on a schedule (the record's newest `user` entry is `isMeta`, turnOrigin
-                      `scheduled`, with the same text), with rule `scheduled`; prints nothing
+                      spoke); on Claude a prompt that starts like a worker's completion notice, a message
+                      from another session or another envelope (NOT_HUMAN_PREFIXES) is no human: it keeps
+                      the marker, the epoch and the asked questions and is logged as `prompt` with rule
+                      `notification`; so is a prompt the host fired on a schedule (the record's newest
+                      `user` entry is `isMeta`, turnOrigin `scheduled`, with the same text), with rule
+                      `scheduled`; on Codex so is a prompt whose payload names a child agent (`agent_id`:
+                      its spawn, or a message sent to it), with rule `agent`, and one whose own turn the
+                      record shows as started by `codex exec` (the `task_started` row of the payload's
+                      `turn_id` carries turn_attribution.turn_trigger `exec`), with rule `exec`
+                      (codex_prompt_rule); any other Codex prompt is the human's; prints nothing
   session-start       compact/resume while CLOSED -> additionalContext with a notice (naming the
                       pending ID and report when known);
                       codex also gets the notebook injected in the form the line of its own instruction
@@ -322,9 +327,10 @@ PUSH_FORM_REASON = ("DDL gate: this Git push form cannot be read as one plain `g
                     "Run a separate literal `git push ...` with the tool's working directory set to the intended "
                     "repository, only if that preserves the original options and configuration. Do not silently "
                     "discard required options; explain the limitation instead. No command was rewritten.")
-NOT_HUMAN_PREFIXES = ("Another Claude session sent a message", "<task-notification>", "<system-reminder>",
-                      "<local-command", "<command-name>", "[Request interrupted")
-SCHEDULED_LINES = 64  # record lines, from the end, in which a prompt's own scheduled entry is looked for (Claude)
+NOT_HUMAN_PREFIXES = ("Another Claude session sent a message", "<cross-session-message ", "<task-notification>",
+                      "<system-reminder>", "<local-command", "<command-name>", "[Request interrupted")
+# Record lines, from the end, in which a prompt's own scheduled entry (Claude) or its turn's start (Codex) is sought.
+SCHEDULED_LINES = 64
 ASSIGNMENT = _Pattern("ASSIGNMENT", r"[A-Za-z_][A-Za-z0-9_]*=")
 REDIRECT = _Pattern("REDIRECT", r">>?")
 # A whole token that is a harmless redirect (`2>&1`, `2>/dev/null`, `<in`) or a bare operator (`>`, `2>>`, `<`).
@@ -8595,6 +8601,47 @@ def scheduled_prompt(path, prompt):
     return False
 
 
+def codex_prompt_rule(payload):
+    """Why a Codex prompt is not the human's, or None when it is the human's.
+
+    `agent`: the payload names a child agent (a non-empty string `agent_id`), so the prompt is the child's spawn or
+    a message sent to it. `exec`: the record shows the prompt's own turn as started by `codex exec` (or `codex exec
+    resume`): the `task_started` row whose `turn_id` is the payload's carries turn_attribution.turn_trigger "exec".
+    That row is found by its turn ID alone, never by its place or by the prompt's text, in at most SCHEDULED_LINES
+    lines from the end. Everything else is the human's: no `turn_id` in the payload, no such row (not written yet,
+    or beyond the lines read), a record that cannot be read, a row without the attribution, any other trigger
+    (`composer`, `realtime`, `edit_user_message`, and one this gate does not know), an attribution that names
+    another turn, and two rows of that turn that disagree."""
+    agent, turn, path = payload.get("agent_id"), payload.get("turn_id"), payload.get("transcript_path")
+    if isinstance(agent, str) and agent:
+        return "agent"
+    if not (isinstance(turn, str) and turn and isinstance(path, str) and path):
+        return None
+    rule = None
+    try:
+        for n, line in enumerate(iter_lines_reversed(path)):
+            if n >= SCHEDULED_LINES:
+                break
+            if "task_started" not in line:
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            row = entry.get("payload") if isinstance(entry, dict) else None
+            if not isinstance(row, dict) or entry.get("type") != "event_msg" or row.get("type") != "task_started" \
+                    or row.get("turn_id") != turn:
+                continue
+            origin = row.get("turn_attribution")
+            if not isinstance(origin, dict) or origin.get("turn_trigger") != "exec" \
+                    or origin.get("turn_id", turn) != turn:
+                return None
+            rule = "exec"  # read on: no other row of this turn, in the lines read, may say otherwise
+    except Exception:  # whatever fails while the record is read leaves the prompt the human's
+        return None
+    return rule
+
+
 def prompt_note(runtime, payload, project, answered):
     """The ledger's share of one submitted prompt. `answered` is (ID, reply, option labels) when the prompt
     is Codex's reply envelope to the unchanged prepared question, else None: typed text."""
@@ -8637,6 +8684,10 @@ def handle_user_prompt_submit(runtime, payload):
         # host fires on a schedule: no human spoke, so the marker, the epoch and the asked questions stay as they are.
         rule = "notification" if prompt.lstrip().startswith(NOT_HUMAN_PREFIXES) else \
             "scheduled" if scheduled_prompt(payload.get("transcript_path"), prompt) else None
+    elif runtime == "codex":
+        # A child agent's spawn or message, and a turn that `codex exec` started: no human spoke there either,
+        # whatever the prompt holds. A question's reply envelope arrives in a turn of its own and is read below.
+        rule = codex_prompt_rule(payload)
     if rule:
         ledger_event(ledger_root(project), runtime, session, "prompt", rule=rule)
         return None

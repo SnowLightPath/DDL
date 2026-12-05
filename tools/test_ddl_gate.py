@@ -678,6 +678,8 @@ HUMAN_CASES = [  # (description, entry, is human)
     ("turnOrigin human only", user("go", turnOrigin="human"), True),
     ("turnOrigin task_notification only", user("go", turnOrigin="task_notification"), False),
     ("legacy peer message", user("Another Claude session sent a message: hi"), False),
+    ("legacy message from another session", user('<cross-session-message from="bridge:session_0a1b">hi'), False),
+    ("legacy text that only names that tag", user("<cross-session-message>hi</cross-session-message>"), True),
     ("legacy task notification", user("<task-notification>\n<task-id>1</task-id>"), False),
     ("legacy system reminder", user("  \n<system-reminder>x</system-reminder>"), False),
     ("legacy local command", user("<local-command-stdout>x</local-command-stdout>"), False),
@@ -3364,9 +3366,9 @@ class GrantFlowTest(ReportFlowTest):
         return self.tool(runtime, self.flow(runtime, prepared, "prepared"), session, QUESTION_TOOL[runtime],
                          request or prepared["nativeRequest"], tool_use_id="report-question")
 
-    def prompt(self, runtime, transcript, text, session="sess"):
-        return self.run_gate("user-prompt-submit", runtime,
-                             payload(runtime, "user-prompt-submit", transcript, session, self.cwd, prompt=text))
+    def prompt(self, runtime, transcript, text, session="sess", **extra):
+        return self.run_gate("user-prompt-submit", runtime, payload(runtime, "user-prompt-submit", transcript, session,
+                                                                    self.cwd, prompt=text, **extra))
 
     def reply(self, prepared, answer=0, session="sess"):
         """Codex delivers a submitted answer as a prompt: the reply envelope."""
@@ -4016,6 +4018,23 @@ class GrantRecordTest(GrantFlowTest):
 # transcript of Claude Code 2.1.330; the body here is made up).
 NOTICE = ("<task-notification>\n<task-id>a0b1c2d3e4f5a6b7c</task-id>\n<status>completed</status>\n"
           "<summary>Agent finished</summary>\n</task-notification>")
+# A message from another session as Claude Code submits it, at a turn's start and when it was queued mid-turn (the
+# opening tag observed in a session record's queue operations on 2026-12-05; the names and the body are made up).
+CROSS_SESSION = ('<cross-session-message from="bridge:session_0a1b2c3d" from-name="peer" from-mode="default">\n'
+                 "The build is green.\n</cross-session-message>")
+CODEX_TURN_ID = "0a1b2c3d-0000-7000-8000-00000000e4ec"
+
+
+def codex_started(turn, trigger="composer", **fields):
+    """A turn's start as Codex records it since late November 2026 (the row's shape observed in a rollout of Codex
+    Desktop 0.171.0-alpha.13.2; the IDs and times are made up). `fields` replace the row's own, its attribution too."""
+    row = {"type": "task_started",
+           "turn_attribution": {"turn_id": turn, "turn_trigger": trigger, "parent_turn_id": None,
+                                "initiating_agent_path": None, "root_turn_id": turn},
+           "turn_id": turn, "root_turn_id": turn, "started_at": 1796083200, "model_context_window": 258400,
+           "collaboration_mode_kind": "default"}
+    row.update(fields)
+    return {"timestamp": "2026-12-01T00:00:00.000Z", "ordinal": 1, "type": "event_msg", "payload": row}
 CONFIRM = [{"resource": "batch-1", "action": "run the nightly job on the cluster"}]
 PROMPT_TEXT = "List the jobs of the project.\nMake no change of any kind.\n```\nnot a fence of the report\n```\n"
 CONFIRM_LINE = {"ja": "確認: batch-1: run the nightly job on the cluster",
@@ -4440,9 +4459,10 @@ class ConfirmationTest(GrantFlowTest):
 
 
 class NoticeTest(GrantFlowTest):
-    """A prompt that no human typed (a background worker's completion notice, which Claude submits as a queued
-    prompt) keeps the marker, the epoch and the asked questions; every prompt first records the answers the record
-    already holds; a free-text answer is `choice: null`, and its text never enters the ledger."""
+    """A prompt that no human typed (on Claude a background worker's completion notice, a message from another
+    session, a scheduled prompt; on Codex a child agent's spawn or message and a turn `codex exec` started) keeps the
+    marker, the epoch and the asked questions; every prompt first records the answers the record already holds; a
+    free-text answer is `choice: null`, and its text never enters the ledger."""
 
     def notice(self, runtime, transcript, session):
         return self.prompt(runtime, transcript, NOTICE, session)
@@ -4521,24 +4541,213 @@ class NoticeTest(GrantFlowTest):
                     self.assertNotEqual(epoch.read_text(), "12345")
                     self.assertFalse(self.armed(session))
                     self.assertEqual(lines, [("asked", ident, None), ("prompt", None, None)])
-        # Codex fires no scheduled prompt: a prompt there is typed whatever its record shows.
+        # Codex has no rule `scheduled`: there the payload's `agent_id` and the start of the prompt's own turn decide
+        # (the tests below), so the entry that keeps Claude's wait keeps nothing in a Codex record.
         prepared, session = self.prepared("codex"), "codex-scheduled"
         self.assert_allowed(self.ask("codex", prepared, session))
         marker, epoch = self.marker_and_epoch(session)
-        self.assert_allowed(self.prompt("codex", self.flow("codex", prepared, "asked"), SCHEDULED_PROMPT, session))
+        record = self.record_of(session, self.rows("codex", prepared, "asked") + scheduled(SCHEDULED_PROMPT))
+        self.assert_allowed(self.prompt("codex", record, SCHEDULED_PROMPT, session))
         self.assertFalse(marker.exists())
         self.assertNotEqual(epoch.read_text(), "12345")
+        self.assertEqual([(row["kind"], row.get("rule")) for row in events(self.root, session=session)],
+                         [("asked", None), ("prompt", None)])
 
     def test_on_codex_a_prompt_shaped_like_a_notice_is_typed(self):
-        prepared, session = self.prepared("codex"), "codex-notice"
+        """Codex's rules read the payload's `agent_id` and the start of the prompt's own turn, never the prompt's
+        text: what only looks like a notice or a message from another session is the human's, typed into the
+        composer or in a turn the record says nothing about."""
+        turn = CODEX_TURN_ID
+        cases = [("a notice, no record of its turn", NOTICE, [], {}),
+                 ("a notice typed into the composer", NOTICE, [codex_started(turn), codex_message(NOTICE, turn)],
+                  {"turn_id": turn}),
+                 ("a message from another session typed into the composer", CROSS_SESSION,
+                  [codex_started(turn), codex_message(CROSS_SESSION, turn)], {"turn_id": turn})]
+        for n, (name, text, rows, extra) in enumerate(cases):
+            with self.subTest(case=name):
+                prepared, session = self.prepared("codex"), "codex-notice-{}".format(n)
+                self.assert_allowed(self.ask("codex", prepared, session))
+                marker, epoch = self.marker_and_epoch(session)
+                record = self.record_of(session, self.rows("codex", prepared, "asked") + rows)
+                self.assert_allowed(self.prompt("codex", record, text, session, **extra))
+                self.assertFalse(marker.exists())
+                self.assertNotEqual(epoch.read_text(), "12345")
+                self.assertFalse(self.armed(session))
+                self.assertEqual([(row["kind"], row.get("rule")) for row in events(self.root, session=session)],
+                                 [("asked", None), ("prompt", None)])
+
+    def test_on_codex_a_child_agent_or_an_exec_turn_is_no_human(self):
+        """Codex's payload names no origin. A child agent's spawn or message is known by the payload's `agent_id`;
+        a turn that `codex exec` started by the record's `task_started` row of the payload's `turn_id`, whose
+        attribution says `exec`. Only these two keep the wait, and every doubt leaves the prompt the human's."""
+        turn, typed = CODEX_TURN_ID, "Go on with the work."
+        child = {"agent_id": "agent-0a1b", "agent_type": "default"}
+        plain = {"type": "event_msg", "payload": {"type": "task_started", "turn_id": turn}}  # a row of an older Codex
+        cases = [("a child agent's spawn or message", [], child, "agent"),
+                 ("a child agent in a turn of the composer", [codex_started(turn)], dict(child, turn_id=turn), "agent"),
+                 ("codex exec", [codex_started(turn, "exec")], {"turn_id": turn}, "exec"),
+                 ("codex exec, its message already in the record",
+                  [codex_started(turn, "exec"), codex_message(typed, turn)], {"turn_id": turn}, "exec"),
+                 ("the composer", [codex_started(turn)], {"turn_id": turn}, None),
+                 ("codex exec, no turn ID in the payload", [codex_started(turn, "exec")], {"turn_id": None}, None),
+                 ("codex exec, another turn's record only", [codex_started("another-turn", "exec")], {"turn_id": turn},
+                  None),
+                 ("a trigger the gate does not know", [codex_started(turn, "exec_resume")], {"turn_id": turn}, None),
+                 ("a start without the attribution", [plain], {"turn_id": turn}, None),
+                 ("an empty agent ID", [codex_started(turn)], {"agent_id": "", "turn_id": turn}, None)]
+        for n, (name, rows, extra, rule) in enumerate(cases):
+            with self.subTest(case=name):
+                prepared, session = self.prepared("codex"), "codex-origin-{}".format(n)
+                ident = prepared["reportId"]
+                self.assert_allowed(self.ask("codex", prepared, session))
+                marker, epoch = self.marker_and_epoch(session)
+                record = self.record_of(session, self.rows("codex", prepared, "asked") + rows)
+                self.assert_allowed(self.prompt("codex", record, typed, session, **extra))
+                lines = [(row["kind"], row.get("id"), row.get("rule")) for row in events(self.root, session=session)]
+                if rule:  # the marker, the epoch and the asked question stay, and a write is still held
+                    self.assertEqual((marker.read_text(), epoch.read_text()), ("1", "12345"))
+                    self.assertEqual(self.armed_ids(session), [ident])
+                    self.assertEqual(lines, [("asked", ident, None), ("prompt", None, rule)])
+                    held = json.loads(self.tool("codex", record, session).stdout)["hookSpecificOutput"]
+                    self.assertEqual(held["permissionDecision"], "deny")
+                else:  # a human prompt, as before
+                    self.assertFalse(marker.exists())
+                    self.assertNotEqual(epoch.read_text(), "12345")
+                    self.assertFalse(self.armed(session))
+                    self.assertEqual(lines, [("asked", ident, None), ("prompt", None, None)])
+        # Such a prompt is not read as a reply either: at this hook an envelope in it retires nothing and is logged as
+        # no answer (what the record proves is the proof's own rule), the question goes on waiting, and the reply the
+        # human submits afterwards, in a turn of its own, is read as before.
+        prepared, session = self.prepared("codex"), "codex-origin-reply"
+        ident = prepared["reportId"]
         self.assert_allowed(self.ask("codex", prepared, session))
         marker, epoch = self.marker_and_epoch(session)
-        self.assert_allowed(self.notice("codex", self.flow("codex", prepared, "asked"), session))
+        text = codex_reply("report-question", prepared["question"], option_label(prepared, 0))
+        record = self.record_of(session, self.rows("codex", prepared, "asked") + [codex_started(turn, "exec")])
+        for extra in ({"turn_id": turn}, child):
+            self.assert_allowed(self.prompt("codex", record, text, session, **extra))
+            self.assertEqual((marker.read_text(), epoch.read_text()), ("1", "12345"))
+        self.assertEqual(self.armed_ids(session), [ident])
+        self.assertIsNone(self.record(prepared))
+        self.assert_allowed(self.reply(prepared, 0, session))
+        self.assertEqual((marker.exists(), epoch.read_text()), (False, "12345"))  # the approving reply spares the epoch
+        self.assert_allowed(self.tool("codex", self.flow("codex", prepared, "answered"), session))
+        self.assertIsNotNone(self.record(prepared))
+        self.assertEqual([(row["kind"], row.get("id"), row.get("rule")) for row in events(self.root, session=session)],
+                         [("asked", ident, None), ("prompt", None, "exec"), ("prompt", None, "agent"),
+                          ("answered", ident, None), ("granted", ident, None)])
+        # Claude reads neither: an `agent_id` in its payload and such a row in its record leave a typed prompt typed.
+        prepared, session = self.prepared("claude"), "claude-origin"
+        self.assert_allowed(self.ask("claude", prepared, session))
+        marker, epoch = self.marker_and_epoch(session)
+        record = self.record_of(session, self.rows("claude", prepared, "asked") + [codex_started(turn, "exec")])
+        self.assert_allowed(self.prompt("claude", record, typed, session, turn_id=turn, **child))
+        self.assertFalse(marker.exists())
+        self.assertNotEqual(epoch.read_text(), "12345")
+        self.assertEqual([(row["kind"], row.get("rule")) for row in events(self.root, session=session)],
+                         [("asked", None), ("prompt", None)])
+
+    def test_a_codex_turn_is_matched_by_its_id_alone(self):
+        """The row that makes a prompt `exec` is the `task_started` row of the payload's own turn, wherever it stands
+        in the lines read; nothing else in the record, and no other value in the payload, makes one."""
+        turn, other = CODEX_TURN_ID, "0a1b2c3d-0000-7000-8000-0000000c0de0"
+        started, typed = codex_started(turn, "exec"), codex_started(turn)
+        filler = {"type": "response_item", "payload": {"type": "message", "role": "developer", "content": []}}
+        attribution = started["payload"]["turn_attribution"]
+
+        def attributed(**fields):
+            return codex_started(turn, turn_attribution=dict(attribution, **fields))
+
+        cases = [("exec", [started], {}, "exec"),
+                 ("exec, an older turn of the composer before it", [codex_started(other), started], {}, "exec"),
+                 ("exec, another turn's start after it", [started, codex_started(other)], {}, "exec"),
+                 ("exec, rows after the start", [started] + [filler] * (ddl_gate.SCHEDULED_LINES // 2), {}, "exec"),
+                 ("exec, the attribution without a turn ID of its own",
+                  [codex_started(turn, turn_attribution={"turn_trigger": "exec"})], {}, "exec"),
+                 ("exec, beyond the lines read", [started] + [filler] * ddl_gate.SCHEDULED_LINES, {}, None),
+                 ("the composer, an older exec turn before it", [codex_started(other, "exec"), typed], {}, None),
+                 ("the composer, another exec turn's start after it", [typed, codex_started(other, "exec")], {}, None),
+                 ("two starts of the turn, the newer of the composer", [started, typed], {}, None),
+                 ("two starts of the turn, the older of the composer", [typed, started], {}, None),
+                 ("the attribution names another turn", [attributed(turn_id=other)], {}, None),
+                 ("the attribution names no turn", [attributed(turn_id=None)], {}, None),
+                 ("the attribution without a trigger", [codex_started(turn, turn_attribution={"turn_id": turn})], {},
+                  None),
+                 ("the attribution not an object", [codex_started(turn, turn_attribution="exec")], {}, None),
+                 ("exec only as the row's own field",
+                  [codex_started(turn, turn_attribution=None, turn_trigger="exec")], {}, None),
+                 ("the start only as a message's text", [codex_message(json.dumps(started), turn)], {}, None),
+                 ("the start as a response item", [dict(started, type="response_item")], {}, None),
+                 ("another event of the turn with that attribution",
+                  [codex_started(turn, "exec", type="task_complete")], {}, None),
+                 ("an event whose type only begins like a start", [codex_started(turn, "exec", type="task_started_v2")],
+                  {}, None),
+                 ("a start cut short", [json.dumps(started)[:-2]], {}, None),
+                 ("an empty record", [], {}, None),
+                 ("no turn ID in the payload", [started], {"turn_id": None}, None),
+                 ("an empty turn ID on both sides", [codex_started("", "exec")], {"turn_id": ""}, None),
+                 ("a turn ID that is no string on both sides", [codex_started(7, "exec")], {"turn_id": 7}, None),
+                 ("another turn's ID in the payload", [started], {"turn_id": other}, None),
+                 ("no record named", [started], {"transcript_path": None}, None),
+                 ("a record that is no file", [started], {"transcript_path": self.tmp}, None),
+                 ("a record that does not exist", [started], {"transcript_path": os.path.join(self.tmp, "none.jsonl")},
+                  None),
+                 ("a child agent, whatever the record says", [typed], {"agent_id": "agent-0a1b"}, "agent"),
+                 ("an agent ID that is no string", [typed], {"agent_id": 7}, None),
+                 ("an agent ID that is no string, in an exec turn", [started], {"agent_id": ["agent-0a1b"]}, "exec")]
+        for triggered in ("composer", "realtime", "edit_user_message", "resume_interrupted_task", "guardian_review",
+                          "send_user_message_async_question", "queue", "Exec", "exec ", "", None, True, ["exec"]):
+            cases.append(("the trigger {!r}".format(triggered), [codex_started(turn, triggered)], {}, None))
+        for n, (name, rows, given, rule) in enumerate(cases):
+            with self.subTest(case=name):
+                path = os.path.join(self.tmp, "turn-{}.jsonl".format(n))
+                pathlib.Path(path).write_text("".join((row if isinstance(row, str) else json.dumps(row)) + "\n"
+                                                      for row in rows), encoding="utf-8")
+                data = payload("codex", "user-prompt-submit", path, "turn-{}".format(n), self.cwd, prompt="Go on.",
+                               turn_id=turn)
+                data.update(given)
+                self.assertEqual(ddl_gate.codex_prompt_rule(data), rule)
+        data = payload("codex", "user-prompt-submit", self.record_of("turn-none", [started]), "turn-none", self.cwd)
+        del data["turn_id"]  # the key itself absent
+        self.assertIsNone(ddl_gate.codex_prompt_rule(data))
+
+    def test_a_message_from_another_session_is_no_human(self):
+        """Claude Code submits a message from another session as a prompt that begins with its opening tag, at a
+        turn's start and when it was queued mid-turn: no human spoke, so a prepared question can still be asked.
+        The human's own text arrives as a prompt of its own and ends the wait."""
+        prepared, session = self.prepared("claude"), "claude-cross-session"
+        ident = prepared["reportId"]
+        marker, epoch = self.marker_and_epoch(session)
+        entry = user(CROSS_SESSION, origin={"kind": "peer"})
+        record = self.record_of(session, self.rows("claude", prepared, "prepared") + [entry])
+        for text in (CROSS_SESSION, "\n  " + CROSS_SESSION):
+            self.assert_allowed(self.prompt("claude", record, text, session))
+            self.assertEqual((marker.read_text(), epoch.read_text()), ("1", "12345"))
+        self.assert_allowed(self.call("claude", record, QUESTION_TOOL["claude"], prepared["nativeRequest"], session,
+                                      cwd=self.cwd, tool_use_id="report-question"))  # no `predates`
+        self.assertEqual(self.armed_ids(session), [ident])
+        self.assert_allowed(self.prompt("claude", self.flow("claude", prepared, "asked"), CROSS_SESSION, session))
+        self.assertEqual(self.armed_ids(session), [ident])
+        self.assert_allowed(self.prompt("claude", self.flow("claude", prepared, "asked"), "Next, please.", session))
         self.assertFalse(marker.exists())
         self.assertNotEqual(epoch.read_text(), "12345")
         self.assertFalse(self.armed(session))
-        self.assertEqual([(row["kind"], row.get("rule")) for row in events(self.root, session=session)],
-                         [("asked", None), ("prompt", None)])
+        self.assertEqual([(row["kind"], row.get("id"), row.get("rule")) for row in events(self.root, session=session)],
+                         [("prompt", None, "notification"), ("prompt", None, "notification"), ("asked", ident, None),
+                          ("prompt", None, "notification"), ("prompt", None, None)])
+        # Text that only names the tag, or quotes the message further in, is typed: it retires the prepared question.
+        for n, text in enumerate(("<cross-session-message>\nThe build is green.\n</cross-session-message>",
+                                  "See this: " + CROSS_SESSION)):
+            with self.subTest(typed=text):
+                typed, session = self.prepared("claude"), "claude-typed-tag-{}".format(n)
+                marker, epoch = self.marker_and_epoch(session)
+                record = self.flow("claude", typed, "prepared")
+                self.assert_allowed(self.prompt("claude", record, text, session))
+                self.assertFalse(marker.exists())
+                self.assert_reason(self.call("claude", record, QUESTION_TOOL["claude"], typed["nativeRequest"], session,
+                                             cwd=self.cwd), ddl_gate.PREDATES.format(typed["reportId"]))
+                self.assertEqual([(row["kind"], row.get("rule")) for row in events(self.root, session=session)][:1],
+                                 [("prompt", None)])
 
     def test_a_typed_prompt_after_an_answer_in_the_record_still_writes_it(self):
         for runtime in ("claude", "codex"):
