@@ -639,6 +639,87 @@ class SetupTest(unittest.TestCase):
             with self.subTest(runtime=runtime):
                 self.assertEqual(sorted(path.name for path in (self.home / rt["home"]).iterdir()), [])
 
+    def test_a_copy_behind_a_link_to_a_directory_is_named_where_it_really_is(self):
+        placed, source, wanted = self.agent_copies()
+        codex = self.home / ".codex"
+        for case, link, kept, shown in (
+                ("agents/ kept in the home directory", codex / "agents", self.home / "kept elsewhere", "~/kept elsewhere"),
+                ("agents/ kept outside it", codex / "agents", self.base / "outside", os.path.realpath(self.base / "outside")),
+                ("the whole runtime home kept elsewhere", codex, self.base / "codex elsewhere/agents",
+                 os.path.realpath(self.base / "codex elsewhere/agents"))):
+            with self.subTest(case=case):
+                kept.mkdir(parents=True)
+                link.parent.mkdir(exist_ok=True)
+                link.symlink_to(kept if link.name == "agents" else kept.parent)
+                names = {name: f"~/.codex/agents/{name}.toml (in {shown})" for name in AGENTS}
+                for options in (["--dry-run"], []):
+                    code, out = self.run_main("install", "--codex", *options)
+                    self.assertEqual(code, 0, out)
+                    for name in AGENTS:
+                        self.assertIn(f"OK        copy {names[name]} from {source[name]}\n", out)
+                    self.assertEqual({path.name: path.read_bytes() for path in kept.iterdir()},
+                                     {} if options else {f"{name}.toml": wanted[name] for name in AGENTS})
+                code, out = self.run_main("install", "--codex")
+                self.assertIn(f"OK        copy {names['explorer']} (unchanged)\n", out)
+                # One copy as installed, one that is older, one file of the user's beside them.
+                (kept / "worker.toml").write_bytes(COPY_MARK + b'name = "an older definition"\n')
+                (kept / "custom.toml").write_text('name = "custom"\n')
+                code, lines = self.doctor("--codex")
+                self.assertEqual(code, 1, lines)
+                self.assertIn(f"OK        {names['explorer']} is a copy of dist/codex/.codex/agents/explorer.toml", lines)
+                self.assertEqual([line for line in lines if line.startswith("not OK")],
+                                 [f"not OK    {names['worker']} differs from dist/codex/.codex/agents/worker.toml (run install)"])
+                for options in (["--dry-run"], []):
+                    code, out = self.run_main("uninstall", "--codex", *options)
+                    self.assertEqual(code, 0, out)
+                    self.assertIn(f"OK        remove {names['explorer']}\n", out)
+                    self.assertIn(f"info      {names['worker']} differs from DDL's hosts/codex/agents/worker.toml; "
+                                  "left in place (delete it by hand)\n", out)
+                    self.assertEqual(sorted(path.name for path in kept.iterdir()),
+                                     ["custom.toml", *["explorer.toml"][:bool(options)], "worker.toml"])
+                self.assertEqual(os.path.realpath(link), os.path.realpath(kept if link.name == "agents" else kept.parent))
+                link.unlink()
+                if codex.is_dir():
+                    codex.rmdir()  # uninstall left nothing else in it
+        # A link above the home directory moves nothing inside it: no line names another place.
+        above = self.base / "a link to the home directory"
+        above.symlink_to(self.home)
+        with mock.patch.dict(os.environ, HOME=str(above)):
+            self.assertEqual(ddl_setup.placed(above / ".codex/agents/explorer.toml"), "~/.codex/agents/explorer.toml")
+
+    def test_a_link_whose_target_only_ends_like_ddls_path_is_the_users_and_is_kept(self):
+        self.install()
+        # The path of each target ends with the characters of DDL's source path, and not with its components.
+        own = {".codex/agents/explorer.toml": self.base / "not-dist/codex/.codex/agents/explorer.toml",
+               ".claude/skills/draft": self.base / "not-dist/claude/.claude/skills/draft",
+               ".codex/rules/ddl.rules": self.base / "not-dist/codex/.codex/rules/ddl.rules"}
+        # Whole components, in another checkout and with a slash behind them: DDL's, though nothing is there.
+        theirs = {".claude/skills/realize": str(self.base / "another checkout/dist/claude/.claude/skills/realize"),
+                  ".codex/skills/reflect": str(self.base / "another checkout/dist/codex/.agents/skills/reflect") + "/"}
+        for rel, target in {**own, **theirs}.items():
+            link = self.home / rel
+            if os.path.lexists(link):
+                link.unlink()
+            link.parent.mkdir(exist_ok=True)
+            if rel in own:
+                target.parent.mkdir(parents=True)
+                target.write_text("the user's own\n")
+            os.symlink(target, link)
+        code, lines = self.doctor("--codex")
+        self.assertIn("info      ~/.codex/rules/ddl.rules is not DDL's; left in place", lines)
+        for options in (["--dry-run"], []):
+            code, out = self.run_main("uninstall", "--claude", "--codex", *options)
+            self.assertEqual(code, 0, out)
+            for rel in own:
+                with self.subTest(rel=rel, options=options):
+                    self.assertEqual(out.count(f"info      ~/{rel} is not DDL's; left in place\n"), rel != ".codex/rules/ddl.rules")
+                    self.assertNotIn(f"unlink ~/{rel}\n", out)
+                    self.assertEqual((os.readlink(self.home / rel), own[rel].read_text()), (str(own[rel]), "the user's own\n"))
+            for rel in theirs:
+                with self.subTest(rel=rel, options=options):
+                    self.assertIn(f"OK        unlink ~/{rel}\n", out)
+                    self.assertEqual(os.path.lexists(self.home / rel), bool(options))
+
     def test_doctor_hook_probes_link_every_gate_file_into_their_disposable_home(self):
         base = self.base / "standin"
         (base / "hooks").mkdir(parents=True)

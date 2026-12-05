@@ -9,6 +9,10 @@ and the gate hook are symlinked from this checkout's generated layout `dist/` in
 definition without following links, lists the role of a linked one and refuses to start it, so
 each is installed as a regular file, one marker line (a TOML comment that says the file is DDL's
 installed copy and that the next install overwrites it) and then the bytes of the file in `dist/`.
+Where `agents/` is itself a link to a directory kept elsewhere, the copies are written, checked and
+removed in that directory, and each line about one names it: `~/.codex/agents/worker.toml (in <the
+directory the file is in>)`. A link is DDL's when its target ends with the source's path in `dist/` as
+whole path components, whatever checkout it is in.
 `install`, `doctor`, and `--project`
 build `dist/` first (`tools/build.py`, from `skills/`, `protocol/`, `hosts/`, and the gate's three files
 `tools/ddl_gate.py`, `tools/ddl_gate_core.py` and `tools/ddl_run.py`), so a fresh clone works. The gate
@@ -288,6 +292,22 @@ def pretty(path):
         return "~/" + str(pathlib.Path(path).relative_to(home()))
     except ValueError:
         return str(path)
+
+
+def placed(path):
+    """pretty(path) for a line about a copy DDL writes, checks or removes. Where a link on the way from the
+    home directory leads elsewhere (`agents/` kept in another directory), the file is not in the directory
+    the path names, and the line names the one it is in: `~/.codex/agents/worker.toml (in ~/kept)`. A
+    link above the home directory moves nothing inside it and is not named."""
+    root = pathlib.Path(os.path.realpath(home()))
+    real = pathlib.Path(os.path.realpath(path.parent))
+    if real == root / path.parent.relative_to(home()):
+        return pretty(path)
+    try:
+        where = pretty(home() / real.relative_to(root))
+    except ValueError:
+        where = str(real)
+    return f"{pretty(path)} (in {where})"
 
 
 def load_json(path):
@@ -584,12 +604,13 @@ def replace_file(path, text, follow=True):
 
 
 def points_at_ddl(link, rel_source):
-    """True when the symlink's target ends with the DDL-relative source path (any DDL checkout)."""
+    """True when the symlink's target ends with the DDL-relative source path as whole path components
+    (any DDL checkout): a target under `…/not-dist/…` does not end with `dist/…` and is the user's."""
     try:
-        target = os.readlink(link)
+        target = os.readlink(link).rstrip("/")
     except OSError:
         return False
-    return target.rstrip("/").endswith(rel_source)
+    return target == rel_source or target.endswith("/" + rel_source)
 
 
 def retired_links(base, rt):
@@ -651,18 +672,19 @@ def cmd_install(args, report):
                 continue
             wanted = COPY_MARK + b"\n" + wanted
             state, found = installed_copy(path)
+            name = placed(path)  # a copy written behind a linked directory is named where it really is
             if state == "unseen":
-                report.fail(f"{pretty(path)} cannot be looked at ({found}); copy not written")
+                report.fail(f"{name} cannot be looked at ({found}); copy not written")
                 refused += 1
             elif state == "other":  # the user's: a file without the marker line, one that cannot be read, a directory
-                report.fail(f"{pretty(path)} exists and is not DDL's copy; move it away and run install again")
+                report.fail(f"{name} exists and is not DDL's copy; move it away and run install again")
             elif state == "marked" and found == wanted:
-                report.good(f"copy {pretty(path)} (unchanged)")
+                report.good(f"copy {name} (unchanged)")
             else:
                 if not report.dry_run:
                     replace_file(path, wanted, follow=False)  # a link is replaced, never written through
                 was = {"absent": "", "link": f" (was a link to {found})", "marked": " (updated)"}[state]
-                report.good(f"copy {pretty(path)} from {source}{was}")
+                report.good(f"copy {name} from {source}{was}")
         for link in retired_links(base, rt):
             old = os.readlink(link)
             if not report.dry_run:
@@ -2195,19 +2217,20 @@ def cmd_doctor(args, report):
             path = base / rel
             wanted = file_bytes(ROOT / src)
             state, found = installed_copy(path)
+            name = placed(path)
             if state == "marked" and wanted is not None and found == COPY_MARK + b"\n" + wanted:
-                report.good(f"{pretty(path)} is a copy of {src}")
+                report.good(f"{name} is a copy of {src}")
             elif state == "marked":
-                report.fail(f"{pretty(path)} differs from {src} (run install)")
+                report.fail(f"{name} differs from {src} (run install)")
             elif state == "link":
-                report.fail(f"{pretty(path)} -> {found}: {rt['label']} does not open this file through a link "
+                report.fail(f"{name} -> {found}: {rt['label']} does not open this file through a link "
                             "(run install to put a copy in its place)")
             elif state == "other":
-                report.fail(f"{pretty(path)} is not DDL's copy (move it away and run install)")
+                report.fail(f"{name} is not DDL's copy (move it away and run install)")
             elif state == "unseen":
-                report.fail(f"{pretty(path)} cannot be looked at ({found})")
+                report.fail(f"{name} cannot be looked at ({found})")
             else:
-                report.fail(f"{pretty(path)} missing (run install)")
+                report.fail(f"{name} missing (run install)")
         doctor_retired(rt, base, report)
         settings_path = base / rt["settings"]
         fragment = fragment_for(rt)
@@ -2260,21 +2283,22 @@ def cmd_uninstall(args, report):
         for rel, (src, tracked) in rt["copies"].items():
             path = base / rel
             state, found = installed_copy(path)
+            name = placed(path)  # a copy removed behind a linked directory is named where it really was
             if state == "link" and points_at_ddl(path, src):  # an install from before the copies left it
                 if not report.dry_run:
                     path.unlink()
-                report.good(f"unlink {pretty(path)}")
+                report.good(f"unlink {name}")
             elif state == "marked" and after_mark(found) == file_bytes(ROOT / tracked):
                 if not report.dry_run:
                     path.unlink()
-                report.good(f"remove {pretty(path)}")
+                report.good(f"remove {name}")
             elif state == "marked":  # the marker line and other content: nothing says the difference is DDL's
-                report.info(f"{pretty(path)} differs from DDL's {tracked}; left in place (delete it by hand)")
+                report.info(f"{name} differs from DDL's {tracked}; left in place (delete it by hand)")
             elif state == "unseen":
-                report.fail(f"{pretty(path)} cannot be looked at ({found}); left in place")
+                report.fail(f"{name} cannot be looked at ({found}); left in place")
                 refused += 1
             elif state != "absent":
-                report.info(f"{pretty(path)} is not DDL's; left in place")
+                report.info(f"{name} is not DDL's; left in place")
         for link in retired_links(base, rt):  # an install from before its retirement left it
             if not report.dry_run:
                 link.unlink()
