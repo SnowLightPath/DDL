@@ -47,8 +47,9 @@ Ultimately, code becomes the source of truth. DDL documents get integrated into 
 ```
       Draft
         ↓
-Design Document ⇄ Code
+Design Document ⇄ Code ⇄ Use
    (Realize ↓  ↑ Reflect)
+               Turn (Delivery ↓  ↑ Verdict)
 ```
 
 ### Draft
@@ -107,11 +108,25 @@ Implement code following the documented principles and Binding Decisions. Follow
 
 **Intent:** Update documents based on implementation results.
 
-If you learn something from implementation, update the documents. Check the code against Binding Decisions, and move finished Direction, with what actually happened, to the history file `design-history.md`, so that design.md keeps only the current design. In the tool-assisted loop, Reflect runs as the Close stage at the end of Realize, before the single commit that ends the work; what the human learns by using the delivered work is the input to the next piece of work.
+If you learn something from implementation, update the documents. Check the code against Binding Decisions, and move finished Direction, with what actually happened, to the history file `design-history.md`, so that design.md keeps only the current design. In the tool-assisted loop, Reflect runs as the Close stage at the end of Realize, before the single commit that ends the work; what the human learns by using the delivered work is the input to the next piece of work. In a Turn, Reflect does not wait for the end: it runs in the background as each Card closes (Rolling close).
 
 Sometimes your fingers fly across the keyboard so fast that code outpaces design. In the harness era, they are often the agent's fingers.
 
 Realize and Reflect are roughly inverse functions.
+
+### Turn
+
+**Intent:** Learn by use what cannot be known before use.
+
+Machine checks show only that the code agrees with its maker's premises. Code and tests are written from the same premises, so an error in a premise does not show however often they run. A defect that only real use reveals (the Essential) is found first by the human; machines find in minutes only the holes a procedure can find (the Mechanical). So beside the Stage loop, which writes before it builds (Draft, Realize, and Reflect as the Close stage), DDL has a second loop that learns by use: the Turn.
+
+A Turn runs where the notebook holds a Turn contract, its `## Turn` section approved by the human, and it has no command. The human uses the work and says what they find, many findings at once and unsorted; the lead answers with one small version, and the human answers with one word, the Verdict. The lead spends its time where use meets code:
+
+- **Record, not reproduce.** The lead asks no one to reproduce a finding: a failing test from the Field record, what real use left behind, comes first, then the fix.
+- **Undo, not prove.** Rather than piling up proof, each version is small, passes a Turn gate of a few minutes, and Rollback undoes it in seconds.
+- **Decide, not ask.** Build, tests, wording and edge cases are the Lead's call, a line on the Card that a human "no" reverts in the next Turn. The lead stops before building only to change a Binding Decision or an Experience sentence, or for what cannot be undone.
+
+The maker never declares a fix: the Verdict and the Field record decide the Essential, Sentinels the Mechanical. Each fixed finding becomes a Sentinel, a plain test that every later Turn gate runs, so the human never makes the same finding twice and the machine's premises grow stronger with each use. Work too large for a Turn, such as a new scene, goes back to a Stage through Draft.
 
 ## Roles: Human and LLM
 
@@ -126,7 +141,7 @@ Human controls the pace and corrects LLM's short-term bias.
 
 When agents run long and in parallel, the human's share becomes concrete: decide what binds, decide where to look, and approve at those gates. Agents work between the gates.
 
-Human attention is a budget. The work waits longest on the human, and approval asked for again and again turns into a formality, so DDL removes questions by design rather than by asking the human to be careful. On the ordinary path, DDL asks the human when the design is decided (a draft, a change to a Binding Decision or a principle), when a plan is approved together with its grant, at the human gates design.md names, and before an exit such as a push, or a commit the grant does not cover; a detection, such as a failing check or a secret found in the change, also stops the work. Reversible local work inside the grant goes ahead without a question. A command called on its own, such as `/reflect` or `/docs`, makes a snapshot, applies its reversible changes and then reports them; it asks first about a change to a Binding Decision, a principle or a promised behavior. The final report of `/realize` carries count lines for the questions, the minutes the work waited for the human, the gate's denials and the grant, so questions and waiting are visible as numbers. The report also counts the questions by kind (plan, confirm, Git and other) and, for a Run, the commits and push reviews on a `Records` line. Context is a budget too: for a Run the report adds a `Context` line and a `Traffic` line, with the input the lead and the workers held per request and how much of the commands' output entered the conversation.
+Human attention is a budget. The work waits longest on the human, and approval asked for again and again turns into a formality, so DDL removes questions by design rather than by asking the human to be careful. On the ordinary path, DDL asks the human when the design is decided (a draft, a change to a Binding Decision or a principle), when a plan is approved together with its grant, at the human gates design.md names, and before an exit such as a push, or a commit the grant does not cover; a detection, such as a failing check or a secret found in the change, also stops the work. In a Turn, the plan and its grant become the Turn grant, asked once when the Turn opens, and the exit becomes the Exit gate, asked once at a break; deciding the design there becomes a Choose Card, asked before building. Reversible local work inside the grant goes ahead without a question. A command called on its own, such as `/reflect` or `/docs`, makes a snapshot, applies its reversible changes and then reports them; it asks first about a change to a Binding Decision, a principle or a promised behavior. The final report of `/realize` carries count lines for the questions, the minutes the work waited for the human, the gate's denials and the grant, so questions and waiting are visible as numbers. The report also counts the questions by kind (plan, confirm, Git and other) and, for a Run, the commits and push reviews on a `Records` line. Context is a budget too: for a Run the report adds a `Context` line and a `Traffic` line, with the input the lead and the workers held per request and how much of the commands' output entered the conversation.
 
 A grant is the scope, budget and expiry that a `/realize` plan names for its work. The scope names the paths the work may edit, the classes of command it may run (build, test, check and the like), and the machines and services it may use with the kinds of data handed to them. The gate hook records the grant when the human submits the approving option of the plan's question. Until the expiry, the gate allows reads, edits of those paths and commands of those classes, so neither DDL nor the host asks about them, and it denies an edit, a command class or a machine outside the grant; widening a grant takes a revised plan. A grant does not end a STOP: only while a pending question names the items it holds does the other work inside the grant go on, and a question that names no items stops all the work. A grant never lets the work edit a protected file such as Git's files, an instruction file or the notebook, and never covers an exit such as a push. When the grant names the command class `commit`, a plain local commit whose staged files all lie inside the grant passes without a question, and the gate logs it in the ledger and counts it; a protected file can be included only when the grant names its path literally. Commits thus stay fine-grained while the approval comes once, at the push: the push stays the exit, and its one review lists every commit it sends. Inside a Run, the gate refuses a push until the plan's `close` item has its dependencies done.
 
@@ -153,12 +168,12 @@ When the work runs long and in parallel, DDL holds to these principles, each in 
 - **Keep no slot idle while work is ready.** As each worker finishes, the next ready item starts: on Codex the gate's `runner` refills, on Claude the lead does when a completion notice arrives. How the slots were used is shown, and full use is not a goal.
 - **Agents work on this machine; remote machines only run what they are handed.** Conversations, approvals and keys stay here, and a remote machine keeps only a throwaway copy.
 - **Saving, recording and sending are separate.** The human checks by content a push, whose review lists every commit it sends, and a commit outside the grant. Snapshots, commits inside the grant and handovers are checked by scope in the plan, and the gate records them.
-- **Approval follows the kind of operation, not the stage.** The human is asked when the design is decided, when a plan and its grant are approved, and before work leaves this machine. Only the work that depends on an answer stops, and a timeout decides nothing.
+- **Approval follows the kind of operation, not the stage.** The human is asked when the design is decided, when a plan and its grant are approved, and before work leaves this machine. In a Turn, the plan and its grant become the Turn grant, and leaving the machine the Exit gate. Only the work that depends on an answer stops, and a timeout decides nothing.
 - **design.md is in the present tense; the history is in the past.**
 - **Human attention is a budget.** Questions are removed by design, not by care, and counted.
 - **Reduce the serial part, not the head count.** The lead keeps writers to the independent items and gives spare slots to verifying and exploring.
-- **Verification is independent of the writer.** Verification uses static checks, random walks, and adversarial verification by a different model. The lead gives a verifier only the diff, the acceptance conditions and the design.md sections that give them their meaning, never the writer's conversation; the verifier tries to break the change, and where another model is available, that model, not the writer's, verifies. Meaning is checked by going back to design.md (Experience, Binding Decisions, the principles), not by piling up live runs of a model. Executable checks decide, and a model's judgment only advises.
-- **Deliver early and fix by use.** Once verification passes, the Close stage closes the work and delivers it to the human. What the human learns by using it is the input to the next piece of work.
+- **Verification is independent of the writer.** Verification uses static checks, random walks, and adversarial verification by a different model. The lead gives a verifier only the diff, the acceptance conditions and the design.md sections that give them their meaning, never the writer's conversation; the verifier tries to break the change, and where another model is available, that model, not the writer's, verifies. Meaning is checked by going back to design.md (Experience, Binding Decisions, the principles), not by piling up live runs of a model. Executable checks decide, and a model's judgment only advises. In a Turn the maker never declares a fix: the Verdict and the Field record decide the Essential, Sentinels the Mechanical.
+- **Deliver early and fix by use.** Once verification passes, the Close stage closes the work and delivers it to the human. What the human learns by using it is the input to the next piece of work. In a Turn, Delivery comes per version: each small version that passes the Turn gate reaches the human, who answers with a Verdict.
 - **What not to do** is listed under Anti-Patterns below.
 
 ## Stay Flexible
@@ -170,7 +185,7 @@ DDL is not a strict procedure.
 
 When work flows, let it flow.
 
-What matters is updating documents after the work (Reflect), before the commit that closes it.
+What matters is updating documents after the work (Reflect), before the commit that closes it. In a Turn this goes on continuously: each closed Card is reflected in the notebook in the background (Rolling close), so no unreflected work piles up however many Turns go by.
 
 ## Anti-Patterns
 
@@ -207,9 +222,9 @@ DDL uses temporary notes to help Human and LLM share purposes and designs across
 
 Ultimately, code becomes the source of truth. Delete DDL documents when no longer needed.
 
-Saving, recording and sending are separate. A snapshot saves the work tree as a commit under `refs/ddl/snapshots/` and moves no branch, index or file, so DDL puts no question before one; inside a grant the gate allows it, and outside one, as in a standalone command, the host's own permission policy decides the call. A push, and a commit no grant covers, are what the human checks by content, in one Git review; with `commit` in the grant, the gate records the local commits inside it without a question. A push can also carry an edition built from a commit of the same review, and the gate allows it only when the pushed commit is exactly that edition.
+Saving, recording and sending are separate. A snapshot saves the work without moving a branch or touching a file, so DDL asks nothing before one, and a change can be undone to it. What the human checks by content, in one Git review, is a push and any commit no grant covers; with `commit` in the grant, a local commit of files inside it goes ahead without a question unless the repository has a commit hook. In a Turn each version is normally a local commit and the push waits for the Exit gate, asked once at a break when the human is there; with a commit hook, versions stay snapshots until the human approves one Git review that commits and pushes them.
 
-Before recording or sending changes with Git, the agent shows the final diff, exact message, and destination in a review file. One submitted native choice covers the compatible ready set; its question names the review ID and that file, so the question alone is enough to decide. The hook checks ordinary commit/push calls (a commit inside the grant aside) against that review even when STOP is open; an earlier implementation approval or a normal reply is insufficient. Changed contents require a new review. A call that matches the answered review is allowed by the hook, so the host does not ask a second time; the user's own ask rules still apply, and on Codex that allow, given through PermissionRequest, is not yet checked in a live run. This guard covers calls reaching the hook, with the runtime limits documented separately. The Close stage brings design.md and the documents up to date before that review, so one commit ends the work and no further command follows.
+Before recording or sending with Git, the agent shows the final diff, the exact message and the destination in a review file, and one question naming the review and that file is enough to decide. Without the answer to that review the agent commits and pushes nothing (a commit inside the grant aside), and the gate refuses an ordinary commit or push that does not match it; an earlier approval or an ordinary reply does not count, and changed contents need a new review. The answer covers exactly the reviewed contents and destination, and the host does not ask again for them, though the human's own ask rules still apply and a call that asks to leave the sandbox is still asked. The Close stage brings design.md and the documents up to date before that review, so one commit ends the work and no further command follows. A Turn instead closes continuously (Rolling close): the lead reflects each closed Card in design.md and runs docs and resonate while the human is away.
 
 **Tool-Assisted Option:** [Claude](../../hosts/claude/) (`/draft`, `/realize`, `/reflect` + support commands) | [OpenAI Codex](../../hosts/codex/) (`$draft`, `$realize`, `$reflect` + support skills)
 

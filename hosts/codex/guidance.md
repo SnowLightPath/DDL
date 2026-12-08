@@ -27,7 +27,7 @@ The notebook's outline, which the adapter's gate derives from `design.md`, is in
 - `design.md` - Project design document (scopes, principles, validation; Experience, Binding Decisions, Direction, Acceptance Gates when drafted — the protocol’s Notebook operation)
 - `design-history.md` - The history beside the notebook (retired stages with their outcome, the human's words, report IDs); not loaded at session start, read when a reason or a source is needed — the protocol’s Notebook operation
 - `.agents/skills/<name>/SKILL.md` with `agents/openai.yaml` - The DDL skills and the protocol skill `ddl-protocol`, when DDL is copied into the project (`openai.yaml` keeps Codex from starting a skill on its own; a skill runs on `$name`); with the user-level install they live in `$HOME/.codex/skills/` and a project copy, when present, takes precedence (the Host section of the protocol entry)
-- `.agents/skills/ddl-protocol/` - The protocol skill a project receives: the entry `SKILL.md` with the instruction set, the reading map, and this host's start implementation in its Host section, and its eight operations flat beside it (Approval, Parallel work, Notebook, Close, Git review, Run, Flow, Command authoring), each with the same eight sections and one short example (the complete command template is the Example of Command authoring) and each carrying this host's implementation in its Implementation section, with the mapping, dated observations, and coverage; a skill reads the entry in Phase 0 and one operation before each action, from the selected protocol
+- `.agents/skills/ddl-protocol/` - The protocol skill a project receives: the entry `SKILL.md` with the instruction set, the reading map, and this host's start implementation in its Host section, and its nine operations flat beside it (Approval, Parallel work, Notebook, Close, Git review, Run, Flow, Turn, Command authoring), each with the same eight sections and one short example (the complete command template is the Example of Command authoring) and each carrying this host's implementation in its Implementation section, with the mapping, dated observations, and coverage; a skill reads the entry in Phase 0 and one operation before each action, from the selected protocol
 - `.codex/` - The Codex adapter: `config.toml`, `agents/` (`explorer`, `worker`), `hooks.json` with `hooks/` (the gate hook; the Host section of the protocol entry), when copied into the project; with the user-level install `hooks/` is symlinked and the `agents/` files are copied under `$HOME/.codex/`, the hooks are merged into `$HOME/.codex/hooks.json`, and the `config.toml` cap is set by hand
 - `.ddl/` - What the gate writes inside the project: the Run ledger (events and Runs) and, under `outline/`, the notebook's outline, generated output and not the notebook; it ignores itself and is never committed
 
@@ -58,6 +58,7 @@ Every skill defines its own D-targets (D1, D2, …). Cross-cutting targets below
 1. Identify which scopes (from `design.md`) are affected
 2. Run the skill's Phase sequence
 3. Scan for Detection Targets at each phase boundary
+4. In a project whose notebook has a `## Turn` section, a finding the human speaks outside a command starts or joins a Turn: read the DDL protocol's entry and its Turn operation first.
 
 ### On completion
 

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Check the protocol's links, the generator and the installation using temporary fixtures.
 
-Link checks (P12) cover ordinary inline Markdown links, not all Markdown syntax; a `#fragment`
+Link checks cover ordinary inline Markdown links, not all Markdown syntax; a `#fragment`
 must name a heading of the target file by its GitHub slug. They run over the trees tools/build.py
 generates for each host (one file per action: the implementations folded into the entry's Host
 section and the operations' Implementation sections, linked by fragment) and over the source
 protocol with its {host} placeholders rendered and its hosts/<host>/ files beside it. The
 structure checks run against a minimal conforming source tree (skills/, protocol/, hosts/) and
-seventy-five mutations of it (negative tests), so each check is shown to fail on the unit it counts.
+eighty-two mutations of it (negative tests), so each check is shown to fail on the unit it counts.
+The label check reads a small published tree of its own: the notebook's labels planted there fail,
+the examples a published file may show pass, and a path the edition leaves out is not read.
 Installation checks build dist/ in a fixture repository and exercise the installer with disposable
 homes and projects; they do not claim that either host loaded a skill, trusted a hook or displayed
 a native UI.
@@ -38,6 +40,7 @@ COMMANDS = ("draft", "realize", "reflect", "validate", "commit", "docs", "refact
 HOST_NAMES = check_ddl.HOST_NAMES
 HOST_OPERATIONS = check_ddl.HOST_OPERATIONS
 BUDGET_LIMITS = {route: limit for route, _, _, limit in check_ddl.READ_ROUTES}  # the reading routes' limits, by name
+OPERATION_LIMITS = {route: limit for route, _, limit in check_ddl.OPERATION_ROUTES}  # what an operation read alone reads
 INLINE_LINK = re.compile(r"\[[^\]]+\]\(\s*<?([^\s)>]+)>?(?:\s+[^)]*)?\)")
 INLINE_CODE = re.compile(r"`+[^`\n]*`+")
 
@@ -167,7 +170,7 @@ def local_link_errors(bundle):
 
 def render_source(repo, host, out):
     """The protocol a host reads, assembled from the source without the generator: the entry and the operations
-    with {host} and {Host} rendered, and that host's six implementations under hosts/<host>/."""
+    with {host} and {Host} rendered, and that host's seven implementations under hosts/<host>/."""
     for path in sorted((repo / check_ddl.PROTOCOL).glob("*.md")):
         write(out / path.name, check_ddl.render(path.read_text(encoding="utf-8"), host))
     for operation in HOST_OPERATIONS:
@@ -215,7 +218,7 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-# The fixture states each situation once: where the checker pins a rule (P16), the pinned unit stands in place of
+# The fixture states each situation once: where the checker pins a rule, the pinned unit stands in place of
 # the fixture's own row or step for it, so a mutation of that row or step fails for the unit it changes.
 
 def pinned(path, section):
@@ -316,7 +319,7 @@ def command_text(name, body=COMMAND):
 
 def write_commands(repo, body=COMMAND):
     """The 8 command files under skills/ and the 2 guidance twins, as the command checks expect them; the twins'
-    Notebook and Constraints carry the lines pinned for them (P16)."""
+    Notebook, Behavior and Constraints carry the lines pinned for them."""
     for name in COMMANDS:
         write(repo / check_ddl.SKILLS / name / "SKILL.md", command_text(name, body))
     for relative, heading, prefix in GUIDES:
@@ -324,6 +327,8 @@ def write_commands(repo, body=COMMAND):
               + "".join(f"{line}\n\n" for line in adapter_pins(relative, "Notebook"))
               + "The outline loads at start.\n\n## " + heading + "\n\n| Command | Intent |\n|---|---|\n"
               + "".join(f"| `{prefix}{name}` | test |\n" for name in COMMANDS)
+              + "\n## Behavior\n\n1. Read the protocol first.\n"
+              + "".join(f"{line}\n" for line in adapter_pins(relative, "Behavior"))
               + "\n## Constraints\n\n+++NEVER: Hardcode paths\n"
               + "".join(f"{line}\n" for line in adapter_pins(relative, "Constraints")))
 
@@ -336,7 +341,7 @@ def write_command_authoring(repo, template=TEMPLATE):
 
 def write_adapters(repo):
     """The adapter files under hosts/ and the gate's three source files, as the shared-contract check and the
-    generator need them, each with the lines pinned for it (P16): the settings' `env` members, the Claude roles'
+    generator need them, each with the lines pinned for it: the settings' `env` members, the Claude roles'
     frontmatter and body lines, the Codex roles' `developer_instructions` lines."""
     env = {}
     for member in adapter_pins("hosts/claude/settings.json", "env"):
@@ -366,8 +371,8 @@ GIT_JSON = ('```json\n{"language": "en", "operations": [\n'
 
 def reference_text(path, title, syntax, operands, operation, formats, example, exceptions, implementation,
                    opening=None):
-    """The operation at path with the eight sections, the rules pinned for it in place (pinned rows in the Operands
-    and Exceptions tables, the pinned text given as `opening` above the steps of the Operation, pinned steps and
+    """The operation at path with the eight sections, the rules pinned for it in place (pinned paragraphs after the
+    Syntax fence, pinned rows in the Operands and Exceptions tables, the pinned text given as `opening` above the steps of the Operation, pinned steps and
     sub-items in it, pinned items, sub-items and shapes in the Formats, pinned items in the Implementation list, a
     pinned paragraph given as `implementation` standing as that paragraph); syntax and example are given already
     fenced."""
@@ -377,7 +382,7 @@ def reference_text(path, title, syntax, operands, operation, formats, example, e
     rules["Operation"] = [rule for rule in rules["Operation"] if rule != opening]
     bodies = {
         "Read when": "Read this before the step it covers.",
-        "Syntax": syntax or "None.",
+        "Syntax": "\n\n".join([syntax or "None.", *pinned(path, "Syntax")]),
         "Operands": pinned_table(*operands, rules["Operands"]) if operands else "None.",
         "Operation": (f"{opening}\n\n" if opening else "") + pinned_steps(operation, rules["Operation"]),
         "Formats": pinned_formats(formats, rules["Formats"]),
@@ -403,7 +408,7 @@ def mapping_table(host, operation):
 
 def host_text(host, operation):
     """The implementation hosts/<host>/<operation>.md with its four sections, naming operations, never linking;
-    the Mapping rows and Coverage items pinned for it stand in place (P16)."""
+    the Mapping rows and Coverage items pinned for it stand in place."""
     title = check_ddl.HOST_TITLES[host]
     name = operation.replace("-", " ")
     if operation != "start":
@@ -421,7 +426,7 @@ def host_text(host, operation):
 
 def implementation_cell(name):
     """The Reading map's third cell: one link to the host's implementation, with the placeholder."""
-    if name in ("approval", "parallel-work", "git-review", "run", "flow"):
+    if name in ("approval", "parallel-work", "git-review", "run", "flow", "turn"):
         return "[{Host}](hosts/{host}/" + name + ".md)"
     if name == "close":
         return "Git review's: [{Host}](hosts/{host}/git-review.md)"
@@ -441,8 +446,8 @@ def reading_map_row(name):
 
 
 # The entry, its list items and paragraphs wrapped as the source wraps them: Start's third item, the `+++STOP` row,
-# the items of Pending STOP and Interruption and the two paragraphs under the Reading map (Saved output, Snapshot)
-# are the rules pinned for the entry (P16), each stated once.
+# the items of Pending STOP and Interruption and the three paragraphs under the Reading map (Saved output, Snapshot,
+# Reader's words) are the rules pinned for the entry, each stated once.
 ENTRY_PATH = check_ddl.protocol_path("SKILL.md")
 ENTRY = ("---\nname: ddl-protocol\nuser-invocable: false\ndescription: test\n---\n\n# DDL protocol\n\n## Start\n\n"
          + "\n".join(wrapped(f"{number}. ", item) for number, item in enumerate(
@@ -531,7 +536,7 @@ REFERENCE_FIXTURES = {
                    "**Track:** set the status of each item.", "**Report:** print the count lines."],
         example="```\nQuestions: 3 (approved 2, revised 1, timed out 0)\nDenials: not measured\n```",
         implementation=implementation_links("run"),
-        opening=pin("protocol/run.md", "Operation", "A Run is one approved plan's work, ")),
+        opening=pin("protocol/run.md", "Operation", "A Run is one approved plan's or Turn's work, ")),
     "flow": dict(
         title="Flow",
         syntax="```\n[<name>]\nreach = \"ssh:<alias>\"\n```",
@@ -540,6 +545,15 @@ REFERENCE_FIXTURES = {
                    "Talk by mail."],
         example="```\n{\"id\": \"M-3f9c0a7d1e2b\", \"to\": \"lead\", \"kind\": \"handoff\"}\n```",
         implementation=implementation_links("flow")),
+    "turn": dict(
+        title="Turn",
+        syntax="```\n## Turn\n\n" + "".join(f"- {key}: <value>\n" for key in check_ddl.TURN_KEYS) + "```",
+        operands=(("Operand", "Belongs to", "Values"),
+                  [(row, "contract", "A value.") for row in check_ddl.OPERANDS_ROWS["turn"]]),
+        operation=[f"**{step}:** {step.lower()}." for step in check_ddl.OPERATION_STEPS["turn"]],
+        example="```\nhuman  The practice answers in English.\nlead   version 1.4.21 (#41)\nhuman  #41 OK\n```",
+        implementation=implementation_links("turn"),
+        opening=pin("protocol/turn.md", "Operation", "A Turn answers findings ")),
     "command-authoring": dict(
         title="Authoring a DDL command", syntax="```\n### Phase N: NAME\n+++DETECT:\n  D1: name — trigger\n```",
         operands=(("Role", "Phase name", "Required"),
@@ -552,8 +566,8 @@ REFERENCE_FIXTURES = {
 
 
 def write_protocol_fixture(repo):
-    """The whole source tree that passes every source check: protocol/ (the entry and eight operations with {host}
-    placeholders), hosts/<host>/ (six link-free implementations, the guidance twin and the adapter files),
+    """The whole source tree that passes every source check: protocol/ (the entry and nine operations with {host}
+    placeholders), hosts/<host>/ (seven link-free implementations, the guidance twin and the adapter files),
     skills/ (eight commands) and the gate's three files under tools/; the Formats literals, the Exceptions
     keywords, the Mapping concerns and the pinned rules come from the checker's tables. Returns the protocol
     directory."""
@@ -571,7 +585,7 @@ def write_protocol_fixture(repo):
     return bundle
 
 
-# The pinned rules (P16), written out here and not read from the checker's tables: by source file and section, the
+# The pinned rules, written out here and not read from the checker's tables: by source file and section, the
 # opening words of each pin in the table's order. check_ddl.PINS must hold exactly these, so dropping, adding or
 # moving a pin needs the matching edit in this list: a rule inverted with its pin deleted shows in both diffs.
 PINNED_RULES = {
@@ -579,9 +593,10 @@ PINNED_RULES = {
         "Start": ("Read the host's start implementation, ",),
         "Instruction set": ("| `+++STOP` | ",),
         "Pending STOP": ("While a decision STOP is pending, ", "The exceptions are the report's preparation ",
-                         "While every pending question has `holds`, "),
+                         "While every pending question has `holds` or is a queued Exit gate (Turn), "),
         "Reading map": ("**Saved output:** Run every check, test and build through the gate's `keep` ",
-                        "**Snapshot:** The gate's `snapshot` (Host), a commit of the work tree "),
+                        "**Snapshot:** The gate's `snapshot` (Host), a commit of the work tree ",
+                        "**Reader's words:** The notebook (its reasons, technologies, labels) "),
         "Interruption": ("After compaction or restart, ", "An adapter that does not enforce a rule, "),
     },
     "protocol/approval.md": {
@@ -605,11 +620,12 @@ PINNED_RULES = {
     "protocol/git-review.md": {
         "Operation": ("**Review.** Emit `+++DDL_REPORT` ", "**Wait.** Wait for the human submission ",
                       "**Keep the reviewed index intact.** "),
+        "Formats": ("Input JSON keys: `language` ",),
         "Exceptions": ("| Hold | ", "| Revision or subset requested | ", "| Timeout, automatic submission or receipt | ",
                        "| Changed candidate ", "| Resume in a new session, or compaction | ", "| Unsupported form | ",
                        "| Alias and the other cases ", "| No adapter, or an untrusted one | ",
                        "| Hook failure or timeout at the host level | ", "| A push in a Run before a `close` item ",
-                       "| Unprovable answer | "),
+                       "| A push in a Turn's Run with Cards open | ", "| Unprovable answer | "),
         "Implementation": ("Matches request and answer by identifier, ",
                            "Denies a recognized unreviewed commit or push, ",
                            "Covers recognized calls reaching the hook, "),
@@ -630,8 +646,10 @@ PINNED_RULES = {
         "Exceptions": ("| A worker `failed` or returned nothing | ",),
     },
     "protocol/run.md": {
-        "Operation": ("A Run is one approved plan's work, ", "**Grant:** State the grant in the plan's short report, ",
-                      "The gate records it, and a `confirm`, ", "No glob covers a protected file: ",
+        "Operation": ("A Run is one approved plan's or Turn's work, ",
+                      "**Grant:** State the grant in the plan's short report, ",
+                      "The gate records it, and a `confirm`, ", "A recorded grant stays active until its expiry, ",
+                      "No glob covers a protected file: ",
                       "The gate denies an edit, class or machine ", "**Start:** On first entry to the approved work, ",
                       "**Track:** The lead sets an item's status "),
         "Formats": ("Command classes, literal words and harmless redirects (`<p>`, tests, ",
@@ -651,6 +669,15 @@ PINNED_RULES = {
                     "Mail: `.ddl/mail/<N-id>.jsonl`, "),
         "Exceptions": ("| A machine whose `hostname` is this machine's | ",),
     },
+    "protocol/turn.md": {
+        "Syntax": ("The gate refuses to prepare the grant (exit 2) ",),
+        "Operation": ("A Turn answers findings with one small version ", "**Open:** At a finding with no active Turn grant, ",
+                      "**Take:** Within minutes, a Card per symptom said ", "**Fix:** Record, not reproduce: ", "Choose: stop before building only ",
+                      "**Deliver:** Pass the Turn gate in its minutes, ", "**Verdict:** OK closes the Card; ",
+                      "**Rolling close:** Per closed Card, ", "**Exit gate:** Only push, publish, deploy and Release "),
+        "Formats": ("Turn grant: preparation `turn: true` ", "Classes (Run Formats): `card`: "),
+        "Exceptions": ("| A conversation outside the Run, ", "| OK in a Card comment | ", "| No mechanism, or disabled | "),
+    },
     "hosts/claude/start.md": {
         "Mapping": ("| Session start | ", "| Saved output | ", "| Snapshot | "),
     },
@@ -663,6 +690,9 @@ PINNED_RULES = {
     "hosts/claude/parallel-work.md": {
         "Mapping": ("| `type: Explore` | ", "| `type: general-purpose` | ", "| Nesting | "),
     },
+    "hosts/claude/turn.md": {
+        "Mapping": ("| Human input | ",),
+    },
     "hosts/codex/start.md": {
         "Mapping": ("| Session start | ", "| Saved output | ", "| Snapshot | "),
     },
@@ -674,6 +704,9 @@ PINNED_RULES = {
     },
     "hosts/codex/flow.md": {
         "Mapping": ("| Subcommands | ", "| Resources | ", "| Mail | "),
+    },
+    "hosts/codex/turn.md": {
+        "Mapping": ("| Human input | ",),
     },
     "hosts/codex/parallel-work.md": {
         "Mapping": ("| `type: Explore` | ", "| `type: general-purpose` | ", "| `spawn` | ", "| Nesting | "),
@@ -690,7 +723,8 @@ EXPLORER_LINES = ("1. Your prompt is your context: ", "3. Search first, then rea
                   "End with the handoff to the lead, ", "When your prompt gives a Run's mail call, ")
 WORKER_LINES = ("1. Your prompt is your context: ", "3. Search first, then read only the ranges needed",
                 "Run the checks your prompt names through the `keep` call it gives, ",
-                "If you meet a STOP condition (a DETECT with `+++STOP: on D{n}`, ", "Do not start further agents; ",
+                "If you meet a STOP condition (a DETECT with `+++STOP: on D{n}`, ",
+                "Never operate a Card, ask the human, commit or push: ", "Do not start further agents; ",
                 "End with the handoff to the lead, ", "When your prompt gives a Run's mail call, ")
 EXPLORER_PARTS = (("hosts/claude/agents/explorer.md", "body"),
                   ("hosts/codex/agents/explorer.toml", "developer_instructions"))
@@ -711,6 +745,7 @@ PINNED_ADAPTER_LINES = {
     },
     "hosts/claude/guidance.md": {
         "Notebook": ("@../.ddl/outline/design.md",),
+        "Behavior": ("4. In a project whose notebook has a `## Turn` section, ",),
         "Constraints": ("+++NEVER: Auto-proceed past a +++STOP",
                         "+++NEVER: Add AI attribution to commits or generated code"),
     },
@@ -721,6 +756,7 @@ PINNED_ADAPTER_LINES = {
         "developer_instructions": WORKER_LINES,
     },
     "hosts/codex/guidance.md": {
+        "Behavior": ("4. In a project whose notebook has a `## Turn` section, ",),
         "Constraints": ("+++NEVER: Auto-proceed past a +++STOP",
                         "+++NEVER: Add AI attribution to commits or generated code"),
     },
@@ -820,7 +856,7 @@ class ProtocolTest(unittest.TestCase):
                         folded = text[text.index("\n## Implementation\n"):]
                         self.assertEqual(re.findall(r"(?m)^#+ .*$", folded),
                                          ["## Implementation", "### Mapping", "### Observed", "### Coverage"])
-                        # One row per concern, the pinned row where the checker pins one (P16).
+                        # One row per concern, the pinned row where the checker pins one.
                         rows = mapping_table(host, operation).splitlines()[2:]
                         self.assertEqual(len(rows), len(check_ddl.CONCERNS[operation]))
                         for row in rows:
@@ -850,7 +886,8 @@ class ProtocolTest(unittest.TestCase):
                 self.assertEqual((self.repo / "dist" / key).read_bytes(), data)
 
     def test_source_and_generated_skill_links(self):
-        """P12 over this repository: the generated protocol of each host and the source rendered per host."""
+        """The links check over this repository: the generated protocol of each host and the source rendered per
+        host."""
         for host in HOST_NAMES:
             with self.subTest(host=host, tree="source"):
                 out = render_source(ROOT, host, self.base / "rendered" / host)
@@ -1035,7 +1072,7 @@ class ProtocolTest(unittest.TestCase):
             (self.repo / "dist" / check_ddl.DIST_PROTOCOL["claude"] / "approval.md").write_text("altered\n")
             self.assertEqual(check_ddl.check_dist(), ["dist stale: run python3 tools/build.py"])
 
-    def test_p1_rejects_name_only_instruction_rows(self):
+    def test_entry_rejects_name_only_instruction_rows(self):
         entry = write_protocol_fixture(self.repo) / "SKILL.md"
         text = entry.read_text(encoding="utf-8")
         start = text.index("| Directive |")
@@ -1043,56 +1080,56 @@ class ProtocolTest(unittest.TestCase):
         rows = "".join(f"| `{directive}` |\n" for directive in check_ddl.DIRECTIVES)
         entry.write_text(text[:start] + "| Directive |\n|---|\n" + rows.rstrip("\n") + text[end:], encoding="utf-8")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assert_check(check_ddl.check_protocol(), "P1", "Instruction set")
+            self.assert_check(check_ddl.check_protocol(), "entry", "Instruction set")
 
-    def test_p1_rejects_reading_map_row_without_implementation_link(self):
+    def test_entry_rejects_reading_map_row_without_implementation_link(self):
         entry = write_protocol_fixture(self.repo) / "SKILL.md"
         self.mutate(entry, implementation_cell("approval"), "later")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             errors = check_ddl.check_protocol()
-            self.assert_check(errors, "P1", "Reading map row 'approval': Implementation cell needs none or one link to hosts/{host}/<operation>.md")
-            self.assertEqual(len([e for e in errors if e.startswith("P1:")]), 1, errors)
+            self.assert_check(errors, "entry", "Reading map row 'approval': Implementation cell needs none or one link to hosts/{host}/<operation>.md")
+            self.assertEqual(len([e for e in errors if e.startswith("entry:")]), 1, errors)
         self.mutate(entry, "[{Host}](hosts/{host}/git-review.md)", "[{Host}](hosts/{host}/missing.md)")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assert_check(check_ddl.check_protocol(), "P1",
+            self.assert_check(check_ddl.check_protocol(), "entry",
                               "Reading map row 'git-review': Implementation link must be hosts/{host}/<operation>.md with the placeholder, got hosts/{host}/missing.md")
         self.mutate(entry, "[{Host}](hosts/{host}/missing.md)", "[Codex](hosts/codex/git-review.md)")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assert_check(check_ddl.check_protocol(), "P1",
+            self.assert_check(check_ddl.check_protocol(), "entry",
                               "Reading map row 'git-review': Implementation link must be hosts/{host}/<operation>.md with the placeholder, got hosts/codex/git-review.md")
 
-    def test_p1_rejects_reading_map_without_the_run_row(self):
+    def test_entry_rejects_reading_map_without_the_run_row(self):
         entry = write_protocol_fixture(self.repo) / "SKILL.md"
         self.mutate(entry, RUN_ROW + "\n", "")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(), [
-                "P1: SKILL.md: Reading map needs at least 8 rows, got 7",
-                "P1: SKILL.md: Reading map needs a row whose Operation cell links to run.md"])
+                "entry: SKILL.md: Reading map needs at least 9 rows, got 8",
+                "entry: SKILL.md: Reading map needs a row whose Operation cell links to run.md"])
 
-    def test_p1_rejects_reading_map_that_routes_one_operation_twice(self):
-        """Eight rows are not enough: each operation needs its own row."""
+    def test_entry_rejects_reading_map_that_routes_one_operation_twice(self):
+        """Nine rows are not enough: each operation needs its own row."""
         entry = write_protocol_fixture(self.repo) / "SKILL.md"
         text = entry.read_text(encoding="utf-8")
         row = next(line for line in text.splitlines() if line.startswith("| [git-review](git-review.md)"))
         self.mutate(entry, RUN_ROW + "\n", row + "\n")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(),
-                             ["P1: SKILL.md: Reading map needs a row whose Operation cell links to run.md"])
+                             ["entry: SKILL.md: Reading map needs a row whose Operation cell links to run.md"])
 
-    def test_p11_rejects_detection_lines_without_detect_header(self):
+    def test_commands_rejects_detection_lines_without_detect_header(self):
         write_protocol_fixture(self.repo)
         self.mutate(self.repo / "skills/draft/SKILL.md", "+++DETECT:\n", "")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assert_check(check_ddl.check_commands(), "P11", "+++DETECT:")
+            self.assert_check(check_ddl.check_commands(), "commands", "+++DETECT:")
 
-    def test_p11_rejects_invalid_swarm_max_and_batch(self):
+    def test_commands_rejects_invalid_swarm_max_and_batch(self):
         write_protocol_fixture(self.repo)
         self.mutate(self.repo / "skills/draft/SKILL.md", "  max: 5\n  batch: auto\n", "  max: many\n  batch: later\n")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assert_check(check_ddl.check_commands(), "P11", "max must be a positive integer, got 'many'",
+            self.assert_check(check_ddl.check_commands(), "commands", "max must be a positive integer, got 'many'",
                               "batch must be auto or none, got 'later'")
 
-    def test_p12_rejects_missing_anchor(self):
+    def test_links_rejects_missing_anchor(self):
         bundle = self.link_fixture()
         intro = bundle / "intro.md"
         intro.write_text("# Intro\n\n## Phase 0: INIT\n\n[Same file](#phase-0-init) [Other](nested/procedure.md#part)\n"
@@ -1102,58 +1139,126 @@ class ProtocolTest(unittest.TestCase):
         errors = local_link_errors(bundle)
         self.assertEqual(len([e for e in errors if "missing anchor" in e]), 2, errors)
 
-    def test_p4_rejects_undefined_passed_mark_used_by_realize(self):
+    def test_notebook_rejects_undefined_passed_mark_used_by_realize(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "notebook.md", "- `passed <date>`\n", "")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assert_check(check_ddl.check_protocol(), "P4", "/realize writes 'passed <date>'")
+            self.assert_check(check_ddl.check_protocol(), "notebook", "/realize writes 'passed <date>'")
 
-    def test_p4_rejects_missing_history_entry_format(self):
+    def test_notebook_rejects_missing_history_entry_format(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "notebook.md", "- `## <date> <R-<id> | Close>`\n", "")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             errors = check_ddl.check_protocol()
-            self.assert_check(errors, "P4", "notebook.md: Formats must contain '## <date> <R-<id> | Close>'")
-            self.assertEqual(len([e for e in errors if e.startswith("P4:")]), 1, errors)
+            self.assert_check(errors, "notebook", "notebook.md: Formats must contain '## <date> <R-<id> | Close>'")
+            self.assertEqual(len([e for e in errors if e.startswith("notebook:")]), 1, errors)
 
-    def test_p4_rejects_missing_no_history_file_exception(self):
+    def test_notebook_rejects_missing_no_history_file_exception(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "notebook.md", "| no history file | Behavior. |\n", "")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             errors = check_ddl.check_protocol()
-            self.assert_check(errors, "P4", "notebook.md: Exceptions needs a row whose first cell mentions 'no history file'")
-            self.assertEqual(len([e for e in errors if e.startswith("P4:")]), 1, errors)
+            self.assert_check(errors, "notebook", "notebook.md: Exceptions needs a row whose first cell mentions 'no history file'")
+            self.assertEqual(len([e for e in errors if e.startswith("notebook:")]), 1, errors)
 
-    def test_p2_rejects_missing_schema_heading(self):
+    def test_operations_rejects_missing_schema_heading(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "approval.md", "## Formats\n", "")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assert_check(check_ddl.check_protocol(), "P2", "approval.md: H2 headings")
+            self.assert_check(check_ddl.check_protocol(), "operations", "approval.md: H2 headings")
 
-    def test_p9_rejects_blank_observed_date(self):
+    def test_implementations_rejects_blank_observed_date(self):
         write_protocol_fixture(self.repo)
         self.mutate(self.repo / "hosts/claude/approval.md", "| 2026-11-01 |", "|  |")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assert_check(check_ddl.check_protocol(), "P9", "hosts/claude/approval.md: Observed row 1 needs a YYYY-MM-DD Date")
+            self.assert_check(check_ddl.check_protocol(), "implementations", "hosts/claude/approval.md: Observed row 1 needs a YYYY-MM-DD Date")
 
-    def test_p9_rejects_link_inside_implementation(self):
+    def test_implementations_rejects_link_inside_implementation(self):
         write_protocol_fixture(self.repo)
         self.mutate(self.repo / "hosts/claude/approval.md", "Read with the Approval operation",
                     "Read with [the Approval operation](../../approval.md)")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             errors = check_ddl.check_protocol()
-            self.assert_check(errors, "P9", "hosts/claude/approval.md: implementations hold no links; refer to operations by name: ../../approval.md")
-            self.assertFalse([e for e in errors if not e.startswith("P9:")], errors)
+            self.assert_check(errors, "implementations", "hosts/claude/approval.md: implementations hold no links; refer to operations by name: ../../approval.md")
+            self.assertFalse([e for e in errors if not e.startswith("implementations:")], errors)
 
-    def test_p10_rejects_tool_name_in_operation(self):
+    def test_vocabulary_rejects_tool_name_in_operation(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "approval.md", "**Ask.** one native choice.", "**Ask.** one AskUserQuestion call.")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             errors = check_ddl.check_protocol()
-            self.assert_check(errors, "P10", "protocol/approval.md: host tool names belong under hosts/: AskUserQuestion")
-            self.assertFalse([e for e in errors if not e.startswith("P10:")], errors)
+            self.assert_check(errors, "vocabulary", "protocol/approval.md: host tool names belong under hosts/: AskUserQuestion")
+            self.assertFalse([e for e in errors if not e.startswith("vocabulary:")], errors)
 
-    # P13: the budgets. A route's list is derived from its command's sentences, so the tests change a sentence or
+    # The label check. This file is published too, so every label planted below is built from parts and no line
+    # of it holds one whole.
+
+    def label_errors(self, files, include="# what the edition holds\nREADME.md\n./tools/\n"):
+        """The label check's errors on a tree of the given files, by path, with that include list (none: absent)."""
+        if include is not None:
+            write(self.repo / check_ddl.PUBLISHED_LIST, include)
+        for path, text in files.items():
+            if isinstance(text, bytes):
+                (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+                (self.repo / path).write_bytes(text)
+            else:
+                write(self.repo / path, text)
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            return check_ddl.check_labels()
+
+    def test_label_rejects_notebook_labels_in_published_files(self):
+        """A scene, principle, check or stage of the notebook, or the ID of a real report or Run, in a file the
+        edition publishes fails with its path and line; an ID with many kinds of digit fails even beside made-up
+        ones, and a file the include list leaves out is never read."""
+        scene, principle, check, stage = "E" + "16", "P" + "31", "V" + "28", "N" + "3"
+        report, run = "R-" + "7e2a91c0" + "5bd3f846", "N-" + "3a8fc1" + "9e07b2"
+        almost = "R-" + "01234567" + "89abcdfe"  # one swap away from the digits in order
+        errors = self.label_errors({
+            "README.md": f"# Tool\n\nThe guard follows {scene}.\n",
+            "tools/notes.py": (f"# Ordered as {principle} says, checked by {check} in stage {stage}.\n"
+                               f"APPROVED = \"{report}\"  # beside R-0123456789abcdef\nRUN = \"{run}\"\n"
+                               f"NEAR = \"{almost}\"\n"),
+            "design.md": f"### {scene}\n\nAs {principle} asks, in {report}.\n"})
+        self.assertEqual(errors, [f"label: README.md:3: {scene} is a label only the notebook defines",
+                                  f"label: tools/notes.py:1: {principle} is a label only the notebook defines",
+                                  f"label: tools/notes.py:1: {check} is a label only the notebook defines",
+                                  f"label: tools/notes.py:1: {stage} is a label only the notebook defines",
+                                  f"label: tools/notes.py:2: {report} is a label only the notebook defines",
+                                  f"label: tools/notes.py:3: {run} is a label only the notebook defines",
+                                  f"label: tools/notes.py:4: {almost} is a label only the notebook defines"])
+
+    def test_label_accepts_example_notebooks_and_made_up_ids(self):
+        """An example notebook may show a scene or principle as a heading, also inside a string, or in bold, and a
+        check as a Validation line, a list item or a gate's list; an ID whose digits run in sequence or use four
+        kinds at most, and the three example report IDs, are made up. A scene after a single `# ` is no heading of
+        a scene and still fails."""
+        scene, principle, check = "E" + "1", "P" + "7", "V" + "3"
+        lines = (f"### {scene} Reading a report", f'NOTEBOOK = "## Scenes\\n\\n### {principle}: Words\\n"',
+                 f"The bold **{scene}** names it.", f"# {check} the build", f"- {check} the tests",
+                 f"- Turn gate: {check}, {'V' + '7'}, {'V' + '9'} (3 minutes)",
+                 "R-0123456789abcdef N-0123456789ab N-ba9876543210 N-ffffffffffff N-00000000000a",
+                 "R-00000000000000a1 R-d0c7d0c7d0c7d0c7 R-3f9c0a7d1e2b4c68 R-4c1e9a07d2b85f36 R-9b2f60d4e81a7c35",
+                 "utf-8, E731, the P, x.E1, v1.V2, #P3, C++E4, P5.1, V10a")
+        self.assertEqual(self.label_errors({"README.md": "\n".join(lines) + "\n"}), [])
+        self.assertEqual(self.label_errors({"README.md": f"# {scene} Reading a report\n"}),
+                         [f"label: README.md:1: {scene} is a label only the notebook defines"])
+
+    def test_label_reads_the_fallback_list_and_skips_binary_files(self):
+        """Without an include list, the check reads the paths an export publishes; it skips images, files that
+        are not UTF-8 text or hold a NUL byte, and compiled caches. The docs mode runs it."""
+        scene = "E" + "16"
+        errors = self.label_errors({
+            "README.md": f"After {scene}.\n", "design.md": f"After {scene}.\n", "notes/a.md": f"After {scene}.\n",
+            "assets/main.png": f"After {scene}.\n", "bin/data.bin": f"\0After {scene}.\n".encode(),
+            "bin/latin.txt": f"\xffAfter {scene}.\n".encode("latin-1"),
+            "tools/__pycache__/a.pyc": f"After {scene}.\n", "skills/x/SKILL.md": f"After {scene}.\n"}, include=None)
+        self.assertEqual(errors, [f"label: README.md:1: {scene} is a label only the notebook defines",
+                                  f"label: skills/x/SKILL.md:1: {scene} is a label only the notebook defines"])
+        planted = f"label: README.md:1: {scene} is a label only the notebook defines"
+        with mock.patch.object(check_ddl, "check_labels", return_value=[planted]):
+            self.assertIn(planted, check_ddl.check_docs())
+
+    # The budget check. A route's list is derived from its command's sentences, so the tests change a sentence or
     # a file and read which routes fail; a byte count is written N.
 
     def budget_errors(self):
@@ -1163,12 +1268,13 @@ class ProtocolTest(unittest.TestCase):
                     for e in check_ddl.check_dist()]
 
     def over(self, command, *routes, files=()):
-        """The P13 errors of those routes of a command on both hosts, with the operations its list holds."""
+        """The budget check's errors for those routes of a command on both hosts, with the operations its list
+        holds."""
         listed = " + ".join(("SKILL.md", *files, f"{command}/SKILL.md"))
-        return [f"P13: {host} {route}: N bytes exceeds {BUDGET_LIMITS[route]} ({listed})"
+        return [f"budget: {host} {route}: N bytes exceeds {BUDGET_LIMITS[route]} ({listed})"
                 for host in HOST_NAMES for route in routes]
 
-    def test_p13_derives_a_route_from_the_commands_reading_sentences(self):
+    def test_budget_derives_a_route_from_the_commands_reading_sentences(self):
         """A route is the entry, the operations its command's sentences say to read and the command's file: one
         oversized run.md fails exactly the routes whose sentences read Run. A citation in brackets is no read,
         `/realize` to the plan counts the sentences of Phase 0 and Phase 1, and a title the Reading map lacks, or
@@ -1185,25 +1291,29 @@ class ProtocolTest(unittest.TestCase):
         run.write_text(run.read_text(encoding="utf-8") + "\n```\n" + "x" * max(BUDGET_LIMITS.values()) + "\n```\n",
                        encoding="utf-8")
         build_module("generate")
-        apart = self.budget_errors()  # no command reads Run: the total and the file's own limit, and no route
-        self.assertEqual(apart, [f"P13: {host} {line}" for host in HOST_NAMES for line in (
+        # No command reads Run: the total and the file's own limit, and no command's route; the Turn, which names
+        # Run and is read outside every command, fails its own (with the fixture's operations it names, Close and
+        # Notebook by the words "Rolling close" and "a notebook file" under the fixture's lowercase titles).
+        apart = self.budget_errors()
+        self.assertEqual(apart, [f"budget: {host} {line}" for host in HOST_NAMES for line in (
+            f"turn: N bytes exceeds {OPERATION_LIMITS['turn']} (SKILL.md + close.md + notebook.md + run.md + turn.md)",
             f"execution total: N bytes exceeds {check_ddl.EXECUTION_LIMIT}",
             f"run.md: N bytes exceeds {check_ddl.FILE_LIMITS['run.md']}")])
         init, work = "### Phase 1: WORK\n", "**Pre-condition.** Actual approval of the scope.\n"
         each = "  each: work\n```\n+++SWARM"
 
         def refused(words, title="Run"):
-            return [f"P13: {host} validate: line N: {words!r} is neither a reading sentence (`read the {title} "
+            return [f"budget: {host} validate: line N: {words!r} is neither a reading sentence (`read the {title} "
                     "operation`, then any `, and the <title> operation`, on one line) nor a citation in brackets"
                     for host in HOST_NAMES]
 
         def fenced(title="Run"):
-            return [f"P13: {host} validate: line N: a fenced block names the {title} operation; a read is a sentence "
+            return [f"budget: {host} validate: line N: a fenced block names the {title} operation; a read is a sentence "
                     "outside every fence, and an operand block instructs workers, who read no protocol file"
                     for host in HOST_NAMES]
 
         def by_file(file="run.md", title="Run"):
-            return [f"P13: {host} validate: line N: {file!r} names the file of the {title} operation; a command "
+            return [f"budget: {host} validate: line N: {file!r} names the file of the {title} operation; a command "
                     f"names an operation by its Reading map title (`read the {title} operation`)"
                     for host in HOST_NAMES]
 
@@ -1216,10 +1326,10 @@ class ProtocolTest(unittest.TestCase):
                 ("realize", init, init + "Before the plan, read the Run operation.\n",
                  self.over("realize", "realize-plan", "realize-close", files=("run.md",))),
                 ("draft", init, "Read the Runs operation, and the same operation again.\n" + init,
-                 [f"P13: {host} draft: a sentence reads the Runs operation, which the Reading map does not name"
+                 [f"budget: {host} draft: a sentence reads the Runs operation, which the Reading map does not name"
                   for host in HOST_NAMES]),
                 ("draft", init, "Read the run operation.\n" + init,
-                 [f"P13: {host} draft: a sentence reads the run operation, which the Reading map does not name"
+                 [f"budget: {host} draft: a sentence reads the run operation, which the Reading map does not name"
                   for host in HOST_NAMES]),
                 ("validate", init, "Consult the Run operation.\n" + init, refused("Run operation")),
                 ("validate", init, "The Run operation must be read.\n" + init, refused("Run operation")),
@@ -1234,10 +1344,10 @@ class ProtocolTest(unittest.TestCase):
                 ("validate", init, "Read the Run and Flow operations.\n" + init, refused("Flow operations", "flow")),
                 ("validate", init, "Record the commit (the Run operation covers it).\n" + init, []),
                 ("validate", init, "Never read the Run operation here.\n" + init,
-                 [f"P13: {host} validate: line N: a negated sentence reads the Run operation; say what is not read "
+                 [f"budget: {host} validate: line N: a negated sentence reads the Run operation; say what is not read "
                   "in other words" for host in HOST_NAMES]),
                 ("validate", init, 'Example: "read the Run operation"\n' + init,
-                 [f"P13: {host} validate: line N: the reading sentence for the Run operation stands in a code span "
+                 [f"budget: {host} validate: line N: the reading sentence for the Run operation stands in a code span "
                   "or quotation marks; an example belongs in a fence" for host in HOST_NAMES]),
                 ("validate", each, each.replace("work", "read the Run operation, then work"), fenced())):
             with self.subTest(command=command, new=new):
@@ -1256,7 +1366,7 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(check_ddl.command_reads(realize, titles, 1),
                          ["Notebook", "Approval", "Parallel work", "Run", "Flow", "Close"])
 
-    def test_p13_rejects_a_command_file_grown_past_its_route(self):
+    def test_budget_rejects_a_command_file_grown_past_its_route(self):
         """A command that names no operation reads the entry and its own file, and the file counts on its route;
         a command that no route reads whole has no budget."""
         write_protocol_fixture(self.repo)
@@ -1269,10 +1379,10 @@ class ProtocolTest(unittest.TestCase):
         command.write_text(command_text("validate"), encoding="utf-8")
         routes = tuple(route for route in check_ddl.READ_ROUTES if route[:3] != ("realize-close", "realize", None))
         with mock.patch.object(check_ddl, "READ_ROUTES", routes):
-            self.assertEqual(self.budget_errors(), [f"P13: {host} realize: no route of READ_ROUTES reads the command whole"
+            self.assertEqual(self.budget_errors(), [f"budget: {host} realize: no route of READ_ROUTES reads the command whole"
                                                     for host in HOST_NAMES])
 
-    def test_p13_rejects_a_start_over_its_limit(self):
+    def test_budget_rejects_a_start_over_its_limit(self):
         """What a session starts with: an instruction-file template against the gate's own start-up limit, read
         from the gate's source and held nowhere else, and a role definition against its role's limit."""
         write_protocol_fixture(self.repo)
@@ -1283,22 +1393,22 @@ class ProtocolTest(unittest.TestCase):
         original = guide.read_text(encoding="utf-8")
         guide.write_text(original + "\n```\n" + "x" * limit + "\n```\n", encoding="utf-8")
         self.assertEqual(self.budget_errors(), [
-            f"P13: codex instruction file: N bytes exceeds {limit}, the gate's start-up limit (codex/AGENTS.md)"])
+            f"budget: codex instruction file: N bytes exceeds {limit}, the gate's start-up limit (codex/AGENTS.md)"])
         guide.write_text(original, encoding="utf-8")
         role = self.repo / "hosts/claude/agents/worker.md"
         original = role.read_text(encoding="utf-8")
         role.write_text(original + "x" * check_ddl.ROLE_LIMITS["worker"] + "\n", encoding="utf-8")
         self.assertEqual(self.budget_errors(), [
-            f"P13: claude worker start: N bytes exceeds {check_ddl.ROLE_LIMITS['worker']} "
+            f"budget: claude worker start: N bytes exceeds {check_ddl.ROLE_LIMITS['worker']} "
             "(claude/.claude/agents/worker.md)"])
         role.write_text(original, encoding="utf-8")
         file, table = check_ddl.STARTUP_TABLE[:2]
         with mock.patch.object(check_ddl, "STARTUP_TABLE", (file, table, "absent")):
             self.assertEqual(self.budget_errors(), [
-                f"P13: {host} instruction file: tools/{file}: {table} gives no byte limit for 'absent'"
+                f"budget: {host} instruction file: tools/{file}: {table} gives no byte limit for 'absent'"
                 for host in HOST_NAMES])
 
-    def test_p13_rejects_generated_run_over_its_own_limit(self):
+    def test_budget_rejects_generated_run_over_its_own_limit(self):
         """The generated run.md has a limit of its own, below the cumulative paths it is read on."""
         bundle = write_protocol_fixture(self.repo)
         run = bundle / "run.md"
@@ -1308,10 +1418,33 @@ class ProtocolTest(unittest.TestCase):
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(), [])
             errors = check_ddl.check_dist()
-            self.assert_check(errors, "P13", "claude run.md:", "codex run.md:", f"bytes exceeds {limit}")
-            self.assertFalse([e for e in errors if not e.startswith("P13:") or " run.md: " not in e], errors)
+            self.assert_check(errors, "budget", "claude run.md:", "codex run.md:", f"bytes exceeds {limit}")
+            self.assertFalse([e for e in errors if not e.startswith("budget:") or " run.md: " not in e], errors)
 
-    def test_p9_rejects_folded_entry_without_mapping(self):
+    def test_budget_rejects_an_operation_a_turn_names_grown_past_the_turn_route(self):
+        """A Turn is read outside every command (the instruction file's Turn line): its route is the entry, the
+        Turn operation and every operation the Turn names by a Reading map title, a citation in brackets as well
+        as a word of a sentence. An operation it does not name counts only in the total; named, it counts on the
+        Turn's route too."""
+        self.assertEqual([route[:2] for route in check_ddl.OPERATION_ROUTES], [("turn", "turn")])
+        bundle = write_protocol_fixture(self.repo)
+        build_module("generate")
+        self.assertEqual(self.budget_errors(), [])
+        flow = bundle / "flow.md"
+        flow.write_text(flow.read_text(encoding="utf-8") + "\n```\n" + "x" * OPERATION_LIMITS["turn"] + "\n```\n",
+                        encoding="utf-8")
+        apart = self.budget_errors()
+        self.assertFalse([e for e in apart if " turn: " in e], apart)
+        self.mutate(bundle / "turn.md", "\n## Exceptions\n", "\nThe runner's items follow (flow).\n\n## Exceptions\n")
+        self.assertEqual([e for e in self.budget_errors() if e not in apart], [
+            f"budget: {host} turn: N bytes exceeds {OPERATION_LIMITS['turn']} "
+            "(SKILL.md + close.md + flow.md + notebook.md + run.md + turn.md)" for host in HOST_NAMES])
+        routes = check_ddl.OPERATION_ROUTES + (("absent", "absent", 1),)
+        with mock.patch.object(check_ddl, "OPERATION_ROUTES", routes):
+            self.assertEqual([e for e in self.budget_errors() if " absent: " in e],
+                             [f"budget: {host} absent: the Reading map has no row for absent.md" for host in HOST_NAMES])
+
+    def test_implementations_rejects_folded_entry_without_mapping(self):
         """The generated entry's Host section must carry the start Mapping: a start implementation without one
         folds into a Host section that the dist check rejects (the source check reports the same file)."""
         write_protocol_fixture(self.repo)
@@ -1323,15 +1456,15 @@ class ProtocolTest(unittest.TestCase):
         self.assertIn("\n## Host\n\n### Observed\n", entry)
         self.assertNotIn("### Mapping", entry)
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assert_check(check_ddl.check_protocol(), "P9", "hosts/claude/start.md: Mapping table header must be")
+            self.assert_check(check_ddl.check_protocol(), "implementations", "hosts/claude/start.md: Mapping table header must be")
             errors = check_ddl.check_dist()
-            self.assert_check(errors, "P9", "dist claude: SKILL.md: Host: H3 sections must be ['Mapping', 'Observed', 'Coverage'], got ['Observed', 'Coverage']",
+            self.assert_check(errors, "implementations", "dist claude: SKILL.md: Host: H3 sections must be ['Mapping', 'Observed', 'Coverage'], got ['Observed', 'Coverage']",
                               "dist claude: SKILL.md: Host: Mapping table header must be | Concern | Implementation |")
-            self.assertFalse([e for e in errors if not e.startswith("P9: dist claude: SKILL.md: Host:")], errors)
+            self.assertFalse([e for e in errors if not e.startswith("implementations: dist claude: SKILL.md: Host:")], errors)
 
-    def test_p9_rejects_run_implementation_without_a_concern_row(self):
+    def test_implementations_rejects_run_implementation_without_a_concern_row(self):
         """Each host's run implementation maps the five concerns and its flow implementation the three cut out of
-        it, in the source and folded into the generated run.md and flow.md; a row that is pinned (P16) is lost as
+        it, in the source and folded into the generated run.md and flow.md; a row that is pinned is lost as
         its pin too."""
         write_protocol_fixture(self.repo)
         build_module("generate")
@@ -1349,114 +1482,150 @@ class ProtocolTest(unittest.TestCase):
                         lost = [self.pin_error(label, "Mapping", row) for row in pinned(label, "Mapping")
                                 if row == rows[concern]]
                         with mock.patch.object(check_ddl, "ROOT", self.repo):
-                            self.assertEqual(check_ddl.check_protocol(), [f"P9: {label}: {message}"] + lost)
+                            self.assertEqual(check_ddl.check_protocol(), [f"implementations: {label}: {message}"] + lost)
                             self.assertEqual(check_ddl.check_dist(),
-                                             [f"P9: dist {host}: {name}.md: Implementation: {message}"])
+                                             [f"implementations: dist {host}: {name}.md: Implementation: {message}"])
                         path.write_text(original, encoding="utf-8")
 
-    def test_p14_rejects_sentence_duplicated_into_second_file(self):
+    def test_implementations_rejects_turn_implementation_without_a_concern_row_or_the_turn_operation(self):
+        """Each host's Turn implementation maps the five concerns (Card, Human input, Schedule, Waiting, Exit gate),
+        in the source and folded into the generated turn.md (the Human input row, pinned, is lost as its pin
+        too), and its Read when names the Turn operation in those words: a host's lowercase turn is another
+        thing."""
+        write_protocol_fixture(self.repo)
+        build_module("generate")
+        self.assertEqual(check_ddl.CONCERNS["turn"], ("Card", "Human input", "Schedule", "Waiting", "Exit gate"))
+        read_when = "Read when needs the words 'Turn operation': a host's lowercase turn is not the operation"
+        for host in HOST_NAMES:
+            label = f"hosts/{host}/turn.md"
+            path = self.repo / label
+            original = path.read_text(encoding="utf-8")
+            rows = {check_ddl.cells(row)[0]: row for row in mapping_table(host, "turn").splitlines()[2:]}
+            for concern in check_ddl.CONCERNS["turn"]:
+                with self.subTest(host=host, concern=concern):
+                    message = f"Mapping needs a row whose first cell mentions {concern!r}"
+                    lost = [self.pin_error(label, "Mapping", row) for row in pinned(label, "Mapping")
+                            if row == rows[concern]]
+                    try:
+                        self.mutate(path, rows[concern] + "\n", "")
+                        with mock.patch.object(check_ddl, "ROOT", self.repo):
+                            self.assertEqual(check_ddl.check_protocol(), [f"implementations: {label}: {message}"] + lost)
+                            self.assertEqual(check_ddl.check_dist(),
+                                             [f"implementations: dist {host}: turn.md: Implementation: {message}"])
+                    finally:
+                        path.write_text(original, encoding="utf-8")
+            for new in ("Read at each turn", "Read with the turn operation"):
+                with self.subTest(host=host, new=new):
+                    try:
+                        self.mutate(path, "Read with the Turn operation", new)
+                        with mock.patch.object(check_ddl, "ROOT", self.repo):
+                            self.assertEqual(check_ddl.check_protocol(), [f"implementations: {label}: {read_when}"])
+                    finally:
+                        path.write_text(original, encoding="utf-8")
+
+    def test_duplicates_rejects_sentence_duplicated_into_second_file(self):
         bundle = write_protocol_fixture(self.repo)
         sentence = "Resolve every link relative to the selected protocol copy before reading anything else."
         for name in ("approval", "close"):
             self.mutate(bundle / f"{name}.md", "## Read when\n\n", f"## Read when\n\n{sentence}\n\n")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             errors = check_ddl.check_protocol()
-            self.assert_check(errors, "P14", "duplicate sentence: protocol/approval.md:5 and protocol/close.md:5",
+            self.assert_check(errors, "duplicates", "duplicate sentence: protocol/approval.md:5 and protocol/close.md:5",
                               '"resolve every link relative to the selected protocol copy be"')
-            self.assertEqual(len([e for e in errors if e.startswith("P14:")]), 1, errors)
+            self.assertEqual(len([e for e in errors if e.startswith("duplicates:")]), 1, errors)
 
-    def test_p7_rejects_example_without_push(self):
+    def test_git_review_rejects_example_without_push(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "git-review.md", '"push"', '"fetch"')
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             errors = check_ddl.check_protocol()
-            self.assert_check(errors, "P7", "git-review.md: Example operations need a git push operation")
-            self.assertEqual(len([e for e in errors if e.startswith("P7:")]), 1, errors)
+            self.assert_check(errors, "git-review", "git-review.md: Example operations need a git push operation")
+            self.assertEqual(len([e for e in errors if e.startswith("git-review:")]), 1, errors)
 
-    def test_p8_rejects_authoring_without_template_fence(self):
+    def test_command_authoring_rejects_authoring_without_template_fence(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "command-authoring.md", TEMPLATE_FENCE, "No fence.")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             errors = check_ddl.check_protocol()
-            self.assert_check(errors, "P8", "needs a ````markdown fence under ## Example")
-            self.assert_check(errors, "P2", "command-authoring.md: Example needs a fenced block")
+            self.assert_check(errors, "command-authoring", "needs a ````markdown fence under ## Example")
+            self.assert_check(errors, "operations", "command-authoring.md: Example needs a fenced block")
 
-    def assert_only_p15(self, message):
-        """The protocol check reports exactly one error, the P15 message for run.md."""
+    def assert_only_run(self, message):
+        """The protocol check reports exactly one error, the run check's message for run.md."""
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assertEqual(check_ddl.check_protocol(), [f"P15: run.md: {message}"])
+            self.assertEqual(check_ddl.check_protocol(), [f"run: run.md: {message}"])
 
-    def test_p15_rejects_missing_run_id_format(self):
+    def test_run_rejects_missing_run_id_format(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "run.md", "- `N-<id>`\n", "")
-        self.assert_only_p15("Formats must contain 'N-<id>'")
+        self.assert_only_run("Formats must contain 'N-<id>'")
 
-    def test_p15_rejects_formats_without_the_grant_input_key(self):
+    def test_run_rejects_formats_without_the_grant_input_key(self):
         """A lowercase "grant" in prose does not define the input key: Formats names it in backticks."""
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "run.md", "- ``grant``\n", "- a report carries a grant\n")
-        self.assert_only_p15("Formats must contain '`grant`'")
+        self.assert_only_run("Formats must contain '`grant`'")
 
-    def test_p15_rejects_missing_count_label_in_either_language(self):
+    def test_run_rejects_missing_count_label_in_either_language(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "run.md", "- `Waiting`\n", "")
-        self.assert_only_p15("Formats must contain 'Waiting'")
+        self.assert_only_run("Formats must contain 'Waiting'")
         self.mutate(bundle / "run.md", "- `未計測`\n", "")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assertEqual(check_ddl.check_protocol(), ["P15: run.md: Formats must contain 'Waiting'",
-                                                          "P15: run.md: Formats must contain '未計測'"])
+            self.assertEqual(check_ddl.check_protocol(), ["run: run.md: Formats must contain 'Waiting'",
+                                                          "run: run.md: Formats must contain '未計測'"])
 
-    def test_p15_rejects_syntax_fence_without_a_grant_label(self):
+    def test_run_rejects_syntax_fence_without_a_grant_label(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "run.md", "Budget: <minutes> minutes\n", "Limit: <minutes> minutes\n")
-        self.assert_only_p15("Syntax fence needs a line starting with Budget:")
+        self.assert_only_run("Syntax fence needs a line starting with Budget:")
 
-    def test_p15_rejects_missing_expired_exception(self):
-        """Run's Exceptions table is closed (P16): the removed row is missed as a keyword and as a pinned rule."""
+    def test_run_rejects_missing_expired_exception(self):
+        """Run's Exceptions table is closed: the removed row is missed as a keyword and as a pinned rule."""
         bundle = write_protocol_fixture(self.repo)
         opening = "| The grant has `expired` | "
         self.mutate(bundle / "run.md", pin("protocol/run.md", "Exceptions", opening) + "\n", "")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(), [
-                "P15: run.md: Exceptions needs a row whose first cell mentions 'expired'",
+                "run: run.md: Exceptions needs a row whose first cell mentions 'expired'",
                 self.pin_error("protocol/run.md", "Exceptions", opening)])
 
-    def test_p15_rejects_reordered_or_extra_operation_steps(self):
+    def test_run_rejects_reordered_or_extra_operation_steps(self):
         run = write_protocol_fixture(self.repo) / "run.md"
         original = run.read_text(encoding="utf-8")
         message = "Operation needs exactly 4 steps named ['Grant', 'Start', 'Track', 'Report'] in order"
         # Report moves before Track, each step whole: a pinned step changed, or the Grant step that pinned items
-        # stand in renamed, is P16's to report.
+        # stand in renamed, is the pinned check's to report.
         self.mutate(run, "4. **Report:** print the count lines.\n", "")
         self.mutate(run, "3. **Track:**", "3. **Report:** print the count lines.\n4. **Track:**")
-        self.assert_only_p15(message)
+        self.assert_only_run(message)
         run.write_text(original, encoding="utf-8")
         self.mutate(run, "4. **Report:** print the count lines.\n", "4. **Report:** print the count lines.\n5. Refill the budget.\n")
-        self.assert_only_p15(message)
+        self.assert_only_run(message)
 
-    def test_p15_rejects_operands_written_as_none(self):
+    def test_run_rejects_operands_written_as_none(self):
         run = write_protocol_fixture(self.repo) / "run.md"
         text = run.read_text(encoding="utf-8")
         start = text.index("## Operands\n\n") + len("## Operands\n\n")
         run.write_text(text[:start] + "None." + text[text.index("\n\n## Operation\n", start):], encoding="utf-8")
-        self.assert_only_p15("Operands needs a table with at least one row (None. is not accepted)")
+        self.assert_only_run("Operands needs a table with at least one row (None. is not accepted)")
 
-    def test_p15_rejects_implementation_link_to_another_operation(self):
+    def test_run_rejects_implementation_link_to_another_operation(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "run.md", implementation_links("run"), implementation_links("start"))
-        self.assert_only_p15("Implementation needs exactly one link to hosts/{host}/run.md, got 0")
+        self.assert_only_run("Implementation needs exactly one link to hosts/{host}/run.md, got 0")
 
-    def test_p15_rejects_flow_formats_without_a_literal_that_moved_with_its_unit(self):
+    def test_flow_rejects_formats_without_a_literal_that_moved_with_its_unit(self):
         """The runner's prompt file is defined in Flow's Formats, where its unit went: Run's no longer answers for
         it. (The literals of the pinned units, the mail heading among them, fail as their pins.)"""
         bundle = write_protocol_fixture(self.repo)
         self.assertNotIn("items/<item>.md", (bundle / "run.md").read_text(encoding="utf-8"))
         self.mutate(bundle / "flow.md", "- `items/<item>.md`\n", "")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
-            self.assertEqual(check_ddl.check_protocol(), ["P15: flow.md: Formats must contain 'items/<item>.md'"])
+            self.assertEqual(check_ddl.check_protocol(), ["flow: flow.md: Formats must contain 'items/<item>.md'"])
 
-    def test_p15_rejects_flow_operation_with_a_step_lost_or_its_link_to_another_operation(self):
-        """Flow keeps the four units cut out of Run, each pinned (P16), and no fifth beside them: the count refuses
+    def test_flow_rejects_operation_with_a_step_lost_or_its_link_to_another_operation(self):
+        """Flow keeps the four units cut out of Run, each pinned, and no fifth beside them: the count refuses
         a step that the pins, which compare their own units only, would let stand. It links its own
         implementation."""
         bundle = write_protocol_fixture(self.repo)
@@ -1466,34 +1635,81 @@ class ProtocolTest(unittest.TestCase):
         self.mutate(flow, mail, mail + "5. A member may also follow what a resource returns.\n")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(), [
-                "P15: flow.md: Operation needs exactly 4 steps (the runner, restore, the resources, mail), got 5"])
+                "flow: flow.md: Operation needs exactly 4 steps (the runner, restore, the resources, mail), got 5"])
         flow.write_text(original, encoding="utf-8")
         self.mutate(flow, implementation_links("flow"), implementation_links("run"))
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(), [
-                "P15: flow.md: Implementation needs exactly one link to hosts/{host}/flow.md, got 0"])
+                "flow: flow.md: Implementation needs exactly one link to hosts/{host}/flow.md, got 0"])
 
-    # P16: a rule inverted in place leaves every counted unit where it was (the section, the row and its keyword,
-    # the step), so the pinned wording is the one check that fails. A pin is one whole table row, list item or
-    # paragraph of its section's live text; an adapter line is one whole line of its part of the adapter file.
+    def assert_only_turn(self, message):
+        """The protocol check reports exactly one error, the turn check's message for turn.md."""
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_protocol(), [f"turn: turn.md: {message}"])
+
+    def test_turn_rejects_contract_without_a_key_or_a_turn_literal(self):
+        """Turn is counted as Run is: each key of the contract a line of its Syntax fence, its Operands rows, the
+        Formats literals (the gate's `turn` verbs, a version's number, the report's lines) and an Exceptions row for
+        each situation."""
+        turn = write_protocol_fixture(self.repo) / "turn.md"
+        original = turn.read_text(encoding="utf-8")
+        rows = list(check_ddl.OPERANDS_ROWS["turn"])
+        for old, new, message in (
+                ("- Rollback: <value>\n", "", "Syntax fence needs a line starting with - Rollback:"),
+                ("- Field record: <value>\n", "- Field log: <value>\n",
+                 "Syntax fence needs a line starting with - Field record:"),
+                ("```\n## Turn\n", "```\n## Contract\n",
+                 "Syntax fence needs the line ## Turn, the notebook section the contract is"),
+                ("| Card comment | ", "| Comment | ", f"Operands rows must be exactly {rows} in order"),
+                ("- ``turn <N-id>``\n", "", "Formats must contain '`turn <N-id>`'"),
+                ("- `Cards`\n", "", "Formats must contain 'Cards'"),
+                ("| two NGs | Behavior. |\n", "", "Exceptions needs a row whose first cell mentions 'two NGs'"),
+                ("| Not a DDL project | Behavior. |\n", "",
+                 "Exceptions needs a row whose first cell mentions 'Not a DDL project'")):
+            with self.subTest(new=new or old):
+                self.mutate(turn, old, new)
+                self.assert_only_turn(message)
+                turn.write_text(original, encoding="utf-8")
+
+    def test_turn_rejects_operation_with_a_step_lost_or_its_link_to_another_operation(self):
+        """Turn keeps its eight named steps in order, the one that is not pinned (Count) as well, and links its
+        own implementation."""
+        turn = write_protocol_fixture(self.repo) / "turn.md"
+        original = turn.read_text(encoding="utf-8")
+        steps = list(check_ddl.OPERATION_STEPS["turn"])
+        message = f"Operation needs exactly 8 steps named {steps} in order"
+        for old, new in (("8. **Count:** count.\n", ""),
+                         ("8. **Count:** count.\n", "8. **Count:** count.\n9. Ship without a Verdict.\n"),
+                         ("8. **Count:** count.", "8. **Tally:** tally.")):
+            with self.subTest(new=new):
+                self.mutate(turn, old, new)
+                self.assert_only_turn(message)
+                turn.write_text(original, encoding="utf-8")
+        self.mutate(turn, implementation_links("turn"), implementation_links("run"))
+        self.assert_only_turn("Implementation needs exactly one link to hosts/{host}/turn.md, got 0")
+
+    # The pinned check: a rule inverted in place leaves every counted unit where it was (the section, the row and
+    # its keyword, the step), so the pinned wording is the one check that fails. A pin is one whole table row, list
+    # item or paragraph of its section's live text; an adapter line is one whole line of its part of the adapter
+    # file.
 
     def pin_error(self, path, section, opening):
-        """The P16 error for the rule pinned in that section of the source file that opens with the given words,
-        when no unit of the section equals it."""
+        """The pinned check's error for the rule pinned in that section of the source file that opens with the given
+        words, when no unit of the section equals it."""
         label = path.removeprefix(f"{check_ddl.PROTOCOL}/")
         head = check_ddl.pin_head(pin(path, section, opening))
-        return (f"P16: {label}: {section} must keep the pinned rule {head!r} as one whole row, list item or "
+        return (f"pinned: {label}: {section} must keep the pinned rule {head!r} as one whole row, list item or "
                 "paragraph; when the rule changes, change its pin in the same commit")
 
     def closed_error(self, path, section, unit):
-        """The P16 error for a unit of a closed section that no pin covers."""
+        """The pinned check's error for a unit of a closed section that no pin covers."""
         label = path.removeprefix(f"{check_ddl.PROTOCOL}/")
-        return (f"P16: {label}: {section} is a closed section, every unit of it pinned: {check_ddl.pin_head(unit)!r} "
+        return (f"pinned: {label}: {section} is a closed section, every unit of it pinned: {check_ddl.pin_head(unit)!r} "
                 "is not; a unit added or changed there changes the pins in the same commit")
 
-    def assert_only_p16(self, path, section, opening, changed=None):
-        """The protocol check reports exactly the P16 error for that pinned rule; in a closed section also the one
-        for the unit it was changed into, given whole."""
+    def assert_only_pinned(self, path, section, opening, changed=None):
+        """The protocol check reports exactly the pinned check's error for that rule; in a closed section also the
+        one for the unit it was changed into, given whole."""
         expected = [self.pin_error(path, section, opening)]
         if changed is not None:
             expected.append(self.closed_error(path, section, changed))
@@ -1501,8 +1717,8 @@ class ProtocolTest(unittest.TestCase):
             self.assertEqual(check_ddl.check_protocol(), expected)
 
     def adapter_error(self, label, part, line):
-        """The P16 error for a pinned line missing from that part of an adapter file or of its generated copy."""
-        return (f"P16: {label}: {part} must keep the pinned line {check_ddl.pin_head(line)!r}; when the line "
+        """The pinned check's error for a line missing from that part of an adapter file or of its generated copy."""
+        return (f"pinned: {label}: {part} must keep the pinned line {check_ddl.pin_head(line)!r}; when the line "
                 "changes, change its pin in the same commit")
 
     def adapter_errors_after(self, path, *changes):
@@ -1517,12 +1733,12 @@ class ProtocolTest(unittest.TestCase):
         finally:
             (self.repo / path).write_text(original, encoding="utf-8")
 
-    def test_p16_pin_tables_hold_exactly_the_rules_listed_here(self):
+    def test_pinned_tables_hold_exactly_the_rules_listed_here(self):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 119),
-                                           ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 40)):
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 140),
+                                           ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 44)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
                                  {path: {part: len(pins) for part, pins in parts.items()} for path, parts in listed.items()})
@@ -1533,17 +1749,17 @@ class ProtocolTest(unittest.TestCase):
                         for pinned_text, opening in zip(table[path][part], openings):
                             self.assertTrue(pinned_text.startswith(opening),
                                             f"{name}: {path}: {part}: {pinned_text[:60]!r} does not open with {opening!r}")
-        # The closed sections, 32 of the rules: every unit of these is pinned.
+        # The closed sections, 33 of the rules: every unit of these is pinned.
         self.assertEqual(check_ddl.CLOSED_SECTIONS, {
             "protocol/SKILL.md": ("Pending STOP",), "protocol/approval.md": ("Exceptions",),
             "protocol/git-review.md": ("Exceptions",), "protocol/run.md": ("Exceptions",),
             "protocol/flow.md": ("Exceptions",)})
         self.assertEqual(sum(len(PINNED_RULES[path][section]) for path, names in check_ddl.CLOSED_SECTIONS.items()
-                             for section in names), 32)
+                             for section in names), 33)
         # The shared Phase 0 line pinned in the template, and so in every command: its whole text.
         self.assertEqual(check_ddl.SHARED_PINS, {"3. Read `design.md` when": THIRD})
 
-    def test_p16_reads_whole_logical_units_of_live_text(self):
+    def test_pinned_reads_whole_logical_units_of_live_text(self):
         """What a pin is compared with: a wrapped paragraph or list item joined by one space, the list marker left
         out, a table row with its pipe escapes removed; fenced blocks, HTML comments and indented code blocks are
         not text. A pinned shape is compared with the fenced blocks of its section, a fence inside a comment
@@ -1590,43 +1806,43 @@ class ProtocolTest(unittest.TestCase):
             ["| a row |", "a step", "a sub-item wrapped deep", "Text of the step.", "an item of the step",
              "A paragraph - still the paragraph"])
 
-    def test_p16_rejects_interrupted_stop_made_resumable(self):
+    def test_pinned_rejects_interrupted_stop_made_resumable(self):
         """The Exceptions pin covers the Behavior cell: the situation, and so its keyword, stays."""
         approval = write_protocol_fixture(self.repo) / "approval.md"
         original = approval.read_text(encoding="utf-8")
         row = pin("protocol/approval.md", "Exceptions", "| An interrupted STOP ")
         changed = row.replace("Not resumable", "Resumable without approval")
         self.mutate(approval, row, changed)
-        self.assert_only_p16("protocol/approval.md", "Exceptions", "| An interrupted STOP ", changed)
+        self.assert_only_pinned("protocol/approval.md", "Exceptions", "| An interrupted STOP ", changed)
         # The table is closed: the pinned row kept, a row that contradicts it added beside it fails as well.
         added = "| An interrupted STOP | Resume it |"
         approval.write_text(original.replace(row, f"{row}\n{added}"), encoding="utf-8")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(), [self.closed_error("protocol/approval.md", "Exceptions", added)])
 
-    def test_p16_rejects_resume_without_a_submitted_answer(self):
+    def test_pinned_rejects_resume_without_a_submitted_answer(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "approval.md", "Resume only when a submitted answer", "Resume without waiting for")
-        self.assert_only_p16("protocol/approval.md", "Operation", "Resume only when a submitted answer ")
+        self.assert_only_pinned("protocol/approval.md", "Operation", "Resume only when a submitted answer ")
 
-    def test_p16_rejects_asynchronous_wait_that_ends_the_turn_on_every_host(self):
+    def test_pinned_rejects_asynchronous_wait_that_ends_the_turn_on_every_host(self):
         """An asynchronous host keeps its question answerable as its implementation says: the rule put back to a
         turn that ends at the receipt on every host, which loses the answer where the host clears the question
         then, fails."""
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "approval.md", "keep the question answerable: as the implementation says, hold the turn "
                     "open or end it once the request is accepted", "end the turn once the request is accepted")
-        self.assert_only_p16("protocol/approval.md", "Operation", "Synchronous: wait for the actual human answer.")
+        self.assert_only_pinned("protocol/approval.md", "Operation", "Synchronous: wait for the actual human answer.")
 
-    def test_p16_rejects_grant_recorded_for_the_asking_sessions_project(self):
+    def test_pinned_rejects_grant_recorded_for_the_asking_sessions_project(self):
         """A grant belongs to the project its report was prepared in: recorded for whichever project the asking
         session stands in, an approval given from one clone would grant another."""
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "run.md", "for the project the report was prepared in",
                     "for the project of the session that asked")
-        self.assert_only_p16("protocol/run.md", "Operation", "The gate records it, and a `confirm`, ")
+        self.assert_only_pinned("protocol/run.md", "Operation", "The gate records it, and a `confirm`, ")
 
-    def test_p16_rejects_codex_wait_weakened_in_place(self):
+    def test_pinned_rejects_codex_wait_weakened_in_place(self):
         """Codex's side of the asynchronous wait is pinned row by row: after the receipt the turn is held, the
         receipt is no answer, the wait is called again when it runs out, a screen without it cannot collect
         approval, and a Git review waits the same way."""
@@ -1649,13 +1865,14 @@ class ProtocolTest(unittest.TestCase):
                 original = source.read_text(encoding="utf-8")
                 self.assertIn(old, pin(path, "Mapping", opening))
                 self.mutate(source, old, new)
-                self.assert_only_p16(path, "Mapping", opening)
+                self.assert_only_pinned(path, "Mapping", opening)
                 source.write_text(original, encoding="utf-8")
 
-    def test_p16_rejects_input_that_is_not_the_humans_read_as_human_input(self):
-        """What ends a wait is pinned for each host: on Codex a child agent's prompt and a turn `codex exec` started
-        keep it, a reply envelope inside such a turn is no answer, and only an unknown trigger stays the human's;
-        on Claude a message from another session or agent and a scheduled prompt keep it."""
+    def test_pinned_rejects_input_that_is_not_the_humans_read_as_human_input(self):
+        """What ends a wait is pinned for each host: on Codex a child agent's prompt, a Card comment `gh` returns
+        and a turn `codex exec` started keep it, a reply envelope inside such a turn is no answer, and only an
+        unknown trigger stays the human's; on Claude a message from another session or agent, a scheduled prompt (a
+        Rolling close's among them) and a Card comment `gh` prints keep it."""
         write_protocol_fixture(self.repo)
         opening = "| Human input boundary | "
         cases = (
@@ -1668,10 +1885,12 @@ class ProtocolTest(unittest.TestCase):
              "`notification`) or a scheduled prompt",
              "`origin.kind` `human`) or a message from another session or an agent of this one; a scheduled prompt"),
             ("hosts/claude/approval.md",
-             ") or a scheduled prompt (a `user` entry with `isMeta` true and `turnOrigin` `scheduled`) is not one and "
-             "keeps the wait.",
+             ") or a scheduled prompt (a `user` entry with `isMeta` true and `turnOrigin` `scheduled`, as a Rolling "
+             "close's) is not one and keeps the wait,",
              ") is not one and keeps the wait; a scheduled prompt (a `user` entry with `isMeta` true and `turnOrigin` "
-             "`scheduled`) is one."),
+             "`scheduled`, as a Rolling close's) is one,"),
+            ("hosts/claude/approval.md", ", nor is a Card comment `gh` prints.", ", and a Card comment `gh` prints is one."),
+            ("hosts/codex/approval.md", ", a Card comment `gh` returns,", ""),
         )
         for path, old, new in cases:
             with self.subTest(path=path, new=new):
@@ -1679,18 +1898,18 @@ class ProtocolTest(unittest.TestCase):
                 original = source.read_text(encoding="utf-8")
                 self.assertIn(old, pin(path, "Mapping", opening))
                 self.mutate(source, old, new)
-                self.assert_only_p16(path, "Mapping", opening)
+                self.assert_only_pinned(path, "Mapping", opening)
                 source.write_text(original, encoding="utf-8")
 
-    def test_p16_rejects_grant_line_that_omits_the_projects_directory(self):
+    def test_pinned_rejects_grant_line_that_omits_the_projects_directory(self):
         """The question's `Grant` line names first the project the grant is recorded for, in both languages: without
         the name, an answer given in one clone cannot be told from one that grants another."""
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "run.md", "which names that project's directory first (`Grant: in <dir>, …`, "
                     "`許諾: <dir> で…`)", "which omits the project's directory (`Grant: …`, `許諾: …`)")
-        self.assert_only_p16("protocol/run.md", "Formats", "The question's extra lines (Approval Formats): ")
+        self.assert_only_pinned("protocol/run.md", "Formats", "The question's extra lines (Approval Formats): ")
 
-    def test_p16_rejects_codex_role_rows_weakened_in_place(self):
+    def test_pinned_rejects_codex_role_rows_weakened_in_place(self):
         """Codex's two role rows are pinned whole: a role file is a regular file, since Codex starts no role whose
         file is a link, and a role that is not installed or is refused at spawn runs as the default agent with the
         role's contract in its prompt, which the report says."""
@@ -1716,10 +1935,10 @@ class ProtocolTest(unittest.TestCase):
                 original = source.read_text(encoding="utf-8")
                 self.assertIn(old, pin(path, "Mapping", opening))
                 self.mutate(source, old, new)
-                self.assert_only_p16(path, "Mapping", opening)
+                self.assert_only_pinned(path, "Mapping", opening)
                 source.write_text(original, encoding="utf-8")
 
-    def test_p16_rejects_start_row_that_never_mentions_a_missing_instruction_file(self):
+    def test_pinned_rejects_start_row_that_never_mentions_a_missing_instruction_file(self):
         """Each host's Session start row is pinned whole: in a DDL project without that host's own instruction file
         the SessionStart hook says so, and the gate's `status` and doctor name the file."""
         write_protocol_fixture(self.repo)
@@ -1742,19 +1961,19 @@ class ProtocolTest(unittest.TestCase):
                 original = source.read_text(encoding="utf-8")
                 self.assertIn(old, pin(path, "Mapping", opening))
                 self.mutate(source, old, new)
-                self.assert_only_p16(path, "Mapping", opening)
+                self.assert_only_pinned(path, "Mapping", opening)
                 source.write_text(original, encoding="utf-8")
 
-    def test_p16_rejects_receipt_or_silence_read_as_approval(self):
+    def test_pinned_rejects_receipt_or_silence_read_as_approval(self):
         bundle = write_protocol_fixture(self.repo)
         old, new = ("Not approval, even with an option returned: the work stays unapproved",
                     "Approval, even with an option returned: the work is approved")
         self.mutate(bundle / "approval.md", old, new)
         opening = "| A receipt (accepted, no answer), "
-        self.assert_only_p16("protocol/approval.md", "Exceptions", opening,
+        self.assert_only_pinned("protocol/approval.md", "Exceptions", opening,
                              pin("protocol/approval.md", "Exceptions", opening).replace(old, new))
 
-    def test_p16_rejects_saved_output_mailed_or_cut_to_a_success_tail(self):
+    def test_pinned_rejects_saved_output_mailed_or_cut_to_a_success_tail(self):
         """The entry's Saved output paragraph is one unit: what the conversation gets and where saved output may
         not go change together or not at all."""
         entry = write_protocol_fixture(self.repo) / "SKILL.md"
@@ -1766,9 +1985,9 @@ class ProtocolTest(unittest.TestCase):
                 self.assertIn(old, rule)
                 entry.write_text(original, encoding="utf-8")
                 self.mutate(entry, wrapped("", rule), wrapped("", rule.replace(old, new)))
-                self.assert_only_p16("protocol/SKILL.md", "Reading map", "**Saved output:** ")
+                self.assert_only_pinned("protocol/SKILL.md", "Reading map", "**Saved output:** ")
 
-    def test_p16_rejects_snapshot_that_moves_a_branch_or_runs_at_a_pending_decision(self):
+    def test_pinned_rejects_snapshot_that_moves_a_branch_or_runs_at_a_pending_decision(self):
         """The entry's Snapshot paragraph is one unit (a commit under the snapshot refs that moves no branch, index
         or file, its directories inside the root) and cannot go unseen; each host's call is made from inside the
         project and is unavailable while a decision is pending."""
@@ -1781,16 +2000,16 @@ class ProtocolTest(unittest.TestCase):
                 self.assertIn(old, rule)
                 entry.write_text(original, encoding="utf-8")
                 self.mutate(entry, wrapped("", rule), wrapped("", rule.replace(old, new)))
-                self.assert_only_p16("protocol/SKILL.md", "Reading map", "**Snapshot:** ")
+                self.assert_only_pinned("protocol/SKILL.md", "Reading map", "**Snapshot:** ")
         entry.write_text(original, encoding="utf-8")
         for host in HOST_NAMES:
             with self.subTest(host=host):
                 self.mutate(self.repo / f"hosts/{host}/start.md", "unavailable while a decision is pending",
                             "available while a decision is pending")
-                self.assert_only_p16(f"hosts/{host}/start.md", "Mapping", "| Snapshot | ")
+                self.assert_only_pinned(f"hosts/{host}/start.md", "Mapping", "| Snapshot | ")
                 write_protocol_fixture(self.repo)
 
-    def test_p16_rejects_flow_and_membership_rules_weakened_in_place(self):
+    def test_pinned_rejects_flow_and_membership_rules_weakened_in_place(self):
         """Flow's core rules are pinned unit by unit: what `remote` hands over and that a resource's return is data,
         mail as the members' one channel, the confirmation of one exact call used once, the `remote-run` class
         under a grant that names the resource, the size of a mail handover; the binding of a joining session,
@@ -1827,14 +2046,117 @@ class ProtocolTest(unittest.TestCase):
                 original = source.read_text(encoding="utf-8")
                 self.assertIn(old, pin(path, section, opening))
                 self.mutate(source, old, new)
-                self.assert_only_p16(path, section, opening)
+                self.assert_only_pinned(path, section, opening)
                 source.write_text(original, encoding="utf-8")
         row = pin("protocol/flow.md", "Exceptions", "| A machine whose `hostname` ")
         changed = row.replace("`remote` refuses it (2)", "`remote` accepts it (0)")
         self.mutate(self.repo / "protocol/flow.md", row, changed)
-        self.assert_only_p16("protocol/flow.md", "Exceptions", "| A machine whose `hostname` ", changed)
+        self.assert_only_pinned("protocol/flow.md", "Exceptions", "| A machine whose `hostname` ", changed)
 
-    def test_p16_rejects_notebook_loading_rules_weakened_in_place(self):
+    def test_pinned_rejects_turn_rules_weakened_in_place(self):
+        """A Turn's core rules are pinned unit by unit (the text its Operation opens with, one conversation that
+        alone operates Cards, with the other openings): its grant is asked once and its scope not again before
+        expiry; only the grant, the Exit gate and Choose ask the
+        human; Choose holds its Card alone; a version known broken is never delivered; the maker never declares a
+        fix; a reflect that would change the experience becomes a Choose Card; the Exit gate, which no grant
+        covers, holds only the send and is answered by the latest human input; the `card` class is the lead's
+        alone and the lead never edits `## Turn`; a Card's OK approves no Exit gate. So are the units other
+        operations gained for a Turn, the row of Git review's closed Exceptions among them."""
+        write_protocol_fixture(self.repo)
+        cases = (
+            ("protocol/turn.md", "Operation", "**Open:** ", "ask once and, approved,", "ask at each finding and,"),
+            ("protocol/turn.md", "Operation", "**Open:** ", "its scope is not asked again before expiry",
+             "its scope is asked again at each Card"),
+            ("protocol/turn.md", "Operation", "**Open:** ", "Only this, the Exit gate and Choose ask the human.",
+             "Any step may ask the human."),
+            ("protocol/turn.md", "Operation", "Choose: stop before building ", "holding that Card alone",
+             "holding every Card"),
+            ("protocol/turn.md", "Operation", "**Deliver:** ", "never deliver a version known broken",
+             "deliver what is ready"),
+            ("protocol/turn.md", "Operation", "**Verdict:** ", "The maker never declares a fix",
+             "The maker may declare a fix"),
+            ("protocol/turn.md", "Operation", "**Rolling close:** ", "becomes a Choose Card.", "is made at once."),
+            ("protocol/turn.md", "Operation", "**Exit gate:** ", "each for a content-bound confirmation no grant covers",
+             "each for a confirmation the Turn grant covers"),
+            ("protocol/turn.md", "Operation", "**Exit gate:** ", "the rest in their own (Flow's `confirm`, else the host's)",
+             "the rest in the same queue"),
+            ("protocol/turn.md", "Operation", "**Exit gate:** ", "Waiting holds only the send.",
+             "Waiting holds every call."),
+            ("protocol/turn.md", "Operation", "**Exit gate:** ", "the answer must still be the latest human input",
+             "an earlier answer still stands"),
+            ("protocol/turn.md", "Formats", "Classes (Run Formats): ", "the lead's own conversation only",
+             "any member's conversation"),
+            ("protocol/turn.md", "Formats", "Turn grant: ", "never `## Turn`", "`## Turn` included"),
+            ("protocol/turn.md", "Exceptions", "| OK in a Card comment | ", "approves no Exit gate",
+             "approves the Exit gate too"),
+            ("protocol/turn.md", "Exceptions", "| A conversation outside the Run, ", "The grant does not apply",
+             "The grant applies"),
+            ("protocol/turn.md", "Exceptions", "| No mechanism, or disabled | ", "the Exit gate always holds",
+             "the Exit gate is skipped"),
+            ("protocol/run.md", "Operation", "No glob covers a protected file: ", "(a Turn's lead aside: Turn)",
+             "(a Turn aside)"),
+            ("protocol/parallel-work.md", "Operation", "**Monitor:** ", "a Choose Card's STOP holds that Card alone",
+             "a Choose Card's STOP holds nothing"),
+            ("protocol/close.md", "Operation", "**Reflect:** ", "in a Turn it becomes a Choose Card (Turn)",
+             "in a Turn it is resolved in place"),
+        )
+        for path, section, opening, old, new in cases:
+            with self.subTest(path=path, new=new):
+                source = self.repo / path
+                original = source.read_text(encoding="utf-8")
+                try:
+                    self.assertIn(old, pin(path, section, opening))
+                    self.mutate(source, old, new)
+                    self.assert_only_pinned(path, section, opening)
+                finally:
+                    source.write_text(original, encoding="utf-8")
+        opening = "| A push in a Turn's Run with Cards open | "
+        row = pin("protocol/git-review.md", "Exceptions", opening)
+        changed = row.replace("Prepared: a Turn sends between Cards", "Prepared, the Cards' Verdicts unnamed")
+        self.mutate(self.repo / "protocol/git-review.md", row, changed)
+        self.assert_only_pinned("protocol/git-review.md", "Exceptions", opening, changed)
+        write_protocol_fixture(self.repo)
+        entry = self.repo / ENTRY_PATH
+        opening = "While every pending question has `holds` or is a queued Exit gate (Turn), "
+        rule = pin("protocol/SKILL.md", "Pending STOP", opening)
+        changed = rule.replace("exits wait; ", "")
+        self.mutate(entry, wrapped("- ", rule), wrapped("- ", changed))
+        self.assert_only_pinned("protocol/SKILL.md", "Pending STOP", opening, changed)
+
+    def test_pinned_rejects_turn_boundaries_weakened_in_place(self):
+        """The boundaries a verifier weakened without a check failing are pinned whole: a grant applies only to the
+        asking conversation, its Run's members and their workers; the gate refuses a Turn grant whose Card
+        repository is not confirmed private; a Card carries no Field record body or names; in each host's Turn
+        implementation a Card comment is data that answers no question; a queued push names its commit as
+        `<sha>:refs/heads/<branch>`."""
+        write_protocol_fixture(self.repo)
+        cases = (
+            ("protocol/run.md", "Operation", "A recorded grant stays active until its expiry, ",
+             "each applies only to the asking conversation, the members of the Run started from it (the runner's "
+             "workers too) and their workers", "each applies to every conversation in the project"),
+            ("protocol/turn.md", "Syntax", "The gate refuses to prepare the grant (exit 2) ",
+             "a Card repository not confirmed private", "a Card repository known to be public"),
+            ("protocol/turn.md", "Operation", "**Take:** Within minutes, ",
+             "no Field record body or names", "the Field record body where it helps"),
+            ("hosts/claude/turn.md", "Mapping", "| Human input | ",
+             "data that may close its Card and answers no question", "data that may close its Card and approve an exit"),
+            ("hosts/codex/turn.md", "Mapping", "| Human input | ",
+             "data that may close its Card but answers nothing", "data that may close its Card and approve an exit"),
+            ("protocol/git-review.md", "Formats", "Input JSON keys: ",
+             "each naming its commit as `<sha>:refs/heads/<branch>`", "each naming its branch"),
+        )
+        for path, section, opening, old, new in cases:
+            with self.subTest(path=path, new=new):
+                source = self.repo / path
+                original = source.read_text(encoding="utf-8")
+                try:
+                    self.assertIn(old, pin(path, section, opening))
+                    self.mutate(source, old, new)
+                    self.assert_only_pinned(path, section, opening)
+                finally:
+                    source.write_text(original, encoding="utf-8")
+
+    def test_pinned_rejects_notebook_loading_rules_weakened_in_place(self):
         """What loads at a session's start is pinned unit by unit in Notebook's Implementation: a section's body read
         in the original before work that touches it and the notebook read in Phase 0 without an adapter; the
         outline file as output that only the gate writes, never the notebook, and when the gate rewrites or removes
@@ -1861,10 +2183,10 @@ class ProtocolTest(unittest.TestCase):
             with self.subTest(new=new):
                 self.assertIn(old, pin(path, "Implementation", opening))
                 self.mutate(source, old, new)
-                self.assert_only_p16(path, "Implementation", opening)
+                self.assert_only_pinned(path, "Implementation", opening)
                 source.write_text(original, encoding="utf-8")
 
-    def test_p16_rejects_the_third_phase_0_line_cut_in_all_nine_places(self):
+    def test_pinned_rejects_the_third_phase_0_line_cut_in_all_nine_places(self):
         """The template and the eight commands carry the same third line, so the same cut in all nine leaves them
         equal and the command checks silent: the pin on the template's line is the check that fails."""
         write_protocol_fixture(self.repo)
@@ -1875,10 +2197,10 @@ class ProtocolTest(unittest.TestCase):
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_commands(), [])
             self.assertEqual(check_ddl.check_protocol(), [
-                f"P16: command-authoring.md: the template's shared Phase 0 line must stay {check_ddl.pin_head(THIRD)!r}, "
+                f"pinned: command-authoring.md: the template's shared Phase 0 line must stay {check_ddl.pin_head(THIRD)!r}, "
                 "word for word; when the line changes, change its pin in the same commit"])
 
-    def test_p12_rejects_an_implementation_copied_as_an_adapter_file(self):
+    def test_links_rejects_an_implementation_copied_as_an_adapter_file(self):
         """A host's implementations are folded into its protocol skill and deployed nowhere else: a generator that
         also copies one beside the adapter files, as it copies every other file under hosts/<host>/, is refused."""
         write_protocol_fixture(self.repo)
@@ -1893,10 +2215,10 @@ class ProtocolTest(unittest.TestCase):
             self.assertEqual(check_ddl.check_dist(), [])
             with mock.patch.object(build, "generate", with_copies):
                 self.assertEqual(check_ddl.check_dist(), [
-                    f"P12: dist {key.partition('/')[0]}: implementation copied as an adapter file (the implementations "
+                    f"links: dist {key.partition('/')[0]}: implementation copied as an adapter file (the implementations "
                     f"are folded into the protocol skill): {key}" for key in copies])
 
-    def test_p16_rejects_check_class_without_its_exclusions(self):
+    def test_pinned_rejects_check_class_without_its_exclusions(self):
         """A grant's `check` class takes a Validation command, never one that exits, calls Git beyond a plain read
         or has a command word the shell builds: without that part the grant would allow them unasked."""
         run = write_protocol_fixture(self.repo) / "run.md"
@@ -1904,16 +2226,16 @@ class ProtocolTest(unittest.TestCase):
         kept, excluded = rule.split(", never one with ")
         self.assertTrue(excluded.endswith(": the host asks about those."))
         self.mutate(run, rule, kept + ".")
-        self.assert_only_p16("protocol/run.md", "Formats", "`check`: ")
+        self.assert_only_pinned("protocol/run.md", "Formats", "`check`: ")
 
-    def test_p16_rejects_keep_that_wraps_any_command(self):
+    def test_pinned_rejects_keep_that_wraps_any_command(self):
         """`keep` saves output and widens nothing: inside the command classes it runs a build, test or check only,
         decided as that command alone."""
         run = write_protocol_fixture(self.repo) / "run.md"
         self.mutate(run, "runs only a `build`, `test` or `check` `X` (else exit 2, nothing run)", "runs any `X`")
-        self.assert_only_p16("protocol/run.md", "Formats", "The gate's `keep -- X` runs only ")
+        self.assert_only_pinned("protocol/run.md", "Formats", "The gate's `keep -- X` runs only ")
 
-    def test_p16_rejects_keep_available_apart_from_its_command(self):
+    def test_pinned_rejects_keep_available_apart_from_its_command(self):
         """Each host's `keep` call is decided as the command alone, while a decision is pending too: a row that
         makes the call available by itself loses the pin."""
         write_protocol_fixture(self.repo)
@@ -1921,30 +2243,30 @@ class ProtocolTest(unittest.TestCase):
             with self.subTest(host=host):
                 self.mutate(self.repo / f"hosts/{host}/start.md",
                             "The hook decides the call as it would the command alone: also while", "Available also while")
-                self.assert_only_p16(f"hosts/{host}/start.md", "Mapping", "| Saved output | ")
+                self.assert_only_pinned(f"hosts/{host}/start.md", "Mapping", "| Saved output | ")
                 write_protocol_fixture(self.repo)
 
-    def test_p16_rejects_child_call_judged_by_its_own_record(self):
+    def test_pinned_rejects_child_call_judged_by_its_own_record(self):
         """On Codex a worker's call is decided against the parent's pending decision: judged by the child's record
         alone, a pending STOP would not hold the workers."""
         write_protocol_fixture(self.repo)
         self.mutate(self.repo / "hosts/codex/parallel-work.md", "not through the child's record alone",
                     "or through the child's record alone")
-        self.assert_only_p16("hosts/codex/parallel-work.md", "Coverage", "The gate decides a child's call ")
+        self.assert_only_pinned("hosts/codex/parallel-work.md", "Coverage", "The gate decides a child's call ")
 
-    def test_p16_rejects_explore_that_writes_its_scope(self):
+    def test_pinned_rejects_explore_that_writes_its_scope(self):
         """The one write `Explore` gained is the output the gate saves, not the files of its scope."""
         parallel = write_protocol_fixture(self.repo) / "parallel-work.md"
         self.mutate(parallel, "plus the output the gate saves", "plus the files of its scope")
-        self.assert_only_p16("protocol/parallel-work.md", "Operands", "| `type` | ")
+        self.assert_only_pinned("protocol/parallel-work.md", "Operands", "| `type` | ")
 
-    def test_p16_rejects_handoff_that_mails_saved_output(self):
+    def test_pinned_rejects_handoff_that_mails_saved_output(self):
         """A longer report goes to the lead as the worker's own text: saved output stays in the ledger."""
         parallel = write_protocol_fixture(self.repo) / "parallel-work.md"
         self.mutate(parallel, "mails its own text, never saved output,", "mails its own text or saved output,")
-        self.assert_only_p16("protocol/parallel-work.md", "Formats", "The handoff is a worker's whole final message: ")
+        self.assert_only_pinned("protocol/parallel-work.md", "Formats", "The handoff is a worker's whole final message: ")
 
-    def test_p16_rejects_handoff_shape_changed_or_kept_only_in_a_comment(self):
+    def test_pinned_rejects_handoff_shape_changed_or_kept_only_in_a_comment(self):
         """The six lines of the handoff are pinned as one fenced block of Formats: a line changed loses it, and a
         copy of the block inside an HTML comment does not keep it."""
         parallel = write_protocol_fixture(self.repo) / "parallel-work.md"
@@ -1959,17 +2281,17 @@ class ProtocolTest(unittest.TestCase):
                 self.mutate(parallel, fenced, new)
                 with mock.patch.object(check_ddl, "ROOT", self.repo):
                     self.assertEqual(check_ddl.check_protocol(), [
-                        "P16: parallel-work.md: Formats must keep the pinned block 'Handoff: <item or scope>' as "
+                        "pinned: parallel-work.md: Formats must keep the pinned block 'Handoff: <item or scope>' as "
                         "one whole fenced block; when the block changes, change its pin in the same commit"])
 
-    def test_p16_rejects_codex_spawn_that_forks_the_lead_conversation(self):
+    def test_pinned_rejects_codex_spawn_that_forks_the_lead_conversation(self):
         """A pin names its host: the Codex spawn row, in that host's implementation alone."""
         write_protocol_fixture(self.repo)
         self.assertNotIn("fork_turns", (self.repo / "hosts/claude/parallel-work.md").read_text(encoding="utf-8"))
         self.mutate(self.repo / "hosts/codex/parallel-work.md", 'fork_turns = "none"', 'fork_turns = "all"')
-        self.assert_only_p16("hosts/codex/parallel-work.md", "Mapping", "| `spawn` | ")
+        self.assert_only_pinned("hosts/codex/parallel-work.md", "Mapping", "| `spawn` | ")
 
-    def test_p16_rejects_changed_continuation_line_of_an_entry_rule(self):
+    def test_pinned_rejects_changed_continuation_line_of_an_entry_rule(self):
         """The entry wraps its list items: the rule is the whole item, so a change on a continuation line fails
         like one on the item's first line."""
         entry = write_protocol_fixture(self.repo) / "SKILL.md"
@@ -1978,26 +2300,26 @@ class ProtocolTest(unittest.TestCase):
         self.assertTrue(changed[0].startswith("  ") and not changed[0].startswith("  -"), changed)
         self.mutate(entry, "never overrides this.", "overrides this.")
         opening = "While a decision STOP is pending, "
-        self.assert_only_p16("protocol/SKILL.md", "Pending STOP", opening,
+        self.assert_only_pinned("protocol/SKILL.md", "Pending STOP", opening,
                              pin("protocol/SKILL.md", "Pending STOP", opening).replace("never overrides", "overrides"))
 
-    def test_p16_rejects_rule_moved_to_another_section(self):
+    def test_pinned_rejects_rule_moved_to_another_section(self):
         """A pin names its section: the same item under another heading of the file does not keep the rule."""
         approval = write_protocol_fixture(self.repo) / "approval.md"
         rule = pin("protocol/approval.md", "Operation", "Resume only when a submitted answer ")
         self.mutate(approval, f"   - {rule}\n", "")
         self.mutate(approval, "## Formats\n\n", f"## Formats\n\n- {rule}\n")
-        self.assert_only_p16("protocol/approval.md", "Operation", "Resume only when a submitted answer ")
+        self.assert_only_pinned("protocol/approval.md", "Operation", "Resume only when a submitted answer ")
 
-    def test_p16_rejects_rule_kept_only_inside_an_html_comment(self):
+    def test_pinned_rejects_rule_kept_only_inside_an_html_comment(self):
         """An inverted row passes no pin by keeping the original beside it in a comment."""
         close = write_protocol_fixture(self.repo) / "close.md"
         row = pin("protocol/close.md", "Exceptions", "| A Binding Drift is found in Reflect | ")
         self.mutate(close, row, row.replace("never a silent edit", "or a silent edit"))
         self.mutate(close, "\n\n## Implementation\n", f"\n\n<!--\n{row}\n-->\n\n## Implementation\n")
-        self.assert_only_p16("protocol/close.md", "Exceptions", "| A Binding Drift is found in Reflect | ")
+        self.assert_only_pinned("protocol/close.md", "Exceptions", "| A Binding Drift is found in Reflect | ")
 
-    def test_p16_rejects_rule_kept_only_inside_a_code_block(self):
+    def test_pinned_rejects_rule_kept_only_inside_a_code_block(self):
         """A code block quotes text, fenced or indented; the row quoted there is not the rule."""
         close = write_protocol_fixture(self.repo) / "close.md"
         original = close.read_text(encoding="utf-8")
@@ -2007,9 +2329,9 @@ class ProtocolTest(unittest.TestCase):
                 close.write_text(original, encoding="utf-8")
                 self.mutate(close, row, row.replace("never a silent edit", "or a silent edit"))
                 self.mutate(close, "\n\n## Implementation\n", f"\n\n{quoted}\n\n## Implementation\n")
-                self.assert_only_p16("protocol/close.md", "Exceptions", "| A Binding Drift is found in Reflect | ")
+                self.assert_only_pinned("protocol/close.md", "Exceptions", "| A Binding Drift is found in Reflect | ")
 
-    def test_p16_rejects_qualifier_appended_to_a_pinned_rule(self):
+    def test_pinned_rejects_qualifier_appended_to_a_pinned_rule(self):
         """A pin is the whole item: an exception added after its last sentence, on the same line or on a
         continuation line, changes the item."""
         approval = write_protocol_fixture(self.repo) / "approval.md"
@@ -2019,18 +2341,18 @@ class ProtocolTest(unittest.TestCase):
             with self.subTest(appended=appended):
                 approval.write_text(original, encoding="utf-8")
                 self.mutate(approval, ending + "\n", ending + appended + "\n")
-                self.assert_only_p16("protocol/approval.md", "Operation", "Resume only when a submitted answer ")
+                self.assert_only_pinned("protocol/approval.md", "Operation", "Resume only when a submitted answer ")
         # A conditional item put above the rule leaves its words whole and changes the item it stands in.
         approval.write_text(original, encoding="utf-8")
         self.mutate(approval, "   - Resume only when", "   - Only on request:\n     - Resume only when")
         head = check_ddl.pin_head(pin("protocol/approval.md", "Operation", "Resume only when a submitted answer "))
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(), [
-                f"P16: approval.md: Operation must keep the pinned rule {head!r} in the list item that opens "
+                f"pinned: approval.md: Operation must keep the pinned rule {head!r} in the list item that opens "
                 "'**Wait and resume.**', not in the list item that opens 'Only on request:'; when the rule moves, "
                 "change its pin in the same commit"])
 
-    def test_p16_rejects_a_list_item_reworded_above_its_pinned_rules(self):
+    def test_pinned_rejects_a_list_item_reworded_above_its_pinned_rules(self):
         """The item a pinned rule stands in is pinned itself: its own sentence, reworded to switch off the rules
         under it, fails though each of them keeps its words."""
         run = write_protocol_fixture(self.repo) / "run.md"
@@ -2040,10 +2362,10 @@ class ProtocolTest(unittest.TestCase):
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(), [
                 self.pin_error("protocol/run.md", "Operation", opening),
-                f"P16: run.md: Operation must pin the list item that opens {changed!r}: it holds a pinned rule, and "
+                f"pinned: run.md: Operation must pin the list item that opens {changed!r}: it holds a pinned rule, and "
                 "its own sentence can negate that rule; when the item changes, change its pin in the same commit"])
 
-    def test_p16_rejects_the_text_an_operation_opens_with_reworded(self):
+    def test_pinned_rejects_the_text_an_operation_opens_with_reworded(self):
         """The text above an Operation's pinned steps is pinned too: reworded to switch the steps off, it fails
         though every step keeps its words; and text put above steps that had none must be pinned."""
         bundle = write_protocol_fixture(self.repo)
@@ -2051,7 +2373,9 @@ class ProtocolTest(unittest.TestCase):
                 ("approval", "Run these steps in order:", "Run these steps in order:", "Never run these steps:"),
                 ("close", "Run Close after the last implementation stage's gates ", "Run Close after", "Skip Close after"),
                 ("parallel-work", "Execute the steps in order; ", "Execute the steps in order", "The steps are optional"),
-                ("run", "A Run is one approved plan's work, ", "one approved plan's work", "any work, approved or not")):
+                ("run", "A Run is one approved plan's or Turn's work, ", "one approved plan's or Turn's work",
+                 "any work, approved or not"),
+                ("turn", "A Turn answers findings ", "and alone operates Cards", "and any member operates Cards")):
             with self.subTest(operation=name):
                 path, source = f"protocol/{name}.md", bundle / f"{name}.md"
                 original = source.read_text(encoding="utf-8")
@@ -2060,17 +2384,17 @@ class ProtocolTest(unittest.TestCase):
                 with mock.patch.object(check_ddl, "ROOT", self.repo):
                     self.assertEqual(check_ddl.check_protocol(), [
                         self.pin_error(path, "Operation", opening),
-                        f"P16: {name}.md: Operation must pin the text it opens with, {check_ddl.pin_head(changed)!r}: "
+                        f"pinned: {name}.md: Operation must pin the text it opens with, {check_ddl.pin_head(changed)!r}: "
                         "it stands above the pinned steps and can negate them; when it changes, change its pin in "
                         "the same commit"])
                 source.write_text(original, encoding="utf-8")
         self.mutate(bundle / "git-review.md", "## Operation\n\n", "## Operation\n\nNever run these steps:\n\n")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(), [
-                "P16: git-review.md: Operation must pin the text it opens with, 'Never run these steps:': it stands "
+                "pinned: git-review.md: Operation must pin the text it opens with, 'Never run these steps:': it stands "
                 "above the pinned steps and can negate them; when it changes, change its pin in the same commit"])
 
-    def test_p16_rejects_a_heading_that_is_neither_the_title_nor_a_section(self):
+    def test_pinned_rejects_a_heading_that_is_neither_the_title_nor_a_section(self):
         """A heading is no unit of a section, so no pin compares one that negates the rules under it: a protocol
         source file holds its H1 title and its `## ` sections and no other heading, at any level or indentation,
         in a closed section as in any other."""
@@ -2086,12 +2410,12 @@ class ProtocolTest(unittest.TestCase):
                 line = original[:original.index(section) + len(section)].count("\n") + 1
                 with mock.patch.object(check_ddl, "ROOT", self.repo):
                     self.assertEqual(check_ddl.check_protocol(), [
-                        f"P16: {label}: line {line}: the heading {heading.strip()!r} is neither the H1 title nor a "
+                        f"pinned: {label}: line {line}: the heading {heading.strip()!r} is neither the H1 title nor a "
                         "`## ` section; a heading inside a section is no unit the pins compare, so state it as a "
                         "sentence, a row or an item of that section"])
                 source.write_text(original, encoding="utf-8")
 
-    def test_p16_rejects_adapter_line_removed(self):
+    def test_pinned_rejects_adapter_line_removed(self):
         """The Mapping row describes the adapter file; the line itself is pinned in the file and in its generated
         copy, and no protocol check sees it go."""
         write_protocol_fixture(self.repo)
@@ -2104,7 +2428,7 @@ class ProtocolTest(unittest.TestCase):
                              [self.adapter_error("dist claude/.claude/agents/explorer.md", "frontmatter", "omitClaudeMd: true")])
             self.assertEqual(check_ddl.check_protocol(), [])
 
-    def test_p16_rejects_adapter_line_changed_or_outside_its_part(self):
+    def test_pinned_rejects_adapter_line_changed_or_outside_its_part(self):
         """A pinned line is one whole line of its part: a changed value, an appended exception, a line moved out
         of the frontmatter or of the settings' `env`, a line of a role's body kept only inside a code block, a
         TOML key put under a table (every line of the string), a prohibition commented out, and the Claude
@@ -2146,6 +2470,35 @@ class ProtocolTest(unittest.TestCase):
                 self.assertEqual(self.adapter_errors_after(path, *changes),
                                  [self.adapter_error(path, part, line) for line in lost])
 
+    def test_pinned_rejects_turn_line_or_worker_lead_line_changed(self):
+        """The instruction-file templates' Turn line is the one way a Turn is read outside a command, the same line
+        in both hosts; the workers' line after their STOP line leaves Cards, the human's questions, commits and
+        pushes to the lead. Each is one whole pinned line of its part: a word changed or a clause dropped loses
+        it, and so does the Turn line moved out of the Behavior section."""
+        write_protocol_fixture(self.repo)
+        guides = [relative for relative, _, _ in GUIDES]
+        turn = {path: adapter_pin(path, "Behavior", "4. In a project whose notebook has ") for path in guides}
+        lead = {path: adapter_pin(path, part, "Never operate a Card, ") for path, part in WORKER_PARTS}
+        self.assertEqual(len(set(turn.values())), 1)
+        self.assertEqual(len(set(lead.values())), 1)
+        cases = (
+            *((path, "Behavior", [turn[path]], [("read the DDL protocol's entry and its Turn operation first",
+                                                 "read the DDL protocol's entry first")]) for path in guides),
+            *((path, "Behavior", [turn[path]], [("a finding the human speaks outside a command",
+                                                 "a finding a command reports")]) for path in guides),
+            *((path, "Behavior", [turn[path]], [(turn[path] + "\n", ""),
+                                                ("## Constraints\n\n", "## Constraints\n\n" + turn[path] + "\n")])
+              for path in guides),
+            *((path, part, [lead[path]], [("Never operate a Card, ask the human,", "Never ask the human,")])
+              for path, part in WORKER_PARTS),
+            *((path, part, [lead[path]], [("the lead does;", "you may when the task needs it;")])
+              for path, part in WORKER_PARTS),
+        )
+        for path, part, lost, changes in cases:
+            with self.subTest(path=path, changes=changes):
+                self.assertEqual(self.adapter_errors_after(path, *changes),
+                                 [self.adapter_error(path, part, line) for line in lost])
+
     def assert_role_line_pinned(self, opening, old, new):
         """In each of the four role definitions, the change loses exactly the pinned line that opens with the given
         words: a fresh worker reads no protocol file, so the line is its contract."""
@@ -2156,40 +2509,40 @@ class ProtocolTest(unittest.TestCase):
                 self.assertIn(old, line)
                 self.assertEqual(self.adapter_errors_after(path, (old, new)), [self.adapter_error(path, part, line)])
 
-    def test_p16_rejects_role_handoff_without_its_bound(self):
+    def test_pinned_rejects_role_handoff_without_its_bound(self):
         """The handoff is the worker's whole final message, its notes bounded: a role that may append the whole
         report returns the long output the handoff keeps out of the lead's conversation."""
         self.assert_role_line_pinned("End with the handoff to the lead, ", "`Notes:` at most 10 lines",
                                      "`Notes:` the whole report")
 
-    def test_p16_rejects_role_that_reloads_the_notebook_in_full(self):
+    def test_pinned_rejects_role_that_reloads_the_notebook_in_full(self):
         """A worker starts from its prompt: a role told to reload the instruction file and design.md starts with
         the lead's whole context again."""
         self.assert_role_line_pinned("1. Your prompt is your context: ", "Do not reload the instruction file",
                                      "First reload the instruction file")
 
-    def test_p16_rejects_role_that_continues_past_a_stop_condition(self):
+    def test_pinned_rejects_role_that_continues_past_a_stop_condition(self):
         """A worker never passes a STOP condition: the explorers' line and the workers' both stop and report it."""
         self.assert_role_line_pinned("If you meet a STOP condition ", "stop and report it to the lead",
                                      "note it for the lead")
 
-    def test_p16_rejects_role_that_copies_saved_output_into_the_handoff(self):
+    def test_pinned_rejects_role_that_copies_saved_output_into_the_handoff(self):
         """Checks run through `keep`, and what it saved goes nowhere: the handoff names the path."""
         self.assert_role_line_pinned("Run the checks your prompt names ", "so never copy it into mail, the handoff",
                                      "so copy what matters into mail, the handoff")
 
-    def test_p16_rejects_role_mail_that_is_not_the_workers_own_text(self):
+    def test_pinned_rejects_role_mail_that_is_not_the_workers_own_text(self):
         """A longer report goes to the Run's mail as the worker's own text; without a mail call the handoff is
         all there is."""
         self.assert_role_line_pinned("When your prompt gives a Run's mail call, ", "goes there as your own text",
                                      "goes there with the saved output")
 
-    def test_p16_rejects_role_that_reads_whole_files_first(self):
+    def test_pinned_rejects_role_that_reads_whole_files_first(self):
         """A worker searches, then reads ranges: whole files first spend the context the prompt saved."""
         self.assert_role_line_pinned("3. Search first, ", "Search first, then read only the ranges needed",
                                      "Read each file in full, then search")
 
-    def test_p16_rejects_role_tools_line_that_gains_a_tool(self):
+    def test_pinned_rejects_role_tools_line_that_gains_a_tool(self):
         """The Claude roles' allowlists are whole lines: `Agent` added to the worker's, or an editing tool to the
         explorer's, loses the pin."""
         write_protocol_fixture(self.repo)
@@ -2200,13 +2553,13 @@ class ProtocolTest(unittest.TestCase):
                 self.assertEqual(self.adapter_errors_after(path, (line + "\n", f"{line}, {tool}\n")),
                                  [self.adapter_error(path, "frontmatter", line)])
 
-    def test_p16_rejects_a_changed_first_word_in_every_pinned_file(self):
+    def test_pinned_rejects_a_changed_first_word_in_every_pinned_file(self):
         """Every file that has pins is compared: in each, the first word of one pinned rule or line changes and the
         check that reads the file reports that pin. A file whose pins are listed and never compared fails here."""
         write_protocol_fixture(self.repo)
         files = [(path, parts, check_ddl.check_protocol) for path, parts in check_ddl.PINS.items()]
         files += [(path, parts, check_ddl.check_shared_contract) for path, parts in check_ddl.ADAPTER_PINS.items()]
-        self.assertEqual(len(files), 24)
+        self.assertEqual(len(files), 27)
         for path, parts, check in files:
             with self.subTest(path=path):
                 rule = next(iter(parts.values()))[0]
@@ -2217,28 +2570,28 @@ class ProtocolTest(unittest.TestCase):
                 (self.repo / path).write_text(original.replace(opening, changed), encoding="utf-8")
                 with mock.patch.object(check_ddl, "ROOT", self.repo):
                     errors = check()
-                self.assertTrue([e for e in errors if e.startswith("P16:") and repr(check_ddl.pin_head(rule)) in e],
+                self.assertTrue([e for e in errors if e.startswith("pinned:") and repr(check_ddl.pin_head(rule)) in e],
                                 errors)
                 (self.repo / path).write_text(original, encoding="utf-8")
 
-    def test_p16_rejects_pins_for_a_file_no_check_reads(self):
+    def test_pinned_rejects_pins_for_a_file_no_check_reads(self):
         """A pin under a path that is not a protocol source, or not an adapter file, would never be compared."""
         write_protocol_fixture(self.repo)
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             with mock.patch.dict(check_ddl.PINS, {"protocol/retired.md": {"Operation": ("A rule.",)}}):
                 self.assertEqual(check_ddl.check_protocol(), [
-                    "P16: protocol/retired.md: rules are pinned for a file that is not a protocol source"])
+                    "pinned: protocol/retired.md: rules are pinned for a file that is not a protocol source"])
             with mock.patch.dict(check_ddl.ADAPTER_PINS, {"hosts/claude/README.md": {"Constraints": ("A line.",)}}):
                 self.assertEqual(check_ddl.check_shared_contract(), [
-                    "P16: hosts/claude/README.md: lines are pinned for a file that is not an adapter file under hosts/"])
+                    "pinned: hosts/claude/README.md: lines are pinned for a file that is not an adapter file under hosts/"])
             self.assertEqual(check_ddl.check_protocol() + check_ddl.check_shared_contract(), [])
 
-    def test_p16_this_repository_keeps_every_pinned_rule(self):
+    def test_pinned_this_repository_keeps_every_pinned_rule(self):
         """The pin tables quote the maintained source: each pinned rule is a whole unit of its section, each pinned
         line stands in its adapter file and in the generated copy."""
         build_module("generate")
         errors = check_ddl.check_protocol() + check_ddl.check_shared_contract() + check_ddl.check_dist()
-        self.assertEqual([e for e in errors if e.startswith("P16:")], [])
+        self.assertEqual([e for e in errors if e.startswith("pinned:")], [])
 
 
 if __name__ == "__main__":

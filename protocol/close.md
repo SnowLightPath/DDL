@@ -2,7 +2,7 @@
 
 ## Read when
 
-Read on entry to the Close stage of `/realize` and before the Close scan of `/commit`; the command supplies the change set, the approved plan or the `remote` argument, and its Binding Drift and validation detections.
+Read on entry to the Close stage of `/realize`, before the Close scan of `/commit` and before a Rolling close (Turn); the command or the Turn supplies the change set, the approved plan or the `remote` argument, and its Binding Drift and validation detections.
 
 ## Syntax
 
@@ -18,12 +18,13 @@ The last row of Direction (writer: Notebook):
 |---|---|---|
 | `/realize` | The approved plan's Close stage authorizes steps 1–3 in the working tree, as it authorizes the implementation | The user sees and approves the result there (hold: Exceptions) |
 | `/commit` | No plan: the invocation authorizes steps 1–3 in the working tree (none: Exceptions) | The Git review shows the whole change set, the Close changes included, in one answer |
+| Rolling close (Turn) | The Turn grant: step 1 per closed Card, steps 2–3 while the human is away, step 4 as the Turn gate per Card and the Background gate while away (the Release gate only at release), as local commits | Only the push, queued for the Exit gate |
 
 ## Operation
 
-Run Close after the last implementation stage's gates are marked passed, in this order:
+Run Close after the last implementation stage's gates are marked passed, in this order (a Turn closes continuously instead: Rolling close, Turn):
 
-1. **Reflect:** Compare the code with design.md, read whole in the original, not its outline, as `/reflect` does in COMPARE: add the Experience the code revealed; check every Binding Decision; retire what passed into the history (Notebook step 6); correct Scopes and Validation entries that no longer match the repository. Write design.md and the history as they will read after the commit. A Binding Drift stops here (the command's Binding detection) for the user to resolve.
+1. **Reflect:** Compare the code with design.md, read whole in the original, not its outline, as `/reflect` does in COMPARE: add the Experience the code revealed; check every Binding Decision; retire what passed into the history (Notebook step 6); correct Scopes and Validation entries that no longer match the repository. Write design.md and the history as they will read after the commit. A Binding Drift stops here (the command's Binding detection) for the user to resolve; in a Turn it becomes a Choose Card (Turn).
 2. **Docs:** Audit the documentation the change set touches as `/docs` does (stale versions, references, sections, examples, names) and fix it.
 3. **Resonate:** Align every changed document with its language counterpart as `/resonate` does, dated Changelog rows included where the project keeps them.
 4. **Validate:** Run the Validation block and the mechanical Acceptance Gates after the Close edits (the entry's Saved output); a failure stops (the command's validation detection).

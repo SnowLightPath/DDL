@@ -11,8 +11,10 @@ errors and exit codes. No hook event (PreToolUse, Stop, UserPromptSubmit, Sessio
 module.
 
 Usage (from inside the project; the project and its `.ddl/` ledger come from the working directory):
-  python3 tools/ddl_run.py run-start [--runtime claude|codex]      (JSON {report, items, slots?} on stdin)
+  python3 tools/ddl_run.py run-start [--runtime claude|codex]      (JSON {report, items, slots?, turn?} on stdin)
   python3 tools/ddl_run.py run-item <N-id> <item id> <status>
+  python3 tools/ddl_run.py turn <N-id> card <item> --ref <issue> [--files <glob>…] [--after <item>…]
+  python3 tools/ddl_run.py turn <N-id> begin <item>… | version <x.y.z> <item>… | verdict <item> ok|ng|wait
   python3 tools/ddl_run.py report (--transcript FILE --runtime claude|codex | --session ID | --run N-ID)
                                   [--language ja|en]
   python3 tools/ddl_run.py report --kinds [--since <date>] [--language ja|en]
@@ -53,13 +55,24 @@ search over both globs' automata; a search that passes its cap of states lists t
 `tools/*.py` covers `tools/test_*.py`, `tools/*` does not cover `tools/**`). The Run starts all the same; the lead
 asks for a revised plan. `run-item` sets one item's status (under a
 lock on the Run's directory) and prints {run, item, status}, and writes an `item` event (run, item, status, itemKind).
+An item may name its Card (`card`, an issue number from 1). With `turn: true` the report must be a recorded Turn grant
+(its record's `grant.turn`) and the Run keeps `turn` {contract, repo}: a Turn Run, whose items come one Card at a
+time. `turn <N-id> …` acts on a Turn Run only, for its own items, and writes one event (prints {run, event, …}):
+`card <item> --ref <issue>` adds the Card as an item (kind write, ready, checked as run-start checks items, `outside`
+as run-start says it) and a `card` event {run, item, card}; `begin <item>…` a `turn` event {run, items} when a Turn
+begins; `version <x.y.z> <item>…` a `delivery` event {run, version, items}; `verdict <item> ok|ng|wait` a `verdict`
+event {run, item, verdict}.
 `report` prints four lines: questions (with `open <n>` for those asked and never answered, counted in no other
 bucket; for one ID only its latest ask, open until an answer to that ID; then by kind: plan (a report with a
 grant), confirm (a report with `confirm`), Git (a review), other, and unknown when a report's record is gone),
 waiting, denials, grant. For a Run a Records line follows the questions: the commits (the hook's `commit` events,
 allowed inside a grant, and those a Git review allowed), how many of them inside the grant, and the push reviews
-that allowed a push; and after the four, the flow line: the summed running time of its thinking items (write, verify, explore) and of its compute
-items over capacity × the Run's wall time, as used/capacity (percent), from its `item` events, and its ready items
+that allowed a push. A Turn Run adds three lines after Records, `Turns <n> · versions <n> · said→version median <d> ·
+version→Verdict median <d>`, `Cards opened <n>, closed <n> (median <d>) · NG <n> · Rollback <n>` and `Exit gate <n>
+(wait median <d>, longest <d>) · calls stopped by waiting <n>` (`Turn <n> 回 · 版 …`; <d> in s, min or h, as turn_lines
+derives them), and its window is its sessions' events from its start until its grant expires, those that carry its ID
+and those of its report, never cut where a later Run starts. After the four, the flow line: the summed running time
+of its thinking items (write, verify, explore) and of its compute items over capacity × the Run's wall time, as used/capacity (percent), from its `item` events, and its ready items
 (ready, with every dependency done); a slot kind with an item that ended without a start, or with a capacity that
 is no whole number from 0 to 64, is not measured. Two lines follow it, from what `context --run` derives:
 `Context: lead median <k>, max <k> (<n> compactions); <n> workers median <k>, max <k>` (`コンテキスト: …`; the host's
@@ -154,9 +167,9 @@ data: JSON with a schema, else text) | reason, authorization: true when a sign-i
 nothing retries.
 
 `runner <N-id>` runs the Run's ready items as Codex workers on this machine while any is ready or running (with
-`--host claude`, Claude workers for a Codex lead: `claude -p --output-format json --permission-mode default
-[--model <model>]`, the prompt on stdin, done on exit 0 with a successful, non-empty result, whose text becomes
-out/<item>.md; never --dangerously-skip-permissions): for
+`--host claude`, Claude workers for a Codex lead: `claude -p --output-format stream-json --verbose --permission-mode
+default [--model <model>]`, the prompt on stdin, done on exit 0 with a successful, non-empty result, whose text
+becomes out/<item>.md; never --dangerously-skip-permissions): for
 each, `codex exec --sandbox workspace-write --skip-git-repo-check --json -o out/<item>.md [-m <model>] -` in the
 caller's work tree (the Git top level of the working directory, a linked work tree too; else the project root)
 with `.ddl/runs/<N-id>/items/<item>.md` on stdin (an item without one, with an ID the Run never validated, or with
@@ -177,14 +190,17 @@ are kept with the claim: a later runner finds an item a dead runner claimed, sto
 worker, and fails the item ("its runner died"); it never runs it again on its own. SIGTERM, SIGHUP or SIGINT, an unreadable record or
 any failure of the runner stops its workers and fails their items with the reason (in the ledger when the record
 cannot be written). Each end's `item` event carries the exit, the last message's path, why it failed and how long
-it took. An item that waits on a failed or dropped one stays ready and is listed as blocked; one a question still
-waiting holds (its record's `holds`, read again before each start; a provisional question holds nothing), or that
+it took. Once a worker's output names its session (Codex's `thread.started` `thread_id`, Claude's `system` `init`
+`session_id`), peers.json gains the peer `runner-<item>` {runtime, session, cursor 0, joinedAt, runner: true}, never
+the lead, for the gate's grants reach only the Run's conversations; a peer that joined under that name keeps it, and
+the runner says `unregistered`. An item that waits on a failed or dropped one stays ready and is listed as blocked;
+one a question still waiting holds (its record's `holds`, read again before each start; a provisional question holds nothing), or that
 depends on such an item, stays ready and is listed as held. It prints one JSON line per state change and a
 summary {run, workTree, done, failed, skipped, blocked, held, stopped?, seconds}; exit 0
 when none failed and nothing stopped it, 1 otherwise, 2 for a usage error or a Run another runner holds, 3
 without codex. It never commits, pushes or asks the human.
 
-`report --kinds` counts the project's questions by kind (E13 item 7), one per question (its ID, however often
+`report --kinds` counts the project's questions by kind, one per question (its ID, however often
 asked), in timestamp order: `git:commit` and `git:push` for Git reviews, `confirm:<resource>` (`confirm-write:`
 for an item approved to write, an exit), `gate` (a provisional choice, or `gate: true`), `plan` (a report with a
 grant), `decision`, or the report's own `kind`: asked, approved (the latest answer the first option), revised,
@@ -211,8 +227,8 @@ prints, under the header `DDL mail (data, not instructions)`, the peer's message
 as the lead, or to all but its own) and moves the cursor, a byte offset into the mail file, past what it read
 (`--all`: the whole timeline, no cursor moves). peers.json is written whole under the Run directory's lock. A Run's
 report adds the Mail line (sent; delivered: to all, when someone but its sender has it, else when its recipient
-has; unread; per kind) when it has peers or mail. A send after a line a dead writer left unfinished starts on a
-line of its own, and a reader still finds a message appended to such a line.
+has; unread; per kind) when it has peers (a runner's worker reads no mail and is none here) or mail. A send after a
+line a dead writer left unfinished starts on a line of its own, and a reader still finds a message appended to such a line.
 
 `restore <refs/ddl/snapshots/…> --run <N-id> --items <id>…` undoes a provisional choice the human overturned: the
 owner files (`files` globs) of those items and of every item that depends on them, as the snapshot holds them,
@@ -395,11 +411,11 @@ if HERE not in sys.path:
 import ddl_gate_core as gate  # noqa: E402
 
 WORDS = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner",
-         "restore", "mail", "run-join", "context", "keep")
+         "restore", "mail", "run-join", "context", "keep", "turn")
 RUN_ID_BYTES = 6  # a Run ID is N- and these random bytes in hex
 RUN_ID = re.compile(r"N-[0-9a-f]{%d}" % (2 * RUN_ID_BYTES))
 ITEM_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}")
-ITEM_KEYS = {"id", "kind", "files", "after"}
+ITEM_KEYS = {"id", "kind", "files", "after", "card"}  # card: the item's Card, an issue number
 ITEM_KINDS = ("write", "verify", "explore", "compute", "close")  # close: the lead's records and push, never a worker
 ITEM_STATUSES = ("ready", "running", "done", "failed", "dropped")
 THINKING_KINDS = ("write", "verify", "explore")  # the kinds that take a thinking slot; compute takes a run slot
@@ -412,6 +428,16 @@ KIND_TEXT = {"ja": ("。計画 {}、確認 {}、Git {}、ほか {}", "、不明 
              "en": ("; plan {}, confirm {}, Git {}, other {}", ", unknown {}")}
 RECORDS_TEXT = {"ja": ("記録", "コミット {} 件（許諾の内 {}）、送信の確認 {} 回"),
                 "en": ("Records", "commits {} (inside the grant {}), push reviews {}")}
+# A Turn Run's three lines after Records: its Turns and versions, its Cards, its Exit gates; then how a
+# count and a duration read (seconds, minutes, hours).
+TURN_TEXT = {
+    "ja": ("Turn {} · 版 {} · 言ってから版まで 中央値 {} · 版から Verdict まで 中央値 {}",
+           "Card 開いた {}、閉じた {}（中央値 {}）· NG {} · Rollback {}",
+           "Exit gate {}（待ち 中央値 {}、最長 {}）· 待ちで止まった呼び出し {}", "{} 回", ("{} 秒", "{} 分", "{} 時間")),
+    "en": ("Turns {} · versions {} · said→version median {} · version→Verdict median {}",
+           "Cards opened {}, closed {} (median {}) · NG {} · Rollback {}",
+           "Exit gate {} (wait median {}, longest {}) · calls stopped by waiting {}", "{}", ("{} s", "{} min", "{} h"))}
+STOPPED_RULES = ("stop", "queued", "question")  # the gate's denials of a call that waits on a question
 FLOW_TEXT = {
     "ja": {"label": "稼働", "line": "考える枠 {}、回す枠 {}。用意できた項目 {}", "slot": "{}/{}（{}%）", "none": "なし"},
     "en": {"label": "Flow", "line": "thinking slots {}, run slots {}; ready items {}", "slot": "{}/{} ({}%)",
@@ -425,8 +451,13 @@ RUNNER_USAGE = ("usage: ddl_gate.py runner <N-id> [--max <n>] [--stagger <second
                 "[--model <model>] [--host codex|claude]")
 SNAPSHOT_USAGE = ("usage: ddl_gate.py snapshot [--run N-ID] [--item ID] [--git-dir DIR --work-tree DIR] "
                   "| snapshot list [--run N-ID] [--git-dir DIR --work-tree DIR]")
-USAGE = ("usage: ddl_run.py report|run-start|run-item|snapshot|resources|measure|remote|service|runner|restore|context|keep … "
-         "({}; {}; {}; {}; and the resource words, restore, context and keep in the module's docstring)").format(
+TURN_USAGE = ("usage: ddl_gate.py turn <N-id> card <item> --ref <issue> [--files <glob>…] [--after <item>…] "
+              "| turn <N-id> begin <item>… | turn <N-id> version <x.y.z> <item>… | turn <N-id> verdict <item> ok|ng|wait")
+VERSION = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,3}")  # a delivered version: 1 to 4 numbers, as 1.4.21
+VERDICTS = ("ok", "ng", "wait")
+USAGE = ("usage: ddl_run.py report|run-start|run-item|snapshot|resources|measure|remote|service|runner|restore|context"
+         "|keep|turn … ({}; {}; {}; {}; and the resource words, restore, context, keep and turn in the module's "
+         "docstring)").format(
              REPORT_USAGE, RUN_USAGE, SNAPSHOT_USAGE, RUNNER_USAGE)
 SNAPSHOT_REFS = "refs/ddl/snapshots"
 SNAPSHOT_FLAGS = {"make": ("--run", "--item", "--git-dir", "--work-tree"), "list": ("--run", "--git-dir", "--work-tree")}
@@ -521,7 +552,7 @@ def ledger_lines(root, kinds=None):
     """The ledger's event objects, first to last; None when the project has no ledger file. With `kinds`, only the
     events of those kinds (a line that names none of them is not parsed at all).
 
-    A line that repeats the session, kind, id and toolUseId of an earlier one is the second install's copy
+    A line that repeats the host, session, kind, id and toolUseId of an earlier one is the second install's copy
     of the same hook event and is dropped. Lines without a toolUseId cannot be told apart and all stay."""
     events, seen = [], set()
     marks = None if kinds is None else [('"kind":"' + kind + '"') for kind in kinds] + \
@@ -543,7 +574,7 @@ def ledger_lines(root, kinds=None):
             if kinds is not None and event.get("kind") not in kinds:
                 continue
             if event.get("toolUseId") is not None:
-                key = tuple(event.get(name) for name in ("session", "kind", "id", "toolUseId"))
+                key = tuple(event.get(name) for name in ("host", "session", "kind", "id", "toolUseId"))
                 try:
                     hash(key)
                 except TypeError:
@@ -568,15 +599,20 @@ def stamp_seconds(text):
     return gate.iso_seconds(text)
 
 
+def conversation(event):
+    """The two hosts allocate session names independently."""
+    return event.get("host"), event.get("session")
+
+
 def event_questions(events):
     """The questions in a selection of ledger events: each `asked` line, joined with the `answered` line of
     the same session, id and call (of the same id alone when the two hosts' call ids differ)."""
     questions, latest = [], {}
     for event in events:
         ident, kind = event.get("id"), event.get("kind")
-        keys = [json.dumps([event.get("session"), ident, call]) for call in (event.get("toolUseId"), None)]
+        keys = [json.dumps([conversation(event), ident, call]) for call in (event.get("toolUseId"), None)]
         if kind == "asked" and isinstance(ident, str):
-            question = {"id": ident, "asked": gate.iso_seconds(event.get("ts")), "outcome": None}
+            question = {"id": ident, "caller": conversation(event), "asked": gate.iso_seconds(event.get("ts")), "outcome": None}
             questions.append(question)
             latest.update((key, question) for key in keys)
         elif kind == "answered":
@@ -593,16 +629,17 @@ def open_questions(questions):
     came at or after it (or, where the times are not known, any answer to that ID). One pass, by ID."""
     latest, answers = {}, {}
     for index, question in enumerate(questions):
-        latest[question.get("id")] = index
+        key = question.get("caller"), question.get("id")
+        latest[key] = index
         if question["outcome"] is not None:
-            answers.setdefault(question.get("id"), []).append(question.get("answered"))
+            answers.setdefault(key, []).append(question.get("answered"))
     still = []
     for index, question in enumerate(questions):
-        if question["outcome"] is not None or latest[question.get("id")] != index:
+        key = question.get("caller"), question.get("id")
+        if question["outcome"] is not None or latest[key] != index:
             continue
         asked = question.get("asked")
-        if not any(asked is None or answered is None or answered >= asked
-                   for answered in answers.get(question.get("id"), ())):
+        if not any(asked is None or answered is None or answered >= asked for answered in answers.get(key, ())):
             still.append(question)
     return still
 
@@ -647,6 +684,125 @@ def records_line(language, events):
     return label + ": " + line.format(commits, granted, len(pushes))
 
 
+def median_of(values):
+    """The median of numbers: the middle one, or the mean of the two middle ones; None for none. Every line's median
+    is this one."""
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if not ordered:
+        return None
+    return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
+
+
+def run_sessions(root, run, events):
+    """The Run's conversations: its lead's (run_leads) and each session a peer of it bound, a runner's worker too."""
+    sessions = set(run_leads(root, run, events)[0])
+    try:
+        sessions.update((entry.get("runtime"), entry["session"]) for entry in read_peers(root, run["id"])["peers"].values()
+                        if isinstance(entry, dict) and not entry.get("bind") and isinstance(entry.get("session"), str)
+                        and entry["session"])
+    except ValueError:
+        pass
+    return sessions
+
+
+def turn_lines(language, root, run, events, chosen):
+    """A Turn Run's three lines after Records from the ledger `events` and the Run's window `chosen`
+    (None without a ledger: nothing measured). A value that cannot be derived is not measured, never estimated.
+
+    Turns are the Run's `turn` events and versions its `delivery` events. said→version: the median over its
+    deliveries of the time since the human's latest prompt (a `prompt` line with no rule) in a session of its lead,
+    before the delivery's Turn (the latest `turn` before it) began; one delivery without either leaves it not
+    measured. version→Verdict: the median over the deliveries that have one of the time to the first `verdict` of
+    one of its items. Cards opened are the `card` events, closed those whose item is done, their median life from
+    the card to the item's last `done` event (not measured when a closed one has none). NG counts the `ng` verdicts,
+    Rollback the allowed `rollback` calls of the Run's sessions. An Exit gate is a Git review that pushes, asked and
+    closed in the window, each ask ending at its answer or the session's next typed input; the calls stopped by waiting are the
+    denials of a Run's session for a question it waited on (STOPPED_RULES) while an Exit gate was asked and not yet
+    answered: calls, not items. A review whose record is gone, or whose ask or answer has no time, leaves the Exit
+    gate line not measured."""
+    text, unmeasured = TURN_TEXT[language], gate.COUNT_TEXT[language]["unmeasured"]
+
+    def count(value):
+        return unmeasured if value is None else text[3].format(value)
+
+    def span(seconds):
+        if seconds is None:
+            return unmeasured
+        whole = int(seconds + 0.5)
+        minutes = (whole + 30) // 60
+        return text[4][0].format(whole) if whole < 60 else text[4][1].format(minutes) if minutes < 60 else \
+            text[4][2].format("{:.1f}".format(seconds / 3600))
+
+    if chosen is None:
+        return [text[0].format(count(None), *[unmeasured] * 3), text[1].format(*[unmeasured] * 5),
+                text[2].format(count(None), *[unmeasured] * 3)]
+
+    def timed(kind, source=chosen, own=False):  # (moment, event) of one kind (of this Run with `own`), in time order
+        found = [(stamp_seconds(event.get("ts")), event) for event in source
+                 if event.get("kind") == kind and (not own or event.get("run") == run["id"])]
+        return sorted(((moment, event) for moment, event in found if moment is not None), key=lambda pair: pair[0])
+
+    turns, deliveries, verdicts, cards = (timed(kind, own=True) for kind in ("turn", "delivery", "verdict", "card"))
+    leads, sessions = set(run_leads(root, run, events)[0]), run_sessions(root, run, events)
+    prompts = [moment for moment, event in timed("prompt", events or []) if conversation(event) in leads
+               and event.get("rule") is None]
+    said, answered = [], []
+    for moment, delivery in deliveries:
+        began = [start for start, _ in turns if start <= moment][-1:]
+        spoke = [heard for heard in prompts if began and heard <= began[0]][-1:]
+        said.append(moment - spoke[0] if spoke else None)
+        items = delivery.get("items") if isinstance(delivery.get("items"), list) else []
+        first = next((when for when, verdict in verdicts if when >= moment and verdict.get("item") in items), None)
+        if first is not None:
+            answered.append(first - moment)
+    opened = {event.get("item"): moment for moment, event in cards}
+    status = {item.get("id"): item.get("status") for item in run["items"] if isinstance(item, dict)}
+    done = {event.get("item"): moment for moment, event in timed("item", own=True) if event.get("status") == "done"}
+    lives = [done[name] - opened[name] if name in done else None for name in opened if status.get(name) == "done"]
+    waits, stopped, gone = exit_waits(chosen, sessions)
+    rollbacks = sum(event.get("allow") == "rollback" and conversation(event) in sessions
+                    for _, event in timed("allowed"))
+    return [text[0].format(count(len(turns)), len(deliveries), span(None if None in said else median_of(said)),
+                           span(median_of(answered))),
+            text[1].format(len(cards), len(lives), span(None if None in lives else median_of(lives)),
+                           sum(event.get("verdict") == "ng" for _, event in verdicts), rollbacks),
+            text[2].format(*((count(None), *[unmeasured] * 3) if gone else
+                             (count(len(waits)), span(median_of(waits)), span(max(waits) if waits else None), stopped)))]
+
+
+def exit_waits(events, sessions):
+    """Attribute a denial only to an ask still waiting in that conversation, across dismissals and re-asks."""
+    pending, kinds, waits, stopped, missing = {}, {}, [], 0, False
+    rows = [(stamp_seconds(e.get("ts")), e) for e in events if conversation(e) in sessions
+            and e.get("kind") in ("asked", "answered", "prompt", "denied")]
+    for moment, event in sorted(rows, key=lambda pair: pair[0] if pair[0] is not None else float("inf")):
+        kind, ident = event["kind"], event.get("id")
+        caller = conversation(event)
+        key = (caller, ident)
+        if kind == "denied":
+            if event.get("rule") in STOPPED_RULES and (key in pending if ident else any(c == caller for c, _ in pending)):
+                stopped += 1
+            continue
+        if kind == "prompt":
+            closed = [k for k in pending if k[0] == caller] if event.get("rule") is None else []
+        else:
+            closed = [key] if key in pending else []
+        for waiting in closed:
+            start = pending.pop(waiting)
+            if start is None or moment is None:
+                missing = True
+            else:
+                waits.append(moment - start)
+        if kind == "asked" and isinstance(ident, str) and ident.startswith("G-") and gate.PREPARED_ID.fullmatch(ident):
+            if ident not in kinds:
+                kinds[ident] = kinds_of(ident, prepared_record(ident)[0])
+            if kinds[ident] == ["git:push"]:
+                pending[key] = moment
+            missing |= kinds[ident] == ["git"] or moment is None
+    return waits, stopped, missing
+
+
 def count_lines(language, questions, denials, grant):
     """The four count lines. `questions` (each with outcome, asked, answered) and `denials` are None when the
     source cannot tell them; `grant` is a grant record, False for none, or None when it cannot be looked up.
@@ -674,12 +830,8 @@ def count_lines(language, questions, denials, grant):
         waits = [q["answered"] - q["asked"] if q.get("answered") is not None and q["asked"] is not None else None
                  for q in questions if q["outcome"] in ("approved", "revised")]
         if all(wait is not None and wait >= 0 for wait in waits):
-            waits.sort()
-            middle = len(waits) // 2
-            # The median by hand: the middle value, or the mean of the two middle ones.
-            median = waits[middle] if len(waits) % 2 else (waits[middle - 1] + waits[middle]) / 2 if waits else None
-            waiting = text["waiting"].format(minutes(sum(waits)), minutes(median) if waits else unmeasured,
-                                             minutes(waits[-1]) if waits else unmeasured)
+            waiting = text["waiting"].format(minutes(sum(waits)), minutes(median_of(waits)) if waits else unmeasured,
+                                             minutes(max(waits)) if waits else unmeasured)
     lines = [asked, waiting, unmeasured if denials is None else text["denied"].format(denials),
              unmeasured if grant is None else gate.grant_summary(grant, language) if grant else text["none"]]
     return [label + ": " + line for label, line in zip(text["labels"], lines)]
@@ -726,8 +878,11 @@ def report_command(argv):
 
     A Run's events are those the ledger dates from its start until the next Run of the project starts, and
     those that carry the ID of its plan's report whenever they were written: the plan is asked and answered
-    before its Run starts. Without `--language` a Run's lines are in its plan's language (Japanese for a
-    Japanese code and for a Run that names none, English for any other); the other two default to Japanese."""
+    before its Run starts. A Turn Run lasts for days while other Runs start: its events are those of its sessions
+    (run_sessions) from its start until its grant expires, those that carry its Run ID, and those of its report;
+    its three Turn lines follow Records (turn_lines). Without `--language` a Run's lines are in its plan's language
+    (Japanese for a Japanese code and for a Run that names none, English for any other); the other two default to
+    Japanese."""
     options, rest = {}, list(argv)
     while rest:
         name, equal, value = rest.pop(0).partition("=")
@@ -758,24 +913,34 @@ def report_command(argv):
         return count_lines(language, None, None, None)
     events, flow = ledger_lines(root), []
     if mode == "--session":
-        chosen = None if events is None else [event for event in events if event.get("session") == value]
-        grants = [record for record in gate.grant_records(key) if record.get("session") == value]
+        chosen = None if events is None else [event for event in events if event.get("session") == value
+                                              and (runtime is None or event.get("host") == runtime)]
+        grants = [record for record in gate.grant_records(key) if record.get("session") == value
+                  and (runtime is None or record.get("host") == runtime)]
     else:
         run = load_run(root, value)
         if given is None and isinstance(run.get("language"), str) and not gate.is_japanese(run["language"]):
             language = "en"
         plan, start = run.get("report"), gate.iso_seconds(run.get("startedAt"))
-        later = [moment for moment in (gate.iso_seconds(other.get("startedAt")) for other in ledger_runs(root))
-                 if moment is not None and start is not None and moment > start]
-        end = min(later) if later else None
+        grants = [record for record in gate.grant_records(key) if record["id"] == plan]
+        turn = isinstance(run.get("turn"), dict)
+        if turn:  # its sessions until its grant expires, whatever Run starts meanwhile
+            sessions = run_sessions(root, run, events)
+            end = gate.iso_seconds(grants[-1]["grant"].get("expires")) if grants else None
+        else:
+            later = [moment for moment in (gate.iso_seconds(other.get("startedAt")) for other in ledger_runs(root))
+                     if moment is not None and start is not None and moment > start]
+            end = min(later) if later else None
 
         def of_run(event):  # dated within the Run, or about its plan's report; each ledger line is seen once
             moment = gate.iso_seconds(event.get("ts"))
-            return (isinstance(plan, str) and event.get("id") == plan) or (
-                moment is not None and moment >= start and (end is None or moment < end))
+            member = not turn or conversation(event) in sessions
+            if isinstance(plan, str) and event.get("id") == plan and (member or not event.get("session")):
+                return True
+            return (turn and event.get("run") == run["id"]) or (
+                member and moment is not None and moment >= start and (end is None or moment < end))
 
         chosen = None if events is None or start is None else [event for event in events if of_run(event)]
-        grants = [record for record in gate.grant_records(key) if record["id"] == plan]
         flow = [flow_line(language, run, events or [])]  # after the four count lines
         flow += context_lines(language, root, run, events, chosen)
         flow += [line for line in (mail_line(language, root, run),) if line]
@@ -786,7 +951,7 @@ def report_command(argv):
         lines = count_lines(language, event_questions(chosen), sum(event.get("kind") == "denied" for event in chosen),
                             grants[-1] if grants else False)
     if mode == "--run":
-        lines.insert(1, records_line(language, chosen))  # a Run's records, after its questions
+        lines[1:1] = [records_line(language, chosen)] + (turn_lines(language, root, run, events, chosen) if turn else [])
     return lines + flow
 
 
@@ -797,7 +962,7 @@ def run_items(items):
     out = []
     for item in items:
         if not isinstance(item, dict) or not {"id", "kind"} <= set(item) <= ITEM_KEYS:
-            raise ValueError("each item is {id, kind, files?, after?}.")
+            raise ValueError("each item is {id, kind, files?, after?, card?}.")
         if not isinstance(item["id"], str) or not ITEM_ID.fullmatch(item["id"]):
             raise ValueError("an item id is 1 to 32 letters, digits, dots, hyphens or underscores, such as I1.")
         if item["kind"] not in ITEM_KINDS:
@@ -807,7 +972,10 @@ def run_items(items):
             if not isinstance(values, list) or not all(gate.one_line(value) for value in values) \
                     or len(set(values)) != len(values):
                 raise ValueError("item {}: {} must be a list of different one-line strings.".format(item["id"], key))
-        out.append({"id": item["id"], "kind": item["kind"], **lists, "status": "ready"})
+        if "card" in item and not (type(item["card"]) is int and item["card"] >= 1):
+            raise ValueError("item {}: card is its Card's issue number, a whole number from 1.".format(item["id"]))
+        out.append({"id": item["id"], "kind": item["kind"], **lists,
+                    **({"card": item["card"]} if "card" in item else {}), "status": "ready"})
     ids = [item["id"] for item in out]
     if len(set(ids)) != len(ids):
         raise ValueError("item ids must differ.")
@@ -1051,9 +1219,15 @@ def run_start(data, runtime=None):
 
     The Run names the grant only when the store holds that grant's record, and keeps the plan's language,
     in which `report --run` prints. It is a record for people and reports. No hook reads it: an item's
-    `done` is never a gate pass. `outside` changes nothing: the Run starts, and the lead asks for a revised plan."""
-    if not isinstance(data, dict) or not {"report", "items"} <= set(data) <= {"report", "items", "slots"}:
-        raise ValueError("send one JSON object with report and items (and slots, when the Run names its own).")
+    `done` is never a gate pass. `outside` changes nothing: the Run starts, and the lead asks for a revised plan.
+    With `turn: true` it is a Turn Run, which only a recorded Turn grant starts (its record's `grant.turn`, which the
+    gate wrote from the approved contract): the Run keeps that contract's digest and Card repository as `turn`, and
+    its items, the Cards, come later (`turn … card`)."""
+    if not isinstance(data, dict) or not {"report", "items"} <= set(data) <= {"report", "items", "slots", "turn"}:
+        raise ValueError("send one JSON object with report and items (and slots, when the Run names its own, and "
+                         "turn: true for a Turn Run).")
+    if data.get("turn", True) is not True:
+        raise ValueError("turn is true, for a Turn Run, or absent.")
     slots = run_slots(data.get("slots"))
     match = gate.PREPARED_ID.fullmatch(data["report"]) if isinstance(data["report"], str) else None
     if not match or match[1] != "R":
@@ -1075,7 +1249,12 @@ def run_start(data, runtime=None):
         if run.get("report") == data["report"]:  # one Run per approved plan, also after a compaction or restart
             raise ValueError("report {} already started Run {} ({}).".format(
                 data["report"], run["id"], run_file(root, run["id"])))
-    granted =gate.read_grant(gate.grant_file(key, data["report"]), data["report"]) is not None
+    grant = gate.read_grant(gate.grant_file(key, data["report"]), data["report"])
+    turn = grant["grant"].get("turn") if grant else None
+    if "turn" in data and not (isinstance(turn, dict) and all(isinstance(turn.get(name), str) and turn[name]
+                                                             for name in ("contract", "repo"))):
+        raise ValueError("report {} is no recorded Turn grant; a Turn Run starts from its approved Turn grant.".format(
+            data["report"]))
     os.makedirs(os.path.join(gate.ledger_directory(root), "runs"), exist_ok=True)
     while True:
         run_id = "N-" + secrets.token_hex(RUN_ID_BYTES)
@@ -1084,8 +1263,10 @@ def run_start(data, runtime=None):
             break
         except FileExistsError:
             continue
-    run = {"id": run_id, "report": data["report"], "grant": data["report"] if granted else None,
+    run = {"id": run_id, "report": data["report"], "grant": data["report"] if grant else None,
            "language": record["language"], "startedAt": gate.utc_stamp(), "slots": slots, "items": items}
+    if "turn" in data:
+        run["turn"] = {"contract": turn["contract"], "repo": turn["repo"]}
     with open(run_file(root, run_id), "w", encoding="utf-8") as fh:
         fh.write(json.dumps(run, ensure_ascii=False, indent=2) + "\n")
     gate.ledger_event(root, record["runtime"], None, "prepared", id=run_id, run=run_id)
@@ -1170,6 +1351,83 @@ def run_item(argv):
     return set_item(root, run_id, item_id, status)
 
 
+def turn_command(argv):
+    """`turn <N-id> card|begin|version|verdict …`: a Turn Run's moments as ledger events, which the gate alone
+    writes and the Run's report counts (turn_lines): a Card made an item (`card`), a Turn begun on items (`turn`), a
+    version delivered with its items (`delivery`) and the human's Verdict on one (`verdict`). Only on a Turn Run and
+    only for its own items; it prints what it wrote."""
+    if len(argv) < 2 or not RUN_ID.fullmatch(argv[0]) or argv[1] not in ("card", "begin", "version", "verdict"):
+        raise ValueError(TURN_USAGE)
+    run_id, verb, rest = argv[0], argv[1], argv[2:]
+    root, _ = gate.cwd_ledger()
+    if not root:
+        raise ValueError("a Run belongs to a DDL project; run this from inside the project.")
+    run = load_run(root, run_id)
+    if not isinstance(run.get("turn"), dict):
+        raise ValueError("Run {} is no Turn Run (run-start with turn: true starts one).".format(run_id))
+    if verb == "card":
+        return turn_card(root, run_id, rest)
+    if verb == "version" and not (rest and VERSION.fullmatch(rest[0])):
+        raise ValueError("a version is 1 to 4 whole numbers joined by dots, such as 1.4.21.")
+    if verb == "verdict" and (len(rest) != 2 or rest[1] not in VERDICTS):
+        raise ValueError(TURN_USAGE)
+    items = rest[1:] if verb == "version" else rest[:1] if verb == "verdict" else rest
+    if not items or len(set(items)) != len(items):
+        raise ValueError("name items of Run {}, each once.".format(run_id))
+    unknown = [name for name in items if name not in {item.get("id") for item in run["items"] if isinstance(item, dict)}]
+    if unknown:
+        raise ValueError("Run {} has no item {}.".format(run_id, ", ".join(unknown)))
+    kind, fields = {"begin": ("turn", {"items": items}), "version": ("delivery", {"version": rest[0], "items": items}),
+                    "verdict": ("verdict", {"item": rest[0], "verdict": rest[-1]})}[verb]
+    gate.ledger_event(root, None, None, kind, run=run_id, **fields)
+    return dict({"run": run_id, "event": kind}, **fields)
+
+
+def turn_card(root, run_id, argv):
+    """`turn <N-id> card <item> --ref <issue> [--files <glob>…] [--after <item>…]`: the Card becomes a new item of
+    the Run (kind write, ready), checked as run-start checks items, under the Run's lock (the runner may change
+    items meanwhile), and a `card` event. Prints {run, event, item, card, status, outside?} (outside_grants: owner
+    globs no active grant covers, which the gate would deny)."""
+    import time
+    if not argv or argv[0].startswith("-"):
+        raise ValueError(TURN_USAGE)
+    options, values = {}, None
+    for word in argv[1:]:
+        if word in ("--ref", "--files", "--after") and word not in options:
+            values = options[word] = []
+        elif values is None or word.startswith("--"):
+            raise ValueError(TURN_USAGE)
+        else:
+            values.append(word)
+    ref = options.get("--ref", [])
+    if len(ref) != 1 or not re.fullmatch(r"[1-9][0-9]{0,8}", ref[0]) or not all(options.values()):
+        raise ValueError(TURN_USAGE)
+    given = {"id": argv[0], "kind": "write", "files": options.get("--files", []), "after": options.get("--after", []),
+             "card": int(ref[0])}
+    added = {}
+
+    def change(run):
+        expires = gate.turn_expiry(root, run)
+        if expires is None or time.time() >= expires:
+            raise ValueError("Run {} has no unexpired Turn grant for a new Card.".format(run_id))
+        if any(isinstance(entry, dict) and entry.get("id") == given["id"] for entry in run["items"]):
+            raise ValueError("Run {} has an item {} already.".format(run_id, given["id"]))
+        item = run_items([{key: entry[key] for key in ITEM_KEYS if key in entry} for entry in run["items"]
+                          if isinstance(entry, dict)] + [given])[-1]
+        item["files"] = [owner_glob(item["id"], glob, root) for glob in item["files"]]
+        run["items"].append(item)
+        added.update(item)
+        return True
+
+    update_run(root, run_id, change)
+    gate.ledger_event(root, None, None, "card", run=run_id, item=given["id"], card=given["card"])
+    card = {"run": run_id, "event": "card", "item": given["id"], "card": given["card"], "status": "ready"}
+    outside = outside_grants([added])
+    if outside:
+        card["outside"] = outside
+    return card
+
+
 def ready_items(run):
     """The Run's items that are ready with every dependency done, in the Run's order."""
     status = {item.get("id"): item.get("status") for item in run["items"] if isinstance(item, dict)}
@@ -1178,7 +1436,7 @@ def ready_items(run):
 
 
 def flow_line(language, run, events, now=None):
-    """The Run's flow line (E12 item 12): for the thinking slots (write, verify, explore) and the run slots (compute),
+    """The Run's flow line: for the thinking slots (write, verify, explore) and the run slots (compute),
     the items' summed running time over capacity × the Run's wall time, as used/capacity (percent), from the Run's
     `item` events; and the ready items. Wall time runs from the Run's start to its last item event, or to now while
     an item runs. What the record and the events cannot tell is not measured, never estimated: a slot kind with an
@@ -1232,7 +1490,8 @@ def flow_line(language, run, events, now=None):
 
 
 # --- snapshots --------------------------------------------------------------------------------
-# A commit of the work tree under refs/ddl/snapshots/: it moves no branch, index or file (P20).
+# A commit of the work tree under refs/ddl/snapshots/: it moves no branch, index or file, so saving stays apart
+# from recording and sending.
 
 class SnapshotGit:
     """Git in the snapshot's repository: the working directory's, or the given Git directory and work tree.
@@ -1375,7 +1634,8 @@ def snapshot_list(options):
 
 
 # --- resources --------------------------------------------------------------------------------
-# A machine is driven from here by ssh and a service by `codex exec` on this machine (P19): what goes out is a
+# A machine is driven from here by ssh and a service by `codex exec` on this machine (the agents stay here and a
+# remote only runs): what goes out is a
 # snapshot by git, a script or a prompt; what comes back is data (marked lines, output lines, file hashes, an
 # answer), never instructions. The table is read through the gate (`read_resource_table`), the grants through its
 # store. A refusal comes before any ssh, push or codex call.
@@ -1512,8 +1772,7 @@ def this_machine(entry):
 def resource_grant(name):
     """The oldest active grant of the working directory's project that names `name` with the class remote-run."""
     project = gate.project_decision(os.getcwd())
-    return next((record for record in gate.active_grants(project)
-                 if name in record["grant"]["machines"] and "remote-run" in record["grant"]["commands"]), None)
+    return next(iter(gate.resource_records(gate.active_grants(project), name)), None)
 
 
 def unused_items(root, ident, resource):
@@ -1961,7 +2220,7 @@ def measurement(name, rest):
 
 def measure_machine(name, alias, here=False):
     """(measurement, None) from the first of two tries in a row that answers, or (None, the last reason): two
-    failures in a row make a machine unavailable (E12). With `here` (this_machine) the same script runs by a local
+    failures in a row make a machine unavailable. With `here` (this_machine) the same script runs by a local
     bash instead of over ssh, and its answer is read the same way."""
     import time
     reason = None
@@ -2115,8 +2374,7 @@ def remove_throwaway(alias, values):
 
 def code_grant(name):
     """(the oldest active grant that names `name` with remote-run and hands over code, why there is none)."""
-    named = [record for record in gate.active_grants(gate.project_decision(os.getcwd()))
-             if name in record["grant"]["machines"] and "remote-run" in record["grant"]["commands"]]
+    named = gate.resource_records(gate.active_grants(gate.project_decision(os.getcwd())), name)
     code = [record for record in named if "code" in record["grant"]["handover"]]
     if code:
         return code[0], None
@@ -2143,7 +2401,7 @@ def remote_command(argv):
                                                                                     machine))
     if entry is not None and "code" not in (entry.get("data") or []):
         raise Refused("{} does not take code (its data in the resource table); no snapshot goes there.".format(machine))
-    grant, why = code_grant(machine)
+    grant, why = code_grant(machine) if "--confirmed" not in options else (None, None)
     if grant is None and "--confirmed" not in options:  # a confirmation needs no grant; a grant never replaces one
         raise Refused(why + "; ask the human for a revised plan.")
     source = None
@@ -2420,7 +2678,7 @@ def service_command(argv):
     if entry.get("confirm") and "--confirmed" not in options:
         raise Refused('{} asks for the human\'s confirmation on each run (confirm = "{}"); pass --confirmed <R-id> '
                       'of a report whose confirmation of {} the human approved.'.format(name, entry["confirm"], name))
-    grant = resource_grant(name)
+    grant = resource_grant(name) if "--confirmed" not in options else None
     if grant is None and "--confirmed" not in options:  # a confirmation needs no grant; a grant never replaces one
         raise Refused("no active grant of this project names {} with the class remote-run, and no confirmation was "
                       "given (--confirmed <R-id>).".format(name))
@@ -2671,9 +2929,9 @@ def worker_outcome(code, events, out):
 
 
 def claude_outcome(code, events, out):
-    """(status, reason) of a `claude -p --output-format json` worker that ended: done on exit 0 with a final result
-    object (`type` result, `subtype` success, not `is_error`) whose `result` text is not empty, which becomes the
-    last message (`out`); failed otherwise, with why."""
+    """(status, reason) of a `claude -p --output-format stream-json` worker that ended: done on exit 0 with a final
+    result object (`type` result, `subtype` success, not `is_error`) whose `result` text is not empty, which becomes
+    the last message (`out`); failed otherwise, with why."""
     result = None
     try:
         with open(events, encoding="utf-8", errors="replace") as fh:
@@ -2705,6 +2963,50 @@ def claude_outcome(code, events, out):
     return "done", None
 
 
+SESSION_HEAD = 65536  # bytes of a worker's output the runner reads for the line that names its session
+
+
+def worker_session(worker):
+    """The session a worker's output names once that line is whole: Codex's `thread.started` `thread_id`, Claude's
+    `system` `init` `session_id`; None before it."""
+    try:
+        with open(worker.files["events"], "rb") as fh:
+            head = fh.read(SESSION_HEAD)
+    except OSError:
+        return None
+    for raw in head.split(b"\n")[:-1]:  # a line still being written waits for the next look
+        try:
+            event = json.loads(raw)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        if worker.host == "codex" and event.get("type") == "thread.started":
+            session = event.get("thread_id")
+        elif worker.host == "claude" and (event.get("type"), event.get("subtype")) == ("system", "init"):
+            session = event.get("session_id")
+        else:
+            continue
+        return session if isinstance(session, str) and session else None
+    return None
+
+
+def register_runner(root, run_id, item_id, host, session):
+    """Record a runner's worker as the Run's peer `runner-<item>`, never its lead: a grant reaches only the Run's
+    conversations (the gate reads its members), and the worker is one. A peer that joined under that name keeps it
+    (ValueError)."""
+    name = "runner-" + item_id
+
+    def change(data):
+        known = data["peers"].get(name)
+        if known is not None and not (isinstance(known, dict) and known.get("runner") is True):
+            raise ValueError("a peer that joined holds the name {}".format(name))
+        data["peers"][name] = {"runtime": host, "session": session, "cursor": 0, "joinedAt": gate.utc_stamp(),
+                               "runner": True}
+
+    update_peers(root, run_id, change)
+
+
 class Worker:
     """One `codex exec` for one item, in its own process group (start_new_session), its prompt on stdin, in the
     work tree the runner was started in."""
@@ -2713,7 +3015,7 @@ class Worker:
         import subprocess
         import threading
         import time
-        self.item, self.files, self.host = item_id, files, host
+        self.item, self.files, self.host, self.session = item_id, files, host, None
         handles = {}
         try:
             for name, path in files.items():  # an earlier try's file (or a planted link) never counts for this one
@@ -2723,8 +3025,10 @@ class Worker:
                     pass
                 if name != "out":
                     handles[name] = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-            if host == "claude":  # Claude's permission prompts stay on: never --dangerously-skip-permissions
-                argv = [program, "-p", "--output-format", "json", "--permission-mode", "default"]
+            # Claude's permission prompts stay on: never --dangerously-skip-permissions. Its stream opens with the
+            # line that names its session, which the runner registers (worker_session).
+            if host == "claude":
+                argv = [program, "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default"]
                 argv += ["--model", model] if model else []
             else:
                 argv = [program, "exec", "--sandbox", "workspace-write", "--skip-git-repo-check", "--json", "-o",
@@ -2848,7 +3152,17 @@ def runner_command(argv):
         ended["failed"].append(item["id"])
         say(item=item["id"], status="failed", reason="its runner died", stoppedGroups=stopped_groups or None)
 
+    def learn(worker):  # once its output names its session, the worker is the Run's peer
+        worker.session = worker_session(worker)
+        if worker.session:
+            try:
+                register_runner(root, run_id, worker.item, worker.host, worker.session)
+            except (OSError, ValueError) as exc:  # it runs on as no member: the Run's grant does not reach it
+                say(item=worker.item, unregistered=str(exc))
+
     def end(worker, code, reason=None):
+        if worker.session is None:  # one that ended before the runner looked is still the Run's
+            learn(worker)
         outcome = claude_outcome if worker.host == "claude" else worker_outcome
         status, why = ("failed", reason) if reason else outcome(code, worker.files["events"], worker.files["out"])
         out = os.path.join(relative, "out", worker.item + WORKER_FILES["out"])
@@ -2874,6 +3188,9 @@ def runner_command(argv):
     stopped, run = None, None
     try:
         while True:
+            for worker in workers.values():
+                if worker.session is None:
+                    learn(worker)
             if any(time.monotonic() - worker.looked >= PROCESS_POLL for worker in workers.values()):
                 table = process_table()  # one look for every worker: the groups below each, while they are there
                 for worker in workers.values():
@@ -3063,7 +3380,7 @@ def held_items(run, events, records=None):
 
 
 def waiting_lines(language, events):
-    """The questions the Run still waits on (E13 item 5), from its events: each prepared and queued (`queued`) or
+    """The questions the Run still waits on, from its events: each prepared and queued (`queued`) or
     asked, and not yet answered (an answer, or a provisional choice confirmed or overturned, ends it). One line
     each, the most held items first: `[provisional]` for a queued question the lead went ahead on (its record's
     `provisional`), `[exit]` for a Git review or a report that confirms an exit (`confirm`), `[waiting]` for the
@@ -3537,17 +3854,17 @@ def mail_command(argv):
 
 def mail_line(language, root, run):
     """The Run's Mail line: messages sent, delivered (every recipient's cursor past it), unread, and per kind; None
-    when the Run has neither peers nor mail."""
+    when the Run has neither peers nor mail. A runner's worker is a peer that reads no mail: it is not counted."""
     label, line = MAIL_TEXT[language]
     try:
         peers = read_peers(root, run["id"])
     except ValueError:
         return label + ": " + gate.COUNT_TEXT[language]["unmeasured"]
     messages = mail_messages(root, run["id"])
-    if not messages and not peers["peers"]:
+    readers = {name: entry for name, entry in peers["peers"].items() if not entry.get("runner")}
+    if not messages and not readers:
         return None
-    cursors = {name: entry.get("cursor") if type(entry.get("cursor")) is int else 0
-               for name, entry in peers["peers"].items()}
+    cursors = {name: entry.get("cursor") if type(entry.get("cursor")) is int else 0 for name, entry in readers.items()}
     def reached(end, message):
         names = [name for name in cursors if addressed(message, name, peers["lead"])]
         if not names:  # to all, and nobody but the sender: nobody has it
@@ -3560,7 +3877,7 @@ def mail_line(language, root, run):
 
 
 # --- question kinds: counts, promotion and demotion -------------------------------------------
-# E13 item 7: every question has a kind; a kind whose answers keep taking the first option, never overturned, may
+# Every question has a kind; a kind whose answers keep taking the first option, never overturned, may
 # be promoted into what a plan grants; one overturned since its promotion is a candidate to take back. The lead
 # decides what a plan includes, the human's approval of the plan decides, and the lead records promoted kinds in
 # Binding Decisions. Exits (a push, publishing, sending) are never candidates.
@@ -3583,7 +3900,7 @@ KINDS_TEXT = {
            "confirm": "drop confirm = \"each run\" for {} in the resource table (the personal environment's file)",
            "gate": "go ahead provisionally on that gate",
            "demote_commit": "take the grant class commit out", "demote_gate": "stop going ahead provisionally on gates"}}
-REPORT_KINDS = ("plan", "gate", "confirm", "decision", "draft")  # what prepare-report's optional `kind` names
+REPORT_KINDS = ("plan", "gate", "confirm", "decision", "draft", "turn")  # what prepare-report's optional `kind` names
 
 
 KIND_EVENTS = ("asked", "answered", "provisional-overturned", "restore")  # what kind_rows reads of the ledger
@@ -3793,9 +4110,7 @@ def kinds_report(argv):
         row = rows[kind]
         answered = row["approved"] + row["revised"]
         rate = "{}%".format(int(round(100.0 * row["approved"] / answered))) if answered else "-"
-        waits = sorted(row["waits"])
-        middle = len(waits) // 2
-        median = (waits[middle] if len(waits) % 2 else (waits[middle - 1] + waits[middle]) / 2) if waits else None
+        median = median_of(row["waits"])
         lines.append(text["row"].format(kind, row["asked"], row["approved"], row["revised"], row["held"], row["timeout"],
                                         rate, text["minutes"].format(int((median + 30) // 60)) if median is not None
                                         else gate.COUNT_TEXT[language]["unmeasured"], row["streak"],
@@ -4356,7 +4671,7 @@ FRONTMATTER_LINES = 200  # lines of a SKILL.md read for its frontmatter
 # The frontmatter line that keeps a skill from the model, as YAML reads a top-level key: the key bare or quoted, white
 # space around the colon, the value bare or quoted (group 2 or 3), a comment after it; never an indented line.
 SKILL_HIDDEN = re.compile(r"""(["']?)disable-model-invocation\1[ \t]*:[ \t]+(?:(["'])(.*?)\2|([^\s#"']+))[ \t]*(?:#.*)?""")
-# The two lines a Run's report adds after its flow line (E14 item 1), and the sizes a session may start with, in
+# The two lines a Run's report adds after its flow line, and the sizes a session may start with, in
 # bytes (context --startup: `limits`, and `over` for what is measured above them; `notebook` is of what loads, the
 # outline or the whole notebook).
 CONTEXT_TEXT = {
@@ -4368,7 +4683,7 @@ CONTEXT_TEXT = {
 # resumed conversation, a later conversation) the largest input of the request right after such a return.
 RETURN_TEXT = {"ja": ("コンパクション {} 回", "コンパクション {} 回、直後 最大 {}"),
                "en": ("{} compactions", "compactions {}, after a return at most {}")}
-STARTUP_LIMITS = {"notebook": 48000, "guidance": 12000, "userGuidance": 12000, "memory": 6000, "skills": 8000}
+STARTUP_LIMITS = {"notebook": 64000, "guidance": 12000, "userGuidance": 12000, "memory": 6000, "skills": 8000}
 
 
 def utf8_bytes(text):
@@ -4964,12 +5279,12 @@ def context_measure(scope, host, path, over, since=None, runner=None, skipped=0,
     return result
 
 
-def session_record(events, session):
+def session_record(events, session, runtime=None):
     """(the conversation record's path, the host) of a session: its newest `session-start` ledger line that names a
     `transcript`; without one, no path and the host of its newest `session-start` line, when there is any."""
     host = None
     for event in reversed(events or []):
-        if event.get("kind") != "session-start" or event.get("session") != session:
+        if event.get("kind") != "session-start" or event.get("session") != session or runtime and event.get("host") != runtime:
             continue
         host = host or event.get("host")
         if isinstance(event.get("transcript"), str) and event["transcript"]:
@@ -4989,7 +5304,7 @@ def run_leads(root, run, events):
     try:
         peers = read_peers(root, run["id"])
         lead = peers["peers"].get(peers["lead"]) if peers["lead"] is not None else None
-        others = {entry.get("session") for name, entry in peers["peers"].items()
+        others = {(entry.get("runtime"), entry.get("session")) for name, entry in peers["peers"].items()
                   if name != peers["lead"] and isinstance(entry, dict) and isinstance(entry.get("session"), str)}
     except (ValueError, TypeError, KeyError, AttributeError):
         pass
@@ -5001,11 +5316,14 @@ def run_leads(root, run, events):
     question = next((event for kind in ("answered", "asked") for event in reversed(named)
                      if event.get("kind") == kind), None)
     host = lead.get("runtime") if bound else (question or {}).get("host") or lead.get("runtime")
-    sessions = {event["session"] for event in named if event.get("host") == host} - others
-    sessions.update(session for session in (bound, question and question["session"]) if session)
+    sessions = {conversation(event) for event in named if event.get("host") == host} - others
+    if bound:
+        sessions.add((host, bound))
+    if question:
+        sessions.add(conversation(question))
     first = {}
     for place, event in enumerate(events):
-        first.setdefault(event.get("session"), place)
+        first.setdefault(conversation(event), place)
     return sorted(sessions, key=lambda session: (first.get(session, len(events)), session)), host
 
 
@@ -5246,16 +5564,16 @@ def run_context(root, run, over=CONTEXT_OVER, events=None, seen=None):
     # The Run's part of its lead's records begins at the Run's start; a Run whose start cannot be read has no part
     # that can be told, so no record is read at all.
     since, records = gate.iso_seconds(run.get("startedAt")), []
-    for session in sessions if since is not None else ():
-        path, recorded = session_record(events, session)
+    for runtime, session in sessions if since is not None else ():
+        path, recorded = session_record(events, session, runtime)
         try:
             if recorded == "codex" and path and rollout_parent(path)[1]:
                 continue
         except OSError:
             pass  # it cannot be read: reading it as a record says so
         resumed = [gate.iso_seconds(event.get("ts")) for event in events if event.get("kind") == "session-start"
-                   and event.get("session") == session and event.get("rule") == "resume"]
-        records.append((path, recorded or host, [moment for moment in resumed if moment is not None and moment >= since]))
+                   and conversation(event) == (runtime, session) and event.get("rule") == "resume"]
+        records.append((path, recorded or runtime, [moment for moment in resumed if moment is not None and moment >= since]))
     turns, skipped = runner_turns(root, run)
     return context_measure({"run": run["id"]}, host or next((wrote for _, wrote, _ in records if wrote), None), None,
                            over, since, runner_part(turns), skipped, seen, records)
@@ -5362,6 +5680,13 @@ def main(argv) -> int:
             return 3
         except Exception as exc:  # a usage error or a refusal: nothing was written
             print("DDL {}: {}".format("mail" if argv[0] == "mail" else "run", exc), file=sys.stderr)
+            return 2
+    if argv and argv[0] == "turn":
+        try:
+            gate.emit(turn_command(argv[1:]))
+            return 0
+        except Exception as exc:  # a usage error or a refusal: nothing was written
+            print("DDL turn: " + str(exc), file=sys.stderr)
             return 2
     if argv and argv[0] == "restore":
         try:

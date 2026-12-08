@@ -55,8 +55,10 @@ implementations.
 - The exceptions are the report's preparation and its prepared question; neither
   grants work permission. Before the question, or after an actual request for
   clarification, read-only tools may clarify the report, never begin the next phase.
-- While every pending question has `holds`, in-grant edits, and tests and checks
-  naming their paths, outside the held files go on; nothing else does (Approval).
+- While every pending question has `holds` or is a queued Exit gate (Turn),
+  in-grant edits, and tests and checks naming their paths, outside the held
+  files go on, in a Turn also commits, Card operations, Delivery and the
+  workers' calls; exits wait; nothing else does (Approval).
 
 ## Reading map
 
@@ -69,6 +71,7 @@ implementations.
 | [Git review](git-review.md) | An ordinary commit or push, in any command | [{Host}](hosts/{host}/git-review.md) |
 | [Run](run.md) | A plan's grant; the Run it starts and reports | [{Host}](hosts/{host}/run.md) |
 | [Flow](flow.md) | A runner, a resource (`measure`, `remote`, `service`), mail or a `restore` | [{Host}](hosts/{host}/flow.md) |
+| [Turn](turn.md) | A human's finding, Verdict or send request where the notebook has `## Turn`; a Rolling close | [{Host}](hosts/{host}/turn.md) |
 | [Command authoring](command-authoring.md) | Creating or changing a command | [{Host}](hosts/{host}/start.md) (at Start) |
 
 Read the operation before the action, when it is not already in context; once
@@ -90,6 +93,14 @@ and say what was omitted and where the whole is.
 **Snapshot:** The gate's `snapshot` (Host), a commit of the work tree at
 `refs/ddl/snapshots/<run id | adhoc>/<UTC stamp>-<item | snap>`; it moves no
 branch, index or file; `--git-dir` and `--work-tree` inside the root.
+
+**Reader's words:** The notebook (its reasons, technologies, labels) and an
+agent's instructions are context for deciding, never a reader's text. What a
+reader sees (screen, message, document, code comment, test name, commit
+message, report) comes from the Experience's outputs and the reader's state,
+in the reader's words; a technology the reader must use, choose or meet is
+content. A notebook label may follow the words it stands for, never replace
+them, and stays out of a commit subject and every published file and message.
 
 ## Interruption
 

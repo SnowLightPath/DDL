@@ -2,13 +2,14 @@
 
 > このページは翻訳者、編集者、エージェントが日本語版を保守するための内部資料です。DDL を使う方は[基本ガイド](./design_philosophy.md)や[詳説版](./design_philosophy_extended.md)をご覧ください。
 
-この用語集は英語版（`docs/en/`）を正本として日本語版（`docs/ja/`）を訳すときの対応表である。保守者は訳し直すときにこの表に従い、表に無い語を新しく訳したら表に足す。機械検査（design.md の V35）は「使わない訳」の列の語が日本語版に残っていないか、主要な訳語が日本語版に現れているかを確かめる。
+この用語集は英語版（`docs/en/`）を正本として日本語版（`docs/ja/`）を訳すときの対応表である。保守者は訳し直すときにこの表に従い、表に無い語を新しく訳したら表に足す。機械検査（`python3 -I tools/check_ddl.py docs`）は「使わない訳」の列の語が日本語版に残っていないか、主要な訳語が日本語版に現れているかを確かめる。
 
 ## 翻訳・編集の方針
 
 - 節の名前とディレクティブは英語のまま書く。Experience、Binding Decisions、Direction、Acceptance Gates、Validation、Scopes、Principles、Intent、Detection Targets、`+++STOP`、`+++SWARM`、`+++NEVER`、`+++DDL_REPORT`、D1 や G7 の名前、`passed` や `Unbound:` のような印は訳さない。操作と実装の節の名前（Read when、Syntax、Operands、Operation、Formats、Example、Exceptions、Implementation、Mapping、Observed、Coverage）と入口の節 Host は節を指すときは英語のまま書き、内容を述べるときは表の訳語で書く。
+- Turn の名前は英語のまま書く。Turn、Stage、Card、Lead's call、Turn gate、Background gate、Release gate、Exit gate、Sentinel、Field record、Delivery、Rollback、Watch points、Verdict、Essential、Mechanical、Turn contract、Rolling close、Away run と、ラベルの役割 Try、Field、Choose、Away は訳さず、カタカナにも日本語の造語にもしない。ノートの節 `## Turn` とその英語のキーもそのまま書く。似た日本語の語とは別のものとして扱い、違いを表の備考に書く（Stage と段階、Field record と `記録` の行、Delivery と便りの「届いた」、Rollback と保存点と戻す先のコミット、Mechanical と「機械的な」、Rolling close と Close、Background gate と背景のワーカー、大文字の Turn と手番、Turn contract と契約、Card のラベルとラベル）。Turn を述べる地の文の一般の語（版、発見、症状、作り物、本物の使用、Card の置き場、端の場合、切れ目、Turn の許諾）は表の訳語で書く。
 - 固有名詞と文献は原文のまま書く。人名（Clark & Chalmers、Nonaka & Takeuchi など）、組織と製品（Anthropic、OpenAI、Claude Code、Codex、Spec Kit、Kiro、Tessl、Next.js）、方法論の略語（SECI、DocDD、ADR、TDD、DbC、SDD、AI-DLC、MCP）、ファイル名と識別子（design.md、CLAUDE.md、AGENTS.md、`.claude/settings.json`、`explorer`、`worker`）はそのまま。参考文献の節は英語のままにする。
-- 見出しは日本語に訳す。ただし節の名前（Experience など）と固有名詞を含む見出しはそのまま残す。訳した見出しの例: In the Harness Era は「ハーネス時代」、Background: The Session Discontinuity Problem は「背景: セッションの断絶という問題」、Core Principle は「中核の原則」、Roles: Human and LLM は「役割: 人間と LLM」、Stay Flexible は「柔軟に」、Anti-Patterns は「アンチパターン」、Summary は「まとめ」、Option 1: Pure Discipline は「選択肢1: 規律だけ」、STOP Gates は「STOP ゲート」。見出しの数と階層は英語版と一致させる（V35）。
+- 見出しは日本語に訳す。ただし節の名前（Experience など）と固有名詞を含む見出しはそのまま残す。訳した見出しの例: In the Harness Era は「ハーネス時代」、Background: The Session Discontinuity Problem は「背景: セッションの断絶という問題」、Core Principle は「中核の原則」、Roles: Human and LLM は「役割: 人間と LLM」、Stay Flexible は「柔軟に」、Anti-Patterns は「アンチパターン」、Summary は「まとめ」、Option 1: Pure Discipline は「選択肢1: 規律だけ」、STOP Gates は「STOP ゲート」。見出しの数と階層は英語版と一致させる（同じ検査が確かめる）。
 - em-dash（—）は使わない。読点、括弧、コロンで書く。コード、表、引用、見出しの構造は英語版に合わせる。
 - コードブロック内の図は、概念名だけのもの（§1 の図、The Loop）は英語のまま、文を含むもの（§3 の STOP ゲートや SWARM の図）は訳す。
 - 同じ英語の語には同じ日本語を当てる。文脈で訳し分ける語は表の備考に書く。
@@ -39,7 +40,7 @@
 | instruction（規則としての指示） | 指示 |  | prompt とは区別する |
 | prompt（ワーカーに渡す文） | プロンプト |  | 「ワーカーのプロンプト」。prompt を「指示」と訳さない |
 | mechanism | 仕組み | メカニズム |  |
-| mechanical | 機械的な |  |  |
+| mechanical | 機械的な |  | 一般の形容（「機械的に導く」「機械的なゲート」）。Turn の Mechanical（手順で見つかる穴）は英字のまま書き、「機械的な」とは訳さない（Essential / Mechanical の行） |
 | enforce / enforcement | 執行する / 執行 | 強制力 | 指示が規則を述べ、仕組みが執行する |
 | gate | ゲート | 門 | STOP gate は「STOP ゲート」、human gate は「人間のゲート」、gate hook は「ゲートの hook」。Acceptance Gates は英語のまま。検査では「専門」のような複合語の「門」を除く |
 | human gate | 人間のゲート | 承認点 | 人間が見て承認する地点 |
@@ -54,13 +55,13 @@
 | agent | エージェント |  |  |
 | subagent | サブエージェント |  |  |
 | worker | ワーカー |  |  |
-| lead / lead agent | リード / リードエージェント |  |  |
+| lead / lead agent | リード / リードエージェント |  | Turn を率いる会話も「リード」（Turn のリード）。Turn の Run は 1 つの会話が率い、Card の操作、人間への質問、送信はリードだけが行う |
 | spawn（ワーカーを） | 起動する | ワーカーを生成、エージェントを生成 | `spawn:` フィールドは英字のまま |
 | spawn depth / nesting | 起動の深さ / 入れ子 |  |  |
 | fan out | 並列に割り振る |  | 「スコープごとに割り振る」も可。4通りあった訳を一つに |
 | team / team primitive | チーム / チームの基本機能 |  | primitive は実行環境が備える基本機能 |
 | role | 役割 | 役目 | 「役」一字でも書かない |
-| turn（エージェントの手番） | 手番 |  | 「end the turn」は「手番を終える」 |
+| turn（エージェントの手番） | 手番 |  | 「end the turn」は「手番を終える」。大文字で始まる Turn（使って直すループ）とは別であり、Turn を「手番」とは訳さない（Turn の行） |
 | halt | 停止する |  |  |
 | blocking | ブロッキング |  |  |
 | approval / approve | 承認 / 承認する |  |  |
@@ -102,14 +103,14 @@
 | instruction set | 命令セット | 指示セット | ISA のたとえ。入口の表（十の命令）。directive は「ディレクティブ」のまま。directive の行（「命令」とは訳さない）と整合させる |
 | instruction（ISA のたとえ。`+++` ディレクティブ一つ一つ） | 命令 |  | ISA。directive は「ディレクティブ」のまま。規則としての instruction は「指示」の行に従う |
 | specification（protocol の） | 仕様 |  | 命令セット仕様 |
-| instruction-set reference | 命令セット仕様 |  | protocol の形式（P16）。「命令セットの参照資料」とは訳さない |
+| instruction-set reference | 命令セット仕様 |  | protocol の形式。「命令セットの参照資料」とは訳さない |
 | protocol tree | プロトコルの木 |  | 入口と操作の二段。実装は導入時に畳み込む。「各ホストが受け取るプロトコルの木」 |
-| tier（protocol の木の二段） | 段 |  | 「二段からなる」。Direction の stage は「段階」 |
+| tier（protocol の木の二段） | 段 |  | 「二段からなる」。Direction の stage は「段階」、Turn と対になるループの Stage は英字のまま |
 | entry（protocol の入口。`SKILL.md`） | 入口 | エントリ | 命令セット（十の命令の表）と読み込み地図を持つ。読み込み地図は操作、読む場面、実装の 3 列であり、導入されたスキルでは実装の列が操作の Implementation 節か入口の Host 節を指す |
 | reading map | 読み込み地図 | 読み込みマップ |  |
-| operation（protocol の操作。入口の隣の 8 本） | 操作 | 参照資料、例の資料 | approval.md、parallel-work.md、notebook.md、close.md、git-review.md、run.md、flow.md、command-authoring.md。各操作は短い例を一つ持ち、別の例集は無い。節の名前 Operation（動作）とは区別する。Git の action や「外に出る操作」のような一般の「操作」は文脈で区別し、protocol の 8 本を指すときだけ「操作」を節やファイルの種類の名前として使う |
+| operation（protocol の操作。入口の隣の 9 本） | 操作 | 参照資料、例の資料 | approval.md、parallel-work.md、notebook.md、close.md、git-review.md、run.md、flow.md、turn.md、command-authoring.md。各操作は短い例を一つ持ち、別の例集は無い。節の名前 Operation（動作）とは区別する。Git の action や「外に出る操作」のような一般の「操作」は文脈で区別し、protocol の 9 本を指すときだけ「操作」を節やファイルの種類の名前として使う。「Card の操作」は Card への `gh` の呼び出しを指す一般の語 |
 | command authoring（操作の名） | コマンド作成 |  | 「コマンド作成の操作」。コマンドのテンプレートはその Example にある |
-| Run（操作の名。承認された計画一つ分の作業も指す） | Run |  | 英字のまま書く。操作を指すときは「Run の操作」、作業を指すときは「セッションまたは Run」のように書く。動詞の run（コマンドを走らせる）とは区別する |
+| Run（操作の名。承認された計画一つ分の作業も指す） | Run |  | 英字のまま書く。操作を指すときは「Run の操作」、作業を指すときは「セッションまたは Run」のように書く。動詞の run（コマンドを走らせる）とは区別する。Turn の Run は計画ではなく Turn の許諾の承認から始まり、Card を項目とする（「Turn の Run」） |
 | Flow（操作の名） | Flow |  | 英字のまま書く。操作を指すときは「Flow の操作」と書く。`runner`、リソース（`measure`、`remote`、`service`）、便り、`restore` の規則を持つ。数の行のラベル `Flow`（`稼働`）とも、アンチパターンの分野の Flow（流し方）とも別 |
 | command template | コマンドのテンプレート | 雛形 | command-authoring.md の Example にある |
 | Read when / Read before（操作と実装の節） | 読む場面 |  | 操作と実装の 1 番目の節。読み込み地図の 2 列目。節を指すときは Read when と英字で書く |
@@ -122,8 +123,8 @@
 | Exceptions（操作の節） | 例外 |  | 動作が決めない状況と振る舞いの対 |
 | boundary（一般の境界） | 境界 | 境界線 | 入力の境界など。操作の節は Exceptions（例外） |
 | Implementation（操作の節） | 実装 |  | 操作の 8 番目の節。導入されたスキルではホストの実装（Mapping、Observed、Coverage）がここに畳み込まれる。`hosts/` の実装（ファイル）とは文脈で区別する |
-| `hosts/`（protocol の実装を置くディレクトリ） | `hosts/` |  | ディレクトリ名は英字のまま。正本にだけあり、導入されたプロトコルには無い。中の 12 本は次の行の「実装」 |
-| implementation（`hosts/` の 12 本） | 実装 | 実行環境の資料、ホスト資料 | `hosts/claude/` と `hosts/codex/` の 12 本。ホストごとに 6 本であり、導入されたプロトコルに `hosts/` は無く、自分のホストの 6 本を入口と操作に畳み込んで持つ。`start.md` は入口の Host 節に、`approval.md`、`parallel-work.md`、`git-review.md`、`run.md`、`flow.md` は同じ名前の操作の Implementation 節に入る。Read when、Mapping、Observed、Coverage を持つ。節の名前の近くでは「`hosts/` の実装」と書く。`hosts/` は英字のまま。旧称 host file、runtime file は使わない |
+| `hosts/`（protocol の実装を置くディレクトリ） | `hosts/` |  | ディレクトリ名は英字のまま。正本にだけあり、導入されたプロトコルには無い。中の 14 本は次の行の「実装」 |
+| implementation（`hosts/` の 14 本） | 実装 | 実行環境の資料、ホスト資料 | `hosts/claude/` と `hosts/codex/` の 14 本。ホストごとに 7 本であり、導入されたプロトコルに `hosts/` は無く、自分のホストの 7 本を入口と操作に畳み込んで持つ。`start.md` は入口の Host 節に、`approval.md`、`parallel-work.md`、`git-review.md`、`run.md`、`flow.md`、`turn.md` は同じ名前の操作の Implementation 節に入る。Read when、Mapping、Observed、Coverage を持つ。節の名前の近くでは「`hosts/` の実装」と書く。`hosts/` は英字のまま。旧称 host file、runtime file は使わない |
 | the host's `start.md` | ホストの `start.md` |  | 正本では Phase 0 で入口とともに読む実装。導入されたスキルでは入口の Host 節に畳み込まれる。「起動資料」とは訳さない |
 | Host（入口の節） | Host |  | 導入されたスキルの入口にある節。ホストの `start.md` を畳み込んだもの。節を指すときは英字のまま、内容を述べるときは「ホストの実装」 |
 | fold / folded | 畳み込む / 畳み込まれた |  | 導入時にホストの実装を入口の Host 節と操作の Implementation 節に入れること。「統合する」「取り込む」とは訳さない |
@@ -138,7 +139,7 @@
 | phase（固有名: Phase 0 など） | Phase |  |  |
 | phase（一般） | フェーズ |  |  |
 | scope / cross-scope | スコープ / スコープをまたぐ | クロススコープ |  |
-| stage | 段階 |  | 表の見出し Stage は英字のまま |
+| stage | 段階 |  | Direction の段階と「Close 段階」。表の見出し Stage は英字のまま。Turn と対になるループの Stage は英字のまま書き、「段階」とは訳さない（Stage の行） |
 | lane | レーン |  |  |
 | outlook | 見通し |  | Direction の意味 |
 | bind / binds / binding | 拘束する / 拘束 |  | 「Why it binds」は表の見出しのまま |
@@ -152,7 +153,7 @@
 | principle / design principles | 原則 / 設計原則 |  | 「方針」「デザイン」とは訳さない |
 | discipline（規律の意味） | 規律 |  |  |
 | discipline（分野の意味。the discipline had a name） | 分野 |  |  |
-| contract | 契約 | 約束 | DbC も Direction の文脈も「契約」 |
+| contract | 契約 | 約束 | DbC も Direction の文脈も「契約」。ノートの `## Turn` の節は Turn contract と英字のまま書き、「Turn の契約」とは訳さない（Turn contract の行） |
 | rigid (process) | 硬直した（プロセス） | 紋切り型 |  |
 | hold（ハーネスがループの一部を） | 担う |  | 「守る」とは訳さない |
 | fixed（人間が固定したこと） | 固定した |  | 「決めた」に弱めない |
@@ -162,7 +163,7 @@
 | trust / untrusted | 信頼する / 未信頼の |  |  |
 | sandbox | サンドボックス |  |  |
 | token | トークン |  |  |
-| label | ラベル |  |  |
+| label | ラベル |  | Card のラベルも「ラベル」（「Choose のラベル」）。その 4 つの役割の名前 Try、Field、Choose、Away と contract のキー Labels は英字のまま（Labels の行）。ワーカーのラベル（`spawn:`）とは文脈で区別する |
 | layer | 層 | レイヤー |  |
 | report / `+++DDL_REPORT` | 報告 / `+++DDL_REPORT` | レポート |  |
 | prepare / preparation（報告や確認案を） | 準備する / 準備 |  | 質問の前に報告の全文をファイルに書くこと。`prepare-report` と `prepare-git-review` は英字のまま |
@@ -177,10 +178,10 @@
 | reasoning item（Codex の記録） | 推論の項目 |  | Codex の記録の reasoning。ゲートは読まない |
 | count lines（ゲートの `report` が出力する 4 行と、Run の `Flow`、`Context`、`Traffic` の行。`Questions` line、`Waiting` line など） | 数の行（`問い` の行、`待ち` の行など） |  | ラベルは英語で `Questions`、`Records`、`Waiting`、`Denials`、`Grant`、`Flow`、`Context`、`Traffic`、日本語で `問い`、`記録`、`待ち`、`拒否`、`許諾`、`稼働`、`コンテキスト`、`やりとり`。`Questions` の行の `open` は `未回答`（まだ回答のない質問）。ラベルはゲートが出力するとおりに書き、本文の question は「質問」のままにする。サブコマンドの `report` は英字のままコード体で書き、「報告」とは訳さない |
 | not measured | `未計測` |  | 数の行のうち導き出せない値。推定した値では置き換えない。コード体で書く |
-| snapshot（ゲートの `snapshot` が作る途中の版） | 保存点 |  | 枝、index、作業ツリーを動かさずに作業ツリーを記録するコミット（`refs/ddl/snapshots/…`）。サブコマンドの `snapshot` は英字のままコード体で書く |
-| grant（計画が名指しする範囲、予算、期限） | 許諾 |  | `/realize` の計画の質問で人間が承認の選択肢を送信したときに、ゲートの `hook` が記録する。期限でだけ終わる。数の行のラベル `許諾` と同じ語。hook の allow（許可）と人間の approval（承認）とは区別する。許諾の scope は「範囲」と訳し、design.md の Scopes や作業単位の scope は「スコープ」の行に従う |
-| exit / exit gate | 出口 / 出口のゲート |  | 手元の戻せる作業の外へ出る操作。枝に残るコミットと push は中身に結んだ Git の確認を通り、どの許諾も出口には及ばない。outward-facing action（外に出る操作）を含む語 |
-| human attention | 人間の注意 |  | 「人間の注意は予算です」（P23）。人間の注意深さ（carefulness）とは区別する |
+| snapshot（ゲートの `snapshot` が作る途中の版） | 保存点 |  | 枝、index、作業ツリーを動かさずに作業ツリーを記録するコミット（`refs/ddl/snapshots/…`）。サブコマンドの `snapshot` は英字のままコード体で書く。Turn の Rollback（1 つ前の版へ戻す contract の命令）とは別 |
+| grant（計画が名指しする範囲、予算、期限） | 許諾 |  | `/realize` の計画の質問で人間が承認の選択肢を送信したときに、ゲートの `hook` が記録する。期限でだけ終わる。数の行のラベル `許諾` と同じ語。hook の allow（許可）と人間の approval（承認）とは区別する。許諾の scope は「範囲」と訳し、design.md の Scopes や作業単位の scope は「スコープ」の行に従う。Turn では計画の代わりに Turn contract から作る（Turn の許諾の行） |
+| exit / exit gate | 出口 / 出口のゲート |  | 手元の戻せる作業の外へ出る操作。枝に残るコミットと push は中身に結んだ Git の確認を通り、どの許諾も出口には及ばない。outward-facing action（外に出る操作）を含む語。Turn の Exit gate は英字のまま書き、同じものを指す。Turn では手元のコミットが尋ねずに進み、送信の確認は貯めて切れ目に 1 回尋ねる（Exit gate の行） |
+| human attention | 人間の注意 |  | 「人間の注意は予算です」（基本ガイドの「役割: 人間と LLM」）。人間の注意深さ（carefulness）とは区別する |
 | reversible | 戻せる |  | 保存点から戻せること。「戻せて手元にとどまる作業」 |
 | protected file | 保護されたファイル |  | どの許諾も及ばないファイル。Git のファイル、CI のワークフロー、台帳、エージェント、エディタ、direnv（`.envrc`）の設定、指示ファイル、ノートと履歴ファイル |
 | standalone command | 単独で呼んだコマンド |  | `/reflect`、`/docs`、`/resonate`、`/refactoring` を単独で呼ぶこと。呼び出しそのものがその対象への承認になる |
@@ -203,9 +204,9 @@
 | static check | 静的な検査 |  | 走らせずに文、構造、形式を調べる検査。確かめの手段の 1 つ。checks は「検査」の行に従う |
 | random walk | ランダムウォーク |  | 操作を無作為な順に重ねて規則に照らす確かめ。確かめの手段の 1 つ |
 | adversarial verification | 敵対的な確かめ |  | 確かめる役が通す理由を探さずに変更を壊しにいく確かめ（規則の反転、境界、ランダムウォーク）。「別のモデルによる敵対的な確かめ」と書く。verification は「確かめ」と書き、Validation の「検証」とは区別する |
-| live run（モデルの） | 実走 |  | モデルを実際に走らせること。各文書の初出に「（モデルを実際に走らせること）」を添える。数を積んでも保証にはならない。ホストを実機で確かめること（実機確認）とは区別する |
-| deliver（人間に） | 届ける |  | 確かめを通った作業を Close 段階で閉じて人間に届けること。人間が使って分かったことが次の作業の入力になる。リモートのマシンへの受け渡し（handover）とは別の語 |
-| background worker / completion notice | 背景のワーカー / 完了の通知 |  | 完了の通知は人間の発言ではない |
+| live run（モデルの） | 実走 |  | モデルを実際に走らせること。各文書の初出に「（モデルを実際に走らせること）」を添える。数を積んでも保証にはならない。ホストを実機で確かめること（実機確認）とも、人間が成果物を使う本物の使用（real use）とも区別する |
+| deliver（人間に） | 届ける |  | 確かめを通った作業を Close 段階で閉じて人間に届けること。人間が使って分かったことが次の作業の入力になる。リモートのマシンへの受け渡し（handover）とは別の語。Turn では版ごとの Delivery であり、名詞は英字のまま書く（Delivery の行） |
+| background worker / completion notice | 背景のワーカー / 完了の通知 |  | 完了の通知は人間の発言ではない。Turn の Background gate（Delivery のあとに走る検査）とは別 |
 | scheduled prompt | 予約した入力 |  | cron や wakeup のように予約が始めた手番の入力。人間の入力ではなく、STOP の待機を終わらせない |
 | symbolic link | シンボリックリンク | シムリンク | 利用者レベルの導入がホームに置くリンク。Codex のエージェント定義だけは通常のファイル（写し）で置く |
 | serial part | 直列の部分 |  | 書き手を増やしても縮まない部分（人間の確認、統合、長い確かめ） |
@@ -220,12 +221,13 @@
 | commit（許諾のコマンドの種類） | `commit` |  | 許諾が名指しすると、ステージしたファイルがすべて許諾の内にある通常の手元のコミットを尋ねずに通す。ゲートは台帳に記録して数える。保護されたファイルはそのパスをそのまま名指ししたときだけ含められる |
 | fine-grained（コミットが） | 細かく残す |  | コミットを細かく残したまま、承認は送信のときの 1 回にまとまる |
 | push review | 送信の確認 |  | push の Git の確認。送るすべてのコミットをメッセージと差分つきで示す。`記録` の行の語と同じ |
-| Records（`report` の行） | `記録` の行 |  | Run のコミットの数、そのうち許諾の内で通った数、送信の確認の数 |
+| Records（`report` の行） | `記録` の行 |  | Run のコミットの数、そのうち許諾の内で通った数、送信の確認の数。Turn の Field record（本物の使用が残すもの）とは別 |
+| Turns / Cards / Exit gate（`report` の行） | `Turn` の行 / `Card` の行 / `Exit gate` の行 |  | Turn の Run で `記録` の行のあとに続く 3 行。ラベルは英語で `Turns`、`Cards`、`Exit gate`、日本語で `Turn`、`Card`、`Exit gate`。Turn と版の数、言ってから版まで、版から Verdict までの時間の中央値、開いた Card と閉じた Card の数、NG と Rollback の数、Exit gate で終了した待ちの回数と待ち時間の中央値と最長、待ちで止まった呼び出しの数（項目の数ではない）を示す。導き出せない値は `未計測` |
 | question kinds（plan、confirm、Git、other） | 質問の種類（計画、確認、Git、ほか） |  | `問い` の行が種類ごとに数える。記録の無い報告は「不明」 |
 | pin（`pin`） | `pin` |  | 英字のままコード体で書く。親リポジトリのサブモジュールを、同じ確認案の先の push が送ったコミットに結ぶ操作 |
 | superproject / submodule / gitlink | 親リポジトリ / サブモジュール / サブモジュールの参照 |  |  |
 | `close` item | `close` の項目 |  | Run の項目の種類。リードのコミットと push を表す。依存が済むまで、Run の途中の push は断られる |
-| the commit to undo them to | 戻す先のコミット |  | push しない Close の報告がコミットの一覧とともに示す |
+| the commit to undo them to | 戻す先のコミット |  | push しない Close の報告がコミットの一覧とともに示す。Turn の Rollback とは別 |
 | end / lift（STOP を） | 終わらせる |  | 許諾は STOP を終わらせない。待機中の質問が止める項目を名指ししているあいだだけ、許諾の内のほかの作業が進む |
 | Principles of a Run（§3.7 の見出し） | Run の原則 |  |  |
 | head count | 人数 |  | 「人数ではなく直列の部分を減らす」 |
@@ -242,7 +244,7 @@
 | amendment / `amend` | 改定 / `amend` |  | Run のあいだに承認された `/draft`。リードが項目の境界で取り込む |
 | item boundary | 項目の境界 |  |  |
 | promotion candidate / demotion candidate | 上げる候補 / 下げる候補 |  | ゲートのラベルと同じ語。出口はどちらの候補にもならない |
-| edition（`project` の push） | 公開版 |  | 同じ確認案の先のコミットから、含めるものの一覧と重ねるディレクトリで組み立てる版 |
+| edition（`project` の push） | 公開版 |  | 同じ確認案の先のコミットから、含めるものの一覧と重ねるディレクトリで組み立てる版。Turn の版（version）とは別 |
 | include list / overlay directory | 含めるものの一覧 / 重ねるディレクトリ |  |  |
 | owner lane | 持ち主のレーン |  | 各ファイルに 1 つだけ |
 | safe point | きりのよいところ |  | いまの呼び出しを終え、作業を許諾の内でコミットするか保存点に残したところ |
@@ -271,8 +273,35 @@
 | progress file | 進捗ファイル |  |  |
 | feature list | 機能リスト |  |  |
 | Core Loop / Support Commands | コアループ / サポートコマンド |  |  |
-| Close（Direction の最後の段階） | Close |  | 英字のまま。「Close 段階」と書く。reflect、docs、resonate、validate と 1 回の Git の確認で作業を終える段階 |
+| Close（Direction の最後の段階） | Close |  | 英字のまま。「Close 段階」と書く。reflect、docs、resonate、validate と 1 回の Git の確認で作業を終える段階。Stage の作業だけが持つ。Turn は Close 段階を持たず、Rolling close で閉じ続ける（Rolling close の行） |
 | close the work | 作業を閉じる |  | Close 段階で作業を終えること |
+| Turn（使って直すループ） | Turn |  | 英字のまま、大文字で始めて書く。人間が使って言った発見にリードが小さな版 1 つで返し、人間が一言の Verdict で返す往復であり、DDL の 2 つ目のループ。コマンドを持たず、Turn contract を持つプロジェクトで人間の発言から始まる。操作を指すときは「Turn の操作」と書く。小文字の turn（手番）とは別。数の行のラベル `Turn` も同じ語 |
+| Stage（書いてから作るループ） | Stage |  | 英字のまま書く。`/draft`、`/realize`、Close 段階と進むループで、Turn と対になる。「Stage で進む」「`/draft` の Stage」。Direction の段階（stage）とも protocol の木の段（tier）とも別であり、「Close 段階」「Direction の段階」は段階のまま |
+| Card | Card | カード | 英字のまま書く。非公開のリポジトリの GitHub の issue で、症状ごとに 1 枚立てる。人間の言葉、版ごとのコメント（版、変えたこと 1 行、Watch points、Lead's call）、Verdict を載せ、Turn の Run の項目になる。Card の操作はリードだけが行う。数の行のラベル `Card` も同じ語 |
+| Card repository | Card の置き場 |  | contract の Card の行が名指しする非公開の GitHub のリポジトリ。公開の置き場では Turn は開かない。Sentinel を置くディレクトリ（contract の Sentinels の行）も「Sentinel の置き場」と書く |
+| Labels（contract のキー）/ Try、Field、Choose、Away | Labels / Try、Field、Choose、Away |  | 英字のまま書く。Card のラベルの 4 つの役割で、人間の次の一手を表す。Try はいま確かめて Verdict を返す、Field は何もせず次の本物の使用を待つ、Choose は作る前に選ぶ、Away は不在のあいだに直させる。ラベルの無い Card はリードの番。名前は contract の Labels の行がプロジェクトの言葉で付けてよい。種類のラベル（bug）は付けない。一般の label は「ラベル」の行に従う |
+| Lead's call | Lead's call |  | 英字のまま書く。作り方、テスト、言葉の細部、端の場合をリードが推奨で決め、Card に 1 行残すこと。人間が違うと言えば次の Turn で戻す |
+| Turn gate / Background gate / Release gate | Turn gate / Background gate / Release gate |  | 英字のまま書く。Turn contract が Validation の ID で名指しする 3 つの検査。Turn gate は各 Delivery の前に上限の時間（既定は 3 分）の内に、Background gate は Delivery のあとに裏で、Release gate は Release ごとに 1 回走る。Background gate は背景のワーカー（background worker）とは別。人間のゲートでも STOP ゲートでもない |
+| Exit gate | Exit gate |  | 英字のまま書く。出口のゲート（exit gate の行）と同じものであり、push、公開、デプロイ、Release だけが確認を待ち、どの許諾も及ばない。push の Git の確認案は貯めて、人間がいる切れ目に尋ねる。公開、デプロイ、Release は、それぞれ `confirm` かホストの機能で中身に結んだ確認を取る。数の行のラベル `Exit gate` も同じ語 |
+| deploy | デプロイ | 配備 | Exit gate が待つ操作の一つ（push、公開、デプロイ、Release）。AI-DLC の「AI が監視するデプロイ」も同じ語 |
+| Sentinel / Sentinels（contract のキー） | Sentinel / Sentinels | センチネル | 英字のまま書く。直した発見ごとに足す普通のテストで、Field record の形を写し、言葉は作り物にする。Sentinels の行が置き場を名指しし、どの Turn gate も走らせる。Mechanical を決める |
+| Field record | Field record |  | 英字のまま書く。本物の使用が残すもので、リードだけが読み、Card には写さない。contract が置き場と日数を名指しする。数の行の `記録`（Records）とも、一般の動詞の「記録する」とも別 |
+| Delivery | Delivery | デリバリー | 英字のまま書く。Turn gate を通った版を contract の命令で人間に届けること。許諾の内の Delivery は手元で終わり、Rollback で戻せるものに限る。地の文では「届ける」「届く」と書いてよい（deliver の行）。便りの「届いた」（mail delivered）とは別 |
+| Rollback | Rollback | ロールバック | 英字のまま書く。人間が「戻して」と言ったときに 1 つ前の版を数秒で戻す contract の命令。保存点（snapshot）とも、ゲートの `restore`（戻す）とも、push しない Close の報告の戻す先のコミットとも別。数の行の `Rollback` も同じ語 |
+| Watch points | Watch points |  | 英字のまま書く。版ごとの Card のコメントに載せる、人間が見るところ（3 つまで、5 分で済む量） |
+| Verdict | Verdict | 評決 | 英字のまま書く。人間が版に返す一言（OK、NG、待ち）。OK は Card を閉じるが、Exit gate を承認しない。ゲートの `hook` の判定（allow と deny）とも、モデルの判定とも別 |
+| Essential / Mechanical | Essential / Mechanical |  | 英字のまま書く。Essential は本物の使用でしか分からない不具合で、人間が最初に見つけ、Verdict と Field record が決める。Mechanical は手順で見つかる穴で、Sentinel が決める。形容詞の mechanical（機械的な）とは別 |
+| Turn contract / `## Turn` | Turn contract / `## Turn` |  | 英字のまま書く。ノートの `## Turn` の節で、`/draft` が書いて人間が承認し、Turn のリードは書き換えない。キー（Card、Field record、Delivery、Rollback、Turn gate、Background gate、Release gate、Labels、Sentinels、Grant）も英字のまま。DbC や Direction の文脈の contract（契約）とは別 |
+| Turn grant | Turn の許諾 |  | Turn は英字のまま、grant は「許諾」の行に従う。ゲートが Turn contract から準備し、Turn を開くときに 1 回だけ尋ねる。範囲は Grant の行のパス、命令の種類は `build`、`test`、`check`、`snapshot`、`commit`、`card`、`deliver`、`rollback`、期限は 1〜7 日。許諾を尋ねた会話には Run が始まる前から効き、Run のリードとメンバー（runner のワーカーを含む）、およびこれらの会話の子エージェントにも効く。Card の操作、Delivery、Rollback を行えるのは Run の現在のリードだけ |
+| Rolling close | Rolling close |  | 英字のまま書く。Card が閉じるたびに裏で Sentinel を足し、Reflect を行い、手元にコミットして閉じ続けること。Close 段階（Close の行）とは別 |
+| Away run | Away run |  | 英字のまま書く。人間が指した Card か Away のラベルの付いた Card を、人間のいないあいだに直して 1 つの版で返すこと。そのあいだは何も尋ねない |
+| version（Turn の） | 版 |  | Turn が人間に届ける小さな変更の単位。`x.y.z` の番号を持ち、通常は 1 つずつ手元のコミットになる。コミットの `hook` があるときは、通常の Git の確認でコミットと push をまとめて承認するまで保存点のまま残す。`Turn` の行の「版」も同じ語。公開版（edition）、製品の版（Claude Code の版）、多言語のドキュメントの版、骨子の「短い版」とは文脈で区別する |
+| finding | 発見 |  | 人間が使って見つけたこと。数分で Card になる。「発見されたパターン」のような一般の語と同じ |
+| symptom | 症状 |  | Card は症状ごとに 1 枚。「直した症状がまた出たか」 |
+| made-up（名前と数が） | 作り物 |  | Card の証拠、Sentinel の言葉、例の名前と数。Field record の本文と名前の代わりに使う。「例（作り物）」 |
+| real use | 本物の使用 |  | 人間が成果物を本当に使うことで、Field record を残す。「本物で使っている最中」。実走（モデルを走らせること）とも実機確認とも別 |
+| edge cases | 端の場合 |  | Lead's call が決めるもの。境界（boundary）とは別の語 |
+| break（人間がいる） | 切れ目 |  | 人間がそこにいて仕事が区切れるところ（Verdict を返した直後、人間が「送って」と言ったとき）。Exit gate はここで 1 回尋ねる。「仕事の切れ目」（割り込みの研究）も同じ語 |
 | Tool-Assisted Option（短い文書の末尾のラベル） | ツール支援の選択肢 |  | §7 の見出し「選択肢4: ツールの支援」はそのまま |
 | stream / streaming | 書きながら伸びる / ストリーミング |  | 例文の中では状況に合わせる |
 | Distributed Cognition | 分散認知 |  | 見出しでは英語を添える |

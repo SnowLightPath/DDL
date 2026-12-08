@@ -29,7 +29,7 @@ CACHE = "pycache"  # the same name as ddl_gate_core.CACHE
 # first argument, a hook event or not, fails open when the core is missing: a hook must never deny by accident.
 SUBCOMMANDS = ("status", "prepare-report", "prepare-git-review", "report", "run-start", "run-item", "snapshot",
                "resources", "measure", "remote", "service", "runner", "restore", "mail", "run-join", "context",
-               "keep")
+               "keep", "turn")
 
 
 def cache_path():

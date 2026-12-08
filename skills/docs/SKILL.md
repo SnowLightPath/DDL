@@ -64,6 +64,7 @@ Lead integrates results and checks:
   D5: Structure Mismatch — A doc lies outside the documentation paths, or lacks the headings, that design.md lists for it
   D6: Wrong Names — Doc uses names that don't exist in codebase
   D7: Design Change — a fix would change a Binding Decision, a principle or a promised behavior instead of matching the document to the code
+  D8: Reader Leak — a document carries build internals, verification status, a notebook label or an instruction's words that its reader does not act on (Reader's words)
 
 D7 asks with options: apply the fix, leave it unapplied, or revise it.
 
@@ -74,11 +75,11 @@ D7 asks with options: apply the fix, leave it unapplied, or revise it.
 Make a snapshot by the entry's Snapshot rule (the gate's `snapshot`) before the first fix.
 
 +++DETECT:
-  D8: No Snapshot — the snapshot cannot be made (no gate, no Git repository, or a failure)
+  D9: No Snapshot — the snapshot cannot be made (no gate, no Git repository, or a failure)
 
-D8 asks with options: apply without a snapshot, or apply nothing.
+D9 asks with options: apply without a snapshot, or apply nothing.
 
-+++STOP: on D8
++++STOP: on D9
 
 Apply every fix inside the documentation files Phase 0 found, and a D7 fix only as its answer chose.
 

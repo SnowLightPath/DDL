@@ -45,6 +45,8 @@ def setUpModule():
 FIXTURES = ROOT / "tools/fixtures"
 AUDIT = "== exit audit"
 STARTUP = "== start-up (Claude Code)"
+# doctor's two Turn lines in a DDL project whose notebook has no `## Turn` and whose files lack the guidance Turn line.
+NO_TURN = ["info      Turn contract: none", "info      Turn line: none"]
 # What a gate prints for `context --startup`, and the two fields a gate with limits adds to it.
 SIZES = {"host": "claude", "startup": {"notebook": 31000, "guidance": 9000, "userGuidance": 15210, "memory": "not measured",
                                        "skills": {"count": 20, "bytes": 5972, "plugins": "not measured",
@@ -1999,12 +2001,12 @@ class SetupTest(unittest.TestCase):
                     for strict in (False, True):
                         lines, report = self.project_lines(project, *runtimes, strict=strict)
                         self.assertRegex(lines[0], rf"^info      DDL project: yes \(.*{re.escape(held)}:5\)$")
-                        self.assertEqual(lines[1:], [("not OK    " if strict else "info      ") + said])
+                        self.assertEqual(lines[1:], [("not OK    " if strict else "info      ") + said, *NO_TURN])
                         self.assertEqual((report.ok, report.bad), (0, int(strict)))
                 # A run for the other host alone says nothing of this host's file, strict or not.
                 for strict in (False, True):
                     lines, report = self.project_lines(project, other, strict=strict)
-                    self.assertEqual((len(lines), report.bad), (1, 0), lines)
+                    self.assertEqual((lines[1:], report.bad), (NO_TURN, 0), lines)
                 if whole:  # the whole doctor: the line stands under `== gate`, and strict alone makes it the one `not OK`
                     code, lines = self.doctor("--claude", "--codex", cwd=project)
                     self.assertEqual((code, lines[lines.index("== gate") + 2]), (0, "info      " + said), lines)
@@ -2017,17 +2019,61 @@ class SetupTest(unittest.TestCase):
                 (project / names.split(", ")[-1]).parent.mkdir(exist_ok=True)
                 (project / names.split(", ")[-1]).write_text("")
                 lines, report = self.project_lines(project, "claude", "codex", strict=True)
-                self.assertEqual((len(lines), report.bad), (1, 0), lines)
+                self.assertEqual((lines[1:], report.bad), (NO_TURN, 0), lines)
         # Outside a DDL project the gate says so, and nothing about a host's file.
         lines, report = self.project_lines(self.base, "claude", "codex", strict=True)
         self.assertEqual((len(lines), lines[0][:25], report.bad), (1, "info      DDL project: no", 0), lines)
 
-    def test_doctor_keeps_the_order_of_the_status_lines_and_counts_only_the_line_it_knows(self):
+    def test_doctor_shows_the_turn_lines_and_counts_a_fault_only_under_strict_and_a_host_s_only_where_selected(self):
+        self.install()
+        shutil.copy(self.fake_bin / "codex", self.fake_bin / "gh")  # doctor asks no forge: a gh call would be logged
+        # The guidance Turn line as the hosts' template has it, and a notebook whose Turn contract is whole.
+        guidance = (ROOT / "hosts/claude/guidance.md").read_text(encoding="utf-8")
+        turn = next(line for line in guidance.splitlines() if "starts or joins a Turn" in line) + "\n"
+        notebook = ("# App\n\n## Turn\n\n- Card: GitHub issues, acme/app-cards\n- Field record: runs/ (14 days)\n"
+                    "- Delivery: `python3 tools/deliver.py`\n- Rollback: `python3 tools/deliver.py --back`\n"
+                    "- Turn gate: V1 (3 minutes)\n- Sentinels: tests/sentinels/\n- Grant: src/**; 7 days\n\n"
+                    "## Validation\n\n```bash\n# V1 unit tests\npython3 -m unittest\n```\n")
+        project = self.base / "project"
+        project.mkdir()
+        (project / "CLAUDE.md").write_text("→ DDL-PROTOCOL\n\n## Notebook\n\n@design.md\n\n" + turn, encoding="utf-8")
+        (project / "AGENTS.md").write_text("# Codex\n")  # Codex's own file, without the Turn line
+        (project / "design.md").write_text(notebook, encoding="utf-8")
+        valid, one = "Turn contract: valid (acme/app-cards)", "Turn line: claude only (AGENTS.md lacks it)"
+        for runtimes, strict, mark in ((("claude", "codex"), False, "info"), (("claude", "codex"), True, "not OK"),
+                                       (("codex",), True, "not OK"), (("claude",), True, None)):
+            with self.subTest(runtimes=runtimes, strict=strict):
+                lines, report = self.project_lines(project, *runtimes, strict=strict)
+                self.assertEqual(lines[1:], ["info      " + valid] + ([f"{mark:<10}{one}"] if mark else []))
+                self.assertEqual((report.ok, report.bad), (0, int(mark == "not OK")))
+        # The whole doctor: the two lines stand under `== gate`, and under strict the host's line is the one `not OK`.
+        code, lines = self.doctor("--claude", "--codex", "--strict", cwd=project)
+        at = lines.index("== gate") + 2
+        self.assertEqual((code, lines[at:at + 2]), (1, ["info      " + valid, "not OK    " + one]), lines)
+        self.assertEqual([line for line in lines if line.startswith("not OK")], ["not OK    " + one])
+        # Keys at fault are the project's, counted whichever host is selected; a Turn line in each host's file is none.
+        (project / "design.md").write_text(re.sub(r"(?m)^- (Field record|Rollback): .*\n", "", notebook), encoding="utf-8")
+        (project / "AGENTS.md").write_text(turn, encoding="utf-8")
+        missing = "Turn contract: missing Field record, Rollback"
+        for runtimes in (("claude",), ("codex",)):
+            lines, report = self.project_lines(project, *runtimes, strict=True)
+            self.assertEqual((lines[1:], report.bad), (["not OK    " + missing, "info      Turn line: claude and codex"], 1))
+        # The line in Codex's file alone: the host that lacks it now is Claude.
+        (project / "CLAUDE.md").write_text("→ DDL-PROTOCOL\n\n## Notebook\n\n@design.md\n", encoding="utf-8")
+        other = "Turn line: codex only (CLAUDE.md lacks it)"
+        for runtimes, shown in ((("claude",), ["not OK    " + other]), (("codex",), [])):
+            lines, report = self.project_lines(project, *runtimes, strict=True)
+            self.assertEqual((lines[1:], report.bad), (["not OK    " + missing, *shown], 1 + len(shown)))
+        self.assertFalse(self.codex_log.exists(), "doctor runs neither gh nor the Codex executable")
+
+    def test_doctor_keeps_the_order_of_the_status_lines_and_counts_only_the_lines_it_knows(self):
         codex = "Instruction file: none for codex (AGENTS.md); the marker is in .claude/CLAUDE.md:12"
+        contract, one = "Turn contract: missing Field record, Rollback", "Turn line: claude only (AGENTS.md lacks it)"
         # Lines of another form are the gate's to explain: printed like any line of the status, never counted.
         unknown = ["Instruction file: none for gemini (GEMINI.md); the marker is in AGENTS.md:1",
-                   "Instruction file: none for codex", "Note: " + codex, codex + " (and more)"]
-        printed = ["DDL project: yes (/project/.claude/CLAUDE.md:12)", codex, *unknown, "Grant: one"]
+                   "Instruction file: none for codex", "Note: " + codex, codex + " (and more)",
+                   "Turn line: gemini only (GEMINI.md lacks it)", "Turn contract: missing", "Turn contract: valid"]
+        printed = ["DDL project: yes (/project/.claude/CLAUDE.md:12)", codex, contract, one, *unknown, "Grant: one"]
         real = subprocess.run
 
         def run(command, *args, **options):
@@ -2035,15 +2081,16 @@ class SetupTest(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, stdout="\n".join(printed) + "\n", stderr="")
             return real(command, *args, **options)
 
+        # The contract's fault is the project's, counted whatever the hosts; a host's line only for a selected host.
         with mock.patch.object(ddl_setup.subprocess, "run", run):
-            for runtimes, strict, shown, bad in (
-                    (("codex",), False, "info      " + codex, 0), (("claude", "codex"), True, "not OK    " + codex, 1),
-                    (("claude",), True, None, 0), (("claude",), False, None, 0)):
+            for runtimes, strict, marks in (
+                    (("codex",), False, ("info",) * 3), (("claude", "codex"), True, ("not OK",) * 3),
+                    (("claude",), True, (None, "not OK", None)), (("claude",), False, (None, "info", None))):
                 with self.subTest(runtimes=runtimes, strict=strict):
                     lines, report = self.project_lines(self.base, *runtimes, strict=strict)
-                    self.assertEqual(lines, [line for line in ["info      " + printed[0], shown,
-                                                               *("info      " + text for text in printed[2:])] if line])
-                    self.assertEqual((report.ok, report.bad), (0, bad))
+                    caught = [f"{mark:<10}{text}" for mark, text in zip(marks, printed[1:4]) if mark]
+                    self.assertEqual(lines, ["info      " + printed[0], *caught, *("info      " + text for text in printed[4:])])
+                    self.assertEqual((report.ok, report.bad), (0, marks.count("not OK")))
 
     def test_doctor_reads_the_gate_s_line_only_right_after_a_whole_first_line_that_says_yes(self):
         codex = "Instruction file: none for codex (AGENTS.md); the marker is in .claude/CLAUDE.md:5"
@@ -2061,6 +2108,10 @@ class SetupTest(unittest.TestCase):
         elsewhere = [['DDL project: no (no "→ DDL-PROTOCOL" line up to /a directory', codex, "of that name)"],
                      ["DDL project: yes (/a directory", codex, "of that name/.claude/CLAUDE.md:5)"],
                      ["DDL project: unknown (2)", codex], [yes, grant, codex], [codex, yes], [codex]]
+        # The Turn lines likewise, and the host's Turn line also anywhere but right after a contract line in its place.
+        contract, one = "Turn contract: missing Card", "Turn line: claude only (AGENTS.md lacks it)"
+        elsewhere += [["DDL project: no (/a directory", contract, one], [yes, grant, contract, one], [contract, one],
+                      [yes, one, contract], [yes, "Turn contract: missing", one], [yes, grant, one]]
         with mock.patch.object(ddl_setup.subprocess, "run", run):
             for printed in elsewhere:
                 with self.subTest(printed=printed):
@@ -2069,11 +2120,15 @@ class SetupTest(unittest.TestCase):
             printed = [yes, codex, grant]  # where the gate prints it, it counts as before
             lines, report = self.project_lines(self.base, "codex", strict=True)
             self.assertEqual((lines, report.bad), (["info      " + yes, "not OK    " + codex, "info      " + grant], 1))
-        # The gate itself, in directories whose names hold such a line: outside a DDL project and inside one
+            printed = [yes, contract, one, grant]  # so do the Turn lines right after the first line
+            lines, report = self.project_lines(self.base, "codex", strict=True)
+            self.assertEqual((lines, report.bad), (["info      " + yes, "not OK    " + contract, "not OK    " + one,
+                                                    "info      " + grant], 2))
+        # The gate itself, in directories whose names hold such lines: outside a DDL project and inside one
         # where both hosts have their file, nothing is counted, and no line begins with what the name holds.
         for marked in (False, True):
             with self.subTest(marked=marked):
-                project = self.base / f"a directory {int(marked)}\n{codex}\nof that name"
+                project = self.base / f"a directory {int(marked)}\n{codex}\n{contract}\n{one}\nof that name"
                 (project / ".git").mkdir(parents=True)  # the search for the marker ends here, so the status names it
                 if marked:
                     (project / "AGENTS.md").write_text("→ DDL-PROTOCOL\n", encoding="utf-8")

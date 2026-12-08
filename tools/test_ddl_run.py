@@ -17,7 +17,8 @@ and a fake codex: every refusal before any ssh or codex call, busy and twice-fai
 command's output tail and artifact hashes, the time limit, removal and `--keep`, the read-only and the approved
 service call, the schema and a sign-in; and `keep` (the saved output and its hash, the digest of a short and
 of a long output and its limit, the exit status, every refusal with nothing run and nothing saved), the output
-`remote` brings back whole, and the two lines a Run's report derives from its lead's record. Nothing reaches a
+`remote` brings back whole, the two lines a Run's report derives from its lead's record, and a Turn Run (its `turn`
+words and events, the runner's workers as its peers, its three report lines and its window). Nothing reaches a
 network or the real home.
 Every project, repository, state directory, grant store and output tree is disposable; this
 repository's tree is never the working directory of a gate process, and no snapshot is made outside
@@ -1328,11 +1329,12 @@ class ResourceTest(unittest.TestCase):
             root = ddl_gate_core.ledger_root(ddl_gate_core.project_decision(str(self.project)))
             return root, ddl_gate_core.project_key(root)
 
-    def grant(self, machines, commands=("remote-run",), ident=GRANT_ID, handover=("code",), paths=("**",)):
+    def grant(self, machines, commands=("remote-run",), ident=GRANT_ID, handover=("code",), paths=("**",), turn=None,
+              expires="2099-01-01T00:00:00+00:00"):
         root, key = self.project_key()
         grant = {"paths": list(paths), "commands": list(commands), "machines": list(machines),
-                 "handover": list(handover), "budget": {"minutes": 60, "fixAttempts": 1},
-                 "expires": "2099-01-01T00:00:00+00:00"}
+                 "handover": list(handover), "budget": {"minutes": 60, "fixAttempts": 1}, "expires": expires,
+                 **({"turn": turn} if turn else {})}
         path = self.grants / key / "grants" / (ident + ".json")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"id": ident, "projectKey": key, "root": root, "grant": grant,
@@ -2941,8 +2943,9 @@ class WaitingAndRestoreTest(RunFixture):
 
 
 class HoldAndOwnerTest(RunFixture):
-    """What N4's holds mean for the Run's own words: owner globs that hold what they say, a runner that leaves the
-    items a question still decides, and a restore that compares owners as the file system compares names."""
+    """What a queued question's holds mean for the Run's own words: owner globs that hold what they say, a runner
+    that leaves the items a question still decides, and a restore that compares owners as the file system compares
+    names."""
 
     def records(self, run, **holds):
         """A stand-in for the prepared records: R-<letter×16> → {holds, provisional?}."""
@@ -3293,12 +3296,13 @@ class CloseAndRecordsTest(RunFixture):
         self.assertEqual(ddl_run.records_line("en", None), "Records: not measured")
 
 
-# A fake `claude -p --output-format json`: logs its working directory and arguments, reads the prompt, and prints
-# one result object as told: MODE=fail (exit 1), MODE=error (an error result), MODE=empty (an empty result),
-# MODE=none (no JSON at all), else a successful result.
+# A fake `claude -p --output-format stream-json`: logs its working directory and arguments, reads the prompt, prints
+# the line that names its session (`s`), then one result object as told: MODE=fail (exit 1), MODE=error (an error
+# result), MODE=empty (an empty result), MODE=none (text, no result), else a successful result.
 FAKE_CLAUDE = r"""#!/bin/bash
 printf '%s|%s\n' "$(pwd)" "$*" >> "$FAKE_RUNNER_LOG"
 prompt="$(cat)"
+echo '{"type":"system","subtype":"init","session_id":"s","tools":[]}'
 case "$prompt" in
   *MODE=fail*) echo '{"type":"result","subtype":"error_during_execution","is_error":true,"result":""}'; exit 1 ;;
   *MODE=error*) echo '{"type":"result","subtype":"error_max_turns","is_error":true,"result":"stopped"}'; exit 0 ;;
@@ -3310,7 +3314,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"the claude
 
 
 class MailTest(RunFixture):
-    """N7's run lane: peers that join a Run, mail between them (data, from a byte cursor), the Mail line, and the
+    """The Run's mail lane: peers that join a Run, mail between them (data, from a byte cursor), the Mail line, and the
     runner with Claude workers (a fake `claude`)."""
 
     def setUp(self):
@@ -3517,7 +3521,8 @@ class MailTest(RunFixture):
         self.assertEqual((out / "I1.md").read_text(), "the claude answer")
         self.assertFalse((out / "I2.md").exists())
         calls = self.logged()
-        self.assertEqual(calls[0], "{}|-p --output-format json --permission-mode default --model a-model".format(self.root))
+        self.assertEqual(calls[0], "{}|-p --output-format stream-json --verbose --permission-mode default --model a-model"
+                         .format(self.root))
         self.assertFalse(any("dangerously" in call for call in calls))
         self.assertEqual(self.runner(run, "--host", "claude", code=3, PATH="/usr/bin:/bin")[0]["unavailable"],
                          "claude is not on PATH")
@@ -3571,6 +3576,304 @@ class MailTest(RunFixture):
             self.prompt(run, item, "DELAY=0.5\n")
         order = [(line["item"], line["status"]) for line in self.runner(run, "--stagger", "0") if line.get("status")]
         self.assertEqual(order[:2], [("I1", "running"), ("C1", "running")])  # a thinking and a run slot at once
+
+
+# What the gate records of an approved Turn contract in the grant (`grant.turn`).
+TURN = {"repo": "acme/app-cards", "delivery": "python3 tools/deliver.py", "rollback": "python3 tools/deliver.py --back",
+        "contract": "c" * 64}
+TURN_START = 1764000000.0  # the synthetic Turn Runs' start
+
+
+class TurnTest(RunFixture):
+    """The Turn's run lane: a Turn Run only from a recorded Turn grant, the `turn` words and their events, a runner's
+    workers as the Run's peers, and the report's three Turn lines and the Turn Run's window."""
+
+    def setUp(self):
+        super().setUp()
+        self.write(self.tmp / "runner-bin" / "claude", FAKE_CLAUDE)
+
+    def turn_run(self, expires=None):
+        """A Turn Run started from the Turn grant recorded for a new report (active for 3 days, a Turn grant's most
+        being 7): (its ID, the report's)."""
+        report = self.prepared()
+        self.grant([], commands=("card", "deliver", "rollback"), ident=report, paths=("src/**",), turn=TURN,
+                   expires=expires or ddl_gate_core.utc_stamp(time.time() + 3 * 86400))
+        return self.run_started([], report=report, turn=True)["run"], report
+
+    def ok(self, *argv):
+        code, stdout, stderr = self.call(*argv)
+        self.assertEqual((code, stderr), (0, ""), stdout)
+        return json.loads(stdout)
+
+    def no(self, *argv, says, cwd=None):
+        code, stdout, stderr = self.call(*argv, cwd=cwd)
+        self.assertEqual((code, stdout), (2, ""), stderr)
+        self.assertTrue(stderr.startswith("DDL {}: ".format(argv[0])), stderr)
+        self.assertIn(says, stderr)
+
+    def at(self, seconds, kind, session=None, host="claude", **fields):
+        """A ledger line `seconds` after TURN_START, of `session` (on `host`) or of the gate's subcommands."""
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, host if session else None, session, kind,
+                                       ts=ddl_gate_core.utc_stamp(TURN_START + seconds), **fields)
+
+    def rewrite(self, run, seconds=0, lead="L", **changes):
+        """The Run's record started `seconds` after TURN_START with `changes`, and its lead bound to session `lead`."""
+        record = dict(self.run_record(run), startedAt=ddl_gate_core.utc_stamp(TURN_START + seconds), **changes)
+        (self.run_dir(run) / "run.json").write_text(json.dumps(record))
+        (self.run_dir(run) / "peers.json").write_text(json.dumps({"lead": "lead", "peers": {"lead": {
+            "runtime": "claude", "session": lead, "cursor": 0, "joinedAt": record["startedAt"]}}}))
+
+    def report(self, run, language):
+        code, stdout, stderr = self.call("report", "--run", run, "--language", language)
+        self.assertEqual((code, stderr), (0, ""), stdout)
+        return stdout.splitlines()
+
+    def test_a_turn_run_starts_only_from_a_recorded_turn_grant(self):
+        plain = self.prepared()
+        with self.assertRaisesRegex(ValueError, "is no recorded Turn grant"):
+            self.run_started([], report=plain, turn=True)  # no grant
+        self.grant([], commands=("test",), ident=plain)
+        with self.assertRaisesRegex(ValueError, "is no recorded Turn grant"):
+            self.run_started([], report=plain, turn=True)  # a plan's grant
+        for value in (False, "yes", 1, None):
+            with self.subTest(turn=value), self.assertRaisesRegex(ValueError, "turn is true, for a Turn Run, or absent"):
+                self.run_started([], report=plain, turn=value)
+        self.assertFalse(pathlib.Path(self.root, ".ddl", "runs").exists())  # nothing started
+        run, report = self.turn_run()
+        record = self.run_record(run)
+        self.assertEqual((record["turn"], record["grant"], record["items"]),
+                         ({"contract": "c" * 64, "repo": "acme/app-cards"}, report, []))
+        self.assertNotIn("turn", self.run_record(self.start_run([])))  # a plan's Run is none
+        self.assertEqual(ddl_run.kinds_of(report, {"kind": "turn", "grant": {}}), ["turn"])  # its question's kind
+        self.assertEqual(ddl_run.REPORT_KINDS, ddl_gate_core.REPORT_KINDS)
+        # Any item may name its Card: an issue number from 1.
+        self.assertEqual(ddl_run.run_items([{"id": "C41", "kind": "write", "card": 41}]),
+                         [{"id": "C41", "kind": "write", "files": [], "after": [], "card": 41, "status": "ready"}])
+        for card in (0, -1, "41", True, 4.0):
+            with self.subTest(card=card), self.assertRaisesRegex(ValueError, "card is its Card's issue number"):
+                ddl_run.run_items([{"id": "C41", "kind": "write", "card": card}])
+
+    def test_the_turn_words_add_cards_and_write_the_turns_events_on_a_turn_run_only(self):
+        run, _ = self.turn_run()
+        (self.project / "src").mkdir()
+        self.assertEqual(self.ok("turn", run, "card", "C41", "--ref", "41", "--files", "./src/a.py", "src/b/**"),
+                         {"run": run, "event": "card", "item": "C41", "card": 41, "status": "ready"})
+        self.ok("turn", run, "card", "C42", "--after", "C41", "--ref", "42")
+        self.assertEqual(self.ok("turn", run, "card", "C43", "--ref", "43", "--files", "docs/x.md")["outside"],
+                         [{"item": "C43", "files": ["docs/x.md"]}])  # the Turn grant names src/** alone
+        for argv, says in ((("card", "C41", "--ref", "44"), "Run {} has an item C41 already".format(run)),
+                           (("card", "C44"), "usage: ddl_gate.py turn"), (("card", "C44", "--ref", "0"), "usage:"),
+                           (("card", "C44", "--ref", "x1"), "usage:"), (("card", "C44", "--ref", "1", "2"), "usage:"),
+                           (("card", "C44", "--ref", "1", "--ref", "2"), "usage:"),
+                           (("card", "C44", "--ref", "4", "--files"), "usage:"), (("card", "--ref", "4"), "usage:"),
+                           (("card", "C44", "--ref", "4", "--after", "C9"), "item C44: after names other items"),
+                           (("card", "C44", "--ref", "4", "--files", "../x"), "holds '..'"),
+                           (("card", "C44", "--ref", "4", "--files", "src"), "names a directory"),
+                           (("card", "C 44", "--ref", "4"), "an item id is"),
+                           (("begin",), "name items of Run"), (("begin", "C41", "C41"), "name items of Run"),
+                           (("begin", "C41", "C9"), "Run {} has no item C9".format(run)),
+                           (("version", "v1.4", "C41"), "a version is 1 to 4 whole numbers"),
+                           (("version", "1.2.3.4.5", "C41"), "a version is"), (("version", "1.4.21"), "name items"),
+                           (("verdict", "C41", "maybe"), "usage:"), (("verdict", "C41", "C42", "ok"), "usage:"),
+                           (("verdict", "C9", "ok"), "has no item C9"), (("close", "C41"), "usage:")):
+            with self.subTest(argv=argv):
+                self.no("turn", run, *argv, says=says)
+        with mock.patch.object(ddl_run, "MAX_RUN_ITEMS", 3):
+            self.no("turn", run, "card", "C44", "--ref", "44", says="at most 3 items")
+        self.no("turn", "N-1", "begin", "C41", says="usage:")
+        self.no("turn", "N-" + "0" * 12, "begin", "C41", says="is not in this project's ledger")
+        self.no("turn", self.start_run([{"id": "C41", "kind": "write"}]), "begin", "C41", says="is no Turn Run")
+        self.no("turn", run, "begin", "C41", says="a Run belongs to a DDL project", cwd=self.tmp / "elsewhere")
+        self.assertEqual(self.ok("turn", run, "begin", "C41", "C42"), {"run": run, "event": "turn", "items": ["C41", "C42"]})
+        self.assertEqual(self.ok("turn", run, "version", "1.4.21", "C41", "C42"),
+                         {"run": run, "event": "delivery", "version": "1.4.21", "items": ["C41", "C42"]})
+        for item, verdict in (("C41", "ok"), ("C42", "ng"), ("C43", "wait")):
+            self.assertEqual(self.ok("turn", run, "verdict", item, verdict),
+                             {"run": run, "event": "verdict", "item": item, "verdict": verdict})
+        self.assertEqual(self.run_record(run)["items"], [
+            {"id": "C41", "kind": "write", "files": ["src/a.py", "src/b/**"], "after": [], "card": 41, "status": "ready"},
+            {"id": "C42", "kind": "write", "files": [], "after": ["C41"], "card": 42, "status": "ready"},
+            {"id": "C43", "kind": "write", "files": ["docs/x.md"], "after": [], "card": 43, "status": "ready"}])
+
+        def written(kind):  # the gate's subcommand writes them: no host, no session
+            return [{key: value for key, value in event.items() if key not in ("v", "ts", "kind")}
+                    for event in self.events(kind)]
+
+        none = {"host": None, "session": None, "run": run}
+        self.assertEqual(written("card"), [dict(none, item="C4" + str(n), card=40 + n) for n in (1, 2, 3)])
+        self.assertEqual(written("turn"), [dict(none, items=["C41", "C42"])])
+        self.assertEqual(written("delivery"), [dict(none, version="1.4.21", items=["C41", "C42"])])
+        self.assertEqual(written("verdict"), [dict(none, item="C41", verdict="ok"), dict(none, item="C42", verdict="ng"),
+                                              dict(none, item="C43", verdict="wait")])
+
+    def test_the_runner_makes_each_worker_a_peer_of_the_run_once_its_output_names_its_session(self):
+        run, _ = self.turn_run()
+        for item in ("C1", "C2"):
+            self.ok("turn", run, "card", item, "--ref", item[1:])
+            self.prompt(run, item, "Write it.\n")
+        self.assertEqual(self.runner(run, "--stagger", "0")[-1]["done"], ["C1", "C2"])
+        peers = json.loads((self.run_dir(run) / "peers.json").read_text())
+        self.assertIsNone(peers["lead"])
+        for name in ("runner-C1", "runner-C2"):
+            entry = peers["peers"][name]
+            self.assertRegex(entry.pop("joinedAt"), r"^\d{4}-\d\d-\d\dT")
+            self.assertEqual(entry, {"runtime": "codex", "session": "t", "cursor": 0, "runner": True})
+        self.assertFalse(any(line.startswith("Mail:") for line in self.report(run, "en")))  # they read no mail
+        # Claude's workers by the stream's first line; a peer that joined under the name keeps it.
+        run = self.start_run([{"id": "c3", "kind": "write"}, {"id": "C4", "kind": "write"}])
+        self.assertEqual(self.call("run-join", run, "--peer", "runner-c3", "--runtime", "codex")[0], 0)
+        for item in ("c3", "C4"):
+            self.prompt(run, item, "Write it.\n")
+        lines = self.runner(run, "--host", "claude", "--stagger", "0")
+        self.assertEqual(lines[-1]["done"], ["c3", "C4"])
+        self.assertIn({"item": "c3", "unregistered": "a peer that joined holds the name runner-c3"},
+                      [{key: value for key, value in line.items() if key != "seconds"} for line in lines])
+        peers = json.loads((self.run_dir(run) / "peers.json").read_text())["peers"]
+        self.assertEqual((peers["runner-c3"]["session"], peers["runner-c3"].get("runner")), (None, None))
+        self.assertEqual((peers["runner-C4"]["runtime"], peers["runner-C4"]["session"]), ("claude", "s"))
+
+    def test_the_three_turn_lines_follow_records_in_either_language(self):
+        run, report = self.turn_run()
+        cards = [{"id": name, "kind": "write", "files": [], "after": [], "card": number, "status": status}
+                 for name, number, status in (("C41", 41, "done"), ("C42", 42, "done"), ("C43", 43, "ready"))]
+        self.rewrite(run, items=cards)
+        at = self.at
+        at(-120, "prompt", "L")  # the human's finding
+        at(-60, "prompt", "L", rule="notification")  # no human spoke
+        at(30, "prompt", "X")  # not the lead's
+        for seconds, name in ((0, "C41"), (10, "C42"), (20, "C43")):
+            at(seconds, "card", run=run, item=name, card=int(name[1:]))
+        at(60, "turn", run=run, items=["C41", "C42"])
+        at(1500, "delivery", run=run, version="1.4.21", items=["C41", "C42"])  # said 1620 s before
+        at(1800, "verdict", run=run, item="C41", verdict="ok")  # 300 s after
+        at(2100, "verdict", run=run, item="C42", verdict="ng")
+        at(3000, "prompt", "L")
+        at(3100, "turn", run=run, items=["C42"])
+        at(3700, "delivery", run=run, version="1.4.22", items=["C42"])  # said 700 s before
+        at(3820, "verdict", run=run, item="C42", verdict="ok")  # 120 s after
+        at(7200, "item", run=run, item="C41", status="done")  # 2 h a Card
+        at(10810, "item", run=run, item="C42", status="done")  # 3 h
+        at(5000, "allowed", "L", allow="rollback", id=report)
+        at(5001, "allowed", "L", allow="deliver", id=report)
+        at(5002, "allowed", "X", host="codex", allow="rollback", id=report)  # not the Run's
+        for hexid, asked, answered in (("1", 6000, 6020), ("2", 6500, 6525), ("3", 8000, 8780), ("4", 9000, 9100)):
+            at(asked, "asked", "L", id="G-" + hexid * 16)
+            at(answered, "answered", "L", id="G-" + hexid * 16, choice=0)
+        for seconds, session, rule in ((6010, "L", "stop"), (8100, "L", "queued"), (7000, "L", "stop"),
+                                       (6015, "L", "lead-only"), (6011, "X", "stop")):
+            at(seconds, "denied", session, rule=rule)
+        reviews = {hexid * 16: {"operations": [{"kind": "commit"}] + ([{"kind": "push"}] if hexid != "4" else [])}
+                   for hexid in "1234"}  # the fourth review commits only: no Exit gate
+
+        def load_git_review(hexid, runtime):
+            if hexid not in reviews:
+                raise ValueError("no such review")
+            return reviews[hexid], None
+
+        with mock.patch.object(ddl_gate_core, "load_git_review", load_git_review):
+            en, ja = self.report(run, "en"), self.report(run, "ja")
+        self.assertEqual(en[1:6], ["Records: commits 0 (inside the grant 0), push reviews 0",
+                                   "Turns 2 · versions 2 · said→version median 19 min · version→Verdict median 4 min",
+                                   "Cards opened 3, closed 2 (median 2.5 h) · NG 1 · Rollback 1",
+                                   "Exit gate 3 (wait median 25 s, longest 13 min) · calls stopped by waiting 2",
+                                   en[5]])
+        self.assertTrue(en[5].startswith("Waiting: "), en[5])
+        self.assertEqual(ja[2:5], ["Turn 2 回 · 版 2 · 言ってから版まで 中央値 19 分 · 版から Verdict まで 中央値 4 分",
+                                   "Card 開いた 3、閉じた 2（中央値 2.5 時間）· NG 1 · Rollback 1",
+                                   "Exit gate 3 回（待ち 中央値 25 秒、最長 13 分）· 待ちで止まった呼び出し 2"])
+
+    def test_what_cannot_be_derived_is_not_measured(self):
+        run, _ = self.turn_run()
+        self.assertEqual(self.report(run, "en")[2:5], [
+            "Turns 0 · versions 0 · said→version median not measured · version→Verdict median not measured",
+            "Cards opened 0, closed 0 (median not measured) · NG 0 · Rollback 0",
+            "Exit gate 0 (wait median not measured, longest not measured) · calls stopped by waiting 0"])
+        self.assertEqual(self.report(run, "ja")[2:5], [
+            "Turn 0 回 · 版 0 · 言ってから版まで 中央値 未計測 · 版から Verdict まで 中央値 未計測",
+            "Card 開いた 0、閉じた 0（中央値 未計測）· NG 0 · Rollback 0",
+            "Exit gate 0 回（待ち 中央値 未計測、最長 未計測）· 待ちで止まった呼び出し 0"])
+        # A delivery before any Turn, a closed Card with no `done` event, a review whose record is gone.
+        self.rewrite(run, items=[{"id": "C1", "kind": "write", "files": [], "after": [], "card": 1, "status": "done"}])
+        self.at(0, "card", run=run, item="C1", card=1)
+        self.at(10, "delivery", run=run, version="1.0", items=["C1"])
+        self.at(20, "prompt", "L")
+        self.at(30, "turn", run=run, items=["C1"])
+        self.at(40, "delivery", run=run, version="1.1", items=["C1"])
+        self.at(50, "asked", "L", id="G-" + "9" * 16)
+        self.at(60, "answered", "L", id="G-" + "9" * 16, choice=0)
+        self.assertEqual(self.report(run, "en")[2:5], [
+            "Turns 1 · versions 2 · said→version median not measured · version→Verdict median not measured",
+            "Cards opened 1, closed 1 (median not measured) · NG 0 · Rollback 0",
+            "Exit gate not measured (wait median not measured, longest not measured) · calls stopped by waiting "
+            "not measured"])
+        self.assertEqual(ddl_run.turn_lines("ja", self.root, self.run_record(run), None, None), [
+            "Turn 未計測 · 版 未計測 · 言ってから版まで 中央値 未計測 · 版から Verdict まで 中央値 未計測",
+            "Card 開いた 未計測、閉じた 未計測（中央値 未計測）· NG 未計測 · Rollback 未計測",
+            "Exit gate 未計測（待ち 中央値 未計測、最長 未計測）· 待ちで止まった呼び出し 未計測"])  # no ledger
+        self.assertTrue(self.report(self.start_run([]), "en")[2].startswith("Waiting: "))  # a plan's Run: no Turn lines
+
+    def test_a_turn_runs_window_is_its_mark_and_its_sessions_until_its_grant_expires(self):
+        run, _ = self.turn_run(expires=ddl_gate_core.utc_stamp(TURN_START + 5000))
+        self.rewrite(run)
+        later = self.start_run([])
+        self.rewrite(later, seconds=100, lead="M")  # a plan's Run starts meanwhile
+        self.at(200, "turn", run=run, items=[])
+        self.at(300, "denied", "L", rule="stop")  # the Turn Run's session
+        self.at(300, "denied", "Y", rule="stop")  # another session's
+        self.at(6000, "denied", "L", rule="stop")  # after the grant expired
+        self.at(6000, "turn", run=run, items=[])  # its mark, whenever
+
+        def denials(lines):
+            return next(line for line in lines if line.startswith("Denials: "))
+
+        lines = self.report(run, "en")
+        self.assertEqual((lines[2].split(" · ")[0], denials(lines)), ("Turns 2", "Denials: 1"))
+        self.assertEqual(denials(self.report(later, "en")), "Denials: 3")  # a plan's Run counts by date
+
+    def test_a_session_name_on_another_host_contributes_no_turn_events(self):
+        run, report = self.turn_run()
+        self.rewrite(run)
+        self.at(0, "prompt", "L")
+        self.at(20, "prompt", "L", host="codex")
+        self.at(30, "turn", run=run, items=[])
+        self.at(40, "delivery", run=run, version="1.0", items=[])
+        self.at(50, "allowed", "L", host="codex", allow="rollback", id=report)
+        self.at(51, "denied", "L", host="codex", rule="stop")
+        lines = self.report(run, "en")
+        self.assertIn("said→version median 40 s", lines[2])
+        self.assertIn("Rollback 0", lines[3])
+        self.assertIn("Denials: 0", lines)
+
+    def test_rollback_deduplication_is_local_to_the_host_and_session(self):
+        run, report = self.turn_run()
+        self.rewrite(run)
+        for host in ("codex", "claude", "claude"):
+            self.at(50, "allowed", "L", host=host, allow="rollback", id=report, toolUseId="call-1")
+        self.assertIn("Rollback 1", self.report(run, "en")[3])
+
+    def test_grant_expiry_closes_a_run_with_open_cards(self):
+        run, ident = self.turn_run()
+        self.ok("turn", run, "card", "C1", "--ref", "1")
+        self.grant([], ident=ident, turn=TURN, expires=ddl_gate_core.utc_stamp(time.time() - 1))
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            self.assertFalse(ddl_gate_core.run_is_open(str(self.root), run))
+        self.no("turn", run, "card", "C2", "--ref", "2", says="no unexpired Turn grant")
+        self.assertEqual([i["id"] for i in self.run_record(run)["items"]], ["C1"])
+
+    def test_typed_input_ends_one_exit_wait_before_the_next_ask(self):
+        run, _ = self.turn_run()
+        self.rewrite(run)
+        ident = "G-" + "1" * 16
+        for start in (10, 110):
+            self.at(start, "asked", "L", id=ident)
+            self.at(start + 1, "denied", "L", id=ident, rule="stop")
+        self.at(15, "prompt", "L")
+        self.at(70, "denied", "L", id=ident, rule="stop")
+        self.at(112, "denied", "L", id="R-" + "2" * 16, rule="stop")
+        self.at(115, "answered", "L", id=ident, choice=0)
+        with mock.patch.object(ddl_gate_core, "load_git_review", return_value=({"operations": [{"kind": "push"}]}, None)):
+            self.assertEqual(self.report(run, "en")[4], "Exit gate 2 (wait median 5 s, longest 5 s) · calls stopped by waiting 2")
 
 
 class KindsTest(RunFixture):
@@ -3841,7 +4144,7 @@ CONTEXT_NOTHING_NAMES = [
     "traffic.reads.over", "traffic.reads.repeats", "traffic.other.calls", "traffic.other.bytes", "traffic.inputs.shell",
     "traffic.inputs.write", "traffic.inputs.agent", "traffic.handoffs.count", "traffic.handoffs.bytes"]
 NO_WORKERS = {"count": 0, "requests": 0, "input": {"median": UNMEASURED, "max": UNMEASURED}}
-STARTUP_LIMITS = {"notebook": 48000, "guidance": 12000, "userGuidance": 12000, "memory": 6000,
+STARTUP_LIMITS = {"notebook": 64000, "guidance": 12000, "userGuidance": 12000, "memory": 6000,
                   "skills": 8000}  # bytes (the contract's)
 NOT_FOUND = CONTEXT_NOTHING["workers"]  # workers there were, or may have been, and no way to find their records
 
@@ -4307,6 +4610,7 @@ class ContextTest(RunFixture):
                          "ワーカー 0 本 中央値 未計測、最大 未計測")
         # A Codex lead's record shows no file read: the rereads are not measured, and the rest stays as derived.
         self.started("S-lead", self.codex_copy("lead-codex"), host="codex")
+        self.ledger("codex", "S-lead", "answered", id=plan, choice=0)
         record.write_text(json.dumps(dict(self.run_record(run), startedAt="2026-11-20T00:00:00.000Z")))
         self.assertRegex(self.call("report", "--run", run, "--language", "en")[1].splitlines()[7],
                          r"^Traffic: output 1\.8 MB, 29 B of it into the conversation; 0 replies over the limit, "
@@ -4314,7 +4618,7 @@ class ContextTest(RunFixture):
         # A conversation of the lead's that names no record (it worked under two grants, the plan's among them): both
         # lines say so, for a sum of the others is no Run's.
         other = "R-" + "1" * 16
-        self.ledger("claude", "S-third", "allowed", id=other, grants=[other, plan], allow="read")
+        self.ledger("codex", "S-third", "allowed", id=other, grants=[other, plan], allow="read")
         self.assertEqual(tuple(self.call("report", "--run", run, "--language", "en")[1].splitlines()[6:8]), NO_CONTEXT)
 
     def test_startup_prints_the_static_sizes_for_each_host_and_nothing_outside_a_ddl_project(self):
@@ -4554,7 +4858,8 @@ class ContextTest(RunFixture):
         with mock.patch.dict(ddl_run.STARTUP_LIMITS, notebook=outline - 1):
             got = self.measured("--startup", "--runtime", "claude")
         self.assertEqual((got["over"], got["notebookScenes"]), (["notebook"], [
-            {"scene": "E1 Scene 1", "bytes": len(parts[0])}, {"scene": "E2 Scene 2", "bytes": len(parts[1]) + 1}]))
+            {"scene": "E{0} Scene {0}".format(n), "bytes": size}
+            for n, size in ((1, len(parts[0])), (2, len(parts[1]) + 1))]))
         self.assertEqual(got["notebookSections"], [
             {"section": "Experience", "bytes": len("## Experience\n\n" + "".join(parts)) + 1},
             {"section": "Scopes", "bytes": len("## Scopes\n\n- tools\n")}])
@@ -4578,8 +4883,8 @@ class ContextTest(RunFixture):
         self.assertEqual(check(), (0, ["CONTEXT_OK"] + unsized))
         self.assertEqual(check("--cwd=" + str(self.project), cwd=self.tmp / "elsewhere"), (0, ["CONTEXT_OK"] + unsized))
         # What is over is named per host with its size and its limit, as `--startup` lists it, and the exit is 1.
-        (self.project / "design.md").write_text("n" * 48001)  # no item heading: it loads whole on both hosts
-        self.assertEqual(check(), (1, ["codex notebook: {} of 48000 B".format(  # Claude imports nothing yet
+        (self.project / "design.md").write_text("n" * 64001)  # no item heading: it loads whole on both hosts
+        self.assertEqual(check(), (1, ["codex notebook: {} of 64000 B".format(  # Claude imports nothing yet
             self.measured("--startup", "--runtime", "codex")["startup"]["notebook"])] + unsized))
         with (self.project / "CLAUDE.md").open("a", encoding="utf-8") as fh:
             fh.write("\n## Notebook\n\n@.ddl/outline/design.md\n")
@@ -4621,16 +4926,17 @@ class ContextTest(RunFixture):
                 self.refuses(*argv)
         self.assertEqual(self.events("session-start"), [])  # and it wrote nothing
 
-    def test_context_and_keep_are_the_last_run_words_and_context_needs_no_class(self):
+    def test_context_keep_and_turn_are_the_last_run_words_and_context_and_turn_need_no_class(self):
         words = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner",
-                 "restore", "mail", "run-join", "context", "keep")
+                 "restore", "mail", "run-join", "context", "keep", "turn")
         self.assertEqual((ddl_run.WORDS, ddl_gate_core.RUN_WORDS), (words, words))
         self.assertEqual(launcher().SUBCOMMANDS, ("status", "prepare-report", "prepare-git-review") + words)
         self.assertEqual(ddl_gate_core.RUN_WORDS[4:8], ddl_run.RESOURCE_WORDS)  # appended: no word moved
         self.assertIn("context", ddl_gate_core.GATE_WORDS)  # it reads and prints numbers, as `report` does
         self.assertNotIn("keep", ddl_gate_core.GATE_WORDS)  # it runs a command: that command's class decides
-        self.assertIn(" context ", ddl_run.__doc__)
-        self.assertIn(" keep ", ddl_run.__doc__)
+        self.assertIn("turn", ddl_gate_core.GATE_WORDS)  # it writes the Turn's ledger events, as run-item does
+        for word in ("context", "keep", "turn"):
+            self.assertIn(" {} ".format(word), ddl_run.__doc__)
 
 
 class ContextBoundaryTest(SplitTest):

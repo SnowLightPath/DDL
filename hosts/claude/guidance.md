@@ -29,7 +29,7 @@ The line above imports the notebook's outline, which the adapter's gate derives 
 - `design.md` - Project design document (scopes, principles, validation; Experience, Binding Decisions, Direction, Acceptance Gates when drafted — the protocol’s Notebook operation)
 - `design-history.md` - The history beside the notebook (retired stages with their outcome, the human's words, report IDs); not loaded at session start, read when a reason or a source is needed — the protocol’s Notebook operation
 - `.claude/skills/<name>/SKILL.md` - The DDL command skills and the protocol skill `ddl-protocol` (the frontmatter keeps Claude from starting a command on its own; a command runs on `/name`), when DDL is copied into the project; with the user-level install they live in `$HOME/.claude/skills/` and a project copy, when present, takes precedence (the Host section of the protocol entry)
-- `.claude/skills/ddl-protocol/` - The protocol skill a project receives: the entry `SKILL.md` with the instruction set, the reading map, and this host's start implementation in its Host section, and its eight operations flat beside it (Approval, Parallel work, Notebook, Close, Git review, Run, Flow, Command authoring), each with the same eight sections and one short example (the complete command template is the Example of Command authoring) and each carrying this host's implementation in its Implementation section, with the mapping, dated observations, and coverage; a command reads the entry in Phase 0 and one operation before each action, from the selected protocol
+- `.claude/skills/ddl-protocol/` - The protocol skill a project receives: the entry `SKILL.md` with the instruction set, the reading map, and this host's start implementation in its Host section, and its nine operations flat beside it (Approval, Parallel work, Notebook, Close, Git review, Run, Flow, Turn, Command authoring), each with the same eight sections and one short example (the complete command template is the Example of Command authoring) and each carrying this host's implementation in its Implementation section, with the mapping, dated observations, and coverage; a command reads the entry in Phase 0 and one operation before each action, from the selected protocol
 - `.claude/settings.json`, `.claude/agents/`, `.claude/hooks/` - The Claude adapter (the gate hook and its wiring, the `explorer` and `worker` definitions; the Host section of the protocol entry), when copied into the project; with the user-level install `agents/` and `hooks/` are symlinked under `$HOME/.claude/` and the settings fragment is merged into `$HOME/.claude/settings.json`
 - `.ddl/` - What the gate writes inside the project: the Run ledger (events and Runs) and, under `outline/`, the notebook's outline, generated output and not the notebook; it ignores itself and is never committed
 
@@ -60,6 +60,7 @@ Every command defines its own D-targets (D1, D2, …). Cross-cutting targets bel
 1. Identify which scopes (from `design.md`) are affected
 2. Run the command's Phase sequence
 3. Scan for Detection Targets at each phase boundary
+4. In a project whose notebook has a `## Turn` section, a finding the human speaks outside a command starts or joins a Turn: read the DDL protocol's entry and its Turn operation first.
 
 ### On completion
 

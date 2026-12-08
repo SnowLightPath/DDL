@@ -55,7 +55,7 @@ Lead with the decision to implement the complete proposed plan, the recommended 
 
 ### Phase 2: IMPLEMENT
 
-**Pre-condition.** Enter this phase only after explicit user approval at the STOP that preceded it: the Phase 1 plan on first entry, later a stage's human gate, a D1, D6 or D8 STOP, or a D11 STOP from Phase 3 (per Approval). If the actual answer does not authorize the proposed scope, return to the phase whose STOP is pending and re-present its current decision.
+**Pre-condition.** Enter this phase only after explicit user approval at the STOP that preceded it: the Phase 1 plan on first entry, later a stage's human gate, a D1, D6 or D8 STOP, or a D12 STOP from Phase 3 (per Approval). If the actual answer does not authorize the proposed scope, return to the phase whose STOP is pending and re-present its current decision.
 
 For planned equivalent alignment of Scopes or Validation before a stage gate, follow Notebook.
 
@@ -72,6 +72,7 @@ On first entry, move into `## Binding Decisions` only the delegated `Unbound:` l
   each: |
     Follow the approved plan in this prompt. Generate code honoring the principles and the Binding Decisions for {scope}.
     Work only on the Direction stage assigned to {scope}; do not start the next stage. Run {scope}'s checks after each change (Saved output).
+    Write what a reader sees from the Experience and the reader's state, in their words; no notebook label, reason or instruction words in text, comments or names.
     If the work would violate a principle or a Binding Decision, stop and report it instead of working around it.
     End with the handoff (Parallel work Formats), one `Needs` line per deviation from Direction.
   collect: as each item finishes, lead starts the next ready one and an independent adversarial verifier for it (Parallel work), then verifies each against principles and Binding Decisions
@@ -80,7 +81,7 @@ On first entry, move into `## Binding Decisions` only the delegated `Unbound:` l
 Work through the Direction stages in order unless the approved plan says otherwise; the lanes of the current stage count like scopes for SWARM (Parallel work). After each stage, run Phase 3 for its mechanical gates, then review all compatible human gates ready at that boundary in one STOP batch (Approval); after approval, return here for the next stage. After the last implementation stage, complete Phase 3's checks and include its ready human gates with those in Acceptance Gates in one review; then enter Phase 4 CLOSE. Its normal path ends with one Git review; a human gate explicitly written into the approved Close stage and any triggered detection STOP still apply. Mark each gate that passes in `design.md`, and keep the gates of a merged, skipped, or reordered stage, as Notebook says. Do not delay a prerequisite gate for evidence that belongs to a later stage.
 
 For each change, verify against principles and Binding Decisions:
-- Add rationale as comments where non-obvious
+- Give a non-obvious reason in a comment, in words (Reader's words)
 - Record every deviation from Direction (merged, reordered, or skipped stage) for the report
 - Check meaning against the design.md sections the change serves; the number of live runs is not proof
 
@@ -95,6 +96,7 @@ For each change, verify against principles and Binding Decisions:
   D8: Contract Change — A lane needs a contract the approved plan does not state
   D9: Stalled Lane — A lane's worker has shown no output for 25 minutes
   D10: Cross-Lane Edit — A worker changed a file its lane does not own
+  D11: Reader Leak — a screen, message, document, comment, code or test name, or commit message carries notebook reasons, technologies, labels or instruction words the Experience does not show its reader (Reader's words)
 
 For D8, stop holding only that lane (Approval, `holds`); for D9, wake, stop or restaff that lane only; for D10, the change goes back to the owning lane. Before a STOP that holds nothing, let each worker reach a safe point: its current call done, its work committed inside the grant or snapshotted. If D1 or D6 fires, stop before continuing implementation. For D6, present options: keep the decision and change the approach, change the environment, change the Experience, or change the Binding Decision. Only the user chooses, and only the user changes a Binding Decision.
 
@@ -104,23 +106,23 @@ For D8, stop holding only that lane (Approval, `holds`); for D9, wake, stop or r
 
 ### Phase 3: VALIDATE
 
-After a stage, run that stage's mechanical gate and the validation commands of the scopes it changed (Saved output). After the last stage, run all validation commands in `design.md` and the mechanical gates in Acceptance Gates the same way, in parallel, and mark the gates that pass (Notebook). Then combine all compatible ready human gates from the last stage and Acceptance Gates into one named STOP review set (Approval), excluding gates approved in advance. One submitted batch approval passes the named gates; mark each approved gate passed and enter Phase 4 without per-gate questions. Without Direction, the work is a single stage followed by Close. Phase 4 runs the validation commands and mechanical gates again after the Close edits. When D11 fires, STOP below; after approval, return to Phase 2 to fix what failed, then run this phase again.
+After a stage, run that stage's mechanical gate and the validation commands of the scopes it changed (Saved output). After the last stage, run all validation commands in `design.md` and the mechanical gates in Acceptance Gates the same way, in parallel, and mark the gates that pass (Notebook). Then combine all compatible ready human gates from the last stage and Acceptance Gates into one named STOP review set (Approval), excluding gates approved in advance. One submitted batch approval passes the named gates; mark each approved gate passed and enter Phase 4 without per-gate questions. Without Direction, the work is a single stage followed by Close. Phase 4 runs the validation commands and mechanical gates again after the Close edits. When D12 fires, STOP below; after approval, return to Phase 2 to fix what failed, then run this phase again.
 
 +++DETECT:
-  D11: Validation Failure — any validation command or mechanical gate from `design.md` exits non-zero, cannot run, prints other than the expected value declared with it, or reports an unresolved failure
+  D12: Validation Failure — any validation command or mechanical gate from `design.md` exits non-zero, cannot run, prints other than the expected value declared with it, or reports an unresolved failure
 
-+++STOP: on D11
++++STOP: on D12
 
 ### Phase 4: CLOSE
 
 On entry, read the Close operation.
 
-Enter this phase only when the approved plan includes the Close stage (approved at the Phase 1 STOP) and every earlier stage's gates are marked passed; a D1, D6, D8 or D11 STOP on the way returns to the phase whose decision is pending. Run the Close stage as Close defines, in order:
+Enter this phase only when the approved plan includes the Close stage (approved at the Phase 1 STOP) and every earlier stage's gates are marked passed; a D1, D6, D8 or D12 STOP on the way returns to the phase whose decision is pending. Run the Close stage as Close defines, in order:
 
 1. Reflect (Close step 1; retirement as Notebook says), this work's own stages included; the Git review in Phase 5 is the gate that records the result. A Binding Drift is D6: stop as in Phase 2
 2. Docs: audit and fix the documentation the change set touches
 3. Resonate: align every changed document with its language counterpart, including dated Changelog rows where the project keeps them
-4. Validate: run all validation commands in `design.md` and the mechanical gates in Acceptance Gates again (Saved output); D11 stops as in Phase 3
+4. Validate: run all validation commands in `design.md` and the mechanical gates in Acceptance Gates again (Saved output); D12 stops as in Phase 3
 5. Read the Git review operation and its implementation for the current host, stage the whole change set (implementation, design.md and its history, documents), then, when the grant names `commit`, record the commit inside the grant (Run) and prepare the Git review for the push alone, which lists every commit it sends, when the plan names `remote`, or else ask nothing and enter Phase 7; without `commit` in the grant, prepare it for the commit and for the push when the plan names `remote`; a commit precedes its push in the review
 
 Apply steps 1–3 with a SWARM shaped like Phase 2's, team `realize-close`, when 2+ scopes change; the lead performs the comparison, the validation, and the review preparation.
@@ -145,11 +147,11 @@ Choices: use the prepared native question and its exact action labels for one wh
 3. Re-run the secret scan against the exact staged content
 
 +++DETECT:
-  D12: Secret Leak — a file the commit would include contains an API key, token, or credential
-  D13: Git Review Mismatch — the prepared review, native submitted answer, staged contents, message, or destination cannot be matched
+  D13: Secret Leak — a file the commit would include contains an API key, token, or credential
+  D14: Git Review Mismatch — the prepared review, native submitted answer, staged contents, message, or destination cannot be matched
 
-+++STOP: on D12
 +++STOP: on D13
++++STOP: on D14
 
 4. Create the reviewed commit with the approved verbatim message in the supported ordinary form (Git review Operands), unless Phase 4 recorded it inside the grant, then push only the reviewed operation when the plan named `remote`
 5. Report the commit hash and the push result as progress

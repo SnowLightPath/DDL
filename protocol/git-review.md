@@ -27,7 +27,7 @@ Run Git in the shell tool's working directory for the intended repository, or na
 
 ## Operation
 
-1. **Prepare.** Stage the actual set, write the exact message and include only explicitly requested ready pushes; a batch holds one ready commit per repository and its compatible pushes, each commit before its push; discard no unrelated change. A commit an active grant's `commit` class covers needs no review (Run); a push review lists every commit the push sends (at most 300), each with its message and diff. Run the helper (Syntax); staging is reversible preparation, not approval.
+1. **Prepare.** Stage the actual set, write the exact message (Reader's words) and include only explicitly requested ready pushes (a Turn queues its own: Turn); a batch holds one ready commit per repository and its compatible pushes, each commit before its push; discard no unrelated change. A commit an active grant's `commit` class covers needs no review (Run); a push review lists every commit the push sends (at most 300), each with its message and diff. Run the helper (Syntax); staging is reversible preparation, not approval.
 2. **Review.** Emit `+++DDL_REPORT` and the report, then pass the returned native request to the host's choice tool unchanged (exact title and action labels); its five lines carry the review ID and the report file, so the chat report is not evidence. Append no approval word, change no scope. Outcomes: approve the whole compatible set, revise or hold (Exceptions).
 3. **Wait.** Wait for the human submission to that exact request (Approval step 3). Not Git approval: an implementation approval given before the final diff existed, a prior plan, an ordinary STOP release, an assistant's claim of approval or a blanket instruction to commit without review, a timeout, a receipt, a cancellation, an unrelated, later or unreadable answer, a permission mode that suppresses native prompts.
 4. **Keep the reviewed index intact.** One answer covers a ready commit and its push only when the push resolves to the commit with precisely the reviewed parent, tree and verbatim message. Never restage newer contents under the old answer. Resume or compaction invalidates the preparation: prepare again.
@@ -35,7 +35,7 @@ Run Git in the shell tool's working directory for the intended repository, or na
 
 ## Formats
 
-- Input JSON keys: `language` (the user's language for the report), `operations` (in execution order), each with `cwd` (the repository), `command` (the literal Git form) and, for a pinned commit, `pin`, for an edition's push, `project`.
+- Input JSON keys: `language` (the user's language for the report), `operations` (in execution order), each with `cwd` (the repository), `command` (the literal Git form) and, for a pinned commit, `pin`, for an edition's push, `project`; `queue: true` keeps a review for a break (Turn): pushes alone (a commit is refused), each naming its commit as `<sha>:refs/heads/<branch>`; `replaces: G-<id>` supersedes a queued one whose content changed. A queued review opens no pending state; a typed message closes its asked question, not the preparation: ask it again under its ID while unchanged.
 - Output JSON keys: `reviewId`, `report` (the report file), `question` (its five lines: Approval Formats, built from the reviewed operations), `nativeRequest` (the host's request, passed unchanged).
 - The review ID `G-<id>`: 16 hexadecimal characters.
 - The review directory `<state dir>/git-reviews/<id>/`: `report.md`, `review.json`, one `<n>.patch` per commit.
@@ -68,6 +68,7 @@ The helper's input for one commit and its push; one answer records the commit an
 | No adapter, or an untrusted one | No mechanical guarantee; when matching cannot be established, report the limitation and stop; never bypass the gate or fabricate a receipt |
 | Hook failure or timeout at the host level | May fail open (Implementation); promise no more |
 | A push in a Run before a `close` item has its dependencies done | Refused at preparation: plan a `close` item (Run) |
+| A push in a Turn's Run with Cards open | Prepared: a Turn sends between Cards (Turn) |
 | Unprovable answer | Denied (step 3); free text may discuss, never manufacture the Git receipt |
 
 ## Implementation
@@ -78,4 +79,4 @@ The host's implementation: [{Host}](hosts/{host}/git-review.md), folded into thi
 - Denies a recognized unreviewed commit or push, also under no-prompt permission modes where the implementation says so, and allows a matched one (not one asking to leave the sandbox), so the host asks nothing more; Git reads keep working, other exits keep the host's own confirmation, the implementation says which of the host's own rules still apply after the allow, and the hook never rewrites or stages a command.
 - Covers recognized calls reaching the hook, not aliases, arbitrary programs, state-changing Git hooks, a concurrent index change or input to an existing process. The review files carry no approval flag: the answer is proved from the current conversation record, and missing or altered detail denies the recognized call.
 - An unprovable review fails closed in a running handler, which verifies within a shorter internal time budget to leave timeout headroom; a host-level failure fails open, like a general STOP failure.
-- An ordinary UserPromptSubmit revokes older preparations at once, even before the transcript flushes; resume and compaction advance the epoch `<session>.git-epoch`. Diagnostics and tests use simulated dispatch, which proves neither the live choice interface nor the hook's trust.
+- An ordinary UserPromptSubmit revokes older preparations at once (a queued one: Formats), even before the transcript flushes; resume and compaction advance the epoch `<session>.git-epoch`. Diagnostics and tests use simulated dispatch, which proves neither the live choice interface nor the hook's trust.

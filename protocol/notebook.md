@@ -17,11 +17,12 @@ Commands address sections by heading name; a project uses only those it needs an
 | `## Intent` | Why the project exists | human | every session; no command extracts it |
 | `## Scopes` | Scope table; drives SWARM ([Parallel work](parallel-work.md)) | human, `/reflect` | commands whose units are scopes |
 | `## Principles` | Design principles (`## Core Principles` is accepted) | `/draft` (D5), `/reflect` | `/draft`, `/realize`, `/reflect` |
-| `## Experience` | Consumer-side usage: inputs, outputs, error/empty/boundary states | `/draft`, `/reflect` (additions found in code) | `/draft`, `/realize`, `/reflect` |
+| `## Experience` | Consumer-side usage: inputs, outputs, error/empty/boundary states | `/draft`, `/reflect` and a Turn's Rolling close (additions found in code) | `/draft`, `/realize`, `/reflect` |
 | `## Binding Decisions` | Means fixed before implementation (framework, language, platform, runtime, software, output format) and their reasons (step 1) | the human: via `/draft`, a delegated choice approved in the `/realize` plan, a change approved in `/realize` or `/reflect` (D6) | `/draft`, `/realize` (honors), `/reflect` (checks), `/refactoring` (keeps) |
 | `## Direction` | Outlook: stages, parallel lanes (`/realize`'s SWARM units), what the human sees, gates | `/draft`; `/realize` (`Approved plan` line, marks); `/reflect` (retires) | `/draft`, `/realize` (follows), `/reflect` |
 | `## Acceptance Gates` | Conditions for done: mechanical and human gates | `/draft`; `/realize` (marks); `/reflect` (retires) | `/draft`, `/realize`, `/validate`, `/reflect` |
 | `## Validation` | Per-scope mechanical checks | human, `/reflect` | `/validate`, `/realize`, `/commit`, `/refactoring` |
+| `## Turn` | Turn contract (Turn Syntax) | `/draft`, approved by the human; never the Turn lead | the Turn lead at a finding, `/draft` |
 
 Close ([Close](close.md)) writes wherever `/reflect` writes, the same way.
 

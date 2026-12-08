@@ -186,6 +186,15 @@ nor where each host has a file of its own, whatever that file holds. doctor read
 the gate prints it, right after a first line that says `DDL project: yes (<file>:<line>)`; a line
 of the same shape anywhere else in the status is information and is never counted.
 
+The project's Turn (doctor). Next, in a DDL project, come the gate's two Turn lines: the notebook's
+contract, `Turn contract: valid (<owner>/<repo>)`, `missing <Key>, <Key>` or `none`, and the hosts
+whose files carry the guidance Turn line, `Turn line: claude and codex`, `<host> only (<file> lacks
+it)` or `none`. A contract with keys at fault and a Turn line that one host's files alone carry are
+information, and `doctor --strict` counts each as `not OK`; the one-host line only where the host
+that lacks it is selected, and doctor prints it only then, like the instruction file's line. A valid
+contract, both hosts and `none` (a project without `## Turn`) are information. doctor uses no
+network: whether the Card repository is private is checked when a Turn grant is prepared.
+
 The grant store (`$DDL_GATE_GRANT_DIR`, else `$XDG_STATE_HOME/ddl-gate`, else
 `$HOME/.local/state/ddl-gate`) is created by the gate hook when it first needs it, never by
 install. doctor checks that only its owner can enter it; its hook probes and its run of the
@@ -264,6 +273,11 @@ RUNTIMES = {
 HOST_FILE_LINE = re.compile(r"Instruction file: none for ({}) \((.+)\); the marker is in (.+):(\d+)".format("|".join(RUNTIMES)))
 # The gate's first `status` line in a DDL project, whole: the instruction file with the marker and the marker's line.
 PROJECT_LINE = re.compile(r"DDL project: yes \(.+:\d+\)")
+# The gate's two Turn lines after those (TURN_CONTRACT_LINE and TURN_HOSTS_LINE in tools/ddl_gate_core.py): the
+# notebook's Turn contract (group: its keys at fault) and the hosts whose files carry the guidance Turn line (group:
+# the one host that does when only one does).
+TURN_CONTRACT_LINE = re.compile(r"Turn contract: (?:valid \(.+\)|(missing .+)|none)")
+TURN_HOSTS_LINE = re.compile(r"Turn line: (?:claude and codex|none|({}) only \(.+ lacks it\))".format("|".join(RUNTIMES)))
 
 
 def build_module():
@@ -908,7 +922,8 @@ def doctor_git_hooks(key, base, settings, report):
         target.write_text("a\n", encoding="utf-8")
         name = (f"{RUNTIMES[key]['label']} installed PreToolUse: Edit src/doctor.txt inside grant {PROBE_GRANT} "
                 "(OPEN transcript, default)")
-        payload = {"session_id": "doctor-grant", "turn_id": "doctor", "transcript_path": str(transcript),
+        # The session that asked for the grant (its record's `session`): a grant reaches its asker and its Run's members.
+        payload = {"session_id": "doctor", "turn_id": "doctor", "transcript_path": str(transcript),
                    "cwd": str(project), "hook_event_name": "PreToolUse", "permission_mode": "default",
                    "tool_name": "Edit", "tool_input": {"file_path": str(target), "old_string": "a", "new_string": "b"}}
         try:
@@ -2179,25 +2194,41 @@ def doctor_project(keys, report, strict=False):
     In a DDL project the gate adds a line for a host that has no instruction file of its own beside the one with
     the marker (HOST_FILE_LINE): that host's sessions start there without the project's instructions. The line is
     printed for a selected host only: a run for one host says nothing of the other host's file. Like the exit
-    audit's findings it is information; with strict it is not OK. Returns the hosts named.
+    audit's findings it is information; with strict it is not OK.
 
-    The gate prints that line right after its first one, and only in a DDL project. It is read there alone, under
-    a first line that is whole (PROJECT_LINE): a line of that shape anywhere else, which the name of a directory
-    with a line break in it can put into the status, is information like every other line and is never counted.
+    The two Turn lines follow (TURN_CONTRACT_LINE, TURN_HOSTS_LINE). Contract keys at fault leave the project without
+    a Turn, and a guidance Turn line in one host's files alone leaves the other host's sessions outside it (the
+    same Turn on either host): each is information, with strict not OK, the one-host line printed and counted
+    only when the host that lacks it is selected. doctor never uses the network, so whether the Card repository is
+    private is left to preparing a Turn grant.
+
+    The gate prints those lines right after its first one, in that order, and only in a DDL project. They are read
+    there alone, under a first line that is whole (PROJECT_LINE): a line of their shape anywhere else, which the
+    name of a directory with a line break in it can put into the status, is information like every other line and
+    is never counted.
     """
     status = subprocess.run([sys.executable, "-I", str(ROOT / "tools/ddl_gate.py"), "status", "--cwd", os.getcwd()],
                             capture_output=True, text=True)
-    named = []
     # One line per check: a status that prints several lines (it adds grant lines when a grant exists) keeps the column.
     lines = status.stdout.strip().splitlines() or [f"DDL project: unknown ({status.stderr.strip() or status.returncode})"]
+    # caught: index: the host a line read in its place names as at fault ("" for the contract, which is the project's).
+    caught, place = {}, lines + [""] * 3  # place: the lines, a place past the last one empty
+    if PROJECT_LINE.fullmatch(lines[0]):
+        at = 1
+        found = HOST_FILE_LINE.fullmatch(place[at])
+        if found:
+            caught[at], at = found.group(1), at + 1
+        found = TURN_CONTRACT_LINE.fullmatch(place[at])
+        if found:
+            caught[at] = "" if found.group(1) else None
+            found = TURN_HOSTS_LINE.fullmatch(place[at + 1])  # the host that lacks it is the one not named
+            caught[at + 1] = found and found.group(1) and next(host for host in RUNTIMES if host != found.group(1))
     for index, line in enumerate(lines):
-        missing = HOST_FILE_LINE.fullmatch(line) if index == 1 and PROJECT_LINE.fullmatch(lines[0]) else None
-        if not missing:
+        host = caught.get(index)
+        if host is None:
             report.info(line)
-        elif missing.group(1) in keys:
-            named.append(missing.group(1))
+        elif not host or host in keys:
             (report.fail if strict else report.info)(line)
-    return named
 
 
 # One shard of the gate's suite: load tools/test_ddl_gate.py from its installed path, run every N-th test of the
