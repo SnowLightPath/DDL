@@ -7,7 +7,7 @@
 ## 翻訳・編集の方針
 
 - 節の名前とディレクティブは英語のまま書く。Experience、Binding Decisions、Direction、Acceptance Gates、Validation、Scopes、Principles、Intent、Detection Targets、`+++STOP`、`+++SWARM`、`+++NEVER`、`+++DDL_REPORT`、D1 や G7 の名前、`passed` や `Unbound:` のような印は訳さない。操作と実装の節の名前（Read when、Syntax、Operands、Operation、Formats、Example、Exceptions、Implementation、Mapping、Observed、Coverage）と入口の節 Host は節を指すときは英語のまま書き、内容を述べるときは表の訳語で書く。
-- Turn の名前は英語のまま書く。Turn、Stage、Card、Lead's call、Turn gate、Background gate、Release gate、Exit gate、Sentinel、Field record、Delivery、Rollback、Watch points、Verdict、Essential、Mechanical、Turn contract、Rolling close、Away run と、ラベルの役割 Try、Field、Choose、Away は訳さず、カタカナにも日本語の造語にもしない。ノートの節 `## Turn` とその英語のキーもそのまま書く。似た日本語の語とは別のものとして扱い、違いを表の備考に書く（Stage と段階、Field record と `記録` の行、Delivery と便りの「届いた」、Rollback と保存点と戻す先のコミット、Mechanical と「機械的な」、Rolling close と Close、Background gate と背景のワーカー、大文字の Turn と手番、Turn contract と契約、Card のラベルとラベル）。Turn を述べる地の文の一般の語（版、発見、症状、作り物、本物の使用、Card の置き場、端の場合、切れ目、Turn の許諾）は表の訳語で書く。
+- Turn の名前は英語のまま書く。Turn、Stage、Card、Lead's call、Turn gate、Background gate、Release gate、Exit gate、Sentinel、Field record、Delivery、Rollback、Watch points、Verdict、Essential、Mechanical、Turn contract、Rolling close、Away run、Impact review、Ruling、Reversal と、ラベルの役割 Try、Field、Choose、Away は訳さず、カタカナにも日本語の造語にもしない。ノートの節 `## Turn` とその英語のキーもそのまま書く。似た日本語の語とは別のものとして扱い、違いを表の備考に書く（Stage と段階、Field record と `記録` の行、Delivery と便りの「届いた」、Rollback と保存点と戻す先のコミット、Mechanical と「機械的な」、Rolling close と Close、Background gate と背景のワーカー、大文字の Turn と手番、Turn contract と契約、Card のラベルとラベル、Impact review と Git の確認とエージェントのレビュー、Ruling と Turn contract と契約、Reversal と規則の反転）。Turn を述べる地の文の一般の語（版、発見、症状、作り物、本物の使用、Card の置き場、端の場合、切れ目、Turn の許諾、所見、回帰、ふつうの使い方、まれな場合、基準、境目）は表の訳語で書く。
 - 固有名詞と文献は原文のまま書く。人名（Clark & Chalmers、Nonaka & Takeuchi など）、組織と製品（Anthropic、OpenAI、Claude Code、Codex、Spec Kit、Kiro、Tessl、Next.js）、方法論の略語（SECI、DocDD、ADR、TDD、DbC、SDD、AI-DLC、MCP）、ファイル名と識別子（design.md、CLAUDE.md、AGENTS.md、`.claude/settings.json`、`explorer`、`worker`）はそのまま。参考文献の節は英語のままにする。
 - 見出しは日本語に訳す。ただし節の名前（Experience など）と固有名詞を含む見出しはそのまま残す。訳した見出しの例: In the Harness Era は「ハーネス時代」、Background: The Session Discontinuity Problem は「背景: セッションの断絶という問題」、Core Principle は「中核の原則」、Roles: Human and LLM は「役割: 人間と LLM」、Stay Flexible は「柔軟に」、Anti-Patterns は「アンチパターン」、Summary は「まとめ」、Option 1: Pure Discipline は「選択肢1: 規律だけ」、STOP Gates は「STOP ゲート」。見出しの数と階層は英語版と一致させる（同じ検査が確かめる）。
 - em-dash（—）は使わない。読点、括弧、コロンで書く。コード、表、引用、見出しの構造は英語版に合わせる。
@@ -153,7 +153,7 @@
 | principle / design principles | 原則 / 設計原則 |  | 「方針」「デザイン」とは訳さない |
 | discipline（規律の意味） | 規律 |  |  |
 | discipline（分野の意味。the discipline had a name） | 分野 |  |  |
-| contract | 契約 | 約束 | DbC も Direction の文脈も「契約」。ノートの `## Turn` の節は Turn contract と英字のまま書き、「Turn の契約」とは訳さない（Turn contract の行） |
+| contract | 契約 | 約束 | DbC も Direction の文脈も「契約」。ノートの `## Turn` の節は Turn contract と英字のまま書き、「Turn の契約」とは訳さない（Turn contract の行）。Ruling（テストで固定した表）も「契約」とは訳さない（Ruling の行） |
 | rigid (process) | 硬直した（プロセス） | 紋切り型 |  |
 | hold（ハーネスがループの一部を） | 担う |  | 「守る」とは訳さない |
 | fixed（人間が固定したこと） | 固定した |  | 「決めた」に弱めない |
@@ -171,7 +171,7 @@
 | five-line question | 5 行の質問 |  | STOP で問う質問の形。ユーザーの言語で決めること、推奨、影響、確認 ID、全文の 5 行を書く。英語版のラベルは Decision、Recommendation、Consequence、ID、Full report |
 | confirmation ID / review ID | 確認 ID |  | 質問の 4 行目。決定の報告は `R-<id>`、Git の確認案は `G-<id>`（どちらも 16 桁の 16 進数） |
 | full report / full report file | 全文 / 全文報告ファイル |  | 質問の 5 行目のラベルは「全文」。報告の全文を書いたファイルで、質問はその絶対パスを載せる |
-| Git review / prepared review | Git の確認 / 確認案 |  | 準備された一式（差分、メッセージ、送信先）は「確認案」 |
+| Git review / prepared review | Git の確認 / 確認案 |  | 準備された一式（差分、メッセージ、送信先）は「確認案」。Impact review は英字のまま書き、「確認」とは訳さない（Impact review の行） |
 | pending（STOP が） | 待機中 / STOP の待機 |  | 「待機中の報告」「待機中の確認 ID」 |
 | typed message | 入力されたメッセージ |  | 質問への回答ではなく、人間が書いて送った発言 |
 | thinking block / signed thinking block | 思考ブロック |  | Claude の記録の thinking。signed は訳さない（帰属表記の行で使わない訳に当たるため）。ゲートは読まない |
@@ -199,7 +199,7 @@
 | refill | 補充 / 補充する |  | ワーカーが終わるたびに用意できた次の項目を始めること。Claude ではワーカーの完了の通知を受けたリードが行い、Codex ではゲートの `runner` が自分で行う |
 | runner（ゲートの `runner`） | `runner` | ランナー | 英字のままコード体で書く。Codex で Run ごとに 1 つ動き、用意できた項目を Run の順に `codex exec` のワーカーとして始める。項目ごとのプロンプトのファイル（`.ddl/runs/<N-id>/items/<item>.md`）が要り、無い項目は飛ばす |
 | wave | 波 |  | 全員の完了を待ってから次を始める進め方。Run は波を待たない |
-| writer / verifier | 書き手 / 確かめる役 |  | 確かめる役は書き手の会話を見ず、差分、受け入れの条件、その条件の意味を定める design.md の節だけを受け取る。変更を壊しにいき、別のモデルが使えるときは書き手のモデルではなくそのモデルが受け持つ |
+| writer / verifier | 書き手 / 確かめる役 |  | 確かめる役は書き手の会話を見ず、差分、受け入れの条件、その条件の意味を定める design.md の節だけを受け取る。変更を壊しにいき、別のモデルが使えるときは書き手のモデルではなくそのモデルが受け持つ。確かめる役は Impact review と同じ 1 つの問い（変えるつもりのなかった何が壊れうるか）にも答え、Ruling を含む書いた基準に照らし、所見ごとにふつうの使い方で起きるか、データを失うかを付ける |
 | acceptance conditions | 受け入れの条件 |  | 節の名前 Acceptance Gates は英字のまま |
 | static check | 静的な検査 |  | 走らせずに文、構造、形式を調べる検査。確かめの手段の 1 つ。checks は「検査」の行に従う |
 | random walk | ランダムウォーク |  | 操作を無作為な順に重ねて規則に照らす確かめ。確かめの手段の 1 つ |
@@ -222,7 +222,7 @@
 | fine-grained（コミットが） | 細かく残す |  | コミットを細かく残したまま、承認は送信のときの 1 回にまとまる |
 | push review | 送信の確認 |  | push の Git の確認。送るすべてのコミットをメッセージと差分つきで示す。`記録` の行の語と同じ |
 | Records（`report` の行） | `記録` の行 |  | Run のコミットの数、そのうち許諾の内で通った数、送信の確認の数。Turn の Field record（本物の使用が残すもの）とは別 |
-| Turns / Cards / Exit gate（`report` の行） | `Turn` の行 / `Card` の行 / `Exit gate` の行 |  | Turn の Run で `記録` の行のあとに続く 3 行。ラベルは英語で `Turns`、`Cards`、`Exit gate`、日本語で `Turn`、`Card`、`Exit gate`。Turn と版の数、言ってから版まで、版から Verdict までの時間の中央値、開いた Card と閉じた Card の数、NG と Rollback の数、Exit gate で終了した待ちの回数と待ち時間の中央値と最長、待ちで止まった呼び出しの数（項目の数ではない）を示す。導き出せない値は `未計測` |
+| Turns / Cards / Exit gate / Impact reviews（`report` の行） | `Turn` の行 / `Card` の行 / `Exit gate` の行 / `Impact review` の行 |  | Turn の Run で `記録` の行のあとに続く 4 行。ラベルは英語で `Turns`、`Cards`、`Exit gate`、`Impact reviews`、日本語で `Turn`、`Card`、`Exit gate`、`Impact review`。Turn と版の数、言ってから版まで、版から Verdict までの時間の中央値、開いた Card と閉じた Card の数、NG と Rollback の数、Exit gate で終了した待ちの回数と待ち時間の中央値と最長、待ちで止まった呼び出しの数（項目の数ではない）、Impact review の回数、所見の数とそのうち本当、直した、残した所見の数、直し 1 件あたりの回帰、Reversal の数を示す。導き出せない値は `未計測` |
 | question kinds（plan、confirm、Git、other） | 質問の種類（計画、確認、Git、ほか） |  | `問い` の行が種類ごとに数える。記録の無い報告は「不明」 |
 | pin（`pin`） | `pin` |  | 英字のままコード体で書く。親リポジトリのサブモジュールを、同じ確認案の先の push が送ったコミットに結ぶ操作 |
 | superproject / submodule / gitlink | 親リポジトリ / サブモジュール / サブモジュールの参照 |  |  |
@@ -291,16 +291,24 @@
 | Watch points | Watch points |  | 英字のまま書く。版ごとの Card のコメントに載せる、人間が見るところ（3 つまで、5 分で済む量） |
 | Verdict | Verdict | 評決 | 英字のまま書く。人間が版に返す一言（OK、NG、待ち）。OK は Card を閉じるが、Exit gate を承認しない。ゲートの `hook` の判定（allow と deny）とも、モデルの判定とも別 |
 | Essential / Mechanical | Essential / Mechanical |  | 英字のまま書く。Essential は本物の使用でしか分からない不具合で、人間が最初に見つけ、Verdict と Field record が決める。Mechanical は手順で見つかる穴で、Sentinel が決める。形容詞の mechanical（機械的な）とは別 |
-| Turn contract / `## Turn` | Turn contract / `## Turn` |  | 英字のまま書く。ノートの `## Turn` の節で、`/draft` が書いて人間が承認し、Turn のリードは書き換えない。キー（Card、Field record、Delivery、Rollback、Turn gate、Background gate、Release gate、Labels、Sentinels、Grant）も英字のまま。DbC や Direction の文脈の contract（契約）とは別 |
+| Turn contract / `## Turn` | Turn contract / `## Turn` |  | 英字のまま書く。ノートの `## Turn` の節で、`/draft` が書いて人間が承認し、Turn のリードは書き換えない。キー（Card、Field record、Delivery、Rollback、Turn gate、Background gate、Release gate、Labels、Sentinels、Rulings、Grant）も英字のまま。DbC や Direction の文脈の contract（契約）とは別 |
 | Turn grant | Turn の許諾 |  | Turn は英字のまま、grant は「許諾」の行に従う。ゲートが Turn contract から準備し、Turn を開くときに 1 回だけ尋ねる。範囲は Grant の行のパス、命令の種類は `build`、`test`、`check`、`snapshot`、`commit`、`card`、`deliver`、`rollback`、期限は 1〜7 日。許諾を尋ねた会話には Run が始まる前から効き、Run のリードとメンバー（runner のワーカーを含む）、およびこれらの会話の子エージェントにも効く。Card の操作、Delivery、Rollback を行えるのは Run の現在のリードだけ |
 | Rolling close | Rolling close |  | 英字のまま書く。Card が閉じるたびに裏で Sentinel を足し、Reflect を行い、手元にコミットして閉じ続けること。Close 段階（Close の行）とは別 |
 | Away run | Away run |  | 英字のまま書く。人間が指した Card か Away のラベルの付いた Card を、人間のいないあいだに直して 1 つの版で返すこと。そのあいだは何も尋ねない |
+| Impact review | Impact review | インパクトレビュー、影響レビュー、影響の確認 | 英字のまま書く。Turn gate を通って届いた版ごとに、その版を作っていない別のモデルが読み取り専用で、前に届けた版のコミットからこの版のコミットまでの変更を読み、「変えるつもりのなかった何が壊れうるか」の 1 つの問いに答えること。別のモデルはもう一方のホストのモデルで、その CLI が無いかモデルを走らせられないときはリード自身のホストが行い、報告にそう書く。Delivery を待たせず、所見は数分でリードに届く。何も決めず、決めるのはテスト。Stage の確かめる役も同じ問いに答える。review を「確認」と訳さない（「確認」は Git の確認の語）。エージェントのレビューとも別。数の行のラベル `Impact review`（英語で `Impact reviews`）も同じ語 |
+| Ruling / Rulings（contract のキー） | Ruling / Rulings | ルーリング、裁定 | 英字のまま書く。2 通りに読める振る舞いを書いた表と、マスごとに、振る舞いがそこから外れると落ちる普通のテスト。Turn contract の Rulings の行（省ける）が置き場を名指しする。Impact review は Ruling に照らし、直前の版だけには照らさないので、Ruling に沿った変更は前の版と違っても回帰ではない。既存の Experience の文を変える Ruling は作る前に Choose の Card にする。境目（境目の行）の Ruling は、どちら向きに外れてよいか（人間が失うものの小さい側）を名指しし、落ちるテストは守る側のマスだけに置き、外れてよい側のマスには「回帰ではない」と書く。Turn contract（ノートの `## Turn` の節）とも、DbC や Direction の文脈の契約（contract）とも別であり、「契約」とは書かない。テストのための仕組みは作り込まない |
+| Reversal | Reversal | リバーサル、逆転 | 英字のまま書く。続く 2 回の Impact review が同じところを逆の向きに指すこと。ゲートは、前の版の Impact review で本当と記録して直した所見を戻す向きの所見のうち、本当と記録したものだけを数える。Ruling が欠けている印であり、リードは 3 回目の直しに進まず、Ruling とマスごとのテストを書いてから 1 回で直す。同じ Card で NG が 2 回続いたときの決まりと同じ形。境目の Reversal では値を探して行き来せず、両向きを Field の 1 枚の Card に並べて Ruling を書く。Ruling が外れてよいとした向きの所見は回帰ではなく、本当とは記録せず、Reversal にも数えない。確かめる役が規則の意味を反転させること（敵対的な確かめ）とは別。数の行の `Reversal` も同じ語 |
 | version（Turn の） | 版 |  | Turn が人間に届ける小さな変更の単位。`x.y.z` の番号を持ち、通常は 1 つずつ手元のコミットになる。コミットの `hook` があるときは、通常の Git の確認でコミットと push をまとめて承認するまで保存点のまま残す。`Turn` の行の「版」も同じ語。公開版（edition）、製品の版（Claude Code の版）、多言語のドキュメントの版、骨子の「短い版」とは文脈で区別する |
-| finding | 発見 |  | 人間が使って見つけたこと。数分で Card になる。「発見されたパターン」のような一般の語と同じ |
+| finding | 発見 |  | 人間が使って見つけたこと。数分で Card になる。「発見されたパターン」のような一般の語と同じ。Impact review や確かめる役が示すものは「所見」と書き、発見とは書かない（所見の行） |
 | symptom | 症状 |  | Card は症状ごとに 1 枚。「直した症状がまた出たか」 |
 | made-up（名前と数が） | 作り物 |  | Card の証拠、Sentinel の言葉、例の名前と数。Field record の本文と名前の代わりに使う。「例（作り物）」 |
 | real use | 本物の使用 |  | 人間が成果物を本当に使うことで、Field record を残す。「本物で使っている最中」。実走（モデルを走らせること）とも実機確認とも別 |
 | edge cases | 端の場合 |  | Lead's call が決めるもの。境界（boundary）とは別の語 |
+| finding（Impact review の） | 所見 |  | Impact review や確かめる役が示す、変えるつもりのなかったところが壊れうること。場所、壊れる前の振る舞い、人間がすることと見るもの、確かさ（コードで確かめた / あり得る）、いちばん小さい直し、ふつうの使い方で起きるか、データを失うかを持つ。リードは所見ごとに本当か、直したか残したかを記録する（数の行の `本当`、`直した`、`残した`、英語で `true`、`fixed`、`kept`）。人間が使って見つけた発見とは別であり、人間の発見は振り分けず、取り下げない |
+| regression / regressions per fix | 回帰 / 直し 1 件あたりの回帰 |  | 直しが前にできていたことを壊すこと。基準に照らして決め、直前の版との違いだけでは回帰としない。直し 1 件あたりの回帰は、本当の所見の数を Impact review を受けた版が届けた Card の数で割ったもの。所見の総数は変更の量で増えるので、直しが収まっているかは直し 1 件あたりの回帰と Reversal で見る |
+| ordinary use / rare case | ふつうの使い方 / まれな場合 |  | Impact review の所見の振り分け。ふつうの使い方で起きる所見は落ちるテストで本当と確かめてから直し、まれな場合の所見はデータを失うものも Field のラベルの Card に残して Field record で見張る。Field record に現れたら人間が見つけたものとして数え、Ruling を書いてから直す。境目の食い違いの中では境目の Ruling がこの振り分けより先に立ち、守る側の所見はまれでも直し、外れてよい側の所見はふつうの使い方で起きても Card に残す。普通のテスト（plain test）の「普通」とは別の語 |
+| threshold（1 つの値の境目） | 境目 | しきい値、閾値 | 一般の語で、Turn の名前ではない。声として数える音の大きさ、待つ時間、件数のように、上げても下げても逆向きに何かが壊れる 1 つの値。正しい値が無いので、Ruling はどちら向きに外れてよいかを名指しする。the side to err toward は「外れてよい向き」（「外れてよい側」とも）、the protected side は「守る側」と書く。使用とコードの境目（where use meets code、border）も一般の語として同じ字を使う |
+| standard（直しの正しさを決める、書いたもの） | 基準 |  | Experience、Binding Decisions、Sentinel、Ruling。直しは基準に向けて行い、前の版に向けては行わない。Impact review も確かめる役もこれに照らし、直前の版だけには照らさない。「採用の基準」（§5 の criteria）は一般の語 |
 | break（人間がいる） | 切れ目 |  | 人間がそこにいて仕事が区切れるところ（Verdict を返した直後、人間が「送って」と言ったとき）。Exit gate はここで 1 回尋ねる。「仕事の切れ目」（割り込みの研究）も同じ語 |
 | Tool-Assisted Option（短い文書の末尾のラベル） | ツール支援の選択肢 |  | §7 の見出し「選択肢4: ツールの支援」はそのまま |
 | stream / streaming | 書きながら伸びる / ストリーミング |  | 例文の中では状況に合わせる |

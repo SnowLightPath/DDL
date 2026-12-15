@@ -93,7 +93,7 @@ The tested **Codex CLI** could show a question but could not collect its answer 
 
 In the **GUI**, a question whose response ended first went unanswered, so DDL holds the response open with `sleep` instead of ending it and waits in it for your answer; the [approval implementation](approval.md#coverage) says what of this is not yet confirmed.
 
-In a **Turn** (a project whose notebook has a `## Turn` section), Codex has no scheduled prompt, so the Rolling close runs only at the lead's turn boundaries and nothing runs while no response is open. While the lead waits for a worker it takes none of your findings until the wait returns, and an asked Exit gate keeps its response open with `sleep` until you answer. Inside the Codex sandbox a `gh` call that needs the network may ask for escalation, which the hook does not answer.
+In a **Turn** (a project whose notebook has a `## Turn` section), Codex has no scheduled prompt, so the Rolling close runs only at the lead's turn boundaries and nothing runs while no response is open. While the lead waits for a worker it takes none of your findings until the wait returns, and an asked Exit gate keeps its response open with `sleep` until you answer. The lead does not wait for each version's Impact review either: `turn <N-id> review <x.y.z> --detach` starts a one-shot Claude (`claude -p --restricted`, with only Read, Grep and Glob) that reads the change since the last version delivered in a work tree of its own, and the lead reads its report at its next turn boundary and puts the findings on Cards. Inside the Codex sandbox a `gh` call that needs the network may ask for escalation, which the hook does not answer. A Codex lead starting and reading this review in a real Turn is not yet confirmed ([Turn implementation](turn.md#coverage)).
 
 See the [native question observations](../../docs/maintainers/README.md#native-question-observations) for request receipts, timeout metadata, and the distinction between tool arguments and app-server schema fields.
 
@@ -142,7 +142,7 @@ hosts/codex/
 ├── git-review.md      the helper path, the native request, the hooks' decision
 ├── run.md             the grant record, the event record, answer times, the gate's subcommands for a Run
 ├── flow.md            the subcommands for mail, resources and the runner, how a machine and a service are reached, how mail arrives and wakes a peer
-├── turn.md            the Card calls, the input boundary, the Rolling close at turn boundaries, the wait for workers and the Exit gate in a Turn
+├── turn.md            the Card calls, the input boundary, the Rolling close at turn boundaries, the wait for workers, the Impact review and the Exit gate in a Turn
 ├── guidance.md        the instruction-file template, deployed as AGENTS.md
 ├── hooks.json         the adapter's hook wiring
 ├── config.toml        the agent cap that matches SWARM max: 5

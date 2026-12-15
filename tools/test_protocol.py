@@ -673,7 +673,8 @@ PINNED_RULES = {
         "Syntax": ("The gate refuses to prepare the grant (exit 2) ",),
         "Operation": ("A Turn answers findings with one small version ", "**Open:** At a finding with no active Turn grant, ",
                       "**Take:** Within minutes, a Card per symptom said ", "**Fix:** Record, not reproduce: ", "Choose: stop before building only ",
-                      "**Deliver:** Pass the Turn gate in its minutes, ", "**Verdict:** OK closes the Card; ",
+                      "**Deliver:** Pass the Turn gate in its minutes, ", "Impact review, Delivery not waiting: ",
+                      "**Verdict:** OK closes the Card; ", "A threshold, a value whose either side breaks something: ",
                       "**Rolling close:** Per closed Card, ", "**Exit gate:** Only push, publish, deploy and Release "),
         "Formats": ("Turn grant: preparation `turn: true` ", "Classes (Run Formats): `card`: "),
         "Exceptions": ("| A conversation outside the Run, ", "| OK in a Card comment | ", "| No mechanism, or disabled | "),
@@ -691,7 +692,7 @@ PINNED_RULES = {
         "Mapping": ("| `type: Explore` | ", "| `type: general-purpose` | ", "| Nesting | "),
     },
     "hosts/claude/turn.md": {
-        "Mapping": ("| Human input | ",),
+        "Mapping": ("| Human input | ", "| Impact review | "),
     },
     "hosts/codex/start.md": {
         "Mapping": ("| Session start | ", "| Saved output | ", "| Snapshot | "),
@@ -706,7 +707,7 @@ PINNED_RULES = {
         "Mapping": ("| Subcommands | ", "| Resources | ", "| Mail | "),
     },
     "hosts/codex/turn.md": {
-        "Mapping": ("| Human input | ",),
+        "Mapping": ("| Human input | ", "| Impact review | "),
     },
     "hosts/codex/parallel-work.md": {
         "Mapping": ("| `type: Explore` | ", "| `type: general-purpose` | ", "| `spawn` | ", "| Nesting | "),
@@ -1488,13 +1489,15 @@ class ProtocolTest(unittest.TestCase):
                         path.write_text(original, encoding="utf-8")
 
     def test_implementations_rejects_turn_implementation_without_a_concern_row_or_the_turn_operation(self):
-        """Each host's Turn implementation maps the five concerns (Card, Human input, Schedule, Waiting, Exit gate),
+        """Each host's Turn implementation maps the six concerns (Card, Human input, Schedule, Waiting, Impact review,
+        Exit gate),
         in the source and folded into the generated turn.md (the Human input row, pinned, is lost as its pin
         too), and its Read when names the Turn operation in those words: a host's lowercase turn is another
         thing."""
         write_protocol_fixture(self.repo)
         build_module("generate")
-        self.assertEqual(check_ddl.CONCERNS["turn"], ("Card", "Human input", "Schedule", "Waiting", "Exit gate"))
+        self.assertEqual(check_ddl.CONCERNS["turn"],
+                         ("Card", "Human input", "Schedule", "Waiting", "Impact review", "Exit gate"))
         read_when = "Read when needs the words 'Turn operation': a host's lowercase turn is not the operation"
         for host in HOST_NAMES:
             label = f"hosts/{host}/turn.md"
@@ -1656,6 +1659,7 @@ class ProtocolTest(unittest.TestCase):
         rows = list(check_ddl.OPERANDS_ROWS["turn"])
         for old, new, message in (
                 ("- Rollback: <value>\n", "", "Syntax fence needs a line starting with - Rollback:"),
+                ("- Rulings: <value>\n", "", "Syntax fence needs a line starting with - Rulings:"),
                 ("- Field record: <value>\n", "- Field log: <value>\n",
                  "Syntax fence needs a line starting with - Field record:"),
                 ("```\n## Turn\n", "```\n## Contract\n",
@@ -1663,7 +1667,10 @@ class ProtocolTest(unittest.TestCase):
                 ("| Card comment | ", "| Comment | ", f"Operands rows must be exactly {rows} in order"),
                 ("- ``turn <N-id>``\n", "", "Formats must contain '`turn <N-id>`'"),
                 ("- `Cards`\n", "", "Formats must contain 'Cards'"),
-                ("| two NGs | Behavior. |\n", "", "Exceptions needs a row whose first cell mentions 'two NGs'"),
+                ("- `Impact reviews`\n", "", "Formats must contain 'Impact reviews'"),
+                ("- ``review <x.y.z>``\n", "", "Formats must contain '`review <x.y.z>`'"),
+                ("| human is away | Behavior. |\n", "",
+                 "Exceptions needs a row whose first cell mentions 'human is away'"),
                 ("| Not a DDL project | Behavior. |\n", "",
                  "Exceptions needs a row whose first cell mentions 'Not a DDL project'")):
             with self.subTest(new=new or old):
@@ -1737,7 +1744,7 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 140),
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 144),
                                            ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 44)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
@@ -2057,11 +2064,14 @@ class ProtocolTest(unittest.TestCase):
         """A Turn's core rules are pinned unit by unit (the text its Operation opens with, one conversation that
         alone operates Cards, with the other openings): its grant is asked once and its scope not again before
         expiry; only the grant, the Exit gate and Choose ask the
-        human; Choose holds its Card alone; a version known broken is never delivered; the maker never declares a
-        fix; a reflect that would change the experience becomes a Choose Card; the Exit gate, which no grant
+        human; Choose holds its Card alone; a version known broken is never delivered; an Impact review's findings
+        are fixed only for ordinary use, each fix past its own review; the maker never declares a fix and dismisses
+        no Essential finding as rare; a Reversal stops for a Ruling; a reflect that would change the experience
+        becomes a Choose Card; the Exit gate, which no grant
         covers, holds only the send and is answered by the latest human input; the `card` class is the lead's
         alone and the lead never edits `## Turn`; a Card's OK approves no Exit gate. So are the units other
-        operations gained for a Turn, the row of Git review's closed Exceptions among them."""
+        operations gained for a Turn, the row of Git review's closed Exceptions among them, and the verifier's
+        question, never answered against the previous version alone."""
         write_protocol_fixture(self.repo)
         cases = (
             ("protocol/turn.md", "Operation", "**Open:** ", "ask once and, approved,", "ask at each finding and,"),
@@ -2073,8 +2083,23 @@ class ProtocolTest(unittest.TestCase):
              "holding every Card"),
             ("protocol/turn.md", "Operation", "**Deliver:** ", "never deliver a version known broken",
              "deliver what is ready"),
+            ("protocol/turn.md", "Operation", "Impact review, Delivery not waiting: ", "Fix only ordinary-use ones",
+             "Fix every finding"),
+            ("protocol/turn.md", "Operation", "Impact review, Delivery not waiting: ",
+             "only past its own Impact review", "together"),
             ("protocol/turn.md", "Operation", "**Verdict:** ", "The maker never declares a fix",
              "The maker may declare a fix"),
+            ("protocol/turn.md", "Operation", "**Verdict:** ", "dismissed as intended or rare",
+             "dismissed as intended"),
+            ("protocol/turn.md", "Operation", "**Verdict:** ", "stop, write its Ruling", "stop, fix both ways"),
+            ("protocol/turn.md", "Operation", "A threshold, a value whose ", "where the person loses less",
+             "where it happens less"),
+            ("protocol/turn.md", "Operation", "A threshold, a value whose ", "never moving the threshold",
+             "moving the threshold"),
+            ("protocol/turn.md", "Operation", "A threshold, a value whose ", "tests only the protected cells",
+             "tests only the tolerated cells"),
+            ("protocol/parallel-work.md", "Operation", "**Spawn:** ", "never the previous version alone",
+             "against the previous version"),
             ("protocol/turn.md", "Operation", "**Rolling close:** ", "becomes a Choose Card.", "is made at once."),
             ("protocol/turn.md", "Operation", "**Exit gate:** ", "each for a content-bound confirmation no grant covers",
              "each for a confirmation the Turn grant covers"),
@@ -2105,9 +2130,22 @@ class ProtocolTest(unittest.TestCase):
                 source = self.repo / path
                 original = source.read_text(encoding="utf-8")
                 try:
-                    self.assertIn(old, pin(path, section, opening))
+                    rule = pin(path, section, opening)
+                    self.assertIn(old, rule)
                     self.mutate(source, old, new)
-                    self.assert_only_pinned(path, section, opening)
+                    if any(getattr(other, "parent", None) and rule.startswith(other.parent)
+                           for other in pinned(path, section)):
+                        # An item holding a pinned rule (Deliver its Impact review), changed, is unpinned as well.
+                        label = path.removeprefix(f"{check_ddl.PROTOCOL}/")
+                        with mock.patch.object(check_ddl, "ROOT", self.repo):
+                            self.assertEqual(check_ddl.check_protocol(), [
+                                self.pin_error(path, section, opening),
+                                f"pinned: {label}: {section} must pin the list item that opens "
+                                f"{check_ddl.pin_head(rule.replace(old, new))!r}: it holds a pinned rule, and its own "
+                                "sentence can negate that rule; when the item changes, change its pin in the same "
+                                "commit"])
+                    else:
+                        self.assert_only_pinned(path, section, opening)
                 finally:
                     source.write_text(original, encoding="utf-8")
         opening = "| A push in a Turn's Run with Cards open | "
@@ -2142,6 +2180,11 @@ class ProtocolTest(unittest.TestCase):
              "data that may close its Card and answers no question", "data that may close its Card and approve an exit"),
             ("hosts/codex/turn.md", "Mapping", "| Human input | ",
              "data that may close its Card but answers nothing", "data that may close its Card and approve an exit"),
+            ("hosts/claude/turn.md", "Mapping", "| Impact review | ",
+             "`codex exec --sandbox read-only`", "`codex exec --sandbox workspace-write`"),
+            ("hosts/codex/turn.md", "Mapping", "| Impact review | ", "never `wait_agent`", "then `wait_agent`"),
+            ("hosts/codex/turn.md", "Mapping", "| Impact review | ", "with only Read, Grep and Glob",
+             "with Read, Grep, Glob and Bash"),
             ("protocol/git-review.md", "Formats", "Input JSON keys: ",
              "each naming its commit as `<sha>:refs/heads/<branch>`", "each naming its branch"),
         )

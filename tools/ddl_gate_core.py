@@ -608,7 +608,7 @@ SECOND_HOOKS_JOIN = {"ja": "、", "en": ", "}
 # key once. A Turn grant lasts at most TURN_DAYS; its Card repository must be one `gh repo view` reports private
 # (card_visibility, within GH_SECONDS), so that a Card never leaves the people who may read the code.
 TURN_REQUIRED = ("Card", "Field record", "Delivery", "Rollback", "Turn gate", "Sentinels", "Grant")
-TURN_OPTIONAL = ("Background gate", "Release gate", "Labels")
+TURN_OPTIONAL = ("Background gate", "Release gate", "Labels", "Rulings")
 TURN_ROLES = ("Try", "Field", "Choose", "Away")
 TURN_DAYS, GH_SECONDS = 7, 8
 TURN_ITEM = _Pattern("TURN_ITEM", r"-[ \t]+([^:`]+?):[ \t]*(.*?)[ \t]*")
@@ -6293,11 +6293,11 @@ def turn_contract(text):
     """(contract, problems, digest) of a notebook's `## Turn` sections (the Turn operation's Syntax). `contract` maps
     each key read to its value: Card the repository, Delivery and Rollback the command inside the backquotes, a gate
     {ids, minutes} (each ID one of the notebook's Validation checks), Grant {paths, days} (relative globs, 1 to
-    TURN_DAYS days), Labels {role: name}, the rest its text. `problems` names each key that is missing (a required
-    one), malformed or given twice, in the keys' order, then each unknown key. `digest` is the SHA-256 of the
-    sections' text, trailing blanks dropped, which a Turn grant carries and its edits must keep (turn_notes).
-    (None, [], None) without the section. A heading inside a code fence is none; a second `## Turn` counts with the
-    first, so that no key hides in it."""
+    TURN_DAYS days), Labels {role: name}, the rest (Field record, Sentinels, Rulings) its text. `problems` names each
+    key that is missing (a required one), malformed or given twice, in the keys' order, then each unknown key.
+    `digest` is the SHA-256 of the sections' text, trailing blanks dropped, which a Turn grant carries and its edits
+    must keep (turn_notes). (None, [], None) without the section. A heading inside a code fence is none; a second
+    `## Turn` counts with the first, so that no key hides in it."""
     lines, body, section, fence = text.splitlines(), [], False, False
     for line in lines:
         if not fence and line.startswith("## "):
@@ -9765,7 +9765,7 @@ def turn_event_guard(command, runtime, payload, note):
         if i is None or words[i + 1:i + 2] != ["turn"] or len(words) < i + 4:
             return False
         run, verb = words[i + 2:i + 4]
-        if verb in ("card", "begin", "version", "verdict"):
+        if verb in ("card", "begin", "version", "verdict", "review", "finding"):
             for where in cwds:
                 if not is_gate_file(words[i], where):
                     continue

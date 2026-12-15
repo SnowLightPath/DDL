@@ -7730,6 +7730,23 @@ class TurnGrantTest(GrantFlowTest):
         self.assertIn("no ## Turn section", self.refused("# App\n\n## Scopes\n"))
         self.assertFalse((self.bin / "calls").exists())
 
+    def test_a_rulings_place_is_optional_and_read_once_as_text(self):
+        self.assertNotIn("Rulings", ddl_gate.turn_contract(TURN_NOTEBOOK)[0])
+        sentinels = "- Sentinels: tests/sentinels/\n"
+        named = TURN_NOTEBOOK.replace(sentinels, sentinels + "- Rulings: tests/rulings/\n")
+        contract, problems, digest = ddl_gate.turn_contract(named)
+        self.assertEqual((problems, contract["Rulings"]), ([], "tests/rulings/"))
+        self.assertNotEqual(digest, ddl_gate.turn_contract(TURN_NOTEBOOK)[2])
+        for given in ("- Rulings: tests/rulings/\n- Rulings: tests/other/\n", "- Rulings:\n", "- Rulings:  \t\n",
+                      "- Rulings: tests/rulings/\n- Rulings:\n"):
+            with self.subTest(given=given):
+                contract, problems, _ = ddl_gate.turn_contract(TURN_NOTEBOOK.replace(sentinels, sentinels + given))
+                self.assertEqual(problems, ["Rulings"])
+                self.assertNotIn("Rulings", contract)
+        twice = TURN_NOTEBOOK.replace(sentinels, sentinels + "- Rulings: a/\n- Rulings: b/\n")
+        self.assertIn("lacks or misstates: Rulings (", self.refused(twice))
+        self.assertFalse((self.bin / "calls").exists())
+
     def test_an_exit_in_delivery_or_rollback_refuses(self):
         for key, command, said in (("Delivery", "git push origin main", "git push"), ("Rollback", "rsync -a dist/ b", "rsync"),
                                    ("Delivery", "$DEPLOY", "a command the shell builds")):
@@ -7908,7 +7925,8 @@ class TurnCardTest(GrantAnswers):
     def test_only_the_target_turns_lead_records_its_events(self):
         run = joined_run(self.root, self.ident, {"own": {"session": "claude"}}, "own", self.TURN)
         other = joined_run(self.root, "R-" + "b" * 16, {"other": {"session": "elsewhere"}}, "other", self.TURN)
-        for args in ("card C1 --ref 1", "begin C1", "version 1.0 C1", "verdict C1 ok"):
+        for args in ("card C1 --ref 1", "begin C1", "version 1.0 C1", "verdict C1 ok", "review 1.0", "review 1.0 --detach",
+                     "finding 1.0 F1 true"):
             cmd = "{} turn {} ".format(GATE_CALL, run) + args
             self.assertEqual(self.outcome("claude", self.shell("claude", cmd)), self.allow(self.ident, "gate"))
             for candidate, extra in ((cmd, {"agent_id": "worker"}), (cmd.replace(run, other), {}),
@@ -7961,7 +7979,8 @@ class TurnCardTest(GrantAnswers):
     def test_codex_patches_the_leads_notebook_in_memory(self):
         self.turn_grant(lead="codex")
         for hunk, outcome in (("-# App\n+# App 2", "allow"), ("-## Turn\n+## Next", "deny"),
-                              (" ## Turn\n+new contract text", "deny")):
+                              (" ## Turn\n+new contract text", "deny"),
+                              (" - Sentinels: tests/sentinels/\n+- Rulings: tests/rulings/", "deny")):
             patch = PATCH.format("*** Update File: design.md\n@@\n" + hunk + "\n")
             found = self.outcome("codex", ("apply_patch", patch))
             self.assertEqual(found and found[0], outcome)
@@ -7980,6 +7999,7 @@ class TurnCardTest(GrantAnswers):
         self.assertEqual(edit("# App\n", "# App, version 2\n"), self.allow(self.ident, "edit"))
         self.assertEqual(edit("## Validation\n", "## Validation\n\nRun them all.\n"), self.allow(self.ident, "edit"))
         self.assertEqual(edit("tests/sentinels/", "tests/s/"), refused)
+        self.assertEqual(edit("tests/sentinels/\n", "tests/sentinels/\n- Rulings: tests/rulings/\n"), refused)
         self.assertEqual(edit("## Turn\n", "## Turns\n"), refused)  # the section gone is a change too
         self.assertEqual(edit("## Validation", "## Turn\n\n- Card: GitHub issues, a/b\n\n## Validation"), refused)
         self.assertEqual(edit("- ", "* ", replace_all=True), refused)

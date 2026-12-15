@@ -18,8 +18,9 @@ command's output tail and artifact hashes, the time limit, removal and `--keep`,
 service call, the schema and a sign-in; and `keep` (the saved output and its hash, the digest of a short and
 of a long output and its limit, the exit status, every refusal with nothing run and nothing saved), the output
 `remote` brings back whole, the two lines a Run's report derives from its lead's record, and a Turn Run (its `turn`
-words and events, the runner's workers as its peers, its three report lines and its window). Nothing reaches a
-network or the real home.
+words and events, the runner's workers as its peers, its four report lines and its window, and the Impact review of
+a delivered version by a fake codex or claude that reads only, with the lead's triage of its findings). Nothing
+reaches a network, a real model or the real home.
 Every project, repository, state directory, grant store and output tree is disposable; this
 repository's tree is never the working directory of a gate process, and no snapshot is made outside
 the test's temporary directory.
@@ -3584,9 +3585,8 @@ TURN = {"repo": "acme/app-cards", "delivery": "python3 tools/deliver.py", "rollb
 TURN_START = 1764000000.0  # the synthetic Turn Runs' start
 
 
-class TurnTest(RunFixture):
-    """The Turn's run lane: a Turn Run only from a recorded Turn grant, the `turn` words and their events, a runner's
-    workers as the Run's peers, and the report's three Turn lines and the Turn Run's window."""
+class TurnFixture(RunFixture):
+    """A Turn Run from a recorded Turn grant, the ledger lines of its Turns, and helpers; no tests of its own."""
 
     def setUp(self):
         super().setUp()
@@ -3628,6 +3628,11 @@ class TurnTest(RunFixture):
         code, stdout, stderr = self.call("report", "--run", run, "--language", language)
         self.assertEqual((code, stderr), (0, ""), stdout)
         return stdout.splitlines()
+
+
+class TurnTest(TurnFixture):
+    """The Turn's run lane: a Turn Run only from a recorded Turn grant, the `turn` words and their events, a runner's
+    workers as the Run's peers, and the report's four Turn lines and the Turn Run's window."""
 
     def test_a_turn_run_starts_only_from_a_recorded_turn_grant(self):
         plain = self.prepared()
@@ -3686,8 +3691,9 @@ class TurnTest(RunFixture):
         self.no("turn", self.start_run([{"id": "C41", "kind": "write"}]), "begin", "C41", says="is no Turn Run")
         self.no("turn", run, "begin", "C41", says="a Run belongs to a DDL project", cwd=self.tmp / "elsewhere")
         self.assertEqual(self.ok("turn", run, "begin", "C41", "C42"), {"run": run, "event": "turn", "items": ["C41", "C42"]})
+        head = self.git("rev-parse", "HEAD")  # the work tree is HEAD's (an empty src/ is no change): no snapshot
         self.assertEqual(self.ok("turn", run, "version", "1.4.21", "C41", "C42"),
-                         {"run": run, "event": "delivery", "version": "1.4.21", "items": ["C41", "C42"]})
+                         {"run": run, "event": "delivery", "version": "1.4.21", "items": ["C41", "C42"], "commit": head})
         for item, verdict in (("C41", "ok"), ("C42", "ng"), ("C43", "wait")):
             self.assertEqual(self.ok("turn", run, "verdict", item, verdict),
                              {"run": run, "event": "verdict", "item": item, "verdict": verdict})
@@ -3703,7 +3709,7 @@ class TurnTest(RunFixture):
         none = {"host": None, "session": None, "run": run}
         self.assertEqual(written("card"), [dict(none, item="C4" + str(n), card=40 + n) for n in (1, 2, 3)])
         self.assertEqual(written("turn"), [dict(none, items=["C41", "C42"])])
-        self.assertEqual(written("delivery"), [dict(none, version="1.4.21", items=["C41", "C42"])])
+        self.assertEqual(written("delivery"), [dict(none, version="1.4.21", items=["C41", "C42"], commit=head)])
         self.assertEqual(written("verdict"), [dict(none, item="C41", verdict="ok"), dict(none, item="C42", verdict="ng"),
                                               dict(none, item="C43", verdict="wait")])
 
@@ -3733,7 +3739,7 @@ class TurnTest(RunFixture):
         self.assertEqual((peers["runner-c3"]["session"], peers["runner-c3"].get("runner")), (None, None))
         self.assertEqual((peers["runner-C4"]["runtime"], peers["runner-C4"]["session"]), ("claude", "s"))
 
-    def test_the_three_turn_lines_follow_records_in_either_language(self):
+    def test_the_four_turn_lines_follow_records_in_either_language(self):
         run, report = self.turn_run()
         cards = [{"id": name, "kind": "write", "files": [], "after": [], "card": number, "status": status}
                  for name, number, status in (("C41", 41, "done"), ("C42", 42, "done"), ("C43", 43, "ready"))]
@@ -3773,15 +3779,19 @@ class TurnTest(RunFixture):
 
         with mock.patch.object(ddl_gate_core, "load_git_review", load_git_review):
             en, ja = self.report(run, "en"), self.report(run, "ja")
-        self.assertEqual(en[1:6], ["Records: commits 0 (inside the grant 0), push reviews 0",
+        self.assertEqual(en[1:7], ["Records: commits 0 (inside the grant 0), push reviews 0",
                                    "Turns 2 · versions 2 · said→version median 19 min · version→Verdict median 4 min",
                                    "Cards opened 3, closed 2 (median 2.5 h) · NG 1 · Rollback 1",
                                    "Exit gate 3 (wait median 25 s, longest 13 min) · calls stopped by waiting 2",
-                                   en[5]])
-        self.assertTrue(en[5].startswith("Waiting: "), en[5])
-        self.assertEqual(ja[2:5], ["Turn 2 回 · 版 2 · 言ってから版まで 中央値 19 分 · 版から Verdict まで 中央値 4 分",
+                                   "Impact reviews 0 · findings 0 (true 0, fixed 0, kept 0) · regressions per fix "
+                                   "not measured · Reversal 0",  # no version was reviewed: no fix to count against
+                                   en[6]])
+        self.assertTrue(en[6].startswith("Waiting: "), en[6])
+        self.assertEqual(ja[2:6], ["Turn 2 回 · 版 2 · 言ってから版まで 中央値 19 分 · 版から Verdict まで 中央値 4 分",
                                    "Card 開いた 3、閉じた 2（中央値 2.5 時間）· NG 1 · Rollback 1",
-                                   "Exit gate 3 回（待ち 中央値 25 秒、最長 13 分）· 待ちで止まった呼び出し 2"])
+                                   "Exit gate 3 回（待ち 中央値 25 秒、最長 13 分）· 待ちで止まった呼び出し 2",
+                                   "Impact review 0 回 · 所見 0（本当 0、直した 0、残した 0）· 直し 1 件あたりの回帰 未計測 · "
+                                   "Reversal 0"])
 
     def test_what_cannot_be_derived_is_not_measured(self):
         run, _ = self.turn_run()
@@ -3810,7 +3820,9 @@ class TurnTest(RunFixture):
         self.assertEqual(ddl_run.turn_lines("ja", self.root, self.run_record(run), None, None), [
             "Turn 未計測 · 版 未計測 · 言ってから版まで 中央値 未計測 · 版から Verdict まで 中央値 未計測",
             "Card 開いた 未計測、閉じた 未計測（中央値 未計測）· NG 未計測 · Rollback 未計測",
-            "Exit gate 未計測（待ち 中央値 未計測、最長 未計測）· 待ちで止まった呼び出し 未計測"])  # no ledger
+            "Exit gate 未計測（待ち 中央値 未計測、最長 未計測）· 待ちで止まった呼び出し 未計測",
+            "Impact review 未計測 · 所見 未計測（本当 未計測、直した 未計測、残した 未計測）· 直し 1 件あたりの回帰 未計測 · "
+            "Reversal 未計測"])  # no ledger
         self.assertTrue(self.report(self.start_run([]), "en")[2].startswith("Waiting: "))  # a plan's Run: no Turn lines
 
     def test_a_turn_runs_window_is_its_mark_and_its_sessions_until_its_grant_expires(self):
@@ -3874,6 +3886,835 @@ class TurnTest(RunFixture):
         self.at(115, "answered", "L", id=ident, choice=0)
         with mock.patch.object(ddl_gate_core, "load_git_review", return_value=({"operations": [{"kind": "push"}]}, None)):
             self.assertEqual(self.report(run, "en")[4], "Exit gate 2 (wait median 5 s, longest 5 s) · calls stopped by waiting 2")
+
+
+# A fake reviewer, installed as `codex` and as `claude` (it acts as the one it is named). It logs one JSON line to
+# FAKE_REVIEW_LOG: its arguments, its working directory, `git rev-parse HEAD` there, what a.txt there holds, the
+# prompt on its input and its CLAUDE* environment variables. Then FAKE_REVIEW says what it does: answer (FAKE_REVIEW_ANSWER, after FAKE_REVIEW_DELAY
+# seconds), bad (an answer without its reason), fail (the answer written, then exit 1), hang (it ignores TERM, as
+# does a child in a process group of its own; both pids go to FAKE_REVIEW_PIDS). As codex it writes the answer to
+# the -o file between thread.started and turn.completed; as claude it prints its init line and a result whose text
+# is the answer fenced as ```json.
+FAKE_REVIEWER = r'''#!@PYTHON@ -I
+import json, os, signal, subprocess, sys, time
+host, args, prompt = os.path.basename(sys.argv[0]), sys.argv[1:], sys.stdin.read()
+head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+try:
+    with open("a.txt") as fh:
+        seen = fh.read()
+except OSError:
+    seen = None
+with open(os.environ["FAKE_REVIEW_LOG"], "a") as fh:
+    fh.write(json.dumps({"host": host, "argv": args, "cwd": os.getcwd(), "head": head, "seen": seen,
+                         "prompt": prompt, "claude": {name: value for name, value in os.environ.items()
+                                                      if name.startswith("CLAUDE")}}) + "\n")
+mode, answer = os.environ.get("FAKE_REVIEW", "answer"), os.environ["FAKE_REVIEW_ANSWER"]
+if os.environ.get("FAKE_REVIEW_HOST", host) != host:  # the mode is that host's alone: the other one answers
+    mode = "answer"
+print(json.dumps({"type": "thread.started", "thread_id": "t"} if host == "codex" else
+                 {"type": "system", "subtype": "init", "session_id": "s", "tools": []}), flush=True)
+if mode == "hang":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    child = subprocess.Popen(["sleep", "60"], process_group=0)
+    with open(os.environ["FAKE_REVIEW_PIDS"], "w") as fh:
+        fh.write("{} {}\n".format(os.getpid(), child.pid))
+    time.sleep(60)
+time.sleep(float(os.environ.get("FAKE_REVIEW_DELAY", "0")))
+if mode == "bad":
+    answer = json.dumps({"status": "answered", "findings": []})
+if host == "codex":
+    with open(args[args.index("-o") + 1], "w") as fh:
+        fh.write(answer)
+    print(json.dumps({"type": "turn.failed", "error": {"message": "no"}} if mode == "fail" else
+                     {"type": "turn.completed"}))
+elif mode == "fail":
+    print(json.dumps({"type": "result", "subtype": "error_during_execution", "is_error": True, "result": ""}))
+else:
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False,
+                      "result": "```json\n" + answer + "\n```"}))
+sys.exit(1 if mode == "fail" else 0)
+'''
+# The fake reviewer's two findings, as its answer gives them; and the notebook whose Turn contract names the
+# standard a review judges by.
+REVIEWER_FINDINGS = [
+    {"place": "a.txt:1", "before": "a.txt said 1", "human": "the user reads 2 where 1 was", "certainty": "verified",
+     "fix": "keep 1", "ordinary": True, "dataLoss": False, "ruling": False, "reverses": None},
+    {"place": "b.txt:3", "before": "b.txt kept its lines", "human": "a rare reader loses a line",
+     "certainty": "possible", "fix": "write it whole", "ordinary": False, "dataLoss": True, "ruling": False,
+     "reverses": None}]
+REVIEW_ANSWER = {"status": "answered", "reason": "", "findings": REVIEWER_FINDINGS}
+REVIEW_NOTEBOOK = "# Notebook\n\n## Turn\n\n- Sentinels: tests/sentinels/\n- Rulings: tests/rulings/\n"
+REVIEW_STAMP = r"\d{8}T\d{6}\.\d{3}Z"
+
+
+class ImpactReviewTest(TurnFixture):
+    """`turn … version` recording the version's commit, `turn … review` (an Impact review of a delivered version by the
+    other host's CLI, reading only, in a work tree of that commit), `turn … finding` (the lead's triage of one of its
+    findings) and the report's Impact review line. The fakes stand for codex and claude; PATH holds them, Git and the
+    system's directories only, so no real codex or claude is ever found."""
+
+    def setUp(self):
+        super().setUp()
+        fake = FAKE_REVIEWER.replace("@PYTHON@", sys.executable)
+        self.bins = {}
+        for name, hosts in (("both", ("codex", "claude")), ("codex-only", ("codex",)), ("claude-only", ("claude",)),
+                            ("neither", ())):
+            directory = self.tmp / ("review-bin-" + name)
+            directory.mkdir()
+            for host in hosts:
+                self.write(directory / host, fake)
+            self.bins[name] = directory
+        self.system = "{}:/usr/bin:/bin:/usr/sbin:/sbin".format(os.path.dirname(os.path.realpath(shutil.which("git"))))
+        for host in ("codex", "claude"):  # a real CLI on these directories would be a real model: none may be there
+            self.assertIsNone(shutil.which(host, path=self.path("neither")), host)
+        self.env.update(PATH=self.path("both"), FAKE_REVIEW_LOG=str(self.tmp / "review.log"),
+                        FAKE_REVIEW_PIDS=str(self.tmp / "review.pids"), FAKE_REVIEW_ANSWER=json.dumps(REVIEW_ANSWER))
+
+    def path(self, name):
+        return "{}:{}".format(self.bins[name], self.system)
+
+    def commit(self, name, text):
+        """Commit `name` holding `text`: the new HEAD."""
+        (self.project / name).write_text(text)
+        self.git("add", "-A")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgSign=false",
+                 "commit", "-q", "-m", name)
+        return self.git("rev-parse", "HEAD")
+
+    def lead(self, run, runtime):
+        """The Run's peers.json: its lead on `runtime`, or no lead."""
+        peers = {"lead": "lead", "peers": {"lead": {"runtime": runtime, "session": "L", "cursor": 0,
+                                                    "joinedAt": "2026-12-01T00:00:00.000Z"}}} if runtime else \
+            {"lead": None, "peers": {}}
+        (self.run_dir(run) / "peers.json").write_text(json.dumps(peers))
+
+    def delivered_run(self):
+        """A Turn Run with a Claude lead and Cards C1 to C3 that delivered 1.0 (C1: the notebook committed) and 1.1
+        (C2: a.txt says 2): (its ID, its report's, the commit of 1.0, the commit of 1.1)."""
+        run, report = self.turn_run()
+        self.lead(run, "claude")
+        for number in (1, 2, 3):
+            self.ok("turn", run, "card", "C{}".format(number), "--ref", str(number))
+        first = self.commit("design.md", REVIEW_NOTEBOOK)
+        self.assertEqual(self.ok("turn", run, "version", "1.0", "C1")["commit"], first)
+        second = self.commit("a.txt", "2\n")
+        self.assertEqual(self.ok("turn", run, "version", "1.1", "C2")["commit"], second)
+        return run, report, first, second
+
+    def review(self, run, *argv, code=0, **env):
+        """What one `turn <run> review …` printed, its exit status and its empty standard error checked."""
+        return self.answer("turn", run, "review", *argv, code=code, **env)
+
+    def reviewers(self):
+        """What each fake reviewer logged, in order."""
+        path = self.tmp / "review.log"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def trees(self):
+        path = pathlib.Path(self.root, ".ddl", "trees")
+        return sorted(os.listdir(str(path))) if path.exists() else []
+
+    def worktrees(self):
+        return [line.split(" ", 1)[1] for line in self.git("worktree", "list", "--porcelain").splitlines()
+                if line.startswith("worktree ")]
+
+    def attempts(self, run):
+        path = self.run_dir(run) / "reviews"
+        return sorted(entry.name for entry in path.iterdir() if entry.is_dir()) if path.exists() else []
+
+    def not_started(self, run, *argv, says, **env):
+        """A refused review: exit 2, nothing printed, `says` in the reason, and no reviewer, tree, attempt or event."""
+        before = (len(self.reviewers()), self.attempts(run), len(self.events("review")))
+        code, stdout, stderr = self.call("turn", run, "review", *argv, **env)
+        self.assertEqual((code, stdout), (2, ""), stderr)
+        self.assertTrue(stderr.startswith("DDL turn: "), stderr)
+        self.assertIn(says, stderr)
+        self.assertEqual(((len(self.reviewers()), self.attempts(run), len(self.events("review"))), self.trees()),
+                         (before, []))
+
+    def ledger(self):
+        """The ledger's deliveries, allowed calls, reviews and findings, as a review reads them."""
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            return ddl_run.review_events(self.root)
+
+    def test_a_version_records_head_when_the_tree_is_heads_and_a_snapshots_commit_when_it_is_not(self):
+        run, _ = self.turn_run()
+        self.ok("turn", run, "card", "C1", "--ref", "1")
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.ok("turn", run, "version", "1.0", "C1"),
+                         {"run": run, "event": "delivery", "version": "1.0", "items": ["C1"], "commit": head})
+        self.assertEqual((self.snapshot_refs(), self.events("snapshot")), ([], []))  # HEAD is the tree: nothing made
+        (self.project / "a.txt").write_text("changed\n")
+        (self.project / "b.txt").write_text("not committed\n")
+        dirty = self.ok("turn", run, "version", "1.1", "C1")
+        self.assertRegex(dirty.get("snapshot", ""), r"^refs/ddl/snapshots/{}/{}-v1\.1$".format(run, REVIEW_STAMP))
+        self.assertEqual(dirty, {"run": run, "event": "delivery", "version": "1.1", "items": ["C1"],
+                                 "commit": self.git("rev-parse", dirty["snapshot"]), "snapshot": dirty["snapshot"]})
+        self.assertEqual(self.snapshot_refs(), [dirty["snapshot"]])
+        self.assertEqual((self.git("rev-parse", dirty["commit"] + "^"), self.git("show", dirty["commit"] + ":a.txt"),
+                          self.git("show", dirty["commit"] + ":b.txt")), (head, "changed", "not committed"))
+        self.assertEqual([(event["run"], event["item"], event["commit"]) for event in self.events("snapshot")],
+                         [(run, "v1.1", dirty["commit"])])
+        # HEAD, the index and the files stay as they were.
+        self.assertEqual((self.git("rev-parse", "HEAD"), self.git("status", "--porcelain")), (head, "M a.txt\n?? b.txt"))
+        # Outside Git a version has no commit.
+        code, stdout, stderr = self.call("turn", run, "version", "1.2", "C1", GIT_DIR=str(self.tmp / "no-git"))
+        self.assertEqual((code, stderr), (0, ""), stdout)
+        self.assertEqual(json.loads(stdout), {"run": run, "event": "delivery", "version": "1.2", "items": ["C1"]})
+        self.assertEqual([event.get("commit") for event in self.events("delivery")], [head, dirty["commit"], None])
+
+    def test_a_review_reads_the_versions_commit_on_the_other_host_in_a_tree_of_its_own_and_reads_only(self):
+        run, _, first, second = self.delivered_run()
+        (self.project / "a.txt").write_text("edited after the delivery\n")  # not what 1.1 delivered
+        config = str(self.tmp / "claude-config")  # a calling Claude session's variables do not reach the reviewer
+        got = self.review(run, "1.1", CLAUDECODE="1", CLAUDE_CODE_ENTRYPOINT="cli", CLAUDE_CONFIG_DIR=config)
+        report = got.pop("report")
+        stamp = re.fullmatch(r"\.ddl/runs/{}/reviews/1\.1-({})/report\.json".format(run, REVIEW_STAMP), report)
+        self.assertTrue(stamp, report)
+        self.assertIsInstance(got.pop("seconds"), (int, float))
+        self.assertEqual(got, {"run": run, "event": "review", "version": "1.1", "baseVersion": "1.0", "base": first,
+                               "head": second, "host": "codex", "status": "reviewed", "findings": 2, "ordinary": 1,
+                               "dataLoss": 1, "ruling": 0,
+                               "lines": ["F1 ordinary verified a.txt:1 — the user reads 2 where 1 was",
+                                         "F2 rare data-loss possible b.txt:3 — a rare reader loses a line"]})
+        attempt = pathlib.Path(self.root, report).parent
+        tree = os.path.join(self.root, ".ddl", "trees", "{}-1.1-{}".format(run, stamp[1]))
+        [call] = self.reviewers()
+        self.assertEqual((call["host"], call["argv"]), ("codex", [
+            "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--color", "never", "--json",
+            "-C", tree, "-o", str(attempt / "out.json"), "--output-schema", str(attempt / "schema.json"), "-"]))
+        # It ran in the tree of the version's commit: the edit made after the delivery is not there.
+        self.assertEqual((os.path.realpath(call["cwd"]), call["head"], call["seen"]), (os.path.realpath(tree), second, "2\n"))
+        self.assertEqual(call["claude"], {"CLAUDE_CONFIG_DIR": config})
+        prompt = call["prompt"]
+        for said in ("What could this change break that it did not mean to change?",
+                     "- From commit {} (version 1.0)\n".format(first),
+                     "- To commit {} (version 1.1): the files you are in\n".format(second),
+                     "- Delivered items: C2 (Card #2)\n", "- Rulings: tests/rulings/ (tables of behavior",
+                     "- Sentinels: tests/sentinels/\n",
+                     "- The notebook design.md: its sections `## Experience` and `## Binding Decisions`\n",
+                     "No finding of a previous review is recorded as fixed: reverses is null.\n",
+                     "Make no change of any kind",
+                     "- The whole change from commit {} to commit {} is in the file {}.\n".format(
+                         first, second, attempt / "change.diff"),
+                     "where you have a shell, `git diff {} {}` shows the same change.\n".format(first, second),
+                     "Write every text of the answer in English.\n", "## git diff {} {}\n".format(first, second),
+                     "-1\n+2\n"):
+            self.assertIn(said, prompt)
+        self.assertEqual((attempt / "change.diff").read_text(), self.git("diff", first, second) + "\n")
+        self.assertEqual((attempt / "change.diff").stat().st_mode & 0o777, 0o600)
+        self.assertNotIn(".ddl-review.diff", prompt)  # the whole diff has one place, the attempt's
+        self.assertEqual((attempt / "prompt.md").read_text(), prompt)
+        self.assertEqual(json.loads((attempt / "schema.json").read_text()), ddl_run.review_schema())
+        self.assertEqual(attempt.stat().st_mode & 0o777, 0o700)
+        saved = json.loads((attempt / "report.json").read_text())
+        self.assertEqual([entry.pop("id") for entry in saved["findings"]], ["F1", "F2"])
+        self.assertEqual((saved["findings"], saved["status"], saved["tree"], saved["items"], saved["startedAt"]),
+                         (REVIEWER_FINDINGS, "reviewed", "worktree", ["C2"], stamp[1]))
+        [event] = self.events("review")
+        self.assertIsInstance(event.pop("seconds"), (int, float))
+        self.assertEqual({key: value for key, value in event.items() if key not in ("v", "ts")}, {
+            "host": None, "session": None, "kind": "review", "run": run, "version": "1.1", "baseVersion": "1.0",
+            "base": first, "head": second, "reviewer": "codex", "status": "reviewed", "findings": 2, "ordinary": 1,
+            "dataLoss": 1, "ruling": 0, "report": report})
+        # The tree is gone and Git forgot it; HEAD and the edit stay.
+        self.assertEqual((self.trees(), self.worktrees()), ([], [str(self.project)]))
+        self.assertEqual((self.git("rev-parse", "HEAD"), (self.project / "a.txt").read_text()),
+                         (second, "edited after the delivery\n"))
+
+    def test_without_a_work_tree_the_reviewer_reads_an_exported_copy_and_a_large_diff_from_its_file(self):
+        run, _, first, second = self.delivered_run()
+        real = ddl_run.SnapshotGit.__call__
+
+        def no_worktree(git, *args, **kwargs):
+            if args[2:4] == ("worktree", "add"):
+                raise ValueError("git worktree failed (it cannot here).")
+            return real(git, *args, **kwargs)
+
+        many = dict(REVIEW_ANSWER, findings=REVIEWER_FINDINGS * 11)  # 22 findings: those after the 20th are cut
+        with mock.patch.object(ddl_run.SnapshotGit, "__call__", no_worktree), mock.patch.object(ddl_run, "REVIEW_DIFF", 8):
+            got = self.review(run, "1.1", FAKE_REVIEW_ANSWER=json.dumps(many))
+        self.assertEqual((got["status"], got["copy"], got["findings"], got["cut"], len(got["lines"]), got["lines"][-1][:4]),
+                         ("reviewed", "git worktree failed (it cannot here).", 20, 2, 20, "F20 "))
+        attempt = pathlib.Path(self.root, got["report"]).parent
+        [call] = self.reviewers()
+        self.assertEqual(call["seen"], "2\n")  # the files of 1.1's commit
+        prompt = call["prompt"]
+        self.assertIn("- You are in an exported copy of commit {}, without Git history.\n".format(second), prompt)
+        self.assertIn("The diff is over 0 KiB and is not shown here: read it in the file {}. The files it changes:\n"
+                      "a.txt\n".format(attempt / "change.diff"), prompt)
+        self.assertNotIn("## git diff {} {}\n".format(first, second), prompt)
+        self.assertNotIn(".ddl-review.diff", prompt)
+        self.assertEqual((attempt / "change.diff").read_text(), self.git("diff", first, second) + "\n")
+        saved = json.loads((attempt / "report.json").read_text())
+        self.assertEqual((saved["tree"], saved["cut"], len(saved["findings"])), ("copy", 2, 20))
+        event = self.events("review")[-1]
+        self.assertEqual((event["tree"], event["cut"], event["findings"]), ("copy", 2, 20))
+        self.assertEqual((self.trees(), self.worktrees()), ([], [str(self.project)]))
+        # With a work tree there is no copy and nothing is cut.
+        got = self.review(run, "1.1")
+        self.assertEqual(("copy" in got, "cut" in got, "tree" in self.events("review")[-1]), (False, False, False))
+
+    def test_a_diff_over_the_limit_is_left_out_of_the_prompt_and_read_from_its_file(self):
+        run, _, _, second = self.delivered_run()
+        third = self.commit("big.txt", "".join("line {} of a large file\n".format(n) for n in range(12000)))
+        self.ok("turn", run, "version", "1.2", "C3")
+        got = self.review(run, "1.2")
+        whole = pathlib.Path(self.root, got["report"]).parent / "change.diff"
+        prompt = self.reviewers()[-1]["prompt"]
+        self.assertGreater(whole.stat().st_size, ddl_run.REVIEW_DIFF)
+        self.assertEqual(whole.read_text(), self.git("diff", second, third) + "\n")
+        self.assertIn("- The whole change from commit {} to commit {} is in the file {}.\n".format(second, third, whole),
+                      prompt)
+        self.assertIn("The diff is over 256 KiB and is not shown here: read it in the file {}. The files it changes:\n"
+                      "big.txt\n".format(whole), prompt)
+        self.assertIn("## git diff --stat {} {}\n big.txt | 12000 +".format(second, third), prompt)
+        self.assertNotIn("## git diff {} {}\n".format(second, third), prompt)
+        self.assertNotIn("line 11999 of a large file", prompt)
+
+    def test_a_runner_worker_keeps_the_environment_a_reviewer_loses(self):
+        run = self.start_run([{"id": "I1", "kind": "write"}])
+        self.prompt(run, "I1", "Write it.\n")
+        config = str(self.tmp / "claude-config")
+        self.assertEqual(self.runner(run, "--stagger", "0", CLAUDECODE="1", CLAUDE_CONFIG_DIR=config)[-1]["done"], ["I1"])
+        [call] = self.reviewers()  # the fake, as the runner's codex
+        self.assertEqual(call["argv"][:3], ["exec", "--sandbox", "workspace-write"])
+        self.assertEqual((call["claude"].get("CLAUDECODE"), call["claude"].get("CLAUDE_CONFIG_DIR")), ("1", config))
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1", "CLAUDE_CODE_ENTRYPOINT": "cli", "CLAUDE_CONFIG_DIR": "/c",
+                                          "PATH": "/bin", "HOME": "/h"}, clear=True):
+            self.assertEqual(ddl_run.reviewer_environment(), {"CLAUDE_CONFIG_DIR": "/c", "PATH": "/bin", "HOME": "/h"})
+            os.environ["GIT_CEILING_DIRECTORIES"] = "/q"  # in an exported copy Git finds no repository above it
+            self.assertEqual(ddl_run.reviewer_environment("/p/.ddl/trees/x", "/p/a"), {
+                "CLAUDE_CONFIG_DIR": "/c", "PATH": "/bin", "HOME": "/h", "GIT_CEILING_DIRECTORIES": "/p/.ddl/trees:/q",
+                "GIT_DIR": "/p/a/no-repository"})
+
+    def test_a_reviewer_in_an_exported_copy_finds_no_git_repository_of_the_project(self):
+        # The prompt says the copy is "without Git history": Git run in it must not reach the project's repository,
+        # whose HEAD and work tree are no longer the version's.
+        run, _, _, _ = self.delivered_run()
+        self.commit("a.txt", "3\n")  # the project moved on after 1.1
+        real = ddl_run.SnapshotGit.__call__
+
+        def no_worktree(git, *args, **kwargs):
+            if args[2:4] == ("worktree", "add"):
+                raise ValueError("git worktree failed (it cannot here).")
+            return real(git, *args, **kwargs)
+
+        with mock.patch.object(ddl_run.SnapshotGit, "__call__", no_worktree):
+            self.assertEqual(self.review(run, "1.1")["status"], "reviewed")
+        [call] = self.reviewers()
+        self.assertEqual((call["seen"], call["head"]), ("2\n", ""))
+
+    def test_a_prompt_without_a_turn_contract_says_its_standard_is_not_named(self):
+        change = {"base": "b" * 40, "head": "c" * 40, "baseVersion": None, "version": "1.1", "items": [("C1", None)]}
+        prompt = ddl_run.review_prompt("ja", change, (None, None, None), [], ("", "", "", "/x/change.diff"), "worktree")
+        for said in ("- From commit {}\n".format("b" * 40), "- Delivered items: C1\n",
+                     "- Rulings: none; the Turn contract names no Rulings place\n", "- Sentinels: none named\n",
+                     "- The notebook: not found\n", "Write every text of the answer in Japanese.\n",
+                     "## git diff --stat {} {}\n(no change)\n".format("b" * 40, "c" * 40)):
+            self.assertIn(said, prompt)
+
+    def test_a_codex_lead_gets_claude_with_reading_tools_alone_and_never_with_skipped_permissions(self):
+        run, _, first, second = self.delivered_run()
+        self.lead(run, "codex")
+        config = str(self.tmp / "claude-config")
+        got = self.review(run, "1.1", "--model", "a-model", CLAUDECODE="1", CLAUDE_CONFIG_DIR=config)
+        self.assertEqual((got["host"], got["model"], got["status"], got["findings"]), ("claude", "a-model", "reviewed", 2))
+        [call] = self.reviewers()
+        attempt = pathlib.Path(self.root, got["report"]).parent  # where the whole diff is, beside its tree
+        self.assertEqual((call["host"], call["argv"]), ("claude", [
+            "-p", "--output-format", "stream-json", "--verbose", "--restricted", "--strict-mcp-config", "--tools",
+            "Read,Grep,Glob", "--permission-mode", "dontAsk", "--add-dir", str(attempt), "--model", "a-model"]))
+        self.assertEqual(call["argv"][call["argv"].index("--tools") + 1].split(","), ["Read", "Grep", "Glob"])
+        for word in ("--dangerously-skip-permissions", "bypassPermissions", "acceptEdits", "--sandbox", "workspace-write",
+                     "danger-full-access", "--disallowedTools", "Bash", "Edit", "Write"):
+            self.assertNotIn(word, " ".join(call["argv"]))
+        self.assertEqual((call["head"], call["seen"]), (second, "2\n"))
+        # Its whole diff is in the attempt it may read, and its prompt names that file; no CLAUDE* variable of a
+        # calling session reaches it but the config directory.
+        self.assertEqual((attempt / "change.diff").read_text(), self.git("diff", first, second) + "\n")
+        self.assertIn("- The whole change from commit {} to commit {} is in the file {}.\n".format(
+            first, second, attempt / "change.diff"), call["prompt"])
+        self.assertEqual(call["claude"], {"CLAUDE_CONFIG_DIR": config})
+        self.assertEqual(ddl_run.reviewer_argv("claude", "claude", "/t", "/a", None)[-4:],
+                         ["--permission-mode", "dontAsk", "--add-dir", "/a"])  # no model named: no --model
+        self.assertEqual((self.events("review")[0]["reviewer"], self.events("review")[0]["model"]), ("claude", "a-model"))
+        # Codex, for a Claude lead, takes the model before the prompt's "-" and never a writable sandbox.
+        self.lead(run, "claude")
+        self.assertEqual(self.review(run, "1.1", "--model", "a-model")["host"], "codex")
+        argv = self.reviewers()[1]["argv"]
+        self.assertEqual((argv[:3], argv[-3:]), (["exec", "--sandbox", "read-only"], ["-m", "a-model", "-"]))
+        self.assertNotIn("workspace-write", argv)
+
+    def test_the_base_is_the_version_delivered_before_and_a_rolled_back_version_is_passed_over(self):
+        run, report, first, second = self.delivered_run()
+        for _ in range(2):  # a second install's copy of the same allowed Rollback takes no second version off
+            self.event("allowed", report, allow="rollback", toolUseId="call-1")
+        third = self.commit("a.txt", "3\n")
+        self.ok("turn", run, "version", "1.2", "C3")
+        events = self.ledger()
+        self.assertEqual([ddl_run.delivered_before(events, run, version) for version in ("1.0", "1.1", "1.2")],
+                         [None, ("1.0", first), ("1.0", first)])
+        got = self.review(run, "1.2")
+        self.assertEqual((got["baseVersion"], got["base"], got["head"]), ("1.0", first, third))
+        self.assertIn("- From commit {} (version 1.0)\n".format(first), self.reviewers()[-1]["prompt"])
+        # --base names another base: a delivered version, or a commit (and then no version).
+        got = self.review(run, "1.2", "--base", "1.1")
+        self.assertEqual((got["baseVersion"], got["base"]), ("1.1", second))
+        root = self.git("rev-list", "--max-parents=0", "HEAD")
+        got = self.review(run, "1.2", "--base", root[:12])
+        self.assertEqual((got["baseVersion"], got["base"]), (None, root))
+        self.assertIn("- From commit {}\n".format(root), self.reviewers()[-1]["prompt"])
+        # No base, an unknown one, and a base that is the version's own commit.
+        self.not_started(run, "1.0", says="no version was delivered before 1.0; name the base: --base <x.y.z>|<commit>.")
+        self.not_started(run, "1.2", "--base", "9.9",
+                         says="--base names no delivered version and no commit of this repository: 9.9.")
+        self.not_started(run, "1.2", "--base", "no-such-ref", says="--base names no delivered version and no commit")
+        self.not_started(run, "1.2", "--base", "-x", says="--base names a version or a commit.")
+        for base in ("1.2", third):
+            with self.subTest(base=base):
+                self.not_started(run, "1.2", "--base", base, says="version 1.2 and its base are the same commit {}: "
+                                 "there is no change to review.".format(third))
+        # A version delivered before without a commit is no base either.
+        code, _, stderr = self.call("turn", run, "version", "1.3", "C3", GIT_DIR=str(self.tmp / "no-git"))
+        self.assertEqual((code, stderr), (0, ""))
+        self.commit("a.txt", "4\n")
+        self.ok("turn", run, "version", "1.4", "C3")
+        self.not_started(run, "1.4", says="version 1.3, delivered before 1.4, was recorded without a commit; name the "
+                                          "base: --base <x.y.z>|<commit>.")
+        self.assertEqual(self.review(run, "1.4", "--base", "1.2")["baseVersion"], "1.2")
+
+    def test_a_version_whose_review_failed_is_taken_in_by_the_next_versions_review(self):
+        # A failed review leaves its version delivered and unread: the next version's review reads from the version
+        # before it. A version no review was tried on is a base as before.
+        run, report, first, second = self.delivered_run()
+        third = self.commit("a.txt", "3\n")
+        self.ok("turn", run, "version", "1.2", "C3")
+        only_codex = {"PATH": self.path("codex-only")}  # without the lead's own CLI a failed review stays failed
+        self.assertEqual(self.review(run, "1.1", code=1, FAKE_REVIEW="fail", **only_codex)["status"], "failed")
+        got = self.review(run, "1.2")
+        self.assertEqual((got["baseVersion"], got["base"], got["head"], got["covers"]), ("1.0", first, third, ["1.1"]))
+        attempt = pathlib.Path(self.root, got["report"]).parent
+        diff = (attempt / "change.diff").read_text()
+        self.assertIn("-1\n+3\n", diff)  # a.txt from 1.0 to 1.2, through the 2 of 1.1
+        prompt = self.reviewers()[-1]["prompt"]
+        self.assertIn("- From commit {} (version 1.0)\n".format(first), prompt)
+        self.assertIn("- It takes in version 1.1, whose own review did not finish\n", prompt)
+        self.assertEqual((json.loads((attempt / "report.json").read_text())["covers"],
+                          self.events("review")[-1]["covers"]), (["1.1"], ["1.1"]))
+        # An explicit --base still wins, and takes nothing in.
+        got = self.review(run, "1.2", "--base", "1.1")
+        self.assertEqual((got["baseVersion"], got["base"], "covers" in got), ("1.1", second, False))
+        # When every version before failed its review, down to the first delivery, the base must be named.
+        root = self.git("rev-list", "--max-parents=0", "HEAD")
+        self.review(run, "1.0", "--base", root, code=1, FAKE_REVIEW="fail", **only_codex)
+        self.not_started(run, "1.2", says="every version delivered before 1.2 failed its Impact review (1.0, 1.1); "
+                                          "name the base: --base <x.y.z>|<commit>.")
+        # A rolled-back version is passed over as before, and is not taken in.
+        self.assertEqual(self.review(run, "1.0", "--base", root)["status"], "reviewed")
+        self.event("allowed", report, allow="rollback", toolUseId="call-1")  # 1.2 rolled back
+        fourth = self.commit("a.txt", "4\n")
+        self.ok("turn", run, "version", "1.3", "C3")
+        got = self.review(run, "1.3")
+        self.assertEqual((got["baseVersion"], got["base"], got["head"], got["covers"]), ("1.0", first, fourth, ["1.1"]))
+        # Once 1.1 is reviewed, it is the base again and nothing is taken in.
+        self.assertEqual(self.review(run, "1.1")["status"], "reviewed")
+        got = self.review(run, "1.3")
+        self.assertEqual((got["baseVersion"], got["base"], "covers" in got, "covers" in self.events("review")[-1]),
+                         ("1.1", second, False, False))
+
+    def test_a_refused_review_starts_nothing(self):
+        run, report, _, _ = self.delivered_run()
+        self.not_started(self.start_run([{"id": "C1", "kind": "write"}]), "1.1", says="is no Turn Run")
+        code, _, stderr = self.call("turn", run, "version", "1.2", "C3", GIT_DIR=str(self.tmp / "no-git"))
+        self.assertEqual((code, stderr), (0, ""))
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, None, None, "delivery", run=run, version="1.3", items=["C3"],
+                                       commit="f" * 40)
+        for argv, says in (((), "usage: ddl_gate.py turn"), (("v1.1",), "a version is 1 to 4 whole numbers"),
+                           (("2.0",), "Run {} delivered no version 2.0".format(run)),
+                           (("1.2",), "version 1.2 was recorded without a commit (outside Git); there is no commit"),
+                           (("1.3",), "the commit {} of version 1.3 is gone from this repository.".format("f" * 40)),
+                           (("1.1", "--timeout", "0"), "--timeout takes whole minutes from 1 to 60."),
+                           (("1.1", "--timeout", "61"), "--timeout takes whole minutes from 1 to 60."),
+                           (("1.1", "--timeout", "1.5"), "--timeout takes whole minutes"),
+                           (("1.1", "--host", "x"), "--host is one of codex, claude."),
+                           (("1.1", "--model", "a model"), "--model takes a model name"),
+                           (("1.1", "--model", "-m"), "--model takes a model name"),
+                           (("1.1", "--detach", "--attempt", "1.1-20200101T000000.000Z"), "usage:"),
+                           (("1.1", "--attempt", "1.1-20200101T000000.000Z"),
+                            "--attempt names a review directory of version 1.1 that --detach made"),
+                           (("1.1", "--host", "codex", "--host", "claude"), "usage:")):
+            with self.subTest(argv=argv):
+                self.not_started(run, *argv, says=says)
+        self.not_started(run, "1.1", says="this is not inside a Git repository", GIT_DIR=str(self.tmp / "no-git"))
+        self.lead(run, None)
+        self.not_started(run, "1.1", says="Run {} names no lead in peers.json (run-join … --lead); name the reviewer's "
+                                          "host: --host codex|claude.".format(run))
+        self.lead(run, "claude")
+        (self.run_dir(run) / "reviews").mkdir(mode=0o700, exist_ok=True)
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            lock = ddl_run.review_lock(str(self.run_dir(run) / "reviews"), "1.1")  # another process reviews 1.1
+        try:
+            for argv in ((), ("--detach",)):
+                with self.subTest(locked=argv):
+                    self.not_started(run, "1.1", *argv, says="a review of version 1.1 is running (process {}); its "
+                                                             "report comes when it ends.".format(os.getpid()))
+        finally:
+            os.close(lock)
+        self.grant([], ident=report, turn=TURN, expires=ddl_gate_core.utc_stamp(time.time() - 1))
+        self.not_started(run, "1.1", says="Run {} has no unexpired Turn grant".format(run))
+        self.assertEqual((self.reviewers(), self.events("review")), ([], []))
+
+    def test_without_the_other_hosts_cli_the_leads_own_host_reviews_and_without_either_none_can(self):
+        run, _, first, second = self.delivered_run()
+        got = self.review(run, "1.1", PATH=self.path("claude-only"))
+        self.assertEqual((got["host"], got["sameHost"], got["hostReason"], got["status"]),
+                         ("claude", True, "codex is not on PATH", "reviewed"))
+        event = self.events("review")[-1]
+        self.assertEqual((event["reviewer"], event["sameHost"], event["hostReason"]),
+                         ("claude", True, "codex is not on PATH"))
+        got = self.review(run, "1.1", "--host", "claude")
+        self.assertEqual((got["host"], got["sameHost"], got["hostReason"]),
+                         ("claude", True, "--host names the lead's own host"))
+        got = self.review(run, "1.1", PATH=self.path("codex-only"))  # the other host's CLI: no word of the lead's
+        self.assertEqual((got["host"], "sameHost" in got, "hostReason" in got), ("codex", False, False))
+        calls = len(self.reviewers())
+        got = self.review(run, "1.1", code=3, PATH=self.path("neither"))
+        self.assertIsInstance(got.pop("seconds"), (int, float))
+        self.assertEqual(got, {"run": run, "event": "review", "version": "1.1", "baseVersion": "1.0", "base": first,
+                               "head": second, "status": "unavailable", "reason": "neither codex nor claude is on PATH",
+                               "findings": 0, "ordinary": 0, "dataLoss": 0, "ruling": 0, "lines": [], "report": None})
+        self.assertEqual((len(self.reviewers()), len(self.attempts(run)), self.trees()), (calls, 3, []))
+        event = self.events("review")[-1]
+        self.assertEqual((event["status"], event["reason"], "reviewer" in event, "report" in event),
+                         ("unavailable", "neither codex nor claude is on PATH", False, False))
+
+    def test_when_the_other_hosts_cli_cannot_run_a_model_the_leads_own_host_reviews_once(self):
+        # A CLI on PATH that cannot run a model (no login, an expired token, a quota) exits non-zero every time: the
+        # lead's own host reviews instead, once, in an attempt of its own, and the report and the event say why.
+        run, _, _, _ = self.delivered_run()
+        got = self.review(run, "1.1", FAKE_REVIEW="fail", FAKE_REVIEW_HOST="codex")
+        self.assertEqual((got["host"], got["sameHost"], got["hostReason"], got["status"], got["findings"]),
+                         ("claude", True, "codex failed: exit 1", "reviewed", 2))
+        self.assertEqual([call["host"] for call in self.reviewers()], ["codex", "claude"])
+        first, second = self.attempts(run)
+        report = json.loads(pathlib.Path(self.root, got["report"]).read_text())
+        self.assertEqual((pathlib.Path(got["report"]).parent.name, report["host"], report["sameHost"],
+                          report["hostReason"], report["status"]), (second, "claude", True, "codex failed: exit 1",
+                                                                    "reviewed"))
+        failed = json.loads((self.run_dir(run) / "reviews" / first / "report.json").read_text())
+        self.assertEqual((failed["host"], failed["status"], failed["reason"], failed["next"]),
+                         ("codex", "failed", "codex ended with exit status 1", got["report"]))
+        self.assertEqual([(event["reviewer"], event["status"], event.get("sameHost"), event.get("hostReason"))
+                          for event in self.events("review")],
+                         [("codex", "failed", None, None), ("claude", "reviewed", True, "codex failed: exit 1")])
+        self.assertEqual((self.trees(), self.worktrees()), ([], [str(self.project)]))
+        # A Codex lead the same way round.
+        self.lead(run, "codex")
+        got = self.review(run, "1.1", FAKE_REVIEW="fail", FAKE_REVIEW_HOST="claude")
+        self.assertEqual((got["host"], got["sameHost"], got["hostReason"], got["status"]),
+                         ("codex", True, "claude failed: exit 1", "reviewed"))
+        self.lead(run, "claude")
+        # At most once: when the lead's own host fails too, the review fails with it.
+        calls = len(self.reviewers())
+        got = self.review(run, "1.1", code=1, FAKE_REVIEW="fail")
+        self.assertEqual((got["host"], got["sameHost"], got["hostReason"], got["status"], got["reason"]),
+                         ("claude", True, "codex failed: exit 1", "failed", "claude ended with exit status 1"))
+        self.assertEqual([call["host"] for call in self.reviewers()[calls:]], ["codex", "claude"])
+        # No second try: --host names the reviewer, a timeout, an answer of the wrong shape from a reviewer that
+        # exited 0, and the lead's own CLI not on PATH.
+        for argv, env, status in ((("--host", "codex"), {"FAKE_REVIEW": "fail"}, "failed"),
+                                  (("--timeout", "1"), {"FAKE_REVIEW": "hang"}, "timeout"),
+                                  ((), {"FAKE_REVIEW": "bad"}, "failed"),
+                                  ((), {"FAKE_REVIEW": "fail", "PATH": self.path("codex-only")}, "failed")):
+            with self.subTest(argv=argv, env=env):
+                calls = len(self.reviewers())
+                got = self.review(run, "1.1", *argv, code=1, FAKE_REVIEW_HOST="codex", **env)
+                self.assertEqual((got["host"], got["status"], "sameHost" in got, "hostReason" in got),
+                                 ("codex", status, False, False))
+                self.assertEqual([call["host"] for call in self.reviewers()[calls:]], ["codex"])
+                self.assertNotIn("next", json.loads(pathlib.Path(self.root, got["report"]).read_text()))
+        self.assertEqual((self.trees(), self.worktrees()), ([], [str(self.project)]))
+
+    def test_a_review_past_its_time_is_stopped_with_every_process_group_and_its_tree_removed(self):
+        run, _, _, _ = self.delivered_run()
+        got = self.review(run, "1.1", "--timeout", "1", code=1, FAKE_REVIEW="hang")  # a minute is a second here
+        self.assertEqual((got["status"], got["reason"], got["findings"], got["lines"]),
+                         ("timeout", "no end in 1 min; its process groups were stopped", 0, []))
+        pids = [int(pid) for pid in (self.tmp / "review.pids").read_text().split()]
+        self.assertEqual([self.alive(pid) for pid in pids], [False, False])  # the TERM-ignoring child too
+        self.assertEqual((self.trees(), self.worktrees()), ([], [str(self.project)]))
+        self.assertEqual(json.loads(pathlib.Path(self.root, got["report"]).read_text())["status"], "timeout")
+        self.assertEqual(self.events("review")[-1]["status"], "timeout")
+        self.assertEqual(self.review(run, "1.1")["status"], "reviewed")  # the version stays delivered
+
+    def test_a_signal_stops_the_review_and_every_process_group_of_its_reviewer(self):
+        import signal
+        run, _, _, _ = self.delivered_run()
+        self.env["FAKE_REVIEW"] = "hang"
+        proc = self.spawn("turn", run, "review", "1.1")
+        pids = self.tmp / "review.pids"
+        for _ in range(200):
+            if pids.exists() and len(pids.read_text().split()) == 2:
+                break
+            time.sleep(0.1)
+        proc.send_signal(signal.SIGTERM)
+        out, err = proc.communicate(timeout=60)
+        self.assertEqual((proc.returncode, err), (1, ""))
+        got = json.loads(out)
+        self.assertEqual((got["status"], got["reason"], got["findings"], len(self.reviewers())),
+                         ("stopped", "the review was stopped by SIGTERM", 0, 1))  # a stopped review is not retried
+        self.assertEqual([self.alive(int(pid)) for pid in pids.read_text().split()], [False, False])
+        self.assertEqual((self.trees(), self.worktrees(), self.events("review")[-1]["status"]),
+                         ([], [str(self.project)], "stopped"))
+
+    def test_a_reviewer_that_fails_or_answers_out_of_shape_fails_the_review_and_its_answer_is_kept(self):
+        run, _, _, _ = self.delivered_run()
+        for mode, reason in (("fail", "codex ended with exit status 1"),
+                             ("bad", "the answer is not the schema's shape (status, reason, findings); its answer is "
+                                     "kept in out.json")):
+            with self.subTest(mode=mode):  # without the lead's own CLI nothing reviews in its stead
+                got = self.review(run, "1.1", code=1, FAKE_REVIEW=mode, PATH=self.path("codex-only"))
+                self.assertEqual((got["status"], got["reason"], got["findings"], got["lines"]),
+                                 ("failed", reason, 0, []))
+                attempt = pathlib.Path(self.root, got["report"]).parent
+                kept = json.loads((attempt / "out.json").read_text())
+                self.assertEqual(kept, REVIEW_ANSWER if mode == "fail" else {"status": "answered", "findings": []})
+                self.assertEqual(json.loads((attempt / "report.json").read_text())["findings"], [])
+        said = {"status": "failed", "reason": "the diff is empty", "findings": []}
+        got = self.review(run, "1.1", code=1, FAKE_REVIEW_ANSWER=json.dumps(said))
+        self.assertEqual((got["status"], got["reason"]), ("failed", "the reviewer could not review: the diff is empty"))
+        self.lead(run, "codex")
+        got = self.review(run, "1.1", code=1, FAKE_REVIEW="fail", PATH=self.path("claude-only"))
+        self.assertEqual((got["host"], got["status"], got["reason"]), ("claude", "failed", "claude ended with exit status 1"))
+        self.assertEqual([event["status"] for event in self.events("review")], ["failed"] * 4)
+        self.assertEqual((self.trees(), self.worktrees()), ([], [str(self.project)]))
+        # No review read the version: none of its findings can be triaged.
+        self.no("turn", run, "finding", "1.1", "F1", "true", says="version 1.1 has no Impact review that read it")
+
+    def test_an_answer_counts_only_in_the_schemas_shape_numbered_cleaned_and_cut(self):
+        path = self.tmp / "answer.json"
+
+        def read(value, fenced=False):
+            text = value if isinstance(value, str) else json.dumps(value)
+            path.write_text("```json\n" + text + "\n```\n" if fenced else text)
+            return ddl_run.review_answer(str(path))
+
+        numbered = [dict({"id": "F{}".format(n)}, **finding) for n, finding in enumerate(REVIEWER_FINDINGS, 1)]
+        self.assertEqual(read(REVIEW_ANSWER, fenced=True), (dict(REVIEW_ANSWER, findings=numbered), 0, None))
+        self.assertEqual(read(REVIEW_ANSWER), (dict(REVIEW_ANSWER, findings=numbered), 0, None))
+        noisy = dict(REVIEWER_FINDINGS[0], human="line one\nline two\tand\x07 a bell", fix="x" * 1500, reverses="")
+        answer, cut, problem = read(dict(REVIEW_ANSWER, findings=[noisy] * (ddl_run.REVIEW_FINDINGS + 5)))
+        self.assertEqual((len(answer["findings"]), answer["findings"][-1]["id"], cut, problem), (20, "F20", 5, None))
+        self.assertEqual((answer["findings"][0]["human"], len(answer["findings"][0]["fix"]),
+                          answer["findings"][0]["reverses"]),
+                         ("line one line two and� a bell", ddl_run.REVIEW_TEXT, None))
+        shape = "the answer is not the schema's shape (status, reason, findings)"
+        for value, problem in (("not json", "the answer is not JSON"), ([], shape),
+                               ({"status": "answered", "findings": []}, shape), (dict(REVIEW_ANSWER, more=1), shape),
+                               (dict(REVIEW_ANSWER, status="done"), shape), (dict(REVIEW_ANSWER, findings={}), shape),
+                               (dict(REVIEW_ANSWER, findings=[REVIEWER_FINDINGS[0], {
+                                   key: value for key, value in REVIEWER_FINDINGS[1].items() if key != "fix"}]),
+                                "finding 2 is not the schema's shape"),
+                               (dict(REVIEW_ANSWER, findings=[dict(REVIEWER_FINDINGS[0], certainty="sure")]),
+                                "finding 1 is not the schema's shape"),
+                               (dict(REVIEW_ANSWER, findings=[dict(REVIEWER_FINDINGS[0], ordinary=1)]),
+                                "finding 1 is not the schema's shape"),
+                               (dict(REVIEW_ANSWER, findings=[dict(REVIEWER_FINDINGS[0], reverses=3)]),
+                                "finding 1 is not the schema's shape"),
+                               (dict(REVIEW_ANSWER, findings=[dict(REVIEWER_FINDINGS[0], why="x")]),
+                                "finding 1 is not the schema's shape")):
+            with self.subTest(problem=problem, value=value):
+                self.assertEqual(read(value), (None, 0, problem))
+        path.unlink()
+        self.assertEqual(ddl_run.review_answer(str(path)), (None, 0, "the reviewer left no answer"))
+        self.assertEqual(ddl_run.finding_line(dict(REVIEWER_FINDINGS[1], id="F3", ruling=True, reverses="1.1:F1")),
+                         "F3 rare data-loss ruling possible b.txt:3 — a rare reader loses a line (reverses 1.1:F1)")
+
+    def test_a_tree_left_by_a_dead_review_is_swept_and_one_whose_review_runs_is_not(self):
+        run, _, first, _ = self.delivered_run()
+        trees, reviews = pathlib.Path(self.root, ".ddl", "trees"), self.run_dir(run) / "reviews"
+        trees.mkdir(mode=0o700)
+        reviews.mkdir(mode=0o700)
+        stamp = "20200101T000000.000Z"
+        dead = trees / "{}-1.0-{}".format(run, stamp)  # a linked work tree whose review ended: its lock is free
+        self.git("worktree", "add", "--detach", str(dead), first)
+        (reviews / "1.0.lock").write_text("12345")
+        lockless = trees / "{}-2.0-{}".format(run, stamp)  # a copy of a review that never took its lock
+        running = trees / "{}-1.2-{}".format(run, stamp)  # another version's review still runs
+        for directory in (lockless, running, trees / "notes"):  # notes: no review's tree
+            directory.mkdir()
+            (directory / "a.txt").write_text("x\n")
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            lock = ddl_run.review_lock(str(reviews), "1.2")
+        try:
+            self.assertEqual(len(self.worktrees()), 2)
+            self.assertEqual(self.review(run, "1.1")["status"], "reviewed")
+            self.assertEqual((self.trees(), self.worktrees()), (sorted(["notes", running.name]), [str(self.project)]))
+        finally:
+            os.close(lock)
+        self.review(run, "1.1")  # its review ended: now it is swept too
+        self.assertEqual(self.trees(), ["notes"])
+
+    def test_a_detached_review_returns_at_once_and_its_child_records_the_review(self):
+        run, _, _, _ = self.delivered_run()
+        self.not_started(run, "2.0", "--detach", says="delivered no version 2.0")  # every refusal comes first
+        got = self.review(run, "1.1", "--detach", FAKE_REVIEW_DELAY="1")
+        pid = got.pop("pid")
+        attempt = r"\.ddl/runs/{}/reviews/1\.1-{}/".format(run, REVIEW_STAMP)
+        self.assertRegex(got["report"], "^" + attempt + r"report\.json$")
+        self.assertEqual(got, {"run": run, "event": "review", "version": "1.1", "status": "started",
+                               "report": got["report"], "log": got["report"].replace("report.json", "review.log")})
+        report = pathlib.Path(self.root, got["report"])
+        self.assertEqual((report.exists(), self.events("review")), (False, []))  # its reviewer takes a second
+        deadline = time.monotonic() + 60
+        while not os.waitpid(pid, os.WNOHANG)[0]:
+            self.assertLess(time.monotonic(), deadline, "the detached review did not end")
+            time.sleep(0.1)
+        logged = json.loads(pathlib.Path(self.root, got["log"]).read_text())
+        self.assertEqual((logged["status"], logged["findings"], logged["report"]), ("reviewed", 2, got["report"]))
+        self.assertEqual(json.loads(report.read_text())["status"], "reviewed")
+        [event] = self.events("review")
+        self.assertEqual((event["status"], event["report"], event["reviewer"]), ("reviewed", got["report"], "codex"))
+        self.assertEqual((len(self.reviewers()), len(self.attempts(run)), self.trees(), self.worktrees()),
+                         (1, 1, [], [str(self.project)]))  # the child used the attempt its parent made
+
+    def test_the_lead_triages_each_finding_against_the_saved_report(self):
+        run, _, _, _ = self.delivered_run()
+        self.commit("a.txt", "3\n")
+        self.ok("turn", run, "version", "1.2", "C3")
+        self.review(run, "1.0", "--base", self.git("rev-list", "--max-parents=0", "HEAD"))
+        report = self.review(run, "1.1")["report"]
+        base = {"run": run, "event": "finding", "version": "1.1", "report": report}
+        for argv, fields in ((("F1", "true", "--fixed", "1.2"),
+                              dict(finding="F1", confirmed=True, fixed="1.2", ordinary=True, dataLoss=False)),
+                             (("F2", "true", "--kept", "C2", "--ordinary", "--no-data-loss"),
+                              dict(finding="F2", confirmed=True, kept="C2", ordinary=True, dataLoss=False)),
+                             (("F2", "false", "--rare", "--data-loss"),
+                              dict(finding="F2", confirmed=False, ordinary=False, dataLoss=True)),
+                             (("F2", "false"), dict(finding="F2", confirmed=False, ordinary=False, dataLoss=True))):
+            with self.subTest(argv=argv):  # ordinary and dataLoss are the reviewer's unless the lead says otherwise
+                self.assertEqual(self.ok("turn", run, "finding", "1.1", *argv), dict(base, **fields))
+        # The next review is told what was fixed, and one of its findings would undo that fix.
+        undoing = dict(REVIEW_ANSWER, findings=[dict(REVIEWER_FINDINGS[0], reverses="1.1:F1"), REVIEWER_FINDINGS[1]])
+        got = self.review(run, "1.2", FAKE_REVIEW_ANSWER=json.dumps(undoing))
+        self.assertEqual(got["lines"][0], "F1 ordinary verified a.txt:1 — the user reads 2 where 1 was (reverses 1.1:F1)")
+        prompt = self.reviewers()[-1]["prompt"]
+        self.assertIn("- 1.1:F1 · a.txt:1 · fixed in 1.2: keep 1\n", prompt)
+        self.assertIn("set its reverses to that ID (such as 1.1:F1)", prompt)
+        self.assertEqual(self.ok("turn", run, "finding", "1.2", "F1", "true", "--fixed", "1.2", "--reverses", "1.1:F1"),
+                         dict(base, version="1.2", finding="F1", confirmed=True, fixed="1.2", ordinary=True,
+                              dataLoss=False, reverses="1.1:F1", report=got["report"]))
+        self.assertEqual([(event["version"], event["finding"], event["confirmed"]) for event in self.events("finding")],
+                         [("1.1", "F1", True), ("1.1", "F2", True), ("1.1", "F2", False), ("1.1", "F2", False),
+                          ("1.2", "F1", True)])
+        written = len(self.events("finding"))
+        for argv, says in ((("2.0", "F1", "true"), "version 2.0 has no Impact review that read it"),
+                           (("1.1", "F3", "true"), "the Impact review of 1.1 has no finding F3 (it has F1 to F2)."),
+                           (("1.1", "G1", "true"), "a finding is named as its review's report numbers it"),
+                           (("1.1", "F1", "maybe"), "usage:"),
+                           (("1.1", "F1", "false", "--fixed", "1.2"), "a finding that is not true is neither fixed nor kept"),
+                           (("1.1", "F1", "false", "--kept", "C2"), "a finding that is not true is neither fixed nor kept"),
+                           (("1.1", "F1", "true", "--fixed", "1.2", "--kept", "C2"), "a finding is fixed or kept, not both"),
+                           (("1.1", "F1", "true", "--fixed", "9.9"),
+                            "--fixed names a version Run {} delivered; 9.9 is none.".format(run)),
+                           (("1.1", "F1", "true", "--kept", "C9"), "Run {} has no item C9.".format(run)),
+                           (("1.1", "F1", "true", "--ordinary", "--rare"), "--ordinary and --rare exclude each other"),
+                           (("1.1", "F1", "true", "--data-loss", "--no-data-loss"), "exclude each other"),
+                           (("1.0", "F1", "true", "--reverses", "1.0:F1"),
+                            "no version was reviewed before 1.0: --reverses has nothing to point at."),
+                           (("1.2", "F2", "true", "--reverses", "1.0:F1"),
+                            "--reverses names a finding of the previous Impact review, of version 1.1, as 1.1:F1."),
+                           (("1.2", "F2", "true", "--reverses", "F1"), "the previous Impact review, of version 1.1"),
+                           (("1.2", "F2", "true", "--reverses", "1.1:F7"), "the Impact review of 1.1 has no finding F7.")):
+            with self.subTest(argv=argv):
+                self.no("turn", run, "finding", *argv, says=says)
+        self.assertEqual(len(self.events("finding")), written)
+        # The report a review names is the only one its findings are read from.
+        pathlib.Path(self.root, report).unlink()
+        self.no("turn", run, "finding", "1.1", "F1", "true", says="the report of the Impact review of 1.1 cannot be read")
+
+    def test_the_impact_review_line_counts_reviewed_versions_and_the_latest_triage_in_either_language(self):
+        run, _ = self.turn_run()
+        self.rewrite(run)
+        at = self.at
+        at(10, "delivery", run=run, version="1.0", items=["C1"])  # never reviewed: its items count for nothing
+        at(20, "delivery", run=run, version="1.1", items=["C1", "C2"])
+        at(30, "review", run=run, version="1.1", status="reviewed", findings=3, report="r/1.1")
+        at(40, "delivery", run=run, version="1.2", items=["C2", "C3"])
+        at(50, "review", run=run, version="1.2", status="reviewed", findings=1, report="r/1.2-old")
+        at(51, "finding", run=run, version="1.2", finding="F1", confirmed=True, fixed="1.2", report="r/1.2-old")
+        at(60, "review", run=run, version="1.2", status="reviewed", findings=2, report="r/1.2")  # the latest that read it
+        at(70, "review", run=run, version="1.2", status="failed", findings=0, report="r/1.2-failed")  # read nothing
+        at(80, "review", run="N-" + "f" * 12, version="1.2", status="reviewed", findings=9, report="x")  # another Run's
+        for seconds, version, finding, fields in ((90, "1.1", "F1", dict(confirmed=True, fixed="1.2")),
+                                                  (91, "1.1", "F2", dict(confirmed=True, kept="C2")),
+                                                  (92, "1.1", "F3", dict(confirmed=False)),
+                                                  (93, "1.1", "F3", dict(confirmed=True))):  # its latest record counts
+            at(seconds, "finding", run=run, version=version, finding=finding, report="r/1.1", **fields)
+
+        def line(language):
+            return self.report(run, language)[5]
+
+        self.assertEqual(line("en"), "Impact reviews 2 · findings 5 (true 3, fixed 1, kept 1) · regressions per fix "
+                                     "not measured · Reversal 0")  # the findings of 1.2's latest review: untriaged
+        at(100, "finding", run=run, version="1.2", finding="F1", confirmed=True, fixed="1.2", reverses="1.1:F1",
+           report="r/1.2")  # undoes a fix of the previous reviewed version: a Reversal
+        self.assertEqual(line("en"), "Impact reviews 2 · findings 5 (true 4, fixed 2, kept 1) · regressions per fix "
+                                     "not measured · Reversal 1")
+        at(101, "finding", run=run, version="1.2", finding="F2", confirmed=False, reverses="1.1:F2",
+           report="r/1.2")  # 1.1's F2 was kept, not fixed: no Reversal
+        self.assertEqual(line("en"), "Impact reviews 2 · findings 5 (true 4, fixed 2, kept 1) · regressions per fix "
+                                     "1.3 · Reversal 1")  # 4 true over C1, C2 and C3
+        self.assertEqual(line("ja"), "Impact review 2 回 · 所見 5（本当 4、直した 2、残した 1）· 直し 1 件あたりの回帰 "
+                                     "1.3 · Reversal 1")
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            self.assertEqual(ddl_run.review_tally(run, self.ledger()), (2, 5, 4, 2, 1, 4 / 3, 1))
+        # A reviewed version without findings: no regression per fix. No review: nothing to count against.
+        quiet, _ = self.turn_run()
+        self.rewrite(quiet)
+        self.assertEqual(self.report(quiet, "en")[5], "Impact reviews 0 · findings 0 (true 0, fixed 0, kept 0) · "
+                                                       "regressions per fix not measured · Reversal 0")
+        at(10, "delivery", run=quiet, version="2.0", items=["C1"])
+        at(20, "review", run=quiet, version="2.0", status="reviewed", findings=0, report="r/2.0")
+        self.assertEqual(self.report(quiet, "ja")[5], "Impact review 1 回 · 所見 0（本当 0、直した 0、残した 0）· "
+                                                       "直し 1 件あたりの回帰 0.0 · Reversal 0")
+        self.assertEqual(ddl_run.turn_lines("en", self.root, self.run_record(quiet), None, None)[3],
+                         "Impact reviews not measured · findings not measured (true not measured, fixed not measured, "
+                         "kept not measured) · regressions per fix not measured · Reversal not measured")  # no ledger
+
+    def test_a_reversal_counts_only_a_true_finding_that_undoes_a_fix_still_recorded_as_fixed(self):
+        run, _, _, _ = self.delivered_run()
+        self.commit("a.txt", "3\n")
+        self.ok("turn", run, "version", "1.2", "C3")
+        self.review(run, "1.1")
+        self.review(run, "1.2")  # each review has F1 and F2; 1.1's is the one before 1.2's
+
+        def line(*records):
+            for argv in records:
+                self.ok("turn", run, "finding", *argv)
+            return self.report(run, "en")[5]
+
+        # A: a true finding, kept on a Card item, undoes 1.1's F1, recorded true and fixed.
+        self.assertEqual(line(("1.1", "F1", "true", "--fixed", "1.2"),
+                              ("1.2", "F1", "true", "--kept", "C3", "--reverses", "1.1:F1")),
+                         "Impact reviews 2 · findings 4 (true 2, fixed 1, kept 1) · regressions per fix not measured "
+                         "· Reversal 1")
+        # B: the same finding recorded false (as on the side a Ruling allows to err): no regression, no Reversal.
+        self.assertEqual(line(("1.2", "F1", "false", "--reverses", "1.1:F1")),
+                         "Impact reviews 2 · findings 4 (true 1, fixed 1, kept 0) · regressions per fix not measured "
+                         "· Reversal 0")
+        # C: both true and kept on the same item: nothing was fixed, so nothing is undone.
+        self.assertEqual(line(("1.1", "F2", "true", "--kept", "C2"),
+                              ("1.2", "F2", "true", "--kept", "C2", "--reverses", "1.1:F2")),
+                         "Impact reviews 2 · findings 4 (true 3, fixed 1, kept 2) · regressions per fix 1.5 "
+                         "· Reversal 0")
+        # D: 1.1's F1 re-recorded as kept: its latest record is not fixed, so A's finding undoes no fix any more.
+        self.assertEqual(line(("1.1", "F1", "true", "--kept", "C2"),
+                              ("1.2", "F1", "true", "--kept", "C3", "--reverses", "1.1:F1")),
+                         "Impact reviews 2 · findings 4 (true 4, fixed 0, kept 4) · regressions per fix 2.0 "
+                         "· Reversal 0")
 
 
 class KindsTest(RunFixture):
