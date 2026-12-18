@@ -448,7 +448,9 @@ measured bytes exceed their limit (a value that is not measured is never over). 
 `context --check` holds the same sizes of both hosts against the same limits in one call: it prints `CONTEXT_OK` and
 exits 0 when no measured material is over its limit, else one line per material, `<host> <material>: <n> of <limit>
 B`, and exits 1. A limited material that is not measured is named on a line of its own, `not measured: <host>
-<material>`, after `CONTEXT_OK` too; a notebook that is not measured is exit 1 and never `CONTEXT_OK`. Outside a DDL
+<material>`, after `CONTEXT_OK` too; a notebook that is not measured is exit 1 and never `CONTEXT_OK`. A notebook
+whose fences do not pair gets no outline: a first line `notebook: a fence opened at line <n> is not closed before the
+fence at line <m> (<notebook>)` (or `before the end of the file`), exit 1. Outside a DDL
 project nothing is sized: `CONTEXT_OK`. A `--cwd` that is no directory is a usage error: nothing was checked there.
 `context --observe` reads, read-only, the Claude conversations `~/.claude/projects/<directory>/*.jsonl` and the Codex
 rollouts `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` changed since `--since` (a time with its offset; default the
@@ -2117,6 +2119,9 @@ def review_prompt(language, change, standard, fixed, diff, kind):
         "- Sentinels: " + (sentinels or "none named"),
         "- The notebook {}: its sections `## Experience` and `## Binding Decisions`".format(notebook) if notebook
         else "- The notebook: not found",
+        *(["- Where a scene under `## Experience` holds only its heading sentences, also read its body where the "
+           "notebook says it went (the history file beside the notebook) as part of this standard"]
+          if notebook else []),
         "Judge the change against these, never against the previous version alone. A change that follows a Ruling is "
         "no regression, even where it behaves otherwise than the previous version. If you think a Ruling itself is "
         "wrong, say so as a finding of its own with ruling: true.",
@@ -6960,8 +6965,9 @@ def startup_check(cwd=None):
     """`context --check`: (exit status, lines). Both hosts' startup_sizes against their limits: CONTEXT_OK and 0
     when no measured material is over its limit, else `<host> <material>: <n> of <limit> B` for each one that is,
     and 1. A limited material that is not measured follows on a line of its own, `not measured: <host>
-    <material>`; when it is the notebook the status is 1 and CONTEXT_OK is not printed. Outside a DDL project
-    nothing is sized: CONTEXT_OK and 0."""
+    <material>`; when it is the notebook the status is 1 and CONTEXT_OK is not printed. A notebook whose fences
+    do not pair has no outline: the gate's fence_problem line comes first, the status is 1 and CONTEXT_OK is not
+    printed. Outside a DDL project nothing is sized: CONTEXT_OK and 0."""
     over, unsized, unread = [], [], False
     for host in gate.RUNTIMES:
         found = startup_sizes(host, cwd)
@@ -6972,6 +6978,12 @@ def startup_check(cwd=None):
         missing = [name for name in found["limits"] if type(sizes[name]) is not int]
         unsized += ["{}: {} {}".format(NOT_MEASURED, host, name) for name in missing]
         unread = unread or "notebook" in missing
+    try:
+        notebook = gate.read_notebook(gate.project_decision(os.path.abspath(cwd) if cwd else os.getcwd()))
+        problem = notebook and gate.fence_problem(notebook[1], notebook[0])
+    except Exception:
+        problem = None  # the sizes above already say what could not be read
+    over = ([gate.shown(problem)] if problem else []) + over  # a file's name stays on one line
     return (1 if over or unread else 0), (over or ([] if unread else [CONTEXT_OK])) + unsized
 
 

@@ -43,7 +43,7 @@ Use `$realize` when you are ready to review an implementation plan; it ends with
 | `$refactoring` | Review code quality and refactor |
 | `$commit` | Close the work and commit verified changes; `$commit remote` also proposes a push |
 
-`draft` and `realize` accept a feature; `reflect`, `resonate`, `docs` and `refactoring` accept a path; `validate` accepts a scope. `ddl-protocol` may appear in the skill list; the skills read it, and you do not invoke it. The notebook rules are in [notebook](../../protocol/notebook.md).
+`draft` and `realize` accept a feature; `reflect`, `resonate`, `docs` and `refactoring` accept a path; `validate` accepts a scope. `ddl-protocol` may appear in the skill list; the skills read it, you never invoke it. The notebook rules are in [notebook](../../protocol/notebook.md).
 
 ## Scope
 
@@ -53,13 +53,13 @@ The hook acts only in a DDL project: one whose instruction file (`AGENTS.md`, `C
 
 ### Where Codex reads the project
 
-A session starts with the notebook's outline, not the whole `design.md`; the agent reads a section's body at the lines the outline gives before it works on it. The line under `## Notebook` in `AGENTS.md` picks the form: a path under `.ddl/outline/` (for example `@.ddl/outline/design.md`) loads the outline, and `@design.md` loads the whole notebook, the way back when a session missed something. Codex takes the form from `AGENTS.md` only. The SessionStart hook injects it at each start and compaction once the hooks are trusted; otherwise each skill reads `design.md` itself. What was observed is in the [maintainer reference](../../docs/maintainers/README.md#project-overrides-and-session-context).
+A session starts with the notebook's outline, not the whole `design.md`; the agent reads a section's body at the lines the outline gives before it works on it. The line under `## Notebook` in `AGENTS.md` picks the form: a path under `.ddl/outline/` (such as `@.ddl/outline/design.md`) loads the outline, and `@design.md` loads the whole notebook, the way back when a session missed something. The SessionStart hook injects it at each start and compaction once the hooks are trusted; otherwise each skill reads `design.md` itself. What was observed is in the [maintainer reference](../../docs/maintainers/README.md#project-overrides-and-session-context).
 
 ### Reports and checks
 
-`ddl_gate.py report [--run <N-id> | --session <id>]` counts the questions asked, the waits for your answers, the gate's denials and the grant; `context` and `context --check` show how the context was used and compare a session's start with its limits. A value that cannot be derived prints `not measured`. `keep -- <command>` runs a build, test or check, saves its output in `.ddl/` (never committed) and prints a short digest.
+`ddl_gate.py report [--run <N-id> | --session <id>]` counts the questions, the waits for your answers, the gate's denials and the grant; `context` and `context --check` show how the context was used and compare a session's start with its limits. A value that cannot be derived prints `not measured`. `keep -- <command>` runs a build, test or check, saves its output in `.ddl/` (never committed) and prints a short digest.
 
-A skill moves through `INIT → SURVEY/READ → WORK → REPORT (+++STOP) → EXECUTE → VERIFY`.
+A skill runs `INIT → SURVEY/READ → WORK → REPORT (+++STOP) → EXECUTE → VERIFY`; run alone, `$reflect`, `$docs`, `$resonate` and `$refactoring` apply reversible changes first, then report.
 
 ## Decisions and Git in Codex
 
@@ -73,7 +73,7 @@ Conversations that share a Run join it with `python3 .codex/hooks/ddl_gate.py ru
 
 DDL on Codex was checked on particular versions. The [approval](approval.md#coverage), [Git review](git-review.md#coverage), [Run](run.md#coverage) and [Turn](turn.md#coverage) notes say what is not yet confirmed. Where Codex supplies no transcript path, no grant is recorded.
 
-- **CLI:** it cannot collect an answer after the response ends, so DDL leaves the work unapproved there, Git recording and sending included.
+- **CLI:** as the notice above says, the work stays unapproved there, Git recording and sending included.
 - **GUI:** a question whose response ended first went unanswered, so DDL holds the response open with `sleep` and waits in it.
 - **Turn:** Codex has no scheduled prompt, so the Rolling close runs only at the lead's turn boundaries. While the lead waits for a worker it takes none of your findings. Each version's Impact review runs detached in a read-only one-shot Claude and the lead reads its report at its next turn boundary; that a Codex lead starts and reads it in a real Turn is not yet confirmed ([Coverage](turn.md#coverage)).
 - **Sandbox:** a push, pull request, merge or other `gh` call may ask you for network access, which no hook answers.

@@ -1866,8 +1866,8 @@ class OutlineTest(GateTest):
                 more = closer.count("\n")
                 self.assertEqual(ddl_gate.notebook_outline(shape.format(opener, closer), "design.md").split("\n", 2)[2],
                                  told.format(15 + more) + "\n## After (L{}-L{})\n\nText.\n".format(17 + more, 19 + more))
-        open_ended = ddl_gate.notebook_outline(shape.format("```", ""), "design.md")  # a fence that never closes
-        self.assertEqual(open_ended.split("\n", 2)[2], told.format(19))
+        # A fence that never closes would hide every heading after it: the notebook gets no outline.
+        self.assertIsNone(ddl_gate.notebook_outline(shape.format("```", ""), "design.md"))
         # A line of inline code opens no fence (after backquotes, a fence's line holds no backquote): the sections
         # after it are read. And a fence over the decisions' heading, one that never closes or one a later line
         # closes (a stray fence line), leaves the notebook whole: whether they are a section cannot be told.
@@ -1877,6 +1877,23 @@ class OutlineTest(GateTest):
             "1. Real item. (L7)\n\n## Binding Decisions (L11-L17)\n\n| Decision | Why |\n|---|---|\n| keep | why |\n\nUnbound: x\n"))
         self.assertIsNone(ddl_gate.notebook_outline(decided.format("```js"), "design.md"))
         self.assertIsNone(ddl_gate.notebook_outline(decided.format("```") + "\n```\n\n## After\n\nText.\n", "design.md"))
+
+    def test_a_stray_fence_line_leaves_no_outline_and_the_problem_names_both_lines(self):
+        # A bare fence that closes nothing opens one; the later ```bash cannot close it (a line with an info string
+        # never does), and the bare fence after that would close it, hiding the headings between.
+        text = ("# T\n\n## Experience\n\n### E1 Scene\n\n1. **Real.** " + "b" * 400 + "\n\n```\n\n## Lost\n\n"
+                "### Lost scene\n\n2. **Lost item.** x\n\n```bash\nmake test\n```\n\n## After\n\nText.\n")
+        self.assertIsNone(ddl_gate.notebook_outline(text, "design.md"))
+        self.assertEqual(ddl_gate.fence_problem(text, "design.md"),
+                         "notebook: a fence opened at line 9 is not closed before the fence at line 17 (design.md)")
+
+    def test_a_longer_fence_around_a_fenced_example_still_gives_the_outline(self):
+        text = ("# T\n\n## Experience\n\n### E1 Scene\n\n1. **Real.** " + "b" * 400 + "\n\n````markdown\n```bash\n"
+                "make test\n```\n````\n\n## After\n\nText.\n")
+        self.assertIsNone(ddl_gate.fence_problem(text, "design.md"))
+        self.assertEqual(ddl_gate.notebook_outline(text, "design.md").split("\n", 2)[2],
+                         "# T\n\n## Experience\n\n### E1 Scene (L5-L13)\n\n1. Real. (L7)\n\n"
+                         "## After (L15-L17)\n\nText.\n")
 
     def test_an_item_mark_may_be_a_paren_or_end_in_a_tab_and_a_bold_opening_may_wrap(self):
         text = ("# T\n\n## Experience\n\n### E1 S\n\nIntro.\n\n1.\t**Tab after the mark.** " + "b" * 300 + "\n2) **A paren mark.** "

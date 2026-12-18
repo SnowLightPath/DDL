@@ -1116,6 +1116,56 @@ class BuildTest(unittest.TestCase):
             self.assertEqual((got.returncode, got.stderr), (0, ""), got.stdout)
             self.assertIn(first[:12], got.stdout)
 
+    def test_back_restores_the_version_before_the_current_one_after_the_gate_wrote_its_line(self):
+        """The gate writes the allowed rollback line of the call before the call runs; --back still restores the
+        version one before the current one, and a run outside the gate (no line) restores the same."""
+        with tempfile.TemporaryDirectory(prefix="ddl-run-build-") as tmp:
+            repo = self.source_copy(tmp)
+            git = lambda *argv: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *argv],
+                                               check=True, stdout=subprocess.PIPE).stdout.decode().strip()
+            git("init", "-q")
+            (repo / ".ddl").mkdir()
+            (repo / ".ddl" / ".gitignore").write_text("*\n")  # the ledger ignores itself, as the gate's does
+            ledger = repo / ".ddl" / "events.jsonl"
+            out = pathlib.Path(tmp) / "dist"
+            guidance = repo / "hosts/claude/guidance.md"
+            text = guidance.read_text()
+
+            def run(*argv):
+                return subprocess.run([sys.executable, str(TOOLS / "build.py"), str(repo), *argv, "--out", str(out)],
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+
+            def append(**event):
+                with open(str(ledger), "a") as fh:
+                    fh.write(json.dumps(dict({"v": 1, "ts": "2026-12-18T00:00:00.000Z"}, **event),
+                                        separators=(",", ":")) + "\n")
+
+            def held():
+                return (out / "claude/.claude/CLAUDE.md").read_text().rstrip().rsplit("\n", 1)[-1]
+
+            commits = {}
+            for n in (1, 2, 3):  # each version is built, then recorded as delivered
+                guidance.write_text(text + "\nVersion 1.0.%d\n" % n)
+                git("add", "-A")
+                git("commit", "-q", "-m", "1.0.%d" % n)
+                commits[n] = git("rev-parse", "HEAD")
+                self.assertEqual(run().returncode, 0)
+                append(kind="delivery", run="N-1", version="1.0.%d" % n, items=["I1"], commit=commits[n])
+            delivered = ledger.read_text()
+            self.assertEqual(held(), "Version 1.0.3")
+            for call in (1, 2):  # the gate's own line first, exactly as the hook writes it, then the call
+                append(host="claude", session="s-1", kind="allowed", allow="rollback", id="G-1", tool="Bash",
+                       toolUseId="toolu_%d" % call)
+                got = run("--back")
+                self.assertEqual((got.returncode, got.stderr), (0, ""), got.stdout)
+                self.assertIn(commits[3 - call][:12], got.stdout)
+                self.assertEqual(held(), "Version 1.0.%d" % (3 - call))
+            ledger.write_text(delivered)  # outside the gate: no line, the same version comes back
+            self.assertEqual(run().returncode, 0)
+            got = run("--back")
+            self.assertEqual((got.returncode, got.stderr), (0, ""), got.stdout)
+            self.assertEqual(held(), "Version 1.0.2")
+
     def test_a_pycache_in_a_build_is_reported(self):
         with tempfile.TemporaryDirectory(prefix="ddl-run-build-") as tmp:
             repo = self.source_copy(tmp)  # a still copy: the check compares the build with these very sources

@@ -68,9 +68,11 @@ leaves the old file whole; a settings file that is a link stays one.
 Runtimes: `--claude` and `--codex` select one; by default each runtime whose home directory exists
 (`$HOME/.claude`, `$HOME/.codex`) is handled. `install --project DIR` copies the per-project layout
 instead (`dist/claude/.claude/` into `DIR/.claude/`, `dist/codex/` into `DIR/`; an existing
-instruction file is kept, and a retired file that an earlier copy left, recognized by its first line,
-is removed). `--dry-run` prints the actions on the home directory without performing
-them (dist/ is still built: it is this checkout's own build product). `$HOME` is honoured, so a
+instruction file is kept, any other existing file that differs is first kept once beside it as
+`<name>.ddl-backup` (a later run never writes over that backup) and then replaced, and a retired file
+that an earlier copy left, recognized by its first line, is removed). `--dry-run` prints the actions
+on the home directory without performing them (dist/ is still built: it is this checkout's own build
+product). `$HOME` is honoured, so a
 temporary home can be used for a rehearsal.
 
 What the merge does (Claude Code `settings.json`): `hooks.<event>` gets the fragment's groups
@@ -618,10 +620,24 @@ def write_json(path, data, report, backup=True):
     if report.dry_run:
         return True
     if backup and path.exists():
-        copy = path.with_name(path.name + ".ddl-backup")
-        if not copy.exists():
-            shutil.copy2(path, copy)
+        keep_first_backup(path)
     replace_file(path, text)
+    return True
+
+
+def backup_path(path):
+    """Where a user's file is kept before DDL first writes over it: `<name>.ddl-backup` beside it."""
+    return path.with_name(path.name + ".ddl-backup")
+
+
+def keep_first_backup(path):
+    """Copy the file at path to its backup before DDL writes over it, once: anything already of that name (a
+    backup an earlier run kept, a link) is left as it is, so the backup holds the file as it was before DDL
+    first changed it. True when the backup is written now."""
+    copy = backup_path(path)
+    if os.path.lexists(copy):
+        return False
+    shutil.copy2(path, copy)
     return True
 
 
@@ -785,10 +801,17 @@ def install_project(args, report):
             if out.exists() and out.read_bytes() == path.read_bytes():
                 report.good(f"copy {out} (unchanged)")
                 continue
+            was = ""
+            if out.exists():  # the project's own file, or an older copy: its content is kept once before it is replaced
+                kept = backup_path(out)
+                was = (f" (old file replaced; the earlier backup {kept.name} stays as it is)" if os.path.lexists(kept)
+                       else f" (old file backed up as {kept.name})")
+                if not report.dry_run:
+                    keep_first_backup(out)
             if not report.dry_run:
                 out.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, out)
-            report.good(f"copy {out}")
+            report.good(f"copy {out}{was}")
         # An older copy carried the host implementations as files under the protocol skill; the generated
         # skill folds them into the entry and the operations, so the stale directory would shadow nothing
         # but confuse a reader.

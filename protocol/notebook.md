@@ -49,6 +49,7 @@ Close ([Close](close.md)) writes wherever `/reflect` writes, the same way.
 6. **History:** The history file (Formats) is append-only; no session loads it at start, read it when a reason or a source is needed.
    - `/draft` weaves the approved draft into the matching sections in the present tense and appends the human's words in full with the report ID.
    - Retiring moves the passed stages and gates, their `Approved plan` line and their outcome into one entry.
+   - An implemented scene may keep only its heading sentences, its body moved to the history file and the notebook naming where; that range is the scene's source: read it before work that touches the scene.
 7. **Writer:** During a Run only the lead writes design.md ([Run](run.md)); another session mails its change to the lead ([Flow](flow.md)).
 
 ## Formats

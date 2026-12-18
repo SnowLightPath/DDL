@@ -4876,7 +4876,8 @@ def turn_status(project):
 def project_status(argv) -> int:
     """`status [--cwd DIR]`: one line saying whether DIR (default: the current directory) is a DDL project; in one,
     a line for a host that has no instruction file of its own there (HOST_FILE_LINE), the two Turn lines
-    (turn_status), then the grants and the open questions."""
+    (turn_status), a line when the notebook's fences do not pair (fence_problem), then the grants and the open
+    questions."""
     cwd, rest = os.getcwd(), list(argv)
     while rest:
         arg = rest.pop(0)
@@ -4897,6 +4898,13 @@ def project_status(argv) -> int:
                 say(HOST_FILE_LINE.format(missing))
         for line in turn_status(decision):
             say(line)
+        try:  # a notebook whose fences do not pair has no outline: the line names where (fence_problem)
+            notebook = read_notebook(decision)
+            problem = notebook and fence_problem(notebook[1], notebook[0])
+            if problem:
+                say(problem)
+        except Exception:
+            pass
         try:  # one more line per recorded grant; a project without one prints no more than the lines above
             key = project_key(ledger_root(decision))
             for record in grant_records(key):
@@ -6980,6 +6988,42 @@ def fenced_lines(lines):
             if mark.startswith(fence) and not mark.strip(fence[0]):
                 fence = None
     return fenced
+
+
+def unpaired_fence(lines):
+    """(the line a fence opened at, the line that shows it does not pair, or None for the end of `lines`), counted
+    from 1, for the first fence of `lines` that does not pair; None when every fence pairs. Fences are read as
+    fenced_lines reads them. A fence does not pair when, while it is open, a fence line of the same character, at
+    least as long and with words after its marks (an info string: such a line never closes a fence) comes, or when
+    it is still open at the end. A shorter fence line inside, a ```` fence around a ```bash example, is its content."""
+    fence = opened = None
+    for number, line in enumerate(lines, 1):
+        mark = line.strip()
+        found = OUTLINE_FENCE.match(mark)
+        if found and found[0][0] == "`" and "`" in mark[found.end():]:
+            found = None  # inline code, no fence line
+        if fence is None:
+            if found:
+                fence, opened = found[0], number
+        elif mark.startswith(fence) and not mark.strip(fence[0]):
+            fence = None
+        elif found and found[0][0] == fence[0] and len(found[0]) >= len(fence) and mark[found.end():].strip():
+            return opened, number
+    return (opened, None) if fence else None
+
+
+FENCE_PROBLEM = "notebook: a fence opened at line {} is not closed before the fence at line {} ({})"
+FENCE_UNCLOSED = "notebook: a fence opened at line {} is not closed before the end of the file ({})"
+
+
+def fence_problem(text, name):
+    """The line `context --check` and `status` print when the fences of the notebook `text`, shown as `name`, do not
+    pair (unpaired_fence), else None. Such a notebook gets no outline (notebook_outline): it loads whole."""
+    found = unpaired_fence(text.split("\n"))
+    if found is None:
+        return None
+    opened, at = found
+    return FENCE_UNCLOSED.format(opened, name) if at is None else FENCE_PROBLEM.format(opened, at, name)
 
 
 def notebook_line(project):
@@ -11655,8 +11699,9 @@ def notebook_stamp(text):
 def notebook_outline(text, name, scenes=None, sections=None):
     """The outline of the notebook `text`, whose display name is `name` (its path from the top of the work tree);
     None when the whole notebook loads instead: no item under `## Experience` opens with bold text (items, below),
-    the outline has three quarters of the notebook's bytes or more (UTF-8), or a heading names the Binding
-    Decisions and is not the section the outline reads (headings, below). `scenes`, a list, gets (the heading's
+    the outline has three quarters of the notebook's bytes or more (UTF-8), a heading names the Binding
+    Decisions and is not the section the outline reads (headings, below), or the fences do not pair
+    (unpaired_fence; fence_problem names the lines). `scenes`, a list, gets (the heading's
     text, the bytes of its part of the outline) for each `### ` scene under `## Experience`, in the notebook's
     order: the part runs from the scene's heading to the next one's. `sections`, a list, gets the same for each
     `## ` section, the part running from its heading to the next section's (tools/ddl_run.py's
@@ -11716,6 +11761,8 @@ def notebook_outline(text, name, scenes=None, sections=None):
     if lines and not lines[-1]:
         lines.pop()
     count, fenced = len(lines), fenced_lines(lines)
+    if unpaired_fence(lines):  # a lost or stray fence line would hide the headings after it: no outline
+        return None
     unmarked = lambda part: part.replace("*", "").replace("_", "").replace("`", "")  # emphasis marks and backquotes off
     bare = unmarked(text).lower().split("\n")  # line for line, for the words alone
     for i in range(count):  # the decisions under a heading that is not the section read below (headings, above)

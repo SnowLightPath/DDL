@@ -38,6 +38,8 @@ Generated (dist/, untracked; `python3 tools/build.py`):
   dist/codex/.agents/skills/ddl-protocol/SKILL.md              protocol/SKILL.md folded and rendered for codex / Codex,
                                                                in the Codex form, plus agents/openai.yaml
   dist/codex/.agents/skills/ddl-protocol/<operation>.md        protocol/<operation>.md, folded and rendered the same way
+  dist/.build.json                                             not deployed: how many allowed rollback lines the ledger
+                                                               held when this script last wrote dist/ (for --back)
 
 One file per action: an installed protocol has no hosts/ directory. The fold (fold()) drops an implementation's
 H1 and `## Read when`, demotes `## Mapping`, `## Observed` and `## Coverage` to H3 and appends them under the
@@ -76,9 +78,11 @@ Usage:
 REPO defaults to the checkout this script lives in. The default writes dist/ (or DIR with --out), removes
 files under dist/claude and dist/codex that are no longer generated, and prints "built claude, codex
 (N files)". --check writes nothing: it compares the build with the files on disk, prints "dist up to date
-(N files)" and exits 0, or lists every missing, differing, and extra file and exits 1. --back builds from the commit of the delivery before
-the latest one in .ddl/events.jsonl (exported to a temporary directory), and exits 2 with a message when there is
-no earlier delivery or its commit is not in the repository.
+(N files)" and exits 0, or lists every missing, differing, and extra file and exits 1. --back builds from the commit of the
+delivered version before the current one in .ddl/events.jsonl (exported to a temporary directory), whether or not
+the gate has already written this call's own allowed rollback line (previous_delivery), and exits 2 with a message
+when there is no earlier delivery or its commit is not in the repository. A build and --back both write
+dist/.build.json.
 """
 import os
 import json
@@ -102,6 +106,9 @@ GATE_SOURCE = "tools/ddl_gate.py"
 # The gate's files, each copied byte for byte into <adapter>/hooks/ under its own name: the hook's entry (the
 # launcher the settings name), the code it loads from beside itself, and the Run subcommands that code imports.
 GATE_SOURCES = (GATE_SOURCE, "tools/ddl_gate_core.py", "tools/ddl_run.py")
+# Written beside claude/ and codex/ by a build and by --back (not by write() alone): how many allowed rollback lines
+# the ledger held then, so --back can tell whether the gate already wrote the line of the call that runs it.
+RECORD = ".build.json"
 HOSTS = {
     "claude": {"Host": "Claude", "adapter": "claude/.claude", "guidance": "claude/.claude/CLAUDE.md",
                "skills": "claude/.claude/skills"},
@@ -375,12 +382,15 @@ def check(repo, out=None):
     return problems, len(files)
 
 
-def previous_delivery(repo):
-    """The commit of the delivery before the current one in the repository's ledger (.ddl/events.jsonl), or None when
-    there is none. Every `delivery` goes onto a stack in the order written and an allowed `rollback` takes the top
-    one off, so a version that was rolled back is never restored. This is the rule of `delivered_stack` in
-    ddl_run.py (not imported: that file is the gate's); the two must agree."""
-    stack = []
+def delivered(repo):
+    """(commits, rollbacks) from the repository's ledger (.ddl/events.jsonl): the commits of the deliveries still
+    standing, oldest first (None for one without a commit), and the number of allowed `rollback` lines; ([], 0)
+    without a ledger. Every `delivery` goes onto a stack in the order written and each allowed `rollback` takes the
+    top one off, so a version that was rolled back is never among them. This is the rule of `delivered_stack` in
+    ddl_run.py (not imported: that file is the gate's); the two must agree. As there, a line that repeats the host,
+    session, kind, id and toolUseId of an earlier one is a second install's copy of the same hook event and counts
+    once."""
+    stack, rollbacks, seen = [], 0, set()
     try:
         with open(pathlib.Path(repo) / ".ddl" / "events.jsonl", encoding="utf-8", errors="replace") as fh:
             for line in fh:
@@ -392,23 +402,76 @@ def previous_delivery(repo):
                     continue
                 if not isinstance(event, dict):
                     continue
+                if event.get("toolUseId") is not None:
+                    key = json.dumps([event.get(name) for name in ("host", "session", "kind", "id", "toolUseId")],
+                                     sort_keys=True, default=str)
+                    if key in seen:
+                        continue
+                    seen.add(key)
                 if event.get("kind") == "delivery":
                     stack.append(event["commit"] if isinstance(event.get("commit"), str) and event["commit"] else None)
-                elif event.get("kind") == "allowed" and event.get("allow") == "rollback" and stack:
-                    stack.pop()
+                elif event.get("kind") == "allowed" and event.get("allow") == "rollback":
+                    rollbacks += 1
+                    if stack:
+                        stack.pop()
     except OSError:
+        pass
+    return stack, rollbacks
+
+
+def record_path(out):
+    """The record at the root of the output, beside claude/ and codex/ (no build compares it): the number of allowed
+    `rollback` lines the ledger held when this script last wrote the output."""
+    return pathlib.Path(out) / RECORD
+
+
+def recorded_rollbacks(out):
+    """The number of rollback lines the output's record keeps, or None without a readable record."""
+    path = record_path(out)
+    if path.is_symlink() or not path.is_file():
         return None
-    return stack[-2] if len(stack) >= 2 else None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8")).get("rollbacks")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if type(value) is int and value >= 0 else None
+
+
+def record_rollbacks(out, rollbacks):
+    """Keep in the output's record that the ledger held `rollbacks` rollback lines when the output was written."""
+    refuse_symlinks(pathlib.Path(out), [RECORD])
+    record_path(out).write_text(json.dumps({"rollbacks": rollbacks}) + "\n", encoding="utf-8")
+
+
+def previous_delivery(repo, out):
+    """(commit, rollbacks): the commit of the delivered version before the one the output `out` holds, or None when
+    there is none, and the number of allowed rollback lines in the ledger now.
+
+    The gate writes the allowed `rollback` line of this very call before the call runs, so the ledger may already
+    have taken the current version off the stack. A rollback line the output's record does not count yet (more lines
+    than it keeps) is that line: the top of the stack is then the version to restore. Without one (a run outside the
+    gate, or no record) the top is the version the output holds and the one below it is restored. Either way, once
+    the gate's line is in, the version restored is the latest one delivered_stack reports; a run outside the gate
+    writes no line, so the ledger goes on naming the version it rolled back, and a second such run restores the same
+    version again. A rolled-back version is never restored."""
+    commits, rollbacks = delivered(repo)
+    seen = recorded_rollbacks(out)
+    own = seen is not None and rollbacks > seen
+    if own:
+        return (commits[-1] if commits else None), rollbacks
+    return (commits[-2] if len(commits) >= 2 else None), rollbacks
 
 
 def write_back(repo, out=None):
-    """Rebuild dist/ from the commit of the delivery before the current one, through a temporary export of that
-    commit. Returns the written paths; raises SystemExit (message, to exit 2) when there is no earlier delivery or the
-    commit is not in the repository."""
+    """Rebuild dist/ from the commit of the delivered version before the current one (previous_delivery), through a
+    temporary export of that commit, and record the ledger's rollback lines beside it. Returns the written paths;
+    raises SystemExit (message, to exit 2) when there is no earlier delivery or the commit is not in the
+    repository."""
     repo = pathlib.Path(repo).resolve()
-    commit = previous_delivery(repo)
+    target = pathlib.Path(out).resolve() if out is not None else repo / "dist"
+    commit, rollbacks = previous_delivery(repo, target)
     if commit is None:
-        print("no earlier delivery: the ledger holds fewer than two deliveries", file=sys.stderr)
+        print("no earlier delivery: the ledger holds no delivered version before the current one", file=sys.stderr)
         raise SystemExit(2)
     if commit.startswith("-") or subprocess.run(["git", "-C", str(repo), "cat-file", "-e", commit + "^{commit}"],
                                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
@@ -422,10 +485,10 @@ def write_back(repo, out=None):
             raise SystemExit(2)
         subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, check=True)
         files = generate(pathlib.Path(tmp))
-        target = pathlib.Path(out).resolve() if out is not None else repo / "dist"
-        refuse_symlinks(target, files)
+        refuse_symlinks(target, [*files, RECORD])
         # the export is written through the ordinary writer, so stale files are removed as in a build
         written = write(pathlib.Path(tmp), target)
+    record_rollbacks(target, rollbacks)
     print(f"built {', '.join(HOSTS)} from {commit[:12]} ({len(written)} files)")
     return written
 
@@ -466,7 +529,10 @@ def main(argv):
             return 1
         print(f"dist up to date ({count} files)")
         return 0
-    written = write(repo, out)
+    target = out.resolve() if out is not None else repo / "dist"
+    refuse_symlinks(target, [RECORD])
+    written = write(repo, target)
+    record_rollbacks(target, delivered(repo)[1])
     print(f"built {', '.join(HOSTS)} ({len(written)} files)")
     return 0
 

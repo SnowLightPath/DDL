@@ -1015,13 +1015,13 @@ ADAPTER_PINS = {
 # that is the adversarial verifier's to see.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
     ("validate", "validate", None, 47399),
-    ("draft", "draft", None, 105364),
-    ("realize-plan", "realize", 1, 98293),
-    ("realize-close", "realize", None, 111014),
-    ("reflect", "reflect", None, 60866),
-    ("commit", "commit", None, 84278),
+    ("draft", "draft", None, 106061),
+    ("realize-plan", "realize", 1, 99012),
+    ("realize-close", "realize", None, 112018),
+    ("reflect", "reflect", None, 61073),
+    ("commit", "commit", None, 84863),
     ("docs", "docs", None, 47044),
-    ("refactoring", "refactoring", None, 58240),
+    ("refactoring", "refactoring", None, 58447),
     ("resonate", "resonate", None, 46950),
 )
 # What an operation read outside every command reads, by the same measure: the instruction file's Turn line has a
@@ -1029,7 +1029,7 @@ READ_ROUTES = (  # (route, command, the last phase whose sentences count or None
 # names by a Reading map title, a citation in brackets or a word of a sentence alike (operation_names, outside the
 # fences, in the generated file with the host's implementation folded in): what its lead may need before a step.
 OPERATION_ROUTES = (  # (route, operation, limit)
-    ("turn", "turn", 108308),
+    ("turn", "turn", 109290),
 )
 # A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
 # one line. The words in the title's place are a read when they are a Reading map title, an error when they only
@@ -1041,8 +1041,8 @@ READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
                      r"|\bno [\w'-]+(?: to)?) $")
-EXECUTION_LIMIT = 108308  # the entry and every operation a command run can read
-FILE_LIMITS = {"run.md": 13913, "turn.md": 14934}  # a generated file's own limit, the host's implementation folded in
+EXECUTION_LIMIT = 109290  # the entry and every operation a command run can read
+FILE_LIMITS = {"run.md": 14006, "turn.md": 15331}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # What a session starts with. An instruction-file template is held to the gate's own start-up limit for an
 # instruction file, read from the gate's source beside this file so that the number has one home; a role

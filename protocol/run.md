@@ -19,7 +19,7 @@ Expiry: <timestamp>
 | Operand | Belongs to | Values |
 |---|---|---|
 | Scope | grant | Path globs the work may edit (1–32, relative, no `..`); at most 8 each of command classes (Formats), machines and data handed over; with a resource table ([Flow](flow.md) Formats), its `compute` resources (services too) and data kinds each takes, no machine while it is invalid |
-| Budget | grant | Minutes (1–10080) and fix attempts per failing check (0–10) |
+| Budget | grant | Minutes (1–10080), shown, not counted (the gate enforces only the expiry), and fix attempts per failing check (0–10), binding the work as an instruction |
 | Expiry | grant | A timestamp with its UTC offset, still ahead when the report is prepared |
 | Kind | item | What the item does (Formats) |
 | Owner files | item | The files the item writes |

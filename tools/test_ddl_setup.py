@@ -830,6 +830,44 @@ class SetupTest(unittest.TestCase):
         self.assertNotIn("ddl.rules", out)
         self.assertEqual((rules / "ddl.rules").read_text(), "# the project's own rules\n")
 
+    def test_project_copy_backs_up_a_differing_file_once_before_replacing_it(self):
+        project = self.base / "project"
+        files = {runtime: project / rt["project_settings"] for runtime, rt in RUNTIMES.items()}
+        for path in files.values():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('{"the project": "own settings"}\n')
+
+        def snapshot():
+            return {path: path.read_bytes() for path in project.rglob("*") if path.is_file()}
+
+        def line(path, note):
+            return f"OK        copy {os.path.realpath(path)} ({note})\n"
+
+        # A dry run names the backup it would keep and writes nothing.
+        before = snapshot()
+        out = self.cli("install", "--project", str(project), "--dry-run")
+        for path in files.values():
+            self.assertIn(line(path, f"old file backed up as {path.name}.ddl-backup"), out)
+        self.assertEqual(snapshot(), before)
+        # The run keeps the old content beside the file and puts DDL's in its place.
+        out = self.cli("install", "--project", str(project))
+        for runtime, path in files.items():
+            with self.subTest(runtime=runtime):
+                backup = path.with_name(path.name + ".ddl-backup")
+                self.assertIn(line(path, f"old file backed up as {backup.name}"), out)
+                self.assertEqual(backup.read_text(), '{"the project": "own settings"}\n')
+                self.assertEqual(path.read_bytes(), (ROOT / RUNTIMES[runtime]["dist"] / RUNTIMES[runtime]["settings"]).read_bytes())
+        # A later run replaces another difference and leaves the first backup as it is.
+        for path in files.values():
+            path.write_text('{"the project": "changed again"}\n')
+        out = self.cli("install", "--project", str(project))
+        for runtime, path in files.items():
+            with self.subTest(runtime=runtime):
+                backup = path.with_name(path.name + ".ddl-backup")
+                self.assertIn(line(path, f"old file replaced; the earlier backup {backup.name} stays as it is"), out)
+                self.assertEqual(backup.read_text(), '{"the project": "own settings"}\n')
+                self.assertEqual(path.read_bytes(), (ROOT / RUNTIMES[runtime]["dist"] / RUNTIMES[runtime]["settings"]).read_bytes())
+
     def claude_probe_standin(self, body):
         """A stand-in for the installed Claude gate (body: its Python code after the payload is read): (base, settings)."""
         base = self.base / "standin"

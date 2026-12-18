@@ -106,10 +106,10 @@ For D8, stop holding only that lane (Approval, `holds`); for D9, wake, stop or r
 
 ### Phase 3: VALIDATE
 
-After a stage, run that stage's mechanical gate and the validation commands of the scopes it changed (Saved output). After the last stage, run all validation commands in `design.md` and the mechanical gates in Acceptance Gates the same way, in parallel, and mark the gates that pass (Notebook). Then combine all compatible ready human gates from the last stage and Acceptance Gates into one named STOP review set (Approval), excluding gates approved in advance. One submitted batch approval passes the named gates; mark each approved gate passed and enter Phase 4 without per-gate questions. Without Direction, the work is a single stage followed by Close. When D12 fires, STOP below; after approval, return to Phase 2 to fix what failed, then run this phase again.
+After a stage, run that stage's mechanical gate and the validation commands of the scopes it changed (Saved output). After the last stage, run all validation commands in `design.md` and the mechanical gates in Acceptance Gates the same way, in parallel, and mark the gates that pass (Notebook). Then combine all compatible ready human gates from the last stage and Acceptance Gates into one named STOP review set (Approval), excluding gates approved in advance. One submitted batch approval passes the named gates; mark each approved gate passed and enter Phase 4 without per-gate questions. Without Direction, the work is a single stage followed by Close. While the grant has fix attempts left for a failing check (Run), fix it within the approved scope and run it again without asking, one attempt each time; when D12 fires, STOP below; after approval, return to Phase 2 to fix what failed, then run this phase again.
 
 +++DETECT:
-  D12: Validation Failure — any validation command or mechanical gate from `design.md` exits non-zero, cannot run, prints other than the expected value declared with it, or reports an unresolved failure
+  D12: Validation Failure — any validation command or mechanical gate from `design.md` exits non-zero, cannot run, prints other than the expected value declared with it, or reports an unresolved failure, and no grant has a fix attempt left for it
 
 +++STOP: on D12
 
@@ -123,9 +123,14 @@ Enter this phase only when the approved plan includes the Close stage (approved 
 2. Docs: audit and fix the documentation the change set touches
 3. Resonate: align every changed document with its language counterpart, including dated Changelog rows where the project keeps them
 4. Validate: run all validation commands in `design.md` and the mechanical gates in Acceptance Gates again (Saved output); D12 stops as in Phase 3
-5. Read the Git review operation and its implementation for the current host, stage the whole change set (implementation, design.md and its history, documents), then, when `## GitHub` names a private repository, commit it on the Card's branch, push the branch and open the pull request inside the grant (Run), or by one Git review of the three when the grant does not cover them, and prepare its presentation (Close step 5); without that repository, when the grant names `commit`, record the commit inside the grant (Run) and prepare the Git review for the push alone, which lists every commit it sends, when the plan names `remote`, or else ask nothing and enter Phase 7; without `commit` in the grant, prepare it for the commit and for the push when the plan names `remote`; a commit precedes its push in the review
+5. Read the Git review operation and its implementation for the current host, stage the whole change set (implementation, design.md and its history, documents) and scan it and any commit the push would send (Git review; a hit is D13), then, when `## GitHub` names a private repository, commit it on the Card's branch, push the branch and open the pull request inside the grant (Run), or by one Git review of the three when the grant does not cover them, and prepare its presentation (Close step 5); without that repository, when the grant names `commit`, record the commit inside the grant (Run) and prepare the Git review for the push alone, which lists every commit it sends, when the plan names `remote`, or else ask nothing and enter Phase 7; without `commit` in the grant, prepare it for the commit and for the push when the plan names `remote`; a commit precedes its push in the review
 
 Apply steps 1–3 with a SWARM shaped like Phase 2's, team `realize-close`, when 2+ scopes change; the lead performs the comparison, the validation, and the review preparation.
+
++++DETECT:
+  D13: Secret Leak — the staged change set, or a commit the push would send, holds an API key, token, or credential
+
++++STOP: on D13
 
 ### Phase 5: REVIEW
 
@@ -149,11 +154,11 @@ For a pull request, carry out the answer (Close step 5), then enter Phase 7: Mer
 3. Re-run the secret scan against the exact staged content
 
 +++DETECT:
-  D13: Secret Leak — a file the commit would include contains an API key, token, or credential
-  D14: Git Review Mismatch — the prepared review, native submitted answer, staged contents, message, or destination cannot be matched
+  D14: Secret Leak — a file the commit would include contains an API key, token, or credential
+  D15: Git Review Mismatch — the prepared review, native submitted answer, staged contents, message, or destination cannot be matched
 
-+++STOP: on D13
 +++STOP: on D14
++++STOP: on D15
 
 4. Create the reviewed commit with the approved verbatim message in the supported ordinary form (Git review Operands), unless Phase 4 recorded it inside the grant, then push and open a pull request only as reviewed
 5. Report the commit hash and the push result as progress; present a pull request opened here (Phase 5)
