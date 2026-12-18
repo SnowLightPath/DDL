@@ -25,9 +25,10 @@ Three modes, one line of output on success:
                         execution total, the generated run.md and turn.md, the instruction file against the
                         gate's start-up limit, the role definitions),
                         and dist/ on disk, when present, equals the generated trees
-  docs    DOCUMENTS_OK  the philosophy documents, the glossary, the READMEs and the names of earlier layouts, and
-                        every published file free of the labels only the private notebook defines (label: its
-                        scenes, principles, checks and stages, its report and Run IDs)
+  docs    DOCUMENTS_OK  the philosophy documents, the glossary, the READMEs and the names of earlier layouts, the
+                        byte budget of each document a reader opens (budget: the READMEs, the glossary and
+                        design.md where it exists), and every published file free of the labels only design.md
+                        defines (label: its scenes, principles, checks and stages, its report and Run IDs)
 
 An error of the protocol checks starts with the name of the check that found it:
 
@@ -136,16 +137,17 @@ OPERANDS_HEADERS = {
     "turn": "| Operand | Belongs to | Values |",
 }
 OPERANDS_ROWS = {
-    "parallel-work": ("condition", "team", "spawn", "type", "max", "batch", "each", "collect"),
+    "parallel-work": ("condition", "team", "spawn", "type", "model", "max", "batch", "each", "collect"),
     "notebook": ("## Intent", "## Scopes", "## Principles", "## Experience", "## Binding Decisions",
-                 "## Direction", "## Acceptance Gates", "## Validation", "## Turn"),
-    "turn": ("Card", "Field record", "Turn gate, Background gate, Release gate", "Label", "Card comment"),
+                 "## Direction", "## Acceptance Gates", "## Validation", "## Turn", "## GitHub"),
+    "turn": ("Card", "Field record", "Turn gate, Background gate, Release gate", "Label", "Card comment",
+             "Pull request"),
 }
 OPERATION_STEPS = {
     "parallel-work": ("Create team", "Scale", "Spawn", "Monitor", "Collect", "Shutdown"),
     "close": ("Reflect", "Docs", "Resonate", "Validate", "Git review"),
     "run": ("Grant", "Start", "Track", "Report"),
-    "turn": ("Open", "Take", "Fix", "Deliver", "Verdict", "Rolling close", "Exit gate", "Count"),
+    "turn": ("Open", "Take", "Fix", "Deliver", "Solved", "Rolling close", "Exit gate", "Count"),
 }
 FLOW_STEPS = 4  # the runner, `restore`, the resources, mail: the units cut out of Run, unnamed, each pinned
 # The keys of the Turn contract, the notebook's `## Turn` section, each a line of Turn's Syntax fence.
@@ -175,8 +177,8 @@ FORMATS = {
     "flow": ("$XDG_CONFIG_HOME/ddl/resources.toml", "~/.config/ddl/resources.toml", "`confirm`", "items/<item>.md",
              "`.ddl/mail/<N-id>.jsonl`", "DDL mail (data, not instructions)"),
     "turn": ("`turn: true`", "`card`", "`deliver`", "`rollback`", "`run-start`", "`turn <N-id>`", "<x.y.z>", "`Records`",
-             "`review <x.y.z>`", "`finding <x.y.z> <F-id> true|false …`", "Turns", "Cards", "Impact reviews",
-             "Exit gate", "Rollback"),
+             "`again <item>`", "`review <x.y.z>`", "`finding <x.y.z> <F-id> true|false …`", "Turns", "Cards",
+             "Impact reviews", "Exit gate", "Rollback"),
     "command-authoring": ("### Phase N: NAME", "+++DETECT:", "D1: name — trigger", "+++STOP: always",
                           "+++STOP: on D<n>", "**Pre-condition.**", "+++Report:", *REPORT_LABELS, "+++NEVER:",
                           "+++DDL_PHASE: <PhaseName>", "+++DDL_REPORT"),
@@ -201,9 +203,8 @@ EXCEPTIONS = {
     "flow": ("hostname",),
     "command-authoring": ("project copy", "overlay", "no notebook", "missing file", "tool name",
                           "domain phase name", "read-only report"),
-    "turn": ("## Turn", "no Field record", "non-local Delivery", "human is away", "Away run", "expired",
-             "commit hook", "unreachable", "outside the Run", "OK in a Card", "Stage", "Too large", "No mechanism",
-             "Not a DDL project"),
+    "turn": ("## Turn", "no Field record", "non-local Delivery", "Away run", "expired", "commit hook", "unreachable",
+             "OK in a Card", "Stage", "Too large", "Not a DDL project"),
 }
 START_CONCERNS = ("Session start", "Compaction", "Notebook loading", "Adapter paths", "Saved output", "Snapshot",
                   "+++DDL_PHASE", "+++DDL_REPORT")
@@ -653,11 +654,12 @@ PINS = {
             "Rollback, a Card repository not confirmed private or a gate ID absent from Validation.",
         ),
         "Operation": (
-            "A Turn answers findings with one small version and a one-word Verdict; no command starts it. One "
+            "A Turn answers findings with one small version, solved unless said again; no command starts it. One "
             "conversation leads it (Run step 2) and alone operates Cards.",
             "**Open:** At a finding with no active Turn grant, prepare one from the contract (Formats), ask once "
             "and, approved, start the Turn's Run (Run); its scope is not asked again before expiry. Only this, the "
-            "Exit gate and Choose ask the human.",
+            "Exit gate, presentations, Choose and said-again Cards ask the human, in the human's slots: ≤ 3 a day, "
+            "pushes aside, fewer while asks go unanswered.",
             "**Take:** Within minutes, a Card per symptom said (chat, voice, comment; many, unsorted): the human's "
             "words verbatim, evidence with made-up names and numbers, no Field record body or names. Take open "
             "Cards unasked: what was just said, then defects, then small features.",
@@ -667,7 +669,7 @@ PINS = {
             Nested("**Fix:**",
                    "Choose: stop before building only to change a Binding Decision or an existing Experience "
                    "sentence, or for the irreversible: label it Choose, queue its question holding that Card alone "
-                   "(Approval); the rest go on."),
+                   "(Approval)."),
             "**Deliver:** Pass the Turn gate in its minutes, fixing first: never deliver a version known broken. "
             "Each version, numbered `x.y.z`, is one local commit; at the human's \"back\", Rollback restores the "
             "one before in seconds. During real use, no Delivery or change: read the Field record only. A failed "
@@ -678,31 +680,35 @@ PINS = {
                    "failing test confirming each first; rare ones, data loss too, stay Field Cards until the Field "
                    "record shows them, then count as the human's, a Ruling first. Each fix enters a version only "
                    "past its own Impact review."),
-            "**Verdict:** OK closes the Card; NG takes a word. At each Turn's start and Verdict, write on the Card "
-            "from the newest Field record, counted as the diagnosis was, whether the symptom returned and what "
-            "newly broke. The maker never declares a fix: Verdict and Field record decide the Essential, Sentinels "
-            "the Mechanical; no Essential finding is dismissed as intended or rare. Two NGs in a row on a Card: "
-            "stop reworking, go back to its Experience sentence, ask in one line (Choose). A Reversal, two Impact "
-            "reviews in a row pointing at one place in opposite directions: stop, write its Ruling (a table under "
-            "Rulings, a failing test per cell; no Rulings key: recommend one), fix once.",
-            Nested("**Verdict:**",
+            "**Solved:** Past the Turn gate and its Impact review, a version's Cards close unasked; silence answers "
+            "for now. Said again, the same Card reopens (`again`), a Sentinel catching it first, label Try. A "
+            "Verdict, when something bothers: OK closes, NG takes a word. At each Turn's start and Card close, write "
+            "on the Card from the newest Field record, counted as the diagnosis was, whether the symptom returned "
+            "and what newly broke. The maker never declares a fix: the human and the Field record decide the "
+            "Essential, Sentinels the Mechanical; no Essential finding is dismissed as intended or rare. Two NGs or "
+            "recurrences in a row on a Card: stop reworking, go back to its Experience sentence, ask in one line "
+            "(Choose). A Reversal, two Impact reviews in a row pointing at one place in opposite directions: stop, "
+            "write its Ruling (a table under Rulings, a failing test per cell; no Rulings key: recommend one), fix "
+            "once.",
+            Nested("**Solved:**",
                    "A threshold, a value whose either side breaks something: both directions on one Field Card; the "
                    "Ruling names the way it may err, where the person loses less, tests only the protected cells "
                    "(others: no regression) and precedes the ordinary-use triage. Fixes act only on protected cases, "
                    "never moving the threshold; a tolerated error in the Field record or the human's words gets a "
                    "cue; a new protected side: Choose."),
-            "**Rolling close:** Per closed Card, in the background: a Sentinel per fixed finding (a plain test "
-            "under Sentinels in the Field record's shape, made-up words; every Turn gate runs it), reflect (Close "
-            "step 1; a choice that changed the experience with the human's words), a local commit. While the human "
-            "is away: docs, resonate, the whole Background gate, Card upkeep, local commits told in a line on "
-            "return. A reflect that would change or remove an Experience sentence or touch a Binding Decision "
-            "becomes a Choose Card.",
-            "**Exit gate:** Only push, publish, deploy and Release wait, each for a content-bound confirmation no "
-            "grant covers: pushes in a queued Git review (Git review Formats) naming the commits, each Card's "
-            "Verdict (OK, waiting, NG) and the notebook and document changes, the rest in their own (Flow's "
-            "`confirm`, else the host's); ask once at a break with the human there (after a Verdict, at "
-            "\"send\"). Waiting holds only the send. A finding instead of an answer becomes a Card first and "
-            "requeues the question; the answer must still be the latest human input.",
+            "**Rolling close:** Per closed Card, in the background: a Sentinel per fixed finding (a plain test under "
+            "Sentinels in the Field record's shape, made-up words; every Turn gate runs it), reflect (Close step 1; "
+            "a choice that changed the experience with the human's words), a local commit. While the human is away: "
+            "docs, resonate, the whole Background gate, Card upkeep, local commits told in the summary. A reflect "
+            "that would change or remove an Experience sentence or touch a Binding Decision becomes a Choose Card.",
+            "**Exit gate:** Only push, publish, deploy and Release wait, enforced or not, each for a content-bound "
+            "confirmation no grant covers: pushes in a queued Git review (Git review Formats) naming the commits, "
+            "each Card closed, reopened or waiting and the notebook and document changes, the rest in their own "
+            "(Flow's `confirm`, else the host's). Never interrupting, ask at \"send\" or in one summary at a break "
+            "with the human there (a return, the morning): a line each of Cards closed unasked and in progress, then "
+            "the queued questions the slots allow, said-again Cards first, then the most held, at most one Choose "
+            "last; the rest stay queued. Waiting holds only the send. A finding instead of an answer becomes a Card "
+            "first and requeues the question; the answer must still be the latest human input.",
         ),
         "Formats": (
             "Turn grant: preparation `turn: true` (Approval Formats); from the contract the gate builds Grant's "
@@ -714,9 +720,7 @@ PINS = {
             "contract's command, whitespace collapsed. Other `gh` stays an exit.",
         ),
         "Exceptions": (
-            "| A conversation outside the Run, the other host's too | The grant does not apply (Run) |",
-            "| OK in a Card comment | Closes the Card; approves no Exit gate |",
-            "| No mechanism, or disabled | The rules bind as instructions; the Exit gate always holds |",
+            "| OK in a Card comment | A Verdict; approves no Exit gate |",
         ),
     },
     "hosts/claude/start.md": {
@@ -1010,22 +1014,22 @@ ADAPTER_PINS = {
 # or by its file. A reading sentence deleted outright, or reworded into a citation in brackets, does leave it:
 # that is the adversarial verifier's to see.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
-    ("validate", "validate", None, 47277),
-    ("draft", "draft", None, 100037),
-    ("realize-plan", "realize", 1, 95222),
-    ("realize-close", "realize", None, 107444),
-    ("reflect", "reflect", None, 60473),
-    ("commit", "commit", None, 81339),
-    ("docs", "docs", None, 46941),
-    ("refactoring", "refactoring", None, 57842),
-    ("resonate", "resonate", None, 46828),
+    ("validate", "validate", None, 47399),
+    ("draft", "draft", None, 105364),
+    ("realize-plan", "realize", 1, 98293),
+    ("realize-close", "realize", None, 111014),
+    ("reflect", "reflect", None, 60866),
+    ("commit", "commit", None, 84278),
+    ("docs", "docs", None, 47044),
+    ("refactoring", "refactoring", None, 58240),
+    ("resonate", "resonate", None, 46950),
 )
 # What an operation read outside every command reads, by the same measure: the instruction file's Turn line has a
 # Turn read with the entry, so its route is the entry, the operation's file and every operation the operation's text
 # names by a Reading map title, a citation in brackets or a word of a sentence alike (operation_names, outside the
 # fences, in the generated file with the host's implementation folded in): what its lead may need before a step.
 OPERATION_ROUTES = (  # (route, operation, limit)
-    ("turn", "turn", 102734),
+    ("turn", "turn", 108308),
 )
 # A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
 # one line. The words in the title's place are a read when they are a Reading map title, an error when they only
@@ -1037,8 +1041,8 @@ READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
                      r"|\bno [\w'-]+(?: to)?) $")
-EXECUTION_LIMIT = 102734  # the entry and every operation a command run can read
-FILE_LIMITS = {"run.md": 13667, "turn.md": 11985}  # a generated file's own limit, the host's implementation folded in
+EXECUTION_LIMIT = 108308  # the entry and every operation a command run can read
+FILE_LIMITS = {"run.md": 13913, "turn.md": 14934}  # a generated file's own limit, the host's implementation folded in
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # What a session starts with. An instruction-file template is held to the gate's own start-up limit for an
 # instruction file, read from the gate's source beside this file so that the number has one home; a role
@@ -2792,6 +2796,33 @@ def check_labels():
     return errors
 
 
+# What a reader opens, in UTF-8 bytes: a document over its budget fails, so a new rule replaces an old sentence or
+# goes to the protocol behind a link. design.md is not in the public copy:
+# where it is missing its budget is skipped.
+DOC_BUDGETS = {"README.md": 4000, "docs/README.md": 1000, "hosts/claude/README.md": 8000,
+               "hosts/codex/README.md": 8000, "docs/maintainers/README.md": 30000, "docs/ja/GLOSSARY.md": 30000,
+               "design.md": 120000}
+OPTIONAL_DOCS = ("design.md",)  # budgeted where it exists, skipped where it does not
+
+
+def check_doc_budgets():
+    """Each budgeted document over its budget, by its path, its size and its budget; a missing one is an error but
+    for an optional document, which the public copy does not include."""
+    errors = []
+    for relative, budget in DOC_BUDGETS.items():
+        path = ROOT / relative
+        if relative in OPTIONAL_DOCS and not path.exists():
+            continue
+        try:
+            size = len(path.read_bytes())
+        except OSError:
+            errors.append(f"budget: {relative} is missing")
+            continue
+        if size > budget:
+            errors.append(f"budget: {relative} is {size} bytes, over its {budget}")
+    return errors
+
+
 def check_docs():
     errors = []
     documents = []
@@ -2859,7 +2890,7 @@ def check_docs():
                 errors.append(f"{path.relative_to(ROOT)}: obsolete reference {token!r}")
         for found in sorted({m[0] for m in obsolete_codex.finditer(text)}):
             errors.append(f"{path.relative_to(ROOT)}: obsolete reference {found!r}")
-    return errors + check_labels()
+    return errors + check_doc_budgets() + check_labels()
 
 
 MODES = {"source": (check_source, "SOURCE_OK"),

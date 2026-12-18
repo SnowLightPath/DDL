@@ -2051,6 +2051,10 @@ class SetupTest(unittest.TestCase):
         at = lines.index("== gate") + 2
         self.assertEqual((code, lines[at:at + 2]), (1, ["info      " + valid, "not OK    " + one]), lines)
         self.assertEqual([line for line in lines if line.startswith("not OK")], ["not OK    " + one])
+        # The notebook's `## GitHub` repository follows the Card one in a valid contract's line.
+        (project / "design.md").write_text(notebook + "\n## GitHub\n\n- Repository: acme/app-prs\n", encoding="utf-8")
+        lines, report = self.project_lines(project, "claude", "codex")
+        self.assertEqual((lines[1], report.bad), ("info      Turn contract: valid (acme/app-cards, GitHub acme/app-prs)", 0))
         # Keys at fault are the project's, counted whichever host is selected; a Turn line in each host's file is none.
         (project / "design.md").write_text(re.sub(r"(?m)^- (Field record|Rollback): .*\n", "", notebook), encoding="utf-8")
         (project / "AGENTS.md").write_text(turn, encoding="utf-8")

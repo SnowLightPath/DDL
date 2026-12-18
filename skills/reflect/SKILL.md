@@ -45,26 +45,26 @@ When a STOP needs a decision, read the Approval operation and its implementation
   batch: auto
   each: |
     Scan {scope} for current implementation state,
-    including the technology it actually uses (manifests, lockfiles, config, entry points).
+    including the technology it uses (manifests, lockfiles, config, entry points).
     End with the handoff (Parallel work Formats), one `Needs` line per finding.
-  collect: lead also inspects design.md for internal consistency, then integrates all results
+  collect: lead also inspects design.md for consistency, then integrates results
 ```
 
 ### Phase 2: COMPARE
 
-Lead integrates results and performs cross-scope analysis:
+Lead integrates results and analyzes across scopes:
 
 1. Compare each scope's implementation against `design.md` principles and Binding Decisions
-2. Compare implemented behavior against Experience: states the code handles that Experience does not describe, and Experience items the code does not deliver
+2. Compare behavior against Experience: states the code handles that Experience omits, and Experience items the code does not deliver
 3. Compare finished work against Direction and Acceptance Gates through their passed marks (Notebook): which stages have every gate marked passed, which deviated, and whether every Acceptance Gate is marked passed
-4. Compare Scopes and Validation against the repository: scope paths that no longer exist and Validation commands that cannot run
+4. Compare Scopes and Validation against the repository: missing scope paths and Validation commands that cannot run
 5. Classify divergences:
    - **Code drifted** — implementation violates a principle or a Binding Decision, or does not deliver an Experience item
    - **Philosophy outdated** — code shows better approach
    - **New pattern** — code introduced something `design.md` doesn't cover
    - **Direction spent** — stages whose gates are all marked passed; retire them to the history with the `Approved plan` lines that served them (Notebook)
    - **Acceptance Gates spent** — every gate is marked passed, so the work was accepted; move gates that should keep running into Validation, then retire the section to the history (Notebook)
-   - **Past kept** — a dated event, a finished stage's outcome, or a measurement of a past run that design.md still holds outside the lines, marks and cells Notebook Formats define; move it to the history (Notebook)
+   - **Past kept** — a dated event, a finished stage's outcome, or a measurement of a past run that design.md still holds outside the lines, marks and cells Notebook Formats define; move it to the history (Notebook), which also brings the notebook under its body budget
 6. If the project keeps its own headings for these sections (for example `Stack` or `Execution plan`), propose one mapping onto Notebook; never force a rename
 7. When the notebook's outline is over its start-up limit, propose retirement and tidier item heading sentences
 
@@ -81,7 +81,7 @@ Lead integrates results and performs cross-scope analysis:
   D10: Past Kept — design.md holds a dated event, a finished stage's outcome, or a measurement of a past run outside the lines, marks and cells that Notebook Formats define
   D11: Design Change — a proposal would add, change or remove a principle or a Binding Decision, or remove or alter an Experience item
 
-Only the user resolves a Binding Drift (D6): fix the code, or change the Binding Decision. D11 asks with options: apply the proposal, leave it unapplied, or revise it.
+Only the user resolves D6: fix the code, or change the Binding Decision. D11 asks with options: apply the proposal, leave it unapplied, or revise it.
 
 +++STOP: on D6
 +++STOP: on D11
@@ -97,7 +97,7 @@ D12 asks with options: apply without a snapshot, or apply nothing.
 
 +++STOP: on D12
 
-Apply every proposal inside design.md and its history, and a D6 or D11 proposal only as its answer chose; a finding whose fix lies elsewhere (code) is reported, not applied.
+Apply every proposal inside design.md and its history (a retirement also cuts the notebook to its body budget), and a D6 or D11 proposal only as its answer chose; a fix lying elsewhere (code) is reported, not applied.
 
 +++SWARM: 2+ changes across scopes
 
@@ -108,9 +108,9 @@ Apply every proposal inside design.md and its history, and a D6 or D11 proposal 
   max: 5
   batch: auto
   each: |
-    Apply to {scope} the changes listed in this prompt, and nothing else.
+    Apply to {scope} the changes listed here, nothing else.
     End with the handoff (Parallel work Formats).
-  collect: lead summarizes what changed
+  collect: lead summarizes changes
 ```
 
 ### Phase 4: REPORT

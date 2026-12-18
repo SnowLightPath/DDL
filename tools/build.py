@@ -71,17 +71,22 @@ implementation has a section other than Read when, Mapping, Observed and Coverag
 section is not `## Implementation`.
 
 Usage:
-  python3 tools/build.py [REPO] [--check] [--out DIR]
+  python3 tools/build.py [REPO] [--check | --back] [--out DIR]
 
 REPO defaults to the checkout this script lives in. The default writes dist/ (or DIR with --out), removes
 files under dist/claude and dist/codex that are no longer generated, and prints "built claude, codex
 (N files)". --check writes nothing: it compares the build with the files on disk, prints "dist up to date
-(N files)" and exits 0, or lists every missing, differing, and extra file and exits 1.
+(N files)" and exits 0, or lists every missing, differing, and extra file and exits 1. --back builds from the commit of the delivery before
+the latest one in .ddl/events.jsonl (exported to a temporary directory), and exits 2 with a message when there is
+no earlier delivery or its commit is not in the repository.
 """
 import os
+import json
 import pathlib
 import re
+import subprocess
 import sys
+import tempfile
 
 COMMANDS = ["draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate"]
 PROTOCOL = "ddl-protocol"
@@ -370,8 +375,66 @@ def check(repo, out=None):
     return problems, len(files)
 
 
+def previous_delivery(repo):
+    """The commit of the delivery before the current one in the repository's ledger (.ddl/events.jsonl), or None when
+    there is none. Every `delivery` goes onto a stack in the order written and an allowed `rollback` takes the top
+    one off, so a version that was rolled back is never restored. This is the rule of `delivered_stack` in
+    ddl_run.py (not imported: that file is the gate's); the two must agree."""
+    stack = []
+    try:
+        with open(pathlib.Path(repo) / ".ddl" / "events.jsonl", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if '"delivery"' not in line and '"rollback"' not in line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                if event.get("kind") == "delivery":
+                    stack.append(event["commit"] if isinstance(event.get("commit"), str) and event["commit"] else None)
+                elif event.get("kind") == "allowed" and event.get("allow") == "rollback" and stack:
+                    stack.pop()
+    except OSError:
+        return None
+    return stack[-2] if len(stack) >= 2 else None
+
+
+def write_back(repo, out=None):
+    """Rebuild dist/ from the commit of the delivery before the current one, through a temporary export of that
+    commit. Returns the written paths; raises SystemExit (message, to exit 2) when there is no earlier delivery or the
+    commit is not in the repository."""
+    repo = pathlib.Path(repo).resolve()
+    commit = previous_delivery(repo)
+    if commit is None:
+        print("no earlier delivery: the ledger holds fewer than two deliveries", file=sys.stderr)
+        raise SystemExit(2)
+    if commit.startswith("-") or subprocess.run(["git", "-C", str(repo), "cat-file", "-e", commit + "^{commit}"],
+                                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+        print(f"unknown commit {commit}: the earlier delivery's commit is not in this repository", file=sys.stderr)
+        raise SystemExit(2)
+    with tempfile.TemporaryDirectory(prefix="ddl-build-back-") as tmp:
+        archive = subprocess.run(["git", "-C", str(repo), "archive", commit], stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE)
+        if archive.returncode:
+            print(f"cannot export {commit}: {archive.stderr.decode(errors='replace').strip()}", file=sys.stderr)
+            raise SystemExit(2)
+        subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, check=True)
+        files = generate(pathlib.Path(tmp))
+        target = pathlib.Path(out).resolve() if out is not None else repo / "dist"
+        refuse_symlinks(target, files)
+        # the export is written through the ordinary writer, so stale files are removed as in a build
+        written = write(pathlib.Path(tmp), target)
+    print(f"built {', '.join(HOSTS)} from {commit[:12]} ({len(written)} files)")
+    return written
+
+
 def main(argv):
     args = list(argv)
+    back = "--back" in args
+    if back:
+        args.remove("--back")
     checking = "--check" in args
     if checking:
         args.remove("--check")
@@ -386,11 +449,16 @@ def main(argv):
     if unknown:
         raise SystemExit(f"unknown option: {' '.join(unknown)}")
     if len(args) > 1:
-        raise SystemExit(f"unexpected argument: {' '.join(args[1:])} (usage: build.py [REPO] [--check] [--out DIR])")
+        raise SystemExit(f"unexpected argument: {' '.join(args[1:])} (usage: build.py [REPO] [--check] [--back] [--out DIR])")
     repo = pathlib.Path(args[0]).resolve() if args else pathlib.Path(__file__).resolve().parent.parent
     for needed in ("skills", "protocol", "hosts"):
         if not (repo / needed).is_dir():
             raise SystemExit(f"{repo}: no {needed}/ (not the DDL repository?)")
+    if back:
+        if checking:
+            raise SystemExit("--back and --check do not go together")
+        write_back(repo, out)
+        return 0
     if checking:
         problems, count = check(repo, out)
         if problems:

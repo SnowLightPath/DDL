@@ -187,13 +187,15 @@ the gate prints it, right after a first line that says `DDL project: yes (<file>
 of the same shape anywhere else in the status is information and is never counted.
 
 The project's Turn (doctor). Next, in a DDL project, come the gate's two Turn lines: the notebook's
-contract, `Turn contract: valid (<owner>/<repo>)`, `missing <Key>, <Key>` or `none`, and the hosts
+contract, `Turn contract: valid (<owner>/<repo>)` (followed by `, GitHub <owner>/<repo>` when the
+notebook's `## GitHub` names the repository of the pull requests), `missing <Key>, <Key>` (with
+`## GitHub` last when that section is at fault) or `none`, and the hosts
 whose files carry the guidance Turn line, `Turn line: claude and codex`, `<host> only (<file> lacks
 it)` or `none`. A contract with keys at fault and a Turn line that one host's files alone carry are
 information, and `doctor --strict` counts each as `not OK`; the one-host line only where the host
 that lacks it is selected, and doctor prints it only then, like the instruction file's line. A valid
 contract, both hosts and `none` (a project without `## Turn`) are information. doctor uses no
-network: whether the Card repository is private is checked when a Turn grant is prepared.
+network: whether the Card and GitHub repositories are private is checked when a grant is prepared.
 
 The grant store (`$DDL_GATE_GRANT_DIR`, else `$XDG_STATE_HOME/ddl-gate`, else
 `$HOME/.local/state/ddl-gate`) is created by the gate hook when it first needs it, never by

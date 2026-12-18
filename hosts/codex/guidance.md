@@ -14,7 +14,7 @@ The notebook's outline, which the adapter's gate derives from `design.md`, is in
 | Skill | Intent |
 |-------|--------|
 | `$draft` | Write the user-side experience first, with the decisions and outlook it depends on |
-| `$realize` | Write code based on design principles and Binding Decisions, then close the work with one Git review |
+| `$realize` | Write code based on design principles and Binding Decisions, then close the work with one Git review or pull request |
 | `$reflect` | Update documents based on implementation |
 | `$validate` | Run mechanical validation per scope: the Validation block and the mechanical gates in Acceptance Gates |
 | `$resonate` | Sync multilingual docs (en/ja) |

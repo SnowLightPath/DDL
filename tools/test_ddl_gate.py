@@ -151,7 +151,8 @@ def host_of(proc):
 
 def host_text(runtime, text):
     """One of the gate's texts in the wording `runtime` is given: Codex has its own for the four that say how to
-    wait while a decision is pending (it holds the turn open with `sleep`); Claude's are the texts themselves."""
+    wait while a decision is pending (it holds the turn open with `sleep`) and the two that say how to ask the queued
+    questions (one per call); Claude's are the texts themselves."""
     return ddl_gate.pending_text(runtime, text)
 
 
@@ -7680,7 +7681,8 @@ class TurnGrantTest(GrantFlowTest):
                     "en": "Grant: in proj, edit src/**, tests/**, design.md; commands build, test, check, snapshot, local "
                           "commit; Card (acme/app-cards), Delivery, Rollback; expires " + day}[language])
                 self.assertEqual({key: value for key, value in given.items() if key != "expires"}, {
-                    "paths": ["src/**", "tests/**", "design.md"], "commands": list(ddl_gate.TURN_CLASSES), "machines": [],
+                    "paths": ["src/**", "tests/**", "design.md"], "commands": list(ddl_gate.TURN_CLASSES[:-1]),
+                    "machines": [],
                     "handover": [], "budget": {"minutes": 10080, "fixAttempts": 3},
                     "turn": {"repo": "acme/app-cards", "delivery": "python3 tools/deliver.py",
                              "rollback": "python3 tools/deliver.py --back", "contract": digest}})
@@ -7804,7 +7806,8 @@ class TurnGrantTest(GrantFlowTest):
             with self.subTest(fields=fields):
                 self.assertIn("turn is true, with kind turn and no grant", self.refused(**fields))
         turned = grant(turn={"repo": "acme/app-cards", "delivery": "x", "rollback": "y", "contract": "0" * 64})
-        for given, said in ((turned, "grant takes no turn"), (grant(commands=["test", "card"]), "'card' is not one of")):
+        for given, said in ((turned, "grant takes no turn"), (grant(commands=["test", "deliver"]), "'deliver' is not one of"),
+                            (grant(commands=["test", "pr"], github="acme/app-prs"), "grant takes no github")):
             with self.subTest(grant=given):
                 self.assertIn(said, self.refused(turn=None, kind=None, grant=given))
         # A Turn grant ends within seven days, whoever wrote it.
@@ -7812,6 +7815,232 @@ class TurnGrantTest(GrantFlowTest):
         with self.assertRaisesRegex(ValueError, "ends within 7 days"):
             ddl_gate.validated_grant(dict(turned, commands=list(ddl_gate.TURN_CLASSES),
                                           expires=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(later))), time.time())
+
+    @staticmethod
+    def github_notebook(*values, notebook=TURN_NOTEBOOK):
+        """`notebook` with a `## GitHub` section at its end and one `- Repository: <value>` line per value."""
+        return notebook + "\n## GitHub\n\n" + "".join("- Repository: {}\n".format(value) for value in values)
+
+    def fake_gh_per_repository(self, answers):
+        """A `gh` that appends its arguments to bin/calls and answers `repo view <repo>` with answers[repo], an
+        (output, status) pair; any other repository is unreadable."""
+        cases = "".join("{}) printf %s {}; exit {};;\n".format(shlex.quote(repo), shlex.quote(output), status)
+                        for repo, (output, status) in answers.items())
+        script = self.bin / "gh"
+        script.write_text("#!/bin/sh\necho \"$@\" >> {}\ncase \"$3\" in\n{}esac\nexit 1\n".format(
+            shlex.quote(str(self.bin / "calls")), cases))
+        script.chmod(0o755)
+
+    def test_a_github_repository_is_checked_private_and_gives_the_turn_pr(self):
+        notebook = self.github_notebook("acme/app-prs")
+        (self.root / "design.md").write_text(notebook, encoding="utf-8")
+        digest = ddl_gate.turn_contract(notebook)[2]
+        self.assertEqual(digest, ddl_gate.turn_contract(TURN_NOTEBOOK)[2])  # the section is no part of the contract
+        for runtime, language in (("claude", "ja"), ("codex", "en")):
+            with self.subTest(runtime=runtime):
+                prepared = self.turn(runtime, language)
+                record = json.loads((pathlib.Path(prepared["report"]).parent / "report.json").read_text())
+                day = record["grant"]["expires"][:10]
+                self.assertEqual(prepared["question"].split("\n")[5], {
+                    "ja": "許諾: proj で 編集 src/**、tests/**、design.md。命令 ビルド、試験、検査、保存点、手元のコミット。"
+                          "Card（acme/app-cards）、GitHub（acme/app-prs）、Delivery、Rollback。期限 " + day,
+                    "en": "Grant: in proj, edit src/**, tests/**, design.md; commands build, test, check, snapshot, local "
+                          "commit; Card (acme/app-cards), GitHub (acme/app-prs), Delivery, Rollback; expires "
+                          + day}[language])
+                self.assertEqual(record["grant"]["turn"], {
+                    "repo": "acme/app-cards", "delivery": "python3 tools/deliver.py",
+                    "rollback": "python3 tools/deliver.py --back", "contract": digest})
+                self.assertEqual((record["github"], "github" in record["grant"]), ("acme/app-prs", False))
+                self.assertEqual(record["grant"]["commands"], list(ddl_gate.TURN_CLASSES))  # with `pr`, last
+                self.assertIn("\nCard: acme/app-cards (PRIVATE)\nGitHub: acme/app-prs (PRIVATE)\nDelivery: ",
+                              pathlib.Path(prepared["report"]).read_text(encoding="utf-8"))
+        self.assertEqual((self.bin / "calls").read_text().splitlines(),
+                         ["repo view acme/app-cards --json visibility", "repo view acme/app-prs --json visibility"] * 2)
+        # The repository is hashed into the ID: a record that names another is no prepared report.
+        path = pathlib.Path(prepared["report"]).parent / "report.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), github="acme/other")))
+        with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}), self.assertRaises(ValueError):
+            ddl_gate.load_report(prepared["reportId"][2:])
+        # Approved, the record keeps it beside the Turn; status names it after the Card repository, without asking gh.
+        prepared = self.turn()
+        self.assert_allowed(self.approve("claude", prepared))
+        stored = self.record(prepared)["grant"]
+        self.assertEqual((stored["github"], set(stored["turn"]), stored["commands"][-1]),
+                         ("acme/app-prs", {"repo", "delivery", "rollback", "contract"}, "pr"))
+        (self.bin / "calls").unlink()
+        status = self.subcommand(["status", "--cwd", str(self.root)])
+        self.assertIn("Turn contract: valid (acme/app-cards, GitHub acme/app-prs)\n", status.stdout)
+        self.assertFalse((self.bin / "calls").exists())
+        # The Card repository named again is asked once.
+        (self.root / "design.md").write_text(self.github_notebook("acme/app-cards"), encoding="utf-8")
+        record = json.loads((pathlib.Path(self.turn()["report"]).parent / "report.json").read_text())
+        self.assertEqual(record["github"], "acme/app-cards")
+        self.assertEqual((self.bin / "calls").read_text().splitlines(), ["repo view acme/app-cards --json visibility"])
+
+    def test_a_github_repository_that_is_not_private_refuses_the_turn(self):
+        private = ('{"visibility":"PRIVATE"}', 0)
+        for answer, said in ((('{"visibility":"PUBLIC"}', 0), "acme/app-prs is PUBLIC"),
+                             (('{"visibility":"INTERNAL"}', 0), "acme/app-prs is INTERNAL"),
+                             (("", 1), "acme/app-prs is unreadable (gh repo view failed)"),
+                             (("not json", 0), "acme/app-prs is unreadable")):
+            with self.subTest(answer=answer):
+                self.fake_gh_per_repository({"acme/app-cards": private, "acme/app-prs": answer})
+                self.assertIn("pr needs a private repository in ## GitHub; " + said,
+                              self.refused(self.github_notebook("acme/app-prs")))
+        # A public Card repository still refuses first, in its own words.
+        self.fake_gh_per_repository({"acme/app-cards": ('{"visibility":"PUBLIC"}', 0), "acme/app-prs": private})
+        self.assertIn("the Card repository acme/app-cards is public", self.refused(self.github_notebook("acme/app-prs")))
+
+    def test_a_turn_without_a_github_section_has_no_pr(self):
+        report = pathlib.Path(self.turn("codex", "en")["report"])
+        record = json.loads((report.parent / "report.json").read_text())
+        self.assertEqual(set(record["grant"]["turn"]), {"repo", "delivery", "rollback", "contract"})
+        self.assertNotIn("pr", record["grant"]["commands"])
+        self.assertNotIn("github", record)
+        self.assertNotIn("GitHub:", report.read_text(encoding="utf-8"))
+        self.assertEqual((self.bin / "calls").read_text().splitlines(), ["repo view acme/app-cards --json visibility"])
+
+    def test_a_leftover_pull_requests_line_is_a_problem_that_names_where_it_went(self):
+        moved = "Pull requests (moved to ## GitHub)"
+        card = "- Card: GitHub issues, acme/app-cards\n"
+        for value in ("acme/app-prs", "", "acme"):
+            with self.subTest(value=value):
+                notebook = TURN_NOTEBOOK.replace(card, card + "- Pull requests: {}\n".format(value))
+                contract, problems, _ = ddl_gate.turn_contract(notebook)
+                self.assertEqual(problems, [moved])
+                self.assertNotIn("Pull requests", contract)
+                self.assertIn("lacks or misstates: {} (".format(moved), self.refused(self.github_notebook(
+                    "acme/app-prs", notebook=notebook)))
+        status = self.subcommand(["status", "--cwd", str(self.root)])
+        self.assertIn("Turn contract: missing {}\n".format(moved), status.stdout)
+        self.assertFalse((self.bin / "calls").exists())
+
+    def test_a_repeated_or_malformed_github_section_is_a_problem(self):
+        no_line, more, malformed = "has no Repository line", "has more than one Repository line", \
+            "names no <owner>/<repo> in its Repository line"
+        for text, found in ((self.github_notebook("acme/app-prs", notebook="# App\n"), ("acme/app-prs", None)),
+                            ("# App\n\n## Scopes\n\n- Repository: acme/app-prs\n", (None, None)),
+                            ("```\n## GitHub\n\n- Repository: acme/app-prs\n```\n", (None, None)),
+                            ("## GitHub\n\n```\n- Repository: acme/app-prs\n```\n", (None, no_line)),
+                            ("## GitHub\n\nPull requests go here.\n", (None, no_line)),
+                            (self.github_notebook("acme/app-prs", "acme/app-prs", notebook=""), (None, more)),
+                            (self.github_notebook("acme/app-prs", notebook="") + "\n## Scopes\n\n"
+                             + self.github_notebook("acme/other", notebook=""), (None, more)),
+                            (self.github_notebook("acme/app-prs", notebook="") + "- Owner: acme\n",
+                             (None, "has the unknown key Owner (it holds one - Repository: <owner>/<repo> line)"))) + \
+                tuple((self.github_notebook(value, notebook=""), (None, malformed))
+                      for value in ("acme", "", "GitHub, acme/app-prs", "https://github.com/acme/app-prs", "acme/..",
+                                    "acme/app prs", "`acme/app-prs`")):
+            with self.subTest(text=text):
+                self.assertEqual(ddl_gate.github_section(text), found)
+        notebook = self.github_notebook("acme/app-prs", "acme/app-prs")
+        self.assertIn("pr needs a private repository in ## GitHub; the section " + more, self.refused(notebook))
+        status = self.subcommand(["status", "--cwd", str(self.root)])
+        self.assertIn("Turn contract: missing ## GitHub\n", status.stdout)
+        self.assertFalse((self.bin / "calls").exists())
+        # A record written by hand holds the repository as the grant's own `github`, in that form, and no `pr` in turn.
+        soon = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 2 * 86400))
+        base = {"repo": "acme/app-cards", "delivery": "x", "rollback": "y", "contract": "0" * 64}
+        ddl_gate.validated_grant(grant(commands=list(ddl_gate.TURN_CLASSES), expires=soon, turn=base,
+                                       github="acme/app-prs"), time.time())
+        for github in ("acme", 7, None, "../x", ""):
+            with self.subTest(github=github), self.assertRaisesRegex(ValueError, r"grant\.github is the <owner>/<repo>"):
+                ddl_gate.validated_grant(grant(commands=list(ddl_gate.TURN_CLASSES), expires=soon, turn=base,
+                                               github=github), time.time())
+        with self.assertRaisesRegex(ValueError, r"grant\.turn is \{repo: <owner>/<repo>, delivery, rollback: one line "
+                                                r"each, contract: sha256\}"):
+            ddl_gate.validated_grant(grant(commands=list(ddl_gate.TURN_CLASSES), expires=soon,
+                                           turn=dict(base, pr="acme/app-prs")), time.time())
+
+
+class PlanGitHubGrantTest(GrantFlowTest):
+    """A plan's grant with `pr` or `card`: prepared only when the notebook's `## GitHub` names a repository that
+    `gh repo view` reports private (a fake gh first on PATH), which the question and report.md show and the approved
+    record keeps as the grant's `github`, while the grant the report hashes stays as it was given."""
+
+    GIVEN = ["test", "commit", "pr", "card"]
+    fake_gh, fake_gh_per_repository = TurnGrantTest.fake_gh, TurnGrantTest.fake_gh_per_repository
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "design.md").write_text(TurnGrantTest.github_notebook("acme/app-prs", notebook="# App\n"),
+                                             encoding="utf-8")
+        self.bin = pathlib.Path(self.tmp) / "bin"
+        self.bin.mkdir()
+        self.fake_gh('{"visibility":"PRIVATE"}')
+
+    def gate_env(self):
+        return dict(super().gate_env(), PATH=str(self.bin) + os.pathsep + os.environ.get("PATH", ""))
+
+    def refused(self, given):
+        proc = self.subcommand(["prepare-report", "--runtime", "claude"], dict(PrepareReportTest.BASE, grant=given),
+                               self.cwd)
+        self.assertEqual(proc.returncode, 2, proc.stdout)
+        return proc.stderr
+
+    def test_a_private_github_repository_lets_a_plan_grant_carry_pr_and_card(self):
+        given = grant(commands=self.GIVEN)
+        for runtime, language in (("claude", "ja"), ("codex", "en")):
+            with self.subTest(runtime=runtime):
+                prepared = self.prepared(runtime, grant=given, language=language)
+                record = json.loads((pathlib.Path(prepared["report"]).parent / "report.json").read_text())
+                self.assertEqual((record["grant"], record["github"]), (given, "acme/app-prs"))
+                line = prepared["question"].split("\n")[5]
+                self.assertIn({"ja": "命令 test・commit・pr・card、GitHub acme/app-prs、マシンなし",
+                               "en": "; commands test, commit, pr, card; GitHub acme/app-prs; no machines"}[language],
+                              line)
+                self.assertIn("\nGitHub: acme/app-prs (PRIVATE)\n```\n",
+                              pathlib.Path(prepared["report"]).read_text(encoding="utf-8"))
+        self.assertEqual((self.bin / "calls").read_text().splitlines(), ["repo view acme/app-prs --json visibility"] * 2)
+        # The repository is hashed into the ID: a record that names another is no prepared report.
+        path = pathlib.Path(prepared["report"]).parent / "report.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), github="acme/other")))
+        with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}), self.assertRaises(ValueError):
+            ddl_gate.load_report(prepared["reportId"][2:])
+        prepared = self.prepared("claude", grant=given)
+        self.assert_allowed(self.approve("claude", prepared))
+        self.assertEqual(self.record(prepared)["grant"], dict(given, github="acme/app-prs"))
+        # Either class alone needs it as well; a plan without them asks no gh and keeps no repository.
+        for commands in (["test", "pr"], ["card"]):
+            with self.subTest(commands=commands):
+                prepared = self.prepared("claude", grant=grant(commands=commands))
+                record = json.loads((pathlib.Path(prepared["report"]).parent / "report.json").read_text())
+                self.assertEqual(record["github"], "acme/app-prs")
+        (self.bin / "calls").unlink()
+        prepared = self.prepared("claude", grant=grant(commands=["test", "commit"]))
+        record = json.loads((pathlib.Path(prepared["report"]).parent / "report.json").read_text())
+        self.assertNotIn("github", record)
+        self.assertNotIn("GitHub", prepared["question"])
+        self.assert_allowed(self.approve("claude", prepared))
+        self.assertNotIn("github", self.record(prepared)["grant"])
+        self.assertFalse((self.bin / "calls").exists())
+
+    def test_a_missing_public_internal_or_unreadable_repository_refuses_the_preparation(self):
+        for answer, said in ((('{"visibility":"PUBLIC"}', 0), "acme/app-prs is PUBLIC"),
+                             (('{"visibility":"INTERNAL"}', 0), "acme/app-prs is INTERNAL"),
+                             (("", 1), "acme/app-prs is unreadable (gh repo view failed)"),
+                             (("not json", 0), "acme/app-prs is unreadable")):
+            with self.subTest(answer=answer):
+                self.fake_gh_per_repository({"acme/app-prs": answer})
+                self.assertIn("pr and card need a private repository in ## GitHub; " + said,
+                              self.refused(grant(commands=self.GIVEN)))
+        (self.bin / "calls").unlink()
+        for notebook, commands, said in (
+                ("# App\n", ["pr"], "pr needs a private repository in ## GitHub; the notebook has no ## GitHub section"),
+                ("# App\n\n```\n## GitHub\n\n- Repository: acme/app-prs\n```\n", ["card"],
+                 "card needs a private repository in ## GitHub; the notebook has no ## GitHub section"),
+                (TurnGrantTest.github_notebook("acme", notebook="# App\n"), ["card", "pr"],
+                 "card and pr need a private repository in ## GitHub; the section names no <owner>/<repo>")):
+            with self.subTest(notebook=notebook):
+                (self.root / "design.md").write_text(notebook, encoding="utf-8")
+                self.assertIn(said, self.refused(grant(commands=commands)))
+        self.assertFalse((self.bin / "calls").exists())
+        # The repository is the gate's to read, and `deliver` and `rollback` stay a Turn's.
+        self.assertIn("grant takes no github", self.refused(grant(commands=["pr"], github="acme/app-prs")))
+        for name in ("deliver", "rollback"):
+            with self.subTest(name=name):
+                self.assertIn("{!r} is not one of".format(name), self.refused(grant(commands=["test", name])))
+        self.assert_no_grant()
 
 
 class TurnCardTest(GrantAnswers):
@@ -7880,6 +8109,31 @@ class TurnCardTest(GrantAnswers):
         self.expect(lambda rt: self.shell(rt, "gh issue create --repo acme/other --title x --body y"), None)
         self.expect(lambda rt: self.shell(rt, "gh issue create --repo acme/app-cards --title x --body y"), None)
 
+    def test_a_wrapped_card_call_is_judged_as_it_runs_or_refused(self):
+        for command in ("command gh issue view 41 --repo acme/app-cards --json title",
+                        "sh -c 'gh label list --repo acme/app-cards'"):
+            for runtime in ("claude", "codex"):
+                with self.subTest(command=command, runtime=runtime):
+                    self.turn_grant(lead=runtime)
+                    self.assertEqual(self.outcome(runtime, self.shell(runtime, command))[0], "allow")
+        self.turn_grant(lead="claude")
+        form = "is no Card call of grant {}".format(self.ident)
+        for command in ("command gh api repos/acme/app-cards/issues -f title=x", "env gh api graphql -f query=x",
+                        "bash -c 'gh issue delete 41 --repo acme/app-cards --yes'",
+                        "echo 41 | xargs gh issue close --repo acme/app-cards",
+                        "env gh issue list --repo acme/app-cards", "timeout 9 gh label delete try --repo acme/app-cards",
+                        "/usr/local/bin/gh issue list --repo acme/app-cards",
+                        "gh issue list --repo acme/app-cards > issues.txt",
+                        'gh issue create --repo acme/app-cards --title "$T" --body b',
+                        "eval gh issue list --repo acme/other"):
+            with self.subTest(command=command):
+                self.assertIn(form, self.refusal("claude", command))
+        self.assertIn("an alias or an extension of gh", self.refusal("claude", "gh m 41"))
+        self.assertEqual(self.refusal("claude", "xargs gh issue view --repo acme/app-cards", agent_id="worker-1"),
+                         ddl_gate.CARD_LEAD.format(self.ident))
+        # Without the class pr a pull request call stays the host's, in any form.
+        self.expect(lambda rt: self.shell(rt, "command gh pr merge 31 --repo acme/app-cards"), None)
+
     def test_only_the_lead_conversation_operates_a_card(self):
         command = "gh issue comment 41 --repo acme/app-cards --body x"
         self.assertEqual(self.refusal("claude", command, agent_id="worker-1"), ddl_gate.CARD_LEAD.format(self.ident))
@@ -7925,7 +8179,7 @@ class TurnCardTest(GrantAnswers):
     def test_only_the_target_turns_lead_records_its_events(self):
         run = joined_run(self.root, self.ident, {"own": {"session": "claude"}}, "own", self.TURN)
         other = joined_run(self.root, "R-" + "b" * 16, {"other": {"session": "elsewhere"}}, "other", self.TURN)
-        for args in ("card C1 --ref 1", "begin C1", "version 1.0 C1", "verdict C1 ok", "review 1.0", "review 1.0 --detach",
+        for args in ("card C1 --ref 1", "begin C1", "version 1.0 C1", "verdict C1 ok", "again C1", "review 1.0", "review 1.0 --detach",
                      "finding 1.0 F1 true"):
             cmd = "{} turn {} ".format(GATE_CALL, run) + args
             self.assertEqual(self.outcome("claude", self.shell("claude", cmd)), self.allow(self.ident, "gate"))
@@ -8052,6 +8306,635 @@ class TurnCardTest(GrantAnswers):
                 self.assertEqual(self.outcome(runtime, self.edit(runtime, "tools/x.py"), session_id=session, **extra),
                                  self.allow(self.ident, "edit") if runtime == "claude" else ("allow", None))
         self.assertEqual({row["allow"] for row in events(self.root, kind="allowed")}, {"edit", "card", "deliver", "rollback"})
+
+
+class TurnPullRequestTest(GrantAnswers):
+    """What a grant with `pr` and the `## GitHub` repository answers, a Turn's besides its Cards and a plan's alike: a
+    push of one `card/<issue>-<slug>` branch, or its deletion, to a remote whose push URL is that repository, and
+    `gh pr` create, edit, close, view and list there, from its lead conversation alone; a merge passes only in its one
+    form after the person's answer (PullRequestAnswerTest), no count of open pull requests is asked of gh (a close
+    reads the one it closes), and every other push keeps its Git review. A real repository with configured remotes and
+    the default branch of each fetched, read without the machine's Git configuration, and a fake gh first on PATH."""
+
+    GITHUB = "acme/app-prs"
+    CREATE = "gh pr create --repo acme/app-prs --head card/12-args --title t --body b"
+    HEAD = "0123456789abcdef0123456789abcdef01234567"
+    VIEW = "--json number,headRefOid,headRefName,files,state"
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "design.md").write_text(TURN_NOTEBOOK, encoding="utf-8")
+        (self.root / "notes").mkdir()
+        (self.root / "notes" / "c.md").write_text("Seen 8 of 9 times\n")
+        self.bin = pathlib.Path(self.tmp) / "bin"
+        self.bin.mkdir()
+        self.fake_gh()
+        self.pull(31)
+        environment = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                                                   "PATH": str(self.bin) + os.pathsep + os.environ.get("PATH", "")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        shutil.rmtree(str(self.root / ".git"))
+        for args in (("init", "-q", "-b", "main"), ("add", "tools"), ("commit", "-q", "-m", "base"),
+                     ("branch", "card/12-args"), ("tag", "card/14-tagged"),
+                     ("remote", "add", "origin", "git@github.com:acme/app-prs.git"),
+                     ("remote", "add", "web", "https://github.com/Acme/App-PRs"),
+                     ("remote", "add", "other", "https://github.com/acme/public.git"),
+                     ("remote", "add", "cards", "ssh://git@github.com/acme/app-cards.git"),
+                     ("update-ref", "refs/remotes/origin/main", "main"),
+                     ("update-ref", "refs/remotes/web/main", "main")):
+            self.git(*args)
+        self.ident = self.turn_grant(lead="claude")
+
+    def git(self, *args):
+        env = dict(os.environ, GIT_AUTHOR_NAME="f", GIT_AUTHOR_EMAIL="f@example.invalid", GIT_COMMITTER_NAME="f",
+                   GIT_COMMITTER_EMAIL="f@example.invalid")
+        proc = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True, env=env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def fake_gh(self):
+        """A `gh` that appends its arguments to bin/calls; `pr view <target>` and `repo view <repo>` print the file
+        bin/pr-<target>.json or bin/repo-<repo>.json (`/` read as `_`) and fail without one, and anything else prints
+        nothing."""
+        script = self.bin / "gh"
+        script.write_text(
+            "#!/bin/sh\necho \"$@\" >> {}\ncase \"$1 $2\" in\n\"pr view\") kind=pr;;\n\"repo view\") kind=repo;;\n"
+            "*) exit 0;;\nesac\nfile={}/$kind-$(printf %s \"$3\" | tr / _).json\n[ -f \"$file\" ] || exit 1\n"
+            "cat \"$file\"\n".format(shlex.quote(str(self.bin / "calls")), shlex.quote(str(self.bin))))
+        script.chmod(0o755)
+
+    def pull(self, number, files=("tools/x.py",), head=HEAD, branch="card/12-args"):
+        """What the fake gh reports of pull request `number`, also when asked by its branch: its head commit, its
+        branch and the files it changes."""
+        data = json.dumps({"number": number, "headRefOid": head, "headRefName": branch, "state": "OPEN",
+                           "files": [{"path": path, "additions": 1, "deletions": 0} for path in files]})
+        for target in (str(number), branch):
+            (self.bin / "pr-{}.json".format(target.replace("/", "_"))).write_text(data, encoding="utf-8")
+
+    def gh_calls(self):
+        """The calls the fake gh received, one line each."""
+        path = self.bin / "calls"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def turn_grant(self, session="claude", lead=None, github=GITHUB, **changes):
+        """A Turn grant record whose approval kept `github` (none when None)."""
+        fields = dict({"paths": ["tools/**", "design.md", "design-history.md"], "commands": list(ddl_gate.TURN_CLASSES),
+                       "turn": dict(TurnCardTest.TURN, contract=ddl_gate.turn_contract(TURN_NOTEBOOK)[2])},
+                      **({"github": github} if github else {}), **changes)
+        return self.granted(days=5, session=session, lead=lead, **fields)
+
+    def plan_grant(self, lead="claude", commands=("test", "commit", "pr", "card"), github=GITHUB):
+        """A plan's grant record (no Turn) with `pr` and `card` whose approval kept `github` (none when None)."""
+        return self.granted(days=5, session="claude", lead=lead, paths=["tools/**"], commands=list(commands),
+                            **({"github": github} if github else {}))
+
+    def refusal(self, runtime, command, **extra):
+        found = self.outcome(runtime, self.shell(runtime, command), **extra)
+        self.assertEqual(found and found[0], "deny", found)
+        return found[1]
+
+    def allowed_on_both(self, command):
+        for runtime in ("claude", "codex"):
+            with self.subTest(command=command, runtime=runtime):
+                self.turn_grant(lead=runtime)
+                self.assertEqual(self.outcome(runtime, self.shell(runtime, command)),
+                                 ("allow", None) if runtime == "codex" else self.allow(self.ident, "pr"))
+
+    def test_a_card_branch_pushed_to_the_pull_request_repository_is_allowed_and_logged(self):
+        for command in ("git push origin card/12-args", "git push web card/12-args",
+                        "git push --no-follow-tags origin card/12-args", "git push origin --delete card/12-args",
+                        "git push origin :card/12-args", "git push web --delete card/12-args"):
+            self.allowed_on_both(command)
+        self.assertEqual({row["allow"] for row in events(self.root, kind="allowed")}, {"pr"})
+        # A branch whose tip nothing fetched shows: whether its deletion drops a change to the notebook is not known.
+        self.turn_grant(lead="claude")
+        self.assertIn("is refused under grant {}: whether it changes the notebook is not known (no fetched tip of "
+                      "card/40-gone)".format(self.ident),
+                      self.refusal("claude", "git push origin --delete card/40-gone"))
+        self.git("update-ref", "-d", "refs/remotes/origin/main")
+        self.assertIn("(no fetched refs/remotes/origin/main)",
+                      self.refusal("claude", "git push origin --delete card/12-args"))
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_every_other_push_keeps_its_git_review(self):
+        self.git("config", "remote.two.url", "git@github.com:acme/app-prs.git")
+        self.git("config", "--add", "remote.two.pushurl", "git@github.com:acme/app-prs.git")
+        self.git("config", "--add", "remote.two.pushurl", "git@github.com:acme/public.git")
+        elsewhere = shlex.quote(str(self.outside))  # another repository with the same remote and branch
+        for args in (("init", "-q", "-b", "main"), ("commit", "-q", "--allow-empty", "-m", "x"), ("branch", "card/12-args"),
+                     ("remote", "add", "origin", "git@github.com:acme/app-prs.git")):
+            self.git("-C", str(self.outside), *args)
+        for command in ("git -C {} push origin card/12-args".format(elsewhere), "git push origin main", "git push origin HEAD:main", "git push origin card/12-args:main",
+                        "git push other card/12-args", "git push cards card/12-args", "git push two card/12-args",
+                        "git push origin card/x-args", "git push origin feature/12-args", "git push origin card/12-Args",
+                        "git push origin card/13-unmade", "git push origin card/14-tagged",
+                        "git push origin +card/12-args", "git push --force origin card/12-args",
+                        "git push -f origin card/12-args", "git push --mirror origin",
+                        "git push origin card/12-args card/12-args", "git push origin --delete main",
+                        "git push git@github.com:acme/app-prs.git card/12-args", "git push origin",
+                        "git push origin card/12-args && true", "GIT_DIR=.git git push origin card/12-args"):
+            for runtime in ("claude", "codex"):
+                with self.subTest(command=command, runtime=runtime):
+                    self.turn_grant(lead=runtime)
+                    self.assertTrue(self.refusal(runtime, command).startswith("DDL Git review"), command)
+        # A push URL rewritten to another repository, tags or submodules that would ride along: the Git review again.
+        self.turn_grant(lead="claude")
+        for setting in (("url.git@github.com:acme/public.git.insteadOf", "git@github.com:acme/app-prs.git"),
+                        ("url.git@github.com:acme/public.git.pushInsteadOf", "git@github.com:acme/app-prs.git"),
+                        ("remote.origin.receivepack", "git-receive-pack"), ("submodule.recurse", "true"),
+                        ("push.followTags", "true"), ("push.recurseSubmodules", "on-demand")):
+            with self.subTest(setting=setting):
+                self.git("config", *setting)
+                self.assertTrue(self.refusal("claude", "git push origin card/12-args").startswith("DDL Git review"))
+                self.git("config", "--unset", setting[0])
+        self.assertEqual(self.outcome("claude", self.shell("claude", "git push origin card/12-args")),
+                         self.allow(self.ident, "pr"))
+
+    def test_main_comes_in_by_fetch_and_merge_and_a_push_to_main_keeps_its_git_review(self):
+        for command in ("git fetch origin", "git fetch web", "git merge --ff-only origin/main"):
+            self.allowed_on_both(command)
+        self.git("checkout", "-q", "card/12-args")
+        self.allowed_on_both("git merge --no-edit origin/main")
+        self.turn_grant(lead="claude")
+        for command in ("git merge --ff-only origin/main", "git merge origin/main", "git merge --no-edit main",
+                        "git merge --no-edit -X theirs origin/main", "git merge --no-edit origin/card/12-args",
+                        "git pull origin main", "git rebase origin/main", "git fetch other", "git fetch origin main",
+                        "git fetch --all", "git fetch origin && git merge --no-edit origin/main",
+                        "GIT_DIR=.git git fetch origin"):
+            with self.subTest(command=command):  # another form, branch or remote: the host's, as before
+                self.assertIsNone(self.outcome("claude", self.shell("claude", command)))
+        self.assertEqual(self.refusal("claude", "git fetch origin", agent_id="worker-1"),
+                         ddl_gate.MAIN_LEAD.format(self.ident))
+        hook = self.root / ".git" / "hooks" / "post-merge"
+        hook.write_text("#!/bin/sh\n")
+        hook.chmod(0o755)
+        self.assertIsNone(self.outcome("claude", self.shell("claude", "git merge --no-edit origin/main")))
+        hook.unlink()
+        self.git("checkout", "-q", "main")
+        for make in (lambda: self.turn_grant(lead="claude"), self.plan_grant):
+            make()
+            self.assertTrue(self.refusal("claude", "git push origin main").startswith("DDL Git review"))
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_only_the_lead_conversation_pushes_or_operates_a_pull_request(self):
+        reason = ddl_gate.PR_LEAD.format(self.ident)
+        for command in ("git push origin card/12-args", "gh pr view 31 --repo acme/app-prs", self.CREATE):
+            self.assertEqual(self.refusal("claude", command, agent_id="worker-1"), reason)
+        self.assertFalse((self.bin / "calls").exists())
+        self.turn_grant(session="plan", lead=None)  # a grant this conversation asked for no Run of its own to lead
+        self.assertEqual(self.refusal("claude", self.CREATE), reason)
+        self.assertTrue(self.refusal("claude", "git push origin card/12-args", session_id="s-other")
+                        .startswith("DDL Git review"))  # a grant that reaches no other conversation
+
+    def test_without_a_pull_request_repository_nothing_changes(self):
+        for github, commands in ((None, list(ddl_gate.TURN_CLASSES)), (self.GITHUB, list(ddl_gate.TURN_CLASSES[:-1]))):
+            with self.subTest(github=github, commands=commands):
+                self.turn_grant(lead="claude", commands=commands, github=github)
+                self.assertTrue(self.refusal("claude", "git push origin card/12-args").startswith("DDL Git review"))
+                self.expect(lambda rt: self.shell(rt, self.CREATE), None)  # the host's, as any gh call
+                self.expect(lambda rt: self.shell(rt, "gh pr merge 31 --repo acme/app-prs"), None)
+        self.assertFalse((self.bin / "calls").exists())
+
+    def test_a_pull_request_call_to_the_grants_repository_is_allowed_and_logged(self):
+        for command in (self.CREATE, self.CREATE + " --base main --draft",
+                        "gh pr create --repo=acme/app-prs --head=card/12-args --title t --body-file notes/c.md",
+                        "gh pr edit 31 --repo acme/app-prs --add-label try --title 'Voice, again'",
+                        "gh pr edit card/12-args --repo acme/app-prs --body-file notes/c.md",
+                        "gh pr close card/12-args --repo acme/app-prs --delete-branch --comment 'Kept in #12'",
+                        "gh pr close 31 --repo acme/app-prs", "gh pr view --repo acme/app-prs --json state",
+                        "gh pr list --repo acme/app-prs --state open --author @me --json number | head -3",
+                        "gh pr close 31 --repo acme/app-prs --delete-branch"):
+            self.allowed_on_both(command)
+        self.assertEqual({row["allow"] for row in events(self.root, kind="allowed")}, {"pr"})
+        # A create counts no open pull request first; a close reads the pull request it closes, as it is now.
+        self.assertEqual(set(self.gh_calls()), {"pr view {} --repo acme/app-prs {}".format(target, self.VIEW)
+                                                for target in ("31", "card/12-args")})
+
+    def test_a_merge_in_any_other_form_is_refused_with_the_one_form(self):
+        for command in ("gh pr merge 31 --repo acme/app-prs", "gh pr merge card/12-args --repo acme/app-prs --squash",
+                        "GH_REPO=acme/app-prs gh pr merge 31", "env gh pr merge 31",
+                        "gh api repos/acme/app-prs/pulls/31/merge -X PUT", "gh api graphql -f query=x"):
+            for runtime, extra in (("claude", {}), ("codex", {}), ("claude", {"agent_id": "worker-1"})):
+                with self.subTest(command=command, runtime=runtime, **extra):
+                    self.turn_grant(lead=runtime)
+                    reason = self.refusal(runtime, command, **extra)
+                    self.assertTrue(reason.startswith("DDL grant: `gh ") and "is refused under grant " + self.ident
+                                    + ": a pull request is merged only as `" + ddl_gate.PR_MERGE_FORM + "`" in reason,
+                                    reason)
+        self.assertEqual(self.refusal("claude", "gh pr merge 31 --repo acme/app-prs"),
+                         ddl_gate.PR_MERGE.format("gh pr merge", self.ident))
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_a_pull_request_call_of_another_shape_is_refused(self):
+        self.pull(33, branch="feature/33")  # a close deletes no branch but a `card/` one
+        form = "is no pull request call of grant {}".format(self.ident)
+        for command in ("gh pr create --repo acme/other --head card/12-args --title t --body b",
+                        "gh pr create --repo acme/app-cards --head card/12-args --title t --body b",
+                        "gh pr create --head card/12-args --title t --body b",
+                        "gh pr create -R acme/app-prs --head card/12-args --title t --body b",
+                        "gh pr create --repo acme/app-prs --repo acme/app-prs --head card/12-args --title t",
+                        "gh pr create --repo acme/app-prs --title t --body b",
+                        "gh pr create --repo acme/app-prs --head main --title t --body b",
+                        "gh pr create --repo acme/app-prs --head acme:card/12-args --title t --body b",
+                        "gh pr create --repo acme/app-prs --head card/12-args --fill",
+                        "gh pr create --repo acme/app-prs --head card/12-args --title t --body b --web",
+                        "gh pr create --repo acme/app-prs --head card/12-args --draft=true --title t",
+                        "gh pr create --repo acme/app-prs --head card/12-args --title t --body-file /etc/hosts",
+                        "gh pr create --repo acme/app-prs --head card/12-args --title t --body-file design.md",
+                        "gh pr create --repo acme/app-prs --head card/12-args --title t -F notes/c.md",
+                        "gh pr create 31 --repo acme/app-prs --head card/12-args --title t",
+                        "gh pr close 33 --repo acme/app-prs --delete-branch", "gh pr close --repo acme/app-prs",
+                        "gh pr close 31 --repo acme/app-prs --reason x", "gh pr edit main --repo acme/app-prs --title t",
+                        "gh pr view 31 32 --repo acme/app-prs", "gh pr view 31 -wR acme/app-prs",
+                        "gh pr list --repo acme/app-prs extra", "gh pr checkout 31 --repo acme/app-prs",
+                        "gh pr comment 31 --repo acme/app-prs --body b", "gh pr reopen 31 --repo acme/app-prs",
+                        "gh pr review 31 --repo acme/app-prs --approve", "gh pr --repo acme/app-prs list",
+                        "GH_HOST=example.com gh pr list --repo acme/app-prs",
+                        "gh pr list --repo acme/app-prs && gh pr list --repo acme/other"):
+            for runtime in ("claude", "codex"):
+                with self.subTest(command=command, runtime=runtime):
+                    self.turn_grant(lead=runtime)
+                    self.assertIn(form, self.refusal(runtime, command))
+        self.turn_grant(lead="claude")
+        self.assertIn("`--delete-branch with feature/33` " + form,
+                      self.refusal("claude", "gh pr close 33 --repo acme/app-prs --delete-branch"))
+        self.assertEqual(set(self.gh_calls()), {"pr view 33 --repo acme/app-prs " + self.VIEW})
+
+    def test_a_merge_behind_any_wrapper_is_refused(self):
+        merge, api = "gh pr merge 31 --repo acme/app-prs", "gh api repos/acme/app-prs/pulls/31/merge -X PUT"
+        for command in ("command " + merge, "command " + api, "env " + api, "env -i PATH=/usr/bin " + merge,
+                        "builtin " + api, "exec " + merge, "nohup " + merge, "time " + api, "nice -n 5 " + api,
+                        "timeout 5 " + merge, "sudo -u me " + api, "echo 31 | xargs gh pr merge --repo acme/app-prs",
+                        "bash -c " + shlex.quote(merge), "sh -c " + shlex.quote(api), "zsh -lc " + shlex.quote(merge),
+                        "env -S " + shlex.quote(api), "eval " + shlex.quote(merge), "flock /tmp/l " + api,
+                        "watch -n 5 " + merge, "find /tmp -name x -exec gh api {} ';'", "/opt/homebrew/bin/" + merge,
+                        "./gh api user", "if true; then {}; fi".format(merge), "true && " + merge,
+                        "python3 -m unittest tools/test_x.py; " + merge, merge + " > merged.txt",
+                        merge + ' --subject "$(date)"', 'echo "$(' + api + ')"', "gh api repos/{owner}/{repo}/pulls",
+                        "bash -c 'echo `gh api user`'", "exec -a name " + merge, "pkexec " + api, "GH api user",
+                        "BASH -c " + shlex.quote(merge), "/BIN/SH -c " + shlex.quote(api), "ENV -S " + shlex.quote(api)):
+            for runtime, extra in (("claude", {}), ("codex", {}), ("claude", {"agent_id": "worker-1"})):
+                with self.subTest(command=command, runtime=runtime, **extra):
+                    self.turn_grant(lead=runtime)
+                    reason = self.refusal(runtime, command, **extra)
+                    self.assertIn("is refused under grant {}: a pull request is merged only as `{}`"
+                                  .format(self.ident, ddl_gate.PR_MERGE_FORM), reason)
+        for command in (GATE_CALL + " keep -- " + merge, GATE_CALL + " keep -- env " + api):  # keep runs no exit
+            with self.subTest(command=command):
+                self.assertTrue(self.refusal("claude", command).startswith("DDL keep: `gh` is an exit"))
+        # What the gate cannot read when the command names gh, and gh's aliases and extensions, which may merge under
+        # another name: refused too. gh's own other commands stay the host's.
+        for command in ("X=gh; $X api user", "echo 'gh pr merge 31' | bash", "bash <<'EOF'\ngh pr merge 31\nEOF"):
+            with self.subTest(command=command):
+                self.assertIn("builds what it runs, and the command names gh; under grant " + self.ident,
+                              self.refusal("claude", command))
+        for command in ("gh alias set m 'pr merge'", "gh m 31", "command gh m 31", "gh co 31",
+                        "gh extension install acme/gh-m", "gh ext exec m"):
+            with self.subTest(command=command):
+                self.assertIn("is refused under grant {}: an alias or an extension of gh".format(self.ident),
+                              self.refusal("claude", command))
+        for command in ("gh alias list", "gh repo view acme/app-prs", "gh auth status", "echo gh api user",
+                        "grep -rn 'gh pr merge' tools", "cat > tools/n.txt <<'EOF'\ngh pr merge 31\nEOF",
+                        "git commit -m \"$(cat <<'EOF'\nRefuse gh pr merge and gh api\nEOF\n)\""):
+            with self.subTest(command=command):
+                found = self.outcome("claude", self.shell("claude", command))
+                self.assertFalse(found and found[1] and found[1].startswith("DDL grant"), found)
+        self.assertFalse((self.bin / "calls").exists())
+
+    def test_a_wrapped_pull_request_call_is_judged_as_it_runs(self):
+        # Behind `command`, `exec` or `time`, or as a shell's one `-c` command, a call runs as it stands: it is judged
+        # so.
+        for command in ("command gh pr view 31 --repo acme/app-prs", "exec gh pr list --repo acme/app-prs",
+                        "time gh pr list --repo acme/app-prs", "bash -c 'gh pr view 31 --repo acme/app-prs'",
+                        'sh -c "gh pr list --repo acme/app-prs" 2>/dev/null', "command " + self.CREATE,
+                        "bash -c " + shlex.quote(self.CREATE)):
+            self.allowed_on_both(command)
+        self.turn_grant(lead="claude")
+        self.assertIn("is no pull request call of grant {}".format(self.ident),
+                      self.refusal("claude", "command gh pr create --repo acme/other --head card/12-args --title t"))
+        self.assertEqual(self.refusal("claude", "command gh pr view 31 --repo acme/app-prs", agent_id="worker-1"),
+                         ddl_gate.PR_LEAD.format(self.ident))
+        # Anything else in front adds to or changes what runs, unread (xargs adds words, a path may be another
+        # program, env and an assignment move gh, a redirection writes a file): refused.
+        form = "is no pull request call of grant {}".format(self.ident)
+        for command in ("env " + self.CREATE, "env gh pr list --repo acme/app-prs",
+                        "command -p gh pr list --repo acme/app-prs", "nohup gh pr list --repo acme/app-prs",
+                        "timeout 5 " + self.CREATE, "sudo " + self.CREATE, "xargs " + self.CREATE,
+                        "echo 31 | xargs gh pr view --repo acme/app-prs", "/opt/homebrew/bin/" + self.CREATE,
+                        "bash -c 'gh pr list --repo acme/app-prs | head -3'",
+                        "bash -c 'gh pr list --repo acme/app-prs > prs.txt'",
+                        "bash -lc 'gh pr list --repo acme/app-prs'", "gh pr list --repo acme/app-prs > prs.txt",
+                        self.CREATE + " >> notes/c.md", 'gh pr view 31 --repo acme/app-prs --json "$FIELD"',
+                        self.CREATE.replace("--title t", '--title "$T"'), "if true; then " + self.CREATE + "; fi"):
+            for runtime in ("claude", "codex"):
+                with self.subTest(command=command, runtime=runtime):
+                    self.turn_grant(lead=runtime)
+                    self.assertIn(form, self.refusal(runtime, command))
+        self.assertEqual(self.refusal("claude", "xargs gh pr view --repo acme/app-prs", agent_id="worker-1"),
+                         ddl_gate.PR_LEAD.format(self.ident))
+        self.assertFalse((self.bin / "calls").exists())
+
+    def test_a_plan_grant_with_pr_pushes_and_opens_pull_requests_in_its_github_repository(self):
+        for command in ("git push origin card/12-args", "git push origin --delete card/12-args", self.CREATE,
+                        "gh pr view 31 --repo acme/app-prs --json state"):
+            for runtime in ("claude", "codex"):
+                with self.subTest(command=command, runtime=runtime):
+                    self.plan_grant(lead=runtime)
+                    self.assertEqual(self.outcome(runtime, self.shell(runtime, command)),
+                                     ("allow", None) if runtime == "codex" else self.allow(self.ident, "pr"))
+        self.assertEqual({row["allow"] for row in events(self.root, kind="allowed")}, {"pr"})
+        self.plan_grant()
+        form = "is no pull request call of grant {}".format(self.ident)
+        for command in ("gh pr create --repo acme/other --head card/12-args --title t --body b",
+                        "gh pr create --repo acme/app-cards --head card/12-args --title t --body b"):
+            with self.subTest(command=command):
+                self.assertIn(form, self.refusal("claude", command))
+        for command in ("git push other card/12-args", "git push cards card/12-args", "git push origin main"):
+            with self.subTest(command=command):
+                self.assertTrue(self.refusal("claude", command).startswith("DDL Git review"), command)
+        self.assertEqual(self.refusal("claude", "gh pr merge 31 --repo acme/app-prs"),
+                         ddl_gate.PR_MERGE.format("gh pr merge", self.ident))
+        self.assertEqual(self.refusal("claude", self.CREATE, agent_id="worker-1"), ddl_gate.PR_LEAD.format(self.ident))
+        self.assertFalse((self.bin / "calls").exists())
+
+    def test_a_plan_grant_s_card_uses_its_github_repository(self):
+        self.plan_grant()
+        self.assertEqual(self.outcome("claude", self.shell("claude", "gh issue create --repo acme/app-prs --title t")),
+                         self.allow(self.ident, "card"))
+        self.assertIn("is no Card call of grant {}".format(self.ident),
+                      self.refusal("claude", "gh issue create --repo acme/app-cards --title t"))
+        # A plan's record of `pr` and `card` without the repository (written by hand) answers neither: the host's.
+        self.plan_grant(github=None)
+        for command in ("gh issue create --repo acme/app-prs --title t", self.CREATE):
+            with self.subTest(command=command):
+                self.assertIsNone(self.outcome("claude", self.shell("claude", command)))
+        self.assertTrue(self.refusal("claude", "git push origin card/12-args").startswith("DDL Git review"))
+        self.assertFalse((self.bin / "calls").exists())
+
+    # The person's answer to a presented pull request: what it records, and the merge and the close it lets through.
+
+    def presented(self, runtime="claude", number=31, head=HEAD, language="en", **fields):
+        """A report presenting pull request `number` at `head`, prepared in this project, whose notebook's `## GitHub`
+        names the grants' repository, which the fake gh reports private."""
+        (self.root / "design.md").write_text(TurnGrantTest.github_notebook(self.GITHUB), encoding="utf-8")
+        (self.bin / "repo-acme_app-prs.json").write_text('{"visibility":"PRIVATE"}')
+        return self.prepare_report(runtime, cwd=self.cwd, language=language, pr={"number": number, "head": head},
+                                   **fields)
+
+    def answered(self, runtime, number=31, head=HEAD, answer=0):
+        """The record of the person's answer `answer` (0 Merge, 1 Fix, 2 Delete, 3 Wait) to pull request `number` at
+        `head`, asked and answered in the conversation whose calls `outcome` judges (GrantAnswers.decide's)."""
+        prepared = self.presented(runtime, number, head)
+        self.assert_allowed(self.approve(runtime, prepared, answer, session=runtime))
+        return self.answer_record(prepared)
+
+    def answer_record(self, prepared):
+        path = pathlib.Path(self.grants) / project_key(self.root) / "answers" / (prepared["reportId"] + ".json")
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+    def merge(self, number=31, head=HEAD, *more):
+        return " ".join(["gh pr merge", str(number), "--repo acme/app-prs --match-head-commit", head, "--merge", *more])
+
+    def test_a_presented_pull_request_takes_the_four_answers_in_either_language(self):
+        for runtime, language, labels, line in (
+                ("claude", "ja", ["マージ", "直す", "消す", "待つ"], "PR: acme/app-prs #31（版 0123456）"),
+                ("codex", "en", ["Merge", "Fix", "Delete", "Wait"], "Pull request: acme/app-prs #31 at 0123456")):
+            with self.subTest(runtime=runtime):
+                prepared = self.presented(runtime, language=language)
+                record = json.loads((pathlib.Path(prepared["report"]).parent / "report.json").read_text())
+                self.assertEqual([option_label(prepared, index) for index in range(4)], labels)
+                self.assertEqual(prepared["question"].split("\n")[5:], [line])
+                self.assertEqual((record["pr"], record["grant"], record["confirm"]),
+                                 ({"repo": "acme/app-prs", "number": 31, "head": self.HEAD}, None, None))
+        queued = self.presented(queue=True)  # one of a later batch
+        self.assertTrue(json.loads((pathlib.Path(queued["report"]).parent / "report.json").read_text())["queue"])
+        # The pull request and its head are hashed into the ID: a record that names another is no prepared report.
+        path = pathlib.Path(prepared["report"]).parent / "report.json"
+        changed = json.loads(path.read_text())
+        path.write_text(json.dumps(dict(changed, pr=dict(changed["pr"], head="f" * 40))))
+        with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}), self.assertRaises(ValueError):
+            ddl_gate.load_report(prepared["reportId"][2:])
+
+        def refused(**fields):
+            data = dict(PrepareReportTest.BASE, **dict({"pr": {"number": 31, "head": self.HEAD}}, **fields))
+            proc = self.subcommand(["prepare-report", "--runtime", "claude"], data, self.cwd)
+            self.assertEqual(proc.returncode, 2, proc.stdout)
+            return proc.stderr
+        two = [{"label": "Yes", "description": "y"}, {"label": "No", "description": "n"}]
+        for fields, said in (({"options": two}, "pr takes no options"), ({"grant": grant()}, "pr takes no grant"),
+                             ({"multiSelect": True}, "pr takes no multiSelect"),
+                             ({"turn": True, "kind": "turn"}, "pr takes no turn"),
+                             ({"pr": {"number": 0, "head": self.HEAD}}, "pr is {number, head}"),
+                             ({"pr": {"number": "31", "head": self.HEAD}}, "pr is {number, head}"),
+                             ({"pr": {"number": True, "head": self.HEAD}}, "pr is {number, head}"),
+                             ({"pr": {"number": 31, "head": self.HEAD.upper()}}, "pr is {number, head}"),
+                             ({"pr": {"number": 31, "head": self.HEAD[:39]}}, "pr is {number, head}"),
+                             ({"pr": {"number": 31, "head": self.HEAD, "repo": "acme/other"}}, "pr is {number, head}")):
+            with self.subTest(fields=fields):
+                self.assertIn(said, refused(**fields))
+        self.assertIn("Merge, Fix, Delete and Wait", refused(options=two))
+        (self.bin / "repo-acme_app-prs.json").write_text('{"visibility":"PUBLIC"}')
+        self.assertIn("pr needs a private repository in ## GitHub; acme/app-prs is PUBLIC", refused())
+        (self.bin / "repo-acme_app-prs.json").unlink()
+        self.assertIn("pr needs a private repository in ## GitHub; acme/app-prs is unreadable", refused())
+        (self.root / "design.md").write_text(TURN_NOTEBOOK, encoding="utf-8")
+        self.assertIn("pr needs a private repository in ## GitHub; the notebook has no ## GitHub section", refused())
+
+    def test_the_answer_merge_lets_exactly_that_merge_through(self):
+        merge, other = self.merge(), "f" * 40
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                self.turn_grant(lead=runtime)
+                record = self.answered(runtime)
+                self.assertEqual({key: record[key] for key in ("repo", "number", "head", "action", "session", "host")},
+                                 {"repo": "acme/app-prs", "number": 31, "head": self.HEAD, "action": "merge",
+                                  "session": runtime, "host": runtime})
+                self.assertEqual(record["report"], record["id"])
+                lasts = ddl_gate.iso_seconds(record["expires"]) - ddl_gate.iso_seconds(record["answeredAt"])
+                self.assertAlmostEqual(lasts, 7 * 86400, delta=1)
+                allow = ("allow", None) if runtime == "codex" else \
+                    ("allow", ddl_gate.MERGE_ALLOW.format("acme/app-prs", 31, "0123456", record["report"]))
+                for command in (merge, merge + " --delete-branch",
+                                "gh pr merge --merge --match-head-commit={} --repo=acme/app-prs 31 --delete-branch"
+                                .format(self.HEAD)):
+                    with self.subTest(command=command):
+                        self.assertEqual(self.outcome(runtime, self.shell(runtime, command)), allow)
+                for command in (self.merge(31, other), self.merge(32), merge.replace("acme/app-prs", "acme/other"),
+                                merge.replace("--merge", "--squash"), merge + " --squash", merge + " --rebase",
+                                merge + " --admin", merge + " --auto", merge + " --body x", merge + " --merge",
+                                merge.replace("--repo", "-R"), merge.replace("--match-head-commit " + self.HEAD, ""),
+                                merge.replace("--merge", "--merge=true"), merge.replace(" 31 ", " card/12-args "),
+                                merge.replace(" 31 ", " https://github.com/acme/app-prs/pull/31 "),
+                                merge.replace(self.HEAD, self.HEAD.upper()), "command " + merge, "env " + merge,
+                                "sh -c " + shlex.quote(merge), "/usr/local/bin/" + merge, "GH" + merge[2:],
+                                "echo 31 | xargs " + merge.replace(" 31 ", " "), merge + " > merged.txt",
+                                merge + "; true", "GH_REPO=acme/app-prs " + merge,
+                                "gh api repos/acme/app-prs/pulls/31/merge"):
+                    with self.subTest(command=command):
+                        reason = self.refusal(runtime, command)
+                        self.assertTrue(ddl_gate.PR_MERGE_FORM in reason or "no answer Merge to acme/" in reason,
+                                        reason)
+                # Neither a child agent nor another conversation acts on the answer the lead's conversation got.
+                found = self.outcome(runtime, self.shell(runtime, merge), agent_id="worker-1")
+                self.assertEqual(found and found[0], "deny", found)
+                self.assertNotEqual((self.outcome(runtime, self.shell(runtime, merge), session_id="s-other")
+                                     or ("host",))[0], "allow")
+        self.assertEqual(self.gh_calls(), ["repo view acme/app-prs --json visibility"] * 2)  # no merge asks gh
+        answers = events(self.root, kind="pr-answered")
+        self.assertEqual([row["action"] for row in answers], ["merge", "merge"])
+        self.assertEqual({row["id"] for row in events(self.root, kind="allowed") if row.get("allow") == "merge"},
+                         {row["id"] for row in answers})
+        self.assertFalse(list((self.root / ".ddl").rglob("R-*.json")))  # the answers are in the user-level store
+
+    def test_the_call_right_after_the_answer_merges(self):
+        """The answer is recorded before the merge that follows it is judged, on either host."""
+        for runtime, number in (("claude", 41), ("codex", 42)):
+            with self.subTest(runtime=runtime):
+                self.turn_grant(lead=runtime)
+                prepared = self.presented(runtime, number)
+                self.assert_allowed(self.ask(runtime, prepared, session=runtime))
+                if runtime == "codex":
+                    self.assert_allowed(self.reply(prepared, 0, session=runtime))
+                found = self.outcome(runtime, self.shell(runtime, self.merge(number)),
+                                     transcript=self.flow(runtime, prepared, "answered", 0))
+                self.assertEqual(found and found[0], "allow", found)
+                self.assertEqual(self.answer_record(prepared)["action"], "merge")
+
+    def test_no_answer_or_another_answer_refuses_the_merge(self):
+        merge = self.merge()
+        unanswered = ddl_gate.PR_UNMERGED.format(ddl_gate.shown(merge, 80), self.ident, "acme/app-prs #31", "0123456",
+                                                 7, ddl_gate.MERGE_UNSEEN["record"].format("0123456"))
+        self.assertEqual(self.refusal("claude", merge), unanswered)
+        for answer, action in ((1, "fix"), (3, "wait"), (2, "delete")):
+            with self.subTest(action=action):
+                self.assertEqual(self.answered("claude", answer=answer)["action"], action)
+                self.assertEqual(self.refusal("claude", merge), unanswered)
+        # The latest answer to a head counts: Merge, then Wait.
+        self.answered("claude", answer=0)
+        self.assertEqual(self.outcome("claude", self.shell("claude", merge))[0], "allow")
+        self.answered("claude", answer=3)
+        self.assertEqual(self.refusal("claude", merge), unanswered)
+        # Without a grant the answer Merge still lets its merge through; any other merge stays the host's.
+        (self.store / (self.ident + ".json")).unlink()
+        self.assertIsNone(self.outcome("claude", self.shell("claude", merge)))
+        self.answered("claude", 33, "e" * 40)
+        self.assertEqual(self.outcome("claude", self.shell("claude", self.merge(33, "e" * 40)))[0], "allow")
+        self.assertIsNone(self.outcome("claude", self.shell("claude", self.merge(33, "e" * 40, "--squash"))))
+
+    # The lead's merge unasked: a pull request that changes no notebook file, at a head another model's review cleared.
+
+    RUN = "N-0123456789ab"
+
+    def verified(self):
+        """The verification record of HEAD as `turn review` leaves it after a review on the other host with no
+        ordinary-use finding."""
+        with mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": self.grants}):
+            self.assertTrue(ddl_gate.record_review(os.path.realpath(str(self.root)), self.RUN, "1.0", self.HEAD,
+                                                   ".ddl/runs/{}/reviews/1.0-x/report.json".format(self.RUN),
+                                                   {"F1": False}, True))
+
+    def test_the_lead_merges_unasked_at_a_head_another_models_review_cleared(self):
+        merge = self.merge()
+        self.verified()
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                self.turn_grant(lead=runtime)
+                allow = ("allow", None) if runtime == "codex" else ("allow", ddl_gate.MERGE_UNASKED.format(
+                    self.ident, "acme/app-prs", 31, "0123456", "1.0", self.RUN))
+                for command in (merge, merge + " --delete-branch"):
+                    with self.subTest(command=command):
+                        self.assertEqual(self.outcome(runtime, self.shell(runtime, command)), allow)
+        self.assertIn("pr view 31 --repo acme/app-prs " + self.VIEW, self.gh_calls())  # gh says what it is now
+        self.assertEqual({(row["allow"], row["id"]) for row in events(self.root, kind="allowed")},
+                         {("merge-unasked", self.ident)})
+        self.assertFalse(list((self.root / ".ddl").rglob(self.HEAD + ".json")))  # the record is in the user-level store
+
+    def test_a_pull_request_that_changes_the_notebook_is_never_merged_unasked(self):
+        self.verified()
+        # The notebook, its history beside it, either in another case, and 100 files, past which gh lists none.
+        for number, files in ((35, ("tools/x.py", "design.md")), (36, ("design-history.md",)),
+                              (37, ("notes/design-history.md", "DESIGN.md")),
+                              (38, tuple("tools/f{}.py".format(i) for i in range(100)))):
+            with self.subTest(number=number):
+                self.pull(number, files=files, branch="card/{}-x".format(number))
+                command = self.merge(number)
+                self.assertEqual(self.refusal("claude", command), ddl_gate.PR_UNMERGED.format(
+                    ddl_gate.shown(command, 80), self.ident, "acme/app-prs #{}".format(number), "0123456", 7,
+                    ddl_gate.MERGE_UNSEEN["notebook"].format(100)))
+        self.pull(40, files=tuple("tools/f{}.py".format(i) for i in range(98)) + ("notes/design-history.md",),
+                  branch="card/40-x")
+        self.assertEqual(self.outcome("claude", self.shell("claude", self.merge(40)))[0], "allow")
+
+    def test_delete_lets_a_pull_request_that_changes_the_notebook_close_at_its_head(self):
+        head, close = "b" * 40, "gh pr close 34 --repo acme/app-prs"
+        self.pull(34, files=("tools/x.py", "design.md"), head=head, branch="card/34-notes")
+        unanswered = ddl_gate.PR_UNANSWERED.format(close, self.ident, "Delete", "acme/app-prs #34", "bbbbbbb", 7)
+        self.assertEqual(self.refusal("claude", close), unanswered)
+        self.answered("claude", 34, head, answer=0)  # Merge is no Delete
+        self.assertEqual(self.refusal("claude", close), unanswered)
+        self.answered("claude", 34, head, answer=2)
+        for command in (close, close + " --delete-branch --comment 'Dropped, see #34'",
+                        "gh pr close card/34-notes --repo acme/app-prs --delete-branch"):
+            with self.subTest(command=command):
+                self.assertEqual(self.outcome("claude", self.shell("claude", command)), self.allow(self.ident, "pr"))
+        self.assertEqual(self.refusal("claude", close, agent_id="worker-1"), ddl_gate.PR_LEAD.format(self.ident))
+        # The pull request moved on since the answer: the head it was given to is not the one closed.
+        self.pull(34, files=("design.md",), head="c" * 40, branch="card/34-notes")
+        self.assertIn("no answer Delete to acme/app-prs #34 at ccccccc", self.refusal("claude", close))
+        self.turn_grant(lead="codex")
+        self.answered("codex", 34, "c" * 40, answer=2)
+        self.assertEqual(self.outcome("codex", self.shell("codex", close)), ("allow", None))
+        self.turn_grant(lead="claude")
+        # The notebook's history counts as the notebook, and so do 100 files, past which gh lists none.
+        for number, files in ((35, ("notes/design-history.md", "design-history.md")),
+                              (36, tuple("tools/f{}.py".format(i) for i in range(100))), (37, ("DESIGN.md",))):
+            with self.subTest(number=number):
+                self.pull(number, files=files, branch="card/{}-x".format(number))
+                self.assertIn("no answer Delete to acme/app-prs #{} at 0123456".format(number),
+                              self.refusal("claude", "gh pr close {} --repo acme/app-prs".format(number)))
+        # A pull request that changes no notebook file closes inside the grant without an answer.
+        self.pull(38, files=tuple("tools/f{}.py".format(i) for i in range(99)), branch="card/38-x")
+        for command in ("gh pr close 38 --repo acme/app-prs", "gh pr close 31 --repo acme/app-prs --delete-branch"):
+            with self.subTest(command=command):
+                self.assertEqual(self.outcome("claude", self.shell("claude", command)), self.allow(self.ident, "pr"))
+        # What gh cannot tell refuses.
+        self.assertEqual(self.refusal("claude", "gh pr close 39 --repo acme/app-prs"), ddl_gate.PR_UNREAD.format(
+            "gh pr close 39 --repo acme/app-prs", self.ident, "gh pr view failed"))
+        (self.bin / "pr-40.json").write_text(json.dumps({"number": 41, "headRefOid": self.HEAD,
+                                                         "headRefName": "card/40-x", "files": [], "state": "OPEN"}))
+        self.assertIn("(gh pr view printed no pull request)",
+                      self.refusal("claude", "gh pr close 40 --repo acme/app-prs"))
+
+    def test_a_branch_that_changes_the_notebook_is_deleted_only_after_the_answer_delete_to_its_tip(self):
+        self.git("checkout", "-q", "-b", "card/34-notes")
+        self.git("add", "design.md")
+        self.git("commit", "-q", "-m", "notes")
+        self.git("checkout", "-q", "main")
+        tip = subprocess.run(["git", "-C", str(self.root), "rev-parse", "card/34-notes"], capture_output=True,
+                             text=True).stdout.strip()
+        commands = ("git push origin --delete card/34-notes", "git push origin :card/34-notes")
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertEqual(self.refusal("claude", command), ddl_gate.PR_UNANSWERED.format(
+                    command, self.ident, "Delete", "acme/app-prs card/34-notes", tip[:7], 7))
+        self.answered("claude", 34, tip, answer=3)  # Wait
+        self.assertIn("no answer Delete", self.refusal("claude", commands[0]))
+        self.answered("claude", 34, tip, answer=2)
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertEqual(self.outcome("claude", self.shell("claude", command)), self.allow(self.ident, "pr"))
+        # What was fetched of the branch is what a deletion drops: a tip the answer was not given to is refused.
+        env = dict(os.environ, GIT_AUTHOR_NAME="f", GIT_AUTHOR_EMAIL="f@example.invalid", GIT_COMMITTER_NAME="f",
+                   GIT_COMMITTER_EMAIL="f@example.invalid")
+        newer = subprocess.run(["git", "-C", str(self.root), "commit-tree", "card/34-notes^{tree}", "-p",
+                                "card/34-notes", "-m", "more"], capture_output=True, text=True, env=env).stdout.strip()
+        self.git("update-ref", "refs/remotes/origin/card/34-notes", newer)
+        self.assertIn("no answer Delete to acme/app-prs card/34-notes at " + newer[:7],
+                      self.refusal("claude", commands[0]))
+        # A branch that changes no notebook file is deleted inside the grant without an answer.
+        self.assertEqual(self.outcome("claude", self.shell("claude", "git push origin --delete card/12-args")),
+                         self.allow(self.ident, "pr"))
+        self.assertEqual(self.gh_calls(), ["repo view acme/app-prs --json visibility"] * 2)
 
 
 class StatusTurnTest(GateTest):
@@ -8884,7 +9767,7 @@ class ChildHoldTest(HoldBase):
         self.assertEqual(self.child("queued", fixture("codex_open.jsonl"), free, "permission-request"), ALLOW_PERMISSION)
         out = self.child("queued-held", fixture("codex_open.jsonl"), held)
         self.assertEqual((self.verdict(out), out["hookSpecificOutput"]["permissionDecisionReason"]),
-                         ("deny", ddl_gate.QUEUED_HOLD.format(queued["reportId"], "tools/held.py")))
+                         ("deny", host_text("codex", ddl_gate.QUEUED_HOLD).format(queued["reportId"], "tools/held.py")))
         # Asked: beside the held question the child's free edit and test run, the held file and an exit do not.
         asked = self.flow("codex", queued, "asked")
         for name, call in (("free", free), ("test", test)):
@@ -9282,7 +10165,8 @@ class QueuedTraceTest(QueueBase):
             queued = self.queued(runtime)
             opened = self.flow(runtime, queued, "prepared")  # prepared, not asked: no STOP
             for path in ("tools/held.py", "tools/later/x.py", "skills/a.md"):
-                self.check(runtime, opened, self.edit(runtime, path), ("deny", ddl_gate.QUEUED_HOLD.format(queued["reportId"], path)))
+                self.check(runtime, opened, self.edit(runtime, path),
+                           ("deny", host_text(runtime, ddl_gate.QUEUED_HOLD).format(queued["reportId"], path)))
             self.check(runtime, opened, self.edit(runtime, "tools/free.py"), self.allow(self.ident, "edit"))
             session = runtime + "-queued"
             self.assert_allowed(self.approve(runtime, queued, 1, session))  # any answer ends the hold
@@ -9298,7 +10182,7 @@ class QueuedTraceTest(QueueBase):
                                   ("echo x >tools/later/a.txt", "tools/later/a.txt"), ("cd tools && cp free.py held.py", "held.py"),
                                   ("python3 tools/test_x.py tools", "tools")):
                 self.check(runtime, opened, self.shell(runtime, command),
-                           ("deny", ddl_gate.QUEUED_HOLD.format(queued["reportId"], word)))
+                           ("deny", host_text(runtime, ddl_gate.QUEUED_HOLD).format(queued["reportId"], word)))
             self.check(runtime, opened, self.shell(runtime, "make test"), self.allow(self.ident, "test"))  # names nothing
             self.check(runtime, opened, self.shell(runtime, "python3 tools/test_x.py tools/free.py"), self.allow(self.ident, "test"))
             self.check(runtime, opened, self.shell(runtime, "cat tools/held.py"), self.allow(self.ident, "read"))
@@ -9312,7 +10196,7 @@ class QueuedTraceTest(QueueBase):
             self.check(runtime, self.flow(runtime, prepared, "asked"), self.edit(runtime, "tools/free.py"), self.waiting(prepared))
             queued = self.queued(runtime)
             self.check(runtime, fixture(runtime + "_open.jsonl"), self.edit(runtime, "tools/free.py"),
-                       ("deny", ddl_gate.QUEUED_HOLD.format(queued["reportId"], "tools/free.py")))
+                       ("deny", host_text(runtime, ddl_gate.QUEUED_HOLD).format(queued["reportId"], "tools/free.py")))
             self.assert_allowed(self.approve(runtime, queued, 1, runtime + "-link"))
 
     def test_a_stale_queued_question_is_asked_again_and_its_answer_ends_the_hold(self):
@@ -9347,12 +10231,33 @@ class QueuedTraceTest(QueueBase):
         self.assert_reason(self.ask("claude", other, "batch-again", request=batch),
                            ddl_gate.SETTLED_REPLACEMENT.format(again["reportId"], first["reportId"]))
 
+    def test_codex_is_told_to_ask_queued_questions_one_at_a_time(self):
+        """Codex's question tool asks one question per call, so its queued texts never say to batch; Claude's do."""
+        for text in (ddl_gate.QUEUED_HOLD, ddl_gate.QUEUED_NOTICE):
+            claude, codex = host_text("claude", text), host_text("codex", text)
+            self.assertEqual(claude, text)
+            self.assertEqual(codex.count("{}"), text.count("{}"))
+            self.assertIn(" at a time, back to back", codex)
+            self.assertNotIn("batch", codex)
+            self.assertNotIn("together in one", codex)
+        self.assertIn("in a batch with the other queued questions", ddl_gate.QUEUED_HOLD)
+        self.assertIn("Ask them together in one question call.", ddl_gate.QUEUED_NOTICE)
+        self.assertIn("with nothing else between, or as one combined report when their decisions are compatible.",
+                      host_text("codex", ddl_gate.QUEUED_NOTICE))
+        queued = self.queued("codex")
+        out = json.loads(self.stop("codex", self.flow("codex", queued, "prepared"), "codex-one").stdout)
+        self.assertIn("Ask them one at a time", out["systemMessage"])
+        found = self.outcome("codex", self.edit("codex", "tools/held.py"), fixture("codex_open.jsonl"))
+        self.assertEqual(found, ("deny", host_text("codex", ddl_gate.QUEUED_HOLD).format(queued["reportId"],
+                                                                                          "tools/held.py")))
+        self.assertIn("one question at a time", found[1])
+
     def test_the_turns_end_names_the_queued_questions_not_asked(self):
         for runtime in ("claude", "codex"):
             queued, session = self.queued(runtime, ("I5",)), runtime + "-unasked"
             proc = self.stop(runtime, self.flow(runtime, queued, "prepared"), session)
             out = json.loads(proc.stdout)
-            self.assertEqual(out, {"systemMessage": ddl_gate.QUEUED_NOTICE.format(queued["reportId"])})
+            self.assertEqual(out, {"systemMessage": host_text(runtime, ddl_gate.QUEUED_NOTICE).format(queued["reportId"])})
             self.assert_allowed(self.ask(runtime, queued, session))
             self.assert_allowed(self.stop(runtime, self.flow(runtime, queued, "asked"), session))  # asked: nothing more
             self.assert_allowed(self.approve(runtime, queued, 0, session + "-answer"))
@@ -9408,6 +10313,29 @@ class CommitGrantTest(GrantAnswers):
             line = [row for row in events(self.root, kind="commit") if row.get("host") == runtime][-1]
             self.assertEqual({key: line[key] for key in ("repo", "branch", "files", "subject", "id")},
                              {"repo": ".git", "branch": "main", "files": 1, "subject": "Add a", "id": self.ident})
+
+    def test_a_chained_commit_inside_the_grant_is_refused_with_how_to_run_it(self):
+        self.stage("tools/chain.py")
+        sentence = "a commit passes when it runs alone"
+        for runtime in ("claude", "codex"):
+            for command in ("git commit -m 'Add a' && git log -1", "git commit -F msg.txt; git status",
+                            "cat > m.txt <<'EOF'\nhi\nEOF\ngit commit -F m.txt", "git commit -a -m x"):
+                with self.subTest(runtime=runtime, command=command):
+                    got = self.outcome(runtime, self.shell(runtime, command))
+                    self.assertEqual(got[0], "deny")
+                    self.assertTrue(got[1].startswith("DDL Git review"), got)
+                    self.assertIn(sentence, got[1])
+        for path in self.store.iterdir():
+            path.unlink()
+        for runtime in ("claude", "codex"):
+            got = self.outcome(runtime, self.shell(runtime, "git commit -m 'Add a' && git log -1"))
+            self.assertEqual(got[0], "deny")
+            self.assertNotIn(sentence, got[1])
+
+    def test_a_standalone_commit_file_inside_the_grant_is_still_allowed(self):
+        self.stage("tools/alone.py")
+        self.assertEqual(self.outcome("claude", self.shell("claude", "git commit -F msg.txt")),
+                         self.allow(self.ident, "commit"))
 
     def test_another_conversations_commit_keeps_its_review(self):
         """The grant reaches its asker and its Run's conversations only: the same commit from another conversation of
@@ -10146,6 +11074,41 @@ class PushReviewTest(GitReviewTest):
         proc = self.subcommand(["prepare-git-review", "--runtime", "claude"], {"language": "en", "operations": commit_first})
         self.assertIn("pin.from names an earlier push", proc.stderr)  # a commit, not a push
 
+    def test_a_commit_remote_review_opens_exactly_its_pull_request_after_its_push(self):
+        """`/commit remote` on a Card branch: commit, push and `gh pr create` in one review. The remote is named by its
+        GitHub URL and reached through a stand-in ssh that serves the local bare repository; a fake gh reports the
+        `## GitHub` repository private."""
+        bin_dir = pathlib.Path(self.tmp) / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "gh").write_text("#!/bin/sh\n[ \"$1 $2 $3\" = \"repo view acme/app-prs\" ] && "
+                                    "echo '{\"visibility\":\"PRIVATE\"}'\n")
+        (bin_dir / "ssh").write_text("#!/bin/sh\nfor last; do :; done\nprogram=${last%% *}\n"
+                                     "exec git \"${program#git-}\" " + shlex.quote(str(self.remote)) + "\n")
+        for name in ("gh", "ssh"):
+            (bin_dir / name).chmod(0o755)
+        self.git_env.update(PATH=str(bin_dir) + os.pathsep + self.git_env.get("PATH", ""),
+                            GIT_SSH_COMMAND=shlex.quote(str(bin_dir / "ssh")), GIT_SSH_VARIANT="simple")
+        self.git("checkout", "-q", "-b", "card/12-args")
+        self.git("remote", "set-url", "origin", "git@github.com:acme/app-prs.git")
+        (self.repo / "design.md").write_text("# Notebook\n\n## GitHub\n\n- Repository: acme/app-prs\n")
+        (self.repo / "notes").mkdir()
+        (self.repo / "notes" / "pr.md").write_text("What the Card asked for\n")
+        create = ("gh pr create --repo acme/app-prs --base main --head card/12-args --title 'Record it' "
+                  "--body-file notes/pr.md")
+        review = self.prepare("claude", [self.command, "git push origin card/12-args", create])
+        self.assertIn("に送り、acme/app-prs card/12-args の PR を開くか", review["question"]["title"].split("\n")[0])
+        self.assertIn("> What the Card asked for", pathlib.Path(review["report"]).read_text(encoding="utf-8"))
+        self.record("claude", review)
+        self.assertIn("run that push first", self.blocked(self.check("claude", create)))
+        self.passed("claude", self.check("claude"))
+        self.git("commit", "-q", "--cleanup=verbatim", "-F", str(self.message))
+        self.pushed("claude", self.check("claude", "git push origin card/12-args"))
+        self.git("push", "-q", "origin", "card/12-args")
+        self.passed("claude", self.check("claude", create), review)
+        self.assertIn("is not the reviewed one", self.blocked(self.check("claude", create.replace("'Record it'", "Other"))))
+        (self.repo / "notes" / "pr.md").write_text("Another body\n")
+        self.assertIn("body file changed", self.blocked(self.check("claude", create)))
+
     def test_no_push_is_prepared_in_the_middle_of_a_run(self):
         runs = self.repo / ".ddl" / "runs"
 
@@ -10252,17 +11215,18 @@ class ExitGateQueueTest(GitReviewTest):
         self.run = joined_run(self.repo, self.ident, {"lead": {"session": "sess"}}, "lead", TurnCardTest.TURN)
         self.turn_grant(days=5)
 
-    def turn_grant(self, days, runtime="claude"):
-        """This session's Turn grant over sample.txt and notes/, as the store keeps it (GrantAnswers.granted)."""
+    def turn_grant(self, days, runtime="claude", turn=TurnCardTest.TURN, github=None):
+        """This session's Turn grant over sample.txt and notes/, as the store keeps it (GrantAnswers.granted), with
+        the `## GitHub` repository its approval kept when `github` names one."""
         peers_file = self.repo / ".ddl" / "runs" / self.run / "peers.json"
         peers = json.loads(peers_file.read_text())
         peers["peers"][peers["lead"]]["runtime"] = runtime
         peers_file.write_text(json.dumps(peers))
         expires = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days)).replace(microsecond=0)
-        turn = dict(TurnCardTest.TURN, contract=ddl_gate.turn_contract(TURN_NOTEBOOK)[2])
+        turn = dict(turn, contract=ddl_gate.turn_contract(TURN_NOTEBOOK)[2])
         record = {"id": self.ident, "projectKey": project_key(self.repo), "root": os.path.realpath(self.repo),
                   "grant": grant(paths=["sample.txt", "notes/**"], commands=list(ddl_gate.TURN_CLASSES), turn=turn,
-                                 expires=expires.isoformat()),
+                                 expires=expires.isoformat(), **({"github": github} if github else {})),
                   "approvedAt": "2026-12-05T00:00:00.000Z", "session": "sess", "host": runtime}
         store = pathlib.Path(self.grants) / project_key(self.repo) / "grants"
         store.mkdir(parents=True, exist_ok=True)
@@ -10402,6 +11366,29 @@ class ExitGateQueueTest(GitReviewTest):
             prep, asking, _ = self.parts(runtime, plain)
             write_rows(self.transcript, prep + asking)
             self.assertEqual(self.call(runtime, *notes)[0], "deny")
+
+    def test_asked_and_waiting_a_pull_request_branch_waits_too(self):
+        """A pull request call goes on beside the waiting Exit gate as a Card call does; its branch's push is a send."""
+        base = self.git("rev-parse", "HEAD")
+        self.git("branch", "card/12-args")
+        self.git("remote", "add", "prs", "git@github.com:acme/app-prs.git")
+        view, push = "gh pr view 31 --repo acme/app-prs --json state", "git push prs card/12-args"
+        for runtime in ("claude", "codex"):
+            self.turn_grant(5, runtime, github=TurnPullRequestTest.GITHUB)
+            review = json.loads(self.queued(runtime, [self.PUSH.format(base)]).stdout)
+            prep, asking, _ = self.parts(runtime, review)
+            write_rows(self.transcript, prep)  # prepared, not asked: the grant answers both
+            for command in (view, push):
+                with self.subTest(runtime=runtime, prepared=command):
+                    self.assertEqual(self.call(runtime, "Bash", {"command": command}), self.allow(runtime, "pr"))
+            self.assert_allowed(self.ask(runtime, review["nativeRequest"], str(self.transcript)))
+            write_rows(self.transcript, prep + asking)
+            with self.subTest(runtime=runtime, waiting=view):
+                self.assertEqual(self.call(runtime, "Bash", {"command": view}), self.allow(runtime, "pr"))
+            with self.subTest(runtime=runtime, waiting=push):
+                found = self.call(runtime, "Bash", {"command": push})
+                self.assertEqual(found[0], "deny", found)
+                self.assertIn(review["reviewId"] + " is waiting", found[1])
 
     def test_a_typed_message_closes_the_question_and_not_the_preparation(self):
         sha = self.git("rev-parse", "HEAD")
@@ -12612,6 +13599,29 @@ class EditionPushTest(GitReviewTest):
                 self.first = self.git("rev-parse", "public")
                 (self.repo / "docs" / "guide.md").write_text("Guide, again " + runtime + "\n")
                 self.git("add", "docs/guide.md")
+
+    def test_the_edition_of_a_commit_merged_on_the_fetched_default_branch_is_pushed(self):
+        (self.repo / "design.md").write_text("# Notebook\n\n## GitHub\n\n- Repository: acme/app-prs\n")
+        self.git("remote", "add", "github", "git@github.com:acme/app-prs.git")
+        self.git("commit", "-q", "-m", "revised guide")
+        merged = self.git("rev-parse", "HEAD")
+        self.git("update-ref", "refs/remotes/github/main", merged)  # what a fetch after the person's merge leaves
+
+        def ops(commit):
+            return [{"cwd": str(self.repo), "command": self.push, "project": self.project(**{"from": commit})}]
+        review = json.loads(self.run_gate("prepare-git-review", "claude", {"language": "en", "operations": ops(merged)}).stdout)
+        report = pathlib.Path(review["report"]).read_text(encoding="utf-8")
+        self.assertIn("Commit: the edition built from commit {}, on the fetched default branch".format(merged), report)
+        self.assertIn('- M "docs/guide.md"', report)
+        self.assertIn("Push {} to public-edition/main?".format(merged[:7]), review["question"]["title"])
+        self.record("claude", review)
+        self.git("branch", "-f", "public", self.edition_commit(merged, self.first, self.MESSAGE))
+        self.passed("claude", self.check("claude", self.push))
+        self.git("commit", "-q", "--allow-empty", "-m", "not merged yet")
+        proc = self.subcommand(["prepare-git-review", "--runtime", "claude"],
+                               {"language": "en", "operations": ops(self.git("rev-parse", "HEAD"))})
+        self.assertEqual(proc.returncode, 2, proc.stdout)
+        self.assertIn("is not on refs/remotes/github/main", proc.stderr)
 
     def test_an_edition_that_differs_is_refused(self):
         other = {"name": "Other", "email": "other@example.invalid"}

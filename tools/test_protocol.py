@@ -671,13 +671,14 @@ PINNED_RULES = {
     },
     "protocol/turn.md": {
         "Syntax": ("The gate refuses to prepare the grant (exit 2) ",),
-        "Operation": ("A Turn answers findings with one small version ", "**Open:** At a finding with no active Turn grant, ",
+        "Operation": ("A Turn answers findings with one small version, ", "**Open:** At a finding with no active Turn grant, ",
                       "**Take:** Within minutes, a Card per symptom said ", "**Fix:** Record, not reproduce: ", "Choose: stop before building only ",
                       "**Deliver:** Pass the Turn gate in its minutes, ", "Impact review, Delivery not waiting: ",
-                      "**Verdict:** OK closes the Card; ", "A threshold, a value whose either side breaks something: ",
+                      "**Solved:** Past the Turn gate and its Impact review, ",
+                      "A threshold, a value whose either side breaks something: ",
                       "**Rolling close:** Per closed Card, ", "**Exit gate:** Only push, publish, deploy and Release "),
         "Formats": ("Turn grant: preparation `turn: true` ", "Classes (Run Formats): `card`: "),
-        "Exceptions": ("| A conversation outside the Run, ", "| OK in a Card comment | ", "| No mechanism, or disabled | "),
+        "Exceptions": ("| OK in a Card comment | ",),
     },
     "hosts/claude/start.md": {
         "Mapping": ("| Session start | ", "| Saved output | ", "| Snapshot | "),
@@ -1259,6 +1260,48 @@ class ProtocolTest(unittest.TestCase):
         with mock.patch.object(check_ddl, "check_labels", return_value=[planted]):
             self.assertIn(planted, check_ddl.check_docs())
 
+    # The documents' byte budgets: each test writes every budgeted document at its budget and then changes one.
+
+    def doc_budget_errors(self, texts=None, absent=()):
+        """The docs mode's budget errors on a tree of the budgeted documents, each at its budget in ASCII but those
+        given by path, without the absent ones."""
+        texts = texts or {}
+        for relative, budget in check_ddl.DOC_BUDGETS.items():
+            if relative in absent:
+                (self.repo / relative).unlink(missing_ok=True)
+            else:
+                write(self.repo / relative, texts.get(relative, "x" * budget))
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            return check_ddl.check_doc_budgets()
+
+    def test_doc_budget_rejects_a_document_one_byte_over(self):
+        """A budgeted document at its budget passes; one byte over, it fails with its path, its size and its
+        budget. Bytes count, not characters. The docs mode runs the check."""
+        self.assertEqual(self.doc_budget_errors(), [])
+        for relative, budget in check_ddl.DOC_BUDGETS.items():
+            with self.subTest(relative):
+                self.assertEqual(self.doc_budget_errors({relative: "x" * (budget + 1)}),
+                                 [f"budget: {relative} is {budget + 1} bytes, over its {budget}"])
+        glossary = "docs/ja/GLOSSARY.md"
+        budget = check_ddl.DOC_BUDGETS[glossary]
+        wide = "語" * (budget // 3 + 1)  # three bytes each, fewer characters than the budget
+        self.assertLess(len(wide), budget)
+        size = len(wide.encode("utf-8"))
+        self.assertEqual(self.doc_budget_errors({glossary: wide}),
+                         [f"budget: {glossary} is {size} bytes, over its {budget}"])
+        planted = "budget: README.md is 4001 bytes, over its 4000"
+        with mock.patch.object(check_ddl, "check_doc_budgets", return_value=[planted]):
+            self.assertIn(planted, check_ddl.check_docs())
+
+    def test_doc_budget_skips_a_missing_design_md_only(self):
+        """The public copy has no design.md: its budget is skipped without a word. Any other budgeted
+        document missing is an error."""
+        self.assertEqual(check_ddl.OPTIONAL_DOCS, ("design.md",))
+        self.assertEqual(self.doc_budget_errors(absent=("design.md",)), [])
+        self.assertFalse((self.repo / "design.md").exists())
+        self.assertEqual(self.doc_budget_errors(absent=("design.md", "README.md")),
+                         ["budget: README.md is missing"])
+
     # The budget check. A route's list is derived from its command's sentences, so the tests change a sentence or
     # a file and read which routes fail; a byte count is written N.
 
@@ -1669,8 +1712,8 @@ class ProtocolTest(unittest.TestCase):
                 ("- `Cards`\n", "", "Formats must contain 'Cards'"),
                 ("- `Impact reviews`\n", "", "Formats must contain 'Impact reviews'"),
                 ("- ``review <x.y.z>``\n", "", "Formats must contain '`review <x.y.z>`'"),
-                ("| human is away | Behavior. |\n", "",
-                 "Exceptions needs a row whose first cell mentions 'human is away'"),
+                ("- ``again <item>``\n", "", "Formats must contain '`again <item>`'"),
+                ("| Away run | Behavior. |\n", "", "Exceptions needs a row whose first cell mentions 'Away run'"),
                 ("| Not a DDL project | Behavior. |\n", "",
                  "Exceptions needs a row whose first cell mentions 'Not a DDL project'")):
             with self.subTest(new=new or old):
@@ -1744,7 +1787,7 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 144),
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 142),
                                            ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 44)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
@@ -2063,12 +2106,13 @@ class ProtocolTest(unittest.TestCase):
     def test_pinned_rejects_turn_rules_weakened_in_place(self):
         """A Turn's core rules are pinned unit by unit (the text its Operation opens with, one conversation that
         alone operates Cards, with the other openings): its grant is asked once and its scope not again before
-        expiry; only the grant, the Exit gate and Choose ask the
-        human; Choose holds its Card alone; a version known broken is never delivered; an Impact review's findings
-        are fixed only for ordinary use, each fix past its own review; the maker never declares a fix and dismisses
-        no Essential finding as rare; a Reversal stops for a Ruling; a reflect that would change the experience
-        becomes a Choose Card; the Exit gate, which no grant
-        covers, holds only the send and is answered by the latest human input; the `card` class is the lead's
+        expiry; only the grant, the Exit gate, Choose and said-again Cards ask the human, at most 3 a day; Choose
+        holds its Card alone; a version known broken is never delivered; an Impact review's findings are fixed only
+        for ordinary use, each fix past its own review; a finding said again reopens its Card; the maker never
+        declares a fix and dismisses no Essential finding as rare; a Reversal stops for a Ruling; a reflect that
+        would change the experience becomes a Choose Card; the Exit gate, which no grant covers, holds enforced or
+        not, never interrupts, puts at most one Choose last in the summary, holds only the send and is answered by
+        the latest human input; the `card` class is the lead's
         alone and the lead never edits `## Turn`; a Card's OK approves no Exit gate. So are the units other
         operations gained for a Turn, the row of Git review's closed Exceptions among them, and the verifier's
         question, never answered against the previous version alone."""
@@ -2077,8 +2121,10 @@ class ProtocolTest(unittest.TestCase):
             ("protocol/turn.md", "Operation", "**Open:** ", "ask once and, approved,", "ask at each finding and,"),
             ("protocol/turn.md", "Operation", "**Open:** ", "its scope is not asked again before expiry",
              "its scope is asked again at each Card"),
-            ("protocol/turn.md", "Operation", "**Open:** ", "Only this, the Exit gate and Choose ask the human.",
-             "Any step may ask the human."),
+            ("protocol/turn.md", "Operation", "**Open:** ",
+             "Only this, the Exit gate, presentations, Choose and said-again Cards ask the human",
+             "Any step may ask the human"),
+            ("protocol/turn.md", "Operation", "**Open:** ", "≤ 3 a day", "as often as needed"),
             ("protocol/turn.md", "Operation", "Choose: stop before building ", "holding that Card alone",
              "holding every Card"),
             ("protocol/turn.md", "Operation", "**Deliver:** ", "never deliver a version known broken",
@@ -2087,11 +2133,13 @@ class ProtocolTest(unittest.TestCase):
              "Fix every finding"),
             ("protocol/turn.md", "Operation", "Impact review, Delivery not waiting: ",
              "only past its own Impact review", "together"),
-            ("protocol/turn.md", "Operation", "**Verdict:** ", "The maker never declares a fix",
+            ("protocol/turn.md", "Operation", "**Solved:** ", "the same Card reopens (`again`)",
+             "a new Card opens"),
+            ("protocol/turn.md", "Operation", "**Solved:** ", "The maker never declares a fix",
              "The maker may declare a fix"),
-            ("protocol/turn.md", "Operation", "**Verdict:** ", "dismissed as intended or rare",
+            ("protocol/turn.md", "Operation", "**Solved:** ", "dismissed as intended or rare",
              "dismissed as intended"),
-            ("protocol/turn.md", "Operation", "**Verdict:** ", "stop, write its Ruling", "stop, fix both ways"),
+            ("protocol/turn.md", "Operation", "**Solved:** ", "stop, write its Ruling", "stop, fix both ways"),
             ("protocol/turn.md", "Operation", "A threshold, a value whose ", "where the person loses less",
              "where it happens less"),
             ("protocol/turn.md", "Operation", "A threshold, a value whose ", "never moving the threshold",
@@ -2103,6 +2151,9 @@ class ProtocolTest(unittest.TestCase):
             ("protocol/turn.md", "Operation", "**Rolling close:** ", "becomes a Choose Card.", "is made at once."),
             ("protocol/turn.md", "Operation", "**Exit gate:** ", "each for a content-bound confirmation no grant covers",
              "each for a confirmation the Turn grant covers"),
+            ("protocol/turn.md", "Operation", "**Exit gate:** ", "enforced or not", "when enforced"),
+            ("protocol/turn.md", "Operation", "**Exit gate:** ", "Never interrupting", "Interrupting at once"),
+            ("protocol/turn.md", "Operation", "**Exit gate:** ", "at most one Choose last", "every Choose first"),
             ("protocol/turn.md", "Operation", "**Exit gate:** ", "the rest in their own (Flow's `confirm`, else the host's)",
              "the rest in the same queue"),
             ("protocol/turn.md", "Operation", "**Exit gate:** ", "Waiting holds only the send.",
@@ -2114,10 +2165,6 @@ class ProtocolTest(unittest.TestCase):
             ("protocol/turn.md", "Formats", "Turn grant: ", "never `## Turn`", "`## Turn` included"),
             ("protocol/turn.md", "Exceptions", "| OK in a Card comment | ", "approves no Exit gate",
              "approves the Exit gate too"),
-            ("protocol/turn.md", "Exceptions", "| A conversation outside the Run, ", "The grant does not apply",
-             "The grant applies"),
-            ("protocol/turn.md", "Exceptions", "| No mechanism, or disabled | ", "the Exit gate always holds",
-             "the Exit gate is skipped"),
             ("protocol/run.md", "Operation", "No glob covers a protected file: ", "(a Turn's lead aside: Turn)",
              "(a Turn aside)"),
             ("protocol/parallel-work.md", "Operation", "**Monitor:** ", "a Choose Card's STOP holds that Card alone",

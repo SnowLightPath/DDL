@@ -1,6 +1,6 @@
 ---
 name: realize
-description: Write code based on design principles and Binding Decisions in design.md, and close the work with one Git review
+description: Write code based on design principles and Binding Decisions in design.md, and close the work with one Git review or a pull request
 argument-hint: "[feature]"
 disable-model-invocation: true
 metadata:
@@ -51,7 +51,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
 
 +++STOP: always
 
-Lead with the decision to implement the complete proposed plan, the recommended approach and reason, and what approval authorizes (Approval). Make the files to touch, each lane's owner files (one owner for a shared file; clear a Lane Overlap, D7, first), every contract the work changes with its shape and one example, principles applied, how each Binding Decision is honored, the Direction stage to start from and any planned deviation, and the gates to pass available as review detail before approval. For each `Unbound:` line marked delegated, state the choice and its reason. State the grant the plan asks for (Run): its scope, budget and expiry, and pass it to the report's preparation. Group lines awaiting choice into compatible complete plan options, or leave the unresolved portion pending; do not start a serial approval sequence. An argument that names a technology different from a Binding Decision on the same topic is shown as a separately identified Binding Decision change with the D6 options; approving the plan does not approve that change unless the user explicitly selects an action naming it. Request one batch approval to implement all displayed recommendations, select or revise the plan, or hold. After approval, do not ask again per file, task, or resolved choice; later STOPs still apply. Wait for actual approval before entering Phase 2 through Approval steps 2 and 3 (Ask; Wait and resume); request receipt never authorizes implementation. The plan ends with the Close stage (Close): when Direction lacks one, add it as the final stage, and state the commit and, when the user asked for it, the `remote` push that its Git review will cover.
+Lead with the decision to implement the complete proposed plan, the recommended approach and reason, and what approval authorizes (Approval). Make the files to touch, each lane's owner files (one owner for a shared file; clear a Lane Overlap, D7, first), every contract the work changes with its shape and one example, principles applied, how each Binding Decision is honored, the Direction stage to start from and any planned deviation, and the gates to pass available as review detail before approval. For each `Unbound:` line marked delegated, state the choice and its reason. State the grant the plan asks for (Run): its scope, budget and expiry, and pass it to the report's preparation. Group lines awaiting choice into compatible complete plan options, or leave the unresolved portion pending; do not start a serial approval sequence. An argument that names a technology different from a Binding Decision on the same topic is shown as a separately identified Binding Decision change with the D6 options; approving the plan does not approve that change unless the user explicitly selects an action naming it. Request one batch approval to implement all displayed recommendations, select or revise the plan, or hold. After approval, do not ask again per file, task, or resolved choice; later STOPs still apply. Wait for actual approval before entering Phase 2 through Approval steps 2 and 3 (Ask; Wait and resume); request receipt never authorizes implementation. The plan ends with the Close stage (Close): when Direction lacks one, add it as the final stage, and state the commit and, when the user asked for it, the `remote` push that its Git review will cover; when `## GitHub` names a private repository, state instead the Card, its branch and the pull request the Close opens, for which the grant needs `commit`, `pr` and, to make the Card, `card`.
 
 ### Phase 2: IMPLEMENT
 
@@ -78,7 +78,7 @@ On first entry, move into `## Binding Decisions` only the delegated `Unbound:` l
   collect: as each item finishes, lead starts the next ready one and an independent adversarial verifier for it, which also asks what the item could break that it did not mean to, against Rulings, marking ordinary use and data loss (Parallel work)
 ```
 
-Work through the Direction stages in order unless the approved plan says otherwise; the lanes of the current stage count like scopes for SWARM (Parallel work). After each stage, run Phase 3 for its mechanical gates, then review all compatible human gates ready at that boundary in one STOP batch (Approval); after approval, return here for the next stage. After the last implementation stage, complete Phase 3's checks and include its ready human gates with those in Acceptance Gates in one review; then enter Phase 4 CLOSE. Its normal path ends with one Git review; a human gate explicitly written into the approved Close stage and any triggered detection STOP still apply. Mark each gate that passes in `design.md`, and keep the gates of a merged, skipped, or reordered stage, as Notebook says. Do not delay a prerequisite gate for evidence that belongs to a later stage.
+Work through the Direction stages in order unless the approved plan says otherwise; the lanes of the current stage count like scopes for SWARM (Parallel work). After each stage, run Phase 3 for its mechanical gates, then review all compatible human gates ready at that boundary in one STOP batch (Approval); after approval, return here for the next stage. After the last implementation stage, complete Phase 3's checks and include its ready human gates with those in Acceptance Gates in one review; then enter Phase 4 CLOSE. Its normal path ends with one Git review or presentation; a human gate explicitly written into the approved Close stage and any triggered detection STOP still apply. Mark each gate that passes in `design.md`, and keep the gates of a merged, skipped, or reordered stage, as Notebook says. Do not delay a prerequisite gate for evidence that belongs to a later stage.
 
 For each change, verify against principles and Binding Decisions:
 - Give a non-obvious reason in a comment, in words (Reader's words)
@@ -119,11 +119,11 @@ On entry, read the Close operation.
 
 Enter this phase only when the approved plan includes the Close stage (approved at the Phase 1 STOP) and every earlier stage's gates are marked passed; a D1, D6, D8 or D12 STOP on the way returns to the phase whose decision is pending. Run the Close stage as Close defines, in order:
 
-1. Reflect (Close step 1; retirement as Notebook says), this work's own stages included; the Git review in Phase 5 is the gate that records the result. A Binding Drift is D6: stop as in Phase 2
+1. Reflect (Close step 1; retirement as Notebook says), this work's own stages included; Phase 5 is the gate that records the result. A Binding Drift is D6: stop as in Phase 2
 2. Docs: audit and fix the documentation the change set touches
 3. Resonate: align every changed document with its language counterpart, including dated Changelog rows where the project keeps them
 4. Validate: run all validation commands in `design.md` and the mechanical gates in Acceptance Gates again (Saved output); D12 stops as in Phase 3
-5. Read the Git review operation and its implementation for the current host, stage the whole change set (implementation, design.md and its history, documents), then, when the grant names `commit`, record the commit inside the grant (Run) and prepare the Git review for the push alone, which lists every commit it sends, when the plan names `remote`, or else ask nothing and enter Phase 7; without `commit` in the grant, prepare it for the commit and for the push when the plan names `remote`; a commit precedes its push in the review
+5. Read the Git review operation and its implementation for the current host, stage the whole change set (implementation, design.md and its history, documents), then, when `## GitHub` names a private repository, commit it on the Card's branch, push the branch and open the pull request inside the grant (Run), or by one Git review of the three when the grant does not cover them, and prepare its presentation (Close step 5); without that repository, when the grant names `commit`, record the commit inside the grant (Run) and prepare the Git review for the push alone, which lists every commit it sends, when the plan names `remote`, or else ask nothing and enter Phase 7; without `commit` in the grant, prepare it for the commit and for the push when the plan names `remote`; a commit precedes its push in the review
 
 Apply steps 1–3 with a SWARM shaped like Phase 2's, team `realize-close`, when 2+ scopes change; the lead performs the comparison, the validation, and the review preparation.
 
@@ -132,15 +132,17 @@ Apply steps 1–3 with a SWARM shaped like Phase 2's, team `realize-close`, when
 +++STOP: always
 
 +++Report:
-Decision: record (or, after a commit inside the grant, send) the closed work as the prepared Git review, revise it, or hold.
+Decision: record (or, after a commit inside the grant, send) the closed work as the prepared Git review, revise it, or hold; for a pull request, Merge, Fix, Delete or Wait.
 Recommendation: the purpose of the change set and why its implementation, design.md, and documentation changes belong in one commit; keep material detections visible.
-Consequence: commit exactly the staged set with the exact message (after a commit inside the grant, send exactly the listed commits); the push, when the plan named `remote`, is part of the same selected action. A hold or revision records or sends nothing more and leaves the Close edits for revision (a commit made inside the grant stays local).
-Review detail: the prepared review's report file with the diff, named with its ID in the question; the complete file list and scopes; the exact message; a summary of the design.md changes (Experience added, stages and gates retired, Validation updated) and of the documentation changes; every material detection.
-Choices: use the prepared native question and its exact action labels for one whole-set approval (Git review). Approval of a different file set, message, or push target is not approval of this proposal.
+Consequence: commit exactly the staged set with the exact message (after a commit inside the grant, send exactly the listed commits); the push, when the plan named `remote`, is part of the same selected action. A hold or revision records or sends nothing more and leaves the Close edits for revision (a commit made inside the grant stays local). For a pull request, each answer does what Phase 6 says.
+Review detail: the prepared review's report file with the diff, named with its ID in the question, or the pull request and what Close says it holds; the complete file list and scopes; the exact message; a summary of the design.md changes (Experience added, stages and gates retired, Validation updated) and of the documentation changes; every material detection.
+Choices: use the prepared native question and its exact action labels for one whole-set approval (Git review), or the pull request's question prepared with its number and head (Approval). Approval of a different file set, message, push target or head is not approval of this proposal.
 
 ### Phase 6: RECORD
 
 **Pre-condition.** Enter this phase only after explicit user approval at the Phase 5 STOP gate (per Approval). If the actual answer does not authorize this work, return to Phase 5 and re-present the current decision.
+
+For a pull request, carry out the answer (Close step 5), then enter Phase 7: Merge the presented version as is; Delete it and its branch, the reason on the Card; Wait: nothing more, the work stays open. Fix makes the change the user's one line asks for on the same branch, then runs Phase 4 and Phase 5 again. Otherwise:
 
 1. Keep the reviewed index intact; do not restage newer working-tree contents after approval
 2. Verify that the staged set, contents, base, and message still match the prepared review; if they differ, rebuild the review and return to Phase 5
@@ -153,15 +155,15 @@ Choices: use the prepared native question and its exact action labels for one wh
 +++STOP: on D13
 +++STOP: on D14
 
-4. Create the reviewed commit with the approved verbatim message in the supported ordinary form (Git review Operands), unless Phase 4 recorded it inside the grant, then push only the reviewed operation when the plan named `remote`
-5. Report the commit hash and the push result as progress
+4. Create the reviewed commit with the approved verbatim message in the supported ordinary form (Git review Operands), unless Phase 4 recorded it inside the grant, then push and open a pull request only as reviewed
+5. Report the commit hash and the push result as progress; present a pull request opened here (Phase 5)
 
 ### Phase 7: REPORT
 
 +++STOP: always
 
 +++Report:
-Outcome: the commit (and push) that closed the work (after commits inside the grant with no push: each commit's message and file count, and the commit to undo them to), what now works, and either that nothing remains or what was left with its reason (for example a Binding Drift awaiting the user's choice).
+Outcome: the commit (and push) that closed the work (after commits inside the grant with no push: each commit's message and file count, and the commit to undo them to), or the pull request and its state, what now works, and either that nothing remains or what was left with its reason (for example a Binding Drift awaiting the user's choice).
 Recommendation: none after a Close; name a next command only when work this command cannot do itself remains, with the reason (Approval).
 Consequence: this report asks for no approval; a named leftover starts its own workflow only when the user chooses it.
 Review detail: implemented files/scopes and key decisions; Binding Decisions honored or explicitly changed; Direction stages and deviations; mechanical results and actual human gates passed; advance-approved gates and what each would have shown; the Close changes recorded; detections and their resolution; the Run's count and flow lines (Run Formats). Distinguish native checks from simulated checks and unverified behavior.

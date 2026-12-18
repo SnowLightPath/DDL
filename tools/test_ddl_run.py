@@ -1067,6 +1067,55 @@ class BuildTest(unittest.TestCase):
         self.assertIn("dist: claude/.claude/hooks/ddl_gate_core.py differs from tools/ddl_gate_core.py", errors)
         self.assertNotIn("dist: missing claude/.claude/hooks/ddl_run.py", errors)
 
+    def test_back_builds_from_the_delivery_before_the_latest(self):
+        with tempfile.TemporaryDirectory(prefix="ddl-run-build-") as tmp:
+            repo = self.source_copy(tmp)
+            git = lambda *argv: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *argv],
+                                               check=True, stdout=subprocess.PIPE).stdout.decode().strip()
+            git("init", "-q")
+            git("add", "-A")
+            git("commit", "-q", "-m", "first")
+            first = git("rev-parse", "HEAD")
+            guidance = repo / "hosts/claude/guidance.md"
+            guidance.write_text(guidance.read_text() + "\nA later line.\n")
+            git("commit", "-q", "-am", "second")
+            second = git("rev-parse", "HEAD")
+            ledger = repo / ".ddl"
+            ledger.mkdir()
+            out = pathlib.Path(tmp) / "dist"
+
+            def deliveries(*commits):
+                (ledger / "events.jsonl").write_text("".join(
+                    json.dumps({"v": 1, "kind": "delivery", "run": "N-1", "version": "1.0.%d" % n, "commit": commit}) + "\n"
+                    for n, commit in enumerate(commits)))
+
+            def run(*argv):
+                return subprocess.run([sys.executable, str(TOOLS / "build.py"), str(repo), *argv], stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, universal_newlines=True)
+            deliveries(first)
+            got = run("--back", "--out", str(out))
+            self.assertEqual((got.returncode, out.exists()), (2, False), got.stderr)
+            self.assertIn("no earlier delivery", got.stderr)
+            deliveries("0" * 40, first)
+            got = run("--back", "--out", str(out))
+            self.assertEqual(got.returncode, 2)
+            deliveries("0" * 40, first, second)
+            got = run("--back", "--out", str(out))
+            self.assertEqual((got.returncode, got.stderr), (0, ""), got.stdout)
+            self.assertNotIn("A later line.", (out / "claude/.claude/CLAUDE.md").read_text())
+            self.assertEqual(build.check(repo, out)[0] != [], True)  # the working tree's build differs from it
+            # a rollback takes the latest delivery off: deliveries 1, 2, 3 and a rollback of 3 build from 1, not from 2
+            shutil.rmtree(str(out))
+            third = "0" * 40
+            (ledger / "events.jsonl").write_text("".join(json.dumps(event) + "\n" for event in (
+                {"kind": "delivery", "run": "N-1", "version": "1.0.1", "commit": first},
+                {"kind": "delivery", "run": "N-1", "version": "1.0.2", "commit": second},
+                {"kind": "delivery", "run": "N-1", "version": "1.0.3", "commit": third},
+                {"kind": "allowed", "allow": "rollback"})))
+            got = run("--back", "--out", str(out))
+            self.assertEqual((got.returncode, got.stderr), (0, ""), got.stdout)
+            self.assertIn(first[:12], got.stdout)
+
     def test_a_pycache_in_a_build_is_reported(self):
         with tempfile.TemporaryDirectory(prefix="ddl-run-build-") as tmp:
             repo = self.source_copy(tmp)  # a still copy: the check compares the build with these very sources
@@ -3681,9 +3730,13 @@ class TurnTest(TurnFixture):
                            (("version", "v1.4", "C41"), "a version is 1 to 4 whole numbers"),
                            (("version", "1.2.3.4.5", "C41"), "a version is"), (("version", "1.4.21"), "name items"),
                            (("verdict", "C41", "maybe"), "usage:"), (("verdict", "C41", "C42", "ok"), "usage:"),
-                           (("verdict", "C9", "ok"), "has no item C9"), (("close", "C41"), "usage:")):
+                           (("verdict", "C9", "ok"), "has no item C9"), (("close", "C41"), "usage:"),
+                           (("again",), "usage:"), (("again", "C41", "C42"), "usage:"),
+                           (("again", "C9"), "Run {} has no item C9".format(run)),
+                           (("again", "C41"), "item C41 of Run {} is ready, not done".format(run))):
             with self.subTest(argv=argv):
                 self.no("turn", run, *argv, says=says)
+        self.assertEqual((self.events("again"), self.events("item")), ([], []))  # a refused `again` writes nothing
         with mock.patch.object(ddl_run, "MAX_RUN_ITEMS", 3):
             self.no("turn", run, "card", "C44", "--ref", "44", says="at most 3 items")
         self.no("turn", "N-1", "begin", "C41", says="usage:")
@@ -3697,6 +3750,10 @@ class TurnTest(TurnFixture):
         for item, verdict in (("C41", "ok"), ("C42", "ng"), ("C43", "wait")):
             self.assertEqual(self.ok("turn", run, "verdict", item, verdict),
                              {"run": run, "event": "verdict", "item": item, "verdict": verdict})
+        # The human says again what the closed C41 was for: the same Card opens again, once.
+        self.ok("run-item", run, "C41", "done")
+        self.assertEqual(self.ok("turn", run, "again", "C41"), {"run": run, "event": "again", "item": "C41", "status": "ready"})
+        self.no("turn", run, "again", "C41", says="item C41 of Run {} is ready, not done".format(run))
         self.assertEqual(self.run_record(run)["items"], [
             {"id": "C41", "kind": "write", "files": ["src/a.py", "src/b/**"], "after": [], "card": 41, "status": "ready"},
             {"id": "C42", "kind": "write", "files": [], "after": ["C41"], "card": 42, "status": "ready"},
@@ -3712,6 +3769,9 @@ class TurnTest(TurnFixture):
         self.assertEqual(written("delivery"), [dict(none, version="1.4.21", items=["C41", "C42"], commit=head)])
         self.assertEqual(written("verdict"), [dict(none, item="C41", verdict="ok"), dict(none, item="C42", verdict="ng"),
                                               dict(none, item="C43", verdict="wait")])
+        self.assertEqual(written("again"), [dict(none, item="C41")])
+        self.assertEqual([(event["item"], event["status"]) for event in self.events("item")],
+                         [("C41", "done"), ("C41", "ready")])  # back to ready through the usual item event
 
     def test_the_runner_makes_each_worker_a_peer_of_the_run_once_its_output_names_its_session(self):
         run, _ = self.turn_run()
@@ -3752,14 +3812,31 @@ class TurnTest(TurnFixture):
             at(seconds, "card", run=run, item=name, card=int(name[1:]))
         at(60, "turn", run=run, items=["C41", "C42"])
         at(1500, "delivery", run=run, version="1.4.21", items=["C41", "C42"])  # said 1620 s before
-        at(1800, "verdict", run=run, item="C41", verdict="ok")  # 300 s after
         at(2100, "verdict", run=run, item="C42", verdict="ng")
         at(3000, "prompt", "L")
         at(3100, "turn", run=run, items=["C42"])
+        at(3600, "item", run=run, item="C41", status="done")  # closed unasked, 1 h a Card, 2100 s after 1.4.21
         at(3700, "delivery", run=run, version="1.4.22", items=["C42"])  # said 700 s before
-        at(3820, "verdict", run=run, item="C42", verdict="ok")  # 120 s after
-        at(7200, "item", run=run, item="C41", status="done")  # 2 h a Card
-        at(10810, "item", run=run, item="C42", status="done")  # 3 h
+        at(3820, "verdict", run=run, item="C42", verdict="ok")
+        at(4500, "item", run=run, item="C42", status="done")
+        at(4600, "item", run=run, item="C43", status="done")  # closed by hand, with no version
+        at(4700, "again", run=run, item="C43")  # said again: open still
+        at(4700, "item", run=run, item="C43", status="ready")
+        at(7600, "prompt", "L")  # the human says again what C42 was for
+        at(7650, "again", run=run, item="C42")
+        at(7650, "item", run=run, item="C42", status="ready")
+        at(7700, "turn", run=run, items=["C42"])
+        at(9000, "delivery", run=run, version="1.4.23", items=["C42"])  # said 1400 s before
+        at(10810, "item", run=run, item="C42", status="done")  # 3 h a Card, 1810 s after 1.4.23, its latest version
+        # Reports put to the human: three within a day, one a day later. The timed-out one is asked again and then
+        # answered; another times out and stays unanswered; a Git review and another session's report are not asked.
+        for seconds, ident, answer in ((1000, "a", {"choice": 0}), (2000, "b", {"choice": 1}),
+                                       (2500, "c", {"timeout": True}), (87000, "c", {"choice": 0}),
+                                       (90000, "d", {"timeout": True})):
+            at(seconds, "asked", "L", id="R-" + ident * 16)
+            at(seconds + 100, "answered", "L", id="R-" + ident * 16, **answer)
+        at(3300, "asked", "X", id="R-" + "e" * 16)
+        at(3400, "answered", "X", id="R-" + "e" * 16, choice=0)
         at(5000, "allowed", "L", allow="rollback", id=report)
         at(5001, "allowed", "L", allow="deliver", id=report)
         at(5002, "allowed", "X", host="codex", allow="rollback", id=report)  # not the Run's
@@ -3779,31 +3856,39 @@ class TurnTest(TurnFixture):
 
         with mock.patch.object(ddl_gate_core, "load_git_review", load_git_review):
             en, ja = self.report(run, "en"), self.report(run, "ja")
+        # Said 1620, 700 and 1400 s before; closed 2100 and 1810 s after; 2 of the 3 Cards ever done said again.
         self.assertEqual(en[1:7], ["Records: commits 0 (inside the grant 0), push reviews 0",
-                                   "Turns 2 · versions 2 · said→version median 19 min · version→Verdict median 4 min",
-                                   "Cards opened 3, closed 2 (median 2.5 h) · NG 1 · Rollback 1",
-                                   "Exit gate 3 (wait median 25 s, longest 13 min) · calls stopped by waiting 2",
+                                   "Turns 3 · versions 3 · said→version median 23 min · version→closed median 33 min",
+                                   "Cards opened 3, closed 2 (median 2.0 h, unasked 1) · said again 2 (67%) · NG 1 · "
+                                   "Rollback 1",
+                                   "Asked the human 4 (most in 24 h 3, answered 3) · Exit gate 3 (wait median 25 s, "
+                                   "longest 13 min) · calls stopped by waiting 2",
                                    "Impact reviews 0 · findings 0 (true 0, fixed 0, kept 0) · regressions per fix "
                                    "not measured · Reversal 0",  # no version was reviewed: no fix to count against
                                    en[6]])
         self.assertTrue(en[6].startswith("Waiting: "), en[6])
-        self.assertEqual(ja[2:6], ["Turn 2 回 · 版 2 · 言ってから版まで 中央値 19 分 · 版から Verdict まで 中央値 4 分",
-                                   "Card 開いた 3、閉じた 2（中央値 2.5 時間）· NG 1 · Rollback 1",
-                                   "Exit gate 3 回（待ち 中央値 25 秒、最長 13 分）· 待ちで止まった呼び出し 2",
+        self.assertEqual(ja[2:6], ["Turn 3 回 · 版 3 · 言ってから版まで 中央値 23 分 · 版から閉じるまで 中央値 33 分",
+                                   "Card 開いた 3、閉じた 2（中央値 2.0 時間、聞かずに 1）· 再発 2（67%）· NG 1 · Rollback 1",
+                                   "人に聞いた 4 件（24 時間で最多 3、答えた 3）· Exit gate 3 回（待ち 中央値 25 秒、最長 13 分）· "
+                                   "待ちで止まった呼び出し 2",
                                    "Impact review 0 回 · 所見 0（本当 0、直した 0、残した 0）· 直し 1 件あたりの回帰 未計測 · "
                                    "Reversal 0"])
 
     def test_what_cannot_be_derived_is_not_measured(self):
-        run, _ = self.turn_run()
+        run, report = self.turn_run()
         self.assertEqual(self.report(run, "en")[2:5], [
-            "Turns 0 · versions 0 · said→version median not measured · version→Verdict median not measured",
-            "Cards opened 0, closed 0 (median not measured) · NG 0 · Rollback 0",
-            "Exit gate 0 (wait median not measured, longest not measured) · calls stopped by waiting 0"])
+            "Turns 0 · versions 0 · said→version median not measured · version→closed median not measured",
+            "Cards opened 0, closed 0 (median not measured, unasked 0) · said again 0 (not measured) · NG 0 · "
+            "Rollback 0",  # no Card was ever done: no share said again
+            "Asked the human 0 (most in 24 h 0, answered 0) · Exit gate 0 (wait median not measured, longest not "
+            "measured) · calls stopped by waiting 0"])
         self.assertEqual(self.report(run, "ja")[2:5], [
-            "Turn 0 回 · 版 0 · 言ってから版まで 中央値 未計測 · 版から Verdict まで 中央値 未計測",
-            "Card 開いた 0、閉じた 0（中央値 未計測）· NG 0 · Rollback 0",
-            "Exit gate 0 回（待ち 中央値 未計測、最長 未計測）· 待ちで止まった呼び出し 0"])
-        # A delivery before any Turn, a closed Card with no `done` event, a review whose record is gone.
+            "Turn 0 回 · 版 0 · 言ってから版まで 中央値 未計測 · 版から閉じるまで 中央値 未計測",
+            "Card 開いた 0、閉じた 0（中央値 未計測、聞かずに 0）· 再発 0（未計測）· NG 0 · Rollback 0",
+            "人に聞いた 0 件（24 時間で最多 0、答えた 0）· Exit gate 0 回（待ち 中央値 未計測、最長 未計測）· "
+            "待ちで止まった呼び出し 0"])
+        # A delivery before any Turn, a closed Card with no `done` event, a review whose record is gone, and the
+        # plan's own report asked at no readable time (its lines belong to the Run whenever they were written).
         self.rewrite(run, items=[{"id": "C1", "kind": "write", "files": [], "after": [], "card": 1, "status": "done"}])
         self.at(0, "card", run=run, item="C1", card=1)
         self.at(10, "delivery", run=run, version="1.0", items=["C1"])
@@ -3812,15 +3897,23 @@ class TurnTest(TurnFixture):
         self.at(40, "delivery", run=run, version="1.1", items=["C1"])
         self.at(50, "asked", "L", id="G-" + "9" * 16)
         self.at(60, "answered", "L", id="G-" + "9" * 16, choice=0)
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", "L", "asked", ts="sometime", id=report)
+        self.at(70, "answered", "L", id=report, choice=0)
         self.assertEqual(self.report(run, "en")[2:5], [
-            "Turns 1 · versions 2 · said→version median not measured · version→Verdict median not measured",
-            "Cards opened 1, closed 1 (median not measured) · NG 0 · Rollback 0",
-            "Exit gate not measured (wait median not measured, longest not measured) · calls stopped by waiting "
-            "not measured"])
+            "Turns 1 · versions 2 · said→version median not measured · version→closed median not measured",
+            "Cards opened 1, closed 1 (median not measured, unasked 1) · said again 0 (not measured) · NG 0 · "
+            "Rollback 0",
+            "Asked the human 1 (most in 24 h not measured, answered 1) · Exit gate not measured (wait median not "
+            "measured, longest not measured) · calls stopped by waiting not measured"])
+        self.assertEqual(self.report(run, "ja")[4], "人に聞いた 1 件（24 時間で最多 未計測、答えた 1）· Exit gate 未計測（待ち "
+                                                     "中央値 未計測、最長 未計測）· 待ちで止まった呼び出し 未計測")
         self.assertEqual(ddl_run.turn_lines("ja", self.root, self.run_record(run), None, None), [
-            "Turn 未計測 · 版 未計測 · 言ってから版まで 中央値 未計測 · 版から Verdict まで 中央値 未計測",
-            "Card 開いた 未計測、閉じた 未計測（中央値 未計測）· NG 未計測 · Rollback 未計測",
-            "Exit gate 未計測（待ち 中央値 未計測、最長 未計測）· 待ちで止まった呼び出し 未計測",
+            "Turn 未計測 · 版 未計測 · 言ってから版まで 中央値 未計測 · 版から閉じるまで 中央値 未計測",
+            "Card 開いた 未計測、閉じた 未計測（中央値 未計測、聞かずに 未計測）· 再発 未計測（未計測）· NG 未計測 · "
+            "Rollback 未計測",
+            "人に聞いた 未計測（24 時間で最多 未計測、答えた 未計測）· Exit gate 未計測（待ち 中央値 未計測、最長 未計測）· "
+            "待ちで止まった呼び出し 未計測",
             "Impact review 未計測 · 所見 未計測（本当 未計測、直した 未計測、残した 未計測）· 直し 1 件あたりの回帰 未計測 · "
             "Reversal 未計測"])  # no ledger
         self.assertTrue(self.report(self.start_run([]), "en")[2].startswith("Waiting: "))  # a plan's Run: no Turn lines
@@ -3885,7 +3978,8 @@ class TurnTest(TurnFixture):
         self.at(112, "denied", "L", id="R-" + "2" * 16, rule="stop")
         self.at(115, "answered", "L", id=ident, choice=0)
         with mock.patch.object(ddl_gate_core, "load_git_review", return_value=({"operations": [{"kind": "push"}]}, None)):
-            self.assertEqual(self.report(run, "en")[4], "Exit gate 2 (wait median 5 s, longest 5 s) · calls stopped by waiting 2")
+            self.assertEqual(self.report(run, "en")[4], "Asked the human 0 (most in 24 h 0, answered 0) · Exit gate 2 "
+                                                        "(wait median 5 s, longest 5 s) · calls stopped by waiting 2")
 
 
 # A fake reviewer, installed as `codex` and as `claude` (it acts as the one it is named). It logs one JSON line to
@@ -3943,6 +4037,12 @@ REVIEWER_FINDINGS = [
      "certainty": "possible", "fix": "write it whole", "ordinary": False, "dataLoss": True, "ruling": False,
      "reverses": None}]
 REVIEW_ANSWER = {"status": "answered", "reason": "", "findings": REVIEWER_FINDINGS}
+# A report another review program wrote, as `turn … review --import` reads it: its findings in any order, keys of
+# its own kept.
+IMPORTED_REVIEW = {"tool": "house review 2.3", "findings": [
+    {"id": "F2", "ordinary": False, "dataLoss": True, "summary": "a rare save drops its last line", "ruling": True},
+    {"id": "F1", "ordinary": True, "dataLoss": False, "summary": "the list\nloses its order", "place": "list.py:3",
+     "severity": "high"}]}
 REVIEW_NOTEBOOK = "# Notebook\n\n## Turn\n\n- Sentinels: tests/sentinels/\n- Rulings: tests/rulings/\n"
 REVIEW_STAMP = r"\d{8}T\d{6}\.\d{3}Z"
 
@@ -4635,6 +4735,58 @@ class ImpactReviewTest(TurnFixture):
         pathlib.Path(self.root, report).unlink()
         self.no("turn", run, "finding", "1.1", "F1", "true", says="the report of the Impact review of 1.1 cannot be read")
 
+    # The head's verification record: what lets the lead merge a pull request at that head unasked.
+
+    def verified(self):
+        """{head: verification record} the user-level store holds for the project."""
+        path = self.grants / self.project_key()[1] / "verified"
+        return {entry.stem: json.loads(entry.read_text()) for entry in path.glob("*.json")} if path.exists() else {}
+
+    def test_a_review_on_the_other_host_with_no_ordinary_use_finding_verifies_its_head_outside_the_ledger(self):
+        run, _, _, second = self.delivered_run()
+        rare = dict(REVIEW_ANSWER, findings=[REVIEWER_FINDINGS[1]])
+        got = self.review(run, "1.1", FAKE_REVIEW_ANSWER=json.dumps(rare))
+        self.assertEqual((got["host"], got["ordinary"], got["verified"]), ("codex", 0, True))
+        record = self.verified()[second]
+        self.assertRegex(record.pop("recordedAt"), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
+        self.assertEqual(record, {"projectKey": self.project_key()[1], "head": second, "version": "1.1", "run": run,
+                                  "report": got["report"]})
+        self.assertFalse(list(pathlib.Path(self.root, ".ddl").rglob(second + ".json")))  # nothing in the ledger
+
+    def test_a_confirmed_ordinary_use_finding_keeps_the_head_unverified(self):
+        run, _, _, second = self.delivered_run()
+        self.assertNotIn("verified", self.review(run, "1.1"))  # F1 ordinary-use, F2 not
+        self.assertNotIn("verified", self.ok("turn", run, "finding", "1.1", "F1", "true"))
+        self.assertEqual(self.verified(), {})
+        # The triage that clears the last ordinary-use finding writes it; confirming that finding again removes it.
+        self.assertIs(self.ok("turn", run, "finding", "1.1", "F1", "false")["verified"], True)
+        self.assertEqual(list(self.verified()), [second])
+        self.assertNotIn("verified", self.ok("turn", run, "finding", "1.1", "F1", "true"))
+        self.assertEqual(self.verified(), {})
+
+    def test_a_clean_review_after_a_confirmed_ordinary_use_finding_leaves_the_head_unverified(self):
+        run, _, _, _ = self.delivered_run()
+        self.review(run, "1.1")  # F1 ordinary-use, F2 not
+        self.ok("turn", run, "finding", "1.1", "F1", "true")
+        clean = json.dumps(dict(REVIEW_ANSWER, findings=[REVIEWER_FINDINGS[1]]))
+        self.assertNotIn("verified", self.review(run, "1.1", FAKE_REVIEW_ANSWER=clean))
+        self.assertNotIn("verified", self.ok("turn", run, "finding", "1.1", "F1", "false"))  # the new review's F1
+        self.assertEqual(self.verified(), {})
+
+    def test_only_a_review_from_the_base_the_turn_takes_verifies_its_head(self):
+        run, _, first, second = self.delivered_run()
+        clean = {"FAKE_REVIEW_ANSWER": json.dumps(dict(REVIEW_ANSWER, findings=[REVIEWER_FINDINGS[1]]))}
+        self.assertIs(self.review(run, "1.1", **clean)["verified"], True)
+        root = self.git("rev-list", "--max-parents=0", "HEAD")
+        got = self.review(run, "1.1", "--base", root, **clean)
+        self.assertEqual((got["status"], got["findings"], "verified" in got), ("reviewed", 1, False))
+        self.assertIn("its base {} is not the version delivered before (1.0 at {})".format(root, first),
+                      got["notVerified"])
+        self.assertEqual(self.verified(), {})  # the record it found is removed
+        self.assertNotIn("verified", self.ok("turn", run, "finding", "1.1", "F1", "false"))  # its findings are kept
+        self.assertIs(self.review(run, "1.1", "--base", "1.0", **clean)["verified"], True)  # the same base, named
+        self.assertEqual(list(self.verified()), [second])
+
     def test_the_impact_review_line_counts_reviewed_versions_and_the_latest_triage_in_either_language(self):
         run, _ = self.turn_run()
         self.rewrite(run)
@@ -4715,6 +4867,140 @@ class ImpactReviewTest(TurnFixture):
                               ("1.2", "F1", "true", "--kept", "C3", "--reverses", "1.1:F1")),
                          "Impact reviews 2 · findings 4 (true 4, fixed 0, kept 4) · regressions per fix 2.0 "
                          "· Reversal 0")
+
+    def test_a_review_made_elsewhere_is_imported_as_a_review_whose_findings_are_triaged_and_counted(self):
+        run, _, _, second = self.delivered_run()
+        source = self.tmp / "house-review.json"
+        text = json.dumps(IMPORTED_REVIEW, indent=1) + "\n"
+        source.write_text(text)
+        got = self.review(run, "1.1", "--import", str(source), "--reviewer", "house-review")
+        self.assertRegex(got.get("report", ""), r"^\.ddl/runs/{}/reviews/1\.1-{}/report\.json$".format(
+            run, REVIEW_STAMP))
+        self.assertEqual(got, {"run": run, "event": "review", "version": "1.1", "host": "import",
+                               "reviewer": "house-review", "head": second, "status": "reviewed", "findings": 2,
+                               "ordinary": 1, "dataLoss": 1, "ruling": 1,
+                               "lines": ["F2 rare data-loss ruling — a rare save drops its last line",
+                                         "F1 ordinary — the list loses its order"], "report": got["report"]})
+        copy = pathlib.Path(self.root, got["report"])
+        self.assertEqual((copy.read_text(), copy.stat().st_mode & 0o777, copy.parent.stat().st_mode & 0o777),
+                         (text, 0o600, 0o700))
+        self.assertEqual((self.reviewers(), self.trees()), ([], []))  # no reviewer started, no tree made
+        self.assertEqual([{key: value for key, value in event.items() if key not in ("v", "ts")}
+                          for event in self.events("review")],
+                         [{"host": "import", "session": None, "kind": "review", "run": run, "version": "1.1",
+                           "head": second, "status": "reviewed", "findings": 2, "ordinary": 1, "dataLoss": 1,
+                           "ruling": 1, "report": got["report"], "reviewer": "house-review"}])
+        # The lead triages its findings as any review's, and the Impact review line counts them.
+        self.commit("a.txt", "3\n")
+        self.ok("turn", run, "version", "1.2", "C3")
+        base = {"run": run, "event": "finding", "version": "1.1", "report": got["report"]}
+        self.assertEqual(self.ok("turn", run, "finding", "1.1", "F1", "true", "--fixed", "1.2"),
+                         dict(base, finding="F1", confirmed=True, fixed="1.2", ordinary=True, dataLoss=False))
+        self.assertEqual(self.report(run, "en")[5], "Impact reviews 1 · findings 2 (true 1, fixed 1, kept 0) · "
+                                                    "regressions per fix not measured · Reversal 0")  # F2 untriaged
+        self.assertEqual(self.ok("turn", run, "finding", "1.1", "F2", "true", "--kept", "C2"),
+                         dict(base, finding="F2", confirmed=True, kept="C2", ordinary=False, dataLoss=True))
+        self.assertEqual(self.report(run, "en")[5], "Impact reviews 1 · findings 2 (true 2, fixed 1, kept 1) · "
+                                                    "regressions per fix 2.0 · Reversal 0")  # 2 true over C2
+        self.no("turn", run, "finding", "1.1", "F3", "true",
+                says="the Impact review of 1.1 has no finding F3 (it has F1 to F2).")
+        # The next review is told of the imported finding that was fixed, by its place and its summary.
+        self.review(run, "1.2")
+        self.assertIn("- 1.1:F1 · list.py:3 · fixed in 1.2: the list loses its order\n", self.reviewers()[-1]["prompt"])
+
+    def test_a_refused_import_writes_nothing(self):
+        run, report, _, _ = self.delivered_run()
+        ledger = pathlib.Path(self.root, ".ddl", "events.jsonl")
+
+        def refused(*argv, says, version="1.1"):  # exit 2 and the reason; no line, no reviews/, no reviewer, no tree
+            before = ledger.read_bytes()
+            code, stdout, stderr = self.call("turn", run, "review", version, *argv)
+            self.assertEqual((code, stdout), (2, ""), stderr)
+            self.assertTrue(stderr.startswith("DDL turn: "), stderr)
+            self.assertIn(says, stderr)
+            self.assertEqual((ledger.read_bytes(), (self.run_dir(run) / "reviews").exists(), self.reviewers(),
+                              self.trees()), (before, False, [], []))
+
+        def written(name, content):  # a file of bytes, or of a value as JSON: its path
+            path = self.tmp / name
+            path.write_bytes(content if isinstance(content, bytes) else json.dumps(content).encode("utf-8"))
+            return str(path)
+
+        good = written("good.json", IMPORTED_REVIEW)
+        finding = {"id": "F1", "ordinary": True, "dataLoss": False, "summary": "s"}
+        files = [(str(self.tmp / "missing.json"), "cannot be read (No such file or directory)"),
+                 (str(self.tmp), "cannot be read (Is a directory)"),
+                 (written("large.json", b" " * (ddl_run.PROMPT_LIMIT + 1)), "is over 1024 KiB"),
+                 (written("torn.json", b'{"findings": ['), "is not JSON in UTF-8"),
+                 (written("latin.json", b'{"findings": [], "tool": "\xe9"}'), "is not JSON in UTF-8"),
+                 (written("list.json", [finding]), "holds no list of findings"),
+                 (written("keyed.json", {"findings": {"F1": finding}}), "holds no list of findings"),
+                 (written("word.json", {"findings": ["F1"]}), "finding 1 of the report"),
+                 (written("second.json", {"findings": [finding, dict(finding, id="F2", dataLoss="no")]}),
+                  "finding 2 of the report"),
+                 (written("twice.json", {"findings": [finding, finding]}), "are numbered F1 to F2, each once."),
+                 (written("gap.json", {"findings": [finding, dict(finding, id="F3")]}), "are numbered F1 to F2"),
+                 (written("late.json", {"findings": [dict(finding, id="F2")]}), "are numbered F1 to F1")]
+        for number, (key, value) in enumerate((("id", "G1"), ("id", "F0"), ("id", 1), ("ordinary", "yes"),
+                                               ("ordinary", 1), ("dataLoss", None), ("summary", ["s"]),
+                                               ("ruling", "no"), ("ruling", None))):
+            files.append((written("shape-{}.json".format(number), {"findings": [dict(finding, **{key: value})]}),
+                          "finding 1 of the report"))
+        for key in ("id", "ordinary", "dataLoss", "summary"):
+            files.append((written("without-{}.json".format(key), {"findings": [
+                {name: value for name, value in finding.items() if name != key}]}), "finding 1 of the report"))
+        if hasattr(os, "mkfifo"):  # a pipe nobody writes to: refused at once, never waited on
+            os.mkfifo(str(self.tmp / "pipe.json"))
+            files.append((str(self.tmp / "pipe.json"), "is not a file"))
+        if hasattr(os, "geteuid") and os.geteuid() != 0:  # the owner alone may not read it; root still could
+            locked = written("locked.json", IMPORTED_REVIEW)
+            os.chmod(locked, 0)
+            files.append((locked, "cannot be read (Permission denied)"))
+        for path, says in files:
+            with self.subTest(path=os.path.basename(path)):
+                refused("--import", path, "--reviewer", "house-review", says=says)
+        starts = "--import records a review made elsewhere and starts none"
+        for argv, says in ((("--import", good), "an imported review names who made it: --reviewer <name>."),
+                           (("--reviewer", "house-review"), "--reviewer names who made an imported review"),
+                           (("--import", good, "--reviewer", "a name"), "--reviewer takes a name"),
+                           (("--import", "", "--reviewer", "house-review"), "usage:"),
+                           (("--import", good, "--import", good, "--reviewer", "house-review"), "usage:"),
+                           (("--import", good, "--reviewer", "house-review", "--base", "1.0"), starts),
+                           (("--import", good, "--reviewer", "house-review", "--host", "codex"), starts),
+                           (("--import", good, "--reviewer", "house-review", "--model", "a-model"), starts),
+                           (("--import", good, "--reviewer", "house-review", "--timeout", "5"), starts),
+                           (("--import", good, "--reviewer", "house-review", "--detach"), starts),
+                           (("--import", good, "--reviewer", "house-review", "--attempt",
+                             "1.1-20200101T000000.000Z"), starts)):
+            with self.subTest(argv=argv):
+                refused(*argv, says=says)
+        refused("--import", good, "--reviewer", "house-review", version="2.0",
+                says="Run {} delivered no version 2.0".format(run))
+        self.grant([], ident=report, turn=TURN, expires=ddl_gate_core.utc_stamp(time.time() - 1))
+        refused("--import", good, "--reviewer", "house-review",
+                says="Run {} has no unexpired Turn grant".format(run))
+        self.assertEqual(self.events("review"), [])
+
+    def test_an_import_whose_event_the_ledger_does_not_take_fails_and_keeps_no_copy(self):
+        run, _, _, _ = self.delivered_run()
+        source = self.tmp / "house-review.json"
+        source.write_text(json.dumps(IMPORTED_REVIEW))
+        ledger = pathlib.Path(self.root, ".ddl", "events.jsonl")
+        second = self.tmp / "events-second-name.jsonl"
+        os.link(str(ledger), str(second))  # the ledger takes no line into a file with a second name
+        before = ledger.read_bytes()
+        code, stdout, stderr = self.call("turn", run, "review", "1.1", "--import", str(source),
+                                         "--reviewer", "house-review")
+        self.assertEqual((code, stdout), (2, ""), stderr)
+        self.assertEqual(stderr, "DDL turn: the ledger .ddl/events.jsonl took no review event (a symbolic link, a file "
+                                 "with a second name, or a failed write); the report's copy was removed and nothing "
+                                 "is recorded.\n")
+        self.assertEqual((ledger.read_bytes(), self.attempts(run), self.reviewers()), (before, [], []))
+        self.no("turn", run, "finding", "1.1", "F1", "true", says="version 1.1 has no Impact review that read it")
+        second.unlink()  # under one name again, the same import is recorded
+        self.assertEqual(self.review(run, "1.1", "--import", str(source), "--reviewer", "house-review")["status"],
+                         "reviewed")
+        self.assertEqual([event["reviewer"] for event in self.events("review")], ["house-review"])
 
 
 class KindsTest(RunFixture):
@@ -4939,19 +5225,47 @@ UNMEASURED = "not measured"
 # (one without usage, so the spread of their input is not measured). Codex: six requests told by its usage records
 # (one of them the request that compacts, which no count event tells), a compaction that names the tokens before it,
 # shell work under three names, a child and its child read from their count events, one told twice (not the session
-# another thread started, nor the one nobody started).
+# another thread started, nor the one nobody started). Each request is filed under its model with what its usage is
+# made of; a weight is in twentieths: 20 uncached, 25 write5m, 40 write1h, 2 read, 100 output, rounded half up.
+def model_part(requests, uncached, read, write5m, write1h, output, thinking):
+    weight = (20 * uncached + 25 * write5m + 40 * write1h + 2 * read + 100 * output + 10) // 20
+    return {"requests": requests, "uncached": uncached, "read": read, "write5m": write5m, "write1h": write1h,
+            "output": output, "thinking": thinking, "weight": weight}
+
+
+def worker_each(requests, models):
+    return {"requests": requests, "byModel": models, "rewrites": [], "protocolBytes": 0}
+
+
+CLAUDE_WORKERS = {"sample-model": model_part(3, 250, 900, 350, 0, 60, 3)}  # 1078
+CLAUDE_EACH = [worker_each(2, {"sample-model": model_part(2, 200, 500, 300, 0, 40, 3)}),
+               worker_each(1, {"sample-model": model_part(1, 50, 400, 50, 0, 20, 0)}), worker_each(0, {})]
 CONTEXT_CLAUDE_PARTS = {
     "lead": {"requests": 10, "input": {"first": 2000, "median": 4000, "p95": 9000, "max": 9000}, "cacheRead": 0.89,
-             "compactions": [{"trigger": "auto", "pre": 9100, "post": 1200, "next": 1500}]},
-    "workers": {"count": 3, "requests": 3, "input": {"median": UNMEASURED, "max": UNMEASURED}},
+             "compactions": [{"trigger": "auto", "pre": 9100, "post": 1200, "next": 1500}],
+             "byModel": {"sample-model": model_part(10, 2670, 42800, 2130, 400, 200, 8)},  # 11413
+             "rewrites": [], "protocolBytes": 0},
+    "workers": {"count": 3, "requests": 3, "input": {"median": UNMEASURED, "max": UNMEASURED},
+                "byModel": CLAUDE_WORKERS, "share": {"sample-model": 0.09}, "each": CLAUDE_EACH},  # 1078 / 12491
     "traffic": {"shell": {"calls": 1, "bytes": 14, "over": 0}, "reads": {"calls": 6, "bytes": 94, "over": 1, "repeats": 2},
                 "other": {"calls": 3, "bytes": 32}, "inputs": {"shell": 18, "write": 20, "agent": 42},
                 "handoffs": {"count": 1, "bytes": 25}}}
 CONTEXT_CLAUDE_UNMEASURED = ["workers.input.median", "workers.input.max"]
+# Codex: the model of the turn's context, but for the last request, whose own record names another; one request
+# wrote 300 tokens to the cache and one thought 4 of its output. The child runs the lead's model, the grandchild
+# another, so the workers' share of the lead's model is theirs over both, and of the others all or nothing.
 CONTEXT_CODEX_PARTS = {
     "lead": {"requests": 6, "input": {"first": 1000, "median": 2000, "p95": 5200, "max": 5200}, "cacheRead": 0.76,
-             "compactions": [{"trigger": UNMEASURED, "pre": 5200, "post": UNMEASURED, "next": 800}]},
-    "workers": {"count": 2, "requests": 3, "input": {"median": 400, "max": 900}},
+             "compactions": [{"trigger": UNMEASURED, "pre": 5200, "post": UNMEASURED, "next": 800}],
+             "byModel": {"sample-codex": model_part(5, 3000, 12000, 300, 0, 50, 4),  # 4825
+                         "sample-codex-max": model_part(1, 1000, 1000, 0, 0, 10, 0)},
+             "rewrites": [], "protocolBytes": 0},
+    "workers": {"count": 2, "requests": 3, "input": {"median": 400, "max": 900},
+                "byModel": {"sample-codex": model_part(2, 1000, 500, 0, 0, 20, 0),  # 1150
+                            "sample-codex-mini": model_part(1, 400, 0, 0, 0, 10, 0)},
+                "share": {"sample-codex": 0.19, "sample-codex-max": 0.0, "sample-codex-mini": 1.0},  # 1150 / 5975
+                "each": [worker_each(2, {"sample-codex": model_part(2, 1000, 500, 0, 0, 20, 0)}),
+                         worker_each(1, {"sample-codex-mini": model_part(1, 400, 0, 0, 0, 10, 0)})]},
     "traffic": {"shell": {"calls": 3, "bytes": 29, "over": 0},
                 "reads": {"calls": UNMEASURED, "bytes": UNMEASURED, "over": UNMEASURED, "repeats": UNMEASURED},
                 "other": {"calls": 3, "bytes": 56}, "inputs": {"shell": 39, "write": 79, "agent": 47},
@@ -4963,39 +5277,51 @@ CONTEXT_CODEX_UNMEASURED = ["lead.compactions.trigger", "lead.compactions.post",
 # (one a repeat: what was read before still tells), the one call that started a worker and its report.
 CONTEXT_CLAUDE_LATER = {
     "lead": {"requests": 5, "input": {"first": 8000, "median": 3000, "p95": 9000, "max": 9000}, "cacheRead": 0.87,
-             "compactions": [{"trigger": "auto", "pre": 9100, "post": 1200, "next": 1500}]},
-    "workers": {"count": 3, "requests": 3, "input": {"median": UNMEASURED, "max": UNMEASURED}},
+             "compactions": [{"trigger": "auto", "pre": 9100, "post": 1200, "next": 1500}],
+             "byModel": {"sample-model": model_part(5, 1540, 20800, 1660, 0, 100, 0)},  # 6195
+             "rewrites": [], "protocolBytes": 0},
+    "workers": dict(CONTEXT_CLAUDE_PARTS["workers"], share={"sample-model": 0.15}),  # 1078 / 7273
     "traffic": {"shell": {"calls": 0, "bytes": 0, "over": 0}, "reads": {"calls": 3, "bytes": 27, "over": 0, "repeats": 1},
                 "other": {"calls": 2, "bytes": 11}, "inputs": {"shell": 0, "write": 0, "agent": 42},
                 "handoffs": {"count": 1, "bytes": 25}}}
 # Without a record nothing is derived: every key holds the string, and `notMeasured` names each.
 CONTEXT_NOTHING = {
     "lead": {"requests": UNMEASURED, "input": dict.fromkeys(("first", "median", "p95", "max"), UNMEASURED),
-             "cacheRead": UNMEASURED, "compactions": UNMEASURED},
-    "workers": {"count": UNMEASURED, "requests": UNMEASURED, "input": {"median": UNMEASURED, "max": UNMEASURED}},
+             "cacheRead": UNMEASURED, "compactions": UNMEASURED, "byModel": UNMEASURED, "rewrites": UNMEASURED,
+             "protocolBytes": UNMEASURED},
+    "workers": {"count": UNMEASURED, "requests": UNMEASURED, "input": {"median": UNMEASURED, "max": UNMEASURED},
+                "byModel": UNMEASURED, "share": UNMEASURED, "each": UNMEASURED},
     "traffic": {"shell": dict.fromkeys(("calls", "bytes", "over"), UNMEASURED),
                 "reads": dict.fromkeys(("calls", "bytes", "over", "repeats"), UNMEASURED),
                 "other": dict.fromkeys(("calls", "bytes"), UNMEASURED),
                 "inputs": dict.fromkeys(("shell", "write", "agent"), UNMEASURED),
                 "handoffs": dict.fromkeys(("count", "bytes"), UNMEASURED)}}
-CONTEXT_NOTHING_NAMES = [
-    "lead.requests", "lead.input.first", "lead.input.median", "lead.input.p95", "lead.input.max", "lead.cacheRead",
-    "lead.compactions", "workers.count", "workers.requests", "workers.input.median", "workers.input.max",
+LEAD_NAMES = ["lead.requests", "lead.input.first", "lead.input.median", "lead.input.p95", "lead.input.max",
+              "lead.cacheRead", "lead.compactions", "lead.byModel", "lead.rewrites", "lead.protocolBytes"]
+WORKER_NAMES = ["workers.count", "workers.requests", "workers.input.median", "workers.input.max", "workers.byModel",
+                "workers.share", "workers.each"]
+CONTEXT_NOTHING_NAMES = LEAD_NAMES + WORKER_NAMES + [
     "traffic.shell.calls", "traffic.shell.bytes", "traffic.shell.over", "traffic.reads.calls", "traffic.reads.bytes",
     "traffic.reads.over", "traffic.reads.repeats", "traffic.other.calls", "traffic.other.bytes", "traffic.inputs.shell",
     "traffic.inputs.write", "traffic.inputs.agent", "traffic.handoffs.count", "traffic.handoffs.bytes"]
-NO_WORKERS = {"count": 0, "requests": 0, "input": {"median": UNMEASURED, "max": UNMEASURED}}
+TRAFFIC_START = len(LEAD_NAMES + WORKER_NAMES)  # where the names of the traffic begin
+NO_WORKERS = {"count": 0, "requests": 0, "input": {"median": UNMEASURED, "max": UNMEASURED}, "byModel": {}, "share": {},
+              "each": []}
 STARTUP_LIMITS = {"notebook": 64000, "guidance": 12000, "userGuidance": 12000, "memory": 6000,
                   "skills": 8000}  # bytes (the contract's)
 NOT_FOUND = CONTEXT_NOTHING["workers"]  # workers there were, or may have been, and no way to find their records
 
 
-def context_reply(ident, tokens, *blocks):
-    """A Claude assistant entry: one reply of `tokens` input (None: it names no usage) with its content blocks."""
-    message = {"id": ident, "role": "assistant", "content": list(blocks)}
+def context_reply(ident, tokens, *blocks, model="sample-model", read=0, write5m=0, write1h=0, output=1, thinking=0):
+    """A Claude assistant entry: one reply of `tokens` uncached input (None: it names no usage) by `model`, with the
+    input it read from the cache and wrote to it (kept 5 minutes and an hour), its output and the thinking in it, as
+    the host records them, and its content blocks."""
+    message = {"id": ident, "role": "assistant", "model": model, "content": list(blocks)}
     if tokens is not None:
-        message["usage"] = {"input_tokens": tokens, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
-                            "output_tokens": 1}
+        message["usage"] = {"input_tokens": tokens, "cache_creation_input_tokens": write5m + write1h,
+                            "cache_read_input_tokens": read,
+                            "cache_creation": {"ephemeral_5m_input_tokens": write5m, "ephemeral_1h_input_tokens": write1h},
+                            "output_tokens": output, "output_tokens_details": {"thinking_tokens": thinking}}
     return {"type": "assistant", "message": message}
 
 
@@ -5086,7 +5412,8 @@ class ContextTest(RunFixture):
                                "skippedLines": 1, "notMeasured": CONTEXT_CLAUDE_UNMEASURED})
         self.assertEqual(list(got), ["scope", "host", "lead", "workers", "traffic", "skippedLines", "notMeasured"])
         self.assertEqual([list(got[key]) for key in ("lead", "workers", "traffic")],
-                         [["requests", "input", "cacheRead", "compactions"], ["count", "requests", "input"],
+                         [["requests", "input", "cacheRead", "compactions", "byModel", "rewrites", "protocolBytes"],
+                          ["count", "requests", "input", "byModel", "share", "each"],
                           ["shell", "reads", "other", "inputs", "handoffs"]])
         # The same record through the other option form, with a language, and outside any project: the same numbers.
         for argv, cwd in ((["--transcript=" + str(CONTEXT_CLAUDE), "--runtime=claude", "--over=20", "--language", "ja"], None),
@@ -5097,20 +5424,22 @@ class ContextTest(RunFixture):
         told = self.claude_copy("told")
         os.remove(os.path.join(told[:-len(".jsonl")], "subagents", "agent-a3.jsonl"))
         self.assertEqual(self.measured("--runtime", "claude", "--transcript", told)["workers"],
-                         {"count": 2, "requests": 3, "input": {"median": 500, "max": 700}})
+                         dict(CONTEXT_CLAUDE_PARTS["workers"], count=2, input={"median": 500, "max": 700},
+                              each=CLAUDE_EACH[:2]))
         # A worker's record that cannot be read is a worker all the same, and nothing is known of its requests.
         alone = self.claude_copy("alone")
         if hasattr(os, "geteuid") and os.geteuid() != 0:
             os.chmod(os.path.join(alone[:-len(".jsonl")], "subagents", "agent-a2.jsonl"), 0)
             got = self.measured("--runtime", "claude", "--transcript", alone, "--over", "20")
-            self.assertEqual(got["workers"], {"count": 3, "requests": UNMEASURED, "input": NOT_FOUND["input"]})
-            self.assertEqual(got["notMeasured"], CONTEXT_NOTHING_NAMES[8:11])
+            # The others are told one by one; nothing is told of all of them together.
+            self.assertEqual(got["workers"], dict(NOT_FOUND, count=3, each=[CLAUDE_EACH[0], UNMEASURED, CLAUDE_EACH[2]]))
+            self.assertEqual(got["notMeasured"], WORKER_NAMES[1:])
         # The record alone, its subagents' directory gone although it shows a call that started a worker: the lead's
         # numbers stay, and the workers are not measured (a record that started none has none: NO_WORKERS, below).
         shutil.rmtree(alone[:-len(".jsonl")])
         got = self.measured("--runtime", "claude", "--transcript", alone, "--over", "20")
         self.assertEqual((got["lead"], got["traffic"]), (CONTEXT_CLAUDE_PARTS["lead"], CONTEXT_CLAUDE_PARTS["traffic"]))
-        self.assertEqual((got["workers"], got["notMeasured"]), (NOT_FOUND, CONTEXT_NOTHING_NAMES[7:11]))
+        self.assertEqual((got["workers"], got["notMeasured"]), (NOT_FOUND, WORKER_NAMES))
 
     def test_a_codex_rollout_counts_each_request_once_and_finds_the_sessions_it_started(self):
         got = self.measured("--runtime", "codex", "--transcript", str(CONTEXT_CODEX), "--over", "20")
@@ -5144,6 +5473,125 @@ class ContextTest(RunFixture):
         self.rows("bare/rollout-2026-11-20T12-05-00-child.jsonl", early)
         got = self.measured("--runtime", "codex", "--transcript", bare)
         self.assertEqual((got["lead"]["requests"], got["lead"]["cacheRead"], got["workers"]), (1, 0.5, NOT_FOUND))
+
+    def test_each_model_is_told_apart_with_its_weight_and_the_workers_share_of_its_family(self):
+        lead = self.rows("models.jsonl", [
+            context_reply("m1", 10, model="claude-opus-5-5", write1h=20000, output=100, thinking=40),
+            context_reply("m2", 5, model="claude-opus-5-5", read=20000, write1h=300, output=200),
+            context_reply("m3", 100, model="claude-haiku-5-5", write5m=1000, output=50)])
+        # A worker on a dated name of the lead's smaller model: the same model, so the same family.
+        self.rows("models/subagents/agent-w1.jsonl", [
+            context_reply("w1", 200, model="claude-haiku-5-5-20261001", read=1000, output=100)])
+        got = self.measured("--runtime", "claude", "--transcript", lead)
+        opus, haiku = model_part(2, 15, 20000, 0, 20300, 300, 40), model_part(1, 100, 0, 1000, 0, 50, 0)
+        self.assertEqual((opus["weight"], haiku["weight"]), (44115, 1600))  # each in its own model's uncached input
+        self.assertEqual(got["lead"]["byModel"], {"claude-opus-5-5": opus, "claude-haiku-5-5": haiku})
+        worker = {"claude-haiku-5-5-20261001": model_part(1, 200, 1000, 0, 0, 100, 0)}  # 800
+        self.assertEqual((got["workers"]["byModel"], got["workers"]["each"], got["notMeasured"]),
+                         (worker, [worker_each(1, worker)], []))
+        # The weights of two models are never added: the share is per family, theirs over the lead's and theirs.
+        self.assertEqual(got["workers"]["share"], {"claude-opus-5-5": 0.0, "claude-haiku-5-5": 0.33})  # 800 / 2400
+        self.assertEqual(ddl_run.model_line("claude-opus-5-5", opus),
+                         "claude-opus-5-5: 2 req, weight 44.1k [write1h 92% read 5% out 3%]")
+        self.assertEqual(ddl_run.model_line("claude-opus-5-5", model_part(94, 0, 19516000, 0, 272650, 74620, 0)),
+                         "claude-opus-5-5: 94 req, weight 2.87M [read 68% write1h 19% out 13%]")
+        # A reply whose cache write names no split says neither part, nor the thinking it does not name, nor a
+        # weight; a reply that names no model is filed under the words, and no family's share can then be told.
+        bare = {"type": "assistant", "message": {"id": "m4", "model": "claude-sonnet-5-5", "usage": {
+            "input_tokens": 7, "cache_creation_input_tokens": 50, "cache_read_input_tokens": 0, "output_tokens": 1}}}
+        got = self.measured("--runtime", "claude", "--transcript", self.rows("untold.jsonl", [
+            context_reply("m1", 10, model="claude-opus-5-5"), bare, context_reply("m5", 3, model=None)]))
+        self.assertEqual(got["lead"]["byModel"], {
+            "claude-opus-5-5": model_part(1, 10, 0, 0, 0, 1, 0),
+            "claude-sonnet-5-5": {"requests": 1, "uncached": 7, "read": 0, "write5m": UNMEASURED, "write1h": UNMEASURED,
+                                  "output": 1, "thinking": UNMEASURED, "weight": UNMEASURED},
+            UNMEASURED: model_part(1, 3, 0, 0, 0, 1, 0)})
+        self.assertEqual(ddl_run.model_line("claude-sonnet-5-5", got["lead"]["byModel"]["claude-sonnet-5-5"]),
+                         "claude-sonnet-5-5: 1 req, weight not measured")
+        self.assertEqual((got["workers"]["share"], got["notMeasured"]), (UNMEASURED, [
+            "lead.byModel.claude-sonnet-5-5.write5m", "lead.byModel.claude-sonnet-5-5.write1h",
+            "lead.byModel.claude-sonnet-5-5.thinking", "lead.byModel.claude-sonnet-5-5.weight", "lead.byModel.not measured",
+            "workers.input.median", "workers.input.max", "workers.share"]))
+
+    def test_a_large_cache_write_after_the_first_request_is_a_rewrite_with_the_wait_before_it(self):
+        at = lambda row, stamp: dict(row, timestamp="2026-11-20T" + stamp + ".000Z")
+        rows = [at(context_reply("r1", 10, write1h=40000), "10:00:00"),  # the first request writes the cache anyway
+                at(context_reply("r2", 10, read=40000, write5m=500), "10:01:00"),  # a minute later, a small write
+                at(context_reply("r3", 10, write1h=45000), "10:11:00"),  # ten idle minutes: the cache is written again
+                at(context_reply("r4", 10, read=45000, write5m=30000), "10:12:00"),  # not over the limit
+                at(context_reply("r5", 10, write5m=30001), "10:12:30"),  # over it without a wait: listed all the same
+                context_reply("r6", 10, write5m=31000)]  # no time: neither when nor after how long is known
+        path = self.rows("rewrites.jsonl", rows)
+        got = self.measured("--runtime", "claude", "--transcript", path)
+        self.assertEqual(got["lead"]["rewrites"], [
+            {"at": "2026-11-20T10:11:00.000Z", "tokens": 45000, "gapMinutes": 10.0},
+            {"at": "2026-11-20T10:12:30.000Z", "tokens": 30001, "gapMinutes": 0.5},
+            {"at": UNMEASURED, "tokens": 31000, "gapMinutes": UNMEASURED}])
+        self.assertEqual(got["notMeasured"][:2], ["lead.rewrites.at", "lead.rewrites.gapMinutes"])
+        # From a later start the first request counted is not the record's first: its wait is still told.
+        tally = ddl_run.Tally("claude", since=ddl_gate_core.iso_seconds("2026-11-20T10:11:00.000Z"))
+        ddl_run.claude_record(path, tally)
+        self.assertEqual(tally.rewrites, got["lead"]["rewrites"][:2])
+        # Codex: the rollout's one write field, at the time of its usage record.
+        rollout = self.rows("rewrite/rollout-2026-11-20T10-00-00-thread-r.jsonl", [
+            {"type": "session_meta", "timestamp": "2026-11-20T10:00:00.000Z", "payload": {"id": "thread-r"}}] + [
+            {"type": "token_usage_record", "timestamp": "2026-11-20T10:{}:00.000Z".format(minute), "payload": {"usage": {
+                "input_tokens": 50000 + read, "cached_input_tokens": read, "cache_write_input_tokens": 50000,
+                "output_tokens": 10, "reasoning_output_tokens": 0}}} for minute, read in (("00", 0), ("10", 2000))])
+        self.assertEqual(self.measured("--runtime", "codex", "--transcript", rollout)["lead"]["rewrites"],
+                         [{"at": "2026-11-20T10:10:00.000Z", "tokens": 50000, "gapMinutes": 10.0}])
+
+    def test_protocol_bytes_are_the_replies_to_the_calls_that_name_a_protocol_file(self):
+        home = "/home/user/.claude/skills/"
+        lead = self.rows("protocol.jsonl", [
+            context_reply("m1", 10, context_call("r1", "Read", file_path=home + "ddl-protocol/run.md"),
+                          context_call("r2", "Read", file_path=home + "realize/SKILL.md"),
+                          context_call("r3", "Read", file_path=home + "other/SKILL.md"),  # no command of DDL's
+                          context_call("r4", "Read", file_path="/work/notes/skills.md"),
+                          context_call("b1", "Bash", command="cat ~/.claude/skills/ddl-protocol/turn.md | sed -n 1,9p"),
+                          context_call("b2", "Bash", command="ls")),
+            context_result("r1", "p" * 300), context_result("r2", [{"type": "text", "text": "s" * 120}]),
+            context_result("r3", "o" * 1000), context_result("r4", "n" * 1000), context_result("b1", "t" * 50),
+            context_result("b2", "l" * 1000)])
+        # A worker's reads are its own: in its place among `each`, not in the lead's.
+        self.rows("protocol/subagents/agent-w1.jsonl", [
+            context_reply("w1", 10, context_call("x1", "Read", file_path="/work/.claude/skills/ddl-protocol/approval.md")),
+            context_result("x1", "a" * 70)])
+        got = self.measured("--runtime", "claude", "--transcript", lead)
+        self.assertEqual((got["lead"]["protocolBytes"], got["workers"]["each"][0]["protocolBytes"]), (470, 70))
+        # Codex reads through its shell: a command that names a protocol file, with whatever else it prints.
+        rollout = self.rows("protocol-codex/rollout-2026-11-20T10-00-00-thread-p.jsonl", [
+            {"type": "session_meta", "payload": {"id": "thread-p"}},
+            {"type": "response_item", "payload": {"type": "function_call", "name": "shell", "call_id": "c1", "arguments":
+                json.dumps({"command": ["bash", "-lc", "sed -n 1,80p .agents/skills/ddl-protocol/run.md"]})}},
+            {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "c1", "output": "r" * 64}},
+            {"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "call_id": "c2",
+                                                  "input": "cat .agents/skills/draft/SKILL.md"}},
+            {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c2", "output": "d" * 36}},
+            {"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "call_id": "c3",
+                                                  "input": "cat notes.md"}},
+            {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c3", "output": "n" * 9}}])
+        self.assertEqual(self.measured("--runtime", "codex", "--transcript", rollout)["lead"]["protocolBytes"], 100)
+
+    def test_a_codex_rollout_is_told_per_model_from_its_turns_and_its_usage_records(self):
+        got = self.measured("--runtime", "codex", "--transcript", str(CONTEXT_CODEX))
+        # The turn's model for five requests, the model its own record names for the last; uncached is the input
+        # less what was read from the cache, the one write field is `write5m`, thinking the reasoning output.
+        self.assertEqual(got["lead"]["byModel"], CONTEXT_CODEX_PARTS["lead"]["byModel"])
+        self.assertEqual([ddl_run.model_line(model, part) for model, part in got["lead"]["byModel"].items()], [
+            "sample-codex: 5 req, weight 4.83k [uncached 62% read 25% write5m 8% out 5%]",
+            "sample-codex-max: 1 req, weight 1.15k [uncached 87% read 9% out 4%]"])
+        self.assertEqual(got["workers"]["share"], CONTEXT_CODEX_PARTS["workers"]["share"])
+        # A request before any turn names its model has none; a count event without the write field says no write.
+        rollout = self.rows("untold/rollout-2026-11-20T12-00-00-thread-u.jsonl", [
+            {"type": "session_meta", "payload": {"id": "thread-u"}}, codex_count(700, 700, 300),
+            {"type": "turn_context", "payload": {"model": "sample-codex"}}, codex_count(1600, 900, 600)])
+        untold = {"requests": 1, "uncached": 400, "read": 300, "write5m": UNMEASURED, "write1h": UNMEASURED,
+                  "output": UNMEASURED, "thinking": UNMEASURED, "weight": UNMEASURED}
+        got = self.measured("--runtime", "codex", "--transcript", rollout)
+        self.assertEqual(got["lead"]["byModel"], {UNMEASURED: untold, "sample-codex": dict(untold, uncached=300, read=600)})
+        self.assertEqual((got["workers"]["share"], got["notMeasured"][:2]),
+                         (UNMEASURED, ["lead.byModel.not measured", "lead.byModel.not measured.write5m"]))
 
     def test_over_counts_the_results_past_the_named_size_in_bytes(self):
         self.assertEqual(ddl_run.CONTEXT_OVER, 8192)
@@ -5235,7 +5683,8 @@ class ContextTest(RunFixture):
                                           context_result("b1", "a\n"), "not json", "[1, 2]"])
         got = self.measured("--runtime", "claude", "--transcript", quiet)
         self.assertEqual(got["lead"], {"requests": 0, "input": dict.fromkeys(("first", "median", "p95", "max"), UNMEASURED),
-                                       "cacheRead": UNMEASURED, "compactions": []})
+                                       "cacheRead": UNMEASURED, "compactions": [], "byModel": {}, "rewrites": [],
+                                       "protocolBytes": 0})
         self.assertEqual((got["workers"], got["traffic"]["shell"], got["traffic"]["inputs"], got["skippedLines"]),
                          (NO_WORKERS, {"calls": 1, "bytes": 2, "over": 0}, {"shell": 2, "write": 0, "agent": 0}, 1))
         self.assertEqual(got["notMeasured"], ["lead.input.first", "lead.input.median", "lead.input.p95", "lead.input.max",
@@ -5291,7 +5740,7 @@ class ContextTest(RunFixture):
         run = self.start_run([{"id": name, "kind": "write"} for name in ("I1", "I2", "I3", "I4")])
         plan, scope = self.run_record(run)["report"], {"run": run}
         unread = ["skippedLines", "untimed", "returns"]  # no record of the lead's was read: none of them is known
-        names = CONTEXT_NOTHING_NAMES[:11] + ["runner"] + CONTEXT_NOTHING_NAMES[11:] + unread
+        names = CONTEXT_NOTHING_NAMES[:TRAFFIC_START] + ["runner"] + CONTEXT_NOTHING_NAMES[TRAFFIC_START:] + unread
         nothing = {"scope": scope, "host": UNMEASURED, **CONTEXT_NOTHING, "runner": UNMEASURED,
                    **dict.fromkeys(unread, UNMEASURED), "notMeasured": ["host"] + names}
         got = self.measured("--run", run)
@@ -5325,7 +5774,8 @@ class ContextTest(RunFixture):
         got = self.measured("--run", run)
         self.assertEqual((got["scope"], got["host"], got["lead"]["requests"], got["lead"]["input"]["first"],
                           got["lead"]["input"]["max"], got["untimed"], got["returns"]), (scope, "claude", 1, 321, 321, 1, []))
-        self.assertEqual((got["workers"], got["runner"]), (NO_WORKERS, runner))
+        # No worker: none of the lead's model is theirs.
+        self.assertEqual((got["workers"], got["runner"]), (dict(NO_WORKERS, share={"sample-model": 0.0}), runner))
         self.started("S-asker", self.rows("untimed.jsonl", [context_reply("m1", 321)]))
         self.assertEqual(self.measured("--run", run), dict(nothing, skippedLines=0, untimed=1,
                                                            notMeasured=CONTEXT_NOTHING_NAMES + ["returns"]))
@@ -5341,7 +5791,7 @@ class ContextTest(RunFixture):
         got, later = self.measured("--run", run, "--over", "20"), CONTEXT_CLAUDE_LATER
         self.assertEqual((got["lead"]["requests"], got["lead"]["input"]["first"], got["lead"]["input"]["max"],
                           got["workers"], got["traffic"], got["skippedLines"], got["untimed"]),
-                         (6, 321, 9000, later["workers"], later["traffic"], 1, 1))
+                         (6, 321, 9000, dict(later["workers"], share={"sample-model": 0.14}), later["traffic"], 1, 1))
         self.assertEqual(got["returns"], [{"after": "conversation", "next": 8000}, {"after": "compaction", "next": 1500}])
         # A conversation without an entry in the Run adds nothing, and the one after it came back to nothing.
         self.started("S-asker", self.rows("before.jsonl", small[:1]))
@@ -5357,7 +5807,8 @@ class ContextTest(RunFixture):
         record.write_text(json.dumps(dict(self.run_record(run), startedAt="2026-11-20T10:00:34.000Z")))
         got = self.measured("--run", run)
         self.assertEqual((got["lead"]["requests"], got["workers"]),  # one of the two names no usage
-                         (0, {"count": 2, "requests": 1, "input": NOT_FOUND["input"]}))
+                         (0, {"count": 2, "requests": 1, "input": NOT_FOUND["input"], "byModel": CLAUDE_EACH[1]["byModel"],
+                              "share": {"sample-model": 1.0}, "each": [CLAUDE_EACH[1], CLAUDE_EACH[2]]}))
         peers = self.run_dir(run) / "peers.json"
         joined = json.loads(peers.read_text())
         joined["peers"]["codex-lead"]["session"] = "S-peer"  # as the gate's hook binds it
@@ -5750,6 +6201,218 @@ class ContextTest(RunFixture):
             "startup.notebook", "startup.memory", "startup.skills.plugins", "startup.skills.switchedOff", "notebookForm",
             "notebookWhole"])
 
+    def observed(self, *argv, cwd=None, code=0):
+        """The lines `context --observe` prints, with its exit status and nothing on standard error."""
+        got, stdout, stderr = self.call("context", "--observe", *argv, cwd=cwd)
+        self.assertEqual((got, stderr), (code, ""), stdout)
+        return stdout.splitlines()
+
+    def observe_home(self):
+        """The fake home's records, each changed a given number of seconds ago: a Claude conversation of
+        /work/sample-app with a worker, one of a project whose record names no working directory, one that holds no
+        entry of Claude's, one that cannot be read (where the test's user cannot read a file it locked), one of two
+        hours ago; a Codex rollout with the rollout of the session it started; a linked directory that is not
+        followed. The time of the first field record, and the field records that were there before."""
+        now, claude, days = time.time(), self.home / ".claude" / "projects", self.home / ".codex" / "sessions"
+        at = lambda row, stamp, **more: dict(row, timestamp="2026-12-17T10:" + stamp + ".000Z", **more)
+        here = {"cwd": "/work/sample-app"}
+        records = {
+            claude / "-work-sample-app" / "s-new.jsonl": (100, [
+                at(user_text("go"), "00:00", **here),
+                at(context_reply("m1", 10, context_call("r1", "Read", file_path="/h/.claude/skills/ddl-protocol/run.md"),
+                                 model="claude-opus-5-5", write1h=40000, output=100), "00:05", **here),
+                at(context_result("r1", "p" * 300), "00:06", **here),
+                at(context_reply("m2", 20, model="claude-opus-5-5", read=40000, write5m=500, output=50), "01:00", **here),
+                # Ten idle minutes: the cache is written again; a minute later another large write, after no wait.
+                at(context_reply("m3", 30, model="claude-opus-5-5", write1h=45000, output=10), "11:00", **here),
+                at(context_reply("m4", 40, model="claude-opus-5-5", read=45000, write5m=31000, output=10), "12:00", **here),
+                at(context_reply("m5", 5, context_call("t1", "Agent", prompt="look"), model="claude-opus-5-5",
+                                 read=76000, output=20), "13:00", **here),
+                at(context_result("t1", "done"), "20:00", **here)]),
+            claude / "-work-sample-app" / "s-new" / "subagents" / "agent-w1.jsonl": (90, [
+                context_reply("w1", 100, context_call("x1", "Read", file_path="/h/.claude/skills/realize/SKILL.md"),
+                              model="claude-haiku-5-5", read=1000, output=50), context_result("x1", "s" * 70)]),
+            claude / "-work-sample-app" / "s-old.jsonl": (7200, [context_reply("o1", 10, model="claude-opus-5-5")]),
+            claude / "-work-other" / "s-other.jsonl": (300, [context_reply("e1", 700, model="claude-opus-5-5")]),
+            claude / "-work-other" / "s-foreign.jsonl": (400, [{"hello": 1}]),
+            claude / "-work-other" / "s-locked.jsonl": (500, [context_reply("l1", 10)]),
+            self.tmp / "outside" / "s-outside.jsonl": (50, [context_reply("x1", 10)]),
+            days / "2026" / "12" / "17" / "rollout-2026-12-17T10-00-00-thread-c.jsonl": (200, [
+                {"type": "session_meta", "timestamp": "2026-12-17T10:00:00.000Z",
+                 "payload": {"id": "thread-c", "cwd": "/work/codex-app"}},
+                {"type": "turn_context", "payload": {"model": "sample-codex"}}] + [
+                {"type": "token_usage_record", "timestamp": "2026-12-17T10:0{}:00.000Z".format(minute), "payload": {
+                    "usage": {"input_tokens": total, "cached_input_tokens": read, "cache_write_input_tokens": 0,
+                              "output_tokens": output, "reasoning_output_tokens": thought}}}
+                for minute, total, read, output, thought in ((0, 1000, 0, 10, 0), (1, 3000, 1000, 20, 5))]),
+            days / "2026" / "12" / "17" / "rollout-2026-12-17T10-02-00-thread-d.jsonl": (150, [
+                {"type": "session_meta", "payload": {"id": "thread-d", "cwd": "/work/codex-app", "source": {
+                    "subagent": {"thread_spawn": {"parent_thread_id": "thread-c"}}}}},
+                {"type": "turn_context", "payload": {"model": "sample-codex-mini"}},
+                {"type": "token_usage_record", "payload": {"usage": {
+                    "input_tokens": 500, "cached_input_tokens": 0, "cache_write_input_tokens": 0, "output_tokens": 5,
+                    "reasoning_output_tokens": 0}}}])}
+        for path, (ago, rows) in records.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+            os.utime(str(path), (now - ago, now - ago))
+        os.symlink(str(self.tmp / "outside"), str(claude / "-work-linked"))
+        locked = hasattr(os, "geteuid") and os.geteuid() != 0
+        if locked:
+            os.chmod(str(claude / "-work-other" / "s-locked.jsonl"), 0)
+        else:  # a user who reads every file: no record it cannot read
+            os.remove(str(claude / "-work-other" / "s-locked.jsonl"))
+        field = pathlib.Path(self.root, ".ddl", "field")
+        field.mkdir(parents=True)
+        named = lambda days: time.strftime("%Y%m%dT%H%M%S.000Z.json", time.gmtime(now - days * 86400))
+        before = {"old": field / named(15), "recent": field / named(13), "other": field / "notes.txt"}
+        for path in before.values():
+            path.write_text("{}\n")
+        return now, locked, before
+
+    def test_observe_prints_a_block_per_conversation_changed_in_the_last_hour_and_keeps_a_field_record(self):
+        now, locked, before = self.observe_home()
+        lines = self.observed()
+        sample = ["sample-app (claude s-new): lead claude-opus-5-5, 5 requests, context median 45k, max 76k, 0 compactions",
+                  "  claude-opus-5-5: 5 req, weight 227k [write1h 75% write5m 17% read 7%]",
+                  "  workers 1, share claude-opus-5-5 0%, claude-haiku-5-5 100%",
+                  "  workers claude-haiku-5-5: 1 req, weight 450 [out 56% uncached 22% read 22%]",
+                  "  rewrites after waits 2 (76k tokens, 1 after a gap over 5 min) · protocol 370 B (workers 70 B)"]
+        codex = ["codex-app (codex thread-c): lead sample-codex, 2 requests, context median 1k, max 3k, 0 compactions",
+                 "  sample-codex: 2 req, weight 3.25k [uncached 92% out 5% read 3%]",
+                 "  workers 1, share sample-codex 0%, sample-codex-mini 100%",
+                 "  workers sample-codex-mini: 1 req, weight 525 [uncached 95% out 5%]",
+                 "  rewrites after waits 0 (0 tokens, 0 after a gap over 5 min) · protocol 0 B (workers 0 B)"]
+        # A record without a working directory is named by its directory; one that cannot be read gives its reason.
+        other = ["other (claude s-other): lead claude-opus-5-5, 1 requests, context median 1k, max 1k, 0 compactions",
+                 "  claude-opus-5-5: 1 req, weight 705 [uncached 99% out 1%]", "  workers 0",
+                 "  rewrites after waits 0 (0 tokens, 0 after a gap over 5 min) · protocol 0 B (workers 0 B)",
+                 "other (claude -foreign): not read: no entry of a Claude record"]
+        unread = ["other (claude s-locked): not read: Permission denied"] if locked else []
+        total = ("Total: {} conversations ({} not read), 8 lead requests, 2 workers, rewrites after waits 2 (76k tokens, "
+                 "1 after a gap over 5 min), protocol 370 B").format(4 + len(unread), 1 + len(unread))
+        self.assertEqual(lines[:-1], sample + codex + other + unread + [total])  # newest first; no worker's own block
+        saved = re.fullmatch(r"Saved: (\.ddl/field/\d{8}T\d{6}\.\d{3}Z\.json)", lines[-1])
+        self.assertTrue(saved, lines[-1])
+        # The field record: the whole, in the order printed; records named for over 14 days ago are gone.
+        record = json.loads(pathlib.Path(self.root, saved[1]).read_text(encoding="utf-8"))
+        self.assertEqual(list(record), ["observedAt", "since", "conversations", "total"])
+        self.assertAlmostEqual(ddl_gate_core.iso_seconds(record["observedAt"]) - ddl_gate_core.iso_seconds(record["since"]),
+                               3600, delta=0.002)
+        self.assertEqual([(entry["project"], entry["host"], entry["session"], entry.get("notRead")) for entry in
+                          record["conversations"]],
+                         [("sample-app", "claude", "s-new", None), ("codex-app", "codex", "thread-c", None),
+                          ("other", "claude", "s-other", None),
+                          ("other", "claude", "s-foreign", "no entry of a Claude record")] +
+                         [("other", "claude", "s-locked", "Permission denied")] * locked)
+        first = record["conversations"][0]
+        self.assertEqual(list(first), ["project", "directory", "host", "session", "path", "modified", "lead", "workers",
+                                       "traffic", "skippedLines", "notMeasured"])
+        self.assertEqual((first["directory"], first["path"], first["lead"]["rewrites"][0]["gapMinutes"]),
+                         ("-work-sample-app", str(self.home / ".claude/projects/-work-sample-app/s-new.jsonl"), 10.0))
+        self.assertEqual(record["total"], {"conversations": 4 + locked, "notRead": 1 + locked, "requests": 8,
+                                           "workers": 2, "rewrites": {"count": 2, "tokens": 76000, "waited": 1},
+                                           "protocolBytes": 370})
+        field = pathlib.Path(self.root, ".ddl", "field")
+        self.assertEqual(sorted(path.name for path in field.iterdir()),
+                         sorted([before["recent"].name, "notes.txt", pathlib.Path(saved[1]).name]))
+        self.assertEqual(oct(os.stat(str(field / pathlib.Path(saved[1]).name)).st_mode & 0o777), "0o600")
+        # From a time three hours ago the older conversation is there too, and the records stay as they were.
+        since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 3 * 3600))
+        lines = self.observed("--since", since)
+        # Its record names no working directory: its project is the part of the directory's name after the last dash.
+        self.assertIn("app (claude s-old): lead claude-opus-5-5, 1 requests, context median 0k, max 0k, 0 compactions",
+                      lines)
+        self.assertNotIn("s-outsi", "\n".join(lines))  # the linked directory is never followed
+
+    def test_observe_keeps_a_lead_whose_workers_changed_and_follows_no_link(self):
+        now, claude, days = time.time(), self.home / ".claude" / "projects", self.home / ".codex" / "sessions" / "2026" / "12" / "17"
+        rows = lambda ident: [context_reply(ident, 10, model="claude-opus-5-5")]
+        put = lambda path, entries, ago: (path.parent.mkdir(parents=True, exist_ok=True),
+                                          path.write_text("".join(json.dumps(row) + "\n" for row in entries)),
+                                          os.utime(str(path), (now - ago, now - ago)))
+        # A lead idle for two hours whose worker wrote a minute ago is observed; one whose worker is old is not.
+        put(claude / "-work-waiting" / "s-wait.jsonl", rows("a"), 7200)
+        put(claude / "-work-waiting" / "s-wait" / "subagents" / "agent-w.jsonl", rows("b"), 60)
+        put(claude / "-work-waiting" / "s-idle.jsonl", rows("c"), 7200)
+        put(claude / "-work-waiting" / "s-idle" / "subagents" / "agent-w.jsonl", rows("d"), 7200)
+        meta = lambda ident, parent=None: [{"type": "session_meta", "payload": dict(
+            {"id": ident, "cwd": "/work/cx"}, **({"source": {"subagent": {"thread_spawn": {"parent_thread_id": parent}}}}
+                                                 if parent else {}))}, {"type": "turn_context", "payload": {"model": "m"}},
+            {"type": "token_usage_record", "payload": {"usage": {"input_tokens": 10, "cached_input_tokens": 0,
+             "cache_write_input_tokens": 0, "output_tokens": 1, "reasoning_output_tokens": 0}}}]
+        put(days / "rollout-2026-12-17T08-00-00-lead.jsonl", meta("lead"), 7200)
+        put(days / "rollout-2026-12-17T08-01-00-kid.jsonl", meta("kid", "lead"), 60)
+        # Links are skipped: a linked project directory, a linked worker file, a linked subagents directory.
+        outside = self.tmp / "outside"
+        put(outside / "s-out.jsonl", rows("e"), 30)
+        os.symlink(str(outside), str(claude / "-work-linked"))
+        put(outside / "agent-x.jsonl", rows("f"), 30)
+        put(claude / "-work-links" / "s-link.jsonl", rows("g"), 7200)
+        (claude / "-work-links" / "s-link" / "subagents").mkdir(parents=True)
+        os.symlink(str(outside / "agent-x.jsonl"), str(claude / "-work-links" / "s-link" / "subagents" / "agent-x.jsonl"))
+        put(claude / "-work-dirs" / "s-dir.jsonl", rows("h"), 7200)
+        os.symlink(str(outside), str(claude / "-work-dirs" / "s-dir"))
+        text = "\n".join(self.observed())
+        self.assertIn("(claude s-wait)", text)
+        self.assertIn("(codex lead)", text)
+        self.assertNotIn("s-idle", text)
+        for name in ("s-out", "s-link", "s-dir"):
+            self.assertNotIn(name, text)
+        self.assertEqual(ddl_run.claude_workers(str(claude / "-work-links" / "s-link.jsonl")), [])
+        self.assertIsNone(ddl_run.claude_workers(str(claude / "-work-dirs" / "s-dir.jsonl")))
+
+    def test_observe_does_not_follow_a_root_that_is_a_link(self):
+        now = time.time()
+        real = self.tmp / "elsewhere"
+        path = real / "-work-x" / "s-x.jsonl"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(context_reply("a", 10, model="claude-opus-5-5")) + "\n")
+        os.utime(str(path), (now - 30, now - 30))
+        (self.home / ".claude").mkdir(parents=True)
+        os.symlink(str(real), str(self.home / ".claude" / "projects"))
+        text = "\n".join(self.observed())
+        self.assertNotIn("s-x", text)
+        self.assertIn("symbolic link", text)
+
+    def test_observe_keeps_the_projects_named_and_speaks_japanese(self):
+        self.observe_home()
+        heads = lambda lines: [line.split(":")[0] for line in lines[:-2] if not line.startswith("  ")]
+        for names, shown in ((["-work-other"], ["other (claude s-other)", "other (claude -foreign)"]),
+                             (["codex-app"], ["codex-app (codex thread-c)"]),
+                             (["-work-codex-app", "sample-app"], ["sample-app (claude s-new)", "codex-app (codex thread-c)"])):
+            with self.subTest(names=names):
+                lines = self.observed("--projects", *names)
+                self.assertEqual([head for head in heads(lines) if "s-locked" not in head], shown)
+                saved = re.fullmatch(r"Saved: (\.ddl/field/.*)", lines[-1])
+                record = json.loads(pathlib.Path(self.root, saved[1]).read_text(encoding="utf-8"))
+                self.assertEqual(record["projects"], names)
+        lines = self.observed("--language", "ja", "--projects=sample-app")
+        self.assertEqual(lines[:6], [
+            "sample-app（claude s-new）: lead claude-opus-5-5、リクエスト 5 件、コンテキスト 中央値 45k、最大 76k、"
+            "コンパクション 0 回",
+            "  claude-opus-5-5: 5 req, weight 227k [write1h 75% write5m 17% read 7%]",
+            "  ワーカー 1 本、割合 claude-opus-5-5 0%, claude-haiku-5-5 100%",
+            "  ワーカー claude-haiku-5-5: 1 req, weight 450 [out 56% uncached 22% read 22%]",
+            "  待ちの後の書き直し 2 回（76k トークン、5 分を超える空白の後 1 回）・プロトコル 370 B（ワーカー 70 B）",
+            "合計: 会話 1 件（読めない 0 件）、lead リクエスト 5 件、ワーカー 1 本、待ちの後の書き直し 2 回（76k トークン、"
+            "5 分を超える空白の後 1 回）、プロトコル 370 B"])
+        self.assertTrue(lines[6].startswith("保存: .ddl/field/"), lines[6])
+        lines = self.observed("--language", "ja", "--projects", "-work-other")
+        self.assertIn("other（claude -foreign）: 読めません: Claude の記録の行がありません", lines)
+        # Outside a DDL project the blocks are printed and nothing is written.
+        lines = self.observed("--projects", "codex-app", cwd=self.tmp / "elsewhere")
+        self.assertEqual(lines[-1], "Not saved: outside a DDL project")
+        self.assertFalse((self.tmp / "elsewhere" / ".ddl").exists())
+        # A ledger that cannot take the record: the blocks all the same, the reason, exit 1.
+        field = pathlib.Path(self.root, ".ddl", "field")
+        shutil.rmtree(str(field))
+        field.write_text("")
+        lines = self.observed("--projects", "codex-app", code=1)
+        self.assertEqual((lines[0], lines[-1]), ("codex-app (codex thread-c): lead sample-codex, 2 requests, context median "
+                                                 "1k, max 3k, 0 compactions", "Not saved: .ddl/field is no directory of "
+                                                                              "the ledger's own"))
+
     def test_a_usage_error_exits_2_and_prints_nothing(self):
         for argv in ([], ["--bogus"], ["--session"], ["--session", ""], ["--session", "S", "--run", "N-0123456789ab"],
                      ["--transcript", "x"], ["--transcript", "x", "--runtime", "gemini"],
@@ -5762,9 +6425,19 @@ class ContextTest(RunFixture):
                      ["--check", "--runtime", "claude"], ["--check", "--startup"], ["--check", "--cwd", ""],
                      ["--check", "--cwd", str(self.tmp / "no-such-directory")],  # nothing would be checked there
                      ["--check", "--cwd", str(self.project / "CLAUDE.md")],
-                     ["--check=1"], ["--check", "--check"], ["--check", "--session", "S"]):
+                     ["--check=1"], ["--check", "--check"], ["--check", "--session", "S"],
+                     ["--observe", "--run", "N-0123456789ab"], ["--observe", "--session", "S"],
+                     ["--observe", "--transcript", "x", "--runtime", "claude"], ["--observe", "--startup"],
+                     ["--observe", "--check"], ["--observe", "--over", "1"], ["--observe", "--cwd", "."],
+                     ["--observe", "--projects"], ["--observe", "--projects", "--since", "2026-12-17T10:00:00Z"],
+                     ["--observe", "--projects=", "a"], ["--observe", "--projects", "a", "--projects", "b"],
+                     ["--observe", "--language", "!"], ["--observe=1"], ["--observe", "--observe"]):
             with self.subTest(argv=argv):
                 self.refuses(*argv)
+        for since in ("2026-12-17T10:00:00", "yesterday", ""):  # a time without its offset is no time
+            with self.subTest(since=since):
+                self.refuses("--observe", "--since", since, says="--since takes a time with its offset")
+        self.assertFalse(pathlib.Path(self.root, ".ddl", "field").exists())
         self.assertEqual(self.events("session-start"), [])  # and it wrote nothing
 
     def test_context_keep_and_turn_are_the_last_run_words_and_context_and_turn_need_no_class(self):

@@ -23,6 +23,7 @@ Commands address sections by heading name; a project uses only those it needs an
 | `## Acceptance Gates` | Conditions for done: mechanical and human gates | `/draft`; `/realize` (marks); `/reflect` (retires) | `/draft`, `/realize`, `/validate`, `/reflect` |
 | `## Validation` | Per-scope mechanical checks | human, `/reflect` | `/validate`, `/realize`, `/commit`, `/refactoring` |
 | `## Turn` | Turn contract (Turn Syntax) | `/draft`, approved by the human; never the Turn lead | the Turn lead at a finding, `/draft` |
+| `## GitHub` | The private repository of Card branches and pull requests (Formats) | the human, through `/draft` | Close, the Turn lead, the gate |
 
 Close ([Close](close.md)) writes wherever `/reflect` writes, the same way.
 
@@ -56,6 +57,7 @@ Close ([Close](close.md)) writes wherever `/reflect` writes, the same way.
 - Binding Decisions header: `| Decision | Why it binds | Source |`; `| Decision | Scope | Why it binds | Source |` when scopes bind different technologies.
 - Source cell: the human's dated quoted words, `approved /draft report (<date>)` for a row approved with a report, or `approved in /realize plan (<date>)` for a delegated choice.
 - Unbound line, under the table: `Unbound: <topic> — options A / B (delegated to /realize | awaiting choice)`.
+- GitHub section: one line `- Repository: <owner>/<repo>`; a fenced line is ignored, a repeated or malformed one is a problem.
 - Direction header: `| Stage | Work (parallel lanes) | Human sees | Gate |`.
 - Approved plan line, under the table: `Approved plan (<date>): files to touch, approach, Unbound choices made`.
 - Pass mark: `passed <date>`, in the stage's Gate cell for Direction and after the gate for Acceptance Gates.

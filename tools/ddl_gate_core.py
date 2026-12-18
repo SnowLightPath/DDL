@@ -48,11 +48,21 @@ tools/ddl_run.py beside this file, which `main` imports for those words only (`d
 too, alike); no hook event imports it. The resource table they read is this module's (read_resource_table, below).
 
 prepare-report reads JSON {language, decision, recommendation, consequence, detail, options?,
-multiSelect?, grant?, confirm?, holds?, queue?, provisional?, kind?, gate?, turn?} on stdin, writes report.md and
+multiSelect?, grant?, confirm?, holds?, queue?, provisional?, kind?, gate?, turn?, pr?} on stdin, writes report.md and
 report.json under `<state dir>/reports/<id>/`, and prints {reportId, report, question, nativeRequest}. `turn: true`
 (with `kind: turn`, without `grant`) builds a Turn grant from the notebook's `## Turn` (turn_grant: the contract's
-paths and days, the classes TURN_CLASSES, `turn` {repo, delivery, rollback, contract}) once the contract reads
-whole and `gh repo view` reports its Card repository private; the visibility is a mark of the report.
+paths and days, the classes TURN_CLASSES (`pr` only when the notebook's `## GitHub` names a repository), `turn`
+{repo, delivery, rollback, contract}) once the contract reads whole and `gh repo view` reports its Card repository
+(and the `## GitHub` one) private; the visibility is a mark of the report. A plan's grant may name `pr` and `card`
+only when `## GitHub` names a repository gh reports private. That repository is the report's mark `github`, and
+the approved grant's record keeps it as `grant.github`. `pr: {number, head}` presents that pull request of the
+`## GitHub` repository (gh must report it private) at that head: the gate sets the answers Merge, Fix, Delete and
+Wait, and records the one submitted beside the grants, as `<project key>/answers/R-<id>.json`, for 7 days and the
+conversation that asked (pull_presentation, proved_answer). Beside them too, a Turn's `turn review` and `turn finding`
+keep what another model's review of a version's head found, and the head's verification record while no confirmed
+ordinary-use finding is left, in that review or an earlier one of the head, and that review read the Turn's own range
+(`<project key>/verified/<head>.json`, record_review): with it the lead merges unasked a pull request at that head that
+changes no notebook file (unasked_merge).
 prepare-git-review reads JSON {language: en|ja, operations: [{cwd, command}, ...]}, snapshots the staged changes and push
 targets, writes review detail in the private state directory, and prints the same shape with
 reviewId. Neither creates approval; invalid input prints `DDL STOP: …` / `DDL Git review: …` on
@@ -189,8 +199,12 @@ Decisions (JSON on stdout; the exit status is always 0):
                       of its `reach = ssh:<alias>`, a resource with `confirm` is never covered (nothing)
                       and a `codex:` one never by ssh; a path, class or machine outside every
                       active grant, or an exit behind ssh -> "deny"; a Turn grant's classes: its Delivery
-                      and Rollback by their exact text (turn_command), and a Card call (card_call, from no
-                      child agent; any other `gh issue`, `gh label` or `gh api` -> "deny"); the notebook it
+                      and Rollback by their exact text (turn_command), a Card call (card_call, from no
+                      child agent; any other `gh issue`, `gh label` or `gh api` -> "deny") and with Pull
+                      requests a pull request call (pr_call; `gh pr merge` but its one answered form
+                      (pull_merge, which needs no grant), `gh api` and any other `gh pr` -> "deny"; closing one
+                      that changes the notebook needs the answer Delete: pull_close), each read past wrappers and
+                      in a shell's `-c` (gh_refusal); the notebook it
                       names literally is its lead's to edit unless the edit changes `## Turn` (turn_notes);
                       a protected file (Git's files, CI workflows, .ddl/, an agent's, editor's or direnv's
                       settings, an instruction
@@ -424,6 +438,7 @@ RUN_STATUSES = ("ready", "running", "done", "failed", "dropped")  # an item's st
 DEFAULT_PORTS = {"ssh": 22, "git+ssh": 22, "ssh+git": 22, "https": 443, "http": 80, "git": 9418, "ftp": 21, "ftps": 990}
 COMMIT_HOOKS = ("pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "reference-transaction",
                 "post-index-change", "pre-auto-gc", "post-rewrite")  # hooks a commit may run
+MERGE_HOOKS = COMMIT_HOOKS + ("pre-merge-commit", "post-merge")  # and those a merge or a fetch may run besides
 PIN_STEP_ALLOW = "DDL: a step of the pin in Git review {}"
 _git_review_deadline = None
 
@@ -449,7 +464,7 @@ LANGUAGE_CODE = _Pattern("LANGUAGE_CODE", r"[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8}
 MIN_OPTIONS, MAX_OPTIONS = 2, 4  # the bounds of one native Claude question's options
 REPORT_VERSION = 3  # the report.json schema; a change of fields bumps it (2: grant and projectKey; 3: confirm)
 REPORT_INPUT_KEYS = {"language", "decision", "recommendation", "consequence", "detail", "options", "multiSelect",
-                     "grant", "confirm", "holds", "queue", "provisional", "replaces", "kind", "gate", "turn"}
+                     "grant", "confirm", "holds", "queue", "provisional", "replaces", "kind", "gate", "turn", "pr"}
 REPORT_KINDS = ("plan", "gate", "confirm", "decision", "draft", "turn")  # a question's kind, when the input names it
 PROMOTE_LABELS = {"ja": "上げる候補", "en": "Promote"}
 REPORT_LINE_KEYS = ("decision", "recommendation", "consequence")
@@ -480,8 +495,11 @@ REPORT_OPTIONAL_KEYS = ("holds", "queue", "provisional", "replaces")
 # `root` is the resolved ledger root of the project the report was prepared in, beside `projectKey`: its grant and
 # confirmations are recorded for that project (report_project). A report prepared outside a DDL project has none,
 # and neither has an older gate's record, which therefore records nothing. `visibility` is what `gh repo view` said of
-# a Turn grant's Card repository when it was prepared (turn_grant).
-REPORT_MARK_KEYS = ("kind", "gate", "promote", "commitHooks", "secondHooks", "root", "visibility")
+# a Turn grant's Card repository when it was prepared (turn_grant). `github` is the private repository the notebook's
+# `## GitHub` names, for a grant with `pr` (or a plan's `card`): the approved grant's record keeps it (proved_grant),
+# while the grant the report hashes stays as it was given. `pr` {repo, number, head} is the pull request a report
+# presents to the person (pull_presentation): its four answers are the gate's, and each is recorded (proved_answer).
+REPORT_MARK_KEYS = ("kind", "gate", "promote", "commitHooks", "secondHooks", "root", "visibility", "github", "pr")
 HOLD_ITEMS = (1, 16)  # items one question may hold
 RUN_ID_SOURCE, ITEM_ID_SOURCE = r"N-[0-9a-f]{12}", r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}"  # as tools/ddl_run.py reads them
 SNAPSHOT_REFS = "refs/ddl/snapshots/"
@@ -497,6 +515,13 @@ PROVISIONAL_EXIT = ("DDL provisional: {} is not answered yet; a provisional deci
 QUEUED_HOLD = ("DDL queued: {} holds {} and is not answered yet; ask it (in a batch with the other queued questions) and "
                "wait for its answer")
 QUEUED_NOTICE = "DDL: queued questions not asked yet: {}. Ask them together in one question call."
+# Codex's wording of the two (pending_text): its question tool asks one question per call (batch_guard refuses more),
+# so the queued questions go one at a time, back to back at one break, or as one report when they fit together.
+CODEX_QUEUED = {QUEUED_HOLD: ("DDL queued: {} holds {} and is not answered yet; ask it (one question at a time, back to "
+                              "back with the other queued questions at one break) and wait for its answer"),
+                QUEUED_NOTICE: ("DDL: queued questions not asked yet: {}. Ask them one at a time, back to back at one "
+                                "break with nothing else between, or as one combined report when their decisions are "
+                                "compatible.")}
 QUEUED_GIT_NOTICE = "DDL: queued Git reviews not asked yet: {}. Ask each alone at a break, with the human there."
 # A queued Git review (an Exit gate, Turn): its input keys, and the SHA a push of it names its commit by.
 GIT_REVIEW_INPUT_KEYS = ("language", "operations", "queue", "replaces")
@@ -557,9 +582,9 @@ SLEEP_MS = 12 * 60 * 60 * 1000  # the longest one `sleep` takes: `duration_ms` i
 
 
 def pending_text(runtime, text):
-    """`text`, one of the texts that tell a host what to do while a decision is pending, in that host's wording:
-    Codex's own where it has one (CODEX_TEXTS), else the text itself, which is Claude's."""
-    return CODEX_TEXTS.get(text, text) if runtime == "codex" else text
+    """`text`, one of the texts that tell a host what to do while a decision is pending or queued, in that host's
+    wording: Codex's own where it has one (CODEX_TEXTS, CODEX_QUEUED), else the text itself, which is Claude's."""
+    return CODEX_TEXTS.get(text, CODEX_QUEUED.get(text, text)) if runtime == "codex" else text
 
 
 # Codex Desktop can wrap the gate's JSON in four steps: content list, text, parsed exec result,
@@ -578,11 +603,15 @@ PREPARE_HEAD = _Pattern("PREPARE_HEAD", r"python3(?:[ \t]+-I)?[ \t]+(.+?)[ \t]+(
 GRANT_KEYS = ("paths", "commands", "machines", "handover", "budget", "expires")
 GRANT_COMMANDS = ("build", "test", "check", "snapshot", "remote-run", "commit")
 # A Turn grant's own classes (the Turn operation's Formats): only a grant the gate builds from the notebook's `## Turn`
-# (turn_grant) names them, and it alone carries `turn` {repo, delivery, rollback, contract}; a plan naming one is refused.
-TURN_COMMANDS = ("card", "deliver", "rollback")
+# (turn_grant) names them, and it alone carries `turn` {repo, delivery, rollback, contract}. A plan's grant may name
+# GITHUB_COMMANDS too, and no other of them: `deliver` and `rollback` belong to a Turn alone. `pr` answers only where
+# the record keeps the repository of the notebook's `## GitHub` (grant.github), which the preparation found private,
+# and so does a plan's `card`; a Turn's `card` uses its contract's Card repository (turn.repo).
+TURN_COMMANDS = ("card", "deliver", "rollback", "pr")
+GITHUB_COMMANDS = ("card", "pr")
 TURN_CLASSES = ("build", "test", "check", "snapshot", "commit") + TURN_COMMANDS  # a Turn grant's commands, in order
 EXIT_GATE_KINDS = {"edit", "read", "gate", *TURN_CLASSES}  # what goes on while a queued Exit gate waits (no exit)
-GRANT_LISTS = {"paths": (1, 32), "commands": (0, 8), "machines": (0, 8), "handover": (0, 8)}  # entries per list
+GRANT_LISTS = {"paths": (1, 32), "commands": (0, 9), "machines": (0, 8), "handover": (0, 8)}  # entries per list
 GRANT_BUDGET = {"minutes": (1, 10080), "fixAttempts": (0, 10)}
 GRANT_NAME_LIMIT = 80  # characters of one machine or handed-over entry
 # The question's extra line, then the three lines of the block in report.md.
@@ -605,10 +634,21 @@ SECOND_HOOKS_NOTE = {"ja": "第二の git ディレクトリ {} にはコミッ�
                            "allowed and goes to a Git review."}
 SECOND_HOOKS_JOIN = {"ja": "、", "en": ", "}
 # The Turn contract (turn_contract): the notebook's `## Turn` section, one dash item `- <Key>: <value>` per key, each
-# key once. A Turn grant lasts at most TURN_DAYS; its Card repository must be one `gh repo view` reports private
-# (card_visibility, within GH_SECONDS), so that a Card never leaves the people who may read the code.
+# key once. A Turn grant lasts at most TURN_DAYS; its Card repository, and the notebook's `## GitHub` repository when
+# it names one, must be one `gh repo view` reports private (repo_visibility, within GH_SECONDS), so that a Card or a
+# pull request never leaves the people who may read the code. The repository of the pull requests used to be the
+# contract's `Pull requests` key: a line left with it is a problem that says where it went (TURN_MOVED).
 TURN_REQUIRED = ("Card", "Field record", "Delivery", "Rollback", "Turn gate", "Sentinels", "Grant")
 TURN_OPTIONAL = ("Background gate", "Release gate", "Labels", "Rulings")
+TURN_MOVED = {"Pull requests": "Pull requests (moved to ## GitHub)"}
+# The notebook's `## GitHub` section (github_section): one dash item `- Repository: <owner>/<repo>`, the one private
+# repository where a plan's or a Turn's pull requests go (and a plan's Cards). A key inside a code fence is none, a
+# second `## GitHub` section is read with the first, and a repeated, malformed or other key is a problem.
+GITHUB_HEADING, GITHUB_KEY = "## GitHub", "Repository"
+# Why a preparation refuses `pr` or `card` (github_grant): the classes, then what the section or gh said.
+GITHUB_REFUSED = "{} {} a private repository in ## GitHub; {}"
+GITHUB_REASONS = {"none": "the notebook has no ## GitHub section", "problem": "the section {}",
+                  "unreadable": "{} is unreadable (gh repo view failed)", "visible": "{} is {}"}
 TURN_ROLES = ("Try", "Field", "Choose", "Away")
 TURN_DAYS, GH_SECONDS = 7, 8
 TURN_ITEM = _Pattern("TURN_ITEM", r"-[ \t]+([^:`]+?):[ \t]*(.*?)[ \t]*")
@@ -616,9 +656,13 @@ REPO_NAME = _Pattern("REPO_NAME", r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-
 TURN_GATE = _Pattern("TURN_GATE", r"(V[^\s,:()]+(?:,[ \t]*V[^\s,:()]+)*)(?:[ \t]+\(([1-9][0-9]*) minutes?\))?")
 VALIDATION_ID = _Pattern("VALIDATION_ID", r"#\s*(V[^\s:]*)")  # a check's ID: its comment's first word
 # The Turn grant's question line (the Turn operation's Formats): the place, the paths, the plain classes by
-# name, the hooks' parts, the Card repository, the expiry day.
-TURN_LINE = {"ja": "{}編集 {}。命令 {}。Card（{}）、Delivery、Rollback。期限 {}",
-             "en": "{}edit {}; commands {}; Card ({}), Delivery, Rollback; expires {}"}
+# name, the hooks' parts, the Card repository and the `## GitHub` one when the grant has it (TURN_REPOS), the expiry
+# day. A plan's grant line names the `## GitHub` repository after its classes (GITHUB_PART), and the report's grant
+# block gives it a line of its own with its visibility (GITHUB_LINE): the human approves where pull requests go.
+TURN_LINE = {"ja": "{}編集 {}。命令 {}。{}、Delivery、Rollback。期限 {}",
+             "en": "{}edit {}; commands {}; {}, Delivery, Rollback; expires {}"}
+TURN_REPOS = {"ja": ("Card（{}）", "GitHub（{}）"), "en": ("Card ({})", "GitHub ({})")}
+GITHUB_PART, GITHUB_LINE = "GitHub {}", "GitHub: {} (PRIVATE)"
 TURN_PLACE = {"ja": "{} で ", "en": "in {}, "}
 TURN_NAMES = {"ja": {"build": "ビルド", "test": "試験", "check": "検査", "snapshot": "保存点", "commit": "手元のコミット"},
               "en": {"commit": "local commit"}}
@@ -663,8 +707,105 @@ CARD_OPTIONS = {
     "label": {"create": set(), "edit": set(), "list": {"--limit", "--json", "--search"}},
 }
 CARD_FORM = ("DDL grant: `{}` is no Card call of grant {}: `gh issue` create, comment, edit, close, reopen, view or list, "
-             "or `gh label` create, edit or list, with literal words, `--repo {}`, no environment assignment, and a "
-             "body in `--body` or a `--body-file` inside the root")
+             "or `gh label` create, edit or list, with literal words and nothing before `gh` but `command`, `exec`, "
+             "`time` or `sh -c`, `--repo {}`, no environment assignment, no redirection to a file, and a body in "
+             "`--body` or a `--body-file` inside the root")
+# What the class `pr` of a grant allows (pr_call, pull_push), a plan's or a Turn's alike: from its lead conversation
+# alone, `gh pr` with a verb of PR_OPTIONS (PR_FLAGS take no value) and `--repo` the grant's `## GitHub` repository
+# (grant.github), and a push of one `card/<issue>-<slug>` branch (PR_BRANCH) to a remote whose one push URL is that
+# repository on GitHub (GITHUB_URL), or its deletion there, and bringing that repository's default branch in with
+# `git fetch` and `git merge` (main_intake); a push to the default branch keeps its Git review in every grant. A
+# pull request opened by `/commit remote` outside such a grant is a Git review's operation (pull_create_operation).
+# A pull request that changes the notebook is the person's
+# to keep or drop: closing it, or deleting its branch, also needs their answer Delete to that head (pull_close,
+# branch_delete). A merge is the person's answer too: only the one form PR_MERGE_FORM passes, after their answer Merge
+# to that head (pull_merge), with or without a grant; `gh api` and every other merge are refused whatever their form.
+# How many pull requests stay open is the lead's to keep within what the person can look at; the gate counts none.
+PR_OPTIONS = {"create": {"--title", "--body", "--body-file", "--head", "--base", "--draft"},
+              "edit": {"--title", "--body", "--body-file", "--add-label", "--remove-label"},
+              "close": {"--comment", "--delete-branch"}, "view": {"--json"},
+              "list": {"--json", "--state", "--limit", "--head", "--author"}}
+PR_FLAGS = {"--draft", "--delete-branch"}
+PR_CREATE_OPTIONS = ("--repo", "--base", "--head", "--title", "--body-file")  # a Git review's pull request: each once
+PR_REVIEW_REASON = "DDL Git review: the pull request of approved review {} does not run as reviewed: {}"
+PR_BRANCH = _Pattern("PR_BRANCH", r"card/[1-9][0-9]*-[a-z0-9][a-z0-9-]*")
+GITHUB_URL = _Pattern("GITHUB_URL", r"(?:git@github\.com:|ssh://git@github\.com/|https://github\.com/)"
+                                    r"([^/\s]+/[^/\s]+?)(?:\.git)?")
+PR_LEAD = ("DDL grant: only the Run's lead conversation opens, edits or pushes a pull request (grant {}); a worker puts "
+           "the need on its `Needs` line")
+PR_FORM = ("DDL grant: `{}` is no pull request call of grant {}: `gh pr` create (with `--head card/<issue>-<slug>`), "
+           "edit, close, view or list, with literal words and nothing before `gh` but `command`, `exec`, `time` or "
+           "`sh -c`, `--repo {}`, no environment assignment, no redirection to a file, and a body in `--body` or a "
+           "`--body-file` inside the root; `--delete-branch` only for a pull request whose branch is a `card/` branch")
+PR_MERGE_FORM = "gh pr merge <N> --repo <owner>/<repo> --match-head-commit <40 hex> --merge [--delete-branch]"
+PR_MERGE = ("DDL grant: `{}` is refused under grant {}: a pull request is merged only as `" + PR_MERGE_FORM + "`, "
+            "literal and alone, from the conversation that asked the person, once they answered Merge to that head "
+            "(`gh api` stays refused)")
+PR_UNANSWERED = ("DDL grant: `{}` is refused under grant {}: no answer {} to {} at {} is recorded for this "
+                 "conversation (an answer holds for that head, the conversation that asked it, and {} days); present "
+                 "the pull request as it is now and ask")
+PR_UNREAD = "DDL grant: `{}` is refused under grant {}: whether it changes the notebook is not known ({})"
+MAIN_LEAD = ("DDL grant: only the Run's lead conversation brings main in (`git fetch`, then `git merge` of the fetched "
+             "default branch) under grant {}; a worker puts the need on its `Needs` line")
+MERGE_ALLOW = "DDL: the person answered Merge to {} #{} at {} ({})"
+# The merge the lead makes unasked (pull_merge, unasked_merge): inside a grant with `pr` for that repository, from its
+# lead conversation, of a pull request that changes no notebook file, at a head another model's review cleared.
+PR_UNMERGED = ("DDL grant: `{}` is refused under grant {}: no answer Merge to {} at {} is recorded for this "
+               "conversation (an answer holds for that head, the conversation that asked it, and {} days), and the "
+               "lead merges unasked only a pull request that changes no notebook file, at a head another model's "
+               "Impact review cleared, from the lead conversation itself: {}; present the pull request as it is now "
+               "and ask")
+MERGE_UNSEEN = {
+    "child": "a child agent merges nothing unasked",
+    "lead": "this is not the lead conversation of a grant with pr",
+    "repo": "no grant with pr names {} in ## GitHub",
+    "record": "no other model's Impact review cleared {} in this project (turn review, then turn finding for each "
+              "ordinary-use finding)",
+    "unread": "what it changes is not known ({})",
+    "moved": "its head is {} now",
+    "notebook": "it changes the notebook or its history, or {} files or more",
+    "answered": "the person answered {} to that head"}
+MERGE_UNASKED = ("DDL grant {}: {} #{} at {} changes no notebook file, and another model's Impact review cleared that "
+                 "head (version {} of Run {})")
+# A pull request presented to the person: a report prepared with `pr` {number, head} (pull_presentation). The gate
+# sets its four answers, in PR_ACTIONS' order, and records whichever the person submits in the user-level store
+# beside the grants (`<project key>/answers/R-<id>.json`, answer_file), for PR_ANSWER_DAYS, for the conversation
+# that asked: Merge lets that conversation merge that head (pull_merge), Delete close it or delete its branch when it
+# changes the notebook (pull_close, branch_delete); Fix and Wait let nothing. What a pull request changes is read at
+# decision time (pull_view, within GH_SECONDS); gh lists at most PR_FILES files, so that many counts as changing the
+# notebook.
+PR_ACTIONS = ("merge", "fix", "delete", "wait")
+PR_ANSWERS = {
+    "en": [{"label": "Merge", "description": "Merge this head into main as it was presented"},
+           {"label": "Fix", "description": "Say what to change; it is fixed on the same branch and presented again"},
+           {"label": "Delete",
+            "description": "Close the pull request and delete its branch; the reason goes on the Card"},
+           {"label": "Wait", "description": "Leave it open as it is"}],
+    "ja": [{"label": "マージ", "description": "見せた版のまま main に入れる"},
+           {"label": "直す", "description": "直すことを一言で言う。同じブランチで直して発表し直す"},
+           {"label": "消す", "description": "PR とブランチを消し、理由を Card に残す"},
+           {"label": "待つ", "description": "開いたまま置く。何も変えない"}]}
+PR_LINE = {"ja": ("PR", "{} #{}（版 {}）"), "en": ("Pull request", "{} #{} at {}")}
+PR_ANSWER_DAYS, PR_FILES = 7, 100
+PR_HEAD = _Pattern("PR_HEAD", r"[0-9a-f]{40}")
+PR_VIEW_FIELDS = "number,headRefOid,headRefName,files,state"
+# Under a grant with `pr` or `card` every gh call of those classes is the gate's to allow or refuse, never the host's
+# (gh_refusal): gh is read past wrappers, runners, a shell's `-c`, eval, substitutions and keep as built_command reads
+# a command, and only these words alone before it run it unchanged (gh_plain). A word after gh that is none of gh's
+# own commands (GH_COMMANDS; `co` is an alias, which `gh alias set` may change) is an alias or an extension, and
+# GH_MADE make or run them: either may merge under another name.
+GH_PLAIN = ("command", "exec", "time")
+GH_COMMANDS = {"accessibility", "actions", "agent-task", "alias", "api", "attestation", "auth", "browse", "cache",
+               "codespace", "completion", "config", "copilot", "cs", "environment", "exit-codes", "ext", "extension",
+               "extensions", "formatting", "gist", "gpg-key", "help", "issue", "label", "licenses", "mintty", "org",
+               "pr", "preview", "project", "reference", "release", "repo", "rs", "ruleset", "run", "search", "secret",
+               "ssh-key", "status", "variable", "version", "workflow"}
+GH_MADE = {"alias", "ext", "extension", "extensions"}
+GH_WORD = _Pattern("GH_WORD", r"(?i)(?<![\w.-])gh(?![\w.-])")
+GH_ALIAS = ("DDL grant: `{}` is refused under grant {}: an alias or an extension of gh may merge a pull request or "
+            "call `gh api` under another name, so none is made or run while the grant is active")
+GH_UNREAD = ("DDL grant: `{}` builds what it runs, and the command names gh; under grant {} a gh call runs as literal "
+             "words the gate reads")
 TURN_SECTION = ("DDL grant: this edit changes the notebook's `## Turn` section, which grant {} was made from and never "
                 "covers; the contract changes through /draft and a new Turn grant")
 LEDGER_REASON = "DDL gate: only the gate writes the ledger ({}); use the gate's subcommands"
@@ -849,16 +990,25 @@ def git_review_command(command, cwd):
     if pair and (len(pair) != 2 or args[0] != "commit"):
         raise ValueError("a second Git directory is reviewed as `git --git-dir=<dir> --work-tree=<dir> commit …`;"
                          " pushing from it is not supported.")
-    for key in os.environ:
-        if key in {"GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
-                   "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS"} \
-                or key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
-            raise ValueError("an ambient Git context override prevents a reliable review: {}.".format(key))
+    key = ambient_git_override()
+    if key:
+        raise ValueError("an ambient Git context override prevents a reliable review: {}.".format(key))
     ctx = {"gitDir": pair["--git-dir"], "workTree": pair["--work-tree"]} if pair else None
     if not ctx and git_text(here, "rev-parse", "--is-inside-git-dir", optional=True) == "true":
         # `git -C <a git directory> commit` would show one repository's branch with another's index.
         raise ValueError("run Git from the work tree; a second Git directory takes --git-dir and --work-tree.")
     return here, args[0], args[1:], ctx
+
+
+def ambient_git_override():
+    """The first variable of the environment that moves where Git reads its repository, index or settings, or None:
+    with one set, what the gate reads may not be what the command acts on."""
+    for key in os.environ:
+        if key in {"GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+                   "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS"} \
+                or key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
+            return key
+    return None
 
 
 def visible_git_write(command, depth=0):
@@ -1166,17 +1316,22 @@ EDITION_MARKER = "\n\nBuilt-by: public-edition\n"  # how every edition message e
 
 def edition_spec(spec, operations):
     """The checked `project` of a push request: {from, include, files, message, author, base}; `from` names an
-    earlier commit operation of the review (by its number) in the same repository; `base` null for a first publish.
-    ValueError otherwise."""
+    earlier commit operation of the review (by its number) in the same repository, or a commit by its 40-hex id, which
+    must lie on the `## GitHub` repository's default branch as fetched (merged_commit, at the push's preparation);
+    `base` null for a first publish. ValueError otherwise."""
     if not isinstance(spec, dict) or set(spec) != EDITION_KEYS:
         raise ValueError("project is {from, include, files, message, author, base}: the number of an earlier commit "
-                         "operation, the include list and overlay directory inside that commit, the edition's exact "
-                         "message and author, and the target's last published ref (null for a first publish).")
-    if type(spec["from"]) is not int or not 1 <= spec["from"] <= len(operations) \
+                         "operation or a merged commit's id, the include list and overlay directory inside that "
+                         "commit, the edition's exact message and author, and the target's last published ref (null "
+                         "for a first publish).")
+    if isinstance(spec["from"], str):
+        if not PR_HEAD.fullmatch(spec["from"]):
+            raise ValueError("project.from names a commit by its whole id, 40 lowercase hexadecimal digits.")
+    elif type(spec["from"]) is not int or not 1 <= spec["from"] <= len(operations) \
             or operations[spec["from"] - 1]["kind"] != "commit":
-        raise ValueError("project.from names an earlier commit operation of this review by its number.")
-    source = operations[spec["from"] - 1]
-    if source.get("gitDir"):
+        raise ValueError("project.from names an earlier commit operation of this review by its number, or a commit "
+                         "of the ## GitHub repository's default branch as fetched by its id.")
+    elif operations[spec["from"] - 1].get("gitDir"):
         raise ValueError("project.from names a commit of the project's own repository, not of a second Git directory.")
     for key in ("include", "files"):
         edition_path(spec[key], "project." + key)
@@ -1306,13 +1461,45 @@ def edition_tree(cwd, entries):
         return proc.stdout.decode().strip()
 
 
+def merged_commit(repo, commit):
+    """Nothing when `commit` is a commit of the repository at `repo` that the default branch (remote_default) of one
+    of its remotes reaches as last fetched, a remote whose one push URL (push_target) names on GitHub the `## GitHub`
+    repository of the notebook of the project `repo` lies in: what the person merged there. ValueError otherwise."""
+    if not project_decision(repo)["ddl"]:
+        raise ValueError("project.from names a merged commit only inside a DDL project.")
+    github, problem = github_section(notebook_text(repo))
+    if github is None:
+        raise ValueError("project.from names a merged commit only when the notebook's ## GitHub names the repository "
+                         "it was merged into (the section {}).".format(problem or "is missing"))
+    if git_text(repo, "cat-file", "-t", commit, optional=True) != "commit":
+        raise ValueError("project.from names no commit of this repository; fetch {} first.".format(github))
+    tracked = []
+    for remote in (git_text(repo, "remote") or "").splitlines():
+        try:
+            named = github_repo(push_target(repo, remote))
+        except ValueError:
+            continue
+        if (named or "").lower() == github.lower():
+            ref = "refs/remotes/{}/{}".format(remote, remote_default(repo, remote))
+            if git_read(repo, "merge-base", "--is-ancestor", commit, ref, optional=True) is not None:
+                return
+            tracked.append(ref)
+    raise ValueError("project.from {} is not on {}; fetch it after the merge.".format(
+        commit[:12], " or ".join(tracked) or "a fetched default branch of a remote of " + github))
+
+
 def edition_push(cwd, repo, remote, urls, source, destination, project):
-    """(operation, patch) of the edition push at a preparation: what operation `from` stages, projected; the
-    target's head read from the remote and equal to `base`; the projected diff against it as the patch."""
+    """(operation, patch) of the edition push at a preparation: what operation `from` stages, or the tree of the
+    merged commit `from` names (merged_commit), projected; the target's head read from the remote and equal to
+    `base`; the projected diff against it as the patch."""
     spec, source_op = project
-    if source_op["repo"] != repo:
+    if source_op is None:
+        merged_commit(repo, spec["from"])
+        listing = tree_listing(repo, spec["from"])
+    elif source_op["repo"] != repo:
         raise ValueError("project.from names a commit of the repository the edition is pushed from.")
-    listing = index_listing(source_op["repo"], source_op.get("pin"))
+    else:
+        listing = index_listing(source_op["repo"], source_op.get("pin"))
     entries = edition_entries(listing, lambda oid: git_read(repo, "cat-file", "blob", oid), spec)
     head, _ = remote_refs(cwd, remote, destination)
     branch = destination[len("refs/heads/"):]
@@ -1325,7 +1512,8 @@ def edition_push(cwd, repo, remote, urls, source, destination, project):
         if base is None or base != head:
             raise ValueError("project.base is not the target's head now ({} names {}, the remote's {} {}); fetch it "
                              "first.".format(spec["base"], (base or "nothing")[:12], branch, (head or "is new")[:12]))
-    staged = {path: oid for _, _, oid, path in index_listing(source_op["repo"])}  # the pinned gitlink as staged now
+    pinned = bool(source_op and source_op.get("pin"))
+    staged = {path: oid for _, _, oid, path in index_listing(repo)} if pinned else {}  # the pinned gitlink as staged now
     tree = edition_tree(cwd, [(mode, kind, staged[path] if oid.startswith("pinned:") else oid, path)
                               for mode, kind, oid, path in entries])
     empty = git_text(cwd, "hash-object", "-t", "tree", os.devnull)
@@ -1336,7 +1524,7 @@ def edition_push(cwd, repo, remote, urls, source, destination, project):
     changes = [[status, path] for status, path in zip(fields[0::2], fields[1::2])]
     edition = {key: spec[key] for key in sorted(EDITION_KEYS)}
     edition.update(baseCommit=base, tree=review_hash(entries), changes=changes,
-                   patchHash=hashlib.sha256(patch).hexdigest(), pinned=bool(source_op.get("pin")))
+                   patchHash=hashlib.sha256(patch).hexdigest(), pinned=pinned)
     return {"kind": "push", "repo": repo, "cwd": str(cwd), "remote": remote,
             "urlHash": review_hash(urls), "displayUrl": display_remote(urls[0]),
             "source": source, "destination": destination, "commit": None, "fromCommit": None,
@@ -1346,20 +1534,24 @@ def edition_push(cwd, repo, remote, urls, source, destination, project):
 
 def verify_edition(cwd, record, op, source):
     """At the edition push: its source commit must hold exactly the projection of operation `from`'s actual commit
-    (the commit the review created: its parent, message and tree), have the target's head now (read with
-    ls-remote, as the review recorded it) as its one parent (none for a first publish), and carry the reviewed
-    message, with the reviewed author as both author and committer. ValueError with the reason otherwise."""
+    (the commit the review created: its parent, message and tree), or of the merged commit `from` names by its id,
+    have the target's head now (read with ls-remote, as the review recorded it) as its one parent (none for a first
+    publish), and carry the reviewed message, with the reviewed author as both author and committer. ValueError with
+    the reason otherwise."""
     global _git_review_deadline
     spec = op["project"]
-    source_op = record["operations"][spec["from"] - 1]
-    made = git_text(source_op["repo"], "rev-parse", "--verify", source_op["branch"] + "^{commit}")
-    if not matches_created_commit(source_op, source_op["repo"], made, pin_accept(record, source_op.get("pin"))):
-        raise ValueError("operation {}'s branch does not end at the commit the review created.".format(spec["from"]))
-    projected = edition_entries(tree_listing(source_op["repo"], made),
-                                lambda oid: git_read(source_op["repo"], "cat-file", "blob", oid), spec)
+    if isinstance(spec["from"], str):  # a merged commit: its id fixes its tree
+        made, repo, named = spec["from"], op["repo"], "commit " + spec["from"][:12]
+    else:
+        source_op = record["operations"][spec["from"] - 1]
+        made, repo, named = git_text(source_op["repo"], "rev-parse", "--verify", source_op["branch"] + "^{commit}"), \
+            source_op["repo"], "operation {}'s commit".format(spec["from"])
+        if not matches_created_commit(source_op, repo, made, pin_accept(record, source_op.get("pin"))):
+            raise ValueError("operation {}'s branch does not end at the commit the review created.".format(spec["from"]))
+    projected = edition_entries(tree_listing(repo, made), lambda oid: git_read(repo, "cat-file", "blob", oid), spec)
     tip = git_text(cwd, "rev-parse", "--verify", source + "^{commit}")
     if git_text(cwd, "rev-parse", "--verify", tip + "^{tree}") != edition_tree(cwd, projected):
-        raise ValueError("the edition's tree is not the projection of operation {}'s commit.".format(spec["from"]))
+        raise ValueError("the edition's tree is not the projection of {}.".format(named))
     started = time.monotonic()
     found = ls_remote(cwd, op["remote"], [], [op["destination"]], LS_REMOTE_PIN_SECONDS)
     if _git_review_deadline:  # the network read does not count against the hook's own Git budget
@@ -1687,6 +1879,16 @@ def git_question_values(record):
     def sent(op):  # the commits a push sends (one for an operation that does not list them)
         return len(op.get("sends") or [None])
 
+    opens = sep.join(unique("{} {}".format(op["github"], op["head"]) for op in ops if op["kind"] == "pr"))
+
+    def opened(line):  # a review that opens pull requests says so in its question: after the push, before its end
+        if not opens:
+            return line
+        if ja:
+            return (line[:-len("送るか")] + "送り" if line.endswith("送るか") else line[:-1]) + \
+                "、{} の PR を開くか".format(opens)
+        return line[:-1] + " and open the pull request of {}?".format(opens)
+
     if len(commits) == 1 and len(pushes) <= 1 and all(op["fromCommit"] for op in pushes):
         op, n = commits[0], len(commits[0]["files"])
         subject = (op["message"].splitlines() or [""])[0].strip()
@@ -1694,14 +1896,16 @@ def git_question_values(record):
         if ja:
             tail = ("に記録し、先の {} 件と合わせて {} に送るか".format(earlier, target_text) if earlier else
                     "に記録し、{} に送るか".format(target_text)) if pushes else "に記録するか"
-            decision = fit_subject(lambda s: "コミット「{}」（{} ファイル）を {} {}".format(s, n, branch(op), tail), subject)
+            decision = fit_subject(lambda s: opened("コミット「{}」（{} ファイル）を {} {}".format(s, n, branch(op), tail)),
+                                   subject)
         else:
             tail = (" and push it with {} to {}?".format(counted(earlier, "earlier commit"), target_text) if earlier else
                     " and push it to {}?".format(target_text)) if pushes else "?"
-            decision = fit_subject(lambda s: 'Record commit "{}" ({}) on {}{}'.format(s, counted(n, "file"), branch(op), tail),
-                                   subject)
+            decision = fit_subject(lambda s: opened('Record commit "{}" ({}) on {}{}'.format(
+                s, counted(n, "file"), branch(op), tail)), subject)
     elif not commits and len(pushes) == 1:
-        sha, n = (pushes[0]["commit"] or "")[:SHORT_SHA_LENGTH], sent(pushes[0])
+        source = pushes[0]["commit"] or (pushes[0].get("project") or {}).get("from")  # an edition: its merged commit
+        sha, n = (source if isinstance(source, str) else "")[:SHORT_SHA_LENGTH], sent(pushes[0])
         if n > 1:
             decision = ("{} 件のコミット（{} まで）を {} に送るか".format(n, sha, target_text) if ja else
                         "Push {} (up to {}) to {}?".format(counted(n, "commit"), sha, target_text))
@@ -1719,6 +1923,8 @@ def git_question_values(record):
         else:
             decision = ("{} 件を {} に送るか".format(m, target_text) if ja else
                         "Push {} to {}?".format(counted(m, "commit"), target_text))
+    if not (len(commits) == 1 and len(pushes) <= 1 and all(op["fromCommit"] for op in pushes)):
+        decision = opened(decision)
     recommendation = ("この内容で実行する。内容・メッセージ・送信先は全文と差分のとおり" if ja else
                       "Execute it; contents, message and destination are as in the report and diff")
     if pushes:
@@ -1730,6 +1936,8 @@ def git_question_values(record):
         consequence = ("{} に新しいコミットができる（送信はしない）".format(sep.join(branches)) if ja else
                        ("{} get new commits (nothing is pushed)" if len(commits) > 1 else
                         "{} gets a new commit (nothing is pushed)").format(sep.join(branches)))
+    if opens:
+        consequence += "。{} の PR が開く".format(opens) if ja else "; the pull request of {} opens".format(opens)
     return [fit_line(decision), fit_line(recommendation), fit_line(consequence)]
 
 
@@ -1772,7 +1980,10 @@ def review_report(record, directory):
                "dependent": "この確認案の変更内容とメッセージで作成するコミット",
                "sends": "送るコミット（{} 件）:", "pin": "サブモジュール {}: 操作 {} が送るコミット",
                "edition": "操作 {} から作る公開版", "author": "作成者", "edition_base": "公開先の直近のコミット",
-               "edition_pin": "サブモジュールは操作 {} の固定するコミットになる"} if ja else
+               "edition_pin": "サブモジュールは操作 {} の固定するコミットになる",
+               "edition_commit": "GitHub の既定のブランチに入ったコミット {} から作る公開版", "pr": "PR",
+               "repository": "リポジトリ", "pr_branch": "{}（操作 {} が送るコミット）", "title": "題",
+               "body": "本文（{}）"} if ja else
               {"heading": "Git review", "commit": "Commit", "push": "Push", "branch": "Branch", "base": "Base",
                "initial": "initial commit", "message": "Message", "files": "Files", "diff": "Full diff",
                "remote": "Remote", "destination": "Destination", "source": "Commit",
@@ -1780,7 +1991,10 @@ def review_report(record, directory):
                "sends": "Commits sent ({}):", "pin": "Submodule {}: the commit operation {} pushes",
                "edition": "the edition built from operation {}", "author": "Author",
                "edition_base": "Target's last published commit",
-               "edition_pin": "its submodule is the commit operation {} pins"})
+               "edition_pin": "its submodule is the commit operation {} pins",
+               "edition_commit": "the edition built from commit {}, on the fetched default branch",
+               "pr": "Pull request", "repository": "Repository", "pr_branch": "{} (the commit operation {} pushes)",
+               "title": "Title", "body": "Body ({})"})
     lines = ["# " + labels["heading"] + " G-" + record["id"], "", question["title"], ""]
     for i, op in enumerate(record["operations"], 1):
         where = "{} ({})".format(op["workTree"], op["gitDir"]) if op.get("gitDir") else op["repo"]
@@ -1792,11 +2006,18 @@ def review_report(record, directory):
             if op.get("pin"):
                 lines += ["", labels["pin"].format(json.dumps(op["pin"]["submodule"], ensure_ascii=False), op["pin"]["from"])]
             lines += ["", "[" + labels["diff"] + "](<" + str(directory / (str(i) + ".patch")) + ">)", ""]
+        elif op["kind"] == "pr":
+            lines += [labels["repository"] + ": " + op["github"], labels["base"] + ": " + op["base"],
+                      labels["branch"] + ": " + labels["pr_branch"].format(op["head"], op["push"]),
+                      labels["title"] + ": " + op["title"], "",
+                      labels["body"].format(json.dumps(os.path.relpath(op["bodyFile"], op["repo"]), ensure_ascii=False))
+                      + ":", "", *["> " + line for line in op["body"].splitlines()], ""]
         elif op.get("project"):
             edition = op["project"]
+            made = labels["edition_commit"] if isinstance(edition["from"], str) else labels["edition"]
             lines += [labels["remote"] + ": {} ({})".format(op["remote"], op["displayUrl"]),
                       labels["destination"] + ": " + op["destination"],
-                      labels["source"] + ": " + labels["edition"].format(edition["from"]),
+                      labels["source"] + ": " + made.format(edition["from"]),
                       labels["edition_base"] + ": " + ("{} ({})".format(edition["base"], edition["baseCommit"])
                                                        if edition["base"] else labels["initial"]),
                       labels["author"] + ": {} <{}>".format(edition["author"]["name"], edition["author"]["email"]), "",
@@ -1832,6 +2053,8 @@ def review_report(record, directory):
 def prepare_git_review(runtime, data):
     """Prepare immutable review detail, never an approval. Input is JSON on stdin.
 
+    An operation whose command is `gh pr create` opens the pull request of a branch an earlier push of the same
+    review sends (pull_create_operation); a push with `project` builds the public edition (edition_spec).
     `queue: true` keeps the review for a break (an Exit gate, Turn): pushes alone, each naming its commit by SHA
     (queued_push), since the branch moves on while the question waits. Its preparation opens no pending state
     (queued_preparation) and leaves a marker (open_markers) until a proven answer; `replaces: G-<id>` supersedes an
@@ -1862,6 +2085,16 @@ def prepare_git_review(runtime, data):
 
     operations, patches, commits = [], [], []
     for request in requests:
+        if isinstance(request, dict) and isinstance(request.get("command"), str) \
+                and request["command"].split()[:1] == ["gh"]:
+            if queue:
+                raise ValueError("a queued review holds pushes alone; open the pull request after its push.")
+            op, patch = pull_create_operation(request, operations)
+            if op in operations:
+                raise ValueError("review one commit per repository, and no duplicate operations.")
+            operations.append(op)
+            patches.append(patch)
+            continue
         pin = request.get("pin") if isinstance(request, dict) else None
         if pin is not None:
             if not isinstance(pin, dict) or set(pin) != {"submodule", "from"} or not one_line(pin["submodule"]) \
@@ -1875,7 +2108,7 @@ def prepare_git_review(runtime, data):
             if pin is not None:
                 raise ValueError("a push with project carries no pin.")
             spec = edition_spec(project, operations)
-            project = (spec, operations[spec["from"] - 1])
+            project = (spec, operations[spec["from"] - 1] if type(spec["from"]) is int else None)
         op, patch = snapshot_operation(request, commits, None, pin, project=project, queue=queue)
         if project is not None and op["kind"] != "push":
             raise ValueError("project goes with a push operation.")
@@ -1950,6 +2183,124 @@ def queued_push(op):
     if op.get("project") or not QUEUED_SOURCE.fullmatch(source) or not (op["commit"] or "").startswith(source):
         raise ValueError("a queued push names the commit it sends by its SHA: "
                          "git push <remote> <sha>:refs/heads/<branch>.")
+
+
+def pull_create_form(command):
+    """{option: value} of a standalone literal `gh pr create` that names each option of PR_CREATE_OPTIONS once, as
+    `--option value` or `--option=value`, and nothing else; None for any other command or form."""
+    if not isinstance(command, str) or not re.match(r"gh[ \t]+pr[ \t]+create[ \t]", command):
+        return None
+    parts = split_segments(command)
+    if not parts or len(parts[0]) != 1 or not native_linear_shell(command, parts):
+        return None
+    words, found, i = shlex.split(command), {}, 3
+    if words[:3] != ["gh", "pr", "create"]:
+        return None
+    while i < len(words):
+        option, equal, value = words[i].partition("=")
+        i += 1
+        if option not in PR_CREATE_OPTIONS or option in found or not equal and i == len(words):
+            return None
+        if not equal:
+            value, i = words[i], i + 1
+        if not value or value.startswith("-"):
+            return None
+        found[option] = value
+    return found if len(found) == len(PR_CREATE_OPTIONS) else None
+
+
+def pull_create_operation(request, operations):
+    """(operation, b"") of a review request whose command is `gh pr create` (pull_create_form), as `/commit remote`
+    ends on a Card branch: the pull request of a `card/<issue>-<slug>` branch (PR_BRANCH) that an earlier push of this
+    review sends (the last such push), into that remote's default branch as fetched (remote_default), on the
+    `## GitHub` repository of the notebook of the project the push's repository lies in, which gh must report private
+    (github_grant) and which the push's one push URL names on GitHub. The operation binds that repository, the base,
+    the branch, the push by its number (and so the commit it sends), the title (one line) and the body file (inside
+    the project root, not protected, a regular file of at most 64 KiB) by its resolved path and the SHA-256 of its
+    bytes; the report shows that body. ValueError otherwise."""
+    if set(request) - {"command", "cwd"}:
+        raise ValueError("a pull request operation takes a command and its working directory only.")
+    form = pull_create_form(request.get("command"))
+    if form is None:
+        raise ValueError("a pull request in a Git review is `gh pr create --repo <owner>/<repo> --base <default "
+                         "branch> --head card/<issue>-<slug> --title <title> --body-file <file>`, each option once, "
+                         "literal and alone.")
+    head, title = form["--head"], form["--title"]
+    if not PR_BRANCH.fullmatch(head):
+        raise ValueError("--head names a card/<issue>-<slug> branch.")
+    if not one_line(title):
+        raise ValueError("--title is one line.")
+    number = max((i for i, op in enumerate(operations, 1) if op["kind"] == "push" and not op.get("project")
+                  and op["destination"] == "refs/heads/" + head), default=None)
+    if number is None:
+        raise ValueError("gh pr create follows the push of {} in the same review.".format(head))
+    push = operations[number - 1]
+    decision = project_decision(push["repo"])
+    if not decision["ddl"]:
+        raise ValueError("a pull request is opened from inside its DDL project.")
+    repo = github_grant(["pr"], github_section(notebook_text(push["repo"])))
+    if form["--repo"] != repo:
+        raise ValueError("--repo names {}, not the notebook's ## GitHub repository {}.".format(form["--repo"], repo))
+    if (github_repo(push_target(push["cwd"], push["remote"])) or "").lower() != repo.lower():
+        raise ValueError("the push of {} goes to {}, not to {} on GitHub.".format(head, push["displayUrl"], repo))
+    base = remote_default(push["cwd"], push["remote"])
+    if form["--base"] != base:
+        raise ValueError("--base names {}'s default branch as fetched, {}.".format(push["remote"], base))
+    cwd = os.path.realpath(request.get("cwd") or os.getcwd())
+    path = os.path.realpath(os.path.join(cwd, form["--body-file"]))
+    try:
+        if not Place(decision, project_root(decision)).usable(path):
+            raise ValueError
+        body = small_file(path, MESSAGE_BYTES)
+    except (OSError, ValueError):
+        raise ValueError("--body-file names a regular file of at most 64 KiB inside the project root, not a "
+                         "protected one.") from None
+    return {"kind": "pr", "repo": push["repo"], "cwd": cwd, "github": repo, "base": base, "head": head,
+            "push": number, "title": title, "bodyFile": path, "bodyHash": hashlib.sha256(body).hexdigest(),
+            "body": body.decode("utf-8", "replace")}, b""
+
+
+def pull_create_guard(runtime, payload, form, note):
+    """The allow for a `gh pr create` (its options `form`) that an approved Git review holds (pull_create_operation),
+    exactly: the same repository, base, branch and title, and the body file at the reviewed path with the reviewed
+    bytes, once the branch on the remote (read with `git ls-remote` where the review's push of it goes) is the commit
+    that push sends. A deny saying what differs when the approved review holds a pull request of that branch; None
+    without an approved review or without such an operation in it, so that the call is judged as it always was."""
+    global _git_review_deadline
+    _git_review_deadline = time.monotonic() + GIT_REVIEW_BUDGET_SECONDS
+    try:
+        try:
+            record = approved_git_review(runtime, payload)
+        except Exception:
+            return None
+        op = next((op for op in record["operations"] if op["kind"] == "pr" and op["head"] == form["--head"]), None)
+        if op is None:
+            return None
+        ident = "G-" + record["id"]
+        try:
+            path = os.path.realpath(os.path.join(call_cwd(payload), form["--body-file"]))
+            if (form["--repo"], form["--base"], form["--title"], path) != (op["github"], op["base"], op["title"],
+                                                                          op["bodyFile"]):
+                raise ValueError("its repository, base, title or body file is not the reviewed one.")
+            if hashlib.sha256(small_file(path, MESSAGE_BYTES)).hexdigest() != op["bodyHash"]:
+                raise ValueError("the body file changed after the review.")
+            push = record["operations"][op["push"] - 1]
+            started = time.monotonic()
+            found = ls_remote(push["cwd"], push["remote"], [], [push["destination"]], LS_REMOTE_PIN_SECONDS)
+            _git_review_deadline += time.monotonic() - started  # the network read is not the hook's Git budget
+            tip = next((oid for oid, ref in found if ref == push["destination"]), None)
+            if not tip or not recorded_pin(record, push)(tip):
+                raise ValueError("{} on {} is not the commit the reviewed push sends; run that push first.".format(
+                    op["head"], push["remote"]))
+            if time.monotonic() >= _git_review_deadline:
+                raise TimeoutError("the Git state could not be verified within the hook time budget.")
+        except Exception as exc:
+            note.update(rule="git-review", id=ident)
+            return deny(PR_REVIEW_REASON.format(ident, exc))
+    finally:
+        _git_review_deadline = None
+    note["allowed"] = {"kind": "pr", "id": ident}
+    return permission("allow", REVIEW_ALLOW_REASON.format(ident))
 
 
 def submodule_url(top, path):
@@ -2101,11 +2452,15 @@ def validated_grant(grant, now):
 
     Nothing is repaired or defaulted: the object is hashed into the report ID exactly as it was given. A Turn grant
     (turn_grant) adds `turn` {repo, delivery, rollback, contract}, may name TURN_COMMANDS, and ends within TURN_DAYS
-    of `now`, so that a record written by hand holds no longer one."""
+    of `now`, so that a record written by hand holds no longer one; a plan's grant may name GITHUB_COMMANDS. A
+    recorded grant may hold `github`, the `## GitHub` repository its approval kept (proved_grant): an <owner>/<repo>
+    name. The preparation refuses a `github` given in its input (prepare_report)."""
     turn = isinstance(grant, dict) and "turn" in grant
-    if not isinstance(grant, dict) or set(grant) != set(GRANT_KEYS + (("turn",) if turn else ())):
+    if not isinstance(grant, dict) or set(grant) - {"github"} != set(GRANT_KEYS + (("turn",) if turn else ())):
         raise ValueError("grant must be an object with exactly these keys: {}.".format(", ".join(GRANT_KEYS)))
-    classes = GRANT_COMMANDS + (TURN_COMMANDS if turn else ())
+    if "github" in grant and not (isinstance(grant["github"], str) and REPO_NAME.fullmatch(grant["github"])):
+        raise ValueError("grant.github is the <owner>/<repo> of the notebook's ## GitHub.")
+    classes = GRANT_COMMANDS + (TURN_COMMANDS if turn else GITHUB_COMMANDS)
 
     def path(value):
         if not relative_glob(value):
@@ -2139,7 +2494,8 @@ def validated_grant(grant, now):
                 or not isinstance(value["repo"], str) or not REPO_NAME.fullmatch(value["repo"]) \
                 or not all(one_line(value[key]) for key in ("delivery", "rollback")) \
                 or not isinstance(value["contract"], str) or not HEX64.fullmatch(value["contract"]):
-            raise ValueError("grant.turn is {repo: <owner>/<repo>, delivery, rollback: one line each, contract: sha256}.")
+            raise ValueError("grant.turn is {repo: <owner>/<repo>, delivery, rollback: one line each, "
+                             "contract: sha256}.")
         if expires > now + TURN_DAYS * 86400:
             raise ValueError("a Turn grant ends within {} days.".format(TURN_DAYS))
     return grant
@@ -2209,16 +2565,18 @@ def confirm_block(language, confirm):
     return "\n\n".join(parts)
 
 
-def grant_line(language, grant, hooks=False, second=(), place=None):
+def grant_line(language, grant, hooks=False, second=(), place=None, github=None):
     """The value of the question's generated grant line: sizes, command classes, budget and the expiry date; with
     `hooks` (the record's commitHooks), the note that its commit goes to a Git review, right after the classes, and
     with `second` (secondHooks: second Git directories that run a commit hook) the same for those, after it. With
     `place` (the record's root: the project that receives the grant) it begins with that directory's name
-    (GRANT_PLACE, project_name), so the human sees where the grant goes before choosing.
+    (GRANT_PLACE, project_name), so the human sees where the grant goes before choosing. With `github` (the record's
+    mark: the `## GitHub` repository of its `pr` or `card`) it names that repository after them (GITHUB_PART).
 
     Paths, machines and handed-over data are counted here and spelled out in the report's grant block. A Turn grant
-    spells its paths, names its plain classes and its Card repository (TURN_LINE), and leaves the budget to the block:
-    the human approves where the Turn may edit and where its Cards go."""
+    spells its paths, names its plain classes, its Card repository and its `## GitHub` one when it has it
+    (TURN_LINE), and leaves the budget to the block: the human approves where the Turn may edit and where its Cards
+    and pull requests go."""
     budget, day = grant["budget"], grant["expires"][:10]
     paths, commands, machines, handover = (grant[key] for key in GRANT_KEYS[:4])
     lang = "ja" if is_japanese(language) else "en"
@@ -2228,8 +2586,10 @@ def grant_line(language, grant, hooks=False, second=(), place=None):
         comma = "、" if lang == "ja" else ", "
         where = TURN_PLACE[lang].format(project_name(place)) if isinstance(place, str) and place else ""
         plain = [TURN_NAMES[lang].get(name, name) for name in commands if name not in TURN_COMMANDS]
-        return fit_line(TURN_LINE[lang].format(where, comma.join(paths), comma.join(plain + hooked),
-                                               grant["turn"]["repo"], day))
+        repos = comma.join(form.format(repo) for form, repo in zip(TURN_REPOS[lang], (grant["turn"]["repo"], github))
+                           if repo)
+        return fit_line(TURN_LINE[lang].format(where, comma.join(paths), comma.join(plain + hooked), repos, day))
+    hooked += [GITHUB_PART.format(github)] if github else []
     where = GRANT_PLACE[lang].format(project_name(place)) if isinstance(place, str) and place else ""
     if is_japanese(language):
         parts = ["編集 {} 範囲".format(len(paths)), "命令 " + "・".join(commands) if commands else "命令なし", *hooked,
@@ -2244,10 +2604,12 @@ def grant_line(language, grant, hooks=False, second=(), place=None):
     return fit_line(where + "; ".join(parts))
 
 
-def grant_block(language, grant, visibility=None):
+def grant_block(language, grant, visibility=None, github=None):
     """The grant in full, as report.md shows it between the question and the detail: Scope, Budget, Expiry, and for a
-    Turn grant its Card repository with the `visibility` the preparation read, its Delivery and Rollback commands
-    and the SHA-256 of the contract, each on a line of its own (a command may hold `;`).
+    Turn grant its Card repository with the `visibility` the preparation read, then the `## GitHub` repository
+    `github` when the grant has one (GITHUB_LINE: the preparation refuses any but a private one), and for a Turn
+    grant its Delivery and Rollback commands and the SHA-256 of the contract, each on a line of its own (a command
+    may hold `;`).
 
     A code fence keeps the lines apart and the globs literal (`**` would otherwise read as emphasis)."""
     ja = is_japanese(language)
@@ -2264,29 +2626,36 @@ def grant_block(language, grant, visibility=None):
                  "{}: {}; {} per failing check".format(budget, counted(minutes, "minute"), counted(fixes, "fix attempt"))]
     lines.append("{}: {}".format(expiry, grant["expires"]))
     turn = grant.get("turn")
+    lines += ["Card: {} ({})".format(turn["repo"], visibility)] if turn else []
+    lines += [GITHUB_LINE.format(github)] if github else []
     if turn:
-        lines += ["Card: {} ({})".format(turn["repo"], visibility), "Delivery: " + turn["delivery"],
-                  "Rollback: " + turn["rollback"], "Turn contract: sha256 " + turn["contract"]]
+        lines += ["Delivery: " + turn["delivery"], "Rollback: " + turn["rollback"],
+                  "Turn contract: sha256 " + turn["contract"]]
     return "```\n" + "\n".join(lines) + "\n```"
 
 
 def report_question(record, path):
     """The question and the host's native request for a prepared decision report: five lines, then one generated
-    from the grant when the report carries one, and one from its confirmations when it carries them. The first
-    five keep their positions."""
+    from the grant when the report carries one, one from its confirmations when it carries them, and one naming the
+    pull request and head it presents (`pr`). The first five keep their positions."""
     values = [record[key] for key in REPORT_LINE_KEYS] + ["R-" + record["id"], str(path)]
     question = question_text(record["language"], values)
     if record["grant"]:
         label = GRANT_LABELS["ja" if is_japanese(record["language"]) else "en"][0]
         hooks = record.get("commitHooks") is True
         question += "\n" + label + ": " + grant_line(record["language"], record["grant"], hooks,
-                                                     record.get("secondHooks") or (), record.get("root"))
+                                                     record.get("secondHooks") or (), record.get("root"),
+                                                     record.get("github"))
         if (record.get("promote") or {}).get("line"):
             label = PROMOTE_LABELS["ja" if is_japanese(record["language"]) else "en"]
             question += "\n" + label + ": " + record["promote"]["line"]
     if record["confirm"]:
         label = CONFIRM_LABELS["ja" if is_japanese(record["language"]) else "en"]
         question += "\n" + label + ": " + confirm_line(record["language"], record["confirm"])
+    if record.get("pr"):  # the head the person answers for, as GitHub shows it
+        label, value = PR_LINE["ja" if is_japanese(record["language"]) else "en"]
+        pull = record["pr"]
+        question += "\n" + label + ": " + value.format(pull["repo"], pull["number"], pull["head"][:SHORT_SHA_LENGTH])
     if record["runtime"] == "codex":
         return question, {"questions": [{"title": question, "options": [o["label"] for o in record["options"]]}]}
     return question, {"questions": [{"question": question, "header": "DDL", "multiSelect": record["multiSelect"],
@@ -3016,16 +3385,19 @@ def prepare_report(runtime, data):
         ledger, project = cwd_ledger()
     except OSError:  # no working directory to read: no project
         ledger = project = None
-    grant, turn, visibility = data.get("grant"), data.get("turn") is not None, None
+    grant, turn, visibility, github = data.get("grant"), data.get("turn") is not None, None, None
+    pull = pull_presentation(data, project) if data.get("pr") is not None else None
     if isinstance(grant, dict) and "turn" in grant:
         raise ValueError("grant takes no turn: a Turn grant is built from the notebook's ## Turn (turn: true).")
+    if isinstance(grant, dict) and "github" in grant:
+        raise ValueError("grant takes no github: the gate reads the repository from the notebook's ## GitHub.")
     if turn or data.get("kind") == "turn":
         if data.get("turn") is not True or data.get("kind") != "turn" or grant is not None:
             raise ValueError("turn is true, with kind turn and no grant: the gate builds the Turn grant from the "
                              "notebook's ## Turn.")
         if project is None:
             raise ValueError("a Turn belongs to a DDL project; prepare the report from inside the project.")
-        grant, visibility = turn_grant(created)
+        grant, visibility, github = turn_grant(created)
     if grant is not None:
         validated_grant(grant, created)
         if multi:
@@ -3033,6 +3405,9 @@ def prepare_report(runtime, data):
         if project is None:
             raise ValueError("a grant belongs to a DDL project; prepare the report from inside the project.")
         grant_resources(grant)
+        named = [name for name in grant["commands"] if name in GITHUB_COMMANDS]
+        if named and not turn:
+            github = github_grant(named, github_section(notebook_text()))
     confirm = data.get("confirm")
     if confirm is not None:
         validated_confirm(confirm)
@@ -3057,6 +3432,12 @@ def prepare_report(runtime, data):
             marks["secondHooks"] = hooked
     if visibility:
         marks["visibility"] = visibility
+    if github:
+        marks["github"] = github
+    if pull:
+        marks["pr"] = pull
+    options = PR_ANSWERS["ja" if is_japanese(language) else "en"] if pull else \
+        report_options(language, data.get("options"))
     promote = plan_promotion(language) if grant is not None and not turn else None
     optional = {key: data[key] for key in REPORT_OPTIONAL_KEYS if data.get(key) is not None}
     if optional:
@@ -3072,7 +3453,7 @@ def prepare_report(runtime, data):
             if optional.get("queue") is not True:
                 raise ValueError("replaces goes with queue: true: it asks an open queued question again.")
             original = validated_replaces(optional["replaces"], project, optional.get("holds"), optional.get("provisional"),
-                                          data["decision"], [o["label"] for o in report_options(language, data.get("options"))])
+                                          data["decision"], [o["label"] for o in options])
         if "provisional" in optional:
             if multi:
                 raise ValueError("a provisional report takes one answer: its first option is the one gone ahead with.")
@@ -3081,7 +3462,7 @@ def prepare_report(runtime, data):
     record = {"version": REPORT_VERSION, "runtime": runtime, "language": language,
               "nonce": secrets.token_hex(NONCE_BYTES), "createdAt": created,
               **{key: data[key] for key in REPORT_LINE_KEYS},
-              "options": report_options(language, data.get("options")), "multiSelect": multi,
+              "options": options, "multiSelect": multi,
               "detailHash": hashlib.sha256(detail.encode("utf-8")).hexdigest(), "grant": grant, "confirm": confirm,
               "projectKey": project, **optional, **marks, **({"promote": promote} if promote else {})}
     record["id"] = review_hash(record)[:ID_HEX_LENGTH]
@@ -3109,52 +3490,114 @@ def prepare_report(runtime, data):
             "nativeRequest": request}
 
 
+def pull_presentation(data, project):
+    """The mark `pr` {repo, number, head} of a report that presents a pull request to the person: `pr` is
+    {number: a positive whole number, head: its head commit, 40 lowercase hexadecimal digits}, and the repository is
+    the notebook's `## GitHub` one, which gh must report private (github_grant: the same refusal as a grant's `pr`).
+    Such a report asks one thing, which of the four answers PR_ANSWERS the gate sets: it carries no grant, Turn,
+    confirmation or provisional choice, and options given with it are refused rather than replaced, so that what the
+    person reads is what each answer records. It may be queued and asked in a batch. ValueError says what is wrong."""
+    pull = data["pr"]
+    if not isinstance(pull, dict) or set(pull) != {"number", "head"} or type(pull["number"]) is not int \
+            or pull["number"] < 1 or not isinstance(pull["head"], str) or not PR_HEAD.fullmatch(pull["head"]):
+        raise ValueError("pr is {number, head}: the pull request's number and its head commit as 40 lowercase "
+                         "hexadecimal digits.")
+    clash = [key for key in ("grant", "turn", "confirm", "provisional", "options") if data.get(key) is not None]
+    if clash or data.get("multiSelect"):
+        raise ValueError("pr takes no {}: the gate sets the four answers Merge, Fix, Delete and Wait (マージ, 直す, "
+                         "消す, 待つ), one of which the person chooses, and records it.".format(
+                             ", ".join(clash) or "multiSelect"))
+    if project is None:
+        raise ValueError("a pull request is presented from inside its DDL project.")
+    return {"repo": github_grant(["pr"], github_section(notebook_text())), "number": pull["number"],
+            "head": pull["head"]}
+
+
 def turn_grant(now):
-    """(grant, visibility) of a Turn from the notebook of the project the preparation runs in (the Turn operation's
-    Formats): ValueError when its `## Turn` section is missing or names a key wrongly (turn_contract), when its
-    Delivery or Rollback text is no command that stays here (turn_exit: an exit has its own gate), or when the
-    Card repository is not private (card_visibility). The grant lasts the contract's days; the contract's SHA-256
-    rides in it, and Delivery and Rollback are compared with its text, never with the notebook's later one."""
-    decision = project_decision(os.getcwd())
-    root = project_root(decision)
-    try:
-        with open(notebook_path(decision, root), encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
-    except OSError:
-        text = ""
+    """(grant, visibility, github) of a Turn from the notebook of the project the preparation runs in (the Turn
+    operation's Formats): ValueError when its `## Turn` section is missing or names a key wrongly (turn_contract),
+    when its Delivery or Rollback text is no command that stays here (turn_exit: an exit has its own gate), when the
+    Card repository is not private (card_visibility), or when the notebook's `## GitHub` section is there and does not
+    name a private repository (github_grant; one repository named twice is asked once). A section at fault refuses
+    before gh is asked, as a contract at fault does. The grant lasts the contract's days; the contract's SHA-256 rides
+    in it, the class `pr` when `## GitHub` names a repository, which is `github` (None without the section), and
+    Delivery and Rollback are compared with its text, never with the notebook's later one."""
+    text = notebook_text()
     contract, problems, digest = turn_contract(text)
     if contract is None:
         raise ValueError("the notebook has no ## Turn section: the project goes by Stages until /draft writes one.")
     if problems:
         raise ValueError("the notebook's ## Turn section lacks or misstates: {} (the Turn operation's Syntax gives each "
                          "line's form).".format(", ".join(problems)))
+    section = github_section(text)
+    if section[1]:
+        github_grant(["pr"], section)  # refuses, naming what is wrong with the section
+    root = project_root(project_decision(os.getcwd()))
     for key in ("Delivery", "Rollback"):
         found = turn_exit(contract[key], root)
         if found:
             raise ValueError("the Turn contract's {} names {}: a Delivery stays on this machine and a Rollback undoes "
                              "it; an exit goes to the Exit gate.".format(key, found))
     visibility, days = card_visibility(contract["Card"]), contract["Grant"]["days"]
+    turn = {"repo": contract["Card"], "delivery": contract["Delivery"], "rollback": contract["Rollback"],
+            "contract": digest}
+    github = github_grant(["pr"], section, known=contract["Card"]) if section[0] else None
     expires = datetime.datetime.fromtimestamp(now + days * 86400).astimezone().replace(microsecond=0)
-    return {"paths": contract["Grant"]["paths"], "commands": list(TURN_CLASSES), "machines": [], "handover": [],
+    commands = [name for name in TURN_CLASSES if name != "pr" or github]
+    return {"paths": contract["Grant"]["paths"], "commands": commands, "machines": [], "handover": [],
             "budget": {"minutes": min(days * 1440, GRANT_BUDGET["minutes"][1]), "fixAttempts": 3},
-            "expires": expires.isoformat(), "turn": {"repo": contract["Card"], "delivery": contract["Delivery"],
-                                                     "rollback": contract["Rollback"], "contract": digest}}, visibility
+            "expires": expires.isoformat(), "turn": turn}, visibility, github
+
+
+def notebook_text(cwd=None):
+    """The text of the notebook of the project the preparation runs in (or the one `cwd` lies in), as the gate
+    resolves it (notebook_path); "" when it cannot be read."""
+    decision = project_decision(cwd or os.getcwd())
+    try:
+        with open(notebook_path(decision, project_root(decision)), encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def github_grant(named, section, known=None):
+    """The repository of the notebook's `## GitHub` section (`section`, as github_section reads it), for a grant that
+    names the classes `named` (pr, card): ValueError (GITHUB_REFUSED) when the section is missing or at fault, or
+    names one that `gh repo view` does not report PRIVATE (repo_visibility; public, internal or unreadable), so that a
+    pull request or a Card never goes where people who may not read the code would see it. `known` is a repository
+    found private already in this preparation: it is not asked again."""
+    def refuse(reason):
+        return ValueError(GITHUB_REFUSED.format(" and ".join(named), "need" if len(named) > 1 else "needs", reason))
+    repo, problem = section
+    if repo is None:
+        raise refuse(GITHUB_REASONS["problem"].format(problem) if problem else GITHUB_REASONS["none"])
+    found = "PRIVATE" if repo == known else repo_visibility(repo)
+    if found != "PRIVATE":
+        raise refuse(GITHUB_REASONS["visible"].format(repo, found) if found else
+                     GITHUB_REASONS["unreadable"].format(repo))
+    return repo
 
 
 def card_visibility(repo):
     """What `gh repo view <repo> --json visibility` reports, when it is PRIVATE; ValueError otherwise,
     and when gh is missing, fails or takes longer than GH_SECONDS (a public Card place opens no Turn)."""
+    found = repo_visibility(repo)
+    if found != "PRIVATE":
+        raise ValueError("the Card repository {} is {}: a Turn writes its Cards to a private repository only.".format(
+            repo, "public or another kind ({})".format(found) if found else "unreadable (gh repo view failed)"))
+    return found
+
+
+def repo_visibility(repo):
+    """What `gh repo view <repo> --json visibility` reports (PRIVATE, PUBLIC, INTERNAL, …), or None when gh is
+    missing, fails, takes longer than GH_SECONDS or prints no visibility."""
     try:
         proc = subprocess.run(["gh", "repo", "view", repo, "--json", "visibility"], capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=GH_SECONDS)
         found = json.loads(proc.stdout).get("visibility") if proc.returncode == 0 else None
     except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
         found = None
-    if found != "PRIVATE":
-        raise ValueError("the Card repository {} is {}: a Turn writes its Cards to a private repository only.".format(
-            repo, "public or another kind ({})".format(found) if isinstance(found, str) else
-            "unreadable (gh repo view failed)"))
-    return found
+    return found if isinstance(found, str) and found else None
 
 
 def repository_hooks():
@@ -3222,7 +3665,8 @@ def report_head(record, question):
     when the record carries commitHooks, then the second Git directories' when it carries secondHooks) and the
     confirmations' block when the report carries them; the detail follows."""
     lang = "ja" if is_japanese(record["language"]) else "en"
-    block = grant_block(record["language"], record["grant"], record.get("visibility")) + "\n\n" if record["grant"] else ""
+    block = grant_block(record["language"], record["grant"], record.get("visibility"),
+                        record.get("github")) + "\n\n" if record["grant"] else ""
     block += COMMIT_HOOKS_NOTE[lang] + "\n\n" if record["grant"] and record.get("commitHooks") is True else ""
     block += SECOND_HOOKS_NOTE[lang].format(SECOND_HOOKS_JOIN[lang].join(record["secondHooks"])) + "\n\n" \
         if record["grant"] and record.get("secondHooks") else ""
@@ -3523,9 +3967,10 @@ def approved_git_review(runtime, payload):
     return record
 
 
-def approved_report(runtime, payload, ident=None):
+def approved_report(runtime, payload, ident=None, with_answer=False):
     """The prepared report whose grant or confirmations the human approved, proved like a Git review: from the
-    question and its answer. ValueError says what is missing.
+    question and its answer. ValueError says what is missing. A report that presents a pull request (`pr`) is proved
+    alike, a grant's way, from any of its four answers; with `with_answer`, (record, the submitted label).
 
     The latest human input must be the submitted choice (never an idle timeout, a receipt or typed text) of
     the first option of the unchanged prepared question, for a report that carries a grant or confirmations, is
@@ -3559,13 +4004,17 @@ def approved_report(runtime, payload, ident=None):
     record = load_report(ident[1], runtime)
     if request != record["nativeRequest"] or len(proof) > 2 and record.get("queue") is not True:
         raise ValueError("the question does not match the prepared report.")
-    if not (record["grant"] or record["confirm"]) or record["multiSelect"]:
+    pull = bool(record.get("pr"))
+    if not (record["grant"] or record["confirm"] or pull) or record["multiSelect"]:
         raise ValueError("the report carries no grant and no confirmation.")
-    alone = bool(record["grant"]) and not record["confirm"] and len(proof) == 2 and record.get("queue") is not True
-    if later and not alone:  # a grant alone, asked alone and not queued, is the only report proved past later input
+    alone = bool(record["grant"] or pull) and not record["confirm"] and len(proof) == 2 \
+        and record.get("queue") is not True
+    if later and not alone:  # a grant (or a presented pull request) alone, asked alone and not queued, is the only
         raise ValueError("a human input came after the answer; confirmations and queued questions need it to be the "
-                         "latest one.")
-    if answer != record["options"][0]["label"]:
+                         "latest one.")  # report proved past later input
+    if pull and answer not in [option["label"] for option in record["options"]]:
+        raise ValueError("the answer is none of the pull request's four.")
+    if not pull and answer != record["options"][0]["label"]:
         raise ValueError("the selected option does not approve the plan.")
     if predates_epoch(session, record["createdAt"]) and not (alone and epoch_after(session, answered_at)):
         raise ValueError("the report predates the latest user message, resume or compaction.")
@@ -3575,7 +4024,7 @@ def approved_report(runtime, payload, ident=None):
         validated_grant(record["grant"], time.time())  # a record written by hand passes no weaker check; expiry included
     if record["confirm"]:
         validated_confirm(record["confirm"], stored=True)
-    return record
+    return (record, answer) if with_answer else record
 
 
 def native_batch_choice(path, ident):
@@ -3681,13 +4130,40 @@ def pin_step(runtime, payload, project, note):
     return None
 
 
-def git_review_guard(runtime, payload, note=None):
+COMMIT_ALONE_HINT = (" Inside the grant a commit passes when it runs alone, as `git commit -m <message>` or "
+                     "`git commit -F <file>` (and `--cleanup=verbatim`), with nothing chained before or after it.")
+
+
+def commit_alone_hint(runtime, payload, project, command):
+    """COMMIT_ALONE_HINT when an active grant for this conversation names `commit` and the command holds a
+    `git commit` that is not a standalone plain one (chained, with a heredoc or redirect, or a form plain_commit
+    rejects); else an empty string. Any failure gives an empty string."""
+    try:
+        if not project or not ("git" in (command or "") and "commit" in (command or "").split()) \
+                or not granting(active_grants(project, payload, runtime), "commit"):
+            return ""
+        try:
+            here, kind, args, _ = git_review_command(command, call_cwd(payload))
+        except Exception:
+            return COMMIT_ALONE_HINT
+        if kind == "commit" and plain_commit(args, str(here)) is None:
+            return COMMIT_ALONE_HINT
+    except Exception:
+        pass
+    return ""
+
+
+def git_review_guard(runtime, payload, note=None, project=None):
     """None for a call that is no recognized commit or push; else a deny, or the allow for exactly the reviewed
-    operation the human approved (`note` then gets `allowed`: the operation's kind and the review ID)."""
+    operation the human approved (`note` then gets `allowed`: the operation's kind and the review ID). A plain
+    `gh pr create` is a reviewed operation only where an approved review holds one (pull_create_guard)."""
     global _git_review_deadline
     if payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()):
         return None
     command = shell_command(payload.get("tool_input"))
+    form = pull_create_form(command)
+    if form is not None:
+        return pull_create_guard(runtime, payload, form, note if note is not None else {})
     if not visible_git_write(command):
         return None
     _git_review_deadline = time.monotonic() + GIT_REVIEW_BUDGET_SECONDS
@@ -3722,7 +4198,7 @@ def git_review_guard(runtime, payload, note=None):
             raise TimeoutError("the Git state could not be verified within the hook time budget.")
     except Exception as exc:
         # An unreadable receipt must not become the generic STOP gate's fail-open path.
-        return deny(GIT_REVIEW_REASON + str(exc))
+        return deny(GIT_REVIEW_REASON + str(exc) + commit_alone_hint(runtime, payload, project, command))
     finally:
         _git_review_deadline = None
     # The content-bound review was the one confirmation: the host asks nothing more (its deny rules still win).
@@ -4365,23 +4841,29 @@ def bytecode_cache():
 
 def turn_status(project):
     """`status`'s two Turn lines for a DDL project, read without the network (the same Turn on either host).
-    The contract: valid with its Card repository when a Turn grant could be prepared from the notebook's `## Turn` but
-    for the repository's visibility (turn_contract, and Delivery and Rollback no exit), else the keys at fault in the
-    contract's order, else none. The guidance Turn line: whether a file each host loads here (host_sources) holds
-    TURN_GUIDANCE; when one host's do, the other's own file (host_source, else its first name) is named as lacking."""
+    The contract: valid with its Card repository, and the notebook's `## GitHub` one when it names one, when a Turn
+    grant could be prepared from the notebook's `## Turn` and `## GitHub` but for the repositories' visibility
+    (turn_contract, Delivery and Rollback no exit, github_section), else the keys at fault in the contract's order
+    (`## GitHub` last when that section is at fault), else none. The guidance Turn line: whether a
+    file each host loads here (host_sources) holds TURN_GUIDANCE; when one host's do, the other's own file
+    (host_source, else its first name) is named as lacking."""
     def read(path):
         try:
             with open(path, encoding="utf-8", errors="replace") as fh:
                 return fh.read()
         except OSError:
             return ""
-    contract, problems, _ = turn_contract(read(notebook_path(project, project_root(project))))
+    text = read(notebook_path(project, project_root(project)))
+    contract, problems, _ = turn_contract(text)
     order = TURN_REQUIRED + TURN_OPTIONAL
     problems = sorted(problems + [key for key in ("Delivery", "Rollback") if key in (contract or {})
                                   and turn_exit(contract[key], project["cwd"])],
                       key=lambda key: order.index(key) if key in order else len(order))
+    github, fault = github_section(text)
+    problems += [GITHUB_HEADING] if fault else []
+    pulls = ", " + GITHUB_PART.format(github) if github else ""
     lines = [TURN_CONTRACT_LINE["none"] if contract is None else TURN_CONTRACT_LINE["missing"].format(
-        ", ".join(problems)) if problems else TURN_CONTRACT_LINE["valid"].format(contract["Card"])]
+        ", ".join(problems)) if problems else TURN_CONTRACT_LINE["valid"].format(contract["Card"] + pulls)]
     carried = [host for host in RUNTIMES if any(TURN_GUIDANCE in read(path) for path in host_sources(host, project))]
     if len(carried) == 1:
         other = next(host for host in RUNTIMES if host not in carried)
@@ -4660,7 +5142,8 @@ def grant_summary(record, language):
 
 
 def proved_grant(runtime, payload, root, ident, approved_at=None):
-    """The record of the grant the human just approved under `ident`, ready for the store.
+    """The record of the grant the human just approved under `ident`, ready for the store, with the report's
+    `## GitHub` repository (its mark `github`) as the grant's `github`.
 
     The proof raises when it does not hold. It reads the latest submitted answer, so it also raises when
     that answer belongs to another question than `ident`. The record is for the report's own project
@@ -4668,7 +5151,8 @@ def proved_grant(runtime, payload, root, ident, approved_at=None):
     record, own, key = proved_report(runtime, payload, root, ident)
     if not record["grant"]:
         raise ValueError("the report carries no grant.")
-    return {"id": ident, "projectKey": key, "root": own, "grant": record["grant"],
+    grant = dict(record["grant"], github=record["github"]) if record.get("github") else record["grant"]
+    return {"id": ident, "projectKey": key, "root": own, "grant": validated_grant(grant, time.time()),
             "approvedAt": approved_at or utc_stamp(), "session": payload.get("session_id"), "host": runtime}
 
 
@@ -4683,6 +5167,29 @@ def proved_confirmation(runtime, payload, root, ident, approved_at=None):
                            **{key: item[key] for key in ("digest", "schemaDigest", "approve") if key in item})
                       for item in record["confirm"]],
             "approvedAt": approved_at or utc_stamp(), "session": payload.get("session_id"), "host": runtime}
+
+
+def proved_answer(runtime, payload, root, ident, approved_at=None):
+    """The record of the person's answer to the pull request presented under `ident` (a report with `pr`), ready for
+    the store: {id, projectKey, root, repo, number, head, action (PR_ACTIONS), report, answeredAt, recordedAt, expires,
+    session, host}. The proof is the grant's (approved_report), any of the four answers; it raises when it does not
+    hold. The answer holds PR_ANSWER_DAYS from its time, for that head and for the conversation that asked (session,
+    host)."""
+    record, label = approved_report(runtime, payload, tuple(ident.split("-")) if isinstance(ident, str) else None,
+                                    with_answer=True)
+    if "R-" + record["id"] != ident:
+        raise ValueError("the latest submitted answer is for another question.")
+    if not record.get("pr"):
+        raise ValueError("the report presents no pull request.")
+    own, key = report_project(record, root)
+    pull, stamp, now = record["pr"], approved_at or utc_stamp(), time.time()
+    seconds = iso_seconds(stamp)
+    labels = [option["label"] for option in record["options"]]
+    return {"id": ident, "projectKey": key, "root": own, "repo": pull["repo"], "number": pull["number"],
+            "head": pull["head"], "action": PR_ACTIONS[labels.index(label)], "report": ident, "answeredAt": stamp,
+            "recordedAt": utc_stamp(now), "expires": utc_stamp((now if seconds is None else seconds)
+                                                               + PR_ANSWER_DAYS * 86400),
+            "session": payload.get("session_id"), "host": runtime}
 
 
 def proved_report(runtime, payload, root, ident):
@@ -4786,6 +5293,264 @@ def store_confirmation(body):
     """Write one report's confirmation record, once, like a grant's (store_grant): False when it is there already.
     A record whose items were used is never rewritten by a later recording."""
     return store_once(body, "confirmations", read_confirmation)
+
+
+def answer_file(key, ident):
+    """Where the store keeps the person's answer to one presented pull request:
+    `<store>/<project key>/answers/<R-id>.json`."""
+    return os.path.join(grant_store(), key, "answers", ident + ".json")
+
+
+def read_answer(path, ident):
+    """The answer record in `path` (proved_answer's shape), or None unless it parses as one that carries `ident`."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            record = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict) or record.get("id") != ident or record.get("report") != ident:
+        return None
+    number, text = record.get("number"), (record.get("repo"), record.get("head"), record.get("session"))
+    if not all(isinstance(value, str) for value in text) or not REPO_NAME.fullmatch(record["repo"]) \
+            or not PR_HEAD.fullmatch(record["head"]) or type(number) is not int or number < 1 \
+            or record.get("action") not in PR_ACTIONS or record.get("host") not in ("claude", "codex") \
+            or not isinstance(record.get("projectKey"), str) or iso_seconds(record.get("expires")) is None:
+        return None
+    return record
+
+
+def store_answer(body):
+    """Write the person's answer to one presented pull request, once, like a grant's record (store_grant)."""
+    return store_once(body, "answers", read_answer)
+
+
+def pull_answer(project, runtime, session, repo, head, number=None, anyone=False):
+    """The person's latest answer, unexpired, to the pull request `number` of `repo` (GitHub reads its name without
+    case) at `head` (any number when None), recorded in this project for the conversation (`runtime`, `session`) that
+    asked it, or with `anyone` for any conversation; None when there is none. Only the latest answer to that head
+    counts (by the host's time of the answer, then by when it was recorded): one given later replaces it, whichever
+    it is."""
+    if not anyone and (not isinstance(session, str) or not session):
+        return None
+    key, now, found = project_key(ledger_root(project)), time.time(), []
+    directory = os.path.join(grant_store(), key, "answers")
+    try:
+        files = sorted(name for name in os.listdir(directory) if name.endswith(".json"))
+    except OSError:
+        return None
+    for name in files:
+        record = read_answer(os.path.join(directory, name), name[:-len(".json")])
+        if record and record["projectKey"] == key \
+                and (anyone or (record["host"], record["session"]) == (runtime, session)) \
+                and record["repo"].lower() == repo.lower() and record["head"] == head \
+                and (number is None or record["number"] == number) and iso_seconds(record["expires"]) > now:
+            found.append(record)
+    return max(found, key=lambda record: (str(record.get("answeredAt")), str(record.get("recordedAt")), record["id"])) \
+        if found else None
+
+
+# --- what another model's review cleared -------------------------------------------------------------------------
+# Beside the grants and the answers in the user-level store (never in the ledger, which a worker can write), the gate
+# keeps per head commit of a delivered version what its Impact review found (`<project key>/reviewed/<head>.json`,
+# read_reviewed: whether the reviewer called each finding ordinary-use, the lead's latest triage of each, and the
+# findings of earlier reviews of that head the lead confirmed as ordinary-use, which a later review never clears) and,
+# while none of them is a confirmed ordinary-use finding (unsettled), the head's verification record
+# (`<project key>/verified/<head>.json`: {projectKey, head, version, run, report, recordedAt}), which lets the lead merge
+# a pull request at that head unasked when it changes no notebook file (pull_merge). Only `turn review` and `turn
+# finding` write them (tools/ddl_run.py), and the gate lets only a Turn's lead conversation run those
+# (turn_event_guard). Only a review the gate started on the host other than the lead's, over the Turn's own range
+# (from the version delivered before, an ancestor of the head), may verify: an imported review or one the lead's own
+# host made shows nothing of another model, and one from another base may have left the change out, so each removes
+# the record; the confirmed findings of earlier reviews stay all the same.
+COMMIT_NAME = _Pattern("COMMIT_NAME", r"[0-9a-f]{40}(?:[0-9a-f]{24})?")  # a whole object name, SHA-1 or SHA-256
+
+
+def review_place(key, kind, head):
+    """`<store>/<project key>/<kind>/<head>.json`, `kind` reviewed or verified."""
+    return os.path.join(grant_store(), key, kind, head + ".json")
+
+
+def read_verification(path, head):
+    """The verification record in `path`, or None unless it parses as one for `head`."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            record = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict) or record.get("head") != head or not isinstance(record.get("projectKey"), str) \
+            or not RUN_ID.fullmatch(str(record.get("run"))) or not isinstance(record.get("version"), str) \
+            or not isinstance(record.get("report"), str) or iso_seconds(record.get("recordedAt")) is None:
+        return None
+    return record
+
+
+def verification(project, head):
+    """The verification record of `head` in this project (`project`, a decision), or None."""
+    key = project_key(ledger_root(project))
+    if not key or not isinstance(head, str) or not COMMIT_NAME.fullmatch(head):
+        return None
+    record = read_verification(review_place(key, "verified", head), head)
+    return record if record and record["projectKey"] == key else None
+
+
+def read_reviewed(path, head):
+    """The review state in `path`, or None unless it parses as one for `head`: {projectKey, head, run, version, report,
+    findings {F-id: ordinary-use as the reviewer said}, triage {F-id: {confirmed, ordinary}}, held {"<report>#<F-id>":
+    {confirmed, ordinary}} (earlier reviews' findings the lead confirmed as ordinary-use), verifies (whether this
+    review may verify the head), recordedAt}. A state without held holds none; one without verifies verifies nothing."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            state = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    findings, triage = (state.get("findings"), state.get("triage")) if isinstance(state, dict) else (None, None)
+    held = state.setdefault("held", {}) if isinstance(state, dict) else None
+    if not isinstance(findings, dict) or not isinstance(triage, dict) or state.get("head") != head \
+            or not isinstance(state.get("projectKey"), str) or not RUN_ID.fullmatch(str(state.get("run"))) \
+            or not isinstance(state.get("version"), str) or not isinstance(state.get("report"), str) \
+            or not all(type(value) is bool for value in findings.values()) \
+            or not all(name in findings and isinstance(value, dict) and type(value.get("confirmed")) is bool
+                       and type(value.get("ordinary")) is bool for name, value in triage.items()) \
+            or not isinstance(held, dict) or not all(
+                isinstance(value, dict) and type(value.get("confirmed")) is bool
+                and type(value.get("ordinary")) is bool for value in held.values()):
+        return None
+    state["verifies"] = state.get("verifies") is True
+    return state
+
+
+def unsettled(state):
+    """The findings of a review state that keep its head unverified, in its order: confirmed and ordinary-use by the
+    lead's latest triage, or, untriaged, ordinary-use as the reviewer said. A fix in a later version clears none of
+    them: this head still holds what was found, and the version with the fix gets a review of its own. Nor does a
+    later review of the head: the earlier findings the lead confirmed as ordinary-use (held) follow them."""
+    return [name for name, ordinary in state["findings"].items()
+            if (state["triage"][name]["confirmed"] and state["triage"][name]["ordinary"]
+                if name in state["triage"] else ordinary)] \
+        + [name for name, triage in state["held"].items() if triage["confirmed"] and triage["ordinary"]]
+
+
+def held_findings(state):
+    """What a later review of the head keeps from the review state `state` (None: nothing): its held findings and its
+    own findings the lead confirmed as ordinary-use, each as `<report>#<F-id>` with its triage."""
+    if state is None:
+        return {}
+    held = dict(state["held"])
+    held.update(("{}#{}".format(state["report"], name), dict(triage)) for name, triage in state["triage"].items()
+                if triage["confirmed"] and triage["ordinary"])
+    return held
+
+
+def store_private(path, body):
+    """Make `body` the whole of `path` in the store, for its owner alone (0600), its directories made private."""
+    directory = os.path.dirname(path)
+    for part in (grant_store(), os.path.dirname(directory), directory):
+        private_directory(part)
+    scratch = "{}.{}.{}.tmp".format(path, os.getpid(), os.urandom(4).hex())
+    fd = os.open(scratch, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        try:
+            os.write(fd, (review_json(body) + "\n").encode("ascii"))
+        finally:
+            os.close(fd)
+        os.replace(scratch, path)
+    except BaseException:
+        try:
+            os.unlink(scratch)
+        except OSError:
+            pass
+        raise
+
+
+def remove_file(path):
+    """Remove `path`; one already gone is no error."""
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
+def reviewed_head(root, run, head, work):
+    """`work()` under the lock of the project's review states (the project at ledger root `root`), so that two writes
+    about one head never interleave. ValueError for a project, Run or head that names none."""
+    import fcntl
+    key = project_key(root)
+    if not key or not isinstance(run, str) or not RUN_ID.fullmatch(run) or not isinstance(head, str) \
+            or not COMMIT_NAME.fullmatch(head):
+        raise ValueError("a review state belongs to a DDL project, a Run and a whole commit name.")
+    directory = os.path.join(grant_store(), key, "reviewed")
+    for part in (grant_store(), os.path.dirname(directory), directory):
+        private_directory(part)
+    lock = os.open(directory, os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return work(key)
+    finally:
+        os.close(lock)  # which releases the lock
+
+
+def settle_review(key, head, state):
+    """Under the lock (reviewed_head): the head's verification record removed first, so that a failure part way leaves
+    none; then the review state replaced by `state` (None removes it) and the record written again when the state
+    may verify the head and leaves no finding unsettled. True when the head is verified afterwards."""
+    remove_file(review_place(key, "verified", head))
+    if state is None:
+        remove_file(review_place(key, "reviewed", head))
+        return False
+    store_private(review_place(key, "reviewed", head), state)
+    if not state["verifies"] or unsettled(state):
+        return False
+    store_private(review_place(key, "verified", head), dict(
+        {name: state[name] for name in ("projectKey", "head", "version", "run", "report")}, recordedAt=utc_stamp()))
+    return True
+
+
+def record_review(root, run, version, head, report, findings, other, own=True):
+    """After `turn review` read `head` for version `version` of Run `run` and finished reviewed: the head's review state
+    becomes this review's, its `findings` ({F-id: ordinary-use as the reviewer said}) untriaged, and the verification
+    record follows it (settle_review). The findings of earlier reviews of the head the lead confirmed as ordinary-use
+    stay in it (held_findings), so a clean review after them verifies nothing. With `own` False (a review from a base
+    other than the Turn's own) its findings are kept but it never verifies the head; with `other` False (a review
+    imported, or made on the lead's own host) its findings are not kept either, and the state goes unless it holds
+    earlier findings. True when the head is verified afterwards; OSError or ValueError when the store cannot take it."""
+    def work(key):
+        earlier = read_reviewed(review_place(key, "reviewed", head), head)
+        held = held_findings(earlier if earlier is not None and earlier["projectKey"] == key else None)
+        state = {"projectKey": key, "head": head, "run": run, "version": version, "report": report,
+                 "findings": dict(findings) if other else {}, "triage": {}, "held": held,
+                 "verifies": bool(other and own), "recordedAt": utc_stamp()} if other or held else None
+        return settle_review(key, head, state)
+    return reviewed_head(root, run, head, work)
+
+
+def record_triage(root, run, version, head, report, finding, confirmed, ordinary):
+    """After `turn finding` triaged `finding` of the review `report` of version `version` at `head`: `confirmed`, and
+    ordinary-use as `ordinary` says (None: as the reviewer said). When the head's review state is that review's, the
+    triage enters it and the verification record follows it (settle_review); otherwise a confirmed finding that may be
+    ordinary-use is held in the state (made for it when there is none), which removes the record and keeps it away
+    through later reviews of the head, and one triaged otherwise is no longer held. True when the head is verified
+    afterwards."""
+    def work(key):
+        state = read_reviewed(review_place(key, "reviewed", head), head)
+        if state is not None and state["projectKey"] != key:
+            state = None
+        if state is None or finding not in state["findings"] \
+                or (state["run"], state["version"], state["report"]) != (run, version, report):
+            name = "{}#{}".format(report, finding)
+            if confirmed and ordinary is not False:
+                state = state or {"projectKey": key, "head": head, "run": run, "version": version, "report": report,
+                                  "findings": {}, "triage": {}, "held": {}, "verifies": False,
+                                  "recordedAt": utc_stamp()}
+                state["held"][name] = {"confirmed": True, "ordinary": True}
+                return settle_review(key, head, state)
+            if state is not None and name in state["held"]:
+                del state["held"][name]
+                return settle_review(key, head, state)
+            return read_verification(review_place(key, "verified", head), head) is not None
+        state["triage"][finding] = {"confirmed": confirmed,
+                                    "ordinary": state["findings"][finding] if ordinary is None else ordinary}
+        return settle_review(key, head, state)
+    return reviewed_head(root, run, head, work)
 
 
 def confirmation_items(project_root, report_id, resource):
@@ -6293,8 +7058,9 @@ def turn_contract(text):
     """(contract, problems, digest) of a notebook's `## Turn` sections (the Turn operation's Syntax). `contract` maps
     each key read to its value: Card the repository, Delivery and Rollback the command inside the backquotes, a gate
     {ids, minutes} (each ID one of the notebook's Validation checks), Grant {paths, days} (relative globs, 1 to
-    TURN_DAYS days), Labels {role: name}, the rest (Field record, Sentinels, Rulings) its text. `problems` names each
-    key that is missing (a required one), malformed or given twice, in the keys' order, then each unknown key.
+    TURN_DAYS days), Labels {role: name}, the rest (Field record, Sentinels, Rulings) its text.
+    `problems` names each key that is missing (a required one), malformed or given twice, in the keys' order, then
+    each unknown key; a key that moved elsewhere is named with where it went (TURN_MOVED).
     `digest` is the SHA-256 of the sections' text, trailing blanks dropped, which a Turn grant carries and its edits
     must keep (turn_notes). (None, [], None) without the section. A heading inside a code fence is none; a second
     `## Turn` counts with the first, so that no key hides in it."""
@@ -6354,7 +7120,38 @@ def turn_contract(text):
         elif values or key in TURN_REQUIRED:
             problems.append(key)
     digest = sha256_hex("\n".join(line for line, _ in body).rstrip().encode("utf-8"))
-    return contract, problems + unknown, digest
+    return contract, problems + [TURN_MOVED.get(key, key) for key in unknown], digest
+
+
+def github_section(text):
+    """(repo, problem) of a notebook's `## GitHub` sections: `repo` the <owner>/<repo> its one `- Repository:` line
+    names (REPO_NAME), else None, and `problem` None or what is wrong with the section: its Repository line missing,
+    given more than once or malformed, or another key. (None, None) without the section. As turn_contract reads
+    `## Turn`: a heading or a line inside a code fence is none, and a second `## GitHub` counts with the first."""
+    section = seen = fence = False
+    given, unknown = [], []
+    for line in text.splitlines():
+        if not fence and line.startswith("## "):
+            section = line.strip() == GITHUB_HEADING
+            seen = seen or section
+        marker = line.lstrip().startswith(("```", "~~~"))
+        if marker:
+            fence = not fence
+        item = TURN_ITEM.fullmatch(line) if section and not fence and not marker else None
+        if item and item[1] == GITHUB_KEY:
+            given.append(item[2])
+        elif item and item[1] not in unknown:
+            unknown.append(item[1])
+    if not seen:
+        return None, None
+    if unknown:
+        return None, "has the unknown key {} (it holds one - {}: <owner>/<repo> line)".format(
+            ", ".join(unknown), GITHUB_KEY)
+    if len(given) != 1:
+        return None, "has {} {} line".format("no" if not given else "more than one", GITHUB_KEY)
+    if not REPO_NAME.fullmatch(given[0]):
+        return None, "names no <owner>/<repo> in its {} line".format(GITHUB_KEY)
+    return given[0], None
 
 
 class Unread(ValueError):
@@ -7455,34 +8252,147 @@ def turn_command(command, grants, child=False, cwd=None):
     return found
 
 
-def card_shaped(tokens):
-    """True for a segment that runs `gh issue`, `gh label` or `gh api`, behind environment assignments or `env`."""
-    words = tokens[next((i for i, word in enumerate(tokens) if not (ASSIGNMENT.match(word) or word == "env")),
-                        len(tokens)):]
-    return words[:1] == ["gh"] and words[1:2] in (["issue"], ["label"], ["api"])
+def gh_kind(words):
+    """What the words of a gh call (from the word that names gh on) are to a Turn grant: "merge" for `gh api` and
+    `gh pr merge`, "alias" for a word after gh that is none of gh's own commands (GH_COMMANDS: an alias or an
+    extension runs) and for what makes them (GH_MADE, but its list), "pr" for any other `gh pr`, "card" for
+    `gh issue` and `gh label`, else None (gh's own other commands, an option such as `--version`)."""
+    verb = words[1] if len(words) > 1 else ""
+    if verb == "api" or verb == "pr" and words[2:3] == ["merge"]:
+        return "merge"
+    if verb and not verb.startswith("-") and (verb not in GH_COMMANDS or verb in GH_MADE and
+                                              words[2:3] not in (["list"], ["ls"])):
+        return "alias"
+    return {"pr": "pr", "issue": "card", "label": "card"}.get(verb)
 
 
-def card_call(tokens, cards, child, resolved, place):
-    """(grant ID, None) for a Card call (class card, the Turn operation's Formats) inside the active Turn grants
-    `cards`, else (None, the reason it is refused): `gh issue` or `gh label` with a verb of CARD_OPTIONS, from the
+def gh_plain(tokens, depth=0):
+    """The words of the gh call a segment runs unchanged, from `gh` on, else None: `gh …` itself, behind `command`,
+    `exec` or `time` alone (GH_PLAIN, without an option), or as the one literal command, with no separator and no
+    redirection, of a shell's `-c` (`sh -c 'gh …'`, nothing after the string). An environment assignment, gh named by
+    a path, any other wrapper or runner (env, xargs, sudo, timeout, …) and keep add or change what runs in ways the
+    grant does not read: their calls are refused (gh_refusal)."""
+    words = list(tokens)
+    while len(words) > 1 and words[0] in GH_PLAIN and not words[1].startswith("-"):
+        words = words[1:]
+    if words[:1] == ["gh"]:
+        return words
+    if depth < 2 and len(words) == 3 and words[0] in SHELLS and words[1] == "-c" and literal_shell(words[2]):
+        parts = split_segments(words[2])
+        if parts and len(parts[0]) == 1 and not re.search(r"[<>]", parts[1][0]):
+            try:
+                return gh_plain(shlex.split(parts[0][0]), depth + 1)
+            except ValueError:
+                return None
+    return None
+
+
+def gh_calls(command, parts):
+    """(calls, built) of a shell command. `calls` [(text, words, plain)]: the words of every gh call it runs, as
+    built_command reads commands (past reserved words, assignments, wrappers and runners; in a shell's `-c`, `eval`,
+    `env -S`, find's `-exec`, substitutions) and in the commands of keep, each from the word that names gh (`gh` or a
+    path to it, in any case: a file system that ignores case finds gh as `GH`, and bash as `BASH`, whose words are
+    read again as bash's) on: the program's own, or a later word of a program's words when `api`, `pr`, `issue` or
+    `label` follows it, since a wrapper whose options the reader does not know (`exec -a name gh …`) runs it all the
+    same.
+    Each comes with the text of the segment that runs it and whether it is that segment's call as gh_plain reads it.
+    `built` is the first word in command position the shell would build instead of read, or None. `parts`, the
+    literal reading of the command's segments, gives the texts; without it the command is read whole and no call in
+    it is plain."""
+    calls, built, found, again = [], None, [], []
+
+    def seen(argv):
+        name = os.path.basename(argv[0]) if argv else ""
+        if name.lower() not in (name, "gh"):  # `BASH -c …`, `ENV -S …`: read as bash's and env's words too
+            again.append(built_command(shlex.join([argv[0][:len(argv[0]) - len(name)] + name.lower()] +
+                                                  list(argv[1:])), reject_call=seen))
+        at = next((i for i, word in enumerate(argv) if os.path.basename(word).lower() == "gh" and (
+            not i or argv[i + 1:i + 2] in (["api"], ["pr"], ["issue"], ["label"]))), None)
+        if at is not None:
+            found.append(list(argv[at:]))
+        return False
+
+    for text in [raw for raw in parts[0] if raw.strip()] if parts else [command]:
+        built = built_command(text, reject_call=seen) or next((one for one in again if one), None) or built
+        del again[:]
+        try:
+            plain = gh_plain(strip_redirect_tokens(shlex.split(text))) if parts else None
+        except ValueError:
+            plain = None
+        for words in found:
+            calls.append((text, words, words == plain))
+            plain = None if words == plain else plain  # one segment runs one call so
+        del found[:]
+    for kept in keep_calls(command):
+        built = built_command(shlex.join(kept), reject_call=seen) or next((one for one in again if one), None) or built
+        calls += [("keep -- " + shlex.join(kept), words, False) for words in found]
+        del found[:], again[:]
+    return calls, built
+
+
+def gh_refusal(command, parts, pulls, cards, child, grants):
+    """(rule, reason) when a shell command's gh calls are refused under the active grants `grants` (`pulls` those
+    with the class pr and a `## GitHub` repository, `cards` those with the class card and a repository for it:
+    card_repository), else None. With pulls, `gh pr merge` and `gh api` in any
+    form (pr_call: PR_MERGE); with cards, `gh api` (card_call); with either, an alias or an extension of gh (gh_kind:
+    GH_ALIAS), and gh named in a command that builds a word in command position (GH_UNREAD: what it runs is not read).
+    Then a `gh pr` call (pulls) or a `gh issue` or `gh label` call (cards) anywhere but as a segment of its own that
+    gh_plain reads, the only place where shell_grant judges its shape: behind any other wrapper or runner, in keep, in
+    a substitution, in words that are not literal (pr_call or card_call with `plain` False: their lead's and shape's
+    reasons). So no call of these classes is left to the host, whose own rules may allow it. `parts` is the literal
+    reading of the command's segments, or None."""
+    names = ", ".join(record["id"] for record in grants)
+    calls, built = gh_calls(command, parts)
+    rule = "grant-pr" if pulls else "grant-card"
+    for text, words, plain in calls:
+        if pulls and gh_kind(words) == "merge":
+            return "grant-pr", pr_call(words, pulls, child, None, None, plain=False)[1]
+        if cards and words[1:2] == ["api"]:
+            return "grant-card", card_call(words, cards, child, None, None, plain=False)[1]
+    if built and GH_WORD.search(command):
+        return rule, GH_UNREAD.format(shown(built, 80), names)
+    for text, words, plain in calls:
+        if gh_kind(words) == "alias":
+            return rule, GH_ALIAS.format(shown(" ".join(words[:3]), 80), names)
+    for text, words, plain in calls:
+        kind = gh_kind(words)
+        if not plain and (kind == "pr" and pulls or kind == "card" and cards):
+            call, records = (pr_call, pulls) if kind == "pr" else (card_call, cards)
+            return "grant-" + kind, call(words, records, child, None, None, plain=False, text=text)[1]
+    return None
+
+
+def card_repository(record):
+    """The repository a grant's Card calls go to: a Turn grant's Card repository (turn.repo), a plan's `## GitHub`
+    one (grant.github), else None (a plan's `card` recorded without it answers nothing)."""
+    grant = record["grant"]
+    return grant["turn"].get("repo") if grant.get("turn") else grant.get("github")
+
+
+def card_call(words, cards, child, resolved, place, plain=True, text=None):
+    """(grant ID, None) for a Card call (class card, the Turn operation's Formats) inside the active grants `cards`,
+    else (None, the reason it is refused): `gh issue` or `gh label` with a verb of CARD_OPTIONS, from the
     grant's lead conversation (its reach, grant_reach; no child agent: `child`; a runner's worker or another member
-    is refused here when peer_guard has not refused it first), with no environment assignment (GH_REPO, GH_HOST
-    would move it), `--repo <owner>/<repo>` naming a grant's repository, no `-R`, and a body file only as
-    `--body-file <path>` inside the root and not protected (`-F`, `--recover` and stdin are refused: they would carry
-    what the call does not show). `gh api` reaches the same issues by another door and is refused too. A word that
-    only looks like such an option (a title `-Fix`) is refused alike: the reading errs toward refusing.
-    `resolved(word)` gives the paths a word names from every working directory."""
-    names, words = ", ".join(record["id"] for record in cards), list(tokens)
+    is refused here when peer_guard has not refused it first), `--repo <owner>/<repo>` naming a grant's repository
+    (card_repository: a Turn's Card repository, a plan's `## GitHub` one),
+    no `-R`, and a body file only as `--body-file <path>` inside the root and not protected (`-F`, `--recover` and
+    stdin are refused: they would carry what the call does not show). `gh api` reaches the same issues by another
+    door and is refused too. A word that only looks like such an option (a title `-Fix`) is refused alike: the
+    reading errs toward refusing. `words` run from the word that names gh on; `plain` False (gh_refusal) for a call
+    that does not run as gh_plain reads it, unchanged (an environment assignment, GH_REPO or GH_HOST, would move it;
+    xargs would add words), which is refused after the lead's check, shown as `text`. `resolved(word)` gives the paths
+    a word names from every working directory."""
+    names, words = ", ".join(record["id"] for record in cards), list(words)
     cards = [record for record in cards if record.get("reach") == "lead"]
     if child or not cards:
         return None, CARD_LEAD.format(names)
-    repos = {record["grant"]["turn"]["repo"]: record["id"] for record in reversed(cards)}  # the oldest grant wins
+    repos = {card_repository(record): record["id"] for record in reversed(cards)}  # the oldest grant wins
     shown_repo = " | ".join(repos)
 
     def refuse(what):
         return None, CARD_FORM.format(shown(what, 80), names, shown_repo)
-    if words[0] != "gh":
-        return refuse(" ".join(words[:words.index("gh") + 1]))
+    if not plain or words[0] != "gh":
+        return refuse(text or " ".join(words[:3]))
     if len(words) < 3 or words[2] not in CARD_OPTIONS.get(words[1], {}):
         return refuse(" ".join(words[:3]))
     group, verb = words[1:3]
@@ -7512,6 +8422,270 @@ def card_call(tokens, cards, child, resolved, place):
     if len(targets) != int(needs_target) or targets and group == "issue" and not re.fullmatch(r"[1-9][0-9]*", targets[0]):
         return refuse(" ".join(targets) or "(missing target)")
     return repos[named[0]], None
+
+
+def pr_call(words, pulls, child, resolved, place, plain=True, text=None, caller=None):
+    """(grant ID, None) for a pull request call (class pr) inside the active grants `pulls` (each with its
+    `## GitHub` repository, grant.github), else (None, the reason it is refused). `words` run from the word that
+    names gh on. `gh pr merge` and `gh api` are refused first, from any conversation and in any form (PR_MERGE; the
+    one form the person's answer Merge lets through was allowed before any grant was asked: pull_merge). Then,
+    as card_call reads a Card call: from the grant's lead conversation and no child agent, as gh_plain reads it (else,
+    with `plain` False, refused, shown as `text`), a verb of PR_OPTIONS with only its options (PR_FLAGS without a
+    value), `--repo` once, naming a grant's grant.github, and a body file only inside the root and not protected.
+    `gh pr create` names its branch as `--head card/<issue>-<slug>` (PR_BRANCH) and no target; edit and close take
+    one target, view at most one, list none, each a number or a `card/` branch. A close is then read against the pull
+    request as gh reports it now (pull_close: `--delete-branch` only for a `card/` branch, so that a close never
+    deletes another branch, and one that changes the notebook only with the person's answer Delete to its head, given
+    to `caller`, the conversation (runtime, session) that calls)."""
+    names, words = ", ".join(record["id"] for record in pulls), list(words)
+    if words[1:2] == ["api"] or words[1:3] == ["pr", "merge"]:
+        return None, PR_MERGE.format(shown(" ".join(words[:3]), 80), names)
+    pulls = [record for record in pulls if record.get("reach") == "lead"]
+    if child or not pulls:
+        return None, PR_LEAD.format(names)
+    repos = {record["grant"]["github"]: record["id"] for record in reversed(pulls)}  # the oldest grant wins
+    shown_repo = " | ".join(repos)
+
+    def refuse(what):
+        return None, PR_FORM.format(shown(what, 80), names, shown_repo)
+
+    def pull(word):
+        return re.fullmatch(r"[1-9][0-9]*", word) or PR_BRANCH.fullmatch(word)
+    if not plain or words[0] != "gh":
+        return refuse(text or " ".join(words[:3]))
+    if len(words) < 3 or words[2] not in PR_OPTIONS:
+        return refuse(" ".join(words[:3]))
+    verb = words[2]
+    options = PR_OPTIONS[verb] | {"--repo"}
+    named, heads, flags, targets, i = [], [], set(), [], 3
+    while i < len(words):
+        word = words[i]
+        i += 1
+        if not word.startswith("-"):
+            targets.append(word)
+            continue
+        option, equal, value = word.partition("=")
+        if option not in options or (equal if option in PR_FLAGS else not equal and i == len(words)):
+            return refuse(word)
+        if option in PR_FLAGS:
+            flags.add(option)
+            continue
+        if not equal:
+            value, i = words[i], i + 1
+        if not value or value.startswith("-"):
+            return refuse(word)
+        if option == "--repo":
+            named.append(value)
+        if option == "--head" and verb == "create":
+            heads.append(value)
+        if option == "--body-file" and any(path is None or not place.usable(path) or not os.path.isfile(path)
+                                           for path in resolved(value)):
+            return refuse("--body-file " + value)
+    if len(named) != 1 or named[0] not in repos:
+        return refuse("--repo " + (" ".join(named) or "(none)"))
+    if verb == "create" and (len(heads) != 1 or not PR_BRANCH.fullmatch(heads[0])):
+        return refuse("--head " + (" ".join(heads) or "(none)"))
+    low, high = {"edit": (1, 1), "close": (1, 1), "view": (0, 1)}.get(verb, (0, 0))
+    if not low <= len(targets) <= high or not all(pull(word) for word in targets):
+        return refuse(" ".join(targets) or "(missing target)")
+    if verb == "close":
+        reason = pull_close(text or " ".join(words), named[0], targets[0], "--delete-branch" in flags, place, caller,
+                            names)
+        if reason:
+            return None, reason
+    return repos[named[0]], None
+
+
+def pull_close(text, repo, target, delete, place, caller, names):
+    """Why closing the pull request `target` (a number or its `card/` branch) of `repo` is refused, or None when it
+    may close inside the grants `names`: gh must report it now (pull_view); `--delete-branch` (`delete`) deletes its
+    branch, which must be a `card/` one; and when it changes the notebook (changes_notebook), the person's latest
+    answer to it at its current head, for `caller` (runtime, session), must be Delete (pull_answer). `text` is the
+    call."""
+    view = pull_view(repo, target)
+    if isinstance(view, str):
+        return PR_UNREAD.format(shown(text, 80), names, view)
+    if delete and not PR_BRANCH.fullmatch(view["headRefName"]):
+        return PR_FORM.format(shown("--delete-branch with " + view["headRefName"], 80), names, repo)
+    if not changes_notebook(view["files"], place):
+        return None
+    number, head = view["number"], view["headRefOid"]
+    answer = pull_answer(place.project, caller[0], caller[1], repo, head, number) if caller else None
+    if answer and answer["action"] == "delete":
+        return None
+    return PR_UNANSWERED.format(shown(text, 80), names, "Delete", "{} #{}".format(repo, number),
+                                head[:SHORT_SHA_LENGTH], PR_ANSWER_DAYS)
+
+
+def pull_view(repo, target):
+    """What `gh pr view <target> --repo <repo> --json number,headRefOid,headRefName,files,state` reports now, as
+    {number, headRefOid, headRefName, files (their paths), state}, or why it is not known: gh missing, failing, taking
+    longer than GH_SECONDS, or printing something else (another pull request than the number asked for too)."""
+    try:
+        proc = subprocess.run(["gh", "pr", "view", target, "--repo", repo, "--json", PR_VIEW_FIELDS],
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=GH_SECONDS)
+    except subprocess.TimeoutExpired:
+        return "gh pr view took longer than {} seconds".format(GH_SECONDS)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return "gh pr view could not run"
+    if proc.returncode:
+        said = [line for line in (proc.stderr or "").splitlines() if line.strip()]
+        return "gh pr view failed" + (": " + shown(said[0].strip(), 120) if said else "")
+    try:
+        data = json.loads(proc.stdout)
+        view = {"number": data["number"], "headRefOid": data["headRefOid"], "headRefName": data["headRefName"],
+                "files": [entry["path"] for entry in data["files"]], "state": data["state"]}
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return "gh pr view printed no pull request"
+    if type(view["number"]) is not int or view["number"] < 1 or not isinstance(view["headRefOid"], str) \
+            or not PR_HEAD.fullmatch(view["headRefOid"]) or not isinstance(view["headRefName"], str) \
+            or not all(isinstance(path, str) for path in view["files"]) \
+            or target.isdigit() and view["number"] != int(target):
+        return "gh pr view printed no pull request"
+    return view
+
+
+def notebook_files(place):
+    """The notebook the gate resolves and its history beside it (design-history.md), as paths from the project's root
+    without case: what a pull request or a branch must not change without the person. A notebook outside the root is
+    none of its files: then design.md and design-history.md at the root stand for it."""
+    place.notebook  # resolves notebook_file
+    name = os.path.relpath(place.notebook_file, place.root)
+    name = "design.md" if name == os.pardir or name.startswith(os.pardir + os.sep) else name.replace(os.sep, "/")
+    folder = name.rpartition("/")[0]
+    return {name.casefold(), (folder + "/design-history.md" if folder else "design-history.md").casefold()}
+
+
+def changes_notebook(paths, place):
+    """True when the changed `paths` (from the repository's top) hold a notebook file (notebook_files), or are
+    PR_FILES or more, past which gh lists no more and the notebook may be among those it leaves out."""
+    if len(paths) >= PR_FILES:
+        return True
+    names = notebook_files(place)
+    return any(path.casefold() in names for path in paths)
+
+
+def merge_form(command):
+    """(number, repo, head, the command) when `command` is the one merge form PR_MERGE_FORM, literal and alone: `gh`
+    itself first (no wrapper, path, assignment or shell around it), one segment without a redirection, the number as
+    the one target, `--repo` and `--match-head-commit` once each (also as `--repo=…`), `--merge` once, `--delete-branch`
+    at most once, in any order, and nothing else; else None. Every other form of a merge stays refused (pr_call)."""
+    if not isinstance(command, str) or not literal_shell(command.strip()):
+        return None
+    parts = split_segments(command.strip())
+    if not parts or len(parts[0]) != 1 or re.search(r"[<>]", parts[1][0]):
+        return None
+    try:
+        words = shlex.split(parts[0][0])
+    except ValueError:
+        return None
+    if words[:3] != ["gh", "pr", "merge"]:
+        return None
+    values, flags, targets, i = {"--repo": [], "--match-head-commit": []}, [], [], 3
+    while i < len(words):
+        word = words[i]
+        i += 1
+        option, equal, value = word.partition("=")
+        if word in ("--merge", "--delete-branch"):
+            flags.append(word)
+        elif option in values:
+            if not equal:
+                if i == len(words):
+                    return None
+                value, i = words[i], i + 1
+            values[option].append(value)
+        elif word.startswith("-"):
+            return None  # any other option: --squash, --rebase, --admin, --auto, --body, -R, --merge=…
+        else:
+            targets.append(word)
+    repo, head = values["--repo"], values["--match-head-commit"]
+    if len(repo) != 1 or len(head) != 1 or flags.count("--merge") != 1 or flags.count("--delete-branch") > 1 \
+            or len(targets) != 1 or not re.fullmatch(r"[1-9][0-9]*", targets[0]) \
+            or not REPO_NAME.fullmatch(repo[0]) or not PR_HEAD.fullmatch(head[0]):
+        return None
+    return int(targets[0]), repo[0], head[0], command.strip()
+
+
+def answered_merge(runtime, payload, project, note):
+    """The answer to the one merge form (pull_merge), or None; any failure is None, and the call is then judged as it
+    always was (under a grant with `pr`, refused)."""
+    try:
+        return pull_merge(runtime, payload, project, note)
+    except Exception:
+        return None
+
+
+def pull_merge(runtime, payload, project, note):
+    """The allow for a merge in the one form PR_MERGE_FORM (merge_form) when the person's latest answer to that pull
+    request of that repository at that head, given to this conversation (no child agent), is Merge (pull_answer),
+    with or without a grant: the answer is theirs, and the head they saw is the one merged (gh's
+    `--match-head-commit`). An answer just given is recorded first (observe_answers), so that the call that acts on it
+    passes. Without such an answer, under a grant with `pr` that reaches the conversation, the lead merges unasked
+    what unasked_merge allows; else the form is refused there, saying what is missing (PR_UNMERGED), and left to the
+    host without such a grant. Every other form is judged as before."""
+    if payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()) or escalated(payload) \
+            or not ordinary_shell(payload):
+        return None
+    form = merge_form(shell_command(payload.get("tool_input")))
+    if form is None:
+        return None
+    number, repo, head, text = form
+    session = payload.get("session_id")
+    if os.path.exists(asked_marker(session)):
+        try:
+            observe_answers(runtime, payload, ledger_root(project))
+        except Exception:
+            pass  # the answer stays where it is; the call is judged on what the store holds
+    answer = None if payload.get("agent_id") else pull_answer(project, runtime, session, repo, head, number)
+    if answer and answer["action"] == "merge":
+        note["allowed"] = {"kind": "merge", "id": answer["report"], "grants": None}
+        return permission("allow", MERGE_ALLOW.format(answer["repo"], number, head[:SHORT_SHA_LENGTH],
+                                                      answer["report"]))
+    pulls = [record for record in active_grants(project, payload, runtime)
+             if "pr" in record["grant"]["commands"] and record["grant"].get("github")]
+    if not pulls:
+        return None
+    found = unasked_merge(payload, project, pulls, number, repo, head)
+    if not isinstance(found, str):
+        grant, record = found
+        note["allowed"] = {"kind": "merge-unasked", "id": grant["id"], "grants": None}
+        return permission("allow", MERGE_UNASKED.format(grant["id"], repo, number, head[:SHORT_SHA_LENGTH],
+                                                        record["version"], record["run"]))
+    return refused(note, "grant-pr", pulls, PR_UNMERGED.format(
+        shown(text, 80), ", ".join(record["id"] for record in pulls), "{} #{}".format(repo, number),
+        head[:SHORT_SHA_LENGTH], PR_ANSWER_DAYS, found))
+
+
+def unasked_merge(payload, project, pulls, number, repo, head):
+    """(grant record, verification record) when the lead may merge pull request `number` of `repo` at `head` without
+    the person's answer, else what is missing (MERGE_UNSEEN): the call comes from the lead conversation itself (no
+    child agent) of an active grant among `pulls` whose `## GitHub` repository is `repo`; this project holds a
+    verification record of `head` (verification); and gh reports now (pull_view) that head as the pull request's, with
+    no notebook file among its files (changes_notebook). The record is looked at first, so that gh is asked only about
+    a head another model's review cleared. A person who answered that head with anything but Merge, in any
+    conversation, has decided: no merge unasked overrides it."""
+    if payload.get("agent_id"):
+        return MERGE_UNSEEN["child"]
+    leads = [record for record in pulls if record.get("reach") == "lead"]
+    if not leads:
+        return MERGE_UNSEEN["lead"]
+    grants = [record for record in leads if record["grant"]["github"] == repo]
+    if not grants:
+        return MERGE_UNSEEN["repo"].format(repo)
+    record = verification(project, head)
+    if record is None:
+        return MERGE_UNSEEN["record"].format(head[:SHORT_SHA_LENGTH])
+    said = pull_answer(project, None, None, repo, head, number, anyone=True)
+    if said and said["action"] != "merge":
+        return MERGE_UNSEEN["answered"].format(PR_ANSWERS["en"][PR_ACTIONS.index(said["action"])]["label"])
+    view = pull_view(repo, str(number))
+    if isinstance(view, str):
+        return MERGE_UNSEEN["unread"].format(view)
+    if view["headRefOid"] != head:
+        return MERGE_UNSEEN["moved"].format(view["headRefOid"][:SHORT_SHA_LENGTH])
+    if changes_notebook(view["files"], Place(project, project_root(project))):
+        return MERGE_UNSEEN["notebook"].format(PR_FILES)
+    return grants[0], record
 
 
 def allowed(note, ids, kinds):
@@ -7684,14 +8858,17 @@ def edited_text(runtime, payload, path):
     return before, after
 
 
-def shell_grant(command, cwd, place, grants, note, held=False, child=False):
+def shell_grant(command, cwd, place, grants, note, held=False, child=False, caller=None):
     """The grant's answer to a shell command (the protocol's Run Operation step 1 and Formats), or None.
 
     `note` also gets `touched`, the compared parts of every path inside the root its class forms name, and
     `untouched` when a form names what no path shows (a unittest module). `held` (a question holds items) skips
     the validation commands' exact-text answer, so that what the command names is known, and a Turn grant's
     Delivery and Rollback (turn_command). `child`: the call is a child agent's, which operates no Card (card_call)
-    and runs no Delivery or Rollback (turn_command)."""
+    or pull request (pr_call) and runs no Delivery or Rollback (turn_command). `caller` (runtime, session) is the
+    conversation whose answers to presented pull requests count (pull_close). A Card or pull request call is the
+    gate's alone, in any form: gh_refusal refuses it wherever gh_plain does not read it, and a segment gh_plain reads
+    is judged here, before anything else of the segment."""
     if not isinstance(command, str) or not command.strip():
         return None
     names, root = ", ".join(record["id"] for record in grants), place.root
@@ -7729,7 +8906,8 @@ def shell_grant(command, cwd, place, grants, note, held=False, child=False):
     check = granting(grants, "check")
     if check and not held and validation_check(command, place.project, root, cwd):
         return allowed(note, [check], ["check"])  # the human approved that exact text, `$` and subshells included
-    cards = [record for record in grants if "card" in record["grant"]["commands"]]
+    cards = [record for record in grants if "card" in record["grant"]["commands"] and card_repository(record)]
+    pulls = [record for record in grants if "pr" in record["grant"]["commands"] and record["grant"].get("github")]
     spelled, files = gate_spellings(), []
     head = heredoc_head(command)
     text, stand_ins = head if head is not None else command, {}
@@ -7739,6 +8917,9 @@ def shell_grant(command, cwd, place, grants, note, held=False, child=False):
             text = text.replace(spelling, "/ddl-gate-spelled/{}".format(i))
     ends = []
     parts = split_segments(text, ends) if literal_shell(text) else None
+    gh = gh_refusal(command, parts, pulls, cards, child, grants) if pulls or cards else None
+    if gh:
+        return refused(note, gh[0], grants, gh[1])
     if not parts:
         return None
     cwds, kinds, ids, host, segments, table = [cwd], [], [], False, 0, []
@@ -7769,6 +8950,20 @@ def shell_grant(command, cwd, place, grants, note, held=False, child=False):
             tokens = strip_redirect_tokens(shlex.split(raw_segment))
         except ValueError:
             return None
+        words = gh_plain(tokens) if pulls or cards else None
+        kind = gh_kind(words) if words else None
+        if kind == "pr" and pulls or kind == "card" and cards:
+            # A pull request or Card call is judged here or refused, whatever stands around it: the host never
+            # decides one (gh_refusal has refused those in other forms). Its output goes nowhere but /dev/null.
+            call, records = (pr_call, pulls) if kind == "pr" else (card_call, cards)
+            plain = redirects_are_harmless(raw_segment, masked) and not network_redirect(raw_segment, masked)
+            ident, reason = call(words, records, child, resolved, place, plain=plain, text=raw_segment.strip(),
+                                 **({"caller": caller} if kind == "pr" else {}))
+            if reason:
+                return refused(note, "grant-" + kind, grants, reason)
+            kinds.append(kind)
+            ids.append(ident)
+            continue
         if not redirects_are_harmless(raw_segment, masked) or network_redirect(raw_segment, masked) or not tokens:
             host = True
             continue
@@ -7813,13 +9008,6 @@ def shell_grant(command, cwd, place, grants, note, held=False, child=False):
                 host = True
                 continue
             classes = ("remote-run",)
-        elif not kept and cards and card_shaped(tokens):
-            ident, reason = card_call(tokens, cards, child, resolved, place)
-            if reason:
-                return refused(note, "grant-card", grants, reason)
-            kinds.append("card")
-            ids.append(ident)
-            continue
         elif not kept and segment_is_read_only(raw_segment, masked):
             continue
         else:
@@ -7911,7 +9099,7 @@ def grant_decision(runtime, payload, project, note, held=False):
     if edit is not None:
         return edit_grant(edit[0], edit[1], cwd, place, grants, note, (runtime, payload))
     return shell_grant(shell_command(payload.get("tool_input")), cwd, place, grants, note, held,
-                       bool(payload.get("agent_id")))
+                       bool(payload.get("agent_id")), (runtime, payload.get("session_id")))
 
 
 # --- events -----------------------------------------------------------------------------------
@@ -8177,13 +9365,13 @@ def exit_gate_allow(runtime, payload, project, note, scope, git_review):
     """Beside a queued Git review asked and waiting (an Exit gate): the allow an OPEN record would give (open_answer)
     to a Turn's own work (EXIT_GATE_KINDS: an edit, a read, a class of the Turn grant such as a commit, a Card call or
     Delivery, a gate call), from the session or its child, so that it goes on while the human decides; None (the STOP
-    denial) for every push, reviewed or not, every other exit (remote-run among them) and whatever an OPEN record
-    does not allow: only the send waits."""
+    denial) for every push, reviewed or not (a pull request branch's too: `pushed`), every other exit (remote-run
+    among them) and whatever an OPEN record does not allow: only the send waits."""
     scratch = {}
     answer = open_answer(runtime, payload, project, scratch, False, git_review)
     reviewed = (note.get("allowed") or {}).get("kind") if verdict(git_review) == "allow" else None
     kinds = set(str((scratch.get("allowed") or {}).get("kind") or reviewed).split(","))
-    if verdict(answer) != "allow" or not kinds <= EXIT_GATE_KINDS:
+    if verdict(answer) != "allow" or not kinds <= EXIT_GATE_KINDS or scratch.get("pushed"):
         return None
     root = ledger_root(project)
     globs = held_owner_globs(root, project_key(root), scope["globs"])
@@ -8274,10 +9462,12 @@ def settled_replacement(label, record):
 
 def asked_entry(label, request, record):
     """What the session keeps of an asked question until its answer: its ID, its option labels, whether its first
-    option records a grant or confirmations (a Git review's never does), and (only for one) that it is provisional
-    or queued: its answer settles its marker."""
+    option records a grant or confirmations (a Git review's never does), and (only for one) that it presents a pull
+    request, whose every answer is recorded, or that it is provisional or queued: its answer settles its marker."""
     entry = {"id": label, "options": option_labels(request), "grant": bool(record and record.get("grant")),
              "confirm": bool(record and record.get("confirm"))}
+    if record and record.get("pr"):
+        entry["pr"] = True
     if record and record.get("provisional"):
         entry["provisional"] = True
     if record and record.get("queue"):
@@ -8465,7 +9655,8 @@ def armed_close_codex(path, ident, typed=False):
 def note_answer(runtime, payload, root, armed, close):
     """The lines of one closed question: `answered`, unless Codex's reply was logged as it arrived, and for
     the approving answer of a grant either `granted` or a `warn` that names why no record follows; for one of
-    confirmations, `confirmed` or such a `warn`.
+    confirmations, `confirmed` or such a `warn`; for any answer to a presented pull request, its record in the store
+    and `pr-answered` with its action, or such a `warn` (`pr-proof`, `pr-store`).
 
     The warning's rule is `grant-proof` (`confirm-proof`) when the record does not prove the approval and
     `grant-store` (`confirm-store`) when the store could not take the record, and its `reason` says why in one line
@@ -8485,13 +9676,14 @@ def note_answer(runtime, payload, root, armed, close):
                      timeout=close["timeout"])
     if (armed.get("provisional") or armed.get("queued")) and not close["timeout"] and not armed.get("answered"):
         settle_provisional(root, runtime, session, ident, choice, close["toolUseId"], stamp)  # once: Codex's reply did
-    if choice != 0 or close["timeout"]:
+    if close["timeout"] or choice is None or choice != 0 and not armed.get("pr"):
         return
     told = {root}  # the ledgers that hold this answer's line
     for flag, prove, store, where, reader, done in (
             ("grant", proved_grant, store_grant, grant_file, read_grant, "granted"),
-            ("confirm", proved_confirmation, store_confirmation, confirmation_file, read_confirmation, "confirmed")):
-        if not armed.get(flag):
+            ("confirm", proved_confirmation, store_confirmation, confirmation_file, read_confirmation, "confirmed"),
+            ("pr", proved_answer, store_answer, answer_file, read_answer, "pr-answered")):
+        if not armed.get(flag) or choice != 0 and flag != "pr":
             continue
         rule = flag + "-proof"
         try:
@@ -8512,7 +9704,8 @@ def note_answer(runtime, payload, root, armed, close):
                 told.add(body["root"])
                 ledger_event(body["root"], runtime, session, "answered", ts=stamp, id=ident,
                              toolUseId=close["toolUseId"], choice=choice, label=label, timeout=False)
-            ledger_event(body["root"], runtime, session, done, id=ident, toolUseId=close["toolUseId"])
+            ledger_event(body["root"], runtime, session, done, id=ident, toolUseId=close["toolUseId"],
+                         action=body.get("action"))
 
 
 def warn_reason(exc):
@@ -8558,7 +9751,7 @@ def observe_answers(runtime, payload, root):
     find = armed_close_codex if runtime == "codex" else armed_close_claude
     armed = armed_questions(session)
     closes = [find(payload.get("transcript_path"), tuple(entry["id"].split("-")),
-                   bool(entry.get("grant")) and not entry.get("confirm") and not entry.get("queued"))
+                   bool(entry.get("grant") or entry.get("pr")) and not entry.get("confirm") and not entry.get("queued"))
               for entry in armed]
     if armed and all(close is None for close in closes):
         return
@@ -8672,11 +9865,12 @@ def plain_commit(args, cwd):
     return "\n".join(part if part.endswith("\n") else part + "\n" for part in paragraphs)
 
 
-def commit_hooks(here, top, ctx=None):
+def commit_hooks(here, top, ctx=None, hooks=COMMIT_HOOKS):
     """True when a commit at `here` may run a hook, or that cannot be known: an executable file other than a
     `.sample` in the effective hooks directory (core.hooksPath from any scope, relative to the work tree's top, or the
-    repository's own), each hook a commit runs looked up by name as Git does (X_OK on its path), any `hook.<name>.command`
-    or `hook.<name>.event` entry in the config (any scope), and any error other than "does not exist" on the way."""
+    repository's own), each hook of `hooks` (those a commit runs, or a merge: MERGE_HOOKS) looked up by name as Git
+    does (X_OK on its path), any `hook.<name>.command` or `hook.<name>.event` entry in the config (any scope), and any
+    error other than "does not exist" on the way."""
     if git_read(here, "config", "--get-regexp", r"^hook\..*\.(command|event)$", optional=True, ctx=ctx):
         return True
     places = {os.path.join(here, git_text(here, "rev-parse", "--git-path", "hooks", ctx=ctx))}
@@ -8691,7 +9885,7 @@ def commit_hooks(here, top, ctx=None):
             names = set()
         except OSError:
             return True  # unreadable: it may hold a hook
-        for name in names | set(COMMIT_HOOKS):
+        for name in names | set(hooks):
             if name.endswith(".sample"):
                 continue
             path = os.path.join(place, name)
@@ -8713,6 +9907,210 @@ def grant_commit(runtime, payload, project, note):
         return commit_allow(runtime, payload, project, note)
     except Exception:
         return None
+
+
+def pull_push(runtime, payload, project, note):
+    """The answer of a grant's class `pr` to a push of a pull request branch (pull_push_allow), or None: then
+    the Git review decides as it always did. Any failure is None."""
+    try:
+        return pull_push_allow(runtime, payload, project, note)
+    except Exception:
+        return None
+
+
+def github_repo(url):
+    """The <owner>/<repo> a GitHub remote URL names (`git@github.com:o/r`, `ssh://git@github.com/o/r` or
+    `https://github.com/o/r`, each with or without `.git`), else None."""
+    found = GITHUB_URL.fullmatch(url) if isinstance(url, str) else None
+    return found[1] if found and REPO_NAME.fullmatch(found[1]) else None
+
+
+def pull_push_allow(runtime, payload, project, note):
+    """A push of one pull request branch: `git push <remote> card/<issue>-<slug>`, or its deletion there as
+    `git push <remote> --delete card/<issue>-<slug>` or `git push <remote> :card/<issue>-<slug>` (PR_BRANCH;
+    `--no-follow-tags` and `--recurse-submodules=no` may come first), as a standalone Git command
+    (git_review_command) from this project's repository (its main or a linked work tree, as commit_allow reads it),
+    to a configured remote, no mirror, whose one push URL (push_target) names on GitHub the `## GitHub` repository
+    (grant.github) of an active grant that has the class `pr`, a plan's or a Turn's (GitHub reads the names without
+    case); a pushed branch is the local branch of that
+    name, and no tag or submodule push rides along (push.followTags,
+    push.recurseSubmodules, submodule.recurse). The allow for the grant's lead conversation (`note` gets it and
+    `pushed`, so that an Exit gate still holds it back: exit_gate_allow), PR_LEAD for a child agent or another
+    conversation, None for every other push: main, another branch or repository, force, several refspecs, a URL.
+    A deletion is refused, too, when the branch changes the notebook and the person did not answer Delete to its
+    tip, or when that cannot be read (branch_delete)."""
+    if payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()) or escalated(payload) or not ordinary_shell(payload):
+        return None
+    grants = [record for record in active_grants(project, payload, runtime)
+              if "pr" in record["grant"]["commands"] and record["grant"].get("github")]
+    if not grants:
+        return None
+    here, kind, args, ctx = git_review_command(shell_command(payload.get("tool_input")), call_cwd(payload))
+    flags = []
+    while args and args[0] in ("--no-follow-tags", "--recurse-submodules=no"):
+        flags, args = flags + [args[0]], args[1:]
+    if kind != "push" or ctx or len(args) not in (2, 3) or len(args) == 3 and args[1] != "--delete":
+        return None
+    common = git_common_directory(os.path.realpath(git_repo(str(here))))
+    if not common or os.path.basename(common) != ".git" \
+            or os.path.realpath(os.path.dirname(common)) != ledger_root(project):
+        return None
+    remote, branch = args[0], args[-1]
+    deleted = len(args) == 3 or branch.startswith(":")
+    branch = branch[1:] if len(args) == 2 and deleted else branch
+    if remote.startswith("-") or not PR_BRANCH.fullmatch(branch) \
+            or remote not in (git_text(here, "remote") or "").splitlines() \
+            or git_text(here, "config", "--bool", "--get", "remote." + remote + ".mirror", optional=True) == "true":
+        return None
+    if "--no-follow-tags" not in flags \
+            and git_text(here, "config", "--bool", "--get", "push.followTags", optional=True) == "true":
+        return None
+    recurse = git_text(here, "config", "--get", "push.recurseSubmodules", optional=True) \
+        or git_text(here, "config", "--get", "submodule.recurse", optional=True)
+    if recurse and recurse.lower() not in ("no", "false", "0", "off", "check") and "--recurse-submodules=no" not in flags:
+        return None
+    repo = (github_repo(push_target(here, remote)) or "").lower()
+    hits = [record for record in grants if record["grant"]["github"].lower() == repo]
+    if not hits or not deleted and git_text(here, "rev-parse", "--symbolic-full-name", branch,
+                                            optional=True) != "refs/heads/" + branch:
+        return None
+    lead = [record for record in hits if record.get("reach") == "lead"]
+    if payload.get("agent_id") or not lead:
+        return refused(note, "grant-pr", hits, PR_LEAD.format(", ".join(record["id"] for record in hits)))
+    if deleted:
+        reason = branch_delete(here, remote, branch, repo, project, (runtime, payload.get("session_id")),
+                               shown(shell_command(payload.get("tool_input")), 80),
+                               ", ".join(record["id"] for record in lead))
+        if reason:
+            return refused(note, "grant-pr", lead, reason)
+    note["pushed"] = True
+    return allowed(note, [lead[0]["id"]], ["pr"])
+
+
+def branch_delete(here, remote, branch, repo, project, caller, text, names):
+    """Why deleting the pull request branch `branch` on `remote` (the repository `repo`) is refused under the grants
+    `names` (`text` is the call), or None when it may be deleted inside them. It is decided here, from what was
+    fetched: the branch's tip (`refs/remotes/<remote>/<branch>`, else the local branch) against its merge base with
+    the remote's default branch (`refs/remotes/<remote>/HEAD`, else `…/main`). A branch that changes the notebook
+    (changes_notebook) is deleted only after the person's latest answer to that tip, given to `caller` (runtime,
+    session), was Delete (pull_answer); one whose change cannot be read so is refused."""
+    def known(ref):
+        return git_text(here, "rev-parse", "--verify", "--quiet", ref + "^{commit}", optional=True)
+    default = "refs/remotes/{}/{}".format(remote, remote_default(here, remote))
+    tip = known("refs/remotes/{}/{}".format(remote, branch)) or known("refs/heads/" + branch)
+    main = known(default)
+    base = git_text(here, "merge-base", main, tip, optional=True) if tip and main else None
+    names_read = git_read(here, "diff", "--no-relative", "--name-only", "-z", "--no-renames", base, tip,
+                          optional=True) if base else None
+    if names_read is None:
+        why = "no fetched tip of {}".format(branch) if not tip else "no fetched {}".format(default) if not main else \
+            "no merge base of {} and {}".format(branch, default) if not base else "git diff failed"
+        return PR_UNREAD.format(text, names, why)
+    paths = [name.decode("utf-8", "surrogateescape") for name in names_read.split(b"\0") if name]
+    if not changes_notebook(paths, Place(project, project_root(project))):
+        return None
+    answer = pull_answer(project, caller[0], caller[1], repo, tip)
+    if answer and answer["action"] == "delete":
+        return None
+    return PR_UNANSWERED.format(text, names, "Delete", "{} {}".format(repo, branch), tip[:SHORT_SHA_LENGTH],
+                                PR_ANSWER_DAYS)
+
+
+def remote_default(here, remote):
+    """The name of `remote`'s default branch as last fetched here: the branch `refs/remotes/<remote>/HEAD` points to,
+    else main."""
+    prefix = "refs/remotes/{}/".format(remote)
+    found = git_text(here, "symbolic-ref", "--quiet", prefix + "HEAD", optional=True)
+    return found[len(prefix):] if found and found.startswith(prefix) and len(found) > len(prefix) else "main"
+
+
+def main_intake(runtime, payload, project, note):
+    """The answer of a grant's class `pr` to bringing main in (main_intake_allow), or None: then the call is judged as
+    it always was. Any failure is None."""
+    try:
+        return main_intake_allow(runtime, payload, project, note)
+    except Exception:
+        return None
+
+
+def main_intake_allow(runtime, payload, project, note):
+    """Bringing the default branch of the `## GitHub` repository in, so that a branch whose base moved can be
+    merged, and main follows what the person merged on GitHub: `git fetch <remote>`, and with the current branch the
+    default one `git merge --ff-only <remote>/<default>`, or with it a `card/<issue>-<slug>` branch (PR_BRANCH) `git
+    merge --no-edit <remote>/<default>`; those words alone, as a standalone literal command, with no other option or
+    ref. `<default>` is the branch the remote's fetched HEAD names, else main (remote_default), and the ref the merge
+    names must be that remote-tracking branch itself. It runs in this project's repository (as commit_allow reads it),
+    with a configured remote, no mirror and no remote helper, whose one push URL and fetch URL both name on GitHub the
+    `## GitHub` repository (grant.github) of an active grant with the class `pr`, and whose fetch writes only below
+    `refs/remotes/<remote>/`. The allow for the grant's lead conversation, MAIN_LEAD for a child agent or another
+    conversation. None, so that the host decides as before, for every other form, and wherever a hook may run
+    (commit_hooks with MERGE_HOOKS), a merge driver is configured, or a merge, rebase, cherry-pick or revert is under
+    way: what such a merge records is not what the gate read."""
+    if payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()) or escalated(payload) or not ordinary_shell(payload):
+        return None
+    command = shell_command(payload.get("tool_input"))
+    if not isinstance(command, str) or not re.match(r"git[ \t]+(?:fetch|merge)[ \t]", command):
+        return None
+    grants = [record for record in active_grants(project, payload, runtime)
+              if "pr" in record["grant"]["commands"] and record["grant"].get("github")]
+    if not grants:
+        return None
+    parts = split_segments(command)
+    if not parts or len(parts[0]) != 1 or not native_linear_shell(command, parts):
+        return None
+    words = shlex.split(command)
+    fetch = words[1:2] == ["fetch"]
+    if len(words) != (3 if fetch else 4) or not fetch and words[2] not in ("--ff-only", "--no-edit") \
+            or words[-1].startswith("-") or ambient_git_override():
+        return None
+    here = os.path.realpath(call_cwd(payload))
+    if git_text(here, "rev-parse", "--is-inside-git-dir", optional=True) != "false":
+        return None
+    top = os.path.realpath(git_repo(here))
+    common = git_common_directory(top)
+    if not common or os.path.basename(common) != ".git" \
+            or os.path.realpath(os.path.dirname(common)) != ledger_root(project):
+        return None
+    remotes = (git_text(here, "remote") or "").splitlines()
+    if fetch:
+        remote = words[2] if words[2] in remotes else None
+    else:  # the remote whose fetched default branch the merge names: a remote's name may hold a `/`
+        named = [name for name in remotes if words[3] == "{}/{}".format(name, remote_default(here, name))]
+        remote = named[0] if len(named) == 1 else None
+    if remote is None:
+        return None
+    for key in ("mirror", "vcs"):
+        if git_read(here, "config", "--get-all", "remote.{}.{}".format(remote, key), optional=True) is not None:
+            return None
+    for spec in (git_text(here, "config", "--get-all", "remote.{}.fetch".format(remote), optional=True) or "").splitlines():
+        source, colon, destination = spec.lstrip("+").partition(":")
+        if not spec.startswith("^") and (not colon or not destination.startswith("refs/remotes/{}/".format(remote))):
+            return None  # a fetch that may write a local branch or a tag by its refspec
+    repo = (github_repo(push_target(here, remote)) or "").lower()
+    hits = [record for record in grants if record["grant"]["github"].lower() == repo]
+    if not hits or (github_repo(git_text(here, "ls-remote", "--get-url", remote, optional=True) or "") or "").lower() \
+            != repo:
+        return None
+    if not fetch:
+        default = remote_default(here, remote)
+        if git_text(here, "rev-parse", "--symbolic-full-name", words[3], optional=True) \
+                != "refs/remotes/{}/{}".format(remote, default):
+            return None  # a local branch or tag of the same name would be merged instead
+        branch = (git_text(here, "symbolic-ref", "--quiet", "HEAD", optional=True) or "").removeprefix("refs/heads/")
+        if not (words[2] == "--ff-only" and branch == default or words[2] == "--no-edit" and PR_BRANCH.fullmatch(branch)):
+            return None
+        meta = pathlib.Path(git_text(here, "rev-parse", "--absolute-git-dir"))
+        if any((meta / name).exists() for name in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge",
+                                                   "rebase-apply")):
+            return None
+        if git_read(here, "config", "--get-regexp", r"^merge\..*\.driver$", optional=True):
+            return None
+    if commit_hooks(here, top, hooks=MERGE_HOOKS):
+        return None
+    lead = [record for record in hits if record.get("reach") == "lead"]
+    if payload.get("agent_id") or not lead:
+        return refused(note, "grant-pr", hits, MAIN_LEAD.format(", ".join(record["id"] for record in hits)))
+    return allowed(note, [lead[0]["id"]], ["pr"])
 
 
 def commit_allow(runtime, payload, project, note):
@@ -9083,7 +10481,7 @@ def queued_guard(runtime, payload, project, note):
             for given, target in targets:
                 if held_target(target, specs, place):
                     note.update(rule="queued", id=ident)
-                    return deny(QUEUED_HOLD.format(ident, given))
+                    return deny(pending_text(runtime, QUEUED_HOLD).format(ident, given))
     except Exception:
         return None
     return None
@@ -9101,7 +10499,7 @@ def decide_call(runtime, payload, project, note):
     provisional = provisional_guard(runtime, payload, project, note)
     if provisional is not None:
         return provisional
-    git_review = git_review_guard(runtime, payload, note)
+    git_review = git_review_guard(runtime, payload, note, project)
     try:
         state, pending = pending_scan(runtime, payload)
     except Exception:
@@ -9140,7 +10538,8 @@ def open_answer(runtime, payload, project, note, state, git_review):
         return deny(KEEP_EXIT.format(wrapped))
     if git_review is not None:
         if verdict(git_review) != "allow":
-            granted = grant_commit(runtime, payload, project, note) if state is False else None
+            granted = (grant_commit(runtime, payload, project, note) or pull_push(runtime, payload, project, note)) \
+                if state is False else None
             if granted is not None:
                 return granted
             note["rule"] = "git-review"
@@ -9169,7 +10568,14 @@ def open_answer(runtime, payload, project, note, state, git_review):
         warned.write_text(str(time.time()))
         note["rule"] = "unreadable-record"
         return {"systemMessage": UNREADABLE}
-    # An OPEN record: the active grants answer for what they classify; everything else is the host's.
+    # An OPEN record: the person's answer Merge lets its one merge form pass, grant or no grant; the active grants
+    # answer for what they classify; everything else is the host's.
+    merged = answered_merge(runtime, payload, project, note)
+    if merged is not None:
+        return merged
+    intake = main_intake(runtime, payload, project, note)
+    if intake is not None:
+        return intake
     return grant_decision(runtime, payload, project, note)
 
 
@@ -9765,7 +11171,7 @@ def turn_event_guard(command, runtime, payload, note):
         if i is None or words[i + 1:i + 2] != ["turn"] or len(words) < i + 4:
             return False
         run, verb = words[i + 2:i + 4]
-        if verb in ("card", "begin", "version", "verdict", "review", "finding"):
+        if verb in ("card", "begin", "version", "verdict", "again", "review", "finding"):
             for where in cwds:
                 if not is_gate_file(words[i], where):
                     continue
@@ -10033,7 +11439,7 @@ def handle_stop(runtime, payload):
         unasked = sorted(record["current"] for record in open_markers(project_key(ledger_root(project))).values()
                          if not set(record["ids"]) & asked)
         said = [notice.format(", ".join(names)) for notice, names in (
-            (QUEUED_NOTICE, [name for name in unasked if name.startswith("R-")]),
+            (pending_text(runtime, QUEUED_NOTICE), [name for name in unasked if name.startswith("R-")]),
             (QUEUED_GIT_NOTICE, [name for name in unasked if name.startswith("G-")])) if names]
         if said:
             return {"systemMessage": " ".join(said)}
@@ -10125,14 +11531,16 @@ def prompt_note(runtime, payload, project, answered):
                  label=reply[2] if choice is not None else None, timeout=False)  # free text never enters the ledger
     if any(entry["id"] == label and (entry.get("provisional") or entry.get("queued")) for entry in armed_questions(session)):
         settle_provisional(root, runtime, session, label, choice, reply[0])
-    if choice != 0:
+    armed = armed_questions(session)
+    pull = any(entry["id"] == label and entry.get("pr") for entry in armed)
+    if choice != 0 and not (pull and choice is not None):
         disarm(session)  # any other reply moved the epoch, as typed text does
         return
-    # The approving reply spared the epoch, so the other questions keep waiting. Its own question stays only
-    # for a grant, which still needs its proof from the record at the next tool call; its line is done.
-    armed = armed_questions(session)
+    # The approving reply (any answer to a presented pull request) spared the epoch, so the other questions keep
+    # waiting. Its own question stays only for a grant or a pull request, which still needs its proof from the record
+    # at the next tool call; its line is done.
     kept = [dict(entry, answered=True) if entry["id"] == label else entry
-            for entry in armed if entry["id"] != label or entry.get("grant") or entry.get("confirm")]
+            for entry in armed if entry["id"] != label or entry.get("grant") or entry.get("confirm") or entry.get("pr")]
     if kept != armed:
         arm(session, kept)
 
@@ -10181,8 +11589,9 @@ def handle_user_prompt_submit(runtime, payload):
             elif ident:
                 record = load_report(ident[1], runtime)
                 title, labels = record["question"], [option["label"] for option in record["options"]]
-            if ident and reply[1].replace("\r\n", "\n") == title:
-                matching_submission = reply[2] == labels[0]
+            if ident and reply[1].replace("\r\n", "\n") == title:  # a presented pull request: any of its answers
+                matching_submission = reply[2] == labels[0] or ident[0] == "R" and bool(record.get("pr")) \
+                    and reply[2] in labels
                 answered = ("-".join(ident), reply, labels)
         except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
             pass  # no usable record of that question (IndexError: one without options): the epoch moves

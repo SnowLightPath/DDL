@@ -15,6 +15,7 @@ Usage (from inside the project; the project and its `.ddl/` ledger come from the
   python3 tools/ddl_run.py run-item <N-id> <item id> <status>
   python3 tools/ddl_run.py turn <N-id> card <item> --ref <issue> [--files <glob>…] [--after <item>…]
   python3 tools/ddl_run.py turn <N-id> begin <item>… | version <x.y.z> <item>… | verdict <item> ok|ng|wait
+  python3 tools/ddl_run.py turn <N-id> again <item>
   python3 tools/ddl_run.py turn <N-id> review <x.y.z> [--base <x.y.z>|<commit>] [--host codex|claude] [--model <m>]
                                   [--timeout <minutes>] [--detach]
   python3 tools/ddl_run.py turn <N-id> finding <x.y.z> <F-id> true|false [--fixed <x.y.z> | --kept <item>]
@@ -40,6 +41,7 @@ Usage (from inside the project; the project and its `.ddl/` ledger come from the
                                    [--over <bytes>] [--language <code>]
   python3 tools/ddl_run.py context --startup --runtime claude|codex [--cwd <dir>]
   python3 tools/ddl_run.py context --check [--cwd <dir>]
+  python3 tools/ddl_run.py context --observe [--since <ISO time>] [--projects <dir>…] [--language ja|en]
   python3 tools/ddl_run.py keep [--run <N-id>] [--item <id>] [--language en|ja] -- <command> [args…]
 
 `run-start` writes `.ddl/runs/<N-id>/run.json` from {report, items, slots?} and prints {run, path}; `slots`
@@ -66,7 +68,10 @@ time. `turn <N-id> …` acts on a Turn Run only, for its own items, and writes o
 as run-start says it) and a `card` event {run, item, card}; `begin <item>…` a `turn` event {run, items} when a Turn
 begins; `version <x.y.z> <item>…` a `delivery` event {run, version, items, commit?, snapshot?}, whose commit is HEAD
 when the working directory's work tree is HEAD's as `git add -A` sees it, else a snapshot's (`--item v<x.y.z>`, its
-ref in `snapshot`), and none outside Git; `verdict <item> ok|ng|wait` a `verdict` event {run, item, verdict}.
+ref in `snapshot`), and none outside Git; `verdict <item> ok|ng|wait` a `verdict` event {run, item, verdict};
+`again <item>` reopens a closed Card the human raised again, so it counts as said again and not as a new Card: the
+item, done, goes back to ready (an `item` event) and an `again` event {run, item}, prints {run, event, item, status}
+and refuses an item the Run lacks or one not done (nothing written).
 `review <x.y.z>` is an Impact review of a delivered version: a model that did not make it reads, only, the change
 from the base to the version's commit in a work tree of that commit and answers one question, what the change could
 break that it did not mean to change. The base is `--base` (a delivered version, else a commit), else the version
@@ -96,28 +101,51 @@ certainty, fix, ordinary, dataLoss, ruling, reverses}]} is checked as the schema
 kept), its findings numbered F1… and cut after 20, each string at most 1000 characters without control characters.
 It prints {run, event, version, baseVersion, base, head, covers?, host, model?, sameHost?, hostReason?, status (reviewed,
 failed, timeout, stopped, unavailable), reason?, findings, ordinary, dataLoss, ruling, cut?, copy?, lines (`F1
-ordinary verified path:line — …`), report, seconds} and writes a `review` event (the reviewer's host as `reviewer`);
-exit 0 reviewed, 1 failed, timed out (`--timeout` minutes, default 10, 1 to 60) or stopped, and the version stays
-delivered. `--detach` checks every refusal, starts the same review as a one-shot child in a session of its own (its
-output in the attempt's review.log) and prints {run, event, version, status: started, pid, report, log} at once.
+ordinary verified path:line — …`), report, seconds, verified?, notVerified?} and writes a `review` event (the
+reviewer's host as `reviewer`). A review that read the version on the host other than the lead's, none of its findings
+cut, also becomes the head's review state in the user-level store beside the grants (never the ledger): the head's
+verification record (`verified: true`), which lets the lead merge a pull request at that head unasked when it changes
+no notebook file, is there while no finding is ordinary-use, confirmed by the latest triage or, untriaged, as the
+reviewer said (a fix in a later version clears none: the head still holds it, and a later review of the head clears no
+finding the lead confirmed as ordinary-use in an earlier one); a review the lead's own host made, one with findings
+cut, or an imported one removes both but those confirmed findings (gate.record_review). Only a review whose base is
+the one the Turn takes by default, an ancestor of the head, may verify: one from another `--base` keeps its findings,
+removes the record and says why (`notVerified`). Exit 0 reviewed, 1 failed, timed out (`--timeout` minutes, default
+10, 1 to 60) or stopped, and the version stays delivered. `--detach` checks every refusal, starts the same review as a
+one-shot child in a session of its own (its output in the attempt's review.log) and prints {run, event, version,
+status: started, pid, report, log} at once.
+`review <x.y.z> --import <report.json> --reviewer <name>` records a review made elsewhere and starts none: the file
+(`{"findings": [{"id": "F1", "ordinary": true, "dataLoss": false, "summary": "…"}, …]}`, the ids F1 to F<n> each
+once, `ruling` true or false where a finding has one, other keys kept) is copied to a new attempt's report.json and
+the same `review` event is written (status reviewed, its counts, the name as `reviewer`, `host` import), so `finding`
+and the counts read it as any other; it prints {run, event, version, head?, host, reviewer, status, findings,
+ordinary, dataLoss, ruling, lines (`F1 ordinary — summary`), report}. Besides a review's own refusals (no live Turn
+grant, a version the Run did not deliver) it refuses, writing nothing, a file that cannot be read, is over 1 MiB, is
+not JSON or is not that shape, and --import with --base, --host, --model, --timeout or --detach. It reads its event
+back from the ledger: when the ledger took no line, it removes the copy and exits 2 saying so.
 `finding <x.y.z> <F-id> true|false` records the lead's triage of one finding of the version's latest review as a
 `finding` event {run, version, finding, confirmed, fixed?, kept?, ordinary, dataLoss, reverses?, report}, the
 latest record of a finding counting; ordinary and dataLoss are the reviewer's unless the flags say otherwise. It
 refuses a version with no review that read it, a finding its report lacks, a false one fixed or kept, both, a
 `--fixed` version the Run did not deliver, a `--kept` item the Run lacks, and `--reverses` naming anything but a
-finding of the previous reviewed version's review.
+finding of the previous reviewed version's review. Before the event the triage enters the head's review state when
+that review is its (gate.record_triage), which writes or removes the verification record (`verified: true` when the
+head has it); a confirmed finding that may be ordinary-use removes the record in any case, and stays against the head
+through its later reviews.
 `report` prints four lines: questions (with `open <n>` for those asked and never answered, counted in no other
 bucket; for one ID only its latest ask, open until an answer to that ID; then by kind: plan (a report with a
 grant), confirm (a report with `confirm`), Git (a review), other, and unknown when a report's record is gone),
 waiting, denials, grant. For a Run a Records line follows the questions: the commits (the hook's `commit` events,
 allowed inside a grant, and those a Git review allowed), how many of them inside the grant, and the push reviews
 that allowed a push. A Turn Run adds four lines after Records, `Turns <n> · versions <n> · said→version median <d> ·
-version→Verdict median <d>`, `Cards opened <n>, closed <n> (median <d>) · NG <n> · Rollback <n>`, `Exit gate <n>
-(wait median <d>, longest <d>) · calls stopped by waiting <n>` and `Impact reviews <n> · findings <n> (true <n>, fixed
-<n>, kept <n>) · regressions per fix <r> · Reversal <n>` (`Turn <n> 回 · 版 …`; <d> in s, min or h, as turn_lines
-derives them; the last as review_tally counts it, <r> with one decimal, not measured while a finding is untriaged or
-no item was delivered), and its window is its sessions' events from its start until its grant expires, those that
-carry its ID
+version→closed median <d>`, `Cards opened <n>, closed <n> (median <d>, unasked <n>) · said again <n> (<p>%) · NG <n>
+· Rollback <n>`, `Asked the human <n> (most in 24 h <n>, answered <n>) · Exit gate <n> (wait median <d>, longest <d>)
+· calls stopped by waiting <n>` and `Impact reviews <n> · findings <n> (true <n>, fixed <n>, kept <n>) · regressions
+per fix <r> · Reversal <n>` (`Turn <n> 回 · 版 …`; <d> in s, min or h, as turn_lines derives them: unasked the closed
+Cards never given a Verdict, said again the Cards reopened by `again` and their share of those ever done, asked the
+human the prepared reports put to the human in its sessions; the last as review_tally counts it, <r> with one decimal, not
+measured while a finding is untriaged or no item was delivered), and its window is its sessions' events from its
+start until its grant expires, those that carry its ID
 and those of its report, never cut where a later Run starts. After the four, the flow line: the summed running time
 of its thinking items (write, verify, explore) and of its compute items over capacity × the Run's wall time, as used/capacity (percent), from its `item` events, and its ready items
 (ready, with every dependency done); a slot kind with an item that ended without a start, or with a capacity that
@@ -289,30 +317,47 @@ an item outside them also owns.
 
 `context` prints one JSON object that says how a conversation used its context, read line by line from what the host
 recorded and changing nothing: {scope ({run} | {session} | {transcript}), host, lead {requests, input {first, median,
-p95, max}, cacheRead, compactions [{trigger, pre, post, next}]}, workers {count, requests, input {median, max}},
-traffic {shell {calls, bytes, over}, reads {calls, bytes, over, repeats}, other {calls, bytes}, inputs {shell, write,
-agent}, handoffs {count, bytes}}, skippedLines, notMeasured}, and for a Run `runner` {count, turnInput {median,
-max}} after `workers` and `untimed` and `returns` [{after, next}] after `skippedLines`. Token counts are the host's own usage records and nothing
-else, text sizes are UTF-8 bytes, and a value that cannot be derived is the string `not measured`, its dotted name
-listed again in `notMeasured`: a number never stands for a value that was not derived. Every line of a file read is
-parsed, and `skippedLines` counts the lines that hold text and are no JSON, whose content is therefore in no number
-here: in the lead's record, its workers' records and, for a Run, the runner's outputs (`not measured` when the lead's
-record was not read). A request is one usage record that names input: a Claude reply's
+p95, max}, cacheRead, compactions [{trigger, pre, post, next}], byModel, rewrites [{at, tokens, gapMinutes}],
+protocolBytes}, workers {count, requests, input {median, max}, byModel, share, each [{requests, byModel, rewrites,
+protocolBytes}]}, traffic {shell {calls, bytes, over}, reads {calls, bytes, over, repeats}, other {calls, bytes}, inputs
+{shell, write, agent}, handoffs {count, bytes}}, skippedLines, notMeasured}, and for a Run `runner` {count, turnInput
+{median, max}} after `workers` and `untimed` and `returns` [{after, next}] after `skippedLines`. Token counts are the
+host's own usage records and nothing else, text sizes are UTF-8 bytes, and a value that cannot be derived is the string
+`not measured`, its dotted name listed again in `notMeasured`: a number never stands for a value that was not derived.
+Every line of a file read is parsed, and `skippedLines` counts the lines that hold text and are no JSON, whose content
+is therefore in no number here: in the lead's record, its workers' records and, for a Run, the runner's outputs (`not
+measured` when the lead's record was not read). A request is one usage record that names input: a Claude reply's
 `message.usage`, counted once per `message.id` (else `requestId`), its input the sum of `input_tokens`,
-`cache_creation_input_tokens` and `cache_read_input_tokens`; for Codex the `usage` of a `token_usage_record` entry
-when the rollout holds any (one per request, the request that compacts among them), else a `token_count` event's
+`cache_creation_input_tokens` and `cache_read_input_tokens`; for Codex the `usage` of a `token_usage_record` entry when
+the rollout holds any (one per request, the request that compacts among them), else a `token_count` event's
 `last_token_usage`, one whose running total did not move being the same request told again (`input_tokens` holds
 `cached_input_tokens` in both). `median` and `p95` are nearest-rank, `first` is the first request's input, `cacheRead`
 the cache-read input over all input (two decimals; `not measured` when a request names no cache-read field), and a
-compaction's `next` the input of the first request after it (Claude's `compact_boundary` gives trigger, pre and post;
-a Codex `compacted` entry gives `pre` alone, the `usage.input_tokens` of its `latest_token_usage_record`, when it
-carries one). The workers are the Claude subagent records beside the main one (`<session>/subagents/agent-<id>.jsonl`)
-and the Codex rollouts whose first line names the lead's thread, or one of those, as `parent_thread_id` (looked for in
-the lead's directory and, in the host's `YYYY/MM/DD` tree, the days from it on); `workers.input` is over each worker's
-largest request. The whole of `workers` is `not measured` when they cannot be found although there were some (a Claude
-record that shows calls starting workers and has no subagents directory that can be listed; a Codex rollout that names
-no thread, a directory of its days that cannot be listed, or a rollout in them that cannot be read, which may be a
-worker's), `workers.requests` and `workers.input` when one worker's record cannot be read, and `workers.input` alone
+compaction's `next` the input of the first request after it (Claude's `compact_boundary` gives trigger, pre and post; a
+Codex `compacted` entry gives `pre` alone, the `usage.input_tokens` of its `latest_token_usage_record`, when it carries
+one). `byModel` is per model, in the order of its first request, {requests, uncached, read, write5m, write1h, output,
+thinking, weight}, the sums over its requests: Claude's `message.model`, `input_tokens`, `cache_read_input_tokens`, the
+split of `cache_creation_input_tokens` in `cache_creation` into the writes kept 5 minutes and an hour (none, or one that
+does not add up to it, says neither), `output_tokens` and `output_tokens_details.thinking_tokens`; for Codex the model
+its `token_usage_record` names, else the one of the `turn_context` before it, `input_tokens` less `cached_input_tokens`,
+those, `cache_write_input_tokens` as `write5m` (the host gives no split), `output_tokens` and `reasoning_output_tokens`.
+The requests whose record names no model are filed under `not measured`, a key named in `notMeasured` too. `weight` is a
+model's amounts in its uncached input at that model's list-price ratios (uncached 1, write5m 1.25, write1h 2, read 0.1,
+output 5), a whole number, never added across models. `rewrites` lists each cache write over 30,000 tokens after a
+record's first request: its entry's `timestamp`, its tokens and the minutes since the request before it (one decimal).
+`protocolBytes` is the bytes of the replies to the calls that name a file of the DDL protocol or of one of its commands
+(a path containing `/skills/ddl-protocol/` or `/skills/<command>/SKILL.md`): a file read of one, or a shell call whose
+command names one, with whatever else that command prints. `workers.byModel` is over all of their requests,
+`workers.share` per model family (the name without a snapshot date) their weight over the lead's and theirs together,
+and `each` holds each worker's own {requests, byModel, rewrites, protocolBytes}, in the order their records were found.
+The workers are the Claude subagent records beside the main one (`<session>/subagents/agent-<id>.jsonl`) and the Codex
+rollouts whose first line names the lead's thread, or one of those, as `parent_thread_id` (looked for in the lead's
+directory and, in the host's `YYYY/MM/DD` tree, the days from it on); `workers.input` is over each worker's largest
+request. The whole of `workers` is `not measured` when they cannot be found although there were some (a Claude record
+that shows calls starting workers and has no subagents directory that can be listed; a Codex rollout that names no
+thread, a directory of its days that cannot be listed, or a rollout in them that cannot be read, which may be a
+worker's), `workers.requests`, `input`, `byModel` and `share` when one worker's record cannot be read (and that worker
+in `each`), and `workers.input` alone
 when one worker's record names no usage. `runner` is the runner's outputs of the Run's items (`out/<item>.jsonl`): how
 many, and `turnInput` over each one's largest object with `usage`, which the hosts print once per turn and which is
 that turn's total over its requests, so it is kept apart from the workers' requests; `not measured` when the Run has no
@@ -405,6 +450,18 @@ exits 0 when no measured material is over its limit, else one line per material,
 B`, and exits 1. A limited material that is not measured is named on a line of its own, `not measured: <host>
 <material>`, after `CONTEXT_OK` too; a notebook that is not measured is exit 1 and never `CONTEXT_OK`. Outside a DDL
 project nothing is sized: `CONTEXT_OK`. A `--cwd` that is no directory is a usage error: nothing was checked there.
+`context --observe` reads, read-only, the Claude conversations `~/.claude/projects/<directory>/*.jsonl` and the Codex
+rollouts `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` changed since `--since` (a time with its offset; default the
+last hour), never a symbolic link nor anything outside those two directories (a rollout that names the thread that
+started it is a worker's, counted with its lead); `--projects` keeps those whose Claude directory, project or working
+directory in Claude's form it names. Each, newest first and read whole as `--transcript` reads it, is a block in
+`--language` (Japanese, else English): project (the last component of the working directory its record names, else
+of its directory's name), host, session, the lead's model of the most requests, requests, input median and largest,
+compactions, one line per model of the lead and of the workers (model_line), the workers and their share, the lead's
+rewrites (tokens; those after more than 5 idle minutes), protocol bytes; a record that cannot be read is one line
+with the reason. A total line follows. The whole {observedAt, since, projects?, conversations, total} goes to
+`.ddl/field/<UTC stamp>.json` in the main work tree, records over 14 days old are removed, and the last line names
+the file (exit 0) or why none was written: outside a DDL project (exit 0), a ledger that cannot take it (exit 1).
 
 `keep [--run <N-id>] [--item <id>] [--language en|ja] -- <command> [args…]` runs one command and saves its whole
 output. It runs only a command the gate reads as a build, a test or a check, whether or not a grant is active
@@ -448,6 +505,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -475,17 +533,21 @@ KIND_TEXT = {"ja": ("。計画 {}、確認 {}、Git {}、ほか {}", "、不明 
              "en": ("; plan {}, confirm {}, Git {}, other {}", ", unknown {}")}
 RECORDS_TEXT = {"ja": ("記録", "コミット {} 件（許諾の内 {}）、送信の確認 {} 回"),
                 "en": ("Records", "commits {} (inside the grant {}), push reviews {}")}
-# A Turn Run's four lines after Records: its Turns and versions, its Cards, its Exit gates; then how a
-# count and a duration read (seconds, minutes, hours); then its Impact reviews, last of the four.
+# A Turn Run's four lines after Records: its Turns and versions, its Cards, the questions put to the human and its
+# Exit gates; then how a count reads (times, and things asked) and a duration (seconds, minutes, hours); then its
+# Impact reviews, last of the four; then a share in whole percent.
 TURN_TEXT = {
-    "ja": ("Turn {} · 版 {} · 言ってから版まで 中央値 {} · 版から Verdict まで 中央値 {}",
-           "Card 開いた {}、閉じた {}（中央値 {}）· NG {} · Rollback {}",
-           "Exit gate {}（待ち 中央値 {}、最長 {}）· 待ちで止まった呼び出し {}", "{} 回", ("{} 秒", "{} 分", "{} 時間"),
-           "Impact review {} · 所見 {}（本当 {}、直した {}、残した {}）· 直し 1 件あたりの回帰 {} · Reversal {}"),
-    "en": ("Turns {} · versions {} · said→version median {} · version→Verdict median {}",
-           "Cards opened {}, closed {} (median {}) · NG {} · Rollback {}",
-           "Exit gate {} (wait median {}, longest {}) · calls stopped by waiting {}", "{}", ("{} s", "{} min", "{} h"),
-           "Impact reviews {} · findings {} (true {}, fixed {}, kept {}) · regressions per fix {} · Reversal {}")}
+    "ja": ("Turn {} · 版 {} · 言ってから版まで 中央値 {} · 版から閉じるまで 中央値 {}",
+           "Card 開いた {}、閉じた {}（中央値 {}、聞かずに {}）· 再発 {}（{}）· NG {} · Rollback {}",
+           "人に聞いた {}（24 時間で最多 {}、答えた {}）· Exit gate {}（待ち 中央値 {}、最長 {}）· 待ちで止まった呼び出し {}",
+           ("{} 回", "{} 件"), ("{} 秒", "{} 分", "{} 時間"),
+           "Impact review {} · 所見 {}（本当 {}、直した {}、残した {}）· 直し 1 件あたりの回帰 {} · Reversal {}", "{}%"),
+    "en": ("Turns {} · versions {} · said→version median {} · version→closed median {}",
+           "Cards opened {}, closed {} (median {}, unasked {}) · said again {} ({}) · NG {} · Rollback {}",
+           "Asked the human {} (most in 24 h {}, answered {}) · Exit gate {} (wait median {}, longest {}) · "
+           "calls stopped by waiting {}", ("{}", "{}"), ("{} s", "{} min", "{} h"),
+           "Impact reviews {} · findings {} (true {}, fixed {}, kept {}) · regressions per fix {} · Reversal {}", "{}%")}
+DAY = 86400  # seconds in the span over which the most questions put to the human are counted
 STOPPED_RULES = ("stop", "queued", "question")  # the gate's denials of a call that waits on a question
 FLOW_TEXT = {
     "ja": {"label": "稼働", "line": "考える枠 {}、回す枠 {}。用意できた項目 {}", "slot": "{}/{}（{}%）", "none": "なし"},
@@ -502,12 +564,14 @@ SNAPSHOT_USAGE = ("usage: ddl_gate.py snapshot [--run N-ID] [--item ID] [--git-d
                   "| snapshot list [--run N-ID] [--git-dir DIR --work-tree DIR]")
 TURN_USAGE = ("usage: ddl_gate.py turn <N-id> card <item> --ref <issue> [--files <glob>…] [--after <item>…] "
               "| turn <N-id> begin <item>… | turn <N-id> version <x.y.z> <item>… "
-              "| turn <N-id> verdict <item> ok|ng|wait | turn <N-id> review <x.y.z> [--base <x.y.z>|<commit>] "
+              "| turn <N-id> verdict <item> ok|ng|wait | turn <N-id> again <item> "
+              "| turn <N-id> review <x.y.z> [--base <x.y.z>|<commit>] "
               "[--host codex|claude] [--model <m>] [--timeout <minutes>] [--detach] "
+              "| turn <N-id> review <x.y.z> --import <report.json> --reviewer <name> "
               "| turn <N-id> finding <x.y.z> <F-id> true|false "
               "[--fixed <x.y.z> | --kept <item>] [--ordinary|--rare] [--data-loss|--no-data-loss] "
               "[--reverses <x.y.z>:<F-id>]")
-TURN_VERBS = ("card", "begin", "version", "verdict", "review", "finding")
+TURN_VERBS = ("card", "begin", "version", "verdict", "again", "review", "finding")
 VERSION = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,3}")  # a delivered version: 1 to 4 numbers, as 1.4.21
 VERDICTS = ("ok", "ng", "wait")
 USAGE = ("usage: ddl_run.py report|run-start|run-item|snapshot|resources|measure|remote|service|runner|restore|context"
@@ -769,18 +833,24 @@ def turn_lines(language, root, run, events, chosen):
     Turns are the Run's `turn` events and versions its `delivery` events. said→version: the median over its
     deliveries of the time since the human's latest prompt (a `prompt` line with no rule) in a session of its lead,
     before the delivery's Turn (the latest `turn` before it) began; one delivery without either leaves it not
-    measured. version→Verdict: the median over the deliveries that have one of the time to the first `verdict` of
-    one of its items. Cards opened are the `card` events, closed those whose item is done, their median life from
-    the card to the item's last `done` event (not measured when a closed one has none). NG counts the `ng` verdicts,
-    Rollback the allowed `rollback` calls of the Run's sessions. An Exit gate is a Git review that pushes, asked and
-    closed in the window, each ask ending at its answer or the session's next typed input; the calls stopped by waiting are the
-    denials of a Run's session for a question it waited on (STOPPED_RULES) while an Exit gate was asked and not yet
-    answered: calls, not items. A review whose record is gone, or whose ask or answer has no time, leaves the Exit
-    gate line not measured."""
+    measured. Cards opened are the `card` events, closed those whose item is done, their median life from the card to
+    the item's last `done` event (not measured when a closed one has none). version→closed: over the closed Cards
+    with a `done` event, from the latest `delivery` naming the item at or before its last `done` to that `done`; the
+    median over those that have such a delivery, not measured when none has. Unasked: the closed Cards whose item has
+    no `verdict` of the Run at all. Said again: the items with an `again` event of the Run, each once, and their share
+    of the items that ever had a `done` event of the Run, in whole percent (not measured when none ever had). NG
+    counts the `ng` verdicts, Rollback the allowed `rollback` calls of the Run's sessions.
+    Asked the human: the prepared reports (IDs R-; a Git review, G-, is an Exit gate's) asked in the Run's sessions,
+    one per session and ID; answered those of them with an approved or revised answer (a timeout is none); most in
+    24 h the largest number of their first asks within any 24 hours, not measured when one of those asks has no time.
+    An Exit gate is a Git review that pushes, asked and closed in the window, each ask ending at its answer or the
+    session's next typed input; the calls stopped by waiting are the denials of a Run's session for a question it
+    waited on (STOPPED_RULES) while an Exit gate was asked and not yet answered: calls, not items. A review whose record
+    is gone, or whose ask or answer has no time, leaves the Exit gate's part of its line not measured."""
     text, unmeasured = TURN_TEXT[language], gate.COUNT_TEXT[language]["unmeasured"]
 
-    def count(value):
-        return unmeasured if value is None else text[3].format(value)
+    def count(value, counter=0):  # counter 1 counts things asked (件), 0 times (回)
+        return unmeasured if value is None else text[3][counter].format(value)
 
     def span(seconds):
         if seconds is None:
@@ -791,8 +861,9 @@ def turn_lines(language, root, run, events, chosen):
             text[4][2].format("{:.1f}".format(seconds / 3600))
 
     if chosen is None:
-        return [text[0].format(count(None), *[unmeasured] * 3), text[1].format(*[unmeasured] * 5),
-                text[2].format(count(None), *[unmeasured] * 3), text[5].format(count(None), *[unmeasured] * 6)]
+        return [text[0].format(count(None), *[unmeasured] * 3), text[1].format(*[unmeasured] * 8),
+                text[2].format(count(None, 1), *[unmeasured] * 2, count(None), *[unmeasured] * 3),
+                text[5].format(count(None), *[unmeasured] * 6)]
 
     def timed(kind, source=chosen, own=False):  # (moment, event) of one kind (of this Run with `own`), in time order
         found = [(stamp_seconds(event.get("ts")), event) for event in source
@@ -803,19 +874,43 @@ def turn_lines(language, root, run, events, chosen):
     leads, sessions = set(run_leads(root, run, events)[0]), run_sessions(root, run, events)
     prompts = [moment for moment, event in timed("prompt", events or []) if conversation(event) in leads
                and event.get("rule") is None]
-    said, answered = [], []
+    said = []
     for moment, delivery in deliveries:
         began = [start for start, _ in turns if start <= moment][-1:]
         spoke = [heard for heard in prompts if began and heard <= began[0]][-1:]
         said.append(moment - spoke[0] if spoke else None)
-        items = delivery.get("items") if isinstance(delivery.get("items"), list) else []
-        first = next((when for when, verdict in verdicts if when >= moment and verdict.get("item") in items), None)
-        if first is not None:
-            answered.append(first - moment)
     opened = {event.get("item"): moment for moment, event in cards}
     status = {item.get("id"): item.get("status") for item in run["items"] if isinstance(item, dict)}
     done = {event.get("item"): moment for moment, event in timed("item", own=True) if event.get("status") == "done"}
-    lives = [done[name] - opened[name] if name in done else None for name in opened if status.get(name) == "done"]
+    closed = [name for name in opened if status.get(name) == "done"]
+    lives = [done[name] - opened[name] if name in done else None for name in closed]
+    shipped = []  # from the version that closed a Card to its closing; a Card closed by hand, with none, has no span
+    for name in closed:
+        last = [moment for moment, delivery in deliveries if name in done and moment <= done[name]
+                and isinstance(delivery.get("items"), list) and name in delivery["items"]][-1:]
+        if last:
+            shipped.append(done[name] - last[0])
+    own = [event for event in chosen if event.get("run") == run["id"] and isinstance(event.get("item"), str)]
+
+    def items_with(kind, status=None):  # the Run's items with an event of `kind` (and `status`), each once
+        return {event["item"] for event in own if event.get("kind") == kind
+                and (status is None or event.get("status") == status)}
+
+    # Untimed lines count here: whether a Card was ever given a Verdict, said again or done needs no moment.
+    verdicted, again, ever = items_with("verdict"), items_with("again"), items_with("item", "done")
+    share = text[6].format(int(100 * len(again) / len(ever) + 0.5)) if ever else unmeasured  # half up, as span
+    asks = {}  # (session, ID): its asks, first to last; a question put again is still one question
+    for question in event_questions(chosen):
+        if question["caller"] in sessions and question["id"].startswith("R-"):
+            asks.setdefault((question["caller"], question["id"]), []).append(question)
+    replied = sum(any(question["outcome"] in ("approved", "revised") for question in group) for group in asks.values())
+    firsts = sorted(group[0]["asked"] for group in asks.values() if group[0]["asked"] is not None)
+    most, low = 0, 0
+    for high, moment in enumerate(firsts):  # the asks of the 24 hours that end at each one
+        while moment - firsts[low] >= DAY:  # two asks a whole day apart fall in two days
+            low += 1
+        most = max(most, high - low + 1)
+    most = most if len(firsts) == len(asks) else unmeasured  # an ask without a time could fall in any span
     waits, stopped, gone = exit_waits(chosen, sessions)
     rollbacks = sum(event.get("allow") == "rollback" and conversation(event) in sessions
                     for _, event in timed("allowed"))
@@ -823,10 +918,11 @@ def turn_lines(language, root, run, events, chosen):
         ((stamp_seconds(event.get("ts")) or 0.0, event) for event in chosen if event.get("run") == run["id"]),
         key=lambda pair: pair[0])])
     return [text[0].format(count(len(turns)), len(deliveries), span(None if None in said else median_of(said)),
-                           span(median_of(answered))),
+                           span(median_of(shipped))),
             text[1].format(len(cards), len(lives), span(None if None in lives else median_of(lives)),
+                           sum(name not in verdicted for name in closed), len(again), share,
                            sum(event.get("verdict") == "ng" for _, event in verdicts), rollbacks),
-            text[2].format(*((count(None), *[unmeasured] * 3) if gone else (
+            text[2].format(count(len(asks), 1), most, replied, *((count(None), *[unmeasured] * 3) if gone else (
                 count(len(waits)), span(median_of(waits)), span(max(waits) if waits else None), stopped))),
             text[5].format(count(reviews), found, true, fixed, kept,
                            unmeasured if rate is None else "{:.1f}".format(rate), reversal)]
@@ -1365,17 +1461,20 @@ def run_entry(run, run_id, item_id):
     return item
 
 
-def set_item(root, run_id, item_id, status, claim=None, **fields):
+def set_item(root, run_id, item_id, status, claim=None, was=None, **fields):
     """Set one item's status in the Run's record (update_run) and append an `item` event (run, item, status,
     itemKind, and `fields`): {run, item, status}. With `claim` (a runner's process ID) the item is taken only while
     it is ready with every dependency done, and keeps the runner's ID: None when it is not, and then nothing is
-    written."""
+    written. With `was` the item changes only from that status, read under the same lock: ValueError when it has
+    another, and then nothing is written."""
     if status not in ITEM_STATUSES:
         raise ValueError("status must be one of {}.".format(", ".join(ITEM_STATUSES)))
     found = {}
 
     def change(run):
         item = found["item"] = run_entry(run, run_id, item_id)
+        if was is not None and item.get("status") != was:
+            raise ValueError("item {} of Run {} is {}, not {}.".format(item_id, run_id, item.get("status"), was))
         if claim is not None:
             if item_id not in [ready["id"] for ready in ready_items(run)]:
                 return False  # another runner or the lead took it, or it is not ready
@@ -1413,12 +1512,13 @@ def run_item(argv):
 
 
 def turn_command(argv):
-    """`turn <N-id> card|begin|version|verdict|review|finding …`: a Turn Run's moments as ledger events, which the
-    gate alone writes and the Run's report counts (turn_lines): a Card made an item (`card`), a Turn begun on items
-    (`turn`), a version delivered with its items and its commit (`delivery`), the human's Verdict on one (`verdict`),
-    an Impact review of a delivered version (`review`, turn_review) and the lead's triage of one of its findings
-    (`finding`, turn_finding). Only on a Turn Run and only for its own items; it prints what it wrote. `review`
-    gives (exit status, its output); the others their output."""
+    """`turn <N-id> card|begin|version|verdict|again|review|finding …`: a Turn Run's moments as ledger events, which
+    the gate alone writes and the Run's report counts (turn_lines): a Card made an item (`card`), a Turn begun on
+    items (`turn`), a version delivered with its items and its commit (`delivery`), the human's Verdict on one
+    (`verdict`), a closed Card the human raised again and that opens again (`again`, turn_again), an Impact review of
+    a delivered version (`review`, turn_review) and the lead's triage of one of its findings (`finding`,
+    turn_finding). Only on a Turn Run and only for its own items; it prints what it wrote. `review` gives (exit
+    status, its output); the others their output."""
     if len(argv) < 2 or not RUN_ID.fullmatch(argv[0]) or argv[1] not in TURN_VERBS:
         raise ValueError(TURN_USAGE)
     run_id, verb, rest = argv[0], argv[1], argv[2:]
@@ -1430,6 +1530,8 @@ def turn_command(argv):
         raise ValueError("Run {} is no Turn Run (run-start with turn: true starts one).".format(run_id))
     if verb == "card":
         return turn_card(root, run_id, rest)
+    if verb == "again":
+        return turn_again(root, run_id, rest)
     if verb == "review":
         return turn_review(root, run_id, run, rest)
     if verb == "finding":
@@ -1462,6 +1564,18 @@ def version_commit(run_id, version):
     made = snapshot({"--run": run_id, "--item": "v" + version}, keep_head=True)
     return {"commit": made["snapshot"]} if made["ref"] is None else \
         {"commit": made["snapshot"], "snapshot": made["ref"]}
+
+
+def turn_again(root, run_id, argv):
+    """`turn <N-id> again <item>`: the human said again what a closed Card was for, so that Card opens again and
+    counts as said again, rather than a new Card that would hide it. The item, done, goes back to ready (set_item,
+    its `item` event) and an `again` event {run, item} follows. Prints {run, event, item, status}. An item the Run
+    lacks, or one that is not done, is refused and nothing is written."""
+    if len(argv) != 1:
+        raise ValueError(TURN_USAGE)
+    set_item(root, run_id, argv[0], "ready", was="done")
+    gate.ledger_event(root, None, None, "again", run=run_id, item=argv[0])
+    return {"run": run_id, "event": "again", "item": argv[0], "status": "ready"}
 
 
 def turn_card(root, run_id, argv):
@@ -1523,6 +1637,7 @@ REVIEW_LINE = 160  # characters of a finding's text in its line of the output
 REVIEW_KEYS = ("place", "before", "human", "certainty", "fix", "ordinary", "dataLoss", "ruling", "reverses")
 REVIEW_EXIT = {"reviewed": 0, "failed": 1, "timeout": 1, "stopped": 1, "unavailable": 3}
 REVIEW_FLAGS = ("--base", "--host", "--model", "--timeout", "--attempt")  # --attempt: what --detach hands its child
+IMPORT_FLAGS = ("--import", "--reviewer")  # a review made elsewhere: its report, and who made it
 FINDING_FLAGS = ("--ordinary", "--rare", "--data-loss", "--no-data-loss")
 FINDING_ID = re.compile(r"F[1-9][0-9]{0,2}")
 REVIEW_STAMP = r"\d{8}T\d{6}\.\d{3}Z"  # ref_stamp's form, which names an attempt and its tree
@@ -1629,16 +1744,46 @@ def review_base(git, events, run_id, version, given):
     return None, found.decode("ascii").strip(), []
 
 
+def own_range(git, events, run_id, version, base, head):
+    """None when a review of `version` at `head` from `base` read the Turn's own range: `base` is the commit
+    review_start takes by default (the version delivered before, as the Impact review range rule picks it) and an
+    ancestor of `head`. Otherwise, in plain words, why that review cannot verify the head."""
+    try:
+        name, commit, _ = review_start(events, run_id, version)
+    except ValueError:
+        name, commit = None, None
+    if commit != base:
+        return ("this review cannot verify the head: its base {} is not {}, so its range may leave part of the "
+                "change out; review again without --base to verify it.").format(
+                    base, "the version delivered before ({} at {})".format(name, commit) if commit else
+                    "the start the Turn takes by default (there is none)")
+    if git("merge-base", "--is-ancestor", base, head, optional=True) is None:
+        return ("this review cannot verify the head: its base {} (version {}) is not an ancestor of {}, so its range "
+                "is not this version's change alone.").format(base, name, head)
+    return None
+
+
 def review_options(argv):
     """(version, options) of `turn … review`: {name: value, or True for --detach}; ValueError names the usage or
-    the value at fault."""
+    the value at fault. --import goes with --reviewer and with no option of a reviewer this command starts."""
     if not argv or argv[0].startswith("-"):
         raise ValueError(TURN_USAGE)
     if not VERSION.fullmatch(argv[0]):
         raise ValueError("a version is 1 to 4 whole numbers joined by dots, such as 1.4.21.")
-    options = word_options(argv[1:], REVIEW_FLAGS, ("--detach",), usage=TURN_USAGE)
+    options = word_options(argv[1:], REVIEW_FLAGS + IMPORT_FLAGS, ("--detach",), usage=TURN_USAGE)
     if not all(options.values()) or ("--detach" in options and "--attempt" in options):
         raise ValueError(TURN_USAGE)
+    if "--reviewer" in options and "--import" not in options:
+        raise ValueError("--reviewer names who made an imported review; it goes with --import <report.json>.")
+    if "--import" in options:
+        if "--reviewer" not in options:
+            raise ValueError("an imported review names who made it: --reviewer <name>.")
+        if set(options) != set(IMPORT_FLAGS):
+            raise ValueError("--import records a review made elsewhere and starts none: it takes no --base, --host, "
+                             "--model, --timeout or --detach.")
+        if not MODEL.fullmatch(options["--reviewer"]):
+            raise ValueError("--reviewer takes a name: letters, digits, dots, colons, slashes and hyphens.")
+        return argv[0], options
     if options.get("--host", "codex") not in RUNNER_HOSTS:
         raise ValueError("--host is one of {}.".format(", ".join(RUNNER_HOSTS)))
     if "--model" in options and not MODEL.fullmatch(options["--model"]):
@@ -1907,7 +2052,8 @@ def review_tally(run_id, events):
 
 def fixed_before(root, run_id, events, version):
     """[(version, F-id, place, fix, fixed in)] of the findings of the previous reviewed version's review (before
-    `version`) that the lead recorded true and fixed, in its report's order."""
+    `version`) that the lead recorded true and fixed, in its report's order. An imported review's finding, which may
+    name no place and no fix, gives `?` and its summary instead."""
     previous = previous_reviewed(run_id, events, version)
     if previous is None:
         return []
@@ -1917,7 +2063,10 @@ def fixed_before(root, run_id, events, version):
     for ident, finding in (review_report(root, run_id, review) or {}).items():
         record = records.get((prior, ident))
         if record is not None and record.get("confirmed") is True and isinstance(record.get("fixed"), str):
-            rows.append((prior, ident, finding.get("place"), finding.get("fix"), record["fixed"]))
+            text = [value if isinstance(value, str) and value else None for value in (
+                finding.get("place"), finding.get("fix"), finding.get("summary"))]
+            rows.append((prior, ident, review_text(text[0] or "?"), review_text(text[1] or text[2] or "?"),
+                         record["fixed"]))
     return rows
 
 
@@ -2114,6 +2263,109 @@ def review_event(root, fields):
     gate.ledger_event(root, None, None, "review", reviewer=reviewer, **fields)
 
 
+def reviews_directory(root, run_id):
+    """The Run's reviews/ (0700), made when missing; ValueError when the ledger, runs/ or the Run's directory is a
+    symbolic link, or reviews/ is anything but a directory."""
+    relative = os.path.join(gate.LEDGER, "runs", run_id)
+    for part in (gate.LEDGER, os.path.join(gate.LEDGER, "runs"), relative):
+        if os.path.islink(os.path.join(root, part)):
+            raise ValueError("{} is a symbolic link; a review writes only in the project's own ledger.".format(part))
+    return real_directory(os.path.join(root, relative, "reviews"), "reviews/")
+
+
+def import_report(path):
+    """(text, findings) of the report of a review made elsewhere: a JSON file of at most PROMPT_LIMIT bytes holding
+    {"findings": [{"id": "F1", "ordinary": true, "dataLoss": false, "summary": "…"}, …]}, the ids F1 to F<n> each
+    once (as review_tally and `turn … finding` count them), `ruling` true or false where a finding has one, other keys
+    as they are. ValueError says what is wrong with it."""
+    import stat
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb") as fh:  # a pipe never holds the call
+            if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+                raise ValueError("the report {} is not a file.".format(path))
+            data = fh.read(PROMPT_LIMIT + 1)
+    except OSError as exc:
+        raise ValueError("the report {} cannot be read ({}).".format(path, exc.strerror or exc)) from None
+    if len(data) > PROMPT_LIMIT:
+        raise ValueError("the report {} is over {} KiB.".format(path, PROMPT_LIMIT // 1024))
+    try:
+        text = data.decode("utf-8")
+        value = json.loads(text)
+    except (ValueError, RecursionError):
+        raise ValueError("the report {} is not JSON in UTF-8.".format(path)) from None
+    findings = value.get("findings") if isinstance(value, dict) else None
+    if not isinstance(findings, list):
+        raise ValueError('the report {} holds no list of findings: {{"findings": [{{"id": "F1", "ordinary": true, '
+                         '"dataLoss": false, "summary": "…"}}, …]}}.'.format(path))
+    for number, entry in enumerate(findings, 1):
+        if not (isinstance(entry, dict) and isinstance(entry.get("id"), str) and FINDING_ID.fullmatch(entry["id"])
+                and type(entry.get("ordinary")) is bool and type(entry.get("dataLoss")) is bool
+                and isinstance(entry.get("summary"), str) and type(entry.get("ruling", False)) is bool):
+            raise ValueError("finding {} of the report {} needs an id F<n>, ordinary and dataLoss true or false, a "
+                             "summary as text, and a ruling true or false if it has one.".format(number, path))
+    if {entry["id"] for entry in findings} != {"F{}".format(number) for number in range(1, len(findings) + 1)}:
+        raise ValueError("the findings of the report {} are numbered F1 to F{}, each once.".format(path, len(findings)))
+    return text, findings
+
+
+def imported_line(finding):
+    """`F1 ordinary — summary` of a finding of an imported review, on one line."""
+    marks = ["ordinary" if finding["ordinary"] else "rare"] + ["data-loss"] * finding["dataLoss"] + \
+        ["ruling"] * (finding.get("ruling") is True)
+    said = " ".join(review_text(finding["summary"]).split())
+    said = said if len(said) <= REVIEW_LINE else said[:REVIEW_LINE - 1] + "…"
+    return "{} {} — {}".format(finding["id"], " ".join(marks), said or "?")
+
+
+def review_import(root, run_id, version, delivery, options):
+    """`turn … review <x.y.z> --import <report.json> --reviewer <name>`: a review made elsewhere recorded as a review
+    this command made: the report (import_report) copied to a new attempt's report.json and the same `review` event,
+    status reviewed, its counts from the report's findings, the name as `reviewer` and `import` as its host. Every
+    check comes before the first write; ValueError (exit 2) refuses. The event is read back from the ledger: when it
+    is not there, the copy is removed and ValueError says so."""
+    import shutil
+    text, findings = import_report(options["--import"])
+    reviews = reviews_directory(root, run_id)
+    attempt = os.path.join(reviews, "{}-{}".format(version, ref_stamp()))
+    try:
+        os.mkdir(attempt, 0o700)
+    except OSError as exc:
+        raise ValueError("the review's directory could not be made ({}).".format(exc)) from None
+    report = os.path.join(attempt, "report.json")
+    try:
+        private_file(report, text)
+    except OSError as exc:
+        shutil.rmtree(attempt, ignore_errors=True)
+        raise ValueError("the report could not be copied ({}).".format(exc)) from None
+    head = delivery.get("commit")
+    fields = {"version": version, "head": head if isinstance(head, str) and COMMIT.fullmatch(head) else None,
+              "status": "reviewed", "findings": len(findings),
+              "ordinary": sum(entry["ordinary"] for entry in findings),
+              "dataLoss": sum(entry["dataLoss"] for entry in findings),
+              "ruling": sum(entry.get("ruling") is True for entry in findings)}
+    name = os.path.relpath(report, root)
+    if fields["head"]:  # a report handed in shows no other model's reading: it takes the head's verification away
+        try:
+            gate.record_review(root, run_id, version, fields["head"], name, {}, False)
+        except (OSError, ValueError) as exc:
+            shutil.rmtree(attempt, ignore_errors=True)
+            raise ValueError("the head's verification record could not be removed ({}); nothing is recorded.".format(
+                exc)) from None
+    gate.ledger_event(root, "import", None, "review", run=run_id, reviewer=options["--reviewer"], report=name,
+                      **fields)
+    # A ledger write never raises and may take no line: the event is read back, and without it nothing is kept.
+    if not any(event.get("run") == run_id and event.get("report") == name and event.get("host") == "import"
+               for event in ledger_lines(root, ("review",)) or []):
+        shutil.rmtree(attempt, ignore_errors=True)
+        raise ValueError("the ledger {} took no review event (a symbolic link, a file with a second name, or a failed "
+                         "write); the report's copy was removed and nothing is recorded.".format(
+                             os.path.join(gate.LEDGER, "events.jsonl")))
+    return dict({"run": run_id, "event": "review", "version": version, "host": "import",
+                 "reviewer": options["--reviewer"]},
+                **{key: value for key, value in fields.items() if value is not None and key != "version"},
+                lines=[imported_line(entry) for entry in findings], report=shown(root, report))
+
+
 def turn_review(root, run_id, run, argv):
     """`turn <N-id> review <x.y.z> …`: an Impact review of a version the Run delivered, read from the commit its
     delivery recorded, from the base (review_base) to it. (exit status, output): 0 reviewed, 1 failed, timed out or
@@ -2132,6 +2384,8 @@ def turn_review(root, run_id, run, argv):
     if delivery is None:
         raise ValueError("Run {} delivered no version {} (turn {} version records one).".format(
             run_id, version, run_id))
+    if "--import" in options:  # a review made elsewhere: nothing to start, nothing of Git to read
+        return REVIEW_EXIT["reviewed"], review_import(root, run_id, version, delivery, options)
     head = delivery.get("commit")
     if not isinstance(head, str) or not COMMIT.fullmatch(head):
         raise ValueError("version {} was recorded without a commit (outside Git); there is no commit to review.".format(
@@ -2146,11 +2400,7 @@ def turn_review(root, run_id, run, argv):
         raise ValueError("version {} and its base are the same commit {}: there is no change to review.".format(
             version, head))
     host = review_host(root, run_id, options.get("--host"))
-    relative = os.path.join(gate.LEDGER, "runs", run_id)
-    for part in (gate.LEDGER, os.path.join(gate.LEDGER, "runs"), relative):
-        if os.path.islink(os.path.join(root, part)):
-            raise ValueError("{} is a symbolic link; a review writes only in the project's own ledger.".format(part))
-    reviews = real_directory(os.path.join(root, relative, "reviews"), "reviews/")
+    reviews = reviews_directory(root, run_id)
     attempt, stamp = None, None
     if "--attempt" in options:  # the child of --detach: the directory its parent made and no review used
         found = re.fullmatch(re.escape(version) + "-(" + REVIEW_STAMP + ")", options["--attempt"])
@@ -2246,7 +2496,8 @@ def review_attempt(root, run_id, git, change, host, options, events, attempt, st
     """One review in `attempt` under the version's lock: the stale trees swept, the tree made, the prompt and the
     schema written, the reviewer run to its end or its time limit (its process groups stopped either way), its
     answer checked and report.json written whole; then, whatever happened, the tree removed and a `review` event
-    written. (exit status, output, the reviewer's exit status when the review failed for it alone, else None)."""
+    written; a review that read it is kept beside the grants (keep_review). (exit status, output, the reviewer's exit
+    status when the review failed for it alone, else None)."""
     import signal
     import time
     version, base, head = change["version"], change["base"], change["head"]
@@ -2352,8 +2603,30 @@ def review_attempt(root, run_id, git, change, host, options, events, attempt, st
         review_event(root, dict(output or dict(change, status=status, reason=reason),
                                 tree="copy" if kind == "copy" else None,
                                 report=os.path.relpath(report_path, root) if report_path and output else None))
+    if output["status"] == "reviewed":
+        # Only a review of the host other than the lead's, every finding of which its report holds, is another model's;
+        # and only one over the Turn's own range (own_range) may verify the head.
+        other = host.get("lead") is not None and host["host"] != host["lead"] and not cut
+        why = own_range(git, events, run_id, version, base, head)
+        output.update(keep_review(root, lambda: gate.record_review(
+            root, run_id, version, head, os.path.relpath(report_path, root),
+            {entry["id"]: entry["ordinary"] for entry in findings}, other, own=why is None), head),
+            **({"notVerified": why} if why else {}))
     return REVIEW_EXIT[status], {key: value for key, value in output.items() if value is not None or key in KEPT_NULL}, \
         exited if status == "failed" else None
+
+
+def keep_review(root, write, head):
+    """{verified: True} when `write()` (the gate's record_review) leaves `head` verified, else {}; when the store cannot
+    take it, the head's verification record is removed if it can be, and {store: why}. The review stays recorded."""
+    try:
+        return {"verified": True} if write() else {}
+    except (OSError, ValueError) as exc:
+        try:
+            gate.remove_file(gate.review_place(gate.project_key(root), "verified", head))
+        except (OSError, TypeError, ValueError):
+            pass
+        return {"store": "the verification record could not be kept ({})".format(exc)}
 
 
 def turn_finding(root, run_id, run, argv):
@@ -2362,7 +2635,9 @@ def turn_finding(root, run_id, run, argv):
     reverses?, report}; a finding's latest record is the one counted. ordinary and dataLoss are the reviewer's unless
     the flags say otherwise. It refuses a version with no such review, a finding its report lacks, a false one fixed or
     kept, both, a fix in a version the Run did not deliver, a kept item the Run does not have, and --reverses naming
-    anything but a finding of the previous reviewed version's review."""
+    anything but a finding of the previous reviewed version's review. Before the event, the head's review state in the
+    user-level store takes the triage (gate.record_triage), and the output says `verified: true` when the head then has
+    its verification record; when the store cannot take it, nothing is recorded."""
     if len(argv) < 3 or argv[0].startswith("-") or argv[2] not in ("true", "false"):
         raise ValueError(TURN_USAGE)
     version, ident, confirmed = argv[0], argv[1], argv[2] == "true"
@@ -2412,9 +2687,17 @@ def turn_finding(root, run_id, run, argv):
               "dataLoss": True if "--data-loss" in options else False if "--no-data-loss" in options else
               entry.get("dataLoss") is True,
               "reverses": reverses, "report": review["report"]}
+    head, verified = review.get("head"), None
+    if isinstance(head, str) and COMMIT.fullmatch(head):  # the gate's own state of the review decides, not the report
+        try:
+            verified = gate.record_triage(root, run_id, version, head, review["report"], ident, confirmed,
+                                          True if "--ordinary" in options else False if "--rare" in options else None)
+        except (OSError, ValueError) as exc:
+            raise ValueError("the head's verification record could not be kept ({}); nothing is recorded.".format(
+                exc)) from None
     gate.ledger_event(root, None, None, "finding", run=run_id, **fields)
-    return dict({"run": run_id, "event": "finding"},
-                **{key: value for key, value in fields.items() if value is not None})
+    return dict({"run": run_id, "event": "finding"}, **{key: value for key, value in fields.items() if value is not None},
+                **({"verified": True} if verified else {}))
 
 
 def ready_items(run):
@@ -5637,14 +5920,15 @@ def keep_command(argv):
 
 
 # --- context -----------------------------------------------------------------------------------
-# How a conversation used its context, from what the hosts recorded. It reads; it writes nothing, and no hook
-# decision reads it back. Token counts are the host's usage records, never a count made here; text sizes are bytes.
+# How a conversation used its context, from what the hosts recorded. It reads; it writes nothing but the field
+# record of `--observe`, and no hook decision reads it back. Token counts are the host's usage records, never a count made here; text sizes are bytes.
 
 NOT_MEASURED = "not measured"
 CONTEXT_OVER = 8192  # bytes past which one tool result counts as `over`, unless --over names another size
 CONTEXT_USAGE = ("usage: ddl_gate.py context (--run N-ID | --session ID | --runtime claude|codex --transcript FILE) "
                  "[--over BYTES] [--language CODE] | context --startup --runtime claude|codex [--cwd DIR] "
-                 "| context --check [--cwd DIR] (both hosts; skills a host's settings switch off are counted)")
+                 "| context --check [--cwd DIR] (both hosts; skills a host's settings switch off are counted) "
+                 "| context --observe [--since ISO-TIME] [--projects DIR…] [--language ja|en]")
 CONTEXT_OK = "CONTEXT_OK"  # what `context --check` prints when no measured material is over its limit
 # What a tool call is, per host: shell work (the gate's shell tools and, for Codex, the custom tool `exec` its
 # newer builds record it as), a file read, an edit, the start of a worker. Codex reads files through its shell and
@@ -5655,6 +5939,18 @@ CONTEXT_TOOLS = {"claude": {"shell": set(gate.SHELL_TOOLS["claude"]), "read": {"
                            "worker": {"spawn_agent"}}}
 CONTEXT_UNREAD = {"claude": (), "codex": ("reads", "handoffs")}  # the traffic a host's record does not show
 READ_RANGE = ("offset", "limit", "pages")  # what makes two reads of one file the same read
+# What one request's usage is made of (`byModel`), and its weight in that model's uncached input: the list-price
+# ratios of one model, in twentieths (a cache write kept 5 minutes 1.25, one kept an hour 2, a cache read 0.1, output
+# 5). The weights of two models are never added: their prices differ.
+PART_NAMES = ("uncached", "read", "write5m", "write1h", "output", "thinking")
+WEIGHT_TWENTIETHS = {"uncached": 20, "write5m": 25, "write1h": 40, "read": 2, "output": 100}
+PART_WORDS = {"uncached": "uncached", "write5m": "write5m", "write1h": "write1h", "read": "read", "output": "out"}
+REWRITE_TOKENS = 30000  # a cache write larger than this after a conversation's first request is a rewrite
+# The files of the DDL protocol and of its commands: a read of one, or a shell call whose command names one, is
+# counted in `protocolBytes`.
+PROTOCOL_FILE = re.compile(r"/skills/ddl-protocol/"
+                           r"|/skills/(?:draft|realize|reflect|validate|commit|docs|refactoring|resonate)/SKILL\.md")
+MODEL_DATE = re.compile(r"-\d{8}$")  # a snapshot date after a model's name: the same model, of the same family
 # The entries of a Codex rollout: a file that holds none of them (and for Claude, see claude_entry) is no record of
 # the host it was named for.
 CODEX_KINDS = ("session_meta", "response_item", "event_msg", "turn_context", "compacted", "token_usage_record")
@@ -5693,6 +5989,20 @@ def kept_call(value):
         text = gate.shell_command(value)
         return bool(gate.keep_calls(value if text is None and isinstance(value, str) else text, literal=False,
                                     alone=True))
+    except Exception:
+        return False
+
+
+def protocol_call(kind, value):
+    """True when a file read (`reads`) names a protocol file (PROTOCOL_FILE) as its `file_path`, or a shell call's
+    command (`shell`) names one anywhere in its text."""
+    try:
+        if kind == "reads":
+            text = value.get("file_path") if isinstance(value, dict) else None
+        else:
+            text = gate.shell_command(value)
+            text = value if text is None and isinstance(value, str) else text
+        return isinstance(text, str) and bool(PROTOCOL_FILE.search(text))
     except Exception:
         return False
 
@@ -5743,6 +6053,38 @@ def usage_input(usage):
     return total, min(total, count("cache_read_input_tokens") or count("cached_input_tokens"))
 
 
+def usage_parts(host, usage):
+    """What one usage record is made of, each part None when the record does not say it: `uncached` input, input
+    `read` from the cache, cache writes kept 5 minutes (`write5m`) and an hour (`write1h`), `output`, the `thinking`
+    within that output, and `write`, every cache write. Claude: `input_tokens`, `cache_read_input_tokens`, the split of
+    `cache_creation_input_tokens` in `cache_creation` (no split, or one that does not add up to it, says neither
+    part), `output_tokens` and `output_tokens_details.thinking_tokens`. Codex: `input_tokens` less
+    `cached_input_tokens`, those, `cache_write_input_tokens` (one field, no split: written as `write5m`),
+    `output_tokens` and `reasoning_output_tokens`."""
+    usage = usage if isinstance(usage, dict) else {}
+
+    def count(name, within=usage):
+        value = within.get(name) if isinstance(within, dict) else None
+        return value if type(value) is int and value >= 0 else None
+
+    if host == "codex":
+        total, read, write = count("input_tokens"), count("cached_input_tokens"), count("cache_write_input_tokens")
+        return {"uncached": max(total - read, 0) if total is not None and read is not None else None, "read": read,
+                "write5m": write, "write1h": None if write is None else 0, "output": count("output_tokens"),
+                "thinking": count("reasoning_output_tokens"), "write": write}
+    write, split = count("cache_creation_input_tokens"), usage.get("cache_creation")
+    short, long = count("ephemeral_5m_input_tokens", split), count("ephemeral_1h_input_tokens", split)
+    if write == 0:
+        short = long = 0
+    elif write is None or (short is None and long is None) or (short or 0) + (long or 0) != write:
+        short = long = None
+    else:
+        short, long = short or 0, long or 0
+    return {"uncached": count("input_tokens"), "read": count("cache_read_input_tokens"), "write5m": short,
+            "write1h": long, "output": count("output_tokens"),
+            "thinking": count("thinking_tokens", usage.get("output_tokens_details")), "write": write}
+
+
 def nearest_rank(values, percent):
     """The nearest-rank percentile of a list that is not empty: the value at rank ceil(percent/100 × n)."""
     ordered = sorted(values)
@@ -5750,9 +6092,9 @@ def nearest_rank(values, percent):
 
 
 class Tally:
-    """What one conversation record shows: its requests' input, its compactions and its tool traffic. With `since`
-    (seconds since the epoch) it counts the entries from that time on and only follows the others, those before it
-    and those without a time: which calls, replies and reads there were."""
+    """What one conversation record shows: its requests' input and what each was made of, its compactions and its
+    tool traffic. With `since` (seconds since the epoch) it counts the entries from that time on and only follows
+    the others, those before it and those without a time: which calls, replies, reads and requests there were."""
 
     def __init__(self, host, over=CONTEXT_OVER, since=None, resumed=(), later=False):
         self.host, self.over, self.since = host, over, since
@@ -5761,9 +6103,14 @@ class Tally:
         # The lead's returns to the work, each {after, next}: a compaction, the conversation resumed (`resumed`: the
         # times, seconds since the epoch), or the first request of a conversation that follows another's (`later`).
         self.returns, self.resumed, self.later, self.moment = [], sorted(resumed), later, None
+        self.stamp = None  # the `timestamp` of the entry being read, as recorded
+        self.cwd = None  # the working directory the record first names: where the conversation ran
         self.live, self.placed = since is None, True  # the entry being read is one to count; it has a place in time
         self.known = self.timed = self.entered = False  # an entry of the host's was read; one with a time; one to count
         self.inputs, self.cached, self.total = [], 0, 0
+        self.records = []  # each request counted: {moment, model, parts (usage_parts)}
+        self.rewrites = []  # the large cache writes after the first request: {at, tokens, gapMinutes}
+        self.asked, self.last = False, None  # a request was read, counted or not; the time of the latest one
         self.uncached = 0  # the requests whose record names no cache-read field
         self.skipped = 0  # the lines that hold text and are no JSON
         self.untimed = 0  # under `since`, the requests of entries without a time
@@ -5772,6 +6119,7 @@ class Tally:
         self.read = {}  # a file -> the ranges read since the last compaction or edit of it
         self.spawned = 0  # the calls that started a worker
         self.kept, self.kept_bytes = set(), 0  # the shell calls that run the gate's `keep`, and their replies' bytes
+        self.protocol_calls, self.protocol = set(), 0  # the calls that name a protocol file, and their replies' bytes
         self.traffic = {"shell": {"calls": 0, "bytes": 0, "over": 0},
                         "reads": {"calls": 0, "bytes": 0, "over": 0, "repeats": 0},
                         "other": {"calls": 0, "bytes": 0},
@@ -5781,19 +6129,31 @@ class Tally:
     def at(self, entry):
         """Place an entry of the host's: one to count when its `timestamp` is at or after `since`. An entry without
         a time that can be read has no place: it is followed and not counted, whatever the entry before it was."""
-        self.known = True
+        self.known, self.stamp = True, entry.get("timestamp")
+        if self.cwd is None and isinstance(entry.get("cwd"), str) and entry["cwd"]:
+            self.cwd = entry["cwd"]
         if self.since is not None:
-            moment = self.moment = gate.iso_seconds(entry.get("timestamp"))
+            moment = self.moment = gate.iso_seconds(self.stamp)
             self.placed = moment is not None
             self.timed, self.live = self.timed or self.placed, self.placed and moment >= self.since
         self.entered = self.entered or self.live
 
-    def request(self, total, cached):
+    def request(self, total, cached, parts=None, model=None):
         """One request of `total` input tokens, `cached` of them read from the cache (None: its record says nothing
-        of the cache)."""
+        of the cache), made of `parts` (usage_parts) by `model`. A cache write over REWRITE_TOKENS after the
+        record's first request is a rewrite, listed with the minutes since the request before it."""
+        moment = self.moment if self.since is not None else gate.iso_seconds(self.stamp)
+        before, first, self.last, self.asked = self.last, not self.asked, moment, True
         if not self.live:
             self.untimed += not self.placed
             return
+        parts = parts if isinstance(parts, dict) else dict.fromkeys(PART_NAMES + ("write",))
+        self.records.append({"moment": moment, "model": model, "parts": parts})
+        if not first and type(parts.get("write")) is int and parts["write"] > REWRITE_TOKENS:
+            # Out of order in the record, the wait is below zero; a rounded zero is no negative one.
+            gap = NOT_MEASURED if moment is None or before is None else round((moment - before) / 60.0, 1) + 0.0
+            self.rewrites.append({"at": self.stamp if moment is not None else NOT_MEASURED, "tokens": parts["write"],
+                                  "gapMinutes": gap})
         back = None
         while self.resumed and self.moment is not None and self.moment >= self.resumed[0]:
             del self.resumed[0]
@@ -5837,6 +6197,8 @@ class Tally:
             self.calls[ident] = filed
             if kind == "shell" and kept_call(value):
                 self.kept.add(ident)
+            if kind in ("shell", "reads") and protocol_call(kind, value):
+                self.protocol_calls.add(ident)
         if self.live:
             self.spawned += kind == "worker"
             if filed != "handoffs":
@@ -5873,6 +6235,8 @@ class Tally:
         part["bytes"] += size
         if filed == "shell" and ident in self.kept:
             self.kept_bytes += size
+        if isinstance(ident, str) and ident in self.protocol_calls:
+            self.protocol += size
         if filed == "handoffs":
             part["count"] += 1
         elif "over" in part and size > self.over:
@@ -5897,8 +6261,9 @@ def claude_entry(entry):
 def claude_record(path, tally, lead=True):
     """Read a Claude transcript into `tally`, line by line; every line is parsed, and one that holds text and is no
     JSON is counted (`tally.skipped`). A reply is several entries with one `message.id` and the same usage: it is
-    one request. With `lead`, entries of a sidechain are another conversation's and are passed over; without it (a
-    subagent's own record) only the requests are read. A worker's report is the result of the call that started it,
+    one request, made of what its usage says (usage_parts) by its `message.model`. With `lead`, entries of a sidechain
+    are another conversation's and are passed over; without it (a subagent's own record) its requests and its calls
+    are read and no report of a worker of its own. A worker's report is the result of the call that started it,
     unless that result is the receipt of a start in the background (`toolUseResult.isAsync`): then the report is the
     task notification that follows, a `user` entry or, while a turn runs, a `queued_command` attachment."""
     seen = set()
@@ -5935,10 +6300,10 @@ def claude_record(path, tally, lead=True):
                 if found:
                     if ident is not None:
                         seen.add(ident)
-                    tally.request(*found)
-            if not lead:
-                continue
-            if kind == "user":
+                    model = message.get("model")
+                    tally.request(*found, usage_parts("claude", message.get("usage")),
+                                  model if isinstance(model, str) and model else None)
+            if kind == "user" and lead:
                 text = plain_text(message.get("content"))
                 if TASK_REPORT.match(text):
                     tally.handoff(utf8_bytes(text))
@@ -5957,9 +6322,11 @@ def codex_record(path, tally, lead=True):
     requests are its `token_usage_record` entries when it holds any (one per request, the request that compacts
     among them), else its `token_count` events, one whose running total did not move telling the request before it
     again. Which of the two it is shows only at the end, so requests and compactions are kept in their order, each
-    with its place in the window, and counted then. `lead` is taken as claude_record takes it: of a worker's
-    rollout the requests alone are used."""
-    thread, running, flow = None, None, []
+    with its place in the window, and counted then. A request's model is the one its `token_usage_record` names,
+    else the one the `turn_context` before it names. `lead` is taken as claude_record takes it: of a worker's
+    rollout the requests and the calls are used."""
+    thread, running, flow, model = None, None, [], None
+    named = lambda value: value if isinstance(value, str) and value else None
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             try:
@@ -5972,18 +6339,22 @@ def codex_record(path, tally, lead=True):
                 continue
             tally.at(entry)
             kind, part = entry.get("type"), payload.get("type")
+            place = (tally.live, tally.placed, tally.moment, tally.stamp)
             if kind == "session_meta":
                 thread = thread or (payload.get("id") if isinstance(payload.get("id"), str) else None)
+                tally.cwd = tally.cwd or named(payload.get("cwd"))
+            elif kind == "turn_context":
+                model = named(payload.get("model")) or model
             elif kind == "compacted":
                 # The host records neither why nor the tokens after; a newer build names the request before it.
                 latest = payload.get("latest_token_usage_record")
                 latest = latest.get("usage") if isinstance(latest, dict) else None
-                flow.append(((tally.live, tally.placed, tally.moment), "compacted",
-                             latest.get("input_tokens") if isinstance(latest, dict) else None))
+                flow.append((place, "compacted", latest.get("input_tokens") if isinstance(latest, dict) else None))
             elif kind == "token_usage_record":
                 found = usage_input(payload.get("usage"))
                 if found:
-                    flow.append(((tally.live, tally.placed, tally.moment), "record") + found)
+                    flow.append((place, "record") + found + (usage_parts("codex", payload.get("usage")),
+                                                             named(payload.get("model")) or model))
             elif kind == "event_msg" and part == "token_count":
                 info = payload.get("info")
                 if not isinstance(info, dict) or (info.get("total_token_usage") is not None
@@ -5992,7 +6363,7 @@ def codex_record(path, tally, lead=True):
                 running = info.get("total_token_usage")
                 found = usage_input(info.get("last_token_usage"))
                 if found:
-                    flow.append(((tally.live, tally.placed, tally.moment), "count") + found)
+                    flow.append((place, "count") + found + (usage_parts("codex", info.get("last_token_usage")), model))
             elif kind == "response_item" and part in ("function_call", "custom_tool_call", "local_shell_call"):
                 value = payload.get({"function_call": "arguments", "custom_tool_call": "input"}.get(part, "action"))
                 if part == "function_call" and isinstance(value, str):
@@ -6006,7 +6377,7 @@ def codex_record(path, tally, lead=True):
                 tally.result(payload.get("call_id"), result_bytes(payload.get("output")))
     source = "record" if any(item[1] == "record" for item in flow) else "count"
     for place, kind, *found in flow:
-        tally.live, tally.placed, tally.moment = place
+        tally.live, tally.placed, tally.moment, tally.stamp = place
         if kind == "compacted":
             tally.compaction(pre=found[0])
         elif kind == source:
@@ -6017,13 +6388,32 @@ def codex_record(path, tally, lead=True):
 def claude_workers(path):
     """The subagent transcripts beside a Claude main transcript: `<session>/subagents/agent-<id>.jsonl`; None when
     that directory is not there or cannot be listed."""
-    directory = os.path.join(os.path.splitext(path)[0], "subagents")
+    session = os.path.splitext(path)[0]
+    directory = os.path.join(session, "subagents")
+    if os.path.islink(session) or os.path.islink(directory):
+        return None  # a link is never followed: what it leads to is not listed
     try:
         names = sorted(os.listdir(directory))
     except OSError:
         return None
     return [os.path.join(directory, name) for name in names
-            if name.startswith("agent-") and name.endswith(".jsonl") and os.path.isfile(os.path.join(directory, name))]
+            if name.startswith("agent-") and name.endswith(".jsonl") and is_plain_file(os.path.join(directory, name))]
+
+
+def is_plain_file(path):
+    """True for a regular file that is not a symbolic link."""
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def is_plain_directory(path):
+    """True for a directory that is not a symbolic link."""
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
 
 
 def rollout_parent(path):
@@ -6063,13 +6453,13 @@ def codex_workers(path, thread):
             for width in (4, 2, 2):
                 levels = [(stamp + (name,), os.path.join(parent, name)) for stamp, parent in levels
                           for name in sorted(os.listdir(parent))
-                          if numbered(name, width) and os.path.isdir(os.path.join(parent, name))]
+                          if numbered(name, width) and is_plain_directory(os.path.join(parent, name))]
             days = [day for stamp, day in levels if stamp >= tuple(date)]
         children = {}
         for day in days:
             for name in sorted(os.listdir(day)):
                 child = os.path.join(day, name)
-                if name.startswith("rollout-") and name.endswith(".jsonl") and os.path.isfile(child):
+                if name.startswith("rollout-") and name.endswith(".jsonl") and is_plain_file(child):
                     ident, parent = rollout_parent(child)
                     if parent and ident != thread:
                         children.setdefault(parent, []).append((ident, child))
@@ -6086,12 +6476,13 @@ def codex_workers(path, thread):
 
 
 def worker_requests(host, path, thread, tally, read):
-    """The request inputs of each worker of the lead record at `path`, read into `tally` by `read`; None in the
-    place of a worker whose record cannot be read or, under the tally's window, placed in time (none of its entries
-    carries one). A worker none of whose entries lies in the window is another time's and is left out. None for
-    all of them when they cannot be found although there were some: a Claude record that shows calls starting
-    workers and has no directory of theirs, a Codex rollout whose children cannot be looked for. The lines of their
-    records that are no JSON, and their requests without a time, are added to the tally's."""
+    """A Tally of each worker of the lead record at `path`, read by `read` (its requests, what they were made of and
+    the protocol files it read are used; its traffic is not the lead's); None in the place of a worker whose record
+    cannot be read or, under the tally's window, placed in time (none of its entries carries one). A worker none of
+    whose entries lies in the window is another time's and is left out. None for all of them when they cannot be
+    found although there were some: a Claude record that shows calls starting workers and has no directory of
+    theirs, a Codex rollout whose children cannot be looked for. The lines of their records that are no JSON, and
+    their requests without a time, are added to the tally's."""
     found = claude_workers(path) if host == "claude" else codex_workers(path, thread)
     if found is None:
         return None if host == "codex" or tally.spawned else []
@@ -6106,7 +6497,7 @@ def worker_requests(host, path, thread, tally, read):
         finally:
             tally.skipped, tally.untimed = tally.skipped + requests.skipped, tally.untimed + requests.untimed
         if tally.since is None or requests.entered:
-            workers.append(requests.inputs)
+            workers.append(requests)
         elif not requests.timed:
             workers.append(None)
     return workers
@@ -6158,30 +6549,97 @@ def runner_part(turns):
 
 
 def unmeasured(value):
-    """`value` with every value in it replaced by `not measured`; a list is one value."""
-    return {key: unmeasured(inner) for key, inner in value.items()} if isinstance(value, dict) else NOT_MEASURED
+    """`value` with every value in it replaced by `not measured`; a list is one value, and so is an empty object
+    (the models of no request)."""
+    return {key: unmeasured(inner) for key, inner in value.items()} if isinstance(value, dict) and value \
+        else NOT_MEASURED
 
 
 def unmeasured_names(value, prefix=""):
-    """The dotted names of the keys whose value is `not measured`, each once, in the object's order."""
+    """The dotted names of the keys whose value is `not measured`, and of a key that is (the model of requests whose
+    record names none), each once, in the object's order."""
     if value == NOT_MEASURED:
         return [prefix]
     inner = list(value.items()) if isinstance(value, dict) else [(None, item) for item in value] \
         if isinstance(value, list) else []
     names = []
     for key, item in inner:
-        for name in unmeasured_names(item, prefix if key is None else (prefix + "." + key if prefix else key)):
+        dotted = prefix if key is None else (prefix + "." + key if prefix else key)
+        for name in ([dotted] if key == NOT_MEASURED else []) + unmeasured_names(item, dotted):
             if name not in names:
                 names.append(name)
     return names
+
+
+def model_weight(part):
+    """The weight of one model's amounts in its uncached input (WEIGHT_TWENTIETHS), a whole number; `not measured`
+    when one of the amounts it weighs is."""
+    if any(type(part[name]) is not int for name in WEIGHT_TWENTIETHS):
+        return NOT_MEASURED
+    return (sum(part[name] * ratio for name, ratio in WEIGHT_TWENTIETHS.items()) + 10) // 20
+
+
+def model_parts(records):
+    """`byModel` of request records (Tally.records): per model, in the order of its first request, {requests, the
+    sum of each part (PART_NAMES), weight}. A part one of its requests does not say is `not measured` for that
+    model, and the requests whose record names no model are filed under `not measured`."""
+    models = {}
+    for record in records:
+        model = record["model"] if isinstance(record["model"], str) and record["model"] else NOT_MEASURED
+        part = models.setdefault(model, dict({"requests": 0}, **dict.fromkeys(PART_NAMES, 0)))
+        part["requests"] += 1
+        for name in PART_NAMES:
+            value = record["parts"].get(name)
+            part[name] = part[name] + value if type(part[name]) is int and type(value) is int else NOT_MEASURED
+    for part in models.values():
+        part["weight"] = model_weight(part)
+    return models
+
+
+def worker_share(lead, workers):
+    """`workers.share`: per model family (the model's name without a snapshot date, MODEL_DATE), the workers'
+    weight over the lead's and theirs together, two decimals. Weights of one family alone are added: those of two
+    models are in two prices. `not measured` as a whole when the workers' models are not known, or a request of
+    either side names no model (it may be of any family), and for a family when a weight of it is not measured."""
+    if not isinstance(workers, dict) or NOT_MEASURED in lead or NOT_MEASURED in workers:
+        return NOT_MEASURED
+    weights = {}
+    for side, models in ((0, lead), (1, workers)):
+        for model, part in models.items():
+            both = weights.setdefault(MODEL_DATE.sub("", model), [0, 0])
+            told = type(both[side]) is int and type(part["weight"]) is int
+            both[side] = both[side] + part["weight"] if told else NOT_MEASURED
+    return {family: round(theirs / float(mine + theirs), 2) if NOT_MEASURED not in (mine, theirs) and mine + theirs
+            else NOT_MEASURED for family, (mine, theirs) in weights.items()}
+
+
+def compact_count(value):
+    """A count in three figures: 2.87M, 45.6k, 812."""
+    if value >= 999500:
+        return "{:.3g}M".format(value / 1e6)
+    return "{:.3g}k".format(value / 1e3) if value >= 999.5 else str(value)
+
+
+def model_line(model, part):
+    """One model's line of `byModel`: its requests, its weight, and the parts of that weight, largest first, each
+    that rounds to 1% or more: `claude-opus-5-5: 94 req, weight 2.87M [read 68% write1h 19% out 13%]`."""
+    line = "{}: {} req, weight ".format(model, part["requests"])
+    if type(part["weight"]) is not int:
+        return line + NOT_MEASURED
+    whole = sum(part[name] * ratio for name, ratio in WEIGHT_TWENTIETHS.items())
+    shares = [(int(100.0 * part[name] * ratio / whole + 0.5), PART_WORDS[name])
+              for name, ratio in WEIGHT_TWENTIETHS.items()] if whole else []
+    shares = sorted((share for share in shares if share[0] >= 1), key=lambda share: -share[0])
+    return line + compact_count(part["weight"]) + (
+        " [" + " ".join("{} {}%".format(word, share) for share, word in shares) + "]" if shares else "")
 
 
 def context_parts(tally, workers):
     """{lead, workers, traffic} of one lead record's tally and its workers (worker_requests). What the record does
     not say is `not measured`: the share read from the cache when there is no request or one of them names no cache
     field, the handoffs when workers were started and no report of theirs is in the record, the workers when they
-    cannot be found, their requests and input when one of their records cannot be read, and their input alone when
-    one of their records names no usage."""
+    cannot be found, their requests, input, models and share when one of their records cannot be read (that worker
+    in `each`), and their input alone when one of their records names no usage."""
     inputs = tally.inputs
     spread = {"first": inputs[0], "median": nearest_rank(inputs, 50), "p95": nearest_rank(inputs, 95),
               "max": max(inputs)} if inputs else dict.fromkeys(("first", "median", "p95", "max"), NOT_MEASURED)
@@ -6191,13 +6649,21 @@ def context_parts(tally, workers):
     if tally.silent or (tally.spawned and not tally.traffic["handoffs"]["count"]):
         traffic["handoffs"] = unmeasured(traffic["handoffs"])
     told = workers is not None and None not in workers
-    largest = [max(requests) for requests in workers] if told and all(workers) else []
+    largest = [max(worker.inputs) for worker in workers] if told and all(worker.inputs for worker in workers) else []
+    models = model_parts(tally.records)
+    theirs = model_parts([record for worker in workers for record in worker.records]) if told else NOT_MEASURED
     found = {"count": NOT_MEASURED if workers is None else len(workers),
-             "requests": sum(len(requests) for requests in workers) if told else NOT_MEASURED,
+             "requests": sum(len(worker.inputs) for worker in workers) if told else NOT_MEASURED,
              "input": {"median": nearest_rank(largest, 50) if largest else NOT_MEASURED,
-                       "max": max(largest) if largest else NOT_MEASURED}}
+                       "max": max(largest) if largest else NOT_MEASURED},
+             "byModel": theirs, "share": worker_share(models, theirs),
+             "each": NOT_MEASURED if workers is None else [
+                 NOT_MEASURED if worker is None else
+                 {"requests": len(worker.inputs), "byModel": model_parts(worker.records), "rewrites": worker.rewrites,
+                  "protocolBytes": worker.protocol} for worker in workers]}
     share = round(tally.cached / tally.total, 2) if tally.total and not tally.uncached else NOT_MEASURED
-    return {"lead": {"requests": len(inputs), "input": spread, "cacheRead": share, "compactions": tally.compactions},
+    return {"lead": {"requests": len(inputs), "input": spread, "cacheRead": share, "compactions": tally.compactions,
+                     "byModel": models, "rewrites": tally.rewrites, "protocolBytes": tally.protocol},
             "workers": found, "traffic": traffic}
 
 
@@ -6208,9 +6674,9 @@ def lead_sum(tallies):
     whole = Tally(tallies[0].host, tallies[0].over, tallies[0].since)
     whole.unread = tuple(name for name in whole.traffic if any(name in tally.unread for tally in tallies))
     for tally in tallies:
-        for name in ("inputs", "compactions", "returns"):
+        for name in ("inputs", "records", "rewrites", "compactions", "returns"):
             getattr(whole, name).extend(getattr(tally, name))
-        for name in ("total", "cached", "uncached", "skipped", "untimed", "spawned", "kept_bytes"):
+        for name in ("total", "cached", "uncached", "skipped", "untimed", "spawned", "kept_bytes", "protocol"):
             setattr(whole, name, getattr(whole, name) + getattr(tally, name))
         for name, part in tally.traffic.items():
             for key, value in part.items():
@@ -6511,8 +6977,10 @@ def startup_check(cwd=None):
 
 def context_command(argv):
     """`context`: the object to print (the module's docstring says what it holds), or for `--check` the pair
-    (exit status, lines) of startup_check; ValueError for a usage error, a Run outside its project or one the
-    ledger does not hold."""
+    (exit status, lines) of startup_check and for `--observe` that of observe_command; ValueError for a usage error,
+    a Run outside its project or one the ledger does not hold."""
+    if any(word.partition("=")[0] == "--observe" for word in argv):  # every conversation running now, alone
+        return observe_command(argv)
     options = word_options(argv, ("--run", "--session", "--transcript", "--runtime", "--over", "--language", "--cwd"),
                            ("--startup", "--check"), CONTEXT_USAGE)
     runtime, language = options.get("--runtime"), options.get("--language")
@@ -6624,6 +7092,353 @@ def context_lines(language, root, run, events, chosen):
                           told(traffic["reads"]["repeats"]))]
 
 
+# What `context --observe` looks at and keeps: the hour before now without --since, the days a field record stays,
+# a field record's name (its UTC stamp), and the idle minutes after which a rewrite came after a wait.
+OBSERVE_WINDOW = 3600
+FIELD_DAYS = 14
+FIELD_NAME = re.compile(r"([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})\.([0-9]{3})Z\.json")
+REWRITE_WAIT = 5
+OBSERVE_TEXT = {
+    "ja": {"head": "{}（{} {}）: lead {}、リクエスト {} 件、コンテキスト 中央値 {}、最大 {}、コンパクション {} 回",
+           "workers": "ワーカー {} 本、割合 {}", "none": "ワーカー 0 本", "worker": "ワーカー ",
+           "rewrites": "待ちの後の書き直し {} 回（{} トークン、5 分を超える空白の後 {} 回）・プロトコル {}（ワーカー {}）",
+           "unread": "{}（{} {}）: 読めません: {}", "foreign": "{} の記録の行がありません", "failed": "読み取れませんでした",
+           "total": "合計: 会話 {} 件（読めない {} 件）、lead リクエスト {} 件、ワーカー {} 本、待ちの後の書き直し {} 回"
+                    "（{} トークン、5 分を超える空白の後 {} 回）、プロトコル {}",
+           "saved": "保存: {}", "unsaved": "保存していません: {}", "outside": "DDL プロジェクトの外です"},
+    "en": {"head": "{} ({} {}): lead {}, {} requests, context median {}, max {}, {} compactions",
+           "workers": "workers {}, share {}", "none": "workers 0", "worker": "workers ",
+           "rewrites": "rewrites after waits {} ({} tokens, {} after a gap over 5 min) · protocol {} (workers {})",
+           "unread": "{} ({} {}): not read: {}", "foreign": "no entry of a {} record", "failed": "it could not be read",
+           "total": "Total: {} conversations ({} not read), {} lead requests, {} workers, rewrites after waits {} "
+                    "({} tokens, {} after a gap over 5 min), protocol {}",
+           "saved": "Saved: {}", "unsaved": "Not saved: {}", "outside": "outside a DDL project"}}
+
+
+def observe_options(argv):
+    """{--since, --language: value, --projects: [names]} of `context --observe`: `--projects` takes the words after it
+    up to the next option (or the one after `=`); ValueError(CONTEXT_USAGE) for anything else, a second `--projects`
+    or one without a name."""
+    rest, words, names = [], list(argv), None
+    while words:
+        word = words.pop(0)
+        name, equal, value = word.partition("=")
+        if name != "--projects":
+            rest.append(word)
+            continue
+        if names is not None:
+            raise ValueError(CONTEXT_USAGE)
+        names = [value] if equal else []
+        while not equal and words and not words[0].startswith("--"):
+            names.append(words.pop(0))
+        if not names or "" in names:
+            raise ValueError(CONTEXT_USAGE)
+    options = word_options(rest, ("--since", "--language"), ("--observe",), CONTEXT_USAGE)
+    if names is not None:
+        options["--projects"] = names
+    return options
+
+
+def claude_folder(path):
+    """The name of Claude's directory for the conversations of `path`: every character but a letter or digit a dash."""
+    return re.sub(r"[^A-Za-z0-9]", "-", path)
+
+
+def project_name(directory, cwd):
+    """The last component of the path a conversation ran in: of the working directory its record names, when there
+    is no Claude directory or that directory's name is the working directory's (claude_folder); else the part of the
+    directory's name after its last dash (the name cannot tell a dash from a slash); `not measured` with neither."""
+    if isinstance(cwd, str) and cwd.strip("/") and (directory is None or claude_folder(cwd) == directory):
+        return os.path.basename(cwd.rstrip("/"))
+    if directory:
+        return directory.rstrip("-").rsplit("-", 1)[-1] or directory
+    return NOT_MEASURED
+
+
+def observed_files(home, since):
+    """What `context --observe` reads, in the order of the names: each record changed at or after `since` (seconds since
+    the epoch) {host, path, modified, directory (Claude)} — the Claude conversations
+    `<home>/.claude/projects/<directory>/<session>.jsonl` and the Codex rollouts
+    `<home>/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` — and each directory below those two that is there and cannot be
+    listed {host, path, notRead}. Nothing outside the two is looked at, and no symbolic link is followed."""
+    found = []
+
+    def listing(host, directory):
+        try:
+            with os.scandir(directory) as entries:
+                return sorted(entries, key=lambda entry: entry.name)
+        except FileNotFoundError:
+            return []
+        except OSError as exc:
+            found.append({"host": host, "path": directory, "notRead": exc.strerror or str(exc)})
+            return []
+
+    def kind(entry, directory):
+        try:
+            return entry.is_dir(follow_symlinks=False) if directory else entry.is_file(follow_symlinks=False)
+        except OSError:
+            return False
+
+    def changed(host, entry, workers=0, **more):
+        try:
+            moment = entry.stat(follow_symlinks=False).st_mtime
+        except OSError:
+            return  # gone since it was listed
+        # a lead that waits while its workers work is in the window by its workers' files
+        if kind(entry, False) and max(moment, workers) >= since:
+            found.append(dict({"host": host, "path": entry.path, "modified": max(moment, workers)}, **more))
+
+    def worker_moment(paths):
+        """The latest change among worker files (links skipped), 0 when none."""
+        latest = 0
+        for worker in paths or ():
+            try:
+                latest = max(latest, os.lstat(worker).st_mtime)
+            except OSError:
+                pass
+        return latest
+
+    def root(host, path):
+        """`path` when it can be read; a root that is itself a symbolic link is reported and not followed."""
+        if os.path.islink(path):
+            found.append({"host": host, "path": path, "notRead": "a symbolic link, not followed"})
+            return None
+        return path
+
+    claude_root = root("claude", os.path.join(home, ".claude", "projects"))
+    for place in (listing("claude", claude_root) if claude_root else ()):
+        if kind(place, True):
+            for entry in listing("claude", place.path):
+                if entry.name.endswith(".jsonl"):
+                    changed("claude", entry, directory=place.name,
+                            workers=worker_moment(claude_workers(entry.path)))
+    codex_root = root("codex", os.path.join(home, ".codex", "sessions"))
+    days = [codex_root] if codex_root else []
+    for width in (4, 2, 2):
+        days = [entry.path for day in days for entry in listing("codex", day)
+                if re.fullmatch("[0-9]{%d}" % width, entry.name) and kind(entry, True)]
+    rollouts = []
+    for day in days:
+        for entry in listing("codex", day):
+            if entry.name.startswith("rollout-") and entry.name.endswith(".jsonl"):
+                rollouts.append(entry)
+    latest = {}  # a lead's rollout -> the latest change among the rollouts it started
+    moments = {}
+    for entry in rollouts:
+        try:
+            moments[entry.path] = entry.stat(follow_symlinks=False).st_mtime if kind(entry, False) else 0
+        except OSError:
+            moments[entry.path] = 0
+    if any(moment >= since for moment in moments.values()):
+        owners, parents = {}, {}
+        for entry in rollouts:
+            if moments[entry.path]:
+                try:
+                    ident, parent = rollout_parent(entry.path)
+                except OSError:
+                    continue
+                if ident:
+                    owners[ident], parents[ident] = entry.path, parent
+        for ident, parent in parents.items():
+            moment, seen = moments[owners[ident]], {ident}
+            while parent and parent in owners and parent not in seen:
+                seen.add(parent)
+                if moment >= since:
+                    latest[owners[parent]] = max(latest.get(owners[parent], 0), moment)
+                parent = parents[parent]
+    for entry in rollouts:
+        changed("codex", entry, workers=latest.get(entry.path, 0))
+    return found
+
+
+def observe_record(found):
+    """(the field record of one thing observed_files found, the working directory its record names or None): {project,
+    directory (Claude), host, session, path, modified, then the keys context_measure derives of the whole record but
+    `scope`}, or the same keys before `modified` and `notRead`, the reason, for a record that cannot be read or holds
+    no entry of its host's. None for a Codex rollout whose first line names the thread that started it: a worker's,
+    which its lead's record counts."""
+    host, path = found["host"], found["path"]
+    directory = found.get("directory")
+    record = {"project": project_name(directory, None)}
+    if directory:
+        record["directory"] = directory
+    record.update(host=host, session=NOT_MEASURED, path=path)
+    if "notRead" in found:
+        return dict(record, notRead=found["notRead"]), None
+    record["modified"] = gate.utc_stamp(found["modified"])
+    try:
+        if host == "codex":
+            thread, parent = rollout_parent(path)
+            if parent:
+                return None, None
+            record["session"] = thread or NOT_MEASURED
+        else:
+            record["session"] = os.path.basename(path)[:-len(".jsonl")]
+            with open(path, "rb"):
+                pass
+    except OSError as exc:
+        return dict(record, notRead=exc.strerror or str(exc)), None
+    seen = []
+    measured = context_measure({"transcript": path}, host, path, CONTEXT_OVER, seen=seen)
+    if measured.get("unrecognized") or not seen:
+        english = OBSERVE_TEXT["en"]
+        return dict(record, notRead=english["foreign"].format(host.title()) if measured.get("unrecognized")
+                    else english["failed"]), None
+    record["project"] = project_name(directory, seen[0].cwd)
+    record.update((key, value) for key, value in measured.items() if key not in ("scope", "host"))
+    return record, seen[0].cwd
+
+
+def observe_sums(record):
+    """What a conversation's block says beside its model lines, None where it cannot be derived: its lead's requests,
+    its workers, its lead's rewrites (`rewrites`, their `tokens`, `waited`: those after more than REWRITE_WAIT idle
+    minutes, None when one of them has no wait it can tell), and the protocol bytes of its lead and its workers
+    (`protocol`) and of its workers alone (`theirs`)."""
+    lead, workers = record["lead"], record["workers"]
+    whole = lambda value: value if type(value) is int else None
+    rewrites = lead["rewrites"] if isinstance(lead["rewrites"], list) else None
+    gaps = [entry["gapMinutes"] for entry in rewrites or ()]
+    each = workers["each"] if isinstance(workers["each"], list) else None
+    theirs = sum(entry["protocolBytes"] for entry in each) if each is not None and all(
+        isinstance(entry, dict) and type(entry["protocolBytes"]) is int for entry in each) else None
+    mine = whole(lead["protocolBytes"])
+    return {"requests": whole(lead["requests"]), "workers": whole(workers["count"]),
+            "rewrites": None if rewrites is None else len(rewrites),
+            "tokens": None if rewrites is None else sum(entry["tokens"] for entry in rewrites),
+            "waited": None if rewrites is None or NOT_MEASURED in gaps else sum(gap > REWRITE_WAIT for gap in gaps),
+            "protocol": None if mine is None or theirs is None else mine + theirs, "theirs": theirs}
+
+
+def observe_lines(language, record):
+    """One conversation's block (OBSERVE_TEXT): its project, host and the last 8 characters of its session (a Codex
+    ID begins with its time, which two sessions may share), its lead's model (the one of the most
+    requests), requests, input median and largest in thousands and compactions; a line per model of the lead and
+    then of its workers (model_line); its workers and their share per model family; its rewrites after waits and its
+    protocol bytes. A record that cannot be read is one line with the reason."""
+    text, word = OBSERVE_TEXT[language], gate.COUNT_TEXT[language]["unmeasured"]
+    told = lambda value, form=str: word if value is None or value == NOT_MEASURED else form(value)
+    session = record["session"][-8:] if record["session"] != NOT_MEASURED else word  # the random end of an ID
+    label = (told(record["project"]), record["host"], session)
+    if "notRead" in record:  # the reason as observe_record wrote it, in the language's words when they are its own
+        english, reason = OBSERVE_TEXT["en"], record["notRead"]
+        reason = text["foreign"].format(record["host"].title()) if reason == english["foreign"].format(
+            record["host"].title()) else text["failed"] if reason == english["failed"] else reason
+        return [text["unread"].format(*label, reason)]
+    lead, workers, sums = record["lead"], record["workers"], observe_sums(record)
+    models = lead["byModel"] if isinstance(lead["byModel"], dict) else {}
+    model = max(models, key=lambda name: models[name]["requests"]) if models else None
+    lines = [text["head"].format(*label, told(model), told(sums["requests"]),
+                                 told(lead["input"]["median"], thousands), told(lead["input"]["max"], thousands),
+                                 told(len(lead["compactions"]) if isinstance(lead["compactions"], list) else None))]
+    lines += ["  " + model_line(told(name), part) for name, part in models.items()]
+    share = workers["share"]
+    if sums["workers"] == 0:
+        lines.append("  " + text["none"])
+    else:
+        shares = ", ".join("{} {}".format(family, told(value if value == NOT_MEASURED else int(100 * value + 0.5),
+                                                       "{}%".format))
+                           for family, value in share.items()) if isinstance(share, dict) and share else None
+        lines.append("  " + text["workers"].format(told(sums["workers"]), told(shares)))
+    if isinstance(workers["byModel"], dict):
+        lines += ["  " + text["worker"] + model_line(told(name), part) for name, part in workers["byModel"].items()]
+    lines.append("  " + text["rewrites"].format(told(sums["rewrites"]), told(sums["tokens"], compact_count),
+                                                told(sums["waited"]), told(sums["protocol"], decimal_size),
+                                                told(sums["theirs"], decimal_size)))
+    return lines
+
+
+def observe_total(records):
+    """The field record's `total`: the conversations and those not read, then over those read their lead requests,
+    workers, rewrites {count, tokens, waited} and protocol bytes, each `not measured` when one conversation's is."""
+    read = [observe_sums(record) for record in records if "notRead" not in record]
+
+    def added(name):
+        values = [sums[name] for sums in read]
+        return NOT_MEASURED if None in values else sum(values)
+
+    return {"conversations": len(records), "notRead": len(records) - len(read), "requests": added("requests"),
+            "workers": added("workers"),
+            "rewrites": {"count": added("rewrites"), "tokens": added("tokens"), "waited": added("waited")},
+            "protocolBytes": added("protocol")}
+
+
+def field_save(root, whole, now):
+    """Write `whole` as `.ddl/field/<UTC stamp>.json` (mode 0600; the directory made, 0700, when it is not there) and
+    remove the field records named for a time more than FIELD_DAYS before `now`: the path written. OSError when the
+    ledger, the directory or the file cannot be written, or the directory is a symbolic link."""
+    import time
+    directory = os.path.join(gate.ledger_directory(root), "field")
+    try:
+        os.mkdir(directory, 0o700)
+    except FileExistsError:
+        pass
+    if os.path.islink(directory) or not os.path.isdir(directory):
+        raise OSError("{} is no directory of the ledger's own".format(os.path.join(gate.LEDGER, "field")))
+    text = json.dumps(whole, ensure_ascii=False, indent=1) + "\n"
+    for _ in range(KEEP_TRIES):
+        path = os.path.join(directory, ref_stamp() + ".json")
+        try:
+            private_file(path, text)
+            break
+        except FileExistsError:
+            time.sleep(0.002)  # a record written in the same millisecond: the next stamp
+    else:
+        raise OSError("no free name for the field record in {}".format(os.path.join(gate.LEDGER, "field")))
+    for name in os.listdir(directory):
+        match = FIELD_NAME.fullmatch(name)
+        moment = gate.iso_seconds("{}-{}-{}T{}:{}:{}.{}Z".format(*match.groups())) if match else None
+        if moment is not None and moment < now - FIELD_DAYS * 86400:
+            try:
+                os.unlink(os.path.join(directory, name))
+            except OSError:
+                pass  # another process removed it, or it cannot be: the next record tries again
+    return path
+
+
+def observe_command(argv):
+    """`context --observe`: (exit status, lines). Every conversation observed_files finds (newest first, a Codex
+    worker's rollout counted with its lead's), those whose Claude directory, project or working directory in Claude's
+    form `--projects` names when it is given, each read whole (observe_record) into its block (observe_lines); then the
+    total line, and the line that names the field record written in the main work tree's ledger (field_save), or why
+    none was: outside a DDL project (exit 0), or a ledger that cannot take it (exit 1)."""
+    import time
+    options, now = observe_options(argv), time.time()
+    since, language = options.get("--since"), options.get("--language", "en")
+    if not gate.LANGUAGE_CODE.fullmatch(language):
+        raise ValueError(CONTEXT_USAGE)
+    language = "ja" if gate.is_japanese(language) else "en"
+    moment = now - OBSERVE_WINDOW if since is None else gate.iso_seconds(since)
+    if moment is None:
+        raise ValueError("--since takes a time with its offset, such as 2026-12-17T09:00:00Z or 2026-12-17T18:00+09:00.")
+    names, records = options.get("--projects"), []
+    found = sorted(observed_files(os.path.expanduser("~"), moment), key=lambda item: -item.get("modified", now))
+    for item in found:
+        record, cwd = observe_record(item)
+        if record is None or names is not None and not (
+                {record.get("directory"), record["project"]} & set(names)
+                or isinstance(cwd, str) and claude_folder(cwd) in names):
+            continue
+        records.append(record)
+    whole = {"observedAt": gate.utc_stamp(now), "since": gate.utc_stamp(moment)}
+    if names is not None:
+        whole["projects"] = names
+    whole.update(conversations=records, total=observe_total(records))
+    text, word, total = OBSERVE_TEXT[language], gate.COUNT_TEXT[language]["unmeasured"], whole["total"]
+    lines = [line for record in records for line in observe_lines(language, record)]
+    told = lambda value, form=str: word if value == NOT_MEASURED else form(value)
+    lines.append(text["total"].format(total["conversations"], total["notRead"], told(total["requests"]),
+                                      told(total["workers"]), told(total["rewrites"]["count"]),
+                                      told(total["rewrites"]["tokens"], compact_count),
+                                      told(total["rewrites"]["waited"]), told(total["protocolBytes"], decimal_size)))
+    root, _ = gate.cwd_ledger()
+    if not root:
+        return 0, lines + [text["unsaved"].format(text["outside"])]
+    try:
+        return 0, lines + [text["saved"].format(shown(root, field_save(root, whole, now)))]
+    except OSError as exc:
+        return 1, lines + [text["unsaved"].format(exc.strerror or str(exc))]
+
+
 def main(argv) -> int:
     """One of WORDS and its arguments, as `ddl_gate.py` takes them; anything else is a usage error (exit 2)."""
     if argv and argv[0] == "report":
@@ -6696,7 +7511,7 @@ def main(argv) -> int:
     if argv and argv[0] == "context":
         try:
             found = context_command(argv[1:])
-            if isinstance(found, tuple):  # `--check`: its lines, and its exit status
+            if isinstance(found, tuple):  # `--check` and `--observe`: their lines, and their exit status
                 sys.stdout.buffer.write("".join(line + "\n" for line in found[1]).encode("utf-8"))
                 sys.stdout.flush()
                 return found[0]

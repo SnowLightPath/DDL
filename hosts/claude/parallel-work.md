@@ -2,22 +2,23 @@
 
 ## Read when
 
-Read before step 3 (Spawn) of the Parallel work operation; it maps `type`, `spawn`, background and completion onto the `Agent` tool and the adapter's `explorer` and `worker`.
+Read before step 3 (Spawn) of the Parallel work operation; it maps the operands and completion onto the `Agent` tool and the adapter's roles.
 
 ## Mapping
 
 | Concern | Implementation |
 |---|---|
-| Team primitive | `TeamCreate` / `TeamDelete` where provided, else the session's workers are one implicit team; with a team, spawn with `team_name` and queue work in `TaskCreate` / `TaskList` (`batch: none`). |
+| Team primitive | `TeamCreate` / `TeamDelete` where provided, else one implicit team; with a team, spawn with `team_name` and queue work in `TaskCreate` / `TaskList` (`batch: none`). |
 | `type: Explore` | `Agent`, `subagent_type: explorer` when `.claude/agents/explorer.md` is installed (`tools`: Read, Grep, Glob, Bash, WebFetch, WebSearch; `omitClaudeMd: true`), else the built-in `Explore`. |
 | `type: general-purpose` | `Agent`, `subagent_type: worker` when `.claude/agents/worker.md` is installed (`tools`: those and Edit, Write, NotebookEdit; `omitClaudeMd: true`), else the built-in `general-purpose`. |
+| `model` | The `Agent` call's `model` (`haiku`, `sonnet`, `opus`), always named: neither role sets one; a runner pass or `turn review` takes one `--model` (`--host claude` for Claude workers). |
 | `spawn` | One `Agent` call per worker; the label goes in `name` only for writers or workers to continue with `SendMessage`, since a named spawn is a teammate with write tools even under `subagent_type: Explore`. |
-| Background | `run_in_background` where the tool accepts it; a `fork` worker inherits the lead's conversation, the others start fresh; definitions added mid-session load only after a reload. |
-| Completion | The background completion notification, on which the lead refills (step 4); `SendMessage` to a worker only when needed. |
+| Background | `run_in_background` where the tool accepts it; a `fork` worker inherits the lead's conversation, others start fresh; definitions added mid-session load only after a reload. |
+| Completion | The background completion notification, on which the lead refills (step 4); `SendMessage` only when needed. |
 | Nesting | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` in the settings `env`, and neither role lists `Agent`. |
 | Concurrency | No cap observed (Observed); hold at `max`. |
 | Fallback | No `Agent` tool: Exceptions, `no primitive`. |
-| Verifier | In a Run, write prompt files only for the ready `verify` items (an item without one is skipped) and run the gate's `runner <N-id> --host codex` as a pass of its own (Flow): each prompt states the read-only contract (the runner's sandbox allows writes), the one question, the Rulings and both triage answers. Without a Run or without Codex, an unnamed `explorer` worker, on another model where the spawn call can name one; the report says which model verified. |
+| Verifier | In a Run, write prompt files only for the ready `verify` items and run the gate's `runner <N-id> --host codex` as their own pass (Flow): each prompt states the read-only contract (the runner's sandbox allows writes), the one question, the Rulings and both triage answers. Without a Run or Codex, an unnamed `explorer` worker on another Claude model. |
 
 ## Observed
 
@@ -35,4 +36,4 @@ Read before step 3 (Spawn) of the Parallel work operation; it maps `type`, `spaw
 - Neither role has a connector tool (Observed): the lead does an item that needs one.
 - Unmeasured: a host cap, resuming a worker with `SendMessage`, the workflow tool, a named spawn of an adapter role under its `tools` list.
 - Bash stays in both roles, so read-only shell use is an instruction, and a built-in `Explore` or `general-purpose` worker has no mechanical read-only guarantee.
-- Which model verified is not checked by the gate; the rule is an instruction.
+- No gate checks a worker's model; naming it is an instruction.

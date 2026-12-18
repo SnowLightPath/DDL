@@ -9,12 +9,12 @@ metadata:
 
 # docs
 
-Audit and fix documentation quality.
+Audit and fix documentation.
 
 ## Usage
 
 - `/docs` — Audit all documentation
-- `/docs <path>` — Audit specific document or directory
+- `/docs <path>` — Audit one document or directory
 
 ## Phases
 
@@ -43,28 +43,29 @@ When a STOP needs a decision, read the Approval operation and its implementation
   max: 5
   batch: auto
   each: |
-    Inventory documentation files and scan source for public APIs, exports, types in {scope}.
+    Inventory docs and scan {scope} source for public APIs, exports, types.
     End with the handoff (Parallel work Formats), one `Needs` line per finding.
   collect: lead collects discovery results into a unified context
 ```
 
 ### Phase 2: AUDIT
 
-Lead integrates results and checks:
+Lead integrates and checks:
 
-1. Cross-reference documentation against source code
-2. Verify code examples compile/run conceptually
+1. Cross-reference docs against source
+2. Check that code examples would compile or run (conceptually)
 3. Check internal links and references
 
 +++DETECT:
-  D1: Stale Version — Doc references outdated version, API, or behavior
-  D2: Broken Reference — Internal link or file path no longer exists
-  D3: Missing Section — Public API or feature has no documentation
-  D4: Stale Example — Code example doesn't match current implementation
+  D1: Stale Version — Doc cites an outdated version, API, or behavior
+  D2: Broken Reference — Internal link or file path does not exist
+  D3: Missing Section — Public API or feature is undocumented
+  D4: Stale Example — Code example does not match the implementation
   D5: Structure Mismatch — A doc lies outside the documentation paths, or lacks the headings, that design.md lists for it
-  D6: Wrong Names — Doc uses names that don't exist in codebase
-  D7: Design Change — a fix would change a Binding Decision, a principle or a promised behavior instead of matching the document to the code
-  D8: Reader Leak — a document carries build internals, verification status, a notebook label or an instruction's words that its reader does not act on (Reader's words)
+  D6: Wrong Names — Doc uses names absent from the codebase
+  D7: Design Change — a fix would change a Binding Decision, a principle or a promised behavior rather than match the document to the code
+  D8: Reader Leak — a document carries build internals, verification status, a notebook label or instruction words its reader does not act on (Reader's words)
+  D9: Over Budget — a document over its byte budget (`tools/check_ddl.py docs`)
 
 D7 asks with options: apply the fix, leave it unapplied, or revise it.
 
@@ -72,16 +73,16 @@ D7 asks with options: apply the fix, leave it unapplied, or revise it.
 
 ### Phase 3: FIX
 
-Make a snapshot by the entry's Snapshot rule (the gate's `snapshot`) before the first fix.
+Snapshot by the entry's Snapshot rule (the gate's `snapshot`) before the first fix.
 
 +++DETECT:
-  D9: No Snapshot — the snapshot cannot be made (no gate, no Git repository, or a failure)
+  D10: No Snapshot — the snapshot cannot be made (no gate, no Git repository, or a failure)
 
-D9 asks with options: apply without a snapshot, or apply nothing.
+D10 asks with options: apply without a snapshot, or apply nothing.
 
-+++STOP: on D9
++++STOP: on D10
 
-Apply every fix inside the documentation files Phase 0 found, and a D7 fix only as its answer chose.
+Apply every fix inside the files Phase 0 found; a D7 fix only as its answer chose. Report D9 for `design.md`; its cut is `/reflect`'s. Fix other documents by replacing and cutting to the budget; a new rule goes to the protocol, with a linked line.
 
 +++SWARM: 2+ fixes across different files
 
@@ -92,30 +93,30 @@ Apply every fix inside the documentation files Phase 0 found, and a D7 fix only 
   max: 5
   batch: auto
   each: |
-    Apply to the {scope} documentation the fixes listed in this prompt, and nothing else.
+    Apply to {scope} the fixes listed here, nothing else.
     End with the handoff (Parallel work Formats).
-  collect: lead verifies all fixes applied correctly
+  collect: lead verifies the fixes
 ```
 
 ### Phase 4: VERIFY
 
-Re-scan fixed files to confirm:
+Re-scan fixed files:
 
-1. No new Detection Targets introduced
-2. All fixes applied correctly
-3. Summarize final state
+1. No new detections
+2. Fixes applied correctly
+3. Summarize state
 
 ### Phase 5: REPORT
 
 +++STOP: always
 
-Report what was applied; ask nothing (Approval Exceptions: informational).
+Report what was applied; ask nothing.
 
 +++Report:
-Outcome: the applied fixes, numbered with stable IDs, each with its file and correction, and the snapshot ref that undoes them.
+Outcome: the applied fixes, numbered with stable IDs, each with its file and correction, and the undo snapshot ref.
 Consequence: the fixes stand in the working tree, uncommitted; restoring the snapshot undoes them all.
-Review detail: each fix ID, file/line, detection type, finding, and correction; each finding left unapplied, with its reason; the final state VERIFY found.
-Choices: none; the report asks nothing. With no findings, state that nothing changed.
+Review detail: each fix ID, file/line, detection, finding, correction; each finding left unapplied, with its reason; the state VERIFY found.
+Choices: none. With no findings, state that nothing changed.
 
 ## Constraints
 

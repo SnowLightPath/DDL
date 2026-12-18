@@ -14,7 +14,7 @@ Close the work, then record verified code changes to the repository.
 ## Usage
 
 - `/commit` — Commit locally only
-- `/commit remote` — Commit and push
+- `/commit remote` — Commit and push; with a private `## GitHub` repository, on the Card's branch with a pull request
 
 ## Phases
 
@@ -46,7 +46,7 @@ Run the Close scan, then the verification checks:
 After those checks pass, prepare the final candidate set for review:
 
 6. Read the Git review operation and its implementation for the current host, then stage only the proposed files. Preserve unrelated existing staged changes: include them in the complete review when justified, or leave them intact and resolve the scope before proceeding. Staging is reversible review preparation; it does not authorize a commit. State the staged set in the review detail.
-7. Run the Git review helper (Git review Syntax; its path is in the implementation for the current host) to freeze the staged contents, exact message, and any explicitly requested push. The ordinary message form preserves the reviewed text verbatim. Group all compatible ready operations into one review; put a repository's planned commit before its push. A plan approved before the final diff existed supplies no Git approval. When an active grant names `commit`, read the Run operation and record the commit inside the grant first: with a requested push, review the push alone, which lists every commit it sends; without one, ask nothing and end with an informational report of the commits (messages, file counts) and the commit to undo them to.
+7. Run the Git review helper (Git review Syntax; its path is in the implementation for the current host) to freeze the staged contents, exact message, and any explicitly requested push. The ordinary message form preserves the reviewed text verbatim. Group all compatible ready operations into one review; put a repository's planned commit before its push. A plan approved before the final diff existed supplies no Git approval. When an active grant names `commit`, read the Run operation and record the commit inside the grant first: with a requested push, review the push alone, which lists every commit it sends; without one, ask nothing and end with an informational report of the commits (messages, file counts) and the commit to undo them to. With `remote` and a private `## GitHub` repository, commit on the Card's branch; the one Git review covers the commit (unless recorded inside the grant), that branch's push and the pull request's creation (Git review).
 8. If there are no commit candidates and no requested push, issue an informational report; do not invent an approval or empty commit.
 
 +++DETECT:
@@ -70,7 +70,7 @@ After those checks pass, prepare the final candidate set for review:
 +++Report:
 Decision: create the proposed commit, revise it, or leave it uncommitted.
 Recommendation: the commit's purpose and why the proposed files belong together; keep material detections visible.
-Consequence: commit exactly `Files` with the exact `Message` (after a commit inside the grant, send exactly the listed commits); state whether `Push` is no or names the remote and branch, and include any requested push in the selected action explicitly.
+Consequence: commit exactly `Files` with the exact `Message` (after a commit inside the grant, send exactly the listed commits); state whether `Push` is no or names the remote and branch, and any pull request it opens, and include any requested push in the selected action explicitly.
 Review detail: the complete `Files` list and diff, affected `Scope`, exact `Message`, every material `Detection`, `Push`, and a summary of the design.md and documentation changes the Close scan applied. The prepared question carries the review ID and the report file, which holds all of it before approval.
 Choices: use the prepared native question and its exact action labels for one whole-set approval (Git review). Do not replace it with an arbitrary question or ask again per file. Approval of a different file set, message, or push target is not approval of this proposal.
 
@@ -93,7 +93,8 @@ Choices: use the prepared native question and its exact action labels for one wh
 Only if user specified `remote` or explicitly requested:
 
 1. Verify the reviewed source commit, resolved remote, and destination branch; push only the reviewed operation. A changed or unapproved target returns to Phase 2. A single approval covers the ready commit and its stated push; do not ask again merely because the commit has now been created
-2. Report push result
+2. On a Card's branch, open the reviewed pull request and present it; the merge follows the answer (Close step 5)
+3. Report push result and any pull request's state
 
 ## Constraints
 

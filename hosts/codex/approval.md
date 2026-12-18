@@ -2,20 +2,20 @@
 
 ## Read when
 
-Read before a STOP or design.md human gate, with Approval; names the choice tool, receipt and selector limits, mutating tools and permitted hook calls.
+Read with Approval before a STOP or design.md human gate: the choice tool, receipt and selector limits, mutating tools, permitted hook calls.
 
 ## Mapping
 
 | Concern | Implementation |
 |---|---|
-| Choice tool | GUI first: `request_user_input_async` where exposed for approval beside `sleep` (Timeout), one whole-set question with the prepared `nativeRequest` (`questions`, the prepared lines as `title`, `options`); `request_user_input` is Plan-only in some hosts and barred from permission requests in Default; a batch goes one question at a time. |
+| Choice tool | GUI first: `request_user_input_async` where exposed for approval beside `sleep` (Timeout), one whole-set question with the prepared `nativeRequest` (`questions`, the prepared lines as `title`, `options`); `request_user_input` is Plan-only in some hosts and barred from permission requests in Default; a batch goes one question at a time, back to back at one break, nothing else between, or compatible decisions share one report. |
 | Subset | Async has no multi-select field; no invented `multiSelect`. |
 | Receipt | Async `accepted: true` is a receipt, not an answer: give no final message after it and hold the turn with `sleep` (`duration_ms`, at most 12 hours a call, again when one runs out) until the reply arrives in the same turn. |
 | Timeout | Turn completion can clear the question (Observed): a screen without `sleep` cannot collect approval (`interface unavailable`). |
 | Mutating tools | `apply_patch`, writing shell commands, starting, messaging or resuming an agent (MCP: entry's Pending STOP). |
 | Human input boundary | An `item_completed` `UserMessage`: the reply, in the held turn or recognized by `UserPromptSubmit` after a turn's end, or a mid-turn message (Observed). Not one, so the wait stays: a prompt whose payload names a child agent (`agent_id`; ledger rule `agent`), a Card comment `gh` returns, and a turn that `codex exec` or its `resume` started (trigger `exec`, Observed; rule `exec`), where a reply envelope is never an answer. An unknown trigger is the human's. |
 | Prepare | `python3 "$HOME/.codex/hooks/ddl_gate.py" prepare-report --runtime codex <<'EOF'`, input JSON (Formats), `EOF`; or project copy (start: Adapter paths). |
-| Hook | `.codex/hooks/ddl_gate.py` in `.codex/hooks.json` (`--runtime codex`; also PermissionRequest); while pending permits `view_image`, `list_agents`, both choice tools above, input-free polling (`wait`, `wait_agent`, `sleep` with `duration_ms` alone, `write_stdin` with empty `chars`, no `terminate`), and `shell`, `exec_command`, `local_shell`, `shell_command` or `Bash` for preparation and literal reads (Approval Implementation); under an asked Exit gate, calls inside the Turn grant pass too (Turn). |
+| Hook | `.codex/hooks/ddl_gate.py` in `.codex/hooks.json` (`--runtime codex`; also PermissionRequest); while pending permits `view_image`, `list_agents`, both choice tools, input-free polling (`wait`, `wait_agent`, `sleep` with `duration_ms` alone, `write_stdin` with empty `chars`, no `terminate`), and `shell`, `exec_command`, `local_shell`, `shell_command` or `Bash` for preparation and literal reads (Approval Implementation); under an asked Exit gate, calls inside the Turn grant pass too (Turn). |
 
 ## Observed
 
@@ -35,8 +35,7 @@ Read before a STOP or design.md human gate, with Approval; names the choice tool
 
 ## Coverage
 
-- Untested: synchronous choice and independent host-cwd behavior.
-- Unverified on the real host: that the selector stays while `sleep` runs and that an answer ends it early (derived from the tool descriptions and the public source at rust-v0.171.0).
-- In `codex exec` a turn's `task_started` row was stamped before the UserPromptSubmit hook ran (Observed); unverified: Codex Desktop, and a hook that runs before the row is flushed. Without the row the prompt counts as the human's, as before.
-- Where the host flattens namespaced names (Observed), `sleep`, `wait_agent` and `list_agents` pass under both names (`clocksleep`, `collaborationwait_agent`, `collaborationlist_agents`); any other namespaced tool name is held while a decision is pending.
+- Untested: synchronous choice and independent host-cwd behavior; on the real host, that the selector stays while `sleep` runs and an answer ends it early (from the tool descriptions and public source, rust-v0.171.0).
+- Stamping the `task_started` row before UserPromptSubmit runs (Observed, `codex exec`) is unverified on Codex Desktop and for a hook running before the row is flushed; without the row the prompt counts as the human's.
+- Where the host flattens namespaced names (Observed), `sleep`, `wait_agent` and `list_agents` pass under both names (`clocksleep`, `collaborationwait_agent`, `collaborationlist_agents`); any other namespaced name is held while pending.
 - Outside DDL projects (a working-directory-to-repository-root instruction file, below `$HOME`, carries `→ DDL-PROTOCOL`), each hook event returns at once.
