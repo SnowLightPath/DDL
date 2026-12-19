@@ -11,7 +11,8 @@ Read for every ordinary commit or push, before the shared Git review operation; 
 | Prepare | Approval's Prepare row with `prepare-git-review --runtime codex` and the request JSON (Formats) on stdin. |
 | `nativeRequest` | Unchanged as the `request_user_input_async` arguments (`title` with the five lines, option labels; no descriptions or selection mode); after the receipt hold the turn (Approval's Receipt row) for the `UserMessage` reply, which the hook matches by call ID, question and selected action; an unreadable or unsupported reply denies even under `never`, `bypassPermissions` or `dontAsk`. |
 | Revocation | `UserPromptSubmit` revokes; a possible matching native submission is preserved pending full request/result proof. A queued review (Turn) survives it: the question closes, the preparation stays and is asked again at the next break. |
-| Decision | PreToolUse never allows (Observed): it denies an unmatched commit or push and returns nothing for a matched one or a commit or `card/` branch's push inside a grant; when Codex then asks for permission, the PermissionRequest hook (`permission-request`) answers `decision.behavior: allow` (none for an escalated call) and nothing else. The static form guard, independent of STOP, denies recognized push forms the review cannot read (Git global options, wrappers) with a canonical retry, never rewriting; absolute host Git paths keep native resolution; `bypassPermissions` / `dontAsk` hook modes skip only this guard. |
+| Decision | PreToolUse never allows (Observed): it denies an unmatched commit or push and returns nothing for a matched one or a commit, push or `gh pr` call a mandate allows (`ready` not under /draft); when Codex then asks, the PermissionRequest hook (`permission-request`) answers `decision.behavior: allow` (none for an escalated call) and nothing else. The static form guard, independent of STOP, denies recognized push forms the review cannot read (Git global options, wrappers) with a canonical retry, never rewriting; absolute host Git paths keep native resolution; `bypassPermissions` / `dontAsk` hook modes skip only this guard. |
+| Pitch page | Before the question is prepared, shell `open <pull request URL>` and `open <pull request URL>/files`; once prepared, the gate denies them until the answer. If it cannot open, the question carries the URL. |
 | Attribution | Codex adds no attribution of its own. |
 
 ## Observed
@@ -27,5 +28,6 @@ Read for every ordinary commit or push, before the shared Git review operation; 
 ## Coverage
 
 - The hook acts only on a call that reaches the Codex tool hooks: the project hooks under project trust, or the user-level hooks.
+- Unverified: `open` of the Pitch page in the Codex sandbox.
 - `bin/doctor.sh` covers null records and the no-confirmation modes by simulated dispatch.
 - The PermissionRequest allow is unchecked live, and so is whether a user's `prompt` or `forbidden` rule still applies after it; a call Codex runs without asking never reaches that hook.

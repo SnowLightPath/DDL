@@ -65,7 +65,7 @@ def summary(exits, wrappers, counted="not counted", unaudited=0):
 
 
 def gate_module():
-    """The gate's code tools/ddl_gate_core.py as a module (read only): the grant store doctor checks must be the gate's."""
+    """The gate's code tools/ddl_gate_core.py as a module (read only): the mandate store doctor checks must be the gate's."""
     spec = importlib.util.spec_from_file_location("ddl_gate_for_setup_test", ROOT / "tools/ddl_gate_core.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -78,6 +78,7 @@ ROOT_USER = hasattr(os, "geteuid") and os.geteuid() == 0  # file modes do not st
 REPORT = "+++DDL_REPORT\n\n## Realize report\n\nAwaiting approval."
 # The gate's files in each runtime's hooks/: the entry the settings name, the code it loads, the Run subcommands.
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
+HOOK_FILES = GATE_FILES + ("VERSION",)  # the gate files and the VERSION beside them
 # The Codex agent definitions are installed as regular files: this line, then the bytes of the file in dist/.
 AGENTS = ("explorer", "worker")
 COPY_MARK = b"# DDL's installed copy: the next DDL install overwrites this file.\n"
@@ -99,7 +100,7 @@ class SetupTest(unittest.TestCase):
         self.home = self.base / "home"
         self.home.mkdir()
         self.state = self.base / "state"
-        # The durable grant store is isolated like the state directory: no test reaches the real one.
+        # The durable mandate store is isolated like the state directory: no test reaches the real one.
         self.grants = self.base / "grants"
         self.env = dict(os.environ, HOME=str(self.home), CODEX_HOME=str(self.home / ".codex"),
                         DDL_GATE_STATE_DIR=str(self.state), DDL_GATE_GRANT_DIR=str(self.grants), TMPDIR=str(self.base),
@@ -249,25 +250,25 @@ class SetupTest(unittest.TestCase):
         for runtime, rt in RUNTIMES.items():
             with self.subTest(runtime=runtime):
                 self.assertTrue((self.home / rt["gate"]).is_symlink())
-                for name in GATE_FILES:
+                for name in HOOK_FILES:
                     link = self.home / rt["home"] / "hooks" / name
                     self.assertEqual((link.is_symlink(), os.path.realpath(link)),
                                      (True, str((ROOT / rt["dist"] / "hooks" / name).resolve())))
                 self.assertTrue(self.settings_path(runtime).is_file())
-        self.assertFalse(self.grants.exists(), "install must leave the grant store to the gate hook")
+        self.assertFalse(self.grants.exists(), "install must leave the mandate store to the gate hook")
         out = self.cli("doctor", "--claude", "--codex")
         self.assertRegex(out, r"\d+ OK, 0 not OK")
         self.assertEqual(out.splitlines()[-2], summary(0, 0))
         self.assertRegex(out.splitlines()[-1], r"^\d+ OK, 0 not OK$")
-        self.assertIn(f"info      grant store {self.grants} absent", out)
+        self.assertIn(f"info      mandate store {self.grants} absent", out)
         self.assertIn("OK        ~/.codex/rules/ddl.rules absent (DDL installs no Codex rule)\n", out)
         self.assertFalse((self.home / ".codex/rules").exists(), "install links no Codex rule")
         self.assertFalse(self.codex_log.exists(), "doctor runs no Codex executable")
         self.assertEqual(out.count("deny (independent Git review)"), 10)
-        self.assertEqual(out.count(f"inside grant {ddl_setup.PROBE_GRANT} (OPEN transcript, default) -> "
-                                   "allow (inside the grant)"), 1)
+        self.assertEqual(out.count(f"inside mandate {ddl_setup.PROBE_GRANT} (OPEN transcript, default) -> "
+                                   "allow (inside the mandate)"), 1)
         for rt in RUNTIMES.values():
-            for name in GATE_FILES:
+            for name in HOOK_FILES:
                 self.assertIn(f"OK        ~/{rt['home']}/hooks/{name} -> {rt['dist']}/hooks/{name}\n", out)
         self.cli("uninstall", "--claude", "--codex")
         for runtime, rt in RUNTIMES.items():
@@ -276,7 +277,7 @@ class SetupTest(unittest.TestCase):
                 self.assertFalse((self.home / rt["gate"]).is_symlink())
                 self.assertFalse((self.home / rt["home"] / "hooks").exists())  # every gate file's link is gone
         self.assertFalse(self.state.exists(), "doctor must keep probe state in its disposable directory")
-        self.assertFalse(self.grants.exists(), "doctor must keep probe grants in its disposable directory")
+        self.assertFalse(self.grants.exists(), "doctor must keep probe mandates in its disposable directory")
 
     def test_unrelated_settings_hooks_and_files_survive_reinstall_and_uninstall(self):
         original, installed = {}, {}
@@ -349,7 +350,7 @@ class SetupTest(unittest.TestCase):
                 self.assertEqual((project / rt["instruction"]).read_text(), "Keep the project's existing instructions.\n")
                 self.assertFalse((project / rt["gate"]).is_symlink())
                 hooks = (project / rt["gate"]).parent
-                for name in GATE_FILES:  # a copy, not a link, of every gate file
+                for name in HOOK_FILES:  # a copy, not a link, of every gate file and the VERSION
                     self.assertFalse((hooks / name).is_symlink())
                     self.assertEqual((hooks / name).read_bytes(), (ROOT / rt["dist"] / "hooks" / name).read_bytes())
                 self.assertEqual((project / rt["project_settings"]).read_bytes(), first[runtime])
@@ -360,7 +361,7 @@ class SetupTest(unittest.TestCase):
                           for name in ("ddl_gate.py", "ddl_run.py")]  # the Run words of the copy, through either entry
                 self.assertEqual([(proc.returncode, proc.stderr) for proc in counts], [(0, "")] * 2)
                 self.assertEqual((len(counts[0].stdout.splitlines()), counts[0].stdout), (4, counts[1].stdout))
-                self.assertEqual(sorted(path.name for path in hooks.iterdir()), sorted(GATE_FILES))  # no __pycache__
+                self.assertEqual(sorted(path.name for path in hooks.iterdir()), sorted(HOOK_FILES))  # no __pycache__
                 transcript = self.base / (runtime + "-transcript.jsonl")
                 data = self.payload(runtime, nested, transcript, source="resume")
                 (project / "design.md").write_text("# Disposable project design\n")
@@ -389,7 +390,7 @@ class SetupTest(unittest.TestCase):
         code, out = self.run_main("uninstall", "--claude", "--codex")
         self.assertEqual(code, 0, out)
         for rt in RUNTIMES.values():
-            for name in GATE_FILES:
+            for name in HOOK_FILES:
                 self.assertIn(f"OK        unlink ~/{rt['home']}/hooks/{name}\n", out)
             self.assertFalse((self.home / rt["home"] / "hooks").exists())
 
@@ -421,7 +422,7 @@ class SetupTest(unittest.TestCase):
                                  (True, str((ROOT / f"dist/claude/.claude/agents/{name}.md").resolve())))
                 self.assertIn(f"OK        link ~/.claude/agents/{name}.md -> ", out)
         for runtime, rt in RUNTIMES.items():
-            for kind, count in (("skills", len(ddl_setup.SKILLS)), ("hooks", len(GATE_FILES))):
+            for kind, count in (("skills", len(ddl_setup.SKILLS)), ("hooks", len(HOOK_FILES))):
                 with self.subTest(runtime=runtime, kind=kind):
                     entries = list((self.home / rt["home"] / kind).iterdir())
                     self.assertEqual((len(entries), all(entry.is_symlink() for entry in entries)), (count, True), entries)
@@ -868,6 +869,29 @@ class SetupTest(unittest.TestCase):
                 self.assertEqual(backup.read_text(), '{"the project": "own settings"}\n')
                 self.assertEqual(path.read_bytes(), (ROOT / RUNTIMES[runtime]["dist"] / RUNTIMES[runtime]["settings"]).read_bytes())
 
+    def test_project_copy_stops_when_a_backup_name_is_a_directory(self):
+        project = self.base / "project"
+        path = project / RUNTIMES["claude"]["project_settings"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('{"the project": "own settings"}\n')
+        taken = path.with_name(path.name + ".ddl-backup")
+        taken.mkdir()
+        out = self.cli("install", "--project", str(project), "--claude", expected=1)
+        self.assertIn(f"stopped: {os.path.realpath(taken)} is a directory, not a backup DDL made; "
+                      f"{os.path.realpath(path)} is unchanged. Move or remove it, then install again.", out)
+        self.assertEqual(path.read_text(), '{"the project": "own settings"}\n')
+        self.assertTrue(taken.is_dir())
+
+    def test_user_settings_stay_when_their_backup_name_is_a_broken_link(self):
+        path = self.settings_path("claude")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('{"own": "settings"}\n')
+        taken = path.with_name(path.name + ".ddl-backup")
+        taken.symlink_to(self.base / "nowhere")
+        out = self.cli("install", "--claude", expected=1)
+        self.assertIn("is a broken link, not a backup DDL made", out)
+        self.assertEqual(path.read_text(), '{"own": "settings"}\n')
+
     def claude_probe_standin(self, body):
         """A stand-in for the installed Claude gate (body: its Python code after the payload is read): (base, settings)."""
         base = self.base / "standin"
@@ -907,11 +931,11 @@ class SetupTest(unittest.TestCase):
                 self.assertEqual((report.ok, report.bad), expected, out)
                 seen = [json.loads(line) for line in log.read_text().splitlines()]
                 self.assertEqual([payload["tool_name"] for payload, _ in seen], ["Bash"] * 4 + ["Edit"])
-                self.assertEqual([grants for _, grants in seen[:4]], [[]] * 4, "the deny probes run without a grant")
+                self.assertEqual([grants for _, grants in seen[:4]], [[]] * 4, "the deny probes run without a mandate")
         payload, grants = seen[-1]
         self.assertEqual(payload["tool_input"]["file_path"], os.path.join(payload["cwd"], "src/doctor.txt"))
         self.assertEqual(len(grants), 1)
-        self.assertIn("allow (inside the grant)", self.in_home(
+        self.assertIn("allow (inside the mandate)", self.in_home(
             ddl_setup.doctor_git_hooks, "claude", *self.claude_probe_standin(
                 f"if payload['tool_name'] == 'Edit':\n    {allow}else:\n    {deny}"), ddl_setup.Report())[1])
 
@@ -965,10 +989,10 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(code, 0, lines)
         self.assertEqual(lines[lines.index(AUDIT):-1], [AUDIT, summary(0, 0)])
         self.assertRegex(lines[-1], r"^\d+ OK, 0 not OK$")
-        # The gate part carries the grant store line; the store is absent until the hook needs it.
+        # The gate part carries the mandate store line; the store is absent until the hook needs it.
         gate = lines[lines.index("== gate"):lines.index(AUDIT)]
-        self.assertEqual([line for line in gate if "grant store" in line],
-                         [f"info      grant store {self.grants} absent (the gate creates it when it first records a grant)"])
+        self.assertEqual([line for line in gate if "mandate store" in line],
+                         [f"info      mandate store {self.grants} absent (the gate creates it when it first records a mandate)"])
 
     def test_findings_name_the_file_the_place_of_the_rule_and_what_passes(self):
         self.write_settings("claude", {"permissions": {"allow": [
@@ -2070,7 +2094,7 @@ class SetupTest(unittest.TestCase):
         turn = next(line for line in guidance.splitlines() if "starts or joins a Turn" in line) + "\n"
         notebook = ("# App\n\n## Turn\n\n- Card: GitHub issues, acme/app-cards\n- Field record: runs/ (14 days)\n"
                     "- Delivery: `python3 tools/deliver.py`\n- Rollback: `python3 tools/deliver.py --back`\n"
-                    "- Turn gate: V1 (3 minutes)\n- Sentinels: tests/sentinels/\n- Grant: src/**; 7 days\n\n"
+                    "- Turn gate: V1 (3 minutes)\n- Sentinels: tests/sentinels/\n- Mandate: src/**; 7 days\n\n"
                     "## Validation\n\n```bash\n# V1 unit tests\npython3 -m unittest\n```\n")
         project = self.base / "project"
         project.mkdir()
@@ -2110,12 +2134,12 @@ class SetupTest(unittest.TestCase):
 
     def test_doctor_keeps_the_order_of_the_status_lines_and_counts_only_the_lines_it_knows(self):
         codex = "Instruction file: none for codex (AGENTS.md); the marker is in .claude/CLAUDE.md:12"
-        contract, one = "Turn contract: missing Field record, Rollback", "Turn line: claude only (AGENTS.md lacks it)"
+        contract, one = "Turn contract: missing Field record, Mandate", "Turn line: claude only (AGENTS.md lacks it)"
         # Lines of another form are the gate's to explain: printed like any line of the status, never counted.
         unknown = ["Instruction file: none for gemini (GEMINI.md); the marker is in AGENTS.md:1",
                    "Instruction file: none for codex", "Note: " + codex, codex + " (and more)",
                    "Turn line: gemini only (GEMINI.md lacks it)", "Turn contract: missing", "Turn contract: valid"]
-        printed = ["DDL project: yes (/project/.claude/CLAUDE.md:12)", codex, contract, one, *unknown, "Grant: one"]
+        printed = ["DDL project: yes (/project/.claude/CLAUDE.md:12)", codex, contract, one, *unknown, "Mandate: one"]
         real = subprocess.run
 
         def run(command, *args, **options):
@@ -2134,9 +2158,26 @@ class SetupTest(unittest.TestCase):
                     self.assertEqual(lines, ["info      " + printed[0], *caught, *("info      " + text for text in printed[4:])])
                     self.assertEqual((report.ok, report.bad), (0, marks.count("not OK")))
 
+    def test_doctor_says_watch_will_not_read_a_project_that_opted_out_and_counts_no_problem(self):
+        yes = "DDL project: yes (/project/.claude/CLAUDE.md:5)"
+        printed = f"{yes}\nTurn contract: none\nTurn line: none\nWatch: off\n"
+        real = subprocess.run
+
+        def run(command, *args, **options):
+            if isinstance(command, list) and "status" in command:  # a stand-in for the gate's status
+                return subprocess.CompletedProcess(command, 0, stdout=printed, stderr="")
+            return real(command, *args, **options)
+
+        with mock.patch.object(ddl_setup.subprocess, "run", run):
+            for strict in (False, True):
+                with self.subTest(strict=strict):
+                    lines, report = self.project_lines(self.base, "claude", "codex", strict=strict)
+                    self.assertEqual(lines[-1], "OK        Watch will not read this project (→ DDL-WATCH: off)")
+                    self.assertEqual(report.bad, 0)
+
     def test_doctor_reads_the_gate_s_line_only_right_after_a_whole_first_line_that_says_yes(self):
         codex = "Instruction file: none for codex (AGENTS.md); the marker is in .claude/CLAUDE.md:5"
-        yes, grant = "DDL project: yes (/project/.claude/CLAUDE.md:5)", "Grant: one"
+        yes, mandate = "DDL project: yes (/project/.claude/CLAUDE.md:5)", "Mandate: one"
         printed = []
         real = subprocess.run
 
@@ -2149,23 +2190,23 @@ class SetupTest(unittest.TestCase):
         # broken off (the name of a directory ended it), or that says something else; further down; before it.
         elsewhere = [['DDL project: no (no "→ DDL-PROTOCOL" line up to /a directory', codex, "of that name)"],
                      ["DDL project: yes (/a directory", codex, "of that name/.claude/CLAUDE.md:5)"],
-                     ["DDL project: unknown (2)", codex], [yes, grant, codex], [codex, yes], [codex]]
+                     ["DDL project: unknown (2)", codex], [yes, mandate, codex], [codex, yes], [codex]]
         # The Turn lines likewise, and the host's Turn line also anywhere but right after a contract line in its place.
         contract, one = "Turn contract: missing Card", "Turn line: claude only (AGENTS.md lacks it)"
-        elsewhere += [["DDL project: no (/a directory", contract, one], [yes, grant, contract, one], [contract, one],
-                      [yes, one, contract], [yes, "Turn contract: missing", one], [yes, grant, one]]
+        elsewhere += [["DDL project: no (/a directory", contract, one], [yes, mandate, contract, one], [contract, one],
+                      [yes, one, contract], [yes, "Turn contract: missing", one], [yes, mandate, one]]
         with mock.patch.object(ddl_setup.subprocess, "run", run):
             for printed in elsewhere:
                 with self.subTest(printed=printed):
                     lines, report = self.project_lines(self.base, "codex", strict=True)
                     self.assertEqual((lines, report.bad), (["info      " + line for line in printed], 0))
-            printed = [yes, codex, grant]  # where the gate prints it, it counts as before
+            printed = [yes, codex, mandate]  # where the gate prints it, it counts as before
             lines, report = self.project_lines(self.base, "codex", strict=True)
-            self.assertEqual((lines, report.bad), (["info      " + yes, "not OK    " + codex, "info      " + grant], 1))
-            printed = [yes, contract, one, grant]  # so do the Turn lines right after the first line
+            self.assertEqual((lines, report.bad), (["info      " + yes, "not OK    " + codex, "info      " + mandate], 1))
+            printed = [yes, contract, one, mandate]  # so do the Turn lines right after the first line
             lines, report = self.project_lines(self.base, "codex", strict=True)
             self.assertEqual((lines, report.bad), (["info      " + yes, "not OK    " + contract, "not OK    " + one,
-                                                    "info      " + grant], 2))
+                                                    "info      " + mandate], 2))
         # The gate itself, in directories whose names hold such lines: outside a DDL project and inside one
         # where both hosts have their file, nothing is counted, and no line begins with what the name holds.
         for marked in (False, True):
@@ -2199,7 +2240,7 @@ class SetupTest(unittest.TestCase):
         self.assertLessEqual({("claude", "notebook"), ("claude", "userGuidance")}, {found[:2] for found in named}, check.stdout)
         self.assertFalse([line for line in lines if "as over, its sizes and limits give" in line], lines)
 
-    # ---- the durable grant store ----
+    # ---- the durable mandate store ----
 
     def grant_store_line(self):
         report = ddl_setup.Report()
@@ -2207,9 +2248,9 @@ class SetupTest(unittest.TestCase):
         return out.rstrip("\n"), (report.ok, report.bad)
 
     def test_doctor_checks_who_can_enter_the_grant_store(self):
-        name = f"grant store {self.grants}"
+        name = f"mandate store {self.grants}"
         self.assertEqual(self.grant_store_line(),
-                         (f"info      {name} absent (the gate creates it when it first records a grant)", (0, 0)))
+                         (f"info      {name} absent (the gate creates it when it first records a mandate)", (0, 0)))
         self.grants.mkdir()
         self.grants.chmod(0o700)
         self.assertEqual(self.grant_store_line(), (f"OK        {name} (only its owner can enter)", (1, 0)))
@@ -2272,7 +2313,7 @@ class SetupTest(unittest.TestCase):
             (self.base / "relative grants").mkdir(mode=0o700)
             self.env["DDL_GATE_GRANT_DIR"] = "sub/../relative grants"
             self.assertEqual(self.grant_store_line(), (
-                f"OK        grant store {os.path.join(here, 'relative grants')} (only its owner can enter)", (1, 0)))
+                f"OK        mandate store {os.path.join(here, 'relative grants')} (only its owner can enter)", (1, 0)))
         finally:
             os.chdir(cwd)
 
@@ -2284,7 +2325,7 @@ class SetupTest(unittest.TestCase):
         locked.chmod(0)
         self.addCleanup(locked.chmod, 0o700)
         self.assertEqual(self.grant_store_line(), (
-            f"not OK    grant store {locked / 'grants'} cannot be examined (Permission denied)", (0, 1)))
+            f"not OK    mandate store {locked / 'grants'} cannot be examined (Permission denied)", (0, 1)))
         # uninstall cannot see it either: it says nothing and removes nothing.
         report = ddl_setup.Report()
         self.assertEqual(self.in_home(ddl_setup.uninstall_grant_store, report)[1], "")
@@ -2294,28 +2335,28 @@ class SetupTest(unittest.TestCase):
         (self.base / "plain").write_text("")
         self.env["DDL_GATE_GRANT_DIR"] = str(self.base / "plain/grants")
         self.assertEqual(self.grant_store_line(), (
-            f"not OK    grant store {self.base / 'plain/grants'} cannot be examined (Not a directory)", (0, 1)))
+            f"not OK    mandate store {self.base / 'plain/grants'} cannot be examined (Not a directory)", (0, 1)))
 
     def test_uninstall_leaves_a_grant_store_that_holds_anything_and_removes_an_empty_one(self):
         self.install()
         out = self.cli("uninstall", "--claude", "--codex")
-        self.assertNotIn("grant store", out)
+        self.assertNotIn("mandate store", out)
         self.assertFalse(self.grants.exists())
         self.install()
         record = self.grants / "0123456789abcdef/grants/R-0000000000000000.json"
         record.parent.mkdir(parents=True)
         record.write_text("{}\n")
         out = self.cli("uninstall", "--claude", "--codex")
-        self.assertIn(f"info      grant store {self.grants} left in place", out)
+        self.assertIn(f"info      mandate store {self.grants} left in place", out)
         self.assertEqual(record.read_text(), "{}\n")
         self.install()
         shutil.rmtree(self.grants)
         self.grants.mkdir()
         out = self.cli("uninstall", "--claude", "--codex", "--dry-run")
-        self.assertIn(f"OK        remove {self.grants} (empty grant store)", out)
+        self.assertIn(f"OK        remove {self.grants} (empty mandate store)", out)
         self.assertTrue(self.grants.is_dir())
         out = self.cli("uninstall", "--claude", "--codex")
-        self.assertIn(f"OK        remove {self.grants} (empty grant store)", out)
+        self.assertIn(f"OK        remove {self.grants} (empty mandate store)", out)
         self.assertFalse(self.grants.exists())
         # A store that is a symlink is not DDL's to remove.
         self.install()
@@ -2323,7 +2364,7 @@ class SetupTest(unittest.TestCase):
         target.mkdir()
         self.grants.symlink_to(target)
         out = self.cli("uninstall", "--claude", "--codex")
-        self.assertIn(f"info      grant store {self.grants} is not a plain directory; left in place", out)
+        self.assertIn(f"info      mandate store {self.grants} is not a plain directory; left in place", out)
         self.assertTrue(self.grants.is_symlink() and target.is_dir())
 
     def test_doctor_hook_probes_use_a_disposable_grant_store(self):
@@ -2374,7 +2415,7 @@ class SetupTest(unittest.TestCase):
             self.assertTrue(existed)
             self.assertNotEqual(grants, str(self.grants))
             self.assertFalse(os.path.exists(grants))
-        self.assertEqual(len({grants for _, grants, _ in seen}), len(seen), "each shard has its own grant store")
+        self.assertEqual(len({grants for _, grants, _ in seen}), len(seen), "each shard has its own mandate store")
         for fake, expected in ((shard(ddl_setup.SHARD_TALLY + " ran 3 test_ddl_gate.T.test_x", 1),
                                 "test_ddl_gate.T.test_x"), (shard(None, 1), "shard(s) crashed")):
             with self.subTest(expected=expected), mock.patch.object(ddl_setup.subprocess, "Popen", fake):

@@ -28,7 +28,7 @@ A project used from both Codex and Claude Code carries both instruction files: `
 $draft Search with a Retry button
 ```
 
-Use `$realize` when you are ready to review an implementation plan; it ends with the Close stage, which brings `design.md`, its history and the documents up to date and asks for one Git review before committing, or, when `design.md` names a private repository under `## GitHub`, opens a pull request and asks you: Merge, Fix, Delete or Wait. Start with `$draft` rather than creating an empty `design.md`.
+Use `$realize` to review an implementation plan; it ends with the Close stage, which brings `design.md`, its history and documents up to date, then one Git review before committing. With a private repository under `## GitHub`, the draft opens a draft pull request (Go, Revise, Pass, Hold) that Close marks ready (Merge, Revise, Pass, Hold). Start with `$draft` rather than creating an empty `design.md`.
 
 ## Skills
 
@@ -49,7 +49,7 @@ Use `$realize` when you are ready to review an implementation plan; it ends with
 
 The hook acts only in a DDL project: one whose instruction file (`AGENTS.md`, `CLAUDE.md` or `.claude/CLAUDE.md`, searched from the working directory up to the repository root or `$HOME`) contains the line `→ DDL-PROTOCOL`. The template carries that line; `design.md` alone decides nothing. In any other project the hook returns at once: no STOP state, no Git review, no notebook injected, and `git commit` and `git push` run as usual.
 
-`python3 .codex/hooks/ddl_gate.py status` (the same file sits under `$HOME/.codex/hooks/` with the environment install) and `bash DDL/bin/doctor.sh --codex` print whether the current directory is a DDL project, which file and line decided, and any recorded grant.
+`python3 .codex/hooks/ddl_gate.py status` (the same file sits under `$HOME/.codex/hooks/` with the environment install) and `bash DDL/bin/doctor.sh --codex` print whether the current directory is a DDL project, which file and line decided, and any recorded mandate.
 
 ### Where Codex reads the project
 
@@ -57,13 +57,13 @@ A session starts with the notebook's outline, not the whole `design.md`; the age
 
 ### Reports and checks
 
-`ddl_gate.py report [--run <N-id> | --session <id>]` counts the questions, the waits for your answers, the gate's denials and the grant; `context` and `context --check` show how the context was used and compare a session's start with its limits. A value that cannot be derived prints `not measured`. `keep -- <command>` runs a build, test or check, saves its output in `.ddl/` (never committed) and prints a short digest.
+`ddl_gate.py report [--run <N-id> | --session <id>]` counts the questions, the waits for your answers, the gate's denials and the mandate; `context` and `context --check` show how the context was used and compare a session's start with its limits. A value that cannot be derived prints `not measured`. `keep -- <command>` runs a build, test or check, saves its output in `.ddl/` (never committed), printing a short digest.
 
 A skill runs `INIT → SURVEY/READ → WORK → REPORT (+++STOP) → EXECUTE → VERIFY`; run alone, `$reflect`, `$docs`, `$resonate` and `$refactoring` apply reversible changes first, then report.
 
 ## Decisions and Git in Codex
 
-At a required STOP the agent writes the full report to a file, then asks one native question: what to decide, the recommendation, the consequence, a confirmation ID and the report's path. You can approve all current recommendations, choose a subset or request changes, or hold. A dismissal, timeout or unanswered question approves nothing, and DDL does not fall back to typed choices. The rules are in [approval](../../protocol/approval.md); a `$realize` plan's grant and a Run's conversations are in [run](../../protocol/run.md), and Cards and versions in [turn](../../protocol/turn.md).
+At a required STOP the agent writes the full report to a file, then asks one native question: what to decide, the recommendation, the consequence, a confirmation ID and the report's path. You can approve all current recommendations, choose a subset or request changes, or hold. A dismissal, timeout or unanswered question approves nothing, and DDL does not fall back to typed choices. The rules are in [approval](../../protocol/approval.md); a `$realize` plan's mandate and a Run's conversations are in [run](../../protocol/run.md), and Cards and versions in [turn](../../protocol/turn.md).
 
 Before `git commit` or `git push` the agent shows the staged diff, the exact message, any destination and any pull request as one Git review, and the hook checks the real contents against your answer. When Codex asks permission for the reviewed command, the hook answers it; DDL installs no Codex rule. See [Git review](../../protocol/git-review.md). `doctor.sh --codex` also lists allowing rules in `$HOME/.codex/rules/*.rules` that let an exit through unasked; the hook's review holds either way.
 
@@ -71,11 +71,11 @@ Conversations that share a Run join it with `python3 .codex/hooks/ddl_gate.py ru
 
 ## Host limits
 
-DDL on Codex was checked on particular versions. The [approval](approval.md#coverage), [Git review](git-review.md#coverage), [Run](run.md#coverage) and [Turn](turn.md#coverage) notes say what is not yet confirmed. Where Codex supplies no transcript path, no grant is recorded.
+DDL on Codex was checked on particular versions. The [approval](approval.md#coverage), [Git review](git-review.md#coverage), [Run](run.md#coverage) and [Turn](turn.md#coverage) notes say what is not yet confirmed. Where Codex supplies no transcript path, no mandate is recorded.
 
 - **CLI:** as the notice above says, the work stays unapproved there, Git recording and sending included.
-- **GUI:** a question whose response ended first went unanswered, so DDL holds the response open with `sleep` and waits in it.
-- **Turn:** Codex has no scheduled prompt, so the Rolling close runs only at the lead's turn boundaries. While the lead waits for a worker it takes none of your findings. Each version's Impact review runs detached in a read-only one-shot Claude and the lead reads its report at its next turn boundary; that a Codex lead starts and reads it in a real Turn is not yet confirmed ([Coverage](turn.md#coverage)).
+- **GUI:** a question whose response ended first went unanswered, so DDL holds the response open with `sleep`.
+- **Turn:** Codex has no scheduled prompt, so the Rolling close runs only at the lead's turn boundaries; a Claude conversation keeps the always-on Turn and Watch. While the lead waits for a worker it takes none of your findings. Each version's Impact review runs detached in a read-only one-shot Claude, read at the lead's next turn boundary; not yet confirmed in a real Turn ([Coverage](turn.md#coverage)).
 - **Sandbox:** a push, pull request, merge or other `gh` call may ask you for network access, which no hook answers.
 
 See the [native question observations](../../docs/maintainers/README.md#native-question-observations) for receipts and timeout metadata.

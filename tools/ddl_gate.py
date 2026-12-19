@@ -4,7 +4,7 @@
 The gate's code is `ddl_gate_core.py` beside this file (symbolic links resolved) and its Run subcommands
 are `ddl_run.py`; the core's docstring documents the events, the subcommands and the decisions. This file
 takes the same arguments: `<event> --runtime claude|codex` for the hook events, and the subcommands status,
-prepare-report, prepare-git-review and the Run words (SUBCOMMANDS below: report, run-start, run-item, snapshot,
+cards, prepare-report, prepare-git-review and the Run words (SUBCOMMANDS below: report, run-start, run-item, snapshot,
 context, keep and the rest).
 
 It exists for start-up time: Python compiles a script's source on every start but loads an imported
@@ -24,12 +24,12 @@ import stat  # loaded by os already
 import sys
 
 CACHE = "pycache"  # the same name as ddl_gate_core.CACHE
-# The words the core answers as subcommands (status, the preparations, and ddl_gate_core.RUN_WORDS). They are
+# The words the core answers as subcommands (status, cards, the preparations, and ddl_gate_core.RUN_WORDS). They are
 # named here because a missing core cannot name them; tools/test_ddl_run.py pins them to the core's. Any other
 # first argument, a hook event or not, fails open when the core is missing: a hook must never deny by accident.
-SUBCOMMANDS = ("status", "prepare-report", "prepare-git-review", "report", "run-start", "run-item", "snapshot",
-               "resources", "measure", "remote", "service", "runner", "restore", "mail", "run-join", "context",
-               "keep", "turn")
+SUBCOMMANDS = ("status", "cards", "prepare-report", "prepare-git-review", "report", "run-start", "run-item",
+               "snapshot", "resources", "measure", "remote", "service", "runner", "restore", "mail", "run-join",
+               "context", "keep", "turn", "conversations", "release", "watch", "brief")
 
 
 def cache_path():

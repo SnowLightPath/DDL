@@ -11,9 +11,11 @@ errors and exit codes. No hook event (PreToolUse, Stop, UserPromptSubmit, Sessio
 module.
 
 Usage (from inside the project; the project and its `.ddl/` ledger come from the working directory):
-  python3 tools/ddl_run.py run-start [--runtime claude|codex]      (JSON {report, items, slots?, turn?} on stdin)
+  python3 tools/ddl_run.py run-start [--runtime claude|codex]      (JSON {report, items, slots?, turn?, takeover?}
+                                                                    on stdin)
   python3 tools/ddl_run.py run-item <N-id> <item id> <status>
-  python3 tools/ddl_run.py turn <N-id> card <item> --ref <issue> [--files <glob>…] [--after <item>…]
+  python3 tools/ddl_run.py turn <N-id> card <item> (--ref <issue> | --new <title> --body-file <path>) [--watch]
+                                    [--files <glob>…] [--after <item>…]
   python3 tools/ddl_run.py turn <N-id> begin <item>… | version <x.y.z> <item>… | verdict <item> ok|ng|wait
   python3 tools/ddl_run.py turn <N-id> again <item>
   python3 tools/ddl_run.py turn <N-id> review <x.y.z> [--base <x.y.z>|<commit>] [--host codex|claude] [--model <m>]
@@ -43,6 +45,15 @@ Usage (from inside the project; the project and its `.ddl/` ledger come from the
   python3 tools/ddl_run.py context --check [--cwd <dir>]
   python3 tools/ddl_run.py context --observe [--since <ISO time>] [--projects <dir>…] [--language ja|en]
   python3 tools/ddl_run.py keep [--run <N-id>] [--item <id>] [--language en|ja] -- <command> [args…]
+  python3 tools/ddl_run.py conversations [--session <id>] [--language en|ja]
+  python3 tools/ddl_run.py release [--prepare [--pin <directory>]] [--language en|ja]
+  python3 tools/ddl_run.py watch open [--projects <a,b>] [--days <n>] [--language en|ja]
+  python3 tools/ddl_run.py watch scan [--language en|ja]
+  python3 tools/ddl_run.py watch close [--language en|ja]
+  python3 tools/ddl_run.py watch ask --to <host>-<session> --text <question> [--language en|ja]
+  python3 tools/ddl_run.py watch tell --project <dir> --text <what was seen> [--language en|ja]
+  python3 tools/ddl_run.py watch --taken <project> [--language en|ja]
+  python3 tools/ddl_run.py brief [--language en|ja] [--date YYYY-MM-DD]
 
 `run-start` writes `.ddl/runs/<N-id>/run.json` from {report, items, slots?} and prints {run, path}; `slots`
 {think, run} are the Run's thinking and run slots (default 5 and 0). An item's kind is write, verify, explore,
@@ -63,9 +74,22 @@ asks for a revised plan. `run-item` sets one item's status (under a
 lock on the Run's directory) and prints {run, item, status}, and writes an `item` event (run, item, status, itemKind).
 An item may name its Card (`card`, an issue number from 1). With `turn: true` the report must be a recorded Turn grant
 (its record's `grant.turn`) and the Run keeps `turn` {contract, repo}: a Turn Run, whose items come one Card at a
-time. `turn <N-id> …` acts on a Turn Run only, for its own items, and writes one event (prints {run, event, …}):
+time. One Turn runs in a project at a time: it is refused, naming the open one, while another Turn Run's mandate
+lasts and its lead (unless that is the conversation that asked the new mandate) wrote a ledger event in the last 30
+minutes. `takeover` (1 to 4 Run IDs, never with `turn`) carries on the Runs whose lead stopped: each named Run must
+be open (an item neither done nor dropped), no Turn Run, named in the plan's report text, and have a lead whose bound
+session wrote no ledger event for 30 minutes (a lead never bound is gone; one still at work gets mail instead), have
+no runner at work (its `runner.lock`, which run-start then holds until the drop) and no unfinished item that waits
+on an item it dropped; its unfinished items are copied in (ready; kind, files and card kept, `after` among the
+moved items; a clashing name gains `-` and the old Run ID's first 4 hexadecimal characters), set `dropped` with
+`takenOverBy` in the old Run with an `item` event each, and a `takeover` event {run, from, items} follows; the
+output gains `takenOver: [{run, items, renamed?}]`. Any refusal writes nothing (an empty `runner.lock` aside).
+`turn <N-id> …` acts on a Turn Run only, for its own items, and writes one event (prints {run, event, …}):
 `card <item> --ref <issue>` adds the Card as an item (kind write, ready, checked as run-start checks items, `outside`
-as run-start says it) and a `card` event {run, item, card}; `begin <item>…` a `turn` event {run, items} when a Turn
+as run-start says it) and a `card` event {run, item, card}; `card <item> --new <title> --body-file <path>` first makes
+the Card the owner said (`gh issue create` in the Turn's Card repository) and its event says `made` (only a made Card's
+pull request merges unasked), and `--watch` with either says `watch` (made from Watch's note: it waits for the build
+pitch); `begin <item>…` a `turn` event {run, items} when a Turn
 begins; `version <x.y.z> <item>…` a `delivery` event {run, version, items, commit?, snapshot?}, whose commit is HEAD
 when the working directory's work tree is HEAD's as `git add -A` sees it, else a snapshot's (`--item v<x.y.z>`, its
 ref in `snapshot`), and none outside Git; `verdict <item> ok|ng|wait` a `verdict` event {run, item, verdict};
@@ -77,10 +101,16 @@ from the base to the version's commit in a work tree of that commit and answers 
 break that it did not mean to change. The base is `--base` (a delivered version, else a commit), else the version
 delivered before: every delivery of any Run onto a stack in time order, an allowed Rollback taking the top off, and
 from the top down each version whose reviews all failed (tried, never reviewed) passed over, which the review then
-takes in (`covers`, oldest first; when every one below failed, the base must be named). It refuses (exit 2: nothing started, no directory, tree or event) outside a live Turn grant, a version the Run did not
-deliver, one without a commit or whose commit is gone, no base or a base that is the version's commit, a Run whose
-peers.json names no lead without `--host`, and a review of the version another process runs (a lock on
-`reviews/<x.y.z>.lock`). The reviewer is the other host's CLI (the lead's runtime in peers.json; `--host` names it):
+takes in (`covers`, oldest first; when every one below failed, the base must be named); when that version is not an
+ancestor of the version's commit (Cards built side by side, each on its own branch from main), the commit where its
+branch left main (`git merge-base` with main as a release reads it), which `baseReason` says; and where it left
+the `card/<n>-<slug>` branch its open pull request is built on (read with gh in the `## GitHub` repository; `--base`
+may name it), so the lower Card's commits are not read again (`stackedOn`; gh unreadable: main, said in
+`baseReason`); a card branch `--base` names that its pull request is not built on is any other `--base`. It refuses (exit 2: nothing started, no directory, tree or event) outside a live Turn grant, a
+version the Run did not deliver, one without a commit or whose commit is gone, no base or a base that is the
+version's commit, a Run whose peers.json names no lead without `--host`, and a review of the version another
+process runs (a lock on `reviews/<x.y.z>.lock`). The reviewer is the other host's CLI (the lead's runtime in
+peers.json; `--host` names it):
 `codex exec --sandbox read-only --skip-git-repo-check --ephemeral --color never --json -C <tree> -o out.json
 --output-schema schema.json [-m <model>] -` for a Claude lead, `claude -p --output-format stream-json --verbose
 --restricted --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk --add-dir <attempt> [--model
@@ -99,8 +129,8 @@ report.json; its tree `.ddl/trees/<N-id>-<x.y.z>-<stamp>` is a detached linked w
 later review removes trees a dead review left. The answer {status, reason, findings: [{place, before, human,
 certainty, fix, ordinary, dataLoss, ruling, reverses}]} is checked as the schema says (a wrong shape fails, out.json
 kept), its findings numbered F1… and cut after 20, each string at most 1000 characters without control characters.
-It prints {run, event, version, baseVersion, base, head, covers?, host, model?, sameHost?, hostReason?, status (reviewed,
-failed, timeout, stopped, unavailable), reason?, findings, ordinary, dataLoss, ruling, cut?, copy?, lines (`F1
+It prints {run, event, version, baseVersion, base, baseReason?, head, covers?, host, model?, sameHost?, hostReason?,
+status (reviewed, failed, timeout, stopped, unavailable), reason?, findings, ordinary, dataLoss, ruling, cut?, copy?, lines (`F1
 ordinary verified path:line — …`), report, seconds, verified?, notVerified?} and writes a `review` event (the
 reviewer's host as `reviewer`). A review that read the version on the host other than the lead's, none of its findings
 cut, also becomes the head's review state in the user-level store beside the grants (never the ledger): the head's
@@ -109,8 +139,9 @@ no notebook file, is there while no finding is ordinary-use, confirmed by the la
 reviewer said (a fix in a later version clears none: the head still holds it, and a later review of the head clears no
 finding the lead confirmed as ordinary-use in an earlier one); a review the lead's own host made, one with findings
 cut, or an imported one removes both but those confirmed findings (gate.record_review). Only a review whose base is
-the one the Turn takes by default, an ancestor of the head, may verify: one from another `--base` keeps its findings,
-removes the record and says why (`notVerified`). Exit 0 reviewed, 1 failed, timed out (`--timeout` minutes, default
+the one the Turn takes by default, an ancestor of the head, or where the head's branch left main or the branch it
+is stacked on may verify: one from
+another `--base` keeps its findings, removes the record and says why (`notVerified`). Exit 0 reviewed, 1 failed, timed out (`--timeout` minutes, default
 10, 1 to 60) or stopped, and the version stays delivered. `--detach` checks every refusal, starts the same review as a
 one-shot child in a session of its own (its output in the attempt's review.log) and prints {run, event, version,
 status: started, pid, report, log} at once.
@@ -135,8 +166,8 @@ through its later reviews.
 `report` prints four lines: questions (with `open <n>` for those asked and never answered, counted in no other
 bucket; for one ID only its latest ask, open until an answer to that ID; then by kind: plan (a report with a
 grant), confirm (a report with `confirm`), Git (a review), other, and unknown when a report's record is gone),
-waiting, denials, grant. For a Run a Records line follows the questions: the commits (the hook's `commit` events,
-allowed inside a grant, and those a Git review allowed), how many of them inside the grant, and the push reviews
+waiting, denials, mandate. For a Run a Records line follows the questions: the commits (the hook's `commit` events,
+allowed inside a mandate, and those a Git review allowed), how many of them inside the mandate, and the push reviews
 that allowed a push. A Turn Run adds four lines after Records, `Turns <n> · versions <n> · said→version median <d> ·
 version→closed median <d>`, `Cards opened <n>, closed <n> (median <d>, unasked <n>) · said again <n> (<p>%) · NG <n>
 · Rollback <n>`, `Asked the human <n> (most in 24 h <n>, answered <n>) · Exit gate <n> (wait median <d>, longest <d>)
@@ -461,7 +492,9 @@ directory in Claude's form it names. Each, newest first and read whole as `--tra
 of its directory's name), host, session, the lead's model of the most requests, requests, input median and largest,
 compactions, one line per model of the lead and of the workers (model_line), the workers and their share, the lead's
 rewrites (tokens; those after more than 5 idle minutes), protocol bytes; a record that cannot be read is one line
-with the reason. A total line follows. The whole {observedAt, since, projects?, conversations, total} goes to
+with the reason. A total line follows. A conversation whose project's ledger has its SessionStart line with the DDL
+version it started with carries that `version` in the field record. The whole {observedAt, since, projects?,
+conversations, total} goes to
 `.ddl/field/<UTC stamp>.json` in the main work tree, records over 14 days old are removed, and the last line names
 the file (exit 0) or why none was written: outside a DDL project (exit 0), a ledger that cannot take it (exit 1).
 
@@ -495,6 +528,84 @@ nothing` (`省略: なし`). When the failures and warnings do not fit, the firs
 fits is cut with ` …(+<n> B)`, nothing follows it but the last lines, and the last line adds `; <n> failure blocks and
 <n> warning lines did not fit`. A saved output may hold secrets: it stays in the ledger, which Git never tracks.
 
+`conversations [--session <id>] [--language en|ja]` prints two lines (English by default) for a conversation's start.
+The first names the other conversations live in the project: each session with a ledger line in the last 30 minutes
+but the caller's own (`--session`) and a Run's workers, by its work (Turn: the lead of a Turn Run whose mandate has
+not expired; Stage: the lead of another Run with an unfinished item; Draft: a /draft still in force; Watch: a session
+that wrote a `watch` line; else its host) and the Cards it holds (its latest `owner` lines and its Runs' unfinished
+items): `いま動いている会話: Turn（#34）· Watch`, or `いま動いているほかの会話はありません`; past three it counts the rest
+(`· ほか 2`, `· +2`). The second names the proposals
+in flight, the open draft pull requests of the `## GitHub` repository (`gh pr list --draft`): `進行中の構想: #30 <title>
+（card/30-<slug>）`, `進行中の構想はありません`, or that they could not be read and why. Exit 0; 2 outside a DDL project.
+`turn <N-id> card` refuses an Away Card (labeled Away) while more than NIGHT_CAP (6) open pull requests of the
+`## GitHub` repository on a `card/<n>-` branch wait for a pitch (Card n labeled Try or Away), read with gh: a night Turn takes
+no new Card then. Without `## GitHub`, or when gh cannot read them, nothing is refused.
+`release [--prepare [--pin <directory>]] [--language en|ja]` reads the Turn contract's `- Release: <tag form>; <publish
+steps>` line (`v<n>; public edition, personal environment pin`): the next tag is the form with `<n>` one more than the
+highest tag of that form (1 for the first), on the head of main (the fetched default branch of the remote that names
+the `## GitHub` repository, else the local main). It prints the one confirmation's content, `リリース v12: main 4f2c9e1
+にタグ → 公開版 → 個人環境のピン。前のリリースから 9 件（閉じた Card 7 枚）` (commits on main since the last release's
+tag; the Cards closed since, read with gh, or why they could not be), and exits 0. With `--prepare` it prints instead
+the prepare-git-review input {language, operations} of one Git review bound to the head of main: the tag (`git tag
+<tag> <commit>`, a lightweight tag) and its push (`git push <remote> refs/tags/<tag>`, to the remote that names the
+`## GitHub` repository), then the public edition as an edition push (`project`, from the head of main, as
+`.public-edition/edition.json` sets it up), then the personal environment's pin as a pinned commit of the repository
+`--pin` names; standard error names each one left out. Without a Release line it says release is not set up, without
+main that nothing can be tagged, and exits 1; with no commit since the last release it says so and names that release
+(exit 0; with `--prepare`, exit 1). A usage error exits 2.
+
+`watch …` is the Watch's: a conversation that reads, on this machine, the conversation records (Claude and Codex) and
+the ledgers of the DDL projects it was opened on, for at most 7 days, one Watch per project. Its conversation is the
+one whose host names its session in the environment (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`). `watch open`
+without `--projects` lists the candidates, the DDL projects with conversations here in the last 14 days, each with
+its root, conversations and last day, leaving out a project whose instruction file has the line `→ DDL-WATCH: off`;
+with `--projects <a,b>` (a candidate's name or a project's directory; an opted-out one is refused) it records the
+Watch in the user-level store (`watch/<W-id>.json` {id, host, session, project, projects, opened, expires}, `--days`
+from 1 to 7, 7 by default, and never past the owner's one approval of it), writes a `watch` ledger line and prints
+`Watch を開きました: 3 つのプロジェクトの会話の記録を読みます（期限 2026-12-26）` and the projects. That approval is a plan
+whose grant names the class card for the project's own `## GitHub` repository, with a Run started from it that this
+conversation leads; without it `watch open --projects` is refused and says to ask it first. Another conversation's
+Watch here that has not run out or been closed refuses it, named, until that conversation has been silent for 2
+hours; then it is taken over and its record stays, marked as taken over. `watch close` (the Watch's own conversation
+only) ends it. `watch scan` reads the last 7 days of each watched project's
+conversations and ledger: a line per project (`プロジェクト A = <name>（<root>、project=<project key>）: 会話 4 件 · 版
+2a13312 · いま動いている会話: Turn claude-<session>`; the key is the one a Card's `<!-- ddl-watch key=<finding key>
+project=<project key> -->` names), then the findings, one line each with its class and key: `[ddl]` names a DDL rule or
+mechanism (a denial by a rule, a question to the human inside a mandate, the owner saying an instruction again in one
+conversation), with its count and the projects by made-up names only; `[project]` is a project's own trouble (one
+command failing 3 times or more there); then, for each Card raised from these projects that closed in the last 14
+days (`watch/cards.jsonl`, read with gh), the times its finding was seen in the 7 days after it closed. `watch ask
+--to <host>-<session> --text <question>` adds the question to `.ddl/messages/<host>-<session>.jsonl` of the project
+where that conversation is live, which the gate hands it before its next tool call; `watch tell --project <dir> --text
+<what was seen>` does the same for that project's live Turn lead, else `.ddl/messages/turn-next.jsonl` for its next
+Turn. Only the Watch's own conversation asks and tells, and a question or note that carries another watched
+project's name, repository, path or conversation line is refused. `watch --taken <project>` prints every Card
+raised from that project whole (gh) with the count of the watched projects' names, files and conversation sentences
+found in them (`… Card 2 枚: #43 #45。持ち込んだ名前、ファイル、会話の文 0`). A usage error or a refusal exits 2 and
+writes nothing.
+
+`brief [--language en|ja] [--date YYYY-MM-DD]` is the morning brief, one for the owner across this machine's DDL
+projects: those the user-level record `brief/projects.json` lists (a conversation started there) seen in the last 14
+days. For each whose notebook's `## GitHub` names a repository it reads with gh the open pull requests (a draft is a
+proposal pitch, a ready one a build pitch), the open Cards of the Card repository (the Turn contract's Card line, else
+that one) and the closed pull requests, merged or not. A pitch whose head the owner answered (in the project's answer
+store) is not asked again, a proposal held so counts as held, and a draft whose proposal got Go is being built. It
+asks, in this order and oldest first within each, the Cards said again (reopened: their pull request when one is open
+on their `card/<n>-` branch), a pull request another open one is stacked on (`（上に #41 が乗っている）`, so it comes
+before the one on it, which says `（#38 の上に積んだ）`), build pitches, proposal pitches and Choose Cards,
+at most 3 a day less the decisions recorded for the day (`brief/<date>.json`; `--date` names another day; a Hold is
+none): `実装 DDL #32 聞き直しをなくす（夜に Turn が作った）  [マージ / 修正 / 見送り / 保留]`, each followed by its page
+and, for a pull request, its head and project, which a `pr` preparation names; the rest in one line (`あすに回したピッチ
+1 件: 構想 DDL #34 …`). Then a line per project without `## GitHub` (its name and the Git reviews waiting) and per
+project gh could not read (why, and the Git reviews this machine's records show waiting), and three lines over all of
+them: `聞かずに解決した直し 6 件: DDL 2 · Lantern 4 / 夜に上がった Card 3 枚（DDL 1 · Lantern 2）` (pull requests merged in
+the last 24 hours that close a Card, with no answer of the owner's recorded for them; open Cards made in the last 24
+hours), `進めているもの: Stage 2 · Turn 3 / 置いてある構想 2 枚` (Runs with an unfinished item, Turn Runs whose mandate
+lasts; proposals held) and `並べて作った PR 4 本 · 積んだ PR 2 本（付け替え 1 回、見送りで捨てた 1 本）` (the Cards' pull
+requests opened in the last 7 days on main and on a card branch, the retargets the gate let through in that time as
+its ledger records them, and of the stacked ones the ones closed unmerged). With nothing to decide it says so. It writes nothing; exit 0, a
+usage error 2.
+
 The import boundary: this module imports the gate's code `ddl_gate_core` from its own directory,
 symbolic links resolved, so an installed `~/.claude/hooks/ddl_run.py` link finds the gate beside the
 file it points at, and reads through it what the hook shares: project detection and the ledger root,
@@ -518,7 +629,7 @@ if HERE not in sys.path:
 import ddl_gate_core as gate  # noqa: E402
 
 WORDS = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner",
-         "restore", "mail", "run-join", "context", "keep", "turn")
+         "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief")
 RUN_ID_BYTES = 6  # a Run ID is N- and these random bytes in hex
 RUN_ID = re.compile(r"N-[0-9a-f]{%d}" % (2 * RUN_ID_BYTES))
 ITEM_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}")
@@ -528,13 +639,15 @@ ITEM_STATUSES = ("ready", "running", "done", "failed", "dropped")
 THINKING_KINDS = ("write", "verify", "explore")  # the kinds that take a thinking slot; compute takes a run slot
 SLOTS = {"think": 5, "run": 0}  # a Run's slots when run-start names none
 SLOT_LIMIT = 64
+TAKEOVER_RUNS = 4  # Runs one plan's Run may take over
+LEAD_GONE = 30 * 60  # seconds without a ledger event from a Run's lead before another plan's Run may take its items
 OPEN_TEXT = {"ja": "、未回答 {}", "en": ", open {}"}  # inside the Questions line's bracket, when nonzero
 # The questions by kind, after the outcomes: a report with a grant (plan), one with `confirm`, a Git review, others;
 # a report whose record is not here is of no known kind.
 KIND_TEXT = {"ja": ("。計画 {}、確認 {}、Git {}、ほか {}", "、不明 {}"),
              "en": ("; plan {}, confirm {}, Git {}, other {}", ", unknown {}")}
-RECORDS_TEXT = {"ja": ("記録", "コミット {} 件（許諾の内 {}）、送信の確認 {} 回"),
-                "en": ("Records", "commits {} (inside the grant {}), push reviews {}")}
+RECORDS_TEXT = {"ja": ("記録", "コミット {} 件（委任の内 {}）、プッシュの確認 {} 回"),
+                "en": ("Records", "commits {} (inside the mandate {}), push reviews {}")}
 # A Turn Run's four lines after Records: its Turns and versions, its Cards, the questions put to the human and its
 # Exit gates; then how a count reads (times, and things asked) and a duration (seconds, minutes, hours); then its
 # Impact reviews, last of the four; then a share in whole percent.
@@ -564,7 +677,8 @@ RUNNER_USAGE = ("usage: ddl_gate.py runner <N-id> [--max <n>] [--stagger <second
                 "[--model <model>] [--host codex|claude]")
 SNAPSHOT_USAGE = ("usage: ddl_gate.py snapshot [--run N-ID] [--item ID] [--git-dir DIR --work-tree DIR] "
                   "| snapshot list [--run N-ID] [--git-dir DIR --work-tree DIR]")
-TURN_USAGE = ("usage: ddl_gate.py turn <N-id> card <item> --ref <issue> [--files <glob>…] [--after <item>…] "
+TURN_USAGE = ("usage: ddl_gate.py turn <N-id> card <item> (--ref <issue> | --new <title> --body-file <path>) "
+              "[--watch] [--files <glob>…] [--after <item>…] "
               "| turn <N-id> begin <item>… | turn <N-id> version <x.y.z> <item>… "
               "| turn <N-id> verdict <item> ok|ng|wait | turn <N-id> again <item> "
               "| turn <N-id> review <x.y.z> [--base <x.y.z>|<commit>] "
@@ -577,8 +691,8 @@ TURN_VERBS = ("card", "begin", "version", "verdict", "again", "review", "finding
 VERSION = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,3}")  # a delivered version: 1 to 4 numbers, as 1.4.21
 VERDICTS = ("ok", "ng", "wait")
 USAGE = ("usage: ddl_run.py report|run-start|run-item|snapshot|resources|measure|remote|service|runner|restore|context"
-         "|keep|turn … ({}; {}; {}; {}; and the resource words, restore, context, keep and turn in the module's "
-         "docstring)").format(
+         "|keep|turn|conversations|release … ({}; {}; {}; {}; and the resource words, restore, context, keep, turn, "
+         "conversations and release in the module's docstring)").format(
              REPORT_USAGE, RUN_USAGE, SNAPSHOT_USAGE, RUNNER_USAGE)
 SNAPSHOT_REFS = "refs/ddl/snapshots"
 SNAPSHOT_FLAGS = {"make": ("--run", "--item", "--git-dir", "--work-tree"), "list": ("--run", "--git-dir", "--work-tree")}
@@ -1381,12 +1495,20 @@ def run_start(data, runtime=None):
     `done` is never a gate pass. `outside` changes nothing: the Run starts, and the lead asks for a revised plan.
     With `turn: true` it is a Turn Run, which only a recorded Turn grant starts (its record's `grant.turn`, which the
     gate wrote from the approved contract): the Run keeps that contract's digest and Card repository as `turn`, and
-    its items, the Cards, come later (`turn … card`)."""
-    if not isinstance(data, dict) or not {"report", "items"} <= set(data) <= {"report", "items", "slots", "turn"}:
-        raise ValueError("send one JSON object with report and items (and slots, when the Run names its own, and "
-                         "turn: true for a Turn Run).")
+    its items, the Cards, come later (`turn … card`). While another Turn is open (open_turn) none begins.
+
+    With `takeover`, 1 to TAKEOVER_RUNS Run IDs, the new Run carries on the unfinished items of Runs whose lead
+    stopped (takeover_plan says when it may): each is copied into the new Run, set `dropped` with `takenOverBy` in its
+    old Run (take_over), and the output gains `takenOver: [{run, items, renamed?}]`. Every check comes before the
+    first write."""
+    if not isinstance(data, dict) or not {"report", "items"} <= set(data) <= {"report", "items", "slots", "turn",
+                                                                              "takeover"}:
+        raise ValueError("send one JSON object with report and items (and slots, when the Run names its own, "
+                         "turn: true for a Turn Run, and takeover, the Runs whose stopped lead's items it carries on).")
     if data.get("turn", True) is not True:
         raise ValueError("turn is true, for a Turn Run, or absent.")
+    if "turn" in data and "takeover" in data:
+        raise ValueError("a Turn Run takes no Run over: its items are Cards.")
     slots = run_slots(data.get("slots"))
     match = gate.PREPARED_ID.fullmatch(data["report"]) if isinstance(data["report"], str) else None
     if not match or match[1] != "R":
@@ -1397,7 +1519,6 @@ def run_start(data, runtime=None):
         raise ValueError("a Run belongs to a DDL project; start it from inside the project.")
     for item in items:
         item["files"] = [owner_glob(item["id"], glob, root) for glob in item["files"]]
-    outside = outside_grants(items)
     try:
         record = gate.load_report(match[2], runtime)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
@@ -1412,27 +1533,220 @@ def run_start(data, runtime=None):
     turn = grant["grant"].get("turn") if grant else None
     if "turn" in data and not (isinstance(turn, dict) and all(isinstance(turn.get(name), str) and turn[name]
                                                              for name in ("contract", "repo"))):
-        raise ValueError("report {} is no recorded Turn grant; a Turn Run starts from its approved Turn grant.".format(
+        raise ValueError("report {} is no recorded Turn mandate; a Turn Run starts from its approved Turn mandate.".format(
             data["report"]))
-    os.makedirs(os.path.join(gate.ledger_directory(root), "runs"), exist_ok=True)
-    while True:
-        run_id = "N-" + secrets.token_hex(RUN_ID_BYTES)
-        try:
-            os.mkdir(os.path.dirname(run_file(root, run_id)))
-            break
-        except FileExistsError:
-            continue
-    run = {"id": run_id, "report": data["report"], "grant": data["report"] if grant else None,
-           "language": record["language"], "startedAt": gate.utc_stamp(), "slots": slots, "items": items}
     if "turn" in data:
-        run["turn"] = {"contract": turn["contract"], "repo": turn["repo"]}
-    with open(run_file(root, run_id), "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(run, ensure_ascii=False, indent=2) + "\n")
-    gate.ledger_event(root, record["runtime"], None, "prepared", id=run_id, run=run_id)
-    started = {"run": run_id, "path": run_file(root, run_id)}
-    if outside:
-        started["outside"] = outside
-    return started
+        opened = open_turn(root, (grant.get("host"), grant.get("session")))
+        if opened:
+            minutes = max(0, int(opened[1] // 60))
+            raise ValueError("a Turn is open in this project already: Run {}, whose lead made a call {} minute{} ago. One "
+                             "Turn runs in a project at a time; say it to that conversation, or put it on a Queued Card "
+                             "for it.".format(opened[0], minutes, "" if minutes == 1 else "s"))
+    taken = []
+    if "takeover" in data:
+        taken = takeover_plan(root, data["takeover"], items, report_text(match[2], record))
+    try:
+        items += [copy for plan in taken for copy in plan["copies"]]
+        outside = outside_grants(items)
+        os.makedirs(os.path.join(gate.ledger_directory(root), "runs"), exist_ok=True)
+        while True:
+            run_id = "N-" + secrets.token_hex(RUN_ID_BYTES)
+            try:
+                os.mkdir(os.path.dirname(run_file(root, run_id)))
+                break
+            except FileExistsError:
+                continue
+        run = {"id": run_id, "report": data["report"], "grant": data["report"] if grant else None,
+               "language": record["language"], "startedAt": gate.utc_stamp(), "slots": slots, "items": items}
+        if "turn" in data:
+            run["turn"] = {"contract": turn["contract"], "repo": turn["repo"]}
+        with open(run_file(root, run_id), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(run, ensure_ascii=False, indent=2) + "\n")
+        gate.ledger_event(root, record["runtime"], None, "prepared", id=run_id, run=run_id)
+        started = {"run": run_id, "path": run_file(root, run_id)}
+        if outside:
+            started["outside"] = outside
+        for plan in taken:
+            take_over(root, run_id, plan)
+        if taken:
+            started["takenOver"] = [dict({"run": plan["run"], "items": plan["items"]},
+                                         **({"renamed": plan["renamed"]} if plan["renamed"] else {})) for plan in taken]
+        return started
+    finally:
+        for plan in taken:  # each old Run's runner lock, held from its check to the drop of its items
+            os.close(plan["lock"])
+
+
+def report_text(report_id, record):
+    """The text of the prepared report.md that `record` (gate.load_report) checked; ValueError when it changed since."""
+    import hashlib
+    try:
+        with open(os.path.join(gate.state_base(), "reports", report_id, "report.md"), "rb") as fh:
+            text = fh.read()
+    except OSError as exc:
+        raise ValueError("the report cannot be read ({}).".format(exc)) from None
+    if hashlib.sha256(text).hexdigest() != record.get("reportHash"):
+        raise ValueError("the report was changed after preparation.")
+    return text.decode("utf-8", errors="replace")
+
+
+def lead_last_call(root, run_id, events):
+    """When the session the Run's lead bound (peers.json) last wrote a ledger event, in seconds; None when the Run has
+    no lead, its lead never bound a session, or that session wrote no event. A command-line event names no session,
+    so it is no one's call."""
+    try:
+        peers = read_peers(root, run_id)
+    except ValueError as exc:
+        raise ValueError("Run {}: {}".format(run_id, exc)) from None
+    lead = peers["peers"].get(peers["lead"]) if peers["lead"] else None
+    session = lead.get("session") if isinstance(lead, dict) else None
+    if not isinstance(session, str) or not session:
+        return None
+    moments = [stamp_seconds(event.get("ts")) for event in events if event.get("session") == session]
+    moments = [moment for moment in moments if moment is not None]
+    return max(moments) if moments else None
+
+
+def open_turn(root, asker):
+    """(Run ID, seconds since its lead's last call) of a Turn already open in the project, or None: a Turn Run whose
+    mandate has not expired and whose bound lead wrote a ledger event in the last LEAD_GONE seconds (lead_last_call),
+    unless that lead is `asker` (host, session), the conversation that asked the new Turn's mandate. One Turn runs in
+    a project at a time; a Turn whose lead is gone gives way to the next."""
+    import time
+    events, now = None, time.time()
+    for run in ledger_runs(root):
+        if not isinstance(run.get("turn"), dict):
+            continue
+        expires = gate.turn_expiry(root, run)
+        if expires is None or now >= expires:
+            continue
+        try:
+            peers = read_peers(root, run["id"])
+            if events is None:
+                events = ledger_lines(root) or []
+            last = lead_last_call(root, run["id"], events)
+        except ValueError:
+            continue
+        lead = peers["peers"].get(peers["lead"]) if peers["lead"] else None
+        if last is None or now - last >= LEAD_GONE or isinstance(lead, dict) and (
+                lead.get("runtime"), lead.get("session")) == tuple(asker):
+            continue
+        return run["id"], now - last
+    return None
+
+
+def runner_held(root, run_id):
+    """Take the lock the runner takes for the Run (`runner.lock`, made empty when missing, as the runner makes it)
+    without waiting, and give its descriptor: no runner starts on the Run until it is closed. ValueError, holding
+    nothing, while a runner holds it: that runner may still move the Run's items."""
+    import fcntl
+    try:
+        lock = os.open(os.path.join(os.path.dirname(run_file(root, run_id)), "runner.lock"),
+                       os.O_RDONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    except OSError as exc:
+        raise ValueError("Run {}: its runner lock cannot be opened ({}).".format(run_id, exc)) from None
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(lock)
+        raise ValueError("Run {} has a runner at work; stop it or let it finish, then take the Run over.".format(
+            run_id)) from None
+    return lock
+
+
+def takeover_plan(root, run_ids, items, report):
+    """What a new Run with the items `items` takes over: [{run, lock, items, copies, renamed}], for each named Run the
+    descriptor of its runner lock (runner_held), which the caller closes once the items are dropped (take_over), its
+    unfinished items (neither done nor dropped), their copies for the new Run, and the copies' names that differ.
+
+    ValueError, before anything is written and with no lock held, unless each named Run is in the ledger, is no Turn
+    Run, is named in the plan's report text, has its lead gone (the session its lead bound wrote no ledger event for
+    LEAD_GONE seconds: lead_last_call; a lead never bound is gone; a lead still at work gets mail instead), has no
+    runner at work, still holds an unfinished item, and has no unfinished item that waits (`after`) on an item it
+    dropped: in the new Run that item would be free to start without what it waits on. The items are read under the
+    runner lock. A copy is ready and keeps the item's kind, files and card, and of its `after` the items moved with
+    it; a name another item of the new Run has takes `-` and the first 4 hexadecimal characters of the old Run's ID."""
+    import time
+    if not isinstance(run_ids, list) or not 1 <= len(run_ids) <= TAKEOVER_RUNS or not all(
+            isinstance(ident, str) and RUN_ID.fullmatch(ident) for ident in run_ids) or len(set(run_ids)) != len(run_ids):
+        raise ValueError("takeover is a list of 1 to {} different Run IDs.".format(TAKEOVER_RUNS))
+    events, now = ledger_lines(root) or [], time.time()
+    names, plans = {item["id"] for item in items}, []
+    try:
+        for run_id in run_ids:
+            if isinstance(load_run(root, run_id).get("turn"), dict):
+                raise ValueError("Run {} is a Turn Run; a plan takes over only another plan's Run.".format(run_id))
+            if not re.search(r"(?<![0-9A-Za-z])" + re.escape(run_id) + r"(?![0-9A-Za-z])", report):
+                raise ValueError("the plan's report does not name Run {}; a plan names each Run it takes over.".format(
+                    run_id))
+            last = lead_last_call(root, run_id, events)
+            if last is not None and now - last < LEAD_GONE:
+                minutes = max(0, int((now - last) // 60))
+                # the mail form carries --as and the join before it, so that it runs as printed
+                raise ValueError("Run {0} has its lead at work (its last call {1} minute{2} ago); mail it instead "
+                                 "(run-join {0} --peer <your name> --runtime claude|codex, then mail send --run {0} "
+                                 "--as <your name> --to lead --kind amend).".format(
+                                     run_id, minutes, "" if minutes == 1 else "s"))
+            plans.append({"run": run_id, "lock": runner_held(root, run_id)})
+            run = load_run(root, run_id)  # again, now that no runner can change it
+            moved = [item for item in run["items"]
+                     if isinstance(item, dict) and item.get("status") not in ("done", "dropped")]
+            if not moved:
+                raise ValueError("Run {} is not open: each of its items is done or dropped.".format(run_id))
+            dropped = {item.get("id") for item in run["items"] if isinstance(item, dict)
+                       and item.get("status") == "dropped"}
+            for item in moved:
+                waits = [name for name in item.get("after") or [] if name in dropped]
+                if waits:
+                    raise ValueError("Run {0} item {1} waits on {2}, which was dropped; drop {1} or plan it again, "
+                                     "then take the Run over.".format(run_id, item.get("id"), waits[0]))
+            suffix, renamed = "-" + run_id[2:6], {}
+            for item in moved:
+                name = item.get("id")
+                if not isinstance(name, str) or not ITEM_ID.fullmatch(name) or name in renamed:
+                    raise ValueError("Run {} holds an item without a well-formed id of its own; it cannot be taken "
+                                     "over.".format(run_id))
+                if name in names:
+                    name = name[:32 - len(suffix)] + suffix  # an item id is at most 32 characters (ITEM_ID)
+                    if name in names:
+                        raise ValueError("item {} of Run {} has the name {} too in the new Run; rename the new Run's "
+                                         "item.".format(item["id"], run_id, name))
+                renamed[item["id"]] = name
+                names.add(name)
+            copies = [dict({"id": renamed[item["id"]], "kind": item.get("kind"),
+                            "files": list(item.get("files") or []),
+                            "after": [renamed[name] for name in item.get("after") or [] if name in renamed]},
+                           **({"card": item["card"]} if "card" in item else {}), status="ready") for item in moved]
+            plans[-1].update(items=[item["id"] for item in moved], copies=copies,
+                             renamed={old: new for old, new in renamed.items() if old != new})
+        if len(items) + sum(len(plan["copies"]) for plan in plans) > MAX_RUN_ITEMS:
+            raise ValueError("the Run would hold more than {} items with those it takes over.".format(MAX_RUN_ITEMS))
+    except BaseException:
+        for plan in plans:
+            os.close(plan["lock"])
+        raise
+    return plans
+
+
+def take_over(root, run_id, plan):
+    """Set the items Run `run_id` took over (a takeover_plan entry) `dropped` in their old Run, each keeping
+    `takenOverBy`, under the old Run's lock (update_run) while the plan's runner lock is still held: one still
+    unfinished there, since its lead may have come back. An `item` event for each, as set_item writes, then one
+    `takeover` event (run, from, items)."""
+    moved, dropped = set(plan["items"]), []
+
+    def change(run):
+        for item in run["items"]:
+            if isinstance(item, dict) and item.get("id") in moved and item.get("status") not in ("done", "dropped"):
+                item.update(status="dropped", takenOverBy=run_id)
+                dropped.append(item)
+        return bool(dropped)
+
+    update_run(root, plan["run"], change)
+    for item in dropped:
+        gate.ledger_event(root, None, None, "item", run=plan["run"], item=item["id"], status="dropped",
+                          itemKind=item.get("kind"), takenOverBy=run_id)
+    gate.ledger_event(root, None, None, "takeover", run=run_id, items=plan["items"], **{"from": plan["run"]})
 
 
 def update_run(root, run_id, change):
@@ -1581,48 +1895,101 @@ def turn_again(root, run_id, argv):
 
 
 def turn_card(root, run_id, argv):
-    """`turn <N-id> card <item> --ref <issue> [--files <glob>…] [--after <item>…]`: the Card becomes a new item of
-    the Run (kind write, ready), checked as run-start checks items, under the Run's lock (the runner may change
-    items meanwhile), and a `card` event. Prints {run, event, item, card, status, outside?} (outside_grants: owner
-    globs no active grant covers, which the gate would deny)."""
+    """`turn <N-id> card <item> (--ref <issue> | --new <title> --body-file <path>) [--watch] [--files <glob>…]
+    [--after <item>…]`: the Card becomes a new item of the Run (kind write, ready), checked as run-start checks items,
+    under the Run's lock (the runner may change items meanwhile), and a `card` event. `--ref` takes in a Card there was
+    before (a Queued one, one Watch raised, an older one); `--new` makes the Card the owner just said, `gh issue create`
+    in the Turn's Card repository with that title and body, and the event says so (`made`): only such a Card's pull
+    request may merge unasked (the gate's said_in_turn). `--watch` marks a Card made from Watch's note of the project's
+    trouble (`watch`), whose pull request waits for the build pitch. Prints {run, event, item, card, status, made?,
+    watch?, outside?} (outside_grants: owner globs no active grant covers, which the gate would deny). An Away Card is
+    refused while more than NIGHT_CAP pull requests wait for a pitch (night_cap)."""
     import time
     if not argv or argv[0].startswith("-"):
         raise ValueError(TURN_USAGE)
     options, values = {}, None
     for word in argv[1:]:
-        if word in ("--ref", "--files", "--after") and word not in options:
+        if word == "--watch" and word not in options:
+            options[word], values = None, None
+        elif word in ("--ref", "--new", "--body-file", "--files", "--after") and word not in options:
             values = options[word] = []
         elif values is None or word.startswith("--"):
             raise ValueError(TURN_USAGE)
         else:
             values.append(word)
-    ref = options.get("--ref", [])
-    if len(ref) != 1 or not re.fullmatch(r"[1-9][0-9]{0,8}", ref[0]) or not all(options.values()):
+    ref, new, body = options.get("--ref"), options.get("--new"), options.get("--body-file")
+    if not all(value for word, value in options.items() if word != "--watch") or (ref is None) == (new is None) \
+            or ref is not None and (len(ref) != 1 or not re.fullmatch(r"[1-9][0-9]{0,8}", ref[0]) or body) \
+            or new is not None and (len(new) != 1 or not new[0].strip() or not body or len(body) != 1):
         raise ValueError(TURN_USAGE)
-    given = {"id": argv[0], "kind": "write", "files": options.get("--files", []), "after": options.get("--after", []),
-             "card": int(ref[0])}
-    added = {}
+    given = {"id": argv[0], "kind": "write", "files": options.get("--files", []), "after": options.get("--after", [])}
+    run, added = load_run(root, run_id), {}
 
-    def change(run):
-        expires = gate.turn_expiry(root, run)
+    def entry(record):
+        """The item `given` becomes in the Run `record`, checked; ValueError when the Run takes no such item."""
+        expires = gate.turn_expiry(root, record)
         if expires is None or time.time() >= expires:
-            raise ValueError("Run {} has no unexpired Turn grant for a new Card.".format(run_id))
-        if any(isinstance(entry, dict) and entry.get("id") == given["id"] for entry in run["items"]):
+            raise ValueError("Run {} has no unexpired Turn mandate for a new Card.".format(run_id))
+        if any(isinstance(kept, dict) and kept.get("id") == given["id"] for kept in record["items"]):
             raise ValueError("Run {} has an item {} already.".format(run_id, given["id"]))
-        item = run_items([{key: entry[key] for key in ITEM_KEYS if key in entry} for entry in run["items"]
-                          if isinstance(entry, dict)] + [given])[-1]
+        item = run_items([{key: kept[key] for key in ITEM_KEYS if key in kept} for kept in record["items"]
+                          if isinstance(kept, dict)] + [given])[-1]
         item["files"] = [owner_glob(item["id"], glob, root) for glob in item["files"]]
-        run["items"].append(item)
+        return item
+
+    def change(record):
+        item = entry(record)
+        record["items"].append(item)
         added.update(item)
         return True
 
-    update_run(root, run_id, change)
-    gate.ledger_event(root, None, None, "card", run=run_id, item=given["id"], card=given["card"])
+    if new is not None:  # everything the item needs is checked before the Card is made on GitHub
+        entry(run)
+        given["card"] = made_card(run_id, run, new[0], body[0])
+    else:
+        given["card"] = int(ref[0])
+        refused = night_cap(run, given["card"])
+        if refused:
+            raise ValueError(refused)
+    try:
+        update_run(root, run_id, change)
+    except ValueError as error:
+        if new is None:
+            raise
+        raise ValueError("{} Card #{} was made on GitHub but is no item of Run {}; take it in with --ref {}.".format(
+            error, given["card"], run_id, given["card"]))
+    marks = {"made": True if new is not None else None, "watch": True if "--watch" in options else None}
+    gate.ledger_event(root, None, None, "card", run=run_id, item=given["id"], card=given["card"], **marks)
     card = {"run": run_id, "event": "card", "item": given["id"], "card": given["card"], "status": "ready"}
+    card.update((key, value) for key, value in marks.items() if value)
     outside = outside_grants([added])
     if outside:
         card["outside"] = outside
     return card
+
+
+def made_card(run_id, run, title, body):
+    """The number of the Card `gh issue create` makes in the Turn Run's Card repository with `title` and the body in the
+    file `body`; ValueError when gh cannot make it or prints no issue's address."""
+    import subprocess
+    repo = run["turn"].get("repo")
+    if not isinstance(repo, str) or not gate.REPO_NAME.fullmatch(repo):
+        raise ValueError("Run {} names no Card repository to make the Card in.".format(run_id))
+    try:
+        proc = subprocess.run(["gh", "issue", "create", "--repo", repo, "--title", title, "--body-file", body],
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=gate.GH_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise ValueError("gh issue create took longer than {} seconds; no Card was taken in.".format(gate.GH_SECONDS))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        raise ValueError("gh issue create could not run; no Card was taken in.")
+    said = [line.strip() for line in (proc.stdout or "").splitlines() if line.strip()]
+    found = re.fullmatch(r"https://github\.com/{}/issues/([1-9][0-9]{{0,8}})".format(re.escape(repo)),
+                         said[-1]) if said and not proc.returncode else None
+    if not found:
+        lines = [line for line in (proc.stderr or "").splitlines() if line.strip()]
+        raise ValueError("gh issue create made no Card in {}{}.".format(
+            repo, ": " + gate.shown(lines[0].strip(), 120) if lines else ""))
+    return int(found[1])
 
 
 # --- Impact review ----------------------------------------------------------------------------
@@ -1717,11 +2084,16 @@ def commit_present(git, commit):
     return git("cat-file", "-e", commit + "^{commit}", optional=True) is not None
 
 
-def review_base(git, events, run_id, version, given):
-    """(base version or None, base commit, the versions taken in). With `given` (--base): a version some Run delivered
-    with a commit (this Run's latest such delivery first), else a commit of the repository, taking nothing in;
-    without, where review_start says, taking in the versions whose reviews all failed. ValueError when there is none,
-    it has no commit, or its commit is gone."""
+def review_base(git, events, run_id, version, given, head):
+    """(base version or None, base commit, the versions taken in, why the base is where the branch left main or the
+    branch it is stacked on or None, that branch or None). With `given` (--base): a `card/<n>-<slug>` branch of this
+    repository, where `head`'s branch left it (lower_start), that branch only when `head`'s open pull request is built
+    on it (stacked_start; else None, and the reason says why); else a version some Run delivered with a commit (this
+    Run's latest such delivery first), else a commit of the repository, taking nothing in; without, where review_start
+    says, taking in the versions whose reviews all failed, unless that version is not an ancestor of `head` (Cards built
+    side by side, each on a branch of its own from main): then where `head`'s branch left the card branch its pull
+    request is built on (stacked_start), else where it left main (branch_start), taking nothing in. ValueError when
+    there is none, it has no commit, or its commit is gone."""
     if given is None:
         name, commit, covers = review_start(events, run_id, version)
         if commit is None or not COMMIT.fullmatch(commit):
@@ -1730,7 +2102,29 @@ def review_base(git, events, run_id, version, given):
         if not commit_present(git, commit):
             raise ValueError("the commit {} of version {}, delivered before {}, is gone from this repository; name the "
                              "base: --base <x.y.z>|<commit>.".format(commit, name, version))
-        return name, commit, covers
+        if git("merge-base", "--is-ancestor", commit, head, optional=True) is not None:
+            return name, commit, covers, None, None
+        why = "version {}, delivered before, is not an ancestor of {}, so the review starts ".format(name, head)
+        lower, start, unread = stacked_start(git, head)
+        if start and start != head:
+            return None, start, [], why + "where this branch left {}, which its pull request is built on ({})".format(
+                lower, start), lower
+        start = branch_start(git, head)
+        if start and start != head:
+            return None, start, [], why + "where this branch left main ({}){}".format(
+                start, "; " + unread if unread else ""), None
+        return name, commit, covers, None, None
+    start = lower_start(git, head, given) if gate.PR_BRANCH.fullmatch(given) else None
+    if start:  # the branch it is stacked on only when its open pull request is built on it, as gh lists it
+        lower, _, unread = stacked_start(git, head)
+        if lower == given:
+            return None, start, [], "the review starts where this branch left {}, which its pull request is built " \
+                                    "on ({})".format(given, start), given
+        other = unread or ("its pull request is built on " + lower if lower else
+                           "its open pull request is not built on " + given)
+        return None, start, [], "the review starts where this branch left {} ({}), but {}: a card branch named as " \
+                                "the base counts as this branch's start only when its open pull request is built " \
+                                "on it".format(given, start, other), None
     if VERSION.fullmatch(given):
         known = [event for event in events if event.get("kind") == "delivery" and event.get("version") == given
                  and isinstance(event.get("commit"), str) and COMMIT.fullmatch(event["commit"])]
@@ -1739,26 +2133,94 @@ def review_base(git, events, run_id, version, given):
             if not commit_present(git, known[-1]["commit"]):
                 raise ValueError("the commit {} of version {} is gone from this repository.".format(
                     known[-1]["commit"], given))
-            return given, known[-1]["commit"], []
+            return given, known[-1]["commit"], [], None, None
     found = git("rev-parse", "--verify", "--quiet", given + "^{commit}", optional=True)
     if not found or not found.strip():
         raise ValueError("--base names no delivered version and no commit of this repository: {}.".format(given))
-    return None, found.decode("ascii").strip(), []
+    return None, found.decode("ascii").strip(), [], None, None
 
 
-def own_range(git, events, run_id, version, base, head):
+def stacked_start(git, head):
+    """(lower branch, the commit where `head`'s branch left it, None) when `head`'s open pull request in the `## GitHub`
+    repository, read with gh (the one whose head commit is `head`, else one whose local branch holds it), is built on
+    a `card/<n>-<slug>` branch: a pull request stacked on another one that waits. (None, None, why) when gh cannot be
+    read or that branch is not in this repository, in a few words; (None, None, None) without `## GitHub` or such a
+    pull request."""
+    try:
+        decision = gate.project_decision(os.getcwd())
+        github = gate.github_section(gate.notebook_file_text(decision, gate.project_root(decision)))[0]
+    except (OSError, TypeError, ValueError):
+        return None, None, None
+    if not github:
+        return None, None, None
+    pulls = gate.gh_list(("pr", "list", "--repo", github, "--state", "open", "--limit", "200", "--json",
+                          "number,headRefName,headRefOid,baseRefName"))
+    if isinstance(pulls, str):
+        return None, None, "whether its pull request is built on another one could not be read ({})".format(pulls)
+    held = git("for-each-ref", "--contains", head, "--format=%(refname:short)", "refs/heads/", optional=True)
+    held = set(held.decode("utf-8", "replace").splitlines()) if held else set()
+    mine = [pull for pull in pulls if pull.get("headRefOid") == head] or \
+        [pull for pull in pulls if pull.get("headRefName") in held]
+    lower = next((pull["baseRefName"] for pull in mine if isinstance(pull.get("baseRefName"), str)
+                  and gate.PR_BRANCH.fullmatch(pull["baseRefName"])), None)
+    if lower is None:
+        return None, None, None
+    start = lower_start(git, head, lower)
+    if start is None:
+        return None, None, "its pull request is built on {}, which this repository does not have".format(lower)
+    return lower, start, None
+
+
+def lower_start(git, head, lower):
+    """The commit where `head`'s branch left the branch `lower` (their merge base): `lower` as a local branch, else as
+    last fetched from the `## GitHub` repository's remote (release_main's); None without such a commit."""
+    found = git("merge-base", head, "refs/heads/" + lower, optional=True)
+    if not found:
+        try:
+            decision = gate.project_decision(os.getcwd())
+            top = gate.project_root(decision)
+            remote = release_main(top, gate.github_section(gate.notebook_file_text(decision, top))[0])[2]
+        except (OSError, TypeError, ValueError):
+            remote = None
+        found = git("merge-base", head, "refs/remotes/{}/{}".format(remote, lower), optional=True) if remote else None
+    found = found.decode("ascii").strip() if found else ""
+    return found if COMMIT.fullmatch(found) else None
+
+
+def branch_start(git, head):
+    """The commit where `head`'s branch left main (their merge base), main being the default branch as a release
+    reads it (release_main: as last fetched from the `## GitHub` repository's remote, else the local main); None
+    without main or such a commit. A review from it reads all that the branch would bring into main."""
+    try:
+        decision = gate.project_decision(os.getcwd())
+        top = gate.project_root(decision)
+        main = release_main(top, gate.github_section(gate.notebook_file_text(decision, top))[0])[1]
+    except (OSError, TypeError, ValueError):
+        return None
+    found = git("merge-base", head, main, optional=True) if main else None
+    found = found.decode("ascii").strip() if found else ""
+    return found if COMMIT.fullmatch(found) else None
+
+
+def own_range(git, events, run_id, version, base, head, lower=None):
     """None when a review of `version` at `head` from `base` read the Turn's own range: `base` is the commit
     review_start takes by default (the version delivered before, as the Impact review range rule picks it) and an
-    ancestor of `head`. Otherwise, in plain words, why that review cannot verify the head."""
+    ancestor of `head`, where `head`'s branch left main (branch_start), or where it left `lower`, the card branch it is
+    stacked on (lower_start). Otherwise, in plain words, why that review cannot verify the head."""
+    start = branch_start(git, head)
+    start = None if start == head else start  # a head on main left it nowhere
+    if base == start or (lower and base != head and base == lower_start(git, head, lower)):
+        return None
     try:
         name, commit, _ = review_start(events, run_id, version)
     except ValueError:
         name, commit = None, None
     if commit != base:
-        return ("this review cannot verify the head: its base {} is not {}, so its range may leave part of the "
+        return ("this review cannot verify the head: its base {} is not {}{}, so its range may leave part of the "
                 "change out; review again without --base to verify it.").format(
                     base, "the version delivered before ({} at {})".format(name, commit) if commit else
-                    "the start the Turn takes by default (there is none)")
+                    "the start the Turn takes by default (there is none)",
+                    " nor where this branch left main ({})".format(start) if start else "")
     if git("merge-base", "--is-ancestor", base, head, optional=True) is None:
         return ("this review cannot verify the head: its base {} (version {}) is not an ancestor of {}, so its range "
                 "is not this version's change alone.").format(base, name, head)
@@ -2383,7 +2845,7 @@ def turn_review(root, run_id, run, argv):
     version, options = review_options(argv)
     expires = gate.turn_expiry(root, run)
     if expires is None or time.time() >= expires:
-        raise ValueError("Run {} has no unexpired Turn grant; an Impact review belongs to a live Turn.".format(run_id))
+        raise ValueError("Run {} has no unexpired Turn mandate; an Impact review belongs to a live Turn.".format(run_id))
     events = review_events(root)
     delivery = delivered(run_id, events, version)
     if delivery is None:
@@ -2400,7 +2862,7 @@ def turn_review(root, run_id, run, argv):
         raise ValueError("this is not inside a Git repository; run the review in the project's work tree.")
     if not commit_present(git, head):
         raise ValueError("the commit {} of version {} is gone from this repository.".format(head, version))
-    base_version, base, covers = review_base(git, events, run_id, version, options.get("--base"))
+    base_version, base, covers, why, lower = review_base(git, events, run_id, version, options.get("--base"), head)
     if base == head:
         raise ValueError("version {} and its base are the same commit {}: there is no change to review.".format(
             version, head))
@@ -2417,7 +2879,8 @@ def turn_review(root, run_id, run, argv):
         stamp = found[1]
     lock = review_lock(reviews, version)
     result = {"run": run_id, "event": "review", "version": version, "baseVersion": base_version, "base": base,
-              "head": head, "covers": covers or None, "host": host["host"], "model": options.get("--model"),
+              "baseReason": why, "stackedOn": lower, "head": head, "covers": covers or None, "host": host["host"],
+              "model": options.get("--model"),
               "sameHost": host["sameHost"], "hostReason": host["hostReason"]}
     try:
         if host["host"] is None:
@@ -2612,7 +3075,7 @@ def review_attempt(root, run_id, git, change, host, options, events, attempt, st
         # Only a review of the host other than the lead's, every finding of which its report holds, is another model's;
         # and only one over the Turn's own range (own_range) may verify the head.
         other = host.get("lead") is not None and host["host"] != host["lead"] and not cut
-        why = own_range(git, events, run_id, version, base, head)
+        why = own_range(git, events, run_id, version, base, head, change.get("stackedOn"))
         output.update(keep_review(root, lambda: gate.record_review(
             root, run_id, version, head, os.path.relpath(report_path, root),
             {entry["id"]: entry["ordinary"] for entry in findings}, other, own=why is None), head),
@@ -3006,7 +3469,7 @@ def resources_lines(argv):
     table = resource_table()
     if not table:
         where = getattr(gate, "resource_table_path", lambda: "the user's ddl/resources.toml")()
-        print("DDL resources: no resource table ({}); a grant's machines are then ssh aliases and no service can "
+        print("DDL resources: no resource table ({}); a mandate's machines are then ssh aliases and no service can "
               "be used.".format(where), file=sys.stderr)
     return ["  ".join(listed(value) for value in (name, entry.get("roles"), entry.get("reach"), entry.get("slots"),
                                                   entry.get("data"), entry.get("confirm")))
@@ -3659,8 +4122,8 @@ def code_grant(name):
     if code:
         return code[0], None
     if named:
-        return None, "no active grant that names {} hands over code (its handover)".format(name)
-    return None, "no active grant of this project names {} with the class remote-run".format(name)
+        return None, "no active mandate that names {} hands over code (its handover)".format(name)
+    return None, "no active mandate of this project names {} with the class remote-run".format(name)
 
 
 def remote_command(argv):
@@ -3669,7 +4132,7 @@ def remote_command(argv):
     machine, run, item = options["machine"], options.get("--run"), options.get("--item")
     root, _ = gate.cwd_ledger()
     if not root:
-        raise Refused("remote runs from inside a DDL project, whose grant or confirmation covers the machine.")
+        raise Refused("remote runs from inside a DDL project, whose mandate or confirmation covers the machine.")
     alias, entry = ssh_target(machine, resource_table(), compute=True)
     here = this_machine(entry)
     if here is not None:  # its alias may not resolve here, and a handover to itself would only copy the tree
@@ -3893,7 +4356,7 @@ def service_prompt(name, plugin, item, schema, approve, grant, confirmed):
     confirmation); the rules; the shape of the answer."""
     scope = []
     if grant:
-        scope.append("grant {} names {} until {}; the data it may receive: {}.".format(
+        scope.append("mandate {} names {} until {}; the data it may receive: {}.".format(
             grant["id"], name, grant["grant"]["expires"], ", ".join(grant["grant"]["handover"]) or "none"))
     if confirmed:
         action = confirmed.get("action")
@@ -3945,7 +4408,7 @@ def service_command(argv):
     name = options["name"]
     root, _ = gate.cwd_ledger()
     if not root:
-        raise Refused("service runs from inside a DDL project, whose grant or confirmation covers the call.")
+        raise Refused("service runs from inside a DDL project, whose mandate or confirmation covers the call.")
     table = resource_table()
     if not table:
         raise Refused("there is no resource table, so no service can be used.")
@@ -3960,7 +4423,7 @@ def service_command(argv):
                       'of a report whose confirmation of {} the human approved.'.format(name, entry["confirm"], name))
     grant = resource_grant(name) if "--confirmed" not in options else None
     if grant is None and "--confirmed" not in options:  # a confirmation needs no grant; a grant never replaces one
-        raise Refused("no active grant of this project names {} with the class remote-run, and no confirmation was "
+        raise Refused("no active mandate of this project names {} with the class remote-run, and no confirmation was "
                       "given (--confirmed <R-id>).".format(name))
     item, data = read_text_file(options["--prompt-file"], "prompt", raw=True)
     schema, schema_digest = None, None
@@ -4867,7 +5330,7 @@ PEERS_WAIT = 1.0  # seconds `mail read` waits for the Run's lock before it says 
 
 class RunBusy(Exception):
     """The Run's lock stayed taken longer than a reader waits."""
-MAIL_TEXT = {"ja": ("便り", "送信 {} 件（届いた {}、未読 {}。note {}、amend {}、handoff {}）"),
+MAIL_TEXT = {"ja": ("メッセージ", "送信 {} 件（届いた {}、未読 {}。note {}、amend {}、handoff {}）"),
              "en": ("Mail", "{} sent (delivered {}, unread {}; note {}, amend {}, handoff {})")}
 
 
@@ -5171,18 +5634,18 @@ KINDS_TEXT = {
     "ja": {"row": "{}: 問い {}、承認 {}、見直し {}、保留 {}、時間切れ {}。承認率 {}、中央値 {}、連続 {}、覆った {}",
            "minutes": "{} 分", "none": "なし", "promote": "上げる候補", "demote": "下げる候補", "streak": "{} 回続けて承認",
            "overturned": "{} 回覆った", "join": "、",
-           "commit": "許諾の命令の種類に commit を入れる",
+           "commit": "委任の命令の種類に commit を入れる",
            "confirm": "リソースの表（個人環境のファイル）で {} の confirm = \"each run\" をやめる",
            "gate": "その人間のゲートは見込みで進める",
-           "demote_commit": "許諾の命令の種類から commit を外す", "demote_gate": "人間のゲートを見込みで進めるのをやめる"},
+           "demote_commit": "委任の命令の種類から commit を外す", "demote_gate": "人間のゲートを見込みで進めるのをやめる"},
     "en": {"row": "{}: asked {}, approved {}, revised {}, held {}, timed out {}; approval {}, median {}, streak {}, "
                   "overturned {}",
            "minutes": "{} min", "none": "none", "promote": "Promotion candidates", "demote": "Demotion candidates",
            "streak": "{} approvals in a row", "overturned": "{} overturned", "join": ", ",
-           "commit": "add the grant class commit",
+           "commit": "add the command class commit to the mandate",
            "confirm": "drop confirm = \"each run\" for {} in the resource table (the personal environment's file)",
            "gate": "go ahead provisionally on that gate",
-           "demote_commit": "take the grant class commit out", "demote_gate": "stop going ahead provisionally on gates"}}
+           "demote_commit": "take the command class commit out of the mandate", "demote_gate": "stop going ahead provisionally on gates"}}
 REPORT_KINDS = ("plan", "gate", "confirm", "decision", "draft", "turn")  # what prepare-report's optional `kind` names
 
 
@@ -5907,7 +6370,7 @@ def keep_command(argv):
     if kept_classes(words) is None:
         leaving = None if gate.kept_class_form(words, lambda name: False) else gate.exit_word(" ".join(words))
         raise Refused(gate.KEEP_EXIT.format(leaving).partition(": ")[2] + "." if leaving else
-                      "keep runs only a command the gate reads as a build, test or check (the grant's command "
+                      "keep runs only a command the gate reads as a build, test or check (the mandate's command "
                       "classes in their literal forms, or a Validation command of the notebook), from a working "
                       "directory inside the project; `{}` is none. Run it on its own.".format(shlex_join(words)[:200]))
     try:
@@ -7407,11 +7870,52 @@ def field_save(root, whole, now):
     return path
 
 
+def observe_version(cwd, session, known):
+    """The DDL version the conversation `session` started with, as the SessionStart line of the ledger of the project
+    its working directory `cwd` lies in names it (`version`; the latest such line of the session), or None: outside a
+    DDL project, or without such a line. `known` keeps each working directory's project ("roots") and each ledger's
+    {session: version} ("versions"), each read once."""
+    root = watch_root(cwd, known.setdefault("roots", {}))
+    if not root or not isinstance(session, str):
+        return None
+    versions = known.setdefault("versions", {})
+    if root not in versions:
+        versions[root] = {event["session"]: event["version"]
+                          for event in gate.ledger_rows(root, ('"kind":"session-start"',))
+                          if event.get("kind") == "session-start" and isinstance(event.get("session"), str)
+                          and isinstance(event.get("version"), str) and event["version"]}
+    return versions[root].get(session)
+
+
+def watch_off(cwd, known):
+    """True when the working directory `cwd` lies in a project whose instruction file says `→ DDL-WATCH: off`
+    (gate.watch_opted_out); each directory is looked up once, in `known`."""
+    offs = known.setdefault("off", {})
+    if cwd not in offs:
+        offs[cwd] = gate.watch_opted_out(cwd)
+    return offs[cwd]
+
+
+def observe_off(item, known):
+    """True when the conversation observed_files found was had in a project whose instruction file says
+    `→ DDL-WATCH: off` (watch_off), as the head of its record names its working directory (record_place); a record
+    that cannot be read is left to observe_record, which says so."""
+    if "notRead" in item:
+        return False
+    try:
+        cwd = record_place(item["host"], item["path"])[1]
+    except OSError:
+        return False
+    return isinstance(cwd, str) and watch_off(cwd, known)
+
+
 def observe_command(argv):
     """`context --observe`: (exit status, lines). Every conversation observed_files finds (newest first, a Codex
-    worker's rollout counted with its lead's), those whose Claude directory, project or working directory in Claude's
-    form `--projects` names when it is given, each read whole (observe_record) into its block (observe_lines); then the
-    total line, and the line that names the field record written in the main work tree's ledger (field_save), or why
+    worker's rollout counted with its lead's) but one had in a project whose instruction file says `→ DDL-WATCH: off`
+    (observe_off: never read past the head that names where it was had, never in the field record), those whose
+    Claude directory, project or working directory in Claude's form `--projects` names when it is given, each read
+    whole (observe_record) into its block (observe_lines) and carrying the DDL version it started with when its
+    project's ledger names one (observe_version); then the total line, and the line that names the field record written in the main work tree's ledger (field_save), or why
     none was: outside a DDL project (exit 0), or a ledger that cannot take it (exit 1)."""
     import time
     options, now = observe_options(argv), time.time()
@@ -7422,15 +7926,18 @@ def observe_command(argv):
     moment = now - OBSERVE_WINDOW if since is None else gate.iso_seconds(since)
     if moment is None:
         raise ValueError("--since takes a time with its offset, such as 2026-12-17T09:00:00Z or 2026-12-17T18:00+09:00.")
-    names, records = options.get("--projects"), []
+    names, records, known = options.get("--projects"), [], {}
     found = sorted(observed_files(os.path.expanduser("~"), moment), key=lambda item: -item.get("modified", now))
     for item in found:
+        if observe_off(item, known):
+            continue
         record, cwd = observe_record(item)
-        if record is None or names is not None and not (
+        if record is None or isinstance(cwd, str) and watch_off(cwd, known) or names is not None and not (
                 {record.get("directory"), record["project"]} & set(names)
                 or isinstance(cwd, str) and claude_folder(cwd) in names):
             continue
-        records.append(record)
+        version = observe_version(cwd, record["session"], known)
+        records.append(dict(record, version=version) if version else record)
     whole = {"observedAt": gate.utc_stamp(now), "since": gate.utc_stamp(moment)}
     if names is not None:
         whole["projects"] = names
@@ -7449,6 +7956,1320 @@ def observe_command(argv):
         return 0, lines + [text["saved"].format(shown(root, field_save(root, whole, now)))]
     except OSError as exc:
         return 1, lines + [text["unsaved"].format(exc.strerror or str(exc))]
+
+
+# --- conversations side by side, the night cap, release ---------------------------------------
+# Who else works in this project now: a session with a ledger line in the last LIVE_SECONDS is live (the same 30
+# minutes after which a Run's lead counts as gone), and the proposals in flight are the open draft pull requests of the
+# `## GitHub` repository. A release is what the Turn contract's `Release` line says: `<tag form>; <publish steps>`.
+
+NIGHT_CAP = 6  # pull requests waiting for a pitch past which a night Turn takes no new Away Card
+CONVERSATIONS_USAGE = "usage: ddl_gate.py conversations [--session <id>] [--language en|ja]"
+CONVERSATIONS_TEXT = {
+    "ja": {"live": "いま動いている会話: {}", "alone": "いま動いているほかの会話はありません", "held": "{}（{}）",
+           "comma": "、", "more": "ほか {}", "proposals": "進行中の構想: {}", "none": "進行中の構想はありません",
+           "proposal": "#{} {}（{}）", "unread": "進行中の構想: 読めませんでした（{}）", "nogithub": "設計書に ## GitHub のリポジトリがありません"},
+    "en": {"live": "Live conversations: {}", "alone": "No other conversation is live", "held": "{} ({})",
+           "comma": ", ", "more": "+{}", "proposals": "Proposals in flight: {}", "none": "No proposal is in flight",
+           "proposal": "#{} {} ({})", "unread": "Proposals in flight: could not be read ({})",
+           "nogithub": "the design doc names no ## GitHub repository"}}
+RELEASE_USAGE = "usage: ddl_gate.py release [--prepare [--pin <directory>]] [--language en|ja]"
+RELEASE_FORM = re.compile(r"([A-Za-z0-9._/-]*)<n>([A-Za-z0-9._/-]*)")  # a tag's form, its release number written <n>
+RELEASE_STEPS = {"public edition": "公開版", "personal environment pin": "個人環境のピン"}  # the steps' Japanese names
+EDITION_FILE = (".public-edition", "edition.json")  # how a project's public edition is set up
+EDITION_PATHS = {"include": ".public-edition/include", "files": ".public-edition/files"}
+EDITION_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")  # a remote or branch name as the edition's setup gives it
+RELEASE_TEXT = {
+    "ja": {"line": "リリース {}: {} {} にタグ{}。{}", "since": "前のリリースから {} 件", "first": "はじめてのリリース。{} 件",
+           "cards": "（閉じた Card {} 枚）", "unread": "（閉じた Card は読めませんでした: {}）",
+           "nothing": "前のリリース {} から変わったものはありません",
+           "unset": "リリースは設定されていません: Turn contract に「- Release: <タグの形>; <公開の手順>」の行がありません",
+           "nomain": "リリースできません: タグを打つ main がありません"},
+    "en": {"line": "Release {}: tag {} {}{}. {}", "since": "{} commits since the last release",
+           "first": "the first release, {} commits", "cards": " (Cards closed: {})",
+           "unread": " (the closed Cards could not be read: {})", "nothing": "Nothing changed since the last release {}",
+           "unset": "Release is not set up: the Turn contract has no line \"- Release: <tag form>; <publish steps>\"",
+           "nomain": "Nothing can be released: there is no main branch to tag"}}
+
+
+def live_conversations(root, events, now, caller=None):
+    """The conversations live in the project, as the gate reads them (gate.live_conversations): [{host, session,
+    kind, cards}], each session with a ledger line in the last LIVE_SECONDS but `caller` (a session ID) and a Run's
+    worker."""
+    return gate.live_conversations(root, events, now, caller)
+
+
+def conversations_command(argv):
+    """`conversations [--session <id>] [--language en|ja]`: two lines, the other conversations live in the project
+    (live_conversations; `--session` names the caller's own) with the Cards each holds, and the proposals in flight:
+    the open draft pull requests of the `## GitHub` repository, read with gh (a line says when they cannot be). In
+    DDL's own source a line between them says how far this machine's DDL is behind main (gate.behind_line)."""
+    import time
+    options = word_options(argv, ("--session", "--language"), (), CONVERSATIONS_USAGE)
+    language = options.get("--language", "en")
+    if language not in CONVERSATIONS_TEXT or options.get("--session") == "":
+        raise ValueError(CONVERSATIONS_USAGE)
+    decision = gate.project_decision(os.getcwd())
+    root = gate.ledger_root(decision)
+    if not root:
+        raise ValueError("conversations belong to a DDL project; run this from inside the project.")
+    text = CONVERSATIONS_TEXT[language]
+    entries = live_conversations(root, ledger_lines(root) or [], time.time(), options.get("--session"))
+    lines = [text["live"].format(gate.live_names(entries, text["held"], text["comma"], text["more"])) if entries
+             else text["alone"]]
+    try:  # in DDL's own source, the DDL this machine runs when main has fixes it does not have yet
+        lines += [line for line in [gate.behind_line(root, language)] if line]
+    except Exception:
+        pass
+    repo = gate.github_section(gate.notebook_file_text(decision, gate.project_root(decision)))[0]
+    pulls = gate.gh_list(("pr", "list", "--repo", repo, "--draft", "--json", "number,title,headRefName")) \
+        if repo else text["nogithub"]
+    if isinstance(pulls, str):
+        return lines + [text["unread"].format(pulls)]
+    shown_pulls = [text["proposal"].format(pull["number"], gate.shown(pull.get("title") or "", 80),
+                                           gate.shown(pull.get("headRefName") or "", 80))
+                   for pull in pulls if type(pull.get("number")) is int]
+    return lines + [text["proposals"].format(" · ".join(shown_pulls)) if shown_pulls else text["none"]]
+
+
+def night_cap(run, card):
+    """Why a Turn takes no Card `card` now, or None: the Card is labeled Away (a night Turn's, card_roles) and more than
+    NIGHT_CAP pull requests wait for a pitch, the open pull requests of the `## GitHub` repository on a
+    `card/<n>-<slug>` branch whose Card n is labeled Try, or Away (a night's pull request keeps that label until it is
+    pitched). Read with gh, the Cards in the Turn Run's Card repository; without `## GitHub` no pull request waits, and
+    what gh cannot read refuses nothing."""
+    decision = gate.project_decision(os.getcwd())
+    text = gate.notebook_file_text(decision, gate.project_root(decision))
+    github, place = gate.github_section(text)[0], run["turn"].get("repo")
+    if not github:
+        return None
+    roles = gate.card_roles(text)
+    issues = gate.gh_list(("issue", "list", "--repo", place or github, "--state", "open", "--limit", "200", "--json",
+                           "number,labels"))
+    if isinstance(issues, str):
+        return None
+    held = {issue.get("number"): {roles.get(label.get("name").casefold()) for label in issue.get("labels") or []
+                                  if isinstance(label, dict) and isinstance(label.get("name"), str)}
+            for issue in issues if type(issue.get("number")) is int}
+    if "Away" not in held.get(card, ()):
+        return None
+    pulls = gate.gh_list(("pr", "list", "--repo", github, "--state", "open", "--limit", "200", "--json",
+                          "number,headRefName"))
+    if isinstance(pulls, str):
+        return None
+    waiting = [pull for pull in pulls for found in [re.match(r"card/([1-9][0-9]{0,8})-", str(pull.get("headRefName")))]
+               if found and held.get(int(found[1]), set()) & {"Try", "Away"}]
+    if len(waiting) <= NIGHT_CAP:
+        return None
+    return ("Card #{} is an Away Card and {} pull requests already wait for a pitch (more than {}): a night Turn takes "
+            "no new Card until the owner decides some of them.".format(card, len(waiting), NIGHT_CAP))
+
+
+def release_value(text):
+    """The Turn contract's Release value: turn_contract's when it reads the key as text, else that of the one
+    `- Release:` item of the notebook's `## Turn` sections, read as turn_contract reads them (a heading or an item
+    inside a code fence is none); None without one, or with more than one."""
+    value = (gate.turn_contract(text)[0] or {}).get("Release")
+    if isinstance(value, str):
+        return value
+    values, section, fence = [], False, False
+    for line in text.splitlines():
+        if not fence and line.startswith("## "):
+            section = line.strip() == "## Turn"
+        marker = line.lstrip().startswith(("```", "~~~"))
+        if marker:
+            fence = not fence
+        found = gate.TURN_ITEM.fullmatch(line) if section and not fence and not marker else None
+        if found and found[1] == "Release":
+            values.append(found[2])
+    return values[0] if len(values) == 1 else None
+
+
+def release_main(top, github):
+    """(branch, commit, remote) a release tags, and where its tag goes: the default branch, as last fetched, of a remote
+    whose push URL names the `## GitHub` repository (what the owner merged, which a public edition may be built from),
+    and that remote; else the local main and no remote; (None, None, None) without either."""
+    for remote in (gate.git_text(top, "remote", optional=True) or "").splitlines() if github else ():
+        try:
+            named = gate.github_repo(gate.push_target(top, remote))
+        except ValueError:
+            continue
+        if (named or "").lower() == github.lower():
+            branch = gate.remote_default(top, remote)
+            commit = gate.git_text(top, "rev-parse", "--verify", "--quiet",
+                                   "refs/remotes/{}/{}^{{commit}}".format(remote, branch), optional=True)
+            if commit:
+                return branch, commit, remote
+    commit = gate.git_text(top, "rev-parse", "--verify", "--quiet", "refs/heads/main^{commit}", optional=True)
+    return ("main", commit, None) if commit else (None, None, None)
+
+
+def release_edition(top):
+    """The project's public edition as EDITION_FILE sets it up, {remote, branch, target_branch, author}, or why it
+    cannot be read (a line)."""
+    path = os.path.join(top, *EDITION_FILE)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            edition = json.load(fh)
+    except (OSError, ValueError):
+        return "{} cannot be read".format("/".join(EDITION_FILE))
+    author = edition.get("author") if isinstance(edition, dict) else None
+    if not isinstance(edition, dict) or not all(isinstance(edition.get(key), str) and EDITION_NAME.fullmatch(
+            edition[key]) for key in ("remote", "branch", "target_branch")) or not isinstance(author, dict) \
+            or set(author) != {"name", "email"} or not all(isinstance(value, str) for value in author.values()):
+        return "{} does not name remote, branch, target_branch and author {{name, email}}".format("/".join(EDITION_FILE))
+    return edition
+
+
+def release_submodule(directory, url, top):
+    """The path of the submodule of the repository at `directory` whose URL in .gitmodules names the repository `url`
+    names (gate.comparable_url, `url` read from `top`), or None."""
+    try:
+        wanted = gate.comparable_url(url, top)
+    except (ValueError, TypeError):
+        return None
+    listed = gate.git_text(directory, "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.url$",
+                           optional=True) or ""
+    for line in listed.splitlines():
+        key, _, given = line.partition(" ")
+        try:
+            same = gate.comparable_url(given, directory) == wanted
+        except ValueError:
+            continue
+        path = gate.git_text(directory, "config", "-f", ".gitmodules", "--get", key[:-len("url")] + "path",
+                             optional=True) if same else None
+        if path:
+            return path
+    return None
+
+
+def release_operations(top, tag, head, steps, pin, remote=None):
+    """(operations, lines) of `release --prepare`: the prepare-git-review operations of the steps it can prepare, in
+    the contract's order after the tag's, and a line for each step it cannot. First the tag, a lightweight tag `tag`
+    of the commit `head` (`git tag <tag> <head>`), and its push to `remote`, the remote whose push URL names the
+    `## GitHub` repository (`git push <remote> refs/tags/<tag>`; without one, a line). A step that names the public
+    edition is the push of an edition (`project`) built from the commit `head` as release_edition sets it up: `git push
+    <remote> <branch>:refs/heads/<target_branch>`, its base the fetched `<remote>/<target_branch>` (none before a first
+    publish). A step that ends in `pin` is a commit of the repository `pin` names, pinning to that push the submodule
+    whose URL is the push's (release_submodule)."""
+    import shlex
+    operations, lines, pushed = [{"cwd": top, "command": "git tag {} {}".format(tag, head)}], [], None
+    if remote:
+        operations.append({"cwd": top, "command": "git push {} refs/tags/{}".format(remote, tag)})
+    else:
+        lines.append("Not in this review: the push of the tag {} (no remote's push URL names the ## GitHub "
+                     "repository).".format(tag))
+    for step in steps:
+        name = step.casefold()
+        kind = "edition" if "edition" in name else "pin" if name.split()[-1:] == ["pin"] else None
+        if kind == "edition":
+            edition = release_edition(top)
+            if isinstance(edition, str):
+                lines.append("Not in this review: {} ({}).".format(step, edition))
+                continue
+            base = "{}/{}".format(edition["remote"], edition["target_branch"])
+            known = gate.git_text(top, "rev-parse", "--verify", "--quiet", "refs/remotes/{}^{{commit}}".format(base),
+                                  optional=True)
+            operations.append({"cwd": top, "command": "git push {} {}:refs/heads/{}".format(
+                edition["remote"], edition["branch"], edition["target_branch"]), "project": dict(
+                    {"from": head, "message": "Release {}{}".format(tag, gate.EDITION_MARKER),
+                     "author": edition["author"], "base": base if known else None}, **EDITION_PATHS)})
+            try:
+                pushed = (len(operations), gate.push_target(top, edition["remote"]))
+            except ValueError:
+                pushed = (len(operations), edition.get("target"))
+        elif kind == "pin" and pushed is None:
+            lines.append("Not in this review: {} (it pins what the public edition's push sends, and that push is not "
+                         "in this review).".format(step))
+        elif kind == "pin" and not pin:
+            lines.append("Not in this review: {} (name the personal environment's repository with --pin "
+                         "<directory>).".format(step))
+        elif kind == "pin":
+            path = release_submodule(pin, pushed[1], top)
+            if path is None:
+                lines.append("Not in this review: {} ({} has no submodule of the public edition's repository).".format(
+                    step, pin))
+                continue
+            operations.append({"cwd": os.path.realpath(pin), "command": shlex.join([
+                "git", "commit", "--cleanup=verbatim", "-m", "Pin {} to {}".format(path, tag)]),
+                "pin": {"submodule": path, "from": pushed[0]}})
+        else:
+            lines.append("Not in this review: {} (no Git operation the gate knows makes it).".format(step))
+    return operations, lines
+
+
+def release_command(argv):
+    """`release [--prepare [--pin <directory>]] [--language en|ja]`: (exit status, lines for standard output, lines for
+    standard error). The Turn contract's Release line `<tag form>; <publish steps>` (release_value) names the tag, the
+    form's `<n>` one more than the highest of the tags of that form (1 without one), and the steps; the release tags
+    the head of main (release_main). It prints the one confirmation's content: the tag, the commit, the steps and how
+    many commits main has since the last release, and how many Cards were closed since (gh, in the Turn contract's
+    Card repository, else the `## GitHub` one). With `--prepare` the standard output is instead the prepare-git-review
+    input of one review, bound to that commit, of the tag, its push and the steps it can prepare (release_operations),
+    and the standard error names each one it leaves out. Without a Release line, or without main, it says so and exits
+    1; with nothing since the last release it says so and names that release (with `--prepare`, exit 1)."""
+    options = word_options(argv, ("--pin", "--language"), ("--prepare",), RELEASE_USAGE)
+    language, prepare = options.get("--language", "en"), "--prepare" in options
+    if language not in RELEASE_TEXT or "--pin" in options and not prepare:
+        raise ValueError(RELEASE_USAGE)
+    if "--pin" in options and not os.path.isdir(options["--pin"]):
+        raise ValueError("--pin names the personal environment's repository, a directory.")
+    decision = gate.project_decision(os.getcwd())
+    if not decision["ddl"]:
+        raise ValueError("a release belongs to a DDL project; run this from inside the project.")
+    top, said = gate.project_root(decision), RELEASE_TEXT[language]
+    text = gate.notebook_file_text(decision, top)
+
+    def told(code, line):
+        return (code, [], [line]) if prepare else (code, [line], [])
+
+    form, sep, steps = (release_value(text) or "").partition(";")
+    shape, steps = RELEASE_FORM.fullmatch(form.strip()), [step.strip() for step in steps.split(",") if step.strip()]
+    if not (sep and shape and steps):
+        return told(1, said["unset"])
+    github = gate.github_section(text)[0]
+    branch, head, remote = release_main(top, github)
+    if head is None:
+        return told(1, said["nomain"])
+    pattern, numbers = re.compile(re.escape(shape[1]) + r"([0-9]{1,9})" + re.escape(shape[2])), {}
+    for name in (gate.git_text(top, "tag", "--list", optional=True) or "").splitlines():
+        found = pattern.fullmatch(name)
+        if found:
+            numbers[int(found[1])] = name
+    last = numbers[max(numbers)] if numbers else None
+    tag = "{}{}{}".format(shape[1], max(numbers, default=0) + 1, shape[2])
+    count = int(gate.git_text(top, "rev-list", "--count", head if last is None else "refs/tags/{}..{}".format(
+        last, head)) or 0)
+    if not count:
+        return told(1 if prepare else 0, said["nothing"].format(last))
+    if prepare:
+        operations, lines = release_operations(top, tag, head, steps, options.get("--pin"), remote)
+        return 0, [json.dumps({"language": language, "operations": operations}, ensure_ascii=False, indent=2)], lines
+    repo, cards = (gate.turn_contract(text)[0] or {}).get("Card") or github, ""
+    if repo:
+        since = None if last is None else gate.iso_seconds(gate.git_text(
+            top, "log", "-1", "--format=%cI", "refs/tags/{}^{{commit}}".format(last), optional=True))
+        closed = gate.gh_list(("issue", "list", "--repo", repo, "--state", "closed", "--limit", "200", "--json",
+                               "number,closedAt"))
+        cards = said["unread"].format(closed) if isinstance(closed, str) else said["cards"].format(sum(
+            1 for issue in closed if since is None or (gate.iso_seconds(issue.get("closedAt")) or 0) >= since))
+    names = [RELEASE_STEPS.get(step.casefold(), step) if language == "ja" else step for step in steps]
+    return 0, [said["line"].format(tag, branch, head[:7], "".join(" → " + name for name in names),
+                                   (said["since"] if last else said["first"]).format(count) + cards)], []
+
+
+# --- Watch -----------------------------------------------------------------------------------------------------------
+# A Watch reads, on this machine, the conversation records and the ledgers of the DDL projects it was opened on, for at
+# most WATCH_DAYS days. It writes its own record in the user-level store (`watch/<id>.json`, beside the Cards it
+# raised, `watch/cards.jsonl`, which the gate writes); into a watched project's ledger it writes only messages: a
+# question to a live conversation (`messages/<host>-<session>.jsonl`), and a note for that project's Turn, to its live
+# lead the same way, else to `messages/turn-next.jsonl` for the next one. One Watch per project.
+
+WATCH_USAGE = ("usage: ddl_gate.py watch open [--projects <a,b>] [--days <n>] [--language en|ja] "
+               "| watch scan [--language en|ja] | watch close [--language en|ja] "
+               "| watch ask --to <host>-<session> --text <question> [--language en|ja] "
+               "| watch tell --project <dir> --text <what was seen> [--language en|ja] "
+               "| watch --taken <project> [--language en|ja]")
+WATCH_VERBS = {"open": ("--projects", "--days", "--language"), "scan": ("--language",), "close": ("--language",),
+               "ask": ("--to", "--text", "--language"), "tell": ("--project", "--text", "--language")}
+WATCH_DAYS = 7  # the longest a Watch lasts, the days a scan counts, and the days a closed Card's finding is counted
+WATCH_SINCE = 14 * DAY  # how far back the conversations go that make a project a candidate
+WATCH_FAILS = 3  # failures of one command in one project that make it look stuck
+WATCH_LONGEST = 1000  # characters of a question or a note, on one line
+WATCH_HEAD = 50  # lines of a Claude transcript read for the working directory it names
+WATCH_SESSION = (("CLAUDE_CODE_SESSION_ID", "claude"), ("CODEX_THREAD_ID", "codex"))  # where a host names its session
+WATCH_FILE = re.compile(r"(W-[0-9a-f]{12})\.json")
+WATCH_FAILED = {"claude": re.compile(r"(?:<error>)?\s*Exit code (-?[0-9]+)"),
+                "codex": re.compile(r"(?:Exit code|Process exited with code)[: ]*(-?[0-9]+)")}
+WATCH_MARKS = ('"kind":"denied"', '"kind":"asked"', '"kind":"session-start"')  # what a scan reads of a ledger
+WATCH_WORDS = {
+    "ja": {"opened": "Watch を開きました: {} つのプロジェクトの会話の記録を読みます（期限 {}）", "reads": "読むプロジェクト: {}",
+           "candidates": "Watch の候補（この 14 日に DDL の会話があったプロジェクト）: {} つ",
+           "candidate": "{}（{}）: 会話 {} 件、最後 {}",
+           "pick": "読むプロジェクトを --projects で名指してください（例: --projects {}）",
+           "none": "この 14 日に DDL の会話があったプロジェクトはありません", "comma": "、",
+           "head": "Watch（期限 {}）: この {} 日、{} つのプロジェクトの会話 {} 件と台帳を読みました",
+           "unread": "（読めない記録 {} 件）", "place": "{} = {}（{}、project={}）: 会話 {} 件", "versions": " · 版 {}",
+           "live": " · いま動いている会話: {}", "off": "{} = {}: 読みません（DDL-WATCH: off）",
+           "found": "所見 {} 件:", "nothing": "所見はありません", "name": "プロジェクト {}",
+           "counts": "（{} 回、{} つのプロジェクト: {}）", "denied-": "ゲートが規則 {} で呼び出しを断った",
+           "asked-in-mandate": "委任の内で人に尋ねた", "said-again": "オーナーが同じ指示をもう一度言った",
+           "failing": "{} で同じコマンドが {} 回失敗している: {}",
+           "card": "#{}: 閉じてから {} 日、同じ所見 {} 回", "counted": "（数え終わり）",
+           "cardunread": "#{}: 読めませんでした（{}）",
+           "ask": "ヒアリングを送りました → {} の {}（{}）: {}", "tell": "{} の Turn（{}）に伝えました: {}",
+           "queued": "{} の Turn は動いていません。次にその Turn が開いたときに届きます: {}",
+           "taken": "{} の会話から上げた Card {} 枚: {}。持ち込んだ名前、ファイル、会話の文 {}",
+           "untaken": "{} の会話から上げた Card はありません", "skipped": "（読めない Card {} 枚を除く）",
+           "cardhead": "#{} {}（{}）", "carried": "持ち込み: {}", "comment": "コメント:",
+           "replaced": "{} {} の Watch は 2 時間より長く黙っていたので引き継ぎました（その記録は引き継ぎ済みとして残ります）",
+           "closed": "Watch を閉じました（{}）。このプロジェクトでは別の会話が Watch を開けます",
+           "kinds": {"name": "名前", "repository": "リポジトリ", "path": "パス", "conversation text": "会話の文",
+                     "unchecked": "会話の文は読み終えられず未確認"}},
+    "en": {"opened": "Watch opened: it reads the conversation records of {} projects (until {})",
+           "reads": "Projects read: {}",
+           "candidates": "Watch candidates (projects with DDL conversations in the last 14 days): {}",
+           "candidate": "{} ({}): {} conversations, last {}",
+           "pick": "Name the projects to read with --projects (such as --projects {})",
+           "none": "No project had DDL conversations in the last 14 days", "comma": ", ",
+           "head": "Watch (until {}): read the last {} days of {} projects, {} conversations and their ledgers",
+           "unread": " ({} records not read)", "place": "{} = {} ({}, project={}): {} conversations",
+           "versions": " · version {}",
+           "live": " · live: {}", "off": "{} = {}: not read (DDL-WATCH: off)",
+           "found": "Findings {}:", "nothing": "No findings", "name": "project {}",
+           "counts": " ({} times, {} projects: {})", "denied-": "the gate refused calls by its rule {}",
+           "asked-in-mandate": "asked the human inside a mandate",
+           "said-again": "the owner said the same instruction again",
+           "failing": "{}: the same command failed {} times: {}",
+           "card": "#{}: {} days since it closed, the same finding {} times", "counted": " (counting done)",
+           "cardunread": "#{}: could not be read ({})",
+           "ask": "Hearing sent → {}'s {} ({}): {}", "tell": "Told {}'s Turn ({}): {}",
+           "queued": "{} has no Turn running; its next Turn gets this when it opens: {}",
+           "taken": "Cards raised from {}'s conversations: {}: {}. Names, files and conversation sentences carried: "
+                    "{}",
+           "untaken": "No Card was raised from {}'s conversations", "skipped": " (leaving out {} Cards not read)",
+           "cardhead": "#{} {} ({})", "carried": "Carried: {}", "comment": "Comment:",
+           "replaced": "It takes over from the Watch of {} {}, silent for more than 2 hours (that record stays, marked "
+                       "as taken over)",
+           "closed": "Watch closed ({}). Another conversation can open this project's Watch now",
+           "kinds": {"name": "name", "repository": "repository", "path": "path",
+                     "conversation text": "conversation text",
+                     "unchecked": "conversation text not checked: the records could not all be read"}}}
+
+
+def watch_caller():
+    """(host, session) of the conversation that runs this command, as its host names it in the environment
+    (WATCH_SESSION), or (None, None)."""
+    for name, host in WATCH_SESSION:
+        if os.environ.get(name):
+            return host, os.environ[name]
+    return None, None
+
+
+def watch_date(seconds):
+    """The local date of a moment (seconds since the epoch), `2026-12-26`."""
+    import time
+    return time.strftime("%Y-%m-%d", time.localtime(seconds))
+
+
+def watch_directory():
+    """Where the user-level store keeps the Watches (`<store>/watch`); nothing is created."""
+    return os.path.join(gate.grant_store(), gate.WATCH_DIR)
+
+
+def watch_records():
+    """The Watch records of the store {id, host, session, project, projects, opened, expires}: each `W-<12 hex>.json`
+    whose object carries its own ID, its session, its project, the list of the projects it reads and an expiry the gate
+    reads; any other file is passed over."""
+    directory, found = watch_directory(), []
+    try:
+        names = sorted(os.listdir(directory))
+    except OSError:
+        return found
+    for name in names:
+        match = WATCH_FILE.fullmatch(name)
+        if not match:
+            continue
+        try:
+            with open(os.path.join(directory, name), encoding="utf-8") as fh:
+                record = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict) and record.get("id") == match[1] and isinstance(record.get("session"), str) \
+                and isinstance(record.get("project"), str) and isinstance(record.get("projects"), list) \
+                and all(isinstance(root, str) for root in record["projects"]) \
+                and gate.iso_seconds(record.get("expires")) is not None:
+            found.append(record)
+    return found
+
+
+def watch_rows():
+    """The rows of `watch/cards.jsonl`, the Cards the gate saw a Watch raise: {card (a number from 1), repo, project
+    (the watched project's root the finding came from), key (the finding's), at}; a line that is no such row is passed
+    over."""
+    try:
+        with open(os.path.join(watch_directory(), gate.WATCH_CARDS), encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()
+    except OSError:
+        return []
+    rows = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and type(row.get("card")) is int and row["card"] > 0 \
+                and isinstance(row.get("repo"), str) and row["repo"]:
+            rows.append(row)
+    return rows
+
+
+def project_watch(root, now, session=None):
+    """The Watch of the project at `root` that is not over (gate.watch_over: run out, closed or taken over), the latest
+    opened (with `session`, that conversation's own), or None."""
+    found = [record for record in watch_records() if record["project"] == root
+             and not gate.watch_over(record, now) and session in (None, record["session"])]
+    return max(found, key=lambda record: str(record.get("opened")), default=None)
+
+
+def own_watch(word, now):
+    """(ledger root, Watch) of the conversation that runs `watch <word>`: the Watch it opened in this project, which
+    alone asks and tells; ValueError without one."""
+    root, _ = gate.cwd_ledger()
+    if not root:
+        raise ValueError("a Watch belongs to a DDL project; run this from inside the project.")
+    host, session = watch_caller()
+    watch = project_watch(root, now, session) if session else None
+    if watch is None or watch.get("host") != host:
+        raise ValueError("watch {} runs in the Watch's own conversation, and this conversation has no Watch open in "
+                         "this project (watch open opens one).".format(word))
+    return root, watch
+
+
+def watch_root(cwd, known):
+    """The ledger root of the DDL project the working directory `cwd` lies in, None outside one; each `cwd` is looked
+    up once, in `known`."""
+    if not isinstance(cwd, str) or not cwd:
+        return None
+    if cwd not in known:
+        known[cwd] = gate.ledger_root(gate.project_decision(cwd))
+    return known[cwd]
+
+
+def made_up(watch, root, language):
+    """The name a Watch's lines give the project at `root`: `プロジェクト A`, `project B`, … by its place in the
+    Watch's list, never its own name."""
+    index = watch["projects"].index(root)
+    return WATCH_WORDS[language]["name"].format(chr(ord("A") + index) if index < 26 else index + 1)
+
+
+def record_place(host, path):
+    """(session, working directory) of a conversation record: of a Claude transcript its name and the first `cwd`
+    among its first WATCH_HEAD lines, of a Codex rollout its thread and the cwd of its `session_meta`; (None, None) for
+    a worker's rollout (one that names the thread that started it). OSError when it cannot be read."""
+    if host == "codex":
+        thread, parent = rollout_parent(path)
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            first = fh.readline(META_LINE)
+        try:
+            payload = json.loads(first).get("payload")
+        except (ValueError, RecursionError, AttributeError):
+            payload = None
+        cwd = payload.get("cwd") if isinstance(payload, dict) else None
+        return (None, None) if parent or not thread else (thread, cwd if isinstance(cwd, str) else None)
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for number, line in enumerate(fh):
+            if number >= WATCH_HEAD:
+                break
+            try:
+                entry = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            if isinstance(entry, dict) and isinstance(entry.get("cwd"), str) and entry["cwd"]:
+                return os.path.basename(path)[:-len(".jsonl")], entry["cwd"]
+    return os.path.basename(path)[:-len(".jsonl")], None
+
+
+def codex_command(payload):
+    """The command line a Codex shell call runs (a `function_call` whose arguments name a command, a
+    `local_shell_call`): `bash -lc <line>` is the line itself, other words are joined as a shell reads them; None for
+    another call."""
+    if payload.get("type") == "local_shell_call":
+        action = payload.get("action")
+        given = action.get("command") if isinstance(action, dict) else None
+    else:
+        arguments = payload.get("arguments")
+        try:
+            arguments = json.loads(arguments) if isinstance(arguments, str) else arguments
+        except (ValueError, RecursionError):
+            return None
+        given = (arguments.get("command") or arguments.get("cmd")) if isinstance(arguments, dict) else None
+    if isinstance(given, list) and given and all(isinstance(word, str) for word in given):
+        return given[2] if len(given) == 3 and given[1] in ("-c", "-lc") else shlex_join(given)
+    return given if isinstance(given, str) and given.strip() else None
+
+
+def codex_failed(output):
+    """Whether a Codex shell call's output says its command exited with a status other than 0: the exit code of its
+    metadata, else the one its text states (WATCH_FAILED)."""
+    if isinstance(output, str):
+        try:
+            parsed = json.loads(output)
+        except (ValueError, RecursionError):
+            parsed = None
+        output = parsed if isinstance(parsed, dict) else output
+    if isinstance(output, dict):
+        meta = output.get("metadata")
+        code = meta.get("exit_code") if isinstance(meta, dict) else None
+        if type(code) is int:
+            return code != 0
+        output = output.get("output")
+    said = WATCH_FAILED["codex"].search(output[:400]) if isinstance(output, str) else None
+    return bool(said) and int(said[1]) != 0
+
+
+def watch_reading(host, path, since):
+    """What a scan reads of one conversation record, of its entries from `since` (seconds since the epoch) on, an
+    entry without a time not counted: {prompts: [(moment, text)], fails: [(moment, command)]}. The prompts are what the
+    human typed (gate.is_human_prompt_claude, a dialog's answer aside; Codex's `user_message` events); the failures are
+    the shell calls whose result says the command exited with a status other than 0 (a hook's refusal is none).
+    A Claude worker's entries (a sidechain) are not the lead's. OSError when the record cannot be read."""
+    found, calls = {"prompts": [], "fails": []}, {}
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                entry = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            payload = entry.get("payload") if isinstance(entry, dict) else None
+            if not isinstance(entry, dict) or host == "codex" and not isinstance(payload, dict) \
+                    or host == "claude" and entry.get("isSidechain"):
+                continue
+            moment = gate.iso_seconds(entry.get("timestamp"))
+            counted = moment is not None and moment >= since
+            if host == "codex":
+                kind, part = entry.get("type"), payload.get("type")
+                ident = payload.get("call_id") or payload.get("id")
+                if kind == "event_msg" and part == "user_message" and counted \
+                        and isinstance(payload.get("message"), str):
+                    found["prompts"].append((moment, payload["message"]))
+                elif kind == "response_item" and part in ("function_call", "local_shell_call") \
+                        and isinstance(ident, str):
+                    calls[ident] = codex_command(payload)
+                elif kind == "response_item" and part == "function_call_output" and counted \
+                        and isinstance(ident, str) and calls.get(ident) and codex_failed(payload.get("output")):
+                    found["fails"].append((moment, calls[ident]))
+                continue
+            if counted and "toolUseResult" not in entry and gate.is_human_prompt_claude(entry):
+                attachment = entry.get("attachment")
+                found["prompts"].append((moment, plain_text(attachment.get("prompt")) if isinstance(attachment, dict)
+                                         else gate.claude_text(entry)))
+            for block in gate.entry_blocks(entry):
+                ident = block.get("id") if block.get("type") == "tool_use" else block.get("tool_use_id")
+                if not isinstance(ident, str):
+                    continue
+                if block.get("type") == "tool_use" and block.get("name") == "Bash" \
+                        and isinstance(block.get("input"), dict):
+                    calls[ident] = block["input"].get("command")
+                elif block.get("type") == "tool_result" and block.get("is_error") is True and counted \
+                        and isinstance(calls.get(ident), str):
+                    said = WATCH_FAILED["claude"].match(plain_text(block.get("content")))
+                    if said and int(said[1]) != 0:
+                        found["fails"].append((moment, calls[ident]))
+    return found
+
+
+def watch_ledger(root, since):
+    """([(finding key, moment)], [DDL versions]) of the ledger of the project at `root` from `since` on: each denial by
+    the gate (`denied-<rule>`), each question put to the human inside a mandate (`asked-in-mandate`: a report asked
+    while a grant of the project was in force, not that grant's own, whose kind is `decision`: kinds_of; a plan, a
+    confirmation, a gate or a Git review is none), and the versions the conversations there started with (their
+    SessionStart line's `version`), in the order first seen."""
+    found, versions = [], []
+    windows = [(gate.iso_seconds(record.get("approvedAt")), gate.iso_seconds(record["grant"].get("expires")),
+                record["id"]) for record in gate.grant_records(gate.project_key(root))]
+    for event in gate.ledger_rows(root, WATCH_MARKS):
+        moment, kind, ident = gate.iso_seconds(event.get("ts")), event.get("kind"), event.get("id")
+        if moment is None or moment < since:
+            continue
+        if kind == "denied":
+            rule = re.sub(r"[^a-z0-9]+", "-", str(event.get("rule") or "").lower()).strip("-")
+            found.append(("denied-" + (rule or "unnamed"), moment))
+        elif kind == "asked" and isinstance(ident, str) and ident.startswith("R-") \
+                and gate.PREPARED_ID.fullmatch(ident) \
+                and any(start is not None and end is not None and start <= moment < end and name != ident
+                        for start, end, name in windows) \
+                and kinds_of(ident, prepared_record(ident)[0]) == ["decision"]:
+            found.append(("asked-in-mandate", moment))
+        elif kind == "session-start" and isinstance(event.get("version"), str) and event["version"] not in versions:
+            versions.append(event["version"])
+    return found, versions
+
+
+def watch_closed(watch, now):
+    """[(card, finding key, the moment it closed, None)] of each Card raised from the Watch's projects (watch_rows; one
+    per Card, its latest key) that closed in the last FIELD_DAYS days, read with gh, and [(card, key, None, why)] for
+    one gh could not read."""
+    keys = {}
+    for row in watch_rows():
+        if row.get("project") in watch["projects"] and isinstance(row.get("key"), str) and row["key"]:
+            keys[(row["repo"], row["card"])] = row["key"]
+    found = []
+    for (repo, card), key in keys.items():
+        issue = gate.gh_list(("issue", "view", str(card), "--repo", repo, "--json", "number,state,closedAt"), dict)
+        if isinstance(issue, str):
+            found.append((card, key, None, issue))
+            continue
+        closed = gate.iso_seconds(issue.get("closedAt")) if issue.get("state") == "CLOSED" else None
+        if closed is not None and now - closed <= FIELD_DAYS * DAY:
+            found.append((card, key, closed, None))
+    return found
+
+
+def watch_scan(watch, language, now):
+    """`watch scan`'s lines (WATCH_WORDS). Of each project the Watch reads (one whose instruction file now says
+    `→ DDL-WATCH: off` is passed over), the conversation records on this machine of the last WATCH_DAYS days
+    (observed_files; the Watch's own aside) and its ledger (watch_ledger): a head line, a line per project (its made-up
+    name with its own name and root, which `watch tell` takes, and its project key, which a Card's mark names; its
+    conversations, the DDL versions they started with and the conversations live there, which `watch ask` takes), then
+    the findings, one line each with its class and key: `ddl` first (a DDL rule or mechanism: a denial by a rule, a
+    question inside a mandate, the owner saying an instruction again in one conversation), with its count and the
+    projects under their made-up names, then `project` (one command failing WATCH_FAILS times or more in one project);
+    last, for each Card of watch_closed, the times its finding was seen in the WATCH_DAYS days after it closed. It
+    writes nothing."""
+    import hashlib
+    text, window = WATCH_WORDS[language], now - WATCH_DAYS * DAY
+    places = [root for root in watch["projects"] if not gate.watch_opted_out(root)]
+    cards = watch_closed(watch, now)
+    start = min([window] + [closed for _, _, closed, _ in cards if closed is not None])
+    seen, occurrences, known, unread = {root: 0 for root in places}, [], {}, 0
+    for item in observed_files(os.path.expanduser("~"), start):
+        if "notRead" in item:
+            unread += 1
+            continue
+        try:
+            session, cwd = record_place(item["host"], item["path"])
+            root = watch_root(cwd, known)
+            if session is None or session == watch["session"] or root not in seen:
+                continue
+            reading = watch_reading(item["host"], item["path"], start)
+        except OSError:
+            unread += 1
+            continue
+        seen[root] += item["modified"] >= window
+        heard = set()
+        for moment, prompt in reading["prompts"]:
+            words = " ".join(prompt.split()).casefold()
+            if len(words) >= 4 and not words.startswith(("/", "<")):
+                if words in heard:
+                    occurrences.append(("said-again", "ddl", root, moment, None))
+                heard.add(words)
+        for moment, command in reading["fails"]:
+            line = " ".join(command.split())
+            digest = hashlib.sha256((root + "\0" + line).encode("utf-8", "surrogateescape")).hexdigest()[:8]
+            occurrences.append(("failing-check-" + digest, "project", root, moment, line))
+    versions = {}
+    for root in places:
+        signals, versions[root] = watch_ledger(root, start)
+        occurrences += [(key, "ddl", root, moment, None) for key, moment in signals]
+    groups = {}
+    for key, kind, root, moment, detail in occurrences:
+        if moment >= window:
+            group = groups.setdefault(key, {"class": kind, "count": 0, "roots": [], "detail": detail})
+            group["count"] += 1
+            group["roots"] += [] if root in group["roots"] else [root]
+    findings = sorted(((key, group) for key, group in groups.items()
+                       if group["class"] == "ddl" or group["count"] >= WATCH_FAILS),
+                      key=lambda pair: (pair[1]["class"] != "ddl", -pair[1]["count"], pair[0]))
+    lines = [text["head"].format(watch_date(gate.iso_seconds(watch["expires"])), WATCH_DAYS, len(places),
+                                 sum(seen.values())) + (text["unread"].format(unread) if unread else "")]
+    for root in watch["projects"]:
+        name = made_up(watch, root, language)
+        if root not in seen:
+            lines.append(text["off"].format(name, os.path.basename(root)))
+            continue
+        live = gate.live_conversations(root, gate.live_rows(root, now), now, watch["session"])
+        lines.append(text["place"].format(name, os.path.basename(root), root, gate.project_key(root), seen[root]) + (
+            text["versions"].format(text["comma"].join(versions[root])) if versions[root] else "") + (
+            text["live"].format(text["comma"].join("{}{}-{}".format(entry["kind"] + " " if entry["kind"] else "",
+                                                                    entry["host"], entry["session"])
+                                                   for entry in live)) if live else ""))
+    lines.append(text["found"].format(len(findings)) if findings else text["nothing"])
+    for key, group in findings:
+        names = [made_up(watch, root, language) for root in group["roots"]]
+        said = text["failing"].format(names[0], group["count"], gate.shown(group["detail"], 80)) \
+            if group["class"] == "project" else (text["denied-"].format(key[len("denied-"):])
+                                                 if key.startswith("denied-") else text[key]) + text["counts"].format(
+                group["count"], len(names), text["comma"].join(names))
+        lines.append("[{}] {}: {}".format(group["class"], key, said))
+    for card, key, closed, problem in cards:
+        if problem is not None:
+            lines.append(text["cardunread"].format(card, problem))
+            continue
+        days = int((now - closed) // DAY)
+        count = sum(1 for found, _, _, moment, _ in occurrences
+                    if found == key and closed <= moment < closed + WATCH_DAYS * DAY)
+        lines.append(text["card"].format(card, min(days, WATCH_DAYS), count) + (
+            text["counted"] if days >= WATCH_DAYS else ""))
+    return lines
+
+
+def watch_candidates(home, now):
+    """{root: {conversations, last}} of the DDL projects whose conversations on this machine changed in the last
+    WATCH_SINCE seconds (observed_files; the working directory a record names makes its project, record_place), the
+    latest first, each whose instruction file says `→ DDL-WATCH: off` left out."""
+    found, known = {}, {}
+    for item in observed_files(home, now - WATCH_SINCE):
+        try:
+            session, cwd = record_place(item["host"], item["path"]) if "notRead" not in item else (None, None)
+        except OSError:
+            continue
+        root = watch_root(cwd, known) if session else None
+        if root:
+            entry = found.setdefault(root, {"conversations": 0, "last": 0})
+            entry["conversations"] += 1
+            entry["last"] = max(entry["last"], item["modified"])
+    return {root: found[root] for root in sorted(found, key=lambda root: -found[root]["last"])
+            if not gate.watch_opted_out(root)}
+
+
+def watch_project(word, candidates):
+    """The ledger root of the project `--projects` names by `word`: a candidate's (its root's last component), else the
+    DDL project of a directory; ValueError for another word, a name two candidates share, or a project whose
+    instruction file says `→ DDL-WATCH: off`."""
+    named = [root for root in candidates if os.path.basename(root) == word]
+    if len(named) > 1:
+        raise ValueError("{} names {} projects ({}); name one by its directory.".format(word, len(named),
+                                                                                         ", ".join(named)))
+    path = os.path.expanduser(word)
+    root = named[0] if named else watch_root(os.path.realpath(path), {}) if word and os.path.isdir(path) else None
+    if root is None:
+        raise ValueError("{} is no project with DDL conversations on this machine in the last 14 days, nor the "
+                         "directory of a DDL project.".format(word))
+    if gate.watch_opted_out(root):
+        raise ValueError("{} is never watched: its instruction file says → DDL-WATCH: off.".format(word))
+    return root
+
+
+def watch_mandate(host, session):
+    """The grant record of the owner's one approval of a Watch that the conversation (host, session) leads, or None: an
+    active plan grant (gate.active_grants, no Turn's) whose commands name `card` for this project's own `## GitHub`
+    repository (gate.card_repository), with a Run started from it whose bound lead is that conversation
+    (gate.grant_reach); of several, the one that runs out last. Also the repository, or None without `## GitHub`."""
+    decision = gate.project_decision(os.getcwd())
+    root = gate.ledger_root(decision)
+    github = gate.github_section(gate.notebook_file_text(decision, gate.project_root(decision)))[0]
+    if not root or not github:
+        return None, github
+    records = [record for record in gate.active_grants(decision) if not record["grant"].get("turn")
+               and "card" in record["grant"]["commands"]
+               and str(gate.card_repository(record) or "").lower() == github.lower()]
+    reach = gate.grant_reach(root, host, session, records) if records else {}
+    led = [record for record in records if reach.get(record["id"]) == "lead"]
+    return max(led, key=lambda record: gate.iso_seconds(record["grant"]["expires"]) or 0, default=None), github
+
+
+def watch_open(options, language, now):
+    """`watch open`: without `--projects`, the candidates (watch_candidates) and how to name them; with it, the Watch
+    of this project recorded for this conversation (its host's session, watch_caller) over the projects it names:
+    `watch/<id>.json`, a `watch` ledger line here, and what it reads and until when. It lasts `--days` days
+    (WATCH_DAYS at most and by default) and no longer than the owner's one approval of it, which this conversation
+    must lead (watch_mandate). The project's Watch that is not over (gate.live_watch) refuses another conversation's,
+    named, until its conversation has been silent for gate.WATCH_SILENT; then that record is kept, marked `replaced`.
+    The same conversation opening again keeps its Watch's ID and when it opened, so what its scans read starts no
+    later. No record is removed."""
+    text = WATCH_WORDS[language]
+    root, _ = gate.cwd_ledger()
+    if not root:
+        raise ValueError("a Watch belongs to a DDL project; open it from inside the project.")
+    host, session = watch_caller()
+    if not session:
+        raise ValueError("watch open runs in the conversation that becomes the Watch, whose host names its session "
+                         "({}); none is named here.".format(", ".join(name for name, _ in WATCH_SESSION)))
+    days = options.get("--days", str(WATCH_DAYS))
+    if not re.fullmatch(r"[1-9][0-9]?", days) or int(days) > WATCH_DAYS:
+        raise ValueError("--days takes a whole number of days from 1 to {}.".format(WATCH_DAYS))
+    candidates = watch_candidates(os.path.expanduser("~"), now)
+    if "--projects" not in options:
+        if not candidates:
+            return [text["none"]]
+        return [text["candidates"].format(len(candidates))] + [
+            text["candidate"].format(os.path.basename(place), place, entry["conversations"], watch_date(entry["last"]))
+            for place, entry in candidates.items()] + [
+            text["pick"].format(",".join(map(os.path.basename, candidates)))]
+    projects = []
+    for word in options["--projects"].split(","):
+        place = watch_project(word.strip(), candidates)
+        projects += [] if place in projects else [place]
+    other = gate.live_watch(root, now)
+    mine = other if other is not None and (other.get("host"), other.get("session")) == (host, session) else None
+    if other is not None and mine is None and not gate.watch_silent(other, now):
+        raise ValueError("a Watch is open in this project already: {} {}, until {}; one project has one Watch, and it "
+                         "stays until it runs out or its own conversation runs watch close.".format(
+                             other.get("host"), other.get("session"),
+                             watch_date(gate.iso_seconds(other.get("expires")) or now)))
+    mandate, github = watch_mandate(host, session)
+    if mandate is None:
+        raise ValueError("a Watch opens only under the owner's one approval of it, and this conversation leads none. "
+                         "Ask that approval first: a plan that says what the Watch reads and until when, whose grant "
+                         "names the command class card for this project's ## GitHub repository ({}); once it is "
+                         "approved, start its Run and lead it here, then open the Watch.".format(
+                             github or "the design doc names none yet"))
+    ends = min(now + int(days) * DAY, gate.iso_seconds(mandate["grant"]["expires"]))
+    opened = mine.get("opened") if mine and gate.iso_seconds(mine.get("opened")) is not None else gate.utc_stamp(now)
+    record = {"id": mine["id"] if mine else "W-" + secrets.token_hex(6), "host": host, "session": session,
+              "project": root, "projects": projects, "opened": opened, "expires": gate.utc_stamp(ends),
+              "mandate": mandate["id"]}
+    gate.private_directory(watch_directory())
+    gate.write_whole(os.path.join(watch_directory(), record["id"] + ".json"),
+                     json.dumps(record, ensure_ascii=False, indent=1) + "\n")
+    lines = []
+    if other is not None and mine is None:  # silent long enough: kept, marked as taken over
+        gate.write_whole(os.path.join(watch_directory(), other["id"] + ".json"), json.dumps(
+            dict(other, replaced={"by": record["id"], "at": gate.utc_stamp(now)}), ensure_ascii=False, indent=1) + "\n")
+        lines.append(text["replaced"].format(other.get("host"), other.get("session")))
+    gate.ledger_event(root, host, session, "watch", watch=record["id"], projects=len(projects),
+                      expires=record["expires"], mandate=mandate["id"])
+    return [text["opened"].format(len(projects), watch_date(ends)),
+            text["reads"].format(text["comma"].join(map(os.path.basename, projects)))] + lines
+
+
+def watch_close(language, now):
+    """`watch close`: the project's Watch (gate.live_watch), when this conversation opened it, marked `closed`, and a
+    `watch-closed` ledger line; ValueError for no Watch or another conversation's."""
+    root, _ = gate.cwd_ledger()
+    if not root:
+        raise ValueError("a Watch belongs to a DDL project; run this from inside the project.")
+    host, session = watch_caller()
+    watch = gate.live_watch(root, now)
+    if watch is None:
+        raise ValueError("no Watch is open in this project.")
+    if (watch.get("host"), watch.get("session")) != (host, session):
+        raise ValueError("the Watch here is {} {}'s; only the conversation that opened it closes it.".format(
+            watch.get("host"), watch.get("session")))
+    gate.write_whole(os.path.join(watch_directory(), watch["id"] + ".json"),
+                     json.dumps(dict(watch, closed=gate.utc_stamp(now)), ensure_ascii=False, indent=1) + "\n")
+    gate.ledger_event(root, host, session, "watch-closed", watch=watch["id"])
+    return [WATCH_WORDS[language]["closed"].format(watch["id"])]
+
+
+def watch_said(options):
+    """The `--text` of `watch ask` and `watch tell` on one line (its whitespace runs one space); ValueError when it
+    is empty or longer than WATCH_LONGEST characters."""
+    said = " ".join(str(options.get("--text") or "").split())
+    if not said:
+        raise ValueError(WATCH_USAGE)
+    if len(said) > WATCH_LONGEST:
+        raise ValueError("--text is one line of at most {} characters.".format(WATCH_LONGEST))
+    return said
+
+
+def watch_carried(watch, place, said):
+    """ValueError when a question or note for the project at `place` carries what the Watch read in another project
+    it watches: that project's name, repository, path or a line of its conversations (gate.watch_scan_text against the
+    Watch's projects but `place`, whose own words may go to it), or when that could not be read to the end."""
+    kinds = gate.watch_scan_text(said, dict(watch, projects=[root for root in watch["projects"] if root != place]))
+    carried = [kind for kind in kinds if kind != gate.WATCH_UNCHECKED]
+    if carried:
+        raise ValueError("--text carries what this Watch read in another project it watches ({}); say it with made-up "
+                         "names (project B) or counts, and send it again.".format(", ".join(carried)))
+    if kinds:
+        raise ValueError("the conversation records of the other projects this Watch reads could not all be read to "
+                         "check --text for lines copied from them; send it again (the reading goes on from where it "
+                         "stopped).")
+
+
+def watch_message(root, conversation, watch, said, kind):
+    """Add one message line {from: watch, watch, text, at, kind} for the conversation (host, session) of the project
+    at `root` (gate.message_file), or with `conversation` None for the next lead of a Turn there (`turn-next.jsonl`),
+    which the gate hands it before its next tool call. No link is followed; OSError when the ledger cannot take it."""
+    directory = os.path.join(gate.ledger_directory(root), gate.MESSAGES)
+    try:
+        os.mkdir(directory, 0o700)
+    except FileExistsError:
+        pass
+    if os.path.islink(directory) or not os.path.isdir(directory):
+        raise OSError("{} is no directory of the ledger's own".format(os.path.join(gate.LEDGER, gate.MESSAGES)))
+    line = json.dumps({"from": "watch", "watch": watch["id"], "text": said, "at": gate.utc_stamp(), "kind": kind},
+                      ensure_ascii=False) + "\n"
+    path = os.path.join(directory, gate.TURN_NEXT) if conversation is None else gate.message_file(root, *conversation)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        os.write(fd, line.encode("utf-8"))
+    finally:
+        os.close(fd)
+
+
+def watch_ask(options, language, now):
+    """`watch ask --to <host>-<session> --text <question>`: the question as a message to that conversation, which must
+    be live (gate.live_conversations) in a project the Watch reads, the Watch's own conversation aside, and which
+    carries nothing of the Watch's other projects (watch_carried)."""
+    target, said = options.get("--to") or "", watch_said(options)
+    host, _, session = target.partition("-")
+    if host not in gate.RUNTIMES or not session:
+        raise ValueError(WATCH_USAGE)
+    _, watch = own_watch("ask", now)
+    for place in watch["projects"]:
+        if gate.watch_opted_out(place):
+            continue
+        for entry in gate.live_conversations(place, gate.live_rows(place, now), now, watch["session"]):
+            if (entry["host"], entry["session"]) == (host, session):
+                watch_carried(watch, place, said)
+                watch_message(place, (host, session), watch, said, "ask")
+                return [WATCH_WORDS[language]["ask"].format(made_up(watch, place, language), entry["kind"] or
+                                                            gate.HOST_NAMES.get(host, host), target, said)]
+    raise ValueError("{} is no live conversation of a project this Watch reads (none wrote a ledger line in the last "
+                     "{} minutes); watch scan names the live ones.".format(target, gate.LIVE_SECONDS // 60))
+
+
+def watch_tell(options, language, now):
+    """`watch tell --project <dir> --text <what was seen>`: the note as a message to the Turn of that project (one the
+    Watch reads, by its directory or its name): its live Turn Run lead, else `turn-next`, which its next Turn gets. It
+    carries nothing of the Watch's other projects (watch_carried)."""
+    text, said, word = WATCH_WORDS[language], watch_said(options), options.get("--project") or ""
+    if not word:
+        raise ValueError(WATCH_USAGE)
+    _, watch = own_watch("tell", now)
+    path = os.path.expanduser(word)
+    named = watch_root(os.path.realpath(path), {}) if os.path.isdir(path) else None
+    places = [place for place in watch["projects"]
+              if place == named or named is None and os.path.basename(place) == word]
+    if len(places) != 1 or gate.watch_opted_out(places[0]):
+        raise ValueError("{} is no project this Watch reads.".format(word))
+    place, name = places[0], made_up(watch, places[0], language)
+    watch_carried(watch, place, said)
+    turn = next((entry for entry in gate.live_conversations(place, gate.live_rows(place, now), now, watch["session"])
+                 if entry["kind"] == "Turn"), None)
+    if turn is None:
+        watch_message(place, None, watch, said, "tell")
+        return [text["queued"].format(name, said)]
+    watch_message(place, (turn["host"], turn["session"]), watch, said, "tell")
+    return [text["tell"].format(name, "{}-{}".format(turn["host"], turn["session"]), said)]
+
+
+def watch_taken(options, language):
+    """`watch --taken <project>` (its directory or its name): every Card raised from that project (watch_rows), whole
+    as gh reads it (title, state, body, comments), and the names, files and conversation sentences of the watched
+    projects found in them (gate.watch_scan_text against the Watch that raised the Card, else the latest that read the
+    project, else one that reads that project alone): a head line with their count, then each Card."""
+    text, word = WATCH_WORDS[language], options.get("--taken") or ""
+    if not word:
+        raise ValueError(WATCH_USAGE)
+    path = os.path.expanduser(word)
+    named = watch_root(os.path.realpath(path), {}) if os.path.isdir(path) else None
+    cards = {}
+    for row in watch_rows():
+        if isinstance(row.get("project"), str) and (row["project"] == named if named
+                                                    else os.path.basename(row["project"]) == word):
+            cards.setdefault((row["repo"], row["card"]), (row["project"], row.get("watch")))
+    if not cards:
+        return [text["untaken"].format(word)]
+    records, blocks, carried, skipped = watch_records(), [], 0, 0
+    for (repo, card), (root, raised) in cards.items():
+        issue = gate.gh_list(("issue", "view", str(card), "--repo", repo, "--json",
+                              "number,title,body,state,comments"), dict)
+        if isinstance(issue, str):
+            skipped += 1
+            blocks.append(text["cardunread"].format(card, issue))
+            continue
+        title, body = str(issue.get("title") or ""), str(issue.get("body") or "")
+        comments = [comment["body"] for comment in issue.get("comments") or ()
+                    if isinstance(comment, dict) and isinstance(comment.get("body"), str)]
+        watch = next((record for record in records if record["id"] == raised and root in record["projects"]),
+                     None) or max((record for record in records if root in record["projects"]),
+                                  key=lambda record: str(record.get("opened")), default=None) or {
+            "id": None, "host": None, "session": None, "project": None, "projects": [root], "opened": None,
+            "expires": None}
+        found = list(gate.watch_scan_text("\n".join([title, body] + comments), watch) or ())
+        kinds = [kind for kind in found if kind != gate.WATCH_UNCHECKED]
+        carried += len(kinds)
+        blocks.append(text["cardhead"].format(card, title, issue.get("state") or "?"))
+        blocks += [text["carried"].format(text["comma"].join(text["kinds"].get(kind, kind) for kind in kinds))] \
+            if kinds else []
+        blocks += [text["kinds"]["unchecked"]] if gate.WATCH_UNCHECKED in found else []
+        blocks += body.splitlines()
+        for comment in comments:
+            blocks += [text["comment"]] + comment.splitlines()
+    return [text["taken"].format(word, len(cards), " ".join("#{}".format(card) for _, card in cards), carried) + (
+        text["skipped"].format(skipped) if skipped else "")] + blocks
+
+
+def watch_command(argv):
+    """`watch open|scan|ask|tell|close …` and `watch --taken <project>`: (exit status, lines). A usage error or a
+    refusal raises ValueError: nothing was written."""
+    import time
+    now = time.time()
+    verb = argv[0] if argv and argv[0] in WATCH_VERBS else None
+    options = word_options(argv[1:] if verb else argv, WATCH_VERBS[verb] if verb else ("--taken", "--language"),
+                           (), WATCH_USAGE)
+    language = options.get("--language", "en")
+    if language not in WATCH_WORDS or verb is None and "--taken" not in options:
+        raise ValueError(WATCH_USAGE)
+    if verb is None:
+        return 0, watch_taken(options, language)
+    if verb == "open":
+        return 0, watch_open(options, language, now)
+    if verb == "ask":
+        return 0, watch_ask(options, language, now)
+    if verb == "tell":
+        return 0, watch_tell(options, language, now)
+    if verb == "close":
+        return 0, watch_close(language, now)
+    root, _ = gate.cwd_ledger()
+    if not root:
+        raise ValueError("a Watch belongs to a DDL project; run this from inside the project.")
+    session = watch_caller()[1]
+    watch = (project_watch(root, now, session) if session else None) or project_watch(root, now)
+    if watch is None:
+        raise ValueError("no Watch is open in this project (watch open opens one).")
+    return 0, watch_scan(watch, language, now)
+
+
+# --- the morning brief ------------------------------------------------------------------------
+# One brief for the owner across this machine's DDL projects (the user-level record the gate writes at SessionStart,
+# gate.note_project), read with gh where a project names `## GitHub`; the day's decisions are those gate.note_decision
+# recorded when the owner answered a pitch or a Choose question.
+
+BRIEF_USAGE = "usage: ddl_gate.py brief [--language en|ja] [--date YYYY-MM-DD]"
+BRIEF_ASKS, BRIEF_DAYS, BRIEF_HOURS = 3, 14, 24  # asks a day; days a project stays listed; hours "overnight" spans
+BRIEF_WEEK = 7  # days the line of pull requests made side by side and stacked spans
+BRIEF_GROUPS = ("again", "stacked", "build", "proposal", "choose")  # the order the brief asks in
+BRIEF_FIELDS = {"open": "number,title,url,headRefName,headRefOid,baseRefName,isDraft,createdAt",
+                "cards": "number,title,url,labels,stateReason,createdAt",
+                "closed": "number,headRefName,baseRefName,createdAt,mergedAt,closingIssuesReferences"}
+BRIEF_TEXT = {
+    "ja": {"head": "朝のブリーフ（待っているピッチ {} 件 · {} つのプロジェクト · きょう判断するのは {} 件まで）",
+           "kinds": {"again": "再発", "build": "実装", "proposal": "構想", "choose": "選ぶ"},
+           "said": "（もう一度言われた）", "stacked": "（上に {} が乗っている）", "upper": "（{} の上に積んだ）",
+           "away": "（夜に Turn が作った）",
+           "made": "並べて作った PR {} 本 · 積んだ PR {} 本（付け替え {}、見送りで捨てた {} 本）", "unmeasured": "未計測",
+           "page": "    {}（版 {}、{}）", "carried": "あすに回したピッチ {} 件: {}", "nothing": "判断を待つものはありません",
+           "solved": "聞かずに解決した直し {} 件", "raised": "夜に上がった Card {} 枚", "split": ": {}", "each": "（{}）",
+           "progress": "進めているもの: Stage {} · Turn {}", "held": "置いてある構想 {} 枚",
+           "nogithub": "{}: ## GitHub なし。待っている Git review {} 件",
+           "unread": "{}: GitHub を読めませんでした（{}）。この機械の記録では、待っている Git review {} 件"},
+    "en": {"head": "Morning brief: {} waiting · {} · {} to decide today",
+           "kinds": {"again": "Said again", "build": "Build", "proposal": "Proposal", "choose": "Choose"},
+           "said": " (said again)", "stacked": " ({} builds on it)", "upper": " (stacked on {})",
+           "away": " (a night Turn made it)",
+           "made": "Side by side: {} · stacked: {} (retargeted {}, dropped by Pass {})", "unmeasured": "not measured",
+           "page": "    {} (head {}, {})", "carried": "Pitches moved to tomorrow {}: {}",
+           "nothing": "Nothing waits for your decision", "solved": "Fixes solved without asking {}",
+           "raised": "Cards raised overnight {}", "split": ": {}", "each": " ({})",
+           "progress": "In progress: Stage {} · Turn {}", "held": "held proposals {}",
+           "nogithub": "{}: no ## GitHub; Git reviews waiting {}",
+           "unread": "{}: GitHub could not be read ({}); this machine's records show Git reviews waiting {}"}}
+
+
+def brief_command(argv):
+    """`brief [--language en|ja] [--date YYYY-MM-DD]`: the morning brief's lines (brief_lines) for today, the machine's
+    local date, or the day `--date` names. ValueError(BRIEF_USAGE) for anything else."""
+    import time
+    options = word_options(argv, ("--language", "--date"), (), BRIEF_USAGE)
+    language, day = options.get("--language", "en"), options.get("--date")
+    if language not in BRIEF_TEXT:
+        raise ValueError(BRIEF_USAGE)
+    if day is not None:
+        try:
+            time.strptime(day, "%Y-%m-%d")
+        except ValueError:
+            raise ValueError(BRIEF_USAGE) from None
+        if not gate.BRIEF_DAY.fullmatch(day):
+            raise ValueError(BRIEF_USAGE)
+    now = time.time()
+    return brief_lines(language, day or gate.brief_day(now), now)
+
+
+def brief_lines(language, day, now):
+    """The morning brief: the head line, the asks (at most BRIEF_ASKS less the day's decisions that are no Hold), each
+    with its page, the rest in one line, a line per project without `## GitHub` or that gh could not read, then the
+    fixes solved without asking and the Cards raised in the last BRIEF_HOURS, the work in progress and the
+    proposals held, and the pull requests made side by side and stacked in the last BRIEF_WEEK days, over every
+    project seen in the last BRIEF_DAYS (brief_project)."""
+    text = BRIEF_TEXT[language]
+    counted = sum(entry.get("action") != "wait" for entry in gate.brief_decisions(day))
+    room = max(0, BRIEF_ASKS - counted)
+    listed = [entry for entry in gate.brief_projects()
+              if (gate.iso_seconds(entry["seen"]) or 0) > now - BRIEF_DAYS * 86400]
+    found = [project for entry in sorted(listed, key=lambda entry: (entry["name"].casefold(), entry["root"]))
+             for project in [brief_project(entry, now, text, language)] if project]
+    items = sorted((item for project in found for item in project["items"]),
+                   key=lambda item: (BRIEF_GROUPS.index(item["group"]), item["at"], item["name"].casefold(),
+                                     item["number"]))
+    projects = len(found) if language == "ja" else "{} project{}".format(len(found), "" if len(found) == 1 else "s")
+    lines = [text["head"].format(len(items), projects, room)]
+    asked, rest = items[:room], items[room:]
+    named = ["{} {} #{} {}{}".format(item["word"], item["name"], item["number"], item["title"], item["note"])
+             for item in asked]
+    wide = max([display_width(line) for line in named] or [0])
+    for line, item in zip(named, asked):
+        lines.append(line + " " * (wide - display_width(line) + 2) + item["options"] if item["options"] else line)
+        lines.append(text["page"].format(item["url"], item["head"], item["root"]) if item["head"] else
+                     "    " + item["url"])
+    if rest:
+        lines.append(text["carried"].format(len(rest), " · ".join("{} {} #{} {}".format(
+            item["word"], item["name"], item["number"], item["title"]) for item in rest)))
+    if not items:
+        lines.append(text["nothing"])
+    lines += [project["line"] for project in found if project["line"]]
+
+    def split(key, wrap):
+        counts = [(project["name"], project[key]) for project in found if project[key]]
+        total = text[key].format(sum(count for _, count in counts))
+        return total + text[wrap].format(" · ".join("{} {}".format(*pair) for pair in counts)) if counts else total
+    lines.append(split("solved", "split") + " / " + split("raised", "each"))
+    lines.append(text["progress"].format(sum(project["stage"] for project in found),
+                                         sum(project["turn"] for project in found))
+                 + " / " + text["held"].format(sum(project["held"] for project in found)))
+    # A retarget is a `retarget` line of the project's ledger (the gate writes it when it lets the call through); a
+    # project whose ledger cannot be read leaves the count not measured.
+    moved = [project["retargeted"] for project in found]
+    lines.append(text["made"].format(sum(project["side"] for project in found),
+                                     sum(project["onto"] for project in found),
+                                     text["unmeasured"] if None in moved else sum(moved),
+                                     sum(project["dropped"] for project in found)))
+    return lines
+
+
+def brief_retargets(root, now):
+    """How many `retarget` lines the ledger of the project at `root` holds from the last BRIEF_WEEK days; 0 without a
+    ledger file, None when it exists and cannot be read."""
+    path = os.path.join(root, gate.LEDGER, "events.jsonl")
+    if not os.path.exists(path):
+        return 0
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            fh.read(1)
+        rows = gate.ledger_rows(root, ('"kind":"retarget"',))
+    except OSError:
+        return None
+    since = now - BRIEF_WEEK * 86400
+    return sum(event.get("kind") == "retarget" and (gate.iso_seconds(event.get("ts")) or 0) >= since
+               for event in rows)
+
+
+def brief_project(entry, now, text, language):
+    """What the brief takes from one project of the record (`entry`): {name, items, line, solved, raised, stage, turn,
+    held, side, onto, dropped}; None when its root is no DDL project any more. Without `## GitHub`, or when gh cannot
+    read it, `line` says so with the Git reviews waiting here, and nothing is asked of it."""
+    root = entry["root"]
+    decision = gate.project_decision(root)
+    if gate.ledger_root(decision) != root:
+        return None
+    stage, turn = brief_runs(root, now)
+    found = {"name": entry["name"], "items": [], "line": None, "solved": 0, "raised": 0, "stage": stage, "turn": turn,
+             "held": 0, "side": 0, "onto": 0, "dropped": 0, "retargeted": brief_retargets(root, now)}
+    notebook = gate.notebook_file_text(decision, gate.project_root(decision))
+    github = gate.github_section(notebook)[0]
+    reviews = sum(str(marker.get("current")).startswith("G-")
+                  for marker in gate.open_markers(gate.project_key(root)).values())
+    if not github:
+        found["line"] = text["nogithub"].format(entry["name"], reviews)
+        return found
+    place = (gate.turn_contract(notebook)[0] or {}).get("Card") or github
+    read = []
+    for kind, repo, state, limit in (("pr", github, "open", "200"), ("issue", place, "open", "200"),
+                                     ("pr", github, "closed", "100")):
+        args = (kind, "list", "--repo", repo, "--state", state, "--limit", limit, "--json",
+                BRIEF_FIELDS["cards" if kind == "issue" else state])
+        got = gate.gh_list(args)
+        if isinstance(got, str):
+            found["line"] = text["unread"].format(entry["name"], got, reviews)
+            return found
+        read.append([item for item in got if type(item.get("number")) is int and item["number"] > 0])
+    pulls, issues, closed = read  # closed: merged or not, as gh lists them
+    roles, answers = gate.card_roles(notebook), brief_answers(root, github)
+    cards = {issue["number"]: issue for issue in issues}
+
+    def held(issue):
+        return {roles.get(label["name"].casefold()) for label in issue.get("labels") or []
+                if isinstance(label, dict) and isinstance(label.get("name"), str)}
+
+    def card_of(branch):
+        number = re.match(r"card/([1-9][0-9]{0,8})-", str(branch))
+        return int(number[1]) if number else None
+
+    def recent(stamp, hours=BRIEF_HOURS):
+        seconds = gate.iso_seconds(stamp)
+        return seconds is not None and seconds >= now - hours * 3600
+
+    def lower(pull):  # the card branch a pull request is built on, else None
+        base = pull.get("baseRefName")
+        return base if isinstance(base, str) and gate.PR_BRANCH.fullmatch(base) else None
+
+    def item(group, word, number, title, at, url, head=None, pitch=None, note=""):
+        options = "[{}]".format(" / ".join(option["label"] for option in gate.PITCHES[pitch][1][language])) \
+            if pitch else ""
+        return {"group": group, "word": text["kinds"][word], "name": entry["name"], "root": root, "number": number,
+                "title": gate.shown(title or "", 60), "at": str(at or ""), "url": str(url or ""), "head": head,
+                "options": options, "note": note}
+    stacked, heads = {}, {}
+    for pull in pulls:
+        stacked.setdefault(pull.get("baseRefName"), []).append(pull["number"])
+        heads.setdefault(pull.get("headRefName"), pull["number"])
+    asked = set()  # the Cards whose pull request stands for them
+    for pull in pulls:
+        number, head, draft = pull["number"], pull.get("headRefOid"), pull.get("isDraft") is True
+        if not isinstance(head, str) or not gate.PR_HEAD.fullmatch(head):
+            continue
+        card = card_of(pull.get("headRefName"))
+        asked.add(card)
+        records = answers.get(number, [])
+        current = [record for record in records if record["head"] == head
+                   and (gate.iso_seconds(record["expires"]) or 0) > now]
+        if current:  # decided at this head: not asked again, a held proposal counted
+            latest = max(current, key=lambda record: (str(record.get("answeredAt")), str(record.get("recordedAt")),
+                                                      record["id"]))
+            found["held"] += draft and latest["action"] == "wait"
+            continue
+        if draft and any(record["action"] == "go" for record in records):
+            continue  # its proposal got Go: it is being built
+        issue = cards.get(card)
+        on = [other for other in stacked.get(pull.get("headRefName"), []) if other != number]
+        again = issue is not None and issue.get("stateReason") == "REOPENED"
+        under = lower(pull)
+        note = text["said"] if again else text["stacked"].format(" ".join("#{}".format(n) for n in on)) if on else \
+            text["upper"].format("#{}".format(heads[under]) if under in heads else under) if under else \
+            text["away"] if issue is not None and "Away" in held(issue) else ""
+        pitch = "proposal" if draft else "build"
+        found["items"].append(item("again" if again else "stacked" if on else pitch, pitch, number, pull.get("title"),
+                                   pull.get("createdAt"), pull.get("url"), head, pitch, note))
+    for issue in issues:
+        if issue["number"] in asked:
+            continue
+        group = "again" if issue.get("stateReason") == "REOPENED" else "choose" if "Choose" in held(issue) else None
+        if group:
+            found["items"].append(item(group, group, issue["number"], issue.get("title"), issue.get("createdAt"),
+                                       issue.get("url")))
+    found["raised"] = sum(recent(issue.get("createdAt")) for issue in issues)
+    found["solved"] = sum(recent(pull.get("mergedAt")) and not answers.get(pull["number"])
+                          and bool(pull.get("closingIssuesReferences") or card_of(pull.get("headRefName")))
+                          for pull in closed)
+    # The Cards' pull requests opened in the last week: on main beside one another, or on a card branch (stacked);
+    # a stacked one closed unmerged was dropped (its lower passed).
+    made = [(pull, False) for pull in pulls] + [(pull, not pull.get("mergedAt")) for pull in closed]
+    week = [(bool(lower(pull)), unmerged) for pull, unmerged in made
+            if card_of(pull.get("headRefName")) and recent(pull.get("createdAt"), BRIEF_WEEK * 24)]
+    found["side"] = sum(not onto for onto, _ in week)
+    found["onto"] = sum(onto for onto, _ in week)
+    found["dropped"] = sum(onto and unmerged for onto, unmerged in week)
+    return found
+
+
+def brief_answers(root, repo):
+    """{pull request number: [answer records]} of the owner's answers recorded in the project at `root` for pull
+    requests of `repo` (gate.read_answer's records, expired ones too)."""
+    key = gate.project_key(root)
+    directory = os.path.join(gate.grant_store(), key, "answers")
+    try:
+        names = sorted(name for name in os.listdir(directory) if name.endswith(".json"))
+    except OSError:
+        return {}
+    found = {}
+    for name in names:
+        record = gate.read_answer(os.path.join(directory, name), name[:-len(".json")])
+        if record and record["projectKey"] == key and record["repo"].lower() == repo.lower():
+            found.setdefault(record["number"], []).append(record)
+    return found
+
+
+def brief_runs(root, now):
+    """(Stage, Turn) Runs at work in the project at `root`: Runs with an unfinished item, and Turn Runs whose mandate
+    has not expired."""
+    stage = turn = 0
+    for _, run in gate.project_runs(root):
+        items = run.get("items") if isinstance(run.get("items"), list) else []
+        if isinstance(run.get("turn"), dict):
+            turn += (gate.turn_expiry(root, run) or 0) > now
+        elif any(isinstance(item, dict) and item.get("status") not in ("done", "dropped") for item in items):
+            stage += 1
+    return stage, turn
+
+
+def display_width(text):
+    """The columns `text` takes in a terminal: two for a wide or full-width character, one for any other."""
+    import unicodedata
+    return sum(2 if unicodedata.east_asian_width(char) in "WF" else 1 for char in text)
 
 
 def main(argv) -> int:
@@ -7544,6 +9365,36 @@ def main(argv) -> int:
         except (OSError, ValueError):
             pass  # a reader that went away: the output is saved, and the command's exit status still goes back
         return code
+    if argv and argv[0] in ("conversations", "release"):
+        try:
+            code, lines, notes = (0, conversations_command(argv[1:]), []) if argv[0] == "conversations" else \
+                release_command(argv[1:])
+        except Exception as exc:  # a usage error, or a directory outside a DDL project: nothing was read
+            print("DDL {}: {}".format(argv[0], exc), file=sys.stderr)
+            return 2
+        sys.stdout.buffer.write("".join(line + "\n" for line in lines).encode("utf-8"))
+        sys.stdout.flush()
+        for line in notes:
+            print(line, file=sys.stderr)
+        return code
+    if argv and argv[0] == "watch":
+        try:
+            code, lines = watch_command(argv[1:])
+        except Exception as exc:  # a usage error or a refusal: nothing was written
+            print("DDL watch: " + str(exc), file=sys.stderr)
+            return 2
+        sys.stdout.buffer.write("".join(line + "\n" for line in lines).encode("utf-8"))
+        sys.stdout.flush()
+        return code
+    if argv and argv[0] == "brief":
+        try:
+            lines = brief_command(argv[1:])
+        except Exception as exc:  # a usage error: nothing was read
+            print("DDL brief: {}".format(exc), file=sys.stderr)
+            return 2
+        sys.stdout.buffer.write("".join(line + "\n" for line in lines).encode("utf-8"))
+        sys.stdout.flush()
+        return 0
     if argv and argv[0] == "runner":
         try:
             return runner_command(argv[1:])

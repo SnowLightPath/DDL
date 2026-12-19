@@ -21,7 +21,10 @@ Generated (dist/, untracked; `python3 tools/build.py`):
   dist/claude/.claude/hooks/ddl_gate.py                        tools/ddl_gate.py
   dist/claude/.claude/hooks/ddl_gate_core.py                   tools/ddl_gate_core.py
   dist/claude/.claude/hooks/ddl_run.py                         tools/ddl_run.py
-  dist/claude/.claude/skills/<name>/SKILL.md                   skills/<name>/SKILL.md, byte for byte
+  dist/claude/.claude/hooks/VERSION                            the commit the build comes from (`git rev-parse --short
+                                                               HEAD`; for --back the restored one), "unknown" outside
+                                                               a Git work tree; the gate names it in its ledger
+  dist/claude/.claude/skills/<name>/SKILL.md                  skills/<name>/SKILL.md, byte for byte
   dist/claude/.claude/skills/ddl-protocol/SKILL.md             protocol/SKILL.md with hosts/claude/start.md folded in
                                                                as its `## Host` section, {host} = claude, {Host} = Claude
   dist/claude/.claude/skills/ddl-protocol/<operation>.md       protocol/<operation>.md, rendered the same way; approval,
@@ -33,6 +36,7 @@ Generated (dist/, untracked; `python3 tools/build.py`):
   dist/codex/.codex/hooks/ddl_gate.py                          tools/ddl_gate.py
   dist/codex/.codex/hooks/ddl_gate_core.py                     tools/ddl_gate_core.py
   dist/codex/.codex/hooks/ddl_run.py                           tools/ddl_run.py
+  dist/codex/.codex/hooks/VERSION                              the same commit
   dist/codex/.agents/skills/<name>/SKILL.md                    skills/<name>/SKILL.md in the Codex form
   dist/codex/.agents/skills/<name>/agents/openai.yaml          no implicit invocation
   dist/codex/.agents/skills/ddl-protocol/SKILL.md              protocol/SKILL.md folded and rendered for codex / Codex,
@@ -68,7 +72,7 @@ Rules:
 Errors (exit 1 with a message): a required source is missing (a command, the entry, an operation, an
 implementation, guidance.md, or one of the gate's three files); a skill has no frontmatter, a frontmatter name
 different from its directory name, or no description; a command has no metadata.short-description; an adapter
-file collides with a generated one (hosts/<host>/hooks/ddl_gate.py, ddl_gate_core.py or ddl_run.py); an
+file collides with a generated one (hosts/<host>/hooks/ddl_gate.py, ddl_gate_core.py, ddl_run.py or VERSION); an
 implementation has a section other than Read when, Mapping, Observed and Coverage; a folded operation's last
 section is not `## Implementation`.
 
@@ -79,10 +83,14 @@ REPO defaults to the checkout this script lives in. The default writes dist/ (or
 files under dist/claude and dist/codex that are no longer generated, and prints "built claude, codex
 (N files)". --check writes nothing: it compares the build with the files on disk, prints "dist up to date
 (N files)" and exits 0, or lists every missing, differing, and extra file and exits 1. --back builds from the commit of the
-delivered version before the current one in .ddl/events.jsonl (exported to a temporary directory), whether or not
-the gate has already written this call's own allowed rollback line (previous_delivery), and exits 2 with a message
+delivered version before the current one in .ddl/events.jsonl (exported to a temporary directory), reading the
+ledger as it stood when dist/ was written, so the gate's allowed rollback line for this call, or for an earlier call
+that stopped, never takes off one more version (previous_delivery), and exits 2 with a message
 when there is no earlier delivery or its commit is not in the repository. A build and --back both write
-dist/.build.json.
+dist/.build.json (the roll back lines counted, the work tree, and the commit the output was built from). --back also
+exits 2, leaving the output unchanged, when that record is missing, broken or from another work tree, or when more
+than one roll back line in the ledger is not counted in it: a stop costs one rebuild, going back one version too far
+is not noticed.
 """
 import os
 import json
@@ -106,6 +114,8 @@ GATE_SOURCE = "tools/ddl_gate.py"
 # The gate's files, each copied byte for byte into <adapter>/hooks/ under its own name: the hook's entry (the
 # launcher the settings name), the code it loads from beside itself, and the Run subcommands that code imports.
 GATE_SOURCES = (GATE_SOURCE, "tools/ddl_gate_core.py", "tools/ddl_run.py")
+# Beside the gate's files: the commit the build comes from, which the gate reads as the version it runs.
+VERSION = "VERSION"
 # Written beside claude/ and codex/ by a build and by --back (not by write() alone): how many allowed rollback lines
 # the ledger held then, so --back can tell whether the gate already wrote the line of the call that runs it.
 RECORD = ".build.json"
@@ -224,10 +234,20 @@ def hidden(rel):
     return any(part.startswith(".") or part == "__pycache__" for part in rel.parts)
 
 
-def generate(repo):
-    """Every output file, keyed by its path relative to dist/ (posix form)."""
+def short_commit(repo, rev="HEAD"):
+    """The short name of commit `rev` in the checkout at `repo`, or None when it is not a Git work tree."""
+    got = subprocess.run(["git", "-C", str(repo), "rev-parse", "--short", rev], stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL)
+    text = got.stdout.decode(errors="replace").strip()
+    return text if got.returncode == 0 and text else None
+
+
+def generate(repo, version=None):
+    """Every output file, keyed by its path relative to dist/ (posix form). The VERSION beside the hooks names
+    `version`, else the commit the checkout is on, else "unknown"."""
     repo = pathlib.Path(repo)
     gate = {source: require(repo, source) for source in GATE_SOURCES}
+    stamp = ((version or short_commit(repo) or "unknown") + "\n").encode("utf-8")
     skills = {name: require(repo, f"skills/{name}/SKILL.md").decode("utf-8") for name in COMMANDS}
     for name, text in skills.items():
         split_frontmatter(name, text, short_description=True)
@@ -272,6 +292,9 @@ def generate(repo):
             if gate_copy in out:
                 raise SystemExit(f"hosts/{host}/hooks/{name}: collides with the gate copy of {source}")
             out[gate_copy] = data
+        if f"{spec['adapter']}/hooks/{VERSION}" in out:
+            raise SystemExit(f"hosts/{host}/hooks/{VERSION}: collides with the version the build writes")
+        out[f"{spec['adapter']}/hooks/{VERSION}"] = stamp
         for name, text in skills.items():
             skill = f"{spec['skills']}/{name}"
             if host == "codex":
@@ -336,12 +359,13 @@ def refuse_symlinks(out, files):
         raise SystemExit("\n".join(f"generated path contains symlink: {p} (not followed or removed)" for p in unsafe))
 
 
-def write(repo, out=None):
+def write(repo, out=None, version=None):
     """Write the build under out (default REPO/dist), remove the files under out/claude and out/codex that are
-    no longer generated, and return every generated path relative to out."""
+    no longer generated, and return every generated path relative to out. `version` names the commit the sources
+    come from when `repo` is no checkout of it (generate)."""
     repo = pathlib.Path(repo).resolve()
     out = pathlib.Path(out).resolve() if out is not None else repo / "dist"
-    files = generate(repo)
+    files = generate(repo) if version is None else generate(repo, version)
     refuse_symlinks(out, files)
     for rel, path in on_disk(out).items():
         if rel not in files:
@@ -376,20 +400,21 @@ def check(repo, out=None):
             problems.append(f"missing: {rel}")
         elif path.is_symlink() or not path.is_file():
             problems.append(f"not a file: {rel}")
-        elif path.read_bytes() != data:
-            problems.append(f"differs: {rel}")
+        elif path.read_bytes() != data and pathlib.PurePosixPath(rel).name != VERSION:
+            problems.append(f"differs: {rel}")  # VERSION names the commit: it only has to exist
     problems += [f"extra: {rel}" for rel in sorted(present) if rel not in files]
     return problems, len(files)
 
 
-def delivered(repo):
+def delivered(repo, applied=None):
     """(commits, rollbacks) from the repository's ledger (.ddl/events.jsonl): the commits of the deliveries still
     standing, oldest first (None for one without a commit), and the number of allowed `rollback` lines; ([], 0)
     without a ledger. Every `delivery` goes onto a stack in the order written and each allowed `rollback` takes the
     top one off, so a version that was rolled back is never among them. This is the rule of `delivered_stack` in
     ddl_run.py (not imported: that file is the gate's); the two must agree. As there, a line that repeats the host,
     session, kind, id and toolUseId of an earlier one is a second install's copy of the same hook event and counts
-    once."""
+    once. With `applied`, only the first that many rollback lines take a version off (all are still counted): the
+    stack as it stood when an output that counted that many was written."""
     stack, rollbacks, seen = [], 0, set()
     try:
         with open(pathlib.Path(repo) / ".ddl" / "events.jsonl", encoding="utf-8", errors="replace") as fh:
@@ -412,7 +437,7 @@ def delivered(repo):
                     stack.append(event["commit"] if isinstance(event.get("commit"), str) and event["commit"] else None)
                 elif event.get("kind") == "allowed" and event.get("allow") == "rollback":
                     rollbacks += 1
-                    if stack:
+                    if stack and (applied is None or rollbacks <= applied):
                         stack.pop()
     except OSError:
         pass
@@ -425,40 +450,56 @@ def record_path(out):
     return pathlib.Path(out) / RECORD
 
 
-def recorded_rollbacks(out):
-    """The number of rollback lines the output's record keeps, or None without a readable record."""
+def read_record(out):
+    """The output's record as a dict, or None when it is missing, a link, unreadable or not an object."""
     path = record_path(out)
     if path.is_symlink() or not path.is_file():
         return None
     try:
-        value = json.loads(path.read_text(encoding="utf-8")).get("rollbacks")
-    except (OSError, ValueError, AttributeError):
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return None
+    return value if isinstance(value, dict) else None
+
+
+def recorded_rollbacks(out):
+    """The number of rollback lines the output's record keeps, or None without a readable record."""
+    value = (read_record(out) or {}).get("rollbacks")
     return value if type(value) is int and value >= 0 else None
 
 
-def record_rollbacks(out, rollbacks):
-    """Keep in the output's record that the ledger held `rollbacks` rollback lines when the output was written."""
+def head_commit(repo):
+    """The commit the checkout at `repo` is on, or None when it is not a git work tree."""
+    got = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL)
+    text = got.stdout.decode().strip()
+    return text if got.returncode == 0 and text else None
+
+
+def record_rollbacks(out, rollbacks, repo, commit):
+    """Keep in the output's record that the ledger held `rollbacks` rollback lines when the output was written, the
+    real path of the work tree it was built in, and the commit it was built from (None when unknown)."""
     refuse_symlinks(pathlib.Path(out), [RECORD])
-    record_path(out).write_text(json.dumps({"rollbacks": rollbacks}) + "\n", encoding="utf-8")
+    record_path(out).write_text(json.dumps({"rollbacks": rollbacks, "tree": os.path.realpath(str(repo)),
+                                            "commit": commit}) + "\n", encoding="utf-8")
 
 
 def previous_delivery(repo, out):
     """(commit, rollbacks): the commit of the delivered version before the one the output `out` holds, or None when
     there is none, and the number of allowed rollback lines in the ledger now.
 
-    The gate writes the allowed `rollback` line of this very call before the call runs, so the ledger may already
-    have taken the current version off the stack. A rollback line the output's record does not count yet (more lines
-    than it keeps) is that line: the top of the stack is then the version to restore. Without one (a run outside the
-    gate, or no record) the top is the version the output holds and the one below it is restored. Either way, once
-    the gate's line is in, the version restored is the latest one delivered_stack reports; a run outside the gate
-    writes no line, so the ledger goes on naming the version it rolled back, and a second such run restores the same
-    version again. A rolled-back version is never restored."""
-    commits, rollbacks = delivered(repo)
-    seen = recorded_rollbacks(out)
-    own = seen is not None and rollbacks > seen
-    if own:
-        return (commits[-1] if commits else None), rollbacks
+    The stack is read as it stood when the output was written: only the rollback lines the output's record counts
+    take a version off, so the line the gate writes for this very call before it runs takes nothing off, and the
+    top is the version the output holds; the one under it is restored. One case differs: a call that stopped left
+    its line in the ledger, and a rebuild then counted it, so the version the rebuild built (the record's commit) is
+    already off that stack although the output holds it. The top is then the version before it and is restored,
+    once: the stopped call's line never takes a second version off. The gate's own view still counts that line, so
+    for it one more version was rolled back, and the next Impact review reads from further back, never less. A
+    rolled-back version is never restored."""
+    commits, rollbacks = delivered(repo, recorded_rollbacks(out))
+    held = (read_record(out) or {}).get("commit")
+    if commits and isinstance(held, str) and held not in commits and held in delivered(repo, 0)[0]:
+        return commits[-1], rollbacks
     return (commits[-2] if len(commits) >= 2 else None), rollbacks
 
 
@@ -469,6 +510,16 @@ def write_back(repo, out=None):
     repository."""
     repo = pathlib.Path(repo).resolve()
     target = pathlib.Path(out).resolve() if out is not None else repo / "dist"
+    record = read_record(target)
+    if record is None or record.get("tree") != os.path.realpath(str(repo)):
+        print("stopped: dist/.build.json is missing or belongs to another work tree; dist is unchanged. "
+              "Run python3 tools/build.py, then roll back again.", file=sys.stderr)
+        raise SystemExit(2)
+    counted = recorded_rollbacks(target)
+    if counted is None or delivered(repo)[1] - counted > 1:
+        print("stopped: an earlier roll back did not finish; dist is unchanged. "
+              "Run python3 tools/build.py, then roll back again.", file=sys.stderr)
+        raise SystemExit(2)
     commit, rollbacks = previous_delivery(repo, target)
     if commit is None:
         print("no earlier delivery: the ledger holds no delivered version before the current one", file=sys.stderr)
@@ -484,12 +535,15 @@ def write_back(repo, out=None):
             print(f"cannot export {commit}: {archive.stderr.decode(errors='replace').strip()}", file=sys.stderr)
             raise SystemExit(2)
         subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, check=True)
-        files = generate(pathlib.Path(tmp))
+        version = short_commit(repo, commit) or commit[:12]  # the export is no checkout: the restored commit
+        files = generate(pathlib.Path(tmp), version)
         refuse_symlinks(target, [*files, RECORD])
         # the export is written through the ordinary writer, so stale files are removed as in a build
-        written = write(pathlib.Path(tmp), target)
-    record_rollbacks(target, rollbacks)
-    print(f"built {', '.join(HOSTS)} from {commit[:12]} ({len(written)} files)")
+        written = write(pathlib.Path(tmp), target, version)
+    before = record.get("commit")
+    record_rollbacks(target, rollbacks, repo, commit)
+    current = before[:12] if isinstance(before, str) and before else "an unrecorded commit"
+    print(f"built {', '.join(HOSTS)} from {commit[:12]}, the version before {current} ({len(written)} files)")
     return written
 
 
@@ -532,7 +586,7 @@ def main(argv):
     target = out.resolve() if out is not None else repo / "dist"
     refuse_symlinks(target, [RECORD])
     written = write(repo, target)
-    record_rollbacks(target, delivered(repo)[1])
+    record_rollbacks(target, delivered(repo)[1], repo, head_commit(repo))
     print(f"built {', '.join(HOSTS)} ({len(written)} files)")
     return 0
 

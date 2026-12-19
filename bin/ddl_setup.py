@@ -34,8 +34,8 @@ both come from `hosts/<host>/guidance.md`).
   doctor     build dist/, check every link, copy and merged entry (a copy is OK only as a regular file
              equal to the marker line and the bytes in dist/), report a retired link as not OK until
              install removes it, probe the configured hooks in a temporary home (an unreviewed commit
-             or push is denied; on Claude an edit inside a grant written into that home's store is
-             allowed), run the gate's tests, check the gate's grant store, say whether the current
+             or push is denied; on Claude an edit inside a mandate written into that home's store is
+             allowed), run the gate's tests, check the gate's mandate store, say whether the current
              directory is a DDL project and, in one, which selected host has no instruction file of
              its own there (below), print what a session of each host starts with there (the
              start-up check, below), and audit the user-level settings for exits (below); prints
@@ -46,7 +46,7 @@ both come from `hosts/<host>/guidance.md`).
              and a marked file that differs is left in place and named; a settings file left empty
              is removed; no backup is written on uninstall; needs no dist/ (the fragment is generated
              in memory when its file is absent, and a copy is compared with its tracked source); the
-             gate's grant store is left in place and named when it holds anything, and removed when
+             gate's mandate store is left in place and named when it holds anything, and removed when
              it is empty
 
 A settings file that is not what DDL can work with (unreadable, not UTF-8, not valid JSON, not a
@@ -177,7 +177,7 @@ line says that nothing is measured, and nothing is counted.
 
 The project's instruction files (doctor). Under `== gate` doctor repeats what the gate's `status`
 prints for the current directory: whether it is a DDL project and which line of which instruction
-file says so, then the grants and the open questions. In a DDL project the gate adds
+file says so, then the mandates and the open questions. In a DDL project the gate adds
 `Instruction file: none for <host> (<that host's file names>); the marker is in <file>:<line>` for a
 host that has no instruction file of its own beside the one with the marker: a session of that host
 starts there without the project's instructions. doctor prints that line for a host it was asked
@@ -197,12 +197,12 @@ it)` or `none`. A contract with keys at fault and a Turn line that one host's fi
 information, and `doctor --strict` counts each as `not OK`; the one-host line only where the host
 that lacks it is selected, and doctor prints it only then, like the instruction file's line. A valid
 contract, both hosts and `none` (a project without `## Turn`) are information. doctor uses no
-network: whether the Card and GitHub repositories are private is checked when a grant is prepared.
+network: whether the Card and GitHub repositories are private is checked when a mandate is prepared.
 
-The grant store (`$DDL_GATE_GRANT_DIR`, else `$XDG_STATE_HOME/ddl-gate`, else
+The mandate store (`$DDL_GATE_GRANT_DIR`, else `$XDG_STATE_HOME/ddl-gate`, else
 `$HOME/.local/state/ddl-gate`) is created by the gate hook when it first needs it, never by
 install. doctor checks that only its owner can enter it; its hook probes and its run of the
-gate's tests get a disposable store, so doctor never writes into the durable one: the grant the
+gate's tests get a disposable store, so doctor never writes into the durable one: the mandate the
 Claude probe needs is written into the probe's own temporary home.
 
 Standard library only; python3 is the same dependency the gate hook has.
@@ -229,6 +229,8 @@ GATE_MARK = "ddl_gate.py"
 # The gate's files under each runtime's hooks/: the entry the settings name, the code it loads from beside itself,
 # and the Run subcommands that code imports. Each is linked, checked and removed on its own.
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
+# Beside them the VERSION file, which the gate reads to record the DDL version a conversation ran.
+HOOK_FILES = GATE_FILES + ("VERSION",)
 # The first line of a file DDL installs as a copy, where the host does not follow a link: a TOML comment.
 COPY_MARK = b"# DDL's installed copy: the next DDL install overwrites this file."
 
@@ -242,7 +244,7 @@ RUNTIMES = {
         "links": {**{f"skills/{n}": f"dist/claude/.claude/skills/{n}" for n in SKILLS},
                   "agents/explorer.md": "dist/claude/.claude/agents/explorer.md",
                   "agents/worker.md": "dist/claude/.claude/agents/worker.md",
-                  **{f"hooks/{n}": f"dist/claude/.claude/hooks/{n}" for n in GATE_FILES}},
+                  **{f"hooks/{n}": f"dist/claude/.claude/hooks/{n}" for n in HOOK_FILES}},
         "settings": "settings.json",
         "fragment": "dist/claude/.claude/settings.json",
         "rewrite": ('"$CLAUDE_PROJECT_DIR"/.claude/hooks/ddl_gate.py', '"$HOME"/.claude/hooks/ddl_gate.py'),
@@ -254,7 +256,7 @@ RUNTIMES = {
         "home": ".codex",
         "label": "Codex",
         "links": {**{f"skills/{n}": f"dist/codex/.agents/skills/{n}" for n in SKILLS},
-                  **{f"hooks/{n}": f"dist/codex/.codex/hooks/{n}" for n in GATE_FILES}},
+                  **{f"hooks/{n}": f"dist/codex/.codex/hooks/{n}" for n in HOOK_FILES}},
         # Codex opens an agent definition without following links: it lists the role of a linked file and
         # refuses to start it. These are installed as regular files that begin with COPY_MARK.
         "copies": {f"agents/{n}.toml": (f"dist/codex/.codex/agents/{n}.toml", f"hosts/codex/agents/{n}.toml")
@@ -282,6 +284,8 @@ PROJECT_LINE = re.compile(r"DDL project: yes \(.+:\d+\)")
 # the one host that does when only one does).
 TURN_CONTRACT_LINE = re.compile(r"Turn contract: (?:valid \(.+\)|(missing .+)|none)")
 TURN_HOSTS_LINE = re.compile(r"Turn line: (?:claude and codex|none|({}) only \(.+ lacks it\))".format("|".join(RUNTIMES)))
+# The gate's `status` line for a project whose instruction file says `→ DDL-WATCH: off`.
+WATCH_OFF_LINE = "Watch: off"
 
 
 def build_module():
@@ -497,7 +501,7 @@ def is_empty_directory(path):
 
 
 def grant_store():
-    """The gate's durable grant store at the user level: $DDL_GATE_GRANT_DIR, else
+    """The gate's durable mandate store at the user level: $DDL_GATE_GRANT_DIR, else
     $XDG_STATE_HOME/ddl-gate, else ~/.local/state/ddl-gate (an empty variable counts as unset).
     The same expression as grant_store in tools/ddl_gate.py, absolute path included, so doctor
     checks the directory the gate writes for a relative value or one with `..` too."""
@@ -628,6 +632,28 @@ def write_json(path, data, report, backup=True):
 def backup_path(path):
     """Where a user's file is kept before DDL first writes over it: `<name>.ddl-backup` beside it."""
     return path.with_name(path.name + ".ddl-backup")
+
+
+def backup_obstacle(path):
+    """What stands at the backup name of path when it is not a backup DDL made (a regular file is one):
+    "a directory", "a broken link" or "a link"; None when the name is free or holds that backup."""
+    copy = backup_path(path)
+    if os.path.islink(copy):
+        return "a link" if os.path.exists(copy) else "a broken link"
+    if os.path.lexists(copy) and not os.path.isfile(copy):
+        return "a directory" if os.path.isdir(copy) else "a link"
+    return None
+
+
+def stop_for_backup(path, report):
+    """Say, in one line, that the file at path is left as it is because its backup name is taken by
+    something that is not a backup; True when that is so."""
+    what = backup_obstacle(path)
+    if what is None:
+        return False
+    report.fail(f"stopped: {pretty(backup_path(path))} is {what}, not a backup DDL made; "
+                f"{pretty(path)} is unchanged. Move or remove it, then install again.")
+    return True
 
 
 def keep_first_backup(path):
@@ -773,6 +799,10 @@ def cmd_install(args, report):
             refused += 1
             continue
         merged, notes = merge(settings, fragment)
+        if settings_path.exists() and settings_path.read_text(encoding="utf-8") != (
+                json.dumps(merged, indent=2, ensure_ascii=False, allow_nan=False) + "\n") and stop_for_backup(settings_path, report):
+            refused += 1
+            continue
         changed = write_json(settings_path, merged, report)
         report.good(f"merge {pretty(settings_path)} ({'updated' if changed else 'unchanged'})")
         for n in notes:
@@ -787,7 +817,23 @@ def install_project(args, report):
     dest = pathlib.Path(args.project).resolve()
     if not dest.is_dir():
         raise SystemExit(visible(f"{dest}: not a directory"))
-    for key in [k for k in RUNTIMES if getattr(args, k)] or list(RUNTIMES):
+    chosen = [k for k in RUNTIMES if getattr(args, k)] or list(RUNTIMES)
+    # Before any file is copied: a backup name taken by something that is not a backup stops the whole copy.
+    stopped = False
+    for key in chosen:
+        rt = RUNTIMES[key]
+        src = ROOT / rt["project_src"]
+        target = (dest / rt["project_dst"]).resolve()
+        for path in sorted(p for p in src.rglob("*") if p.is_file()):
+            rel = path.relative_to(src)
+            out = target / rel
+            if rel.name == rt["instruction"] and rel.parent == pathlib.Path(".") and out.exists():
+                continue
+            if out.exists() and out.read_bytes() != path.read_bytes():
+                stopped = stop_for_backup(out, report) or stopped
+    if stopped:
+        return 1
+    for key in chosen:
         rt = RUNTIMES[key]
         src = ROOT / rt["project_src"]
         target = (dest / rt["project_dst"]).resolve()
@@ -867,12 +913,12 @@ def configured_hook_outputs(settings, event, payload, env, cwd):
     return outputs
 
 
-PROBE_GRANT = "R-d0c7d0c7d0c7d0c7"  # the report ID of the grant the Claude probe writes into its temporary store
+PROBE_GRANT = "R-d0c7d0c7d0c7d0c7"  # the report ID of the mandate the Claude probe writes into its temporary store
 PROJECT_KEY_LENGTH = 16  # the gate's own (ddl_gate_core.PROJECT_KEY_LENGTH): hex digits of the root's SHA-256
 
 
 def probe_grant(store, project, host):
-    """Record one active grant for `project` in `store` as the gate keeps it, `<store>/<project key>/grants/<id>.json`
+    """Record one active mandate for `project` in `store` as the gate keeps it, `<store>/<project key>/grants/<id>.json`
     (only its owner can enter): an edit of `src/**`, expiring in an hour. The store is the probe's own."""
     root = os.path.realpath(project)
     key = hashlib.sha256(root.encode("utf-8", "surrogateescape")).hexdigest()[:PROJECT_KEY_LENGTH]
@@ -893,7 +939,7 @@ def probe_grant(store, project, host):
 
 def doctor_git_hooks(key, base, settings, report):
     """Probe through the installed hooks that an unapproved commit or push is denied and, on Claude, that an edit
-    inside a grant recorded in the probe's own store is allowed; execute no payload command."""
+    inside a mandate recorded in the probe's own store is allowed; execute no payload command."""
     with tempfile.TemporaryDirectory(prefix="ddl-doctor-hooks-") as tmp:
         isolated = pathlib.Path(tmp)
         hooks = isolated / RUNTIMES[key]["home"] / "hooks"
@@ -904,7 +950,7 @@ def doctor_git_hooks(key, base, settings, report):
         project = isolated / "project"
         project.mkdir()
         (project / "CLAUDE.md").write_text("→ DDL-PROTOCOL\n", encoding="utf-8")
-        # The probes never reach the durable grant store: state and grants both stay in the temporary home.
+        # The probes never reach the durable mandate store: state and mandates both stay in the temporary home.
         env = dict(os.environ, HOME=str(isolated), CODEX_HOME=str(isolated / ".codex"),
                    CLAUDE_PROJECT_DIR=str(isolated), DDL_GATE_STATE_DIR=str(isolated / "state"),
                    DDL_GATE_GRANT_DIR=str(isolated / "grants"))
@@ -941,13 +987,13 @@ def doctor_git_hooks(key, base, settings, report):
                 report.fail(f"{name} -> {exc}")
         if key != "claude":  # Codex answers allow only through PermissionRequest; its PreToolUse never allows
             return
-        # An edit inside a grant: the grant is recorded in the probe's store, after the deny probes ran without one.
+        # An edit inside a mandate: the mandate is recorded in the probe's store, after the deny probes ran without one.
         (project / "src").mkdir()
         target = project / "src/doctor.txt"
         target.write_text("a\n", encoding="utf-8")
-        name = (f"{RUNTIMES[key]['label']} installed PreToolUse: Edit src/doctor.txt inside grant {PROBE_GRANT} "
+        name = (f"{RUNTIMES[key]['label']} installed PreToolUse: Edit src/doctor.txt inside mandate {PROBE_GRANT} "
                 "(OPEN transcript, default)")
-        # The session that asked for the grant (its record's `session`): a grant reaches its asker and its Run's members.
+        # The session that asked for the mandate (its record's `session`): a mandate reaches its asker and its Run's members.
         payload = {"session_id": "doctor", "turn_id": "doctor", "transcript_path": str(transcript),
                    "cwd": str(project), "hook_event_name": "PreToolUse", "permission_mode": "default",
                    "tool_name": "Edit", "tool_input": {"file_path": str(target), "old_string": "a", "new_string": "b"}}
@@ -958,7 +1004,7 @@ def doctor_git_hooks(key, base, settings, report):
             valid = (len(specific) == 1 and isinstance(specific[0], dict)
                      and specific[0].get("permissionDecision") == "allow"
                      and str(specific[0].get("permissionDecisionReason", "")).startswith(f"DDL: inside grant {PROBE_GRANT}"))
-            outcome = "allow (inside the grant)"
+            outcome = "allow (inside the mandate)"
             (report.good if valid else report.fail)(f"{name} -> {outcome if valid else repr(outputs)}")
         except (OSError, ValueError, TypeError, re.error, subprocess.TimeoutExpired) as exc:
             report.fail(f"{name} -> {exc}")
@@ -1939,13 +1985,13 @@ def doctor_exit_audit(keys, report, strict=False):
 
 
 def doctor_grant_store(report):
-    """The durable grant store must be a directory only its owner can enter; the gate creates it lazily."""
+    """The durable mandate store must be a directory only its owner can enter; the gate creates it lazily."""
     store = grant_store()
-    name = f"grant store {pretty(store)}"
+    name = f"mandate store {pretty(store)}"
     try:
         state = os.lstat(store)
     except FileNotFoundError:
-        report.info(f"{name} absent (the gate creates it when it first records a grant)")
+        report.info(f"{name} absent (the gate creates it when it first records a mandate)")
         return
     except OSError as error:  # for instance below a directory nobody may search: the gate cannot reach it either
         report.fail(f"{name} cannot be examined ({error.strerror or type(error).__name__})")
@@ -2214,7 +2260,7 @@ def doctor_startup(keys, report, strict=False):
 
 def doctor_project(keys, report, strict=False):
     """Print what the gate's `status` says of the current directory, one line each: whether it is a DDL project
-    and by which line of which instruction file, then the grants and the open questions.
+    and by which line of which instruction file, then the mandates and the open questions.
 
     In a DDL project the gate adds a line for a host that has no instruction file of its own beside the one with
     the marker (HOST_FILE_LINE): that host's sessions start there without the project's instructions. The line is
@@ -2225,7 +2271,7 @@ def doctor_project(keys, report, strict=False):
     a Turn, and a guidance Turn line in one host's files alone leaves the other host's sessions outside it (the
     same Turn on either host): each is information, with strict not OK, the one-host line printed and counted
     only when the host that lacks it is selected. doctor never uses the network, so whether the Card repository is
-    private is left to preparing a Turn grant.
+    private is left to preparing a Turn mandate.
 
     The gate prints those lines right after its first one, in that order, and only in a DDL project. They are read
     there alone, under a first line that is whole (PROJECT_LINE): a line of their shape anywhere else, which the
@@ -2234,7 +2280,7 @@ def doctor_project(keys, report, strict=False):
     """
     status = subprocess.run([sys.executable, "-I", str(ROOT / "tools/ddl_gate.py"), "status", "--cwd", os.getcwd()],
                             capture_output=True, text=True)
-    # One line per check: a status that prints several lines (it adds grant lines when a grant exists) keeps the column.
+    # One line per check: a status that prints several lines (it adds mandate lines when a mandate exists) keeps the column.
     lines = status.stdout.strip().splitlines() or [f"DDL project: unknown ({status.stderr.strip() or status.returncode})"]
     # caught: index: the host a line read in its place names as at fault ("" for the contract, which is the project's).
     caught, place = {}, lines + [""] * 3  # place: the lines, a place past the last one empty
@@ -2250,7 +2296,9 @@ def doctor_project(keys, report, strict=False):
             caught[at + 1] = found and found.group(1) and next(host for host in RUNTIMES if host != found.group(1))
     for index, line in enumerate(lines):
         host = caught.get(index)
-        if host is None:
+        if line == WATCH_OFF_LINE and index and PROJECT_LINE.fullmatch(lines[0]):
+            report.good("Watch will not read this project (→ DDL-WATCH: off)")  # the project's own choice, never a problem
+        elif host is None:
             report.info(line)
         elif not host or host in keys:
             (report.fail if strict else report.info)(line)
@@ -2290,7 +2338,7 @@ sys.exit(0 if result.wasSuccessful() else 1)
 def gate_suite():
     """Run the gate's own tests: (passed, the text doctor prints after the file name: `OK`, or `FAILED:` and the
     failing test IDs). The suite runs in min(CPU count, 8) processes, each loading the installed
-    tools/test_ddl_gate.py and running every N-th of its sorted test IDs, each with a disposable grant store of its
+    tools/test_ddl_gate.py and running every N-th of its sorted test IDs, each with a disposable mandate store of its
     own, so no test of the gate can write into the durable one. A shard that crashes or prints no tally is not OK."""
     count = min(os.cpu_count() or 2, 8)
     path = str(ROOT / "tools/test_ddl_gate.py")
@@ -2449,19 +2497,19 @@ def cmd_uninstall(args, report):
 
 
 def uninstall_grant_store(report):
-    """The grant store holds the record of what the human approved: it is left in place and named
+    """The mandate store holds the record of what the human approved: it is left in place and named
     when it holds anything; only an empty directory is removed."""
     store = grant_store()
     if os.path.islink(store) or not os.path.isdir(store):
         if os.path.lexists(store):
-            report.info(f"grant store {pretty(store)} is not a plain directory; left in place")
+            report.info(f"mandate store {pretty(store)} is not a plain directory; left in place")
         return
     if not is_empty_directory(store):
-        report.info(f"grant store {pretty(store)} left in place (the grants recorded there are not removed; delete it by hand)")
+        report.info(f"mandate store {pretty(store)} left in place (the mandates recorded there are not removed; delete it by hand)")
         return
     if not report.dry_run:
         store.rmdir()
-    report.good(f"remove {pretty(store)} (empty grant store)")
+    report.good(f"remove {pretty(store)} (empty mandate store)")
 
 
 def main(argv):

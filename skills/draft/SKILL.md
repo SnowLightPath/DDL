@@ -1,7 +1,7 @@
 ---
 name: draft
 description: Write the ideal experience before implementation exists, with the technology decisions and outlook it depends on
-argument-hint: "[feature] [technology or outlook]"
+argument-hint: "[#<n>] [feature] [technology or outlook]"
 disable-model-invocation: true
 metadata:
   short-description: Draft ideal experience
@@ -16,6 +16,7 @@ Write the ideal experience before implementation exists, together with the decis
 - `/draft` — Ask what to build, then draft the usage
 - `/draft <feature>` — Draft usage for specific feature
 - `/draft <feature> <technology or outlook>` — Same, with a technology the experience depends on (framework, language, platform, software) or an outlook on the path to implementation; /draft sorts them into the right sections
+- `/draft #<n>` — Draft for the existing Card `#<n>` (with `## GitHub`)
 
 ## Phases
 
@@ -58,7 +59,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
    - **Binding Decisions** — a technology the user fixes because the experience depends on it, an external constraint requires it, or the user states a preference for it. Record the Decision, Why it binds, and the Source (the user's words with the date, or the user's approval of the report that listed it; Notebook). If the user gave no reason, ask once; without an answer, list it as Unbound (Notebook)
    - **Direction** — the user's outlook on the path to implementation: stage order, parallel lanes (named by Scope headings; each row says whether its stage may run beside another), what to show the user when, and human gates. Non-binding. A Direction always ends with the Close stage: write it as the last row even when the user did not mention it; read the Close operation before writing a Direction
    - **Acceptance Gates** — what must hold when done: mechanical gates (commands, each with its expected result when exit code alone cannot show failure) and human gates (approvals)
-   - **Turn** — the Turn contract's lines: Card, Field record, Delivery, Rollback, Turn gate, Sentinels, Grant (paths; at most 7 days); Background gate, Release gate, Labels, Rulings when named
+   - **Turn** — the Turn contract's lines: Card, Field record, Delivery, Rollback, Turn gate, Sentinels, Mandate (paths; ≤ 7 days); Background gate, Release gate, Labels, Rulings, Watch when named
    - **GitHub** — `- Repository: <owner>/<repo>`, the private repository for Card branches and pull requests: write it when the user names one; ask for it when the user wants work to go by pull requests
 3. Write consumer-side code / usage examples together, in the language and on the platform the Binding Decisions name. For a library or SDK, the consumer-side language is part of the Experience: ask for it if the user did not name it, and record it as a Binding Decision
 4. Show the technology found in Phase 1, and any decision found only in the harness's automatic memory, as existing premises; either becomes a Binding Decision only when the user gives a reason. When no technology was fixed or delegated, do not invent a technology comparison or an Unbound item merely because implementation will eventually need a choice
@@ -89,10 +90,12 @@ For D7, present options: change the Binding Decision, change the Experience, or 
 
 Following Approval, prepare the draft's report, emit `+++DDL_REPORT` and the report, and ask its prepared question for the decision to save it. If the host cannot receive a permitted native choice, state that limitation and leave the draft unsaved.
 
+With a private `## GitHub`, the save is the proposal pitch, inside the `/draft` mandate (Run Formats): make the Card (Queued) or take `#<n>`; on `card/<n>-<slug>`, cut from main or from an unmerged proposal's branch it builds on (2 levels at most; retargeted to main or rebuilt before that branch goes: Close step 5), save as Phase 4 step 1 says, commit the notebook and its history alone, push, open a draft pull request (body: the Card, the Experience sentences, Binding Decision changes, Direction and the mandate asked: paths, classes with `commit`, `pr` and `card`, expiry) and label the Card Try. Its question: `pr` with `pitch: proposal` and that mandate as `grant` (Approval Formats), queued for the morning brief unless the user said to ask now. Nothing to build (wording, a reason): opened ready, one build pitch.
+
 +++Report:
-Decision: save this draft to `design.md`, revise it, or leave it unsaved.
+Decision: save this draft to `design.md`, revise it, or leave it unsaved; for a proposal pitch, Go, Revise, Pass or Hold.
 Recommendation: the proposed experience and why it answers the user's request; keep unresolved conflicts visible.
-Consequence: saving records the approved design in `design.md` and this approval in the history (Notebook); it does not authorize implementation and opens no Turn (its grant is asked at the first finding).
+Consequence: saving records the approved design in `design.md` and this approval in the history (Notebook); it does not authorize implementation and opens no Turn (its mandate is asked at the first finding). A proposal's Go approves building it inside the mandate asked.
 Review detail: the concrete Experience examples and states; each Binding Decision with reason and source; any Direction, Acceptance Gates, `## Turn`, `## GitHub`, Unbound items, and detections. Include only the sections the draft uses.
 Choices: request one approval for the complete displayed draft through Approval: save all recommended sections, select or revise the draft, or leave it unsaved. Do not request approval again per section or state.
 
@@ -100,8 +103,8 @@ Choices: request one approval for the complete displayed draft through Approval:
 
 **Pre-condition.** Enter this phase only after explicit user approval of its scope at the Phase 3 STOP gate (per Approval). If the actual answer does not authorize this work, return to Phase 3 and re-present the current decision.
 
-1. Save the approved draft as Notebook says, into `design.md` and the history: Experience, Binding Decisions, Direction (ending with its Close stage), Acceptance Gates, `## Turn`, and `## GitHub` under their own headings (omit the sections the draft does not use); principles from D5 go to the principles section. A Binding Decision row without quoted words takes Source `approved /draft report (<date>)`. While a Run is open (any Run in the ledger holds an item that is not done), a session that is not its lead writes nothing (Notebook), reads the Run operation and the Flow operation and mails the approved sections to the lead as an amendment (`mail send --kind amend --to lead`); the lead saves them and takes them in at the next item boundary
-2. Suggest: "Run `/realize` to implement this experience", except after a draft of only the Turn contract
+1. Save the approved draft as Notebook says, into `design.md` and the history: Experience, Binding Decisions, Direction (ending with its Close stage), Acceptance Gates, `## Turn`, and `## GitHub` under their own headings (omit the sections the draft does not use); principles from D5 go to the principles section. A Binding Decision row without quoted words takes Source `approved /draft report (<date>)`. While a Run is open (any Run in the ledger holds an item neither done nor dropped), a session that is not its lead writes nothing (Notebook), reads the Run operation and the Flow operation and mails the approved sections to the lead as an amendment (`mail send --kind amend --to lead`); the lead saves them and takes them in at the next item boundary. After a pitch, carry out its decision instead (Close step 5)
+2. Suggest: "Run `/realize` to implement this experience" (`/realize #<n>` after Go), except after a draft of only the Turn contract
 
 ## Constraints
 

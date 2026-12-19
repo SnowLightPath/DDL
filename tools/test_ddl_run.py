@@ -237,9 +237,9 @@ class DirectInvocationTest(SplitTest):
         self.assertEqual(set(started), {"run", "path"})
         self.assertEqual(self.same(["report", "--run", started["run"]])[1].splitlines(),
                          ["Questions: 0 (approved 0, revised 0, timed out 0)",
-                          "Records: commits 0 (inside the grant 0), push reviews 0",
+                          "Records: commits 0 (inside the mandate 0), push reviews 0",
                           "Waiting: human 0 min (median to answer not measured, longest not measured)",
-                          "Denials: 0", "Grant: none",
+                          "Denials: 0", "Mandate: none",
                           "Flow: thinking slots not measured, run slots not measured; ready items 1", *NO_CONTEXT])
         for script, status in ((GATE, "running"), (RUN, "done")):
             proc = self.run_script(script, ["run-item", started["run"], "I1", status])
@@ -268,7 +268,7 @@ class DirectInvocationTest(SplitTest):
         record = json.loads((pathlib.Path(prepared["report"]).parent / "report.json").read_text(encoding="utf-8"))
         root, key = os.path.realpath(str(other)), ddl_gate_core.project_key(os.path.realpath(str(other)))
         self.assertEqual((record["root"], record["projectKey"]), (root, key))
-        self.assertEqual(prepared["question"].splitlines()[5].split(", ")[0], "Grant: in other")
+        self.assertEqual(prepared["question"].splitlines()[5].split(", ")[0], "Mandate: in other")
         # The approval's record, as the gate writes it for the report's own project from a session of any project.
         path = self.grants / key / "grants" / (prepared["reportId"] + ".json")
         path.parent.mkdir(parents=True)
@@ -349,7 +349,8 @@ class LayoutTest(SplitTest):
                         self.assertEqual((proc.returncode, proc.stderr), (0, ""))
                 status = self.run_script(directory / "ddl_gate.py", ["status", "--cwd", str(self.project)])
                 self.assertEqual((status.returncode, status.stderr), (0, ""))
-                self.assertEqual(sorted(path.name for path in directory.iterdir()), sorted(GATE_FILES))
+                beside = (build.VERSION,) if directory == built else ()  # the build's version stamp, no bytecode
+                self.assertEqual(sorted(path.name for path in directory.iterdir()), sorted(GATE_FILES + beside))
         # The build that ran holds exactly the files it was written with (build.py --check would list any extra).
         present = sorted(str(path.relative_to(out).as_posix()) for path in out.rglob("*") if not path.is_dir())
         self.assertEqual(present, sorted(str(key) for key in written))
@@ -385,7 +386,7 @@ class LayoutTest(SplitTest):
         # Every subcommand word exits 2; anything else, a hook form that starts with a flag too, fails open.
         words = [[word] for word in launcher().SUBCOMMANDS] + [["prepare-report", "--runtime", "claude"],
                                                                ["report", "--session", "S"], ["snapshot", "list"]]
-        self.assertEqual({argv[0] for argv in words}, {"status", "prepare-report", "prepare-git-review",
+        self.assertEqual({argv[0] for argv in words}, {"status", "cards", "prepare-report", "prepare-git-review",
                                                        *ddl_gate_core.RUN_WORDS})
         for argv in words:
             with self.subTest(argv=argv):
@@ -474,7 +475,7 @@ class CacheTest(SplitTest):
             with self.subTest(env=env), mock.patch.dict(os.environ, env):
                 self.assertEqual(entry.cache_path(), os.path.join(ddl_gate_core.state_base(), ddl_gate_core.CACHE))
         # The launcher names the core's subcommand words, which a missing core cannot name: the same set.
-        self.assertEqual(set(entry.SUBCOMMANDS), {"status", "prepare-report", "prepare-git-review",
+        self.assertEqual(set(entry.SUBCOMMANDS), {"status", "cards", "prepare-report", "prepare-git-review",
                                                   *ddl_gate_core.RUN_WORDS})
         self.assertIn("snapshot", entry.SUBCOMMANDS)
         self.assertEqual(len(set(entry.SUBCOMMANDS)), len(entry.SUBCOMMANDS))
@@ -1093,8 +1094,9 @@ class BuildTest(unittest.TestCase):
                 return subprocess.run([sys.executable, str(TOOLS / "build.py"), str(repo), *argv], stdout=subprocess.PIPE,
                                       stderr=subprocess.PIPE, universal_newlines=True)
             deliveries(first)
+            self.assertEqual(run("--out", str(out)).returncode, 0)  # a build writes the record --back needs
             got = run("--back", "--out", str(out))
-            self.assertEqual((got.returncode, out.exists()), (2, False), got.stderr)
+            self.assertEqual(got.returncode, 2, got.stderr)
             self.assertIn("no earlier delivery", got.stderr)
             deliveries("0" * 40, first)
             got = run("--back", "--out", str(out))
@@ -1102,10 +1104,12 @@ class BuildTest(unittest.TestCase):
             deliveries("0" * 40, first, second)
             got = run("--back", "--out", str(out))
             self.assertEqual((got.returncode, got.stderr), (0, ""), got.stdout)
+            self.assertIn("from %s, the version before %s (" % (first[:12], second[:12]), got.stdout)
             self.assertNotIn("A later line.", (out / "claude/.claude/CLAUDE.md").read_text())
             self.assertEqual(build.check(repo, out)[0] != [], True)  # the working tree's build differs from it
-            # a rollback takes the latest delivery off: deliveries 1, 2, 3 and a rollback of 3 build from 1, not from 2
+            # the gate's rollback line takes the latest delivery off: deliveries 1, 2, 3 and that line, with dist built from 3, restore 2
             shutil.rmtree(str(out))
+            self.assertEqual(run("--out", str(out)).returncode, 0)
             third = "0" * 40
             (ledger / "events.jsonl").write_text("".join(json.dumps(event) + "\n" for event in (
                 {"kind": "delivery", "run": "N-1", "version": "1.0.1", "commit": first},
@@ -1114,7 +1118,32 @@ class BuildTest(unittest.TestCase):
                 {"kind": "allowed", "allow": "rollback"})))
             got = run("--back", "--out", str(out))
             self.assertEqual((got.returncode, got.stderr), (0, ""), got.stdout)
-            self.assertIn(first[:12], got.stdout)
+            self.assertIn(second[:12], got.stdout)
+
+    def test_back_stops_and_leaves_dist_alone_without_a_record_of_this_work_tree(self):
+        with tempfile.TemporaryDirectory(prefix="ddl-run-build-") as tmp:
+            repo = self.source_copy(tmp)
+            git = lambda *argv: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *argv],
+                                               check=True, stdout=subprocess.PIPE).stdout.decode().strip()
+            git("init", "-q")
+            git("add", "-A")
+            git("commit", "-q", "-m", "first")
+            commit = git("rev-parse", "HEAD")
+            (repo / ".ddl").mkdir()
+            (repo / ".ddl" / "events.jsonl").write_text("".join(
+                json.dumps({"v": 1, "kind": "delivery", "run": "N-1", "version": "1.0.%d" % n, "commit": commit}) + "\n"
+                for n in (1, 2)))
+            out = pathlib.Path(tmp) / "dist"
+            run = lambda *argv: subprocess.run([sys.executable, str(TOOLS / "build.py"), str(repo), *argv, "--out", str(out)],
+                                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+            self.assertEqual(run().returncode, 0)
+            (out / ".build.json").unlink()
+            before = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}
+            got = run("--back")
+            self.assertEqual(got.returncode, 2)
+            self.assertIn("stopped: dist/.build.json is missing or belongs to another work tree; dist is unchanged.",
+                          got.stderr)
+            self.assertEqual({p: p.read_bytes() for p in out.rglob("*") if p.is_file()}, before)
 
     def test_back_restores_the_version_before_the_current_one_after_the_gate_wrote_its_line(self):
         """The gate writes the allowed rollback line of the call before the call runs; --back still restores the
@@ -1165,6 +1194,21 @@ class BuildTest(unittest.TestCase):
             got = run("--back")
             self.assertEqual((got.returncode, got.stderr), (0, ""), got.stdout)
             self.assertEqual(held(), "Version 1.0.2")
+            # a call that stops keeps its line; after the rebuild its message asks for, one try goes back one version
+            ledger.write_text(delivered)
+            self.assertEqual(run().returncode, 0)
+            (out / ".build.json").unlink()
+            for call in (3, 4, 5):
+                append(host="claude", session="s-1", kind="allowed", allow="rollback", id="G-1", tool="Bash",
+                       toolUseId="toolu_%d" % call)
+                got = run("--back")
+                if call == 3:
+                    self.assertEqual(got.returncode, 2)
+                    self.assertEqual(held(), "Version 1.0.3")
+                    self.assertEqual(run().returncode, 0)
+                else:
+                    self.assertEqual((got.returncode, got.stderr), (0, ""), got.stdout)
+                    self.assertEqual(held(), "Version 1.0.%d" % (6 - call))
 
     def test_a_pycache_in_a_build_is_reported(self):
         with tempfile.TemporaryDirectory(prefix="ddl-run-build-") as tmp:
@@ -1863,11 +1907,11 @@ class RemoteTest(ResourceTest):
         self.table(TABLE)
         for path in self.grants.rglob("*.json"):
             path.unlink()
-        self.refused("remote", "box", "--", "true", says="no active grant of this project names box with the class")
+        self.refused("remote", "box", "--", "true", says="no active mandate of this project names box with the class")
         self.grant(["box"], commands=("test",))
-        self.refused("remote", "box", "--", "true", says="no active grant of this project names box with the class")
+        self.refused("remote", "box", "--", "true", says="no active mandate of this project names box with the class")
         self.grant(["box"], handover=("snapshots of the tracked files",), ident="R-00000000000000a2")
-        self.refused("remote", "box", "--", "true", says="no active grant that names box hands over code")
+        self.refused("remote", "box", "--", "true", says="no active mandate that names box hands over code")
         self.assertEqual((self.ddl_refs(), self.events("remote")), ([], []))
 
     def test_a_confirmation_the_human_approved_is_used_once_before_anything_is_sent(self):
@@ -1980,7 +2024,7 @@ class ServiceTest(ResourceTest):
         self.assertNotIn("--approve-for-me", lines)
         prompt = self.logs["prompt"].read_text()
         self.assertIn("Item:\nList the jobs the account can see.\n", prompt)
-        self.assertIn("Scope: grant {} names svc until 2099-01-01T00:00:00+00:00; the data it may receive: code."
+        self.assertIn("Scope: mandate {} names svc until 2099-01-01T00:00:00+00:00; the data it may receive: code."
                       .format(GRANT_ID), prompt)
         self.assertIn("Rules: use the `plugin-x` plugin; make no change of any kind; if a step would write, stop and "
                       "say so.", prompt)
@@ -2116,7 +2160,7 @@ class ServiceTest(ResourceTest):
             self.refused("service", "svc", "--prompt-file", str(self.item), "--schema", str(bad), says=says)
         for path in self.grants.rglob("*.json"):
             path.unlink()
-        self.refused("service", "svc", "--prompt-file", str(self.item), says="no active grant of this project names svc")
+        self.refused("service", "svc", "--prompt-file", str(self.item), says="no active mandate of this project names svc")
         self.table(None)
         self.refused("service", "svc", "--prompt-file", str(self.item), says="no service can be used")
         self.assertEqual(self.events("service"), [])
@@ -2641,7 +2685,7 @@ class FlowTest(RunFixture):
         code, stdout, _ = self.call("report", "--run", run, "--language", "en")
         lines = stdout.splitlines()
         self.assertEqual((code, len(lines), lines[0]), (0, 8, "Questions: 0 (approved 0, revised 0, timed out 0)"))
-        self.assertEqual(lines[1], "Records: commits 0 (inside the grant 0), push reviews 0")
+        self.assertEqual(lines[1], "Records: commits 0 (inside the mandate 0), push reviews 0")
         self.assertEqual(lines[5], "Flow: thinking slots not measured, run slots not measured; ready items 1")
         self.assertEqual(tuple(lines[6:]), NO_CONTEXT)  # directly after the flow line
         self.call("run-item", run, "I1", "running")
@@ -3391,8 +3435,8 @@ class CloseAndRecordsTest(RunFixture):
         self.event("asked", "G-" + "c" * 16)  # asked, never allowed: no push review yet
         en = self.call("report", "--run", run, "--language", "en")[1].splitlines()
         ja = self.call("report", "--run", run, "--language", "ja")[1].splitlines()
-        self.assertEqual(en[1], "Records: commits 3 (inside the grant 2), push reviews 2")
-        self.assertEqual(ja[1], "記録: コミット 3 件（許諾の内 2）、送信の確認 2 回")
+        self.assertEqual(en[1], "Records: commits 3 (inside the mandate 2), push reviews 2")
+        self.assertEqual(ja[1], "記録: コミット 3 件（委任の内 2）、プッシュの確認 2 回")
         self.assertEqual(ddl_run.records_line("en", None), "Records: not measured")
 
 
@@ -3601,7 +3645,7 @@ class MailTest(RunFixture):
         en = self.ok("report", "--run", self.run_id, "--language", "en")
         ja = self.ok("report", "--run", self.run_id, "--language", "ja")
         self.assertEqual(en[8], "Mail: 3 sent (delivered 2, unread 1; note 1, amend 1, handoff 1)")
-        self.assertEqual(ja[8], "便り: 送信 3 件（届いた 2、未読 1。note 1、amend 1、handoff 1）")
+        self.assertEqual(ja[8], "メッセージ: 送信 3 件（届いた 2、未読 1。note 1、amend 1、handoff 1）")
         self.read("claude-lead")
         self.assertEqual(self.ok("report", "--run", self.run_id, "--language", "en")[8],
                          "Mail: 3 sent (delivered 3, unread 0; note 1, amend 1, handoff 1)")
@@ -3678,6 +3722,104 @@ class MailTest(RunFixture):
         self.assertEqual(order[:2], [("I1", "running"), ("C1", "running")])  # a thinking and a run slot at once
 
 
+class RunStartTakeoverTest(RunFixture):
+    """run-start with `takeover`: a new plan's Run carries on the unfinished items of a Run whose lead stopped, and
+    refuses, writing nothing, while that lead or its runner is still at work, when the plan's report does not name
+    that Run, or when an item that would move waits on an item the old Run dropped."""
+
+    def setUp(self):
+        super().setUp()
+        self.old = self.start_run([{"id": "build", "kind": "write", "files": ["a.txt"]},
+                                   {"id": "check", "kind": "verify", "after": ["build"]},
+                                   {"id": "finish", "kind": "close", "after": ["check"]},
+                                   {"id": "notes", "kind": "write"}])
+        self.assertEqual(self.call("run-item", self.old, "notes", "done")[0], 0)
+        lead = {"runtime": "claude", "session": "S", "cursor": 0, "joinedAt": "2026-11-24T00:00:00.000Z", "bind": None}
+        (self.run_dir(self.old) / "peers.json").write_text(json.dumps({"lead": "claude-lead",
+                                                                       "peers": {"claude-lead": lead}}))
+
+    def lead_called(self, minutes_ago):
+        """A ledger event of the lead's session (S) that many minutes ago."""
+        self.event("notebook", None, ts=ddl_gate_core.utc_stamp(time.time() - minutes_ago * 60))
+
+    def take(self, detail, items):
+        """run_start's answer for a new report whose detail is `detail`, its items and `takeover` naming the old Run."""
+        data = {"language": "en", "decision": "Carry the stopped Run on", "recommendation": "Approve",
+                "consequence": "Its unfinished items move here", "detail": detail}
+        previous = os.getcwd()
+        os.chdir(str(self.project))
+        try:
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                report = ddl_gate_core.prepare_report("claude", data)["reportId"]
+                return ddl_run.run_start({"report": report, "items": items, "takeover": [self.old]})
+        finally:
+            os.chdir(previous)
+
+    def refused(self, detail, says):
+        before, item_events = self.statuses(self.old), len(self.events("item"))
+        with self.assertRaises(ValueError) as caught:
+            self.take(detail, [{"id": "next", "kind": "write"}])
+        self.assertIn(says, str(caught.exception))
+        self.assertEqual(sorted(os.listdir(self.run_dir(self.old).parent)), [self.old])  # no new Run
+        self.assertEqual(self.statuses(self.old), before)
+        self.assertEqual((len(self.events("item")), self.events("takeover")), (item_events, []))
+
+    def runner_lock(self):
+        """A descriptor of the old Run's runner.lock, opened as the runner opens it."""
+        lock = os.open(str(self.run_dir(self.old) / "runner.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        self.addCleanup(os.close, lock)
+        return lock
+
+    def test_takeover_moves_the_unfinished_items_of_a_run_whose_lead_was_silent_for_half_an_hour(self):
+        import fcntl
+        self.lead_called(31)
+        started = self.take("## Plan\n\n- carry on Run {}\n".format(self.old), [{"id": "check", "kind": "write"}])
+        new, renamed = started["run"], "check-" + self.old[2:6]
+        self.assertEqual(started["takenOver"], [{"run": self.old, "items": ["build", "check", "finish"],
+                                                 "renamed": {"check": renamed}}])
+        self.assertEqual(self.statuses(self.old),
+                         {"build": "dropped", "check": "dropped", "finish": "dropped", "notes": "done"})
+        self.assertEqual([item.get("takenOverBy") for item in self.run_record(self.old)["items"]],
+                         [new, new, new, None])
+        self.assertEqual([(item["id"], item["kind"], item["files"], item["after"], item["status"])
+                          for item in self.run_record(new)["items"]],
+                         [("check", "write", [], [], "ready"), ("build", "write", ["a.txt"], [], "ready"),
+                          (renamed, "verify", [], ["build"], "ready"), ("finish", "close", [], [renamed], "ready")])
+        self.assertEqual([(event["run"], event["item"], event["status"], event.get("takenOverBy"))
+                          for event in self.events("item")[1:]],
+                         [(self.old, name, "dropped", new) for name in ("build", "check", "finish")])
+        self.assertEqual([(event["run"], event["from"], event["items"]) for event in self.events("takeover")],
+                         [(new, self.old, ["build", "check", "finish"])])
+        fcntl.flock(self.runner_lock(), fcntl.LOCK_EX | fcntl.LOCK_NB)  # the runner lock was let go after the drop
+
+    def test_takeover_is_refused_while_the_lead_wrote_an_event_four_minutes_ago(self):
+        self.lead_called(4)
+        self.refused("## Plan\n\n- carry on Run {}\n".format(self.old),
+                     "Run {0} has its lead at work (its last call 4 minutes ago); mail it instead (run-join {0} "
+                     "--peer <your name> --runtime claude|codex, then mail send --run {0} --as <your name> --to lead "
+                     "--kind amend).".format(self.old))
+
+    def test_takeover_is_refused_when_the_report_does_not_name_the_run(self):
+        self.lead_called(31)
+        self.refused("## Plan\n\n- carry on the stopped work\n", "the plan's report does not name Run " + self.old)
+
+    def test_takeover_is_refused_while_a_runner_holds_the_old_runs_lock(self):
+        import fcntl
+        self.lead_called(31)
+        fcntl.flock(self.runner_lock(), fcntl.LOCK_EX | fcntl.LOCK_NB)  # a runner at work, silent lead or not
+        self.refused("## Plan\n\n- carry on Run {}\n".format(self.old),
+                     "Run {} has a runner at work; stop it or let it finish, then take the Run over.".format(self.old))
+
+    def test_takeover_is_refused_when_an_item_waits_on_an_item_the_old_run_dropped(self):
+        import fcntl
+        self.lead_called(31)
+        self.assertEqual(self.call("run-item", self.old, "build", "dropped")[0], 0)
+        self.refused("## Plan\n\n- carry on Run {}\n".format(self.old),
+                     "Run {} item check waits on build, which was dropped; drop check or plan it again, then take "
+                     "the Run over.".format(self.old))
+        fcntl.flock(self.runner_lock(), fcntl.LOCK_EX | fcntl.LOCK_NB)  # the refusal let the runner lock go
+
+
 # What the gate records of an approved Turn contract in the grant (`grant.turn`).
 TURN = {"repo": "acme/app-cards", "delivery": "python3 tools/deliver.py", "rollback": "python3 tools/deliver.py --back",
         "contract": "c" * 64}
@@ -3735,10 +3877,10 @@ class TurnTest(TurnFixture):
 
     def test_a_turn_run_starts_only_from_a_recorded_turn_grant(self):
         plain = self.prepared()
-        with self.assertRaisesRegex(ValueError, "is no recorded Turn grant"):
+        with self.assertRaisesRegex(ValueError, "is no recorded Turn mandate"):
             self.run_started([], report=plain, turn=True)  # no grant
         self.grant([], commands=("test",), ident=plain)
-        with self.assertRaisesRegex(ValueError, "is no recorded Turn grant"):
+        with self.assertRaisesRegex(ValueError, "is no recorded Turn mandate"):
             self.run_started([], report=plain, turn=True)  # a plan's grant
         for value in (False, "yes", 1, None):
             with self.subTest(turn=value), self.assertRaisesRegex(ValueError, "turn is true, for a Turn Run, or absent"):
@@ -3907,7 +4049,7 @@ class TurnTest(TurnFixture):
         with mock.patch.object(ddl_gate_core, "load_git_review", load_git_review):
             en, ja = self.report(run, "en"), self.report(run, "ja")
         # Said 1620, 700 and 1400 s before; closed 2100 and 1810 s after; 2 of the 3 Cards ever done said again.
-        self.assertEqual(en[1:7], ["Records: commits 0 (inside the grant 0), push reviews 0",
+        self.assertEqual(en[1:7], ["Records: commits 0 (inside the mandate 0), push reviews 0",
                                    "Turns 3 · versions 3 · said→version median 23 min · version→closed median 33 min",
                                    "Cards opened 3, closed 2 (median 2.0 h, unasked 1) · said again 2 (67%) · NG 1 · "
                                    "Rollback 1",
@@ -4013,7 +4155,7 @@ class TurnTest(TurnFixture):
         self.grant([], ident=ident, turn=TURN, expires=ddl_gate_core.utc_stamp(time.time() - 1))
         with mock.patch.dict(os.environ, self.env, clear=True):
             self.assertFalse(ddl_gate_core.run_is_open(str(self.root), run))
-        self.no("turn", run, "card", "C2", "--ref", "2", says="no unexpired Turn grant")
+        self.no("turn", run, "card", "C2", "--ref", "2", says="no unexpired Turn mandate")
         self.assertEqual([i["id"] for i in self.run_record(run)["items"]], ["C1"])
 
     def test_typed_input_ends_one_exit_wait_before_the_next_ask(self):
@@ -4095,6 +4237,529 @@ IMPORTED_REVIEW = {"tool": "house review 2.3", "findings": [
      "severity": "high"}]}
 REVIEW_NOTEBOOK = "# Notebook\n\n## Turn\n\n- Sentinels: tests/sentinels/\n- Rulings: tests/rulings/\n"
 REVIEW_STAMP = r"\d{8}T\d{6}\.\d{3}Z"
+
+
+class SideBySideTest(TurnFixture):
+    """Conversations side by side, the night Turn's cap and the release, each against a fake gh first on PATH that
+    prints fakebin/issue.json or fakebin/pr.json, by its first word."""
+
+    GITHUB = "# App\n\n## GitHub\n\n- Repository: acme/app\n"
+
+    def fake_gh(self, issues=(), pulls=()):
+        bin_dir = self.tmp / "fakebin"
+        for name, data in (("issue", list(issues)), ("pr", list(pulls))):
+            (bin_dir / (name + ".json")).write_text(json.dumps(data))
+        self.write(bin_dir / "gh", "#!/bin/sh\necho \"$@\" >> {0}/gh.calls\ncat {0}/\"$1\".json\n".format(
+            shlex.quote(str(bin_dir))))
+
+    def lines(self, *argv, code=0):
+        got, stdout, stderr = self.call(*argv)
+        self.assertEqual(got, code, stderr)
+        return stdout.splitlines(), stderr.splitlines()
+
+    def test_conversations_name_the_live_turn_with_its_card_and_the_draft_pull_request(self):
+        run, _ = self.turn_run()
+        self.rewrite(run, lead="L", items=[{"id": "C34", "kind": "write", "files": [], "after": [], "card": 34,
+                                            "status": "ready"}])
+        (self.project / "design.md").write_text(self.GITHUB, encoding="utf-8")
+        self.fake_gh(pulls=[{"number": 30, "title": "読み込みを速くする", "headRefName": "card/30-fast-load"}])
+        with mock.patch.dict(os.environ, self.env, clear=True):  # the Turn's lead, the caller, one gone an hour ago
+            for session, ts in (("L", None), ("ME", None), ("OLD", ddl_gate_core.utc_stamp(time.time() - 3600))):
+                ddl_gate_core.ledger_event(self.root, "claude", session, "prompt", ts=ts)
+        self.assertEqual(self.lines("conversations", "--session", "ME", "--language", "ja"), (
+            ["いま動いている会話: Turn（#34）", "進行中の構想: #30 読み込みを速くする（card/30-fast-load）"], []))
+        self.assertEqual((self.tmp / "fakebin" / "gh.calls").read_text().splitlines(),
+                         ["pr list --repo acme/app --draft --json number,title,headRefName"])
+        self.assertEqual(self.lines("conversations", "--session", "L")[0][0], "Live conversations: Claude")
+
+    def test_release_names_the_next_tag_where_it_goes_and_what_changed_since_the_last(self):
+        self.assertEqual(self.lines("release", "--language", "ja", code=1), (
+            ["リリースは設定されていません: Turn contract に「- Release: <タグの形>; <公開の手順>」の行がありません"], []))
+        (self.project / "design.md").write_text(
+            self.GITHUB + "\n## Turn\n\n- Release: v<n>; public edition, personal environment pin\n", encoding="utf-8")
+        for tag in ("v9", "v11", "x12"):
+            self.git("tag", tag)
+        for n in (1, 2):
+            (self.project / "b.txt").write_text(str(n))
+            self.git("add", "-A")
+            self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgSign=false",
+                     "commit", "-q", "-m", "change {}".format(n))
+        head = self.git("rev-parse", "HEAD")
+        self.fake_gh(issues=[{"number": 5, "closedAt": "2099-01-01T00:00:00Z"},
+                             {"number": 4, "closedAt": "2001-01-01T00:00:00Z"}])  # closed before v11
+        self.assertEqual(self.lines("release", "--language", "ja"), (
+            ["リリース v12: main {} にタグ → 公開版 → 個人環境のピン。前のリリースから 2 件（閉じた Card 1 枚）".format(head[:7])],
+            []))
+        # The Git review's input: the tag of main's head first, then the edition's push; the tag's push (no remote
+        # names acme/app here) and the pin are named as left out.
+        author = {"name": "Fixture", "email": "fixture@example.invalid"}
+        (self.project / ".public-edition").mkdir()
+        (self.project / ".public-edition" / "edition.json").write_text(json.dumps(
+            {"remote": "public-edition", "branch": "public", "target_branch": "main", "author": author}))
+        out, err = self.lines("release", "--prepare")
+        self.assertEqual(json.loads("\n".join(out)), {"language": "en", "operations": [
+            {"cwd": str(self.project), "command": "git tag v12 " + head},
+            {"cwd": str(self.project), "command": "git push public-edition public:refs/heads/main",
+             "project": {"from": head, "message": "Release v12\n\nBuilt-by: public-edition\n", "author": author,
+                         "base": None, "include": ".public-edition/include", "files": ".public-edition/files"}}]})
+        self.assertEqual(err, [
+            "Not in this review: the push of the tag v12 (no remote's push URL names the ## GitHub repository).",
+            "Not in this review: personal environment pin (name the personal environment's repository with --pin "
+            "<directory>)."])
+        self.git("tag", "v12")
+        self.assertEqual(self.lines("release"), (["Nothing changed since the last release v12"], []))
+
+    def test_a_second_turn_does_not_begin_while_the_open_ones_lead_is_at_work(self):
+        run, _ = self.turn_run()
+        self.rewrite(run, lead="L")
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", "L", "prompt")
+        with self.assertRaisesRegex(ValueError, "a Turn is open in this project already: Run {}, whose lead made a "
+                                                "call 0 minutes ago".format(run)):
+            self.turn_run()
+        # Its lead gone for 31 minutes, the next Turn begins.
+        self.rewrite(run, lead="GONE")
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", "GONE", "prompt",
+                                       ts=ddl_gate_core.utc_stamp(time.time() - 31 * 60))
+        self.assertNotEqual(self.turn_run()[0], run)
+
+    def test_a_night_turn_takes_no_away_card_while_seven_pull_requests_wait_for_a_pitch(self):
+        """A pull request waits for a pitch while its Card is labeled Try, or Away (built at night, not pitched yet)."""
+        run, _ = self.turn_run()
+        (self.project / "design.md").write_text(self.GITHUB, encoding="utf-8")
+        tried = [{"number": n, "labels": [{"name": "Try"}]} for n in range(1, 7)]
+        away = [{"number": n, "labels": [{"name": "Away"}]} for n in (7, 50)]
+        done = {"number": 8, "labels": [{"name": "Done"}]}
+        pulls = [{"number": 100 + n, "headRefName": "card/{}-fix".format(n)} for n in range(1, 9)]
+        self.fake_gh(tried + away + [done], pulls)
+        self.no("turn", run, "card", "C50", "--ref", "50",
+                says="Card #50 is an Away Card and 7 pull requests already wait for a pitch (more than 6)")
+        self.assertEqual(self.run_record(run)["items"], [])
+        self.fake_gh(tried + away + [done], pulls[1:])
+        self.assertEqual(self.ok("turn", run, "card", "C50", "--ref", "50")["card"], 50)
+
+    def test_a_card_the_owner_says_is_made_in_the_turn_and_one_from_watchs_note_is_marked(self):
+        """`--new` makes the Card on GitHub and its record says so; `--watch` marks one made from Watch's note."""
+        run, _ = self.turn_run()
+        bin_dir, body = self.tmp / "fakebin", self.project / "card.md"
+        body.write_text("保存のあとに並びが変わる\n", encoding="utf-8")
+        self.write(bin_dir / "gh", "#!/bin/sh\necho \"$@\" >> {0}/gh.calls\n"  # Cards #77, #78, …
+                   "echo https://github.com/acme/app-cards/issues/$((76 + $(wc -l < {0}/gh.calls)))\n".format(
+                       shlex.quote(str(bin_dir))))
+        self.assertEqual(self.ok("turn", run, "card", "C77", "--new", "並びが変わる", "--body-file", "card.md"),
+                         {"run": run, "event": "card", "item": "C77", "card": 77, "status": "ready", "made": True})
+        self.assertEqual(self.ok("turn", run, "card", "C78", "--new", "x", "--body-file", "card.md", "--watch")["watch"],
+                         True)
+        self.assertEqual((bin_dir / "gh.calls").read_text().splitlines(),
+                         ["issue create --repo acme/app-cards --title 並びが変わる --body-file card.md",
+                          "issue create --repo acme/app-cards --title x --body-file card.md"])
+        self.assertEqual([(line["card"], line.get("made"), line.get("watch")) for line in self.events("card")],
+                         [(77, True, None), (78, True, True)])
+        for argv in (("--new", "x"), ("--new", "x", "--body-file", "card.md", "--ref", "4"),
+                     ("--ref", "4", "--body-file", "card.md"), ("--watch",), ("--new", " ", "--body-file", "card.md")):
+            with self.subTest(argv=argv):
+                self.no("turn", run, "card", "C79", *argv, says="usage:")
+
+
+STAMP = "2026-12-18T00:00:00Z"  # when the gate recorded a Card a Watch raised
+
+
+class WatchTest(TurnFixture):
+    """Watch's words against Claude records written into the test's home, a second DDL project and a third whose
+    instruction file says `→ DDL-WATCH: off`, and a fake gh first on PATH that prints fakebin/view.json. The
+    conversation W leads the owner's one approval of a Watch. Where the gate does not read the off line or scan a
+    Card's text yet, a stand-in does."""
+
+    def setUp(self):
+        super().setUp()
+        self.other, self.quiet = self.tmp / "other", self.tmp / "quiet"
+        for place, extra in ((self.other, ""), (self.quiet, "→ DDL-WATCH: off\n")):
+            place.mkdir()
+            (place / "CLAUDE.md").write_text("# Project\n\n" + MARKER_LINE + "\n" + extra, encoding="utf-8")
+        stand_ins = {"watch_opted_out": lambda root: "→ DDL-WATCH: off" in pathlib.Path(root, "CLAUDE.md").read_text(
+            encoding="utf-8"), "watch_scan_text": lambda text, watch: []}
+        for name, stand_in in stand_ins.items():
+            if not hasattr(ddl_gate_core, name):
+                patcher = mock.patch.object(ddl_gate_core, name, stand_in, create=True)
+                patcher.start()
+                self.addCleanup(patcher.stop)
+        self.write(self.tmp / "fakebin" / "gh", "#!/bin/sh\necho \"$@\" >> {0}/gh.calls\ncat {0}/view.json\n".format(
+            shlex.quote(str(self.tmp / "fakebin"))))
+        (self.project / "design.md").write_text("# Project\n\n## GitHub\n\n- Repository: acme/project\n",
+                                                encoding="utf-8")
+        self.mandate("W")
+
+    def mandate(self, session, days=30):
+        """The owner's one approval of a Watch, led by the conversation `session`: a plan's grant naming card for the
+        project's ## GitHub repository, recorded, and a Run started from it whose bound lead is that conversation. Its
+        expiry."""
+        report, expires = self.prepared(), ddl_gate_core.utc_stamp(time.time() + days * 86400)
+        self.grant([], commands=("card",), ident=report, expires=expires)
+        path = next(self.grants.glob("*/grants/{}.json".format(report)))
+        record = json.loads(path.read_text())
+        record["grant"]["github"] = "acme/project"
+        path.write_text(json.dumps(record))
+        run = self.run_started([], report=report)["run"]
+        (self.run_dir(run) / "peers.json").write_text(json.dumps({"lead": "lead", "peers": {"lead": {
+            "runtime": "claude", "session": session, "cursor": 0, "joinedAt": ddl_gate_core.utc_stamp()}}}))
+        return expires
+
+    def watches(self):
+        """The Watch records of the store by their conversation."""
+        return {record["session"]: record for record in (json.loads(path.read_text())
+                                                          for path in (self.grants / "watch").glob("W-*.json"))}
+
+    def silent(self, session, seconds):
+        """The ledger lines of the conversation `session` moved `seconds` into the past."""
+        path = self.project / ".ddl" / "events.jsonl"
+        moment = ddl_gate_core.utc_stamp(time.time() - seconds)
+        path.write_text("".join(json.dumps(dict(row, ts=moment) if row.get("session") == session else row,
+                                           separators=(",", ":"), ensure_ascii=False) + "\n"
+                                for row in map(json.loads, path.read_text().splitlines())))
+
+    def conversation(self, place, session, rows, ago=60):
+        """A Claude transcript of a conversation in `place`, its rows and its file stamped `ago` seconds ago."""
+        moment = time.time() - ago
+        path = self.home / ".claude" / "projects" / ddl_run.claude_folder(str(place)) / (session + ".jsonl")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(dict(row, cwd=str(place), timestamp=ddl_gate_core.utc_stamp(moment))) + "\n"
+                                for row in rows), encoding="utf-8")
+        os.utime(str(path), (moment, moment))
+
+    def watching(self, *argv, session="W"):
+        """The lines `watch …` prints in the conversation `session`, after exit 0 and nothing on standard error."""
+        code, stdout, stderr = self.call("watch", *argv, CLAUDE_CODE_SESSION_ID=session)
+        self.assertEqual((code, stderr), (0, ""), stdout)
+        return stdout.splitlines()
+
+    def refused_watch(self, *argv, says, session="W"):
+        code, stdout, stderr = self.call("watch", *argv, CLAUDE_CODE_SESSION_ID=session)
+        self.assertEqual((code, stdout), (2, ""), stderr)
+        self.assertIn(says, stderr)
+
+    def watch_record(self):
+        return json.loads(next((self.grants / "watch").glob("W-????????????.json")).read_text())
+
+    def live(self, session):
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", session, "prompt")
+
+    def test_watch_open_lists_the_projects_with_ddl_conversations_and_records_the_watch_over_those_named(self):
+        for place, session, ago in ((self.project, "s-a", 60), (self.other, "s-b", 120), (self.quiet, "s-c", 30)):
+            self.conversation(place, session, [user_text("見ていて")], ago=ago)
+        day = lambda seconds: time.strftime("%Y-%m-%d", time.localtime(time.time() + seconds))
+        self.assertEqual(self.watching("open", "--language", "ja"), [
+            "Watch の候補（この 14 日に DDL の会話があったプロジェクト）: 2 つ",
+            "project（{}）: 会話 1 件、最後 {}".format(self.root, day(-60)),
+            "other（{}）: 会話 1 件、最後 {}".format(self.other, day(-120)),
+            "読むプロジェクトを --projects で名指してください（例: --projects project,other）"])
+        self.assertEqual(self.watching("open", "--projects", "project,other", "--days", "3", "--language", "ja"), [
+            "Watch を開きました: 2 つのプロジェクトの会話の記録を読みます（期限 {}）".format(day(3 * 86400)),
+            "読むプロジェクト: project、other"])
+        record = self.watch_record()
+        self.assertEqual([record[key] for key in ("host", "session", "project", "projects")],
+                         ["claude", "W", self.root, [self.root, str(self.other)]])
+        self.assertEqual([(event["session"], event["watch"]) for event in self.events("watch")], [("W", record["id"])])
+        self.refused_watch("open", "--projects", str(self.quiet), says="its instruction file says → DDL-WATCH: off")
+        self.refused_watch("open", "--projects", "other", session="X",
+                           says="a Watch is open in this project already: claude W")
+
+    def test_watch_scan_names_a_ddl_and_a_project_finding_by_made_up_names_and_counts_a_closed_cards_finding(self):
+        self.watching("open", "--projects", "{},{}".format(self.project, self.other))
+        self.conversation(self.project, "s-a", [user_text("PR を開いて見せて")] * 3)
+        failing = []
+        for n in range(3):
+            failing += [context_reply("m{}".format(n), 10, context_call("t{}".format(n), "Bash",
+                                                                         command="python3 -m unittest  tests")),
+                        {"type": "user", "message": {"role": "user", "content": [
+                            {"type": "tool_result", "tool_use_id": "t{}".format(n), "is_error": True,
+                             "content": "Exit code 1\nFAILED (failures=1)"}]}}]
+        self.conversation(self.other, "s-b", failing)
+        (self.grants / "watch" / "cards.jsonl").write_text(json.dumps(
+            {"card": 43, "repo": "acme/ddl-cards", "project": self.root, "key": "said-again", "at": STAMP}) + "\n")
+        (self.tmp / "fakebin" / "view.json").write_text(json.dumps(
+            {"number": 43, "state": "CLOSED", "closedAt": ddl_gate_core.utc_stamp(time.time() - 2 * 86400)}))
+        lines = self.watching("scan", "--language", "ja")
+        until = time.strftime("%Y-%m-%d", time.localtime(ddl_gate_core.iso_seconds(self.watch_record()["expires"])))
+        place = "{} = {}（{}、project={}）: 会話 1 件"
+        self.assertEqual(lines[:5] + lines[6:], [
+            "Watch（期限 {}）: この 7 日、2 つのプロジェクトの会話 2 件と台帳を読みました".format(until),
+            place.format("プロジェクト A", "project", self.root, ddl_gate_core.project_key(self.root)),
+            place.format("プロジェクト B", "other", self.other, ddl_gate_core.project_key(str(self.other))),
+            "所見 2 件:",
+            "[ddl] said-again: オーナーが同じ指示をもう一度言った（2 回、1 つのプロジェクト: プロジェクト A）",
+            "#43: 閉じてから 2 日、同じ所見 2 回"])
+        self.assertRegex(lines[5], r"\[project\] failing-check-[0-9a-f]{8}: プロジェクト B で同じコマンドが 3 回失敗している: "
+                                   r"python3 -m unittest tests\Z")
+        self.assertEqual((self.tmp / "fakebin" / "gh.calls").read_text().splitlines(),
+                         ["issue view 43 --repo acme/ddl-cards --json number,state,closedAt"])
+
+    def test_watch_ask_leaves_the_question_for_a_live_conversation_of_a_watched_project(self):
+        self.watching("open", "--projects", str(self.project))
+        self.live("L")
+        self.assertEqual(self.watching("ask", "--to", "claude-L", "--text", "なぜ計画を出し直したのですか？", "--language", "ja"),
+                         ["ヒアリングを送りました → プロジェクト A の Claude（claude-L）: なぜ計画を出し直したのですか？"])
+        message = json.loads((self.project / ".ddl" / "messages" / "claude-L.jsonl").read_text(encoding="utf-8"))
+        self.assertEqual(dict(message, at=None), {"from": "watch", "watch": self.watch_record()["id"],
+                                                  "text": "なぜ計画を出し直したのですか？", "at": None, "kind": "ask"})
+        self.refused_watch("ask", "--to", "claude-GONE", "--text", "x", says="claude-GONE is no live conversation")
+        self.refused_watch("ask", "--to", "claude-L", "--text", "x", session="X",
+                           says="watch ask runs in the Watch's own conversation")
+
+    def test_watch_tell_reaches_the_live_turn_lead_else_waits_for_the_next_turn(self):
+        self.watching("open", "--projects", str(self.project))
+        said = "保存のあとに並びが変わる"
+        self.assertEqual(self.watching("tell", "--project", str(self.project), "--text", said, "--language", "ja"),
+                         ["プロジェクト A の Turn は動いていません。次にその Turn が開いたときに届きます: " + said])
+        run, _ = self.turn_run()
+        self.rewrite(run, lead="L")
+        self.live("L")
+        self.assertEqual(self.watching("tell", "--project", "project", "--text", said),
+                         ["Told project A's Turn (claude-L): " + said])
+        messages = self.project / ".ddl" / "messages"
+        self.assertEqual([[(json.loads(line)["kind"], json.loads(line)["text"]) for line in
+                           (messages / name).read_text(encoding="utf-8").splitlines()]
+                          for name in ("turn-next.jsonl", "claude-L.jsonl")], [[("tell", said)], [("tell", said)]])
+
+    def test_watch_taken_shows_every_card_raised_from_a_project_whole(self):
+        self.watching("open", "--projects", "{},{}".format(self.project, self.other))
+        (self.grants / "watch" / "cards.jsonl").write_text("".join(json.dumps(row) + "\n" for row in (
+            {"card": 43, "repo": "acme/ddl-cards", "project": str(self.other), "key": "said-again", "at": STAMP},
+            {"card": 44, "repo": "acme/ddl-cards", "project": self.root, "key": "denied-edit", "at": STAMP})))
+        (self.tmp / "fakebin" / "view.json").write_text(json.dumps(
+            {"number": 43, "title": "計画の承認のあと、同じ範囲をもう一度聞く", "state": "OPEN",
+             "body": "起きたこと: 承認した直後の編集をゲートが範囲の外として断った\n見た数: 3 回",
+             "comments": [{"body": "見た数: 4 回"}]}))
+        self.assertEqual(self.watching("--taken", "other", "--language", "ja"), [
+            "other の会話から上げた Card 1 枚: #43。持ち込んだ名前、ファイル、会話の文 0",
+            "#43 計画の承認のあと、同じ範囲をもう一度聞く（OPEN）", "起きたこと: 承認した直後の編集をゲートが範囲の外として断った",
+            "見た数: 3 回", "コメント:", "見た数: 4 回"])
+        self.assertEqual((self.tmp / "fakebin" / "gh.calls").read_text().splitlines(),
+                         ["issue view 43 --repo acme/ddl-cards --json number,title,body,state,comments"])
+
+    def test_watch_open_needs_the_owners_one_approval_and_lasts_no_longer_than_it(self):
+        self.refused_watch("open", "--projects", str(self.project), session="Z", says="Ask that approval first")
+        expires = self.mandate("Y", days=2)
+        self.watching("open", "--projects", str(self.project), session="Y")
+        self.assertAlmostEqual(ddl_gate_core.iso_seconds(self.watches()["Y"]["expires"]),
+                               ddl_gate_core.iso_seconds(expires), delta=0.01)
+
+    def test_a_watch_opened_again_by_its_conversation_keeps_when_it_opened(self):
+        self.watching("open", "--projects", str(self.project))
+        path = next((self.grants / "watch").glob("W-*.json"))
+        first = dict(json.loads(path.read_text()), opened=ddl_gate_core.utc_stamp(time.time() - 3 * 86400))
+        path.write_text(json.dumps(first))
+        self.watching("open", "--projects", "{},{}".format(self.project, self.other))
+        again = self.watches()["W"]
+        self.assertEqual((again["id"], again["opened"], len(again["projects"])), (first["id"], first["opened"], 2))
+
+    def test_a_watch_stays_until_it_runs_out_or_closes_and_is_taken_over_only_after_two_silent_hours(self):
+        self.watching("open", "--projects", str(self.project))
+        self.mandate("X")
+        self.silent("W", 3600)  # no longer live, not yet silent for 2 hours
+        self.refused_watch("open", "--projects", str(self.project), session="X",
+                           says="a Watch is open in this project already: claude W")
+        self.refused_watch("close", session="X", says="only the conversation that opened it closes it")
+        self.silent("W", 3 * 3600)
+        self.assertEqual(self.watching("open", "--projects", str(self.project), session="X")[-1],
+                         "It takes over from the Watch of claude W, silent for more than 2 hours (that record stays, "
+                         "marked as taken over)")
+        records = self.watches()
+        self.assertEqual(records["W"]["replaced"]["by"], records["X"]["id"])
+        self.assertEqual(self.watching("close", session="X"), [
+            "Watch closed ({}). Another conversation can open this project's Watch now".format(records["X"]["id"])])
+        self.assertEqual(sorted(self.watches()), ["W", "X"])  # both records stay
+        self.assertIn("closed", self.watches()["X"])
+        self.refused_watch("close", session="X", says="no Watch is open in this project")
+
+    def test_watch_ask_and_tell_carry_nothing_of_another_watched_project(self):
+        third = self.tmp / "third"
+        third.mkdir()
+        (third / "CLAUDE.md").write_text("# Project\n\n" + MARKER_LINE + "\n", encoding="utf-8")
+        self.watching("open", "--projects", ",".join(map(str, (self.project, self.other, third))))
+        self.live("L")
+        self.refused_watch("ask", "--to", "claude-L", "--text", "Did other fail the same way?",
+                           says="--text carries what this Watch read in another project it watches (name)")
+        self.refused_watch("tell", "--project", str(third), "--text", "Seen at {}/src.".format(self.other),
+                           says="(name, path)")
+        self.assertEqual(len(self.watching("ask", "--to", "claude-L", "--text", "Why did project ask again?")), 1)
+
+    def test_observe_leaves_out_a_project_whose_instruction_file_says_watch_off(self):
+        self.conversation(self.project, "s-a", [context_reply("m1", 10)])
+        self.conversation(self.quiet, "s-c", [context_reply("m2", 10)])
+        code, stdout, stderr = self.call("context", "--observe")
+        self.assertEqual((code, stderr), (0, ""), stdout)
+        record = json.loads(pathlib.Path(self.root, re.search(r"Saved: (\S+)", stdout)[1]).read_text(encoding="utf-8"))
+        self.assertEqual([entry["session"] for entry in record["conversations"]], ["s-a"])
+
+    def test_observe_entries_carry_the_version_their_conversation_started_with(self):
+        self.conversation(self.project, "s-v", [context_reply("m1", 10, model="claude-opus-5-5")])
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", "s-v", "session-start", version="2a13312")
+        code, stdout, stderr = self.call("context", "--observe")
+        self.assertEqual((code, stderr), (0, ""), stdout)
+        record = json.loads(pathlib.Path(self.root, re.search(r"Saved: (\S+)", stdout)[1]).read_text(encoding="utf-8"))
+        self.assertEqual([(entry["session"], entry.get("version")) for entry in record["conversations"]],
+                         [("s-v", "2a13312")])
+
+
+class BriefTest(TurnFixture):
+    """The morning brief over two DDL projects the gate's record lists, DDL (this project) and Lantern, against a fake gh
+    first on PATH that prints fakebin/<pr|issue>-<state>-<owner>_<repo>.json and fails without one."""
+
+    def setUp(self):
+        super().setUp()
+        self.lantern = self.tmp / "lantern"
+        self.lantern.mkdir()
+        (self.lantern / "CLAUDE.md").write_text("# Project\n\n" + MARKER_LINE + "\n", encoding="utf-8")
+        for place, repo in ((self.project, "acme/ddl"), (self.lantern, "acme/lantern")):
+            (place / "design.md").write_text("# App\n\n## GitHub\n\n- Repository: {}\n".format(repo), encoding="utf-8")
+        self.write(self.tmp / "fakebin" / "gh", "#!/bin/sh\necho \"$@\" >> {0}/gh.calls\nkind=$1\n"
+                   "while [ $# -gt 0 ]; do case \"$1\" in --repo) repo=$2;; --state) state=$2;; esac; shift; done\n"
+                   "file={0}/$kind-$state-$(printf %s \"$repo\" | tr / _).json\n"
+                   "[ -f \"$file\" ] || {{ echo 'HTTP 404' >&2; exit 1; }}\ncat \"$file\"\n".format(
+                       shlex.quote(str(self.tmp / "fakebin"))))
+        (self.grants / "brief").mkdir(parents=True)
+        seen = ddl_gate_core.utc_stamp(time.time() - 3600)
+        (self.grants / "brief" / "projects.json").write_text(json.dumps({"projects": [
+            {"root": self.root, "name": "DDL", "github": "acme/ddl", "seen": seen},
+            {"root": str(self.lantern), "name": "Lantern", "github": "acme/lantern", "seen": seen},
+            {"root": str(self.tmp / "gone"), "name": "Gone", "github": None, "seen": seen}]}))
+
+    def gh(self, kind, state, repo, rows):
+        (self.tmp / "fakebin" / "{}-{}-{}.json".format(kind, state, repo.replace("/", "_"))).write_text(
+            json.dumps(rows), encoding="utf-8")
+
+    def waiting(self):
+        """Pitches and Cards in both projects: DDL's Card #40 said again, its build #32 (Card #30, made at night), its
+        proposal #34 and its proposal #38 held; Lantern's build #31 with the proposal #35 on its branch and its Choose
+        Card #37 made two hours ago. A pull request of DDL's merged an hour ago closed a Card without an answer."""
+        def pull(repo, number, title, branch, head, at, draft=False, base="main"):
+            return {"number": number, "title": title, "url": "https://github.com/{}/pull/{}".format(repo, number),
+                    "headRefName": branch, "headRefOid": head * 40, "baseRefName": base, "isDraft": draft,
+                    "createdAt": at}
+        hour = lambda hours: ddl_gate_core.utc_stamp(time.time() - hours * 3600)
+        self.gh("pr", "open", "acme/ddl", [
+            pull("acme/ddl", 32, "聞き直しをなくす", "card/30-ask-once", "2", "2026-12-18T01:00:00Z"),
+            pull("acme/ddl", 34, "判断を 1 か所で", "card/33-one-place", "4", "2026-12-16T00:00:00Z", draft=True),
+            pull("acme/ddl", 38, "置いておく構想", "card/36-later", "3", "2026-12-10T00:00:00Z", draft=True)])
+        self.gh("issue", "open", "acme/ddl", [
+            {"number": 40, "title": "保存のあとに並びが変わる", "url": "https://github.com/acme/ddl/issues/40",
+             "labels": [{"name": "Try"}], "stateReason": "REOPENED", "createdAt": "2026-12-01T00:00:00Z"},
+            {"number": 30, "title": "聞き直し", "url": "https://github.com/acme/ddl/issues/30",
+             "labels": [{"name": "Away"}], "stateReason": None, "createdAt": "2026-12-17T00:00:00Z"}])
+        self.gh("pr", "closed", "acme/ddl", [{"number": 29, "headRefName": "card/28-fix", "mergedAt": hour(1),
+                                              "closingIssuesReferences": []}])
+        self.gh("pr", "open", "acme/lantern", [
+            pull("acme/lantern", 31, "読み込みを速く", "card/29-fast", "5", "2026-12-17T00:00:00Z"),
+            pull("acme/lantern", 35, "何回でも取り消す", "card/34-undo", "6", "2026-12-18T00:00:00Z", draft=True,
+                 base="card/29-fast")])
+        self.gh("issue", "open", "acme/lantern", [
+            {"number": 37, "title": "保存先を選ぶ", "url": "https://github.com/acme/lantern/issues/37",
+             "labels": [{"name": "Choose"}], "stateReason": None, "createdAt": hour(2)}])
+        self.gh("pr", "closed", "acme/lantern", [{"number": 20, "headRefName": "card/19-old",
+                                                 "mergedAt": "2026-12-01T00:00:00Z", "closingIssuesReferences": []}])
+        key, ident = ddl_gate_core.project_key(self.root), "R-" + "b" * 16
+        (self.grants / key / "answers").mkdir(parents=True)
+        (self.grants / key / "answers" / (ident + ".json")).write_text(json.dumps({
+            "id": ident, "report": ident, "projectKey": key, "root": self.root, "repo": "acme/ddl", "number": 38,
+            "head": "3" * 40, "action": "wait", "session": "s", "host": "claude", "answeredAt": STAMP,
+            "expires": ddl_gate_core.utc_stamp(time.time() + 86400)}))
+
+    def brief(self, *argv):
+        code, stdout, stderr = self.call("brief", *argv)
+        self.assertEqual((code, stderr), (0, ""), stdout)
+        return stdout.splitlines()
+
+    def test_the_brief_asks_three_in_order_across_projects_and_moves_the_rest_to_tomorrow_in_one_line(self):
+        self.waiting()
+        options = "[マージ / 修正 / 見送り / 保留]"
+        self.assertEqual(self.brief("--language", "ja")[:-1], [  # the last line counts this week's pull requests
+            "朝のブリーフ（待っているピッチ 6 件 · 2 つのプロジェクト · きょう判断するのは 3 件まで）",
+            "再発 DDL #40 保存のあとに並びが変わる",
+            "    https://github.com/acme/ddl/issues/40",
+            "実装 Lantern #31 読み込みを速く（上に #35 が乗っている）  " + options,
+            "    https://github.com/acme/lantern/pull/31（版 {}、{}）".format("5" * 40, self.lantern),
+            "実装 DDL #32 聞き直しをなくす（夜に Turn が作った）       " + options,
+            "    https://github.com/acme/ddl/pull/32（版 {}、{}）".format("2" * 40, self.root),
+            "あすに回したピッチ 3 件: 構想 DDL #34 判断を 1 か所で · 構想 Lantern #35 何回でも取り消す · 選ぶ Lantern #37 保存先を選ぶ",
+            "聞かずに解決した直し 1 件: DDL 1 / 夜に上がった Card 1 枚（Lantern 1）",
+            "進めているもの: Stage 0 · Turn 0 / 置いてある構想 1 枚"])
+
+    def test_two_decisions_recorded_today_leave_one_to_ask(self):
+        """A Hold is no decision of the day's count."""
+        self.waiting()
+        (self.grants / "brief" / (ddl_gate_core.brief_day() + ".json")).write_text(json.dumps({"decisions": [
+            {"report": "R-" + "1" * 16, "project": self.root, "kind": "pitch", "action": "merge", "at": STAMP},
+            {"report": "R-" + "2" * 16, "project": self.root, "kind": "pitch", "action": "wait", "at": STAMP},
+            {"report": "R-" + "3" * 16, "project": str(self.lantern), "kind": "choose", "action": None, "at": STAMP}]}))
+        lines = self.brief()
+        self.assertEqual(lines[:3] + lines[3].split(": ")[:1], [
+            "Morning brief: 6 waiting · 2 projects · 1 to decide today", "Said again DDL #40 保存のあとに並びが変わる",
+            "    https://github.com/acme/ddl/issues/40", "Pitches moved to tomorrow 5"])
+
+    def test_a_project_without_github_shows_its_git_reviews_and_one_gh_cannot_read_says_so(self):
+        (self.lantern / "design.md").write_text("# Lantern\n", encoding="utf-8")
+        queued = self.grants / ddl_gate_core.project_key(str(self.lantern)) / "queued"
+        queued.mkdir(parents=True)
+        (queued / "G-0123456789abcdef.json").write_text(json.dumps(
+            {"id": "G-0123456789abcdef", "current": "G-0123456789abcdef", "ids": ["G-0123456789abcdef"]}))
+        self.assertEqual(self.brief("--language", "ja"), [
+            "朝のブリーフ（待っているピッチ 0 件 · 2 つのプロジェクト · きょう判断するのは 3 件まで）",
+            "判断を待つものはありません",
+            "DDL: GitHub を読めませんでした（gh pr list failed: HTTP 404）。この機械の記録では、待っている Git review 0 件",
+            "Lantern: ## GitHub なし。待っている Git review 1 件",
+            "聞かずに解決した直し 0 件 / 夜に上がった Card 0 枚",
+            "進めているもの: Stage 0 · Turn 0 / 置いてある構想 0 枚",
+            "並べて作った PR 0 本 · 積んだ PR 0 本（付け替え 0、見送りで捨てた 0 本）"])
+        self.assertEqual(len((self.tmp / "fakebin" / "gh.calls").read_text().splitlines()), 1)  # none for Lantern
+
+    def stack(self, open_pulls, closed_pulls=()):
+        """DDL's open and closed pull requests (number, branch, base, hours ago it was opened, and for a closed one
+        hours ago it merged, or None); none in Lantern and no Card in either."""
+        def pull(number, branch, base, hours, merged=None):
+            at = lambda hours: ddl_gate_core.utc_stamp(time.time() - hours * 3600)
+            return {"number": number, "title": "PR {}".format(number),
+                    "url": "https://github.com/acme/ddl/pull/{}".format(number), "headRefName": branch,
+                    "headRefOid": str(number % 10) * 40, "baseRefName": base, "isDraft": False,
+                    "createdAt": at(hours), "mergedAt": at(merged) if merged else None, "closingIssuesReferences": []}
+        self.gh("pr", "open", "acme/ddl", [pull(*row) for row in open_pulls])
+        self.gh("pr", "closed", "acme/ddl", [pull(*row) for row in closed_pulls])
+        for kind, state, repo in (("issue", "open", "acme/ddl"), ("pr", "open", "acme/lantern"),
+                                  ("issue", "open", "acme/lantern"), ("pr", "closed", "acme/lantern")):
+            self.gh(kind, state, repo, [])
+
+    def test_a_pull_request_stacked_on_another_says_so_and_comes_after_the_one_it_is_built_on(self):
+        self.stack([(38, "card/38-split", "main", 20), (41, "card/41-choose", "card/38-split", 30)])  # the upper older
+        options = "[マージ / 修正 / 見送り / 保留]"
+        lines = self.brief("--language", "ja")
+        self.assertEqual([lines[1], lines[3]], ["実装 DDL #38 PR 38（上に #41 が乗っている）  " + options,
+                                                "実装 DDL #41 PR 41（#38 の上に積んだ）       " + options])
+        self.assertEqual(self.brief()[3], "Build DDL #41 PR 41 (stacked on #38)    [Merge / Revise / Pass / Hold]")
+
+    def test_the_brief_counts_the_week_s_pull_requests_made_side_by_side_and_stacked_and_no_retarget_yet(self):
+        self.stack([(50, "card/50-a", "main", 10), (51, "card/51-b", "card/50-a", 5)],
+                   [(45, "card/45-c", "main", 100, 50), (46, "card/46-d", "card/45-c", 90),  # dropped: closed unmerged
+                    (40, "card/40-old", "main", 24 * 8, 24 * 7), (47, "feature-x", "main", 10, 9)])  # not counted
+        self.assertEqual(self.brief("--language", "ja")[-1],
+                         "並べて作った PR 2 本 · 積んだ PR 2 本（付け替え 0、見送りで捨てた 1 本）")
+        self.assertEqual(self.brief()[-1], "Side by side: 2 · stacked: 2 (retargeted 0, dropped by Pass 1)")
+        self.assertIn("pr list --repo acme/ddl --state closed --limit 100 --json "
+                      "number,headRefName,baseRefName,createdAt,mergedAt,closingIssuesReferences",
+                      (self.tmp / "fakebin" / "gh.calls").read_text().splitlines())
+
+    def test_the_brief_counts_the_retargets_the_ledger_holds_from_the_last_week(self):
+        self.stack([(50, "card/50-a", "main", 10)])
+        for days, number in ((1, 41), (3, 42), (8, 43)):  # the third is older than a week
+            ddl_gate_core.ledger_event(self.root, "claude", "s", "retarget", ts=ddl_gate_core.utc_stamp(
+                time.time() - days * 86400), number=number, repo="acme/ddl", base="main")
+        self.assertEqual(self.brief("--language", "ja")[-1],
+                         "並べて作った PR 1 本 · 積んだ PR 0 本（付け替え 2、見送りで捨てた 0 本）")
+        # A ledger that cannot be read leaves the count not measured.
+        (pathlib.Path(self.lantern) / ".ddl").mkdir()
+        (pathlib.Path(self.lantern) / ".ddl" / "events.jsonl").mkdir()
+        self.assertIn("retargeted not measured", self.brief()[-1])
 
 
 class ImpactReviewTest(TurnFixture):
@@ -4513,7 +5178,7 @@ class ImpactReviewTest(TurnFixture):
         finally:
             os.close(lock)
         self.grant([], ident=report, turn=TURN, expires=ddl_gate_core.utc_stamp(time.time() - 1))
-        self.not_started(run, "1.1", says="Run {} has no unexpired Turn grant".format(run))
+        self.not_started(run, "1.1", says="Run {} has no unexpired Turn mandate".format(run))
         self.assertEqual((self.reviewers(), self.events("review")), ([], []))
 
     def test_without_the_other_hosts_cli_the_leads_own_host_reviews_and_without_either_none_can(self):
@@ -4837,6 +5502,116 @@ class ImpactReviewTest(TurnFixture):
         self.assertIs(self.review(run, "1.1", "--base", "1.0", **clean)["verified"], True)  # the same base, named
         self.assertEqual(list(self.verified()), [second])
 
+    def side_by_side(self):
+        """A Turn Run with a Claude lead and Cards C1 and C2, each built on a branch of its own from main (the notebook
+        committed) and delivered, 1.0 then 1.1: (its ID, main's commit, the commit of 1.0, the commit of 1.1)."""
+        run, _ = self.turn_run()
+        self.lead(run, "claude")
+        for number in (1, 2):
+            self.ok("turn", run, "card", "C{}".format(number), "--ref", str(number))
+        main = self.commit("design.md", REVIEW_NOTEBOOK)
+        heads = []
+        for number in (1, 2):
+            self.git("checkout", "-q", "-b", "card/{}-side".format(number), main)
+            heads.append(self.commit("c{}.txt".format(number), "{}\n".format(number)))
+            self.ok("turn", run, "version", "1.{}".format(number - 1), "C{}".format(number))
+        self.git("checkout", "-q", "main")
+        return (run, main, *heads)
+
+    def test_cards_built_side_by_side_are_each_reviewed_from_where_their_branch_left_main_and_verified(self):
+        run, main, first, second = self.side_by_side()
+        clean = {"FAKE_REVIEW_ANSWER": json.dumps(dict(REVIEW_ANSWER, findings=[REVIEWER_FINDINGS[1]]))}
+        got = self.review(run, "1.1", **clean)  # 1.0, delivered before, lies on the other branch
+        self.assertEqual((got["base"], got["baseVersion"], got["verified"]), (main, None, True))
+        self.assertEqual(got["baseReason"], "version 1.0, delivered before, is not an ancestor of {}, so the review "
+                                            "starts where this branch left main ({})".format(second, main))
+        self.assertIs(self.review(run, "1.0", "--base", "main", **clean)["verified"], True)  # nothing before it
+        with mock.patch.dict(os.environ, self.env, clear=True):  # what the gate reads to let the lead merge unasked
+            project = ddl_gate_core.project_decision(str(self.project))
+            self.assertEqual({head: ddl_gate_core.verification(project, head)["version"] for head in (first, second)},
+                             {first: "1.0", second: "1.1"})
+
+    def test_a_review_from_neither_the_version_delivered_before_nor_where_the_branch_left_main_does_not_verify(self):
+        run, main, first, second = self.side_by_side()
+        clean = {"FAKE_REVIEW_ANSWER": json.dumps(dict(REVIEW_ANSWER, findings=[REVIEWER_FINDINGS[1]]))}
+        root = self.git("rev-list", "--max-parents=0", "HEAD")
+        got = self.review(run, "1.1", "--base", root, **clean)
+        self.assertEqual((got["status"], "verified" in got), ("reviewed", False))
+        self.assertIn("its base {} is not the version delivered before (1.0 at {}) nor where this branch left main "
+                      "({})".format(root, first, main), got["notVerified"])
+        self.assertEqual(self.verified(), {})
+
+    def stacked(self, readable, upper_on="card/1-lower"):
+        """A Turn Run with a Claude lead, the notebook naming acme/app, and Cards C1 to C3: C1 on card/1-lower from
+        main delivers 1.0, C3 on card/3-side from main 1.1, C2 on card/2-upper from C1's branch 1.2; and a gh first on
+        PATH whose `pr list` prints C1's pull request on main and C2's on `upper_on`, or which fails unless
+        `readable`: (its ID, main's commit, the commit of 1.0, the commit of 1.2, the PATH with that gh)."""
+        run, _ = self.turn_run()
+        self.lead(run, "claude")
+        for number in (1, 2, 3):
+            self.ok("turn", run, "card", "C{}".format(number), "--ref", str(number))
+        main = self.commit("design.md", REVIEW_NOTEBOOK + "\n## GitHub\n\n- Repository: acme/app\n")
+        heads = {}
+        for number, branch, start, version in ((1, "card/1-lower", main, "1.0"), (3, "card/3-side", main, "1.1"),
+                                               (2, "card/2-upper", "card/1-lower", "1.2")):
+            self.git("checkout", "-q", "-b", branch, start)
+            heads[number] = self.commit("c{}.txt".format(number), "{}\n".format(number))
+            self.ok("turn", run, "version", version, "C{}".format(number))
+        self.git("checkout", "-q", "main")
+        pulls = [{"number": 11, "headRefName": "card/1-lower", "headRefOid": heads[1], "baseRefName": "main"},
+                 {"number": 12, "headRefName": "card/2-upper", "headRefOid": heads[2], "baseRefName": upper_on}]
+        bin_dir = self.tmp / "gh-bin"
+        bin_dir.mkdir()
+        self.write(bin_dir / "gh", "#!/bin/sh\necho \"$@\" >> {}/gh.calls\n{}\n".format(
+            shlex.quote(str(bin_dir)), "echo {}".format(shlex.quote(json.dumps(pulls))) if readable else
+            "echo 'gh: not logged in' >&2; exit 1"))
+        return run, main, heads[1], heads[2], "{}:{}".format(bin_dir, self.path("both"))
+
+    def test_a_head_stacked_on_a_waiting_pull_request_is_reviewed_from_where_it_left_the_lower_branch_and_verified(
+            self):
+        run, main, lower, upper, path = self.stacked(readable=True)
+        clean = {"FAKE_REVIEW_ANSWER": json.dumps(dict(REVIEW_ANSWER, findings=[REVIEWER_FINDINGS[1]])), "PATH": path}
+        got = self.review(run, "1.2", **clean)  # 1.1, delivered before, lies on a branch beside it
+        self.assertEqual((got["base"], got["baseVersion"], got["stackedOn"], got["verified"]),
+                         (lower, None, "card/1-lower", True))
+        self.assertEqual(got["baseReason"], "version 1.1, delivered before, is not an ancestor of {}, so the review "
+                                            "starts where this branch left card/1-lower, which its pull request is "
+                                            "built on ({})".format(upper, lower))
+        prompt = self.reviewers()[-1]["prompt"]
+        self.assertIn("## git diff --stat {} {}\n c2.txt ".format(lower, upper), prompt)
+        self.assertNotIn("c1.txt", prompt)  # the lower Card's change is not read again
+        self.assertEqual((self.tmp / "gh-bin" / "gh.calls").read_text().splitlines(),
+                         ["pr list --repo acme/app --state open --limit 200 --json "
+                          "number,headRefName,headRefOid,baseRefName"])
+        named = self.review(run, "1.2", "--base", "card/1-lower", **clean)  # the same start, named
+        self.assertEqual((named["base"], named["stackedOn"], named["verified"]), (lower, "card/1-lower", True))
+        self.assertEqual(list(self.verified()), [upper])
+
+    def test_a_card_branch_named_as_the_base_that_the_head_s_pull_request_is_not_built_on_does_not_verify_the_head(
+            self):
+        run, main, lower, upper, path = self.stacked(readable=True, upper_on="main")  # C2's pull request is on main
+        clean = {"FAKE_REVIEW_ANSWER": json.dumps(dict(REVIEW_ANSWER, findings=[REVIEWER_FINDINGS[1]])), "PATH": path}
+        got = self.review(run, "1.2", "--base", "card/1-lower", **clean)  # C1's commits would go into main unread
+        self.assertEqual((got["status"], got["base"], "stackedOn" in got, "verified" in got),
+                         ("reviewed", lower, False, False))
+        self.assertEqual(got["baseReason"], "the review starts where this branch left card/1-lower ({}), but its open "
+                                            "pull request is not built on card/1-lower: a card branch named as the "
+                                            "base counts as this branch's start only when its open pull request is "
+                                            "built on it".format(lower))
+        self.assertIn("this review cannot verify the head", got["notVerified"])
+        self.assertEqual(self.verified(), {})
+
+    def test_a_stacked_head_whose_pull_requests_gh_cannot_read_is_reviewed_from_where_it_left_main_and_says_so(self):
+        run, main, lower, upper, path = self.stacked(readable=False)
+        clean = {"FAKE_REVIEW_ANSWER": json.dumps(dict(REVIEW_ANSWER, findings=[REVIEWER_FINDINGS[1]])), "PATH": path}
+        got = self.review(run, "1.2", **clean)
+        self.assertEqual((got["base"], "stackedOn" in got, got["verified"]), (main, False, True))
+        self.assertEqual(got["baseReason"], "version 1.1, delivered before, is not an ancestor of {}, so the review "
+                                            "starts where this branch left main ({}); whether its pull request is "
+                                            "built on another one could not be read (gh pr list failed: gh: not "
+                                            "logged in)".format(upper, main))
+        self.assertIn("c1.txt", self.reviewers()[-1]["prompt"])  # from main, the lower Card's change is read too
+
     def test_the_impact_review_line_counts_reviewed_versions_and_the_latest_triage_in_either_language(self):
         run, _ = self.turn_run()
         self.rewrite(run)
@@ -5028,7 +5803,7 @@ class ImpactReviewTest(TurnFixture):
                 says="Run {} delivered no version 2.0".format(run))
         self.grant([], ident=report, turn=TURN, expires=ddl_gate_core.utc_stamp(time.time() - 1))
         refused("--import", good, "--reviewer", "house-review",
-                says="Run {} has no unexpired Turn grant".format(run))
+                says="Run {} has no unexpired Turn mandate".format(run))
         self.assertEqual(self.events("review"), [])
 
     def test_an_import_whose_event_the_ledger_does_not_take_fails_and_keeps_no_copy(self):
@@ -5164,11 +5939,11 @@ class KindsTest(RunFixture):
         # Only a resource the table asks to confirm each run gets the advice; a push and a confirmed write never.
         self.assertEqual(en[en.index("Promotion candidates"):], [
             "Promotion candidates",
-            "- git:commit: add the grant class commit (4 approvals in a row)",
+            "- git:commit: add the command class commit to the mandate (4 approvals in a row)",
             "- confirm:careful: drop confirm = \"each run\" for careful in the resource table (the personal environment's "
             "file) (3 approvals in a row)"])
         self.assertEqual(ja[ja.index("上げる候補"):], [
-            "上げる候補", "- git:commit: 許諾の命令の種類に commit を入れる（4 回続けて承認）",
+            "上げる候補", "- git:commit: 委任の命令の種類に commit を入れる（4 回続けて承認）",
             "- confirm:careful: リソースの表（個人環境のファイル）で careful の confirm = \"each run\" をやめる（3 回続けて承認）"])
         self.assertIn("git:commit: 問い 4、承認 4、見直し 0、保留 0、時間切れ 0。承認率 100%、中央値 0 分、連続 4、覆った 0", ja)
         self.assertEqual(self.kinds("--language", "en", "--since", "2999-01-01"), ["none"])
@@ -5202,7 +5977,7 @@ class KindsTest(RunFixture):
         self.answered(self.ids["commit1"], 0, 1, at=before)  # overturned before the grant: not one
         en = self.kinds("--language", "en")
         self.assertEqual(en[en.index("Demotion candidates"):],
-                         ["Demotion candidates", "- git:commit: take the grant class commit out (1 overturned)"])
+                         ["Demotion candidates", "- git:commit: take the command class commit out of the mandate (1 overturned)"])
         self.assertNotIn("Promotion candidates", en)
         self.assertIn("下げる候補", self.kinds())
 
@@ -6490,16 +7265,18 @@ class ContextTest(RunFixture):
         self.assertFalse(pathlib.Path(self.root, ".ddl", "field").exists())
         self.assertEqual(self.events("session-start"), [])  # and it wrote nothing
 
-    def test_context_keep_and_turn_are_the_last_run_words_and_context_and_turn_need_no_class(self):
+    def test_the_last_run_words_and_which_of_them_need_no_class(self):
         words = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner",
-                 "restore", "mail", "run-join", "context", "keep", "turn")
+                 "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief")
         self.assertEqual((ddl_run.WORDS, ddl_gate_core.RUN_WORDS), (words, words))
-        self.assertEqual(launcher().SUBCOMMANDS, ("status", "prepare-report", "prepare-git-review") + words)
+        self.assertEqual(launcher().SUBCOMMANDS, ("status", "cards", "prepare-report", "prepare-git-review") + words)
         self.assertEqual(ddl_gate_core.RUN_WORDS[4:8], ddl_run.RESOURCE_WORDS)  # appended: no word moved
         self.assertIn("context", ddl_gate_core.GATE_WORDS)  # it reads and prints numbers, as `report` does
         self.assertNotIn("keep", ddl_gate_core.GATE_WORDS)  # it runs a command: that command's class decides
         self.assertIn("turn", ddl_gate_core.GATE_WORDS)  # it writes the Turn's ledger events, as run-item does
-        for word in ("context", "keep", "turn"):
+        for word in ("conversations", "release", "watch", "brief"):  # they read; Watch writes only its record and
+            self.assertIn(word, ddl_gate_core.GATE_WORDS)  # messages
+        for word in ("context", "keep", "turn", "conversations", "release", "watch", "brief"):
             self.assertIn(" {} ".format(word), ddl_run.__doc__)
 
 

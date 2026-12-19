@@ -11,7 +11,8 @@ Read before the shared Git review operation for every ordinary commit or push; i
 | Prepare | `prepare-git-review --runtime claude` on the gate of approval's Prepare row, the request JSON (Formats) on stdin. |
 | `nativeRequest` | Pass it unchanged as the `AskUserQuestion` arguments (the five lines, header `Git`, labels, descriptions, selection mode) and wait for the submitted answer; a result carrying `afkTimeoutMs` is no submission. |
 | Revocation | A typed message is a `UserPromptSubmit` and revokes; an `AskUserQuestion` answer is not one and keeps the preparation. In a Turn a typed message closes an asked queued review and keeps its preparation, which the lead asks again at the next break. |
-| Decision | PreToolUse answers a commit or push that matches the answered review with `permissionDecision: allow`, reason `DDL: matches Git review <G-id>` (inside a grant, a commit: `DDL: inside grant <R-id> (commit)`, a `card/` branch's push: `(pr)`; none with `dangerouslyDisableSandbox`), and an unmatched one with `deny`. |
+| Decision | PreToolUse answers a commit or push that matches the answered review with `permissionDecision: allow`, reason `DDL: matches Git review <G-id>` (inside a mandate, a commit: `DDL: inside grant <R-id> (commit)`, a `card/` branch's push or `gh pr` (`ready` not under /draft): `(pr)`; none with `dangerouslyDisableSandbox`), and an unmatched one with `deny`. |
+| Pitch page | Before a pull request's pitch question is prepared, Bash `open <pull request URL>` and `open <pull request URL>/files` (macOS) show its page and changed files; once prepared, the gate denies them until the answer. |
 | Attribution | `attribution` in `.claude/settings.json` is empty (`commit` and `pr` empty, `sessionUrl: false`). |
 
 ## Observed

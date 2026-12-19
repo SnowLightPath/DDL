@@ -56,7 +56,7 @@ implementations.
   grants work permission. Before the question, or after an actual request for
   clarification, read-only tools may clarify the report, never begin the next phase.
 - While every pending question has `holds` or is a queued Exit gate (Turn),
-  in-grant edits, and tests and checks naming their paths, outside the held
+  mandated edits, and tests and checks naming their paths, outside the held
   files go on, in a Turn also commits, Card operations, Delivery and the
   workers' calls; exits wait; nothing else does (Approval).
 
@@ -69,12 +69,12 @@ implementations.
 | [Notebook](notebook.md) | Writing notebook sections, decisions, plans, gates, marks; the section rules where a command names them | [{Host}](hosts/{host}/start.md) (at Start) |
 | [Close](close.md) | The Close stage or scan | Git review's: [{Host}](hosts/{host}/git-review.md) |
 | [Git review](git-review.md) | An ordinary commit or push, in any command | [{Host}](hosts/{host}/git-review.md) |
-| [Run](run.md) | A plan's grant; the Run it starts and reports | [{Host}](hosts/{host}/run.md) |
+| [Run](run.md) | A plan's mandate; the Run it starts and reports | [{Host}](hosts/{host}/run.md) |
 | [Flow](flow.md) | A runner, a resource (`measure`, `remote`, `service`), mail or a `restore` | [{Host}](hosts/{host}/flow.md) |
-| [Turn](turn.md) | A human's finding, Verdict or send request where the notebook has `## Turn`; a Rolling close | [{Host}](hosts/{host}/turn.md) |
+| [Turn](turn.md) | A human's finding, Verdict, release or watch request in a `## Turn` notebook; a Rolling close; the morning brief | [{Host}](hosts/{host}/turn.md) |
 | [Command authoring](command-authoring.md) | Creating or changing a command | [{Host}](hosts/{host}/start.md) (at Start) |
 
-Read the operation before the action, when it is not already in context; once
+Read the operation before the action, unless already in context; once
 installed it carries the host's implementation (Implementation). A session
 starts with the notebook's outline in context, not its sections' bodies
 (Notebook Implementation). Search sources first, then read only the ranges

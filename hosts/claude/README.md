@@ -26,7 +26,7 @@ Open Claude in the project, accept its folder-trust prompt, and describe what yo
 /draft Search with a Retry button
 ```
 
-Review the draft before saving it. Use `/realize` when you are ready to review an implementation plan; it ends with the Close stage ([close](../../protocol/close.md)) and asks for one Git review before committing, or, when `design.md` names a private repository under `## GitHub`, opens a pull request and asks you: Merge, Fix, Delete or Wait.
+Review the draft before saving it. Use `/realize` to review an implementation plan; it ends with the Close stage ([close](../../protocol/close.md)) and one Git review before committing. With a private repository under `## GitHub`, the draft opens a draft pull request (Go, Revise, Pass, Hold) that Close marks ready (Merge, Revise, Pass, Hold).
 
 ## Commands
 
@@ -71,7 +71,7 @@ The hook checks the actual contents and submitted choice before each ordinary `g
 
 At a required STOP, Claude asks through its native question ([approval](../../protocol/approval.md)). The question alone carries what to decide, the recommendation, the consequence and the report file's path. You choose **approve all current recommendations**, **choose a subset or request changes**, or **hold**; approve-all covers exactly the displayed ready set.
 
-A `/realize` plan also names a grant: the scope the work may touch, a budget and an expiry ([run](../../protocol/run.md)). Until then the gate allows the calls inside it without asking and denies an edit, class or machine outside it. A grant never lets the work edit a protected file (Git's files, the ledger, settings, an instruction file, the notebook) and covers a push only to a pull request's branch.
+A `/realize` plan also names a mandate: the scope the work may touch, a budget and an expiry ([run](../../protocol/run.md)). Until then the gate allows calls inside it without asking and denies an edit, class or machine outside it. A mandate never lets the work edit a protected file (Git's files, the ledger, settings, an instruction file, the notebook) and covers a push only to a pull request's branch.
 
 A cancelled or timed-out question approves nothing. If the native interface is unavailable, DDL stops without a typed-choice fallback. See the [native question notes](../../docs/maintainers/README.md#native-question-observations).
 

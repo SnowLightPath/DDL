@@ -4,6 +4,8 @@
 
 Design-Doc Loop (DDL) gives people and coding agents a shared `design.md`: the experience to build, the decisions that bind it, and the checks that show it works. Use the loop wherever it helps; the commands are optional.
 
+To see the whole workflow and a day of a project and of DDL, open [`experience/index.html`](./experience/index.html) in a browser.
+
 ![Design-Doc Loop overview](./assets/main.webp)
 
 ## Install
@@ -36,7 +38,7 @@ Open your project and describe the experience you want with `/draft` (Claude) or
 
 Draft the design, realize it with an approved plan, then close with one review of the final diff. After that, use the work and say what you find; in a project with a Turn section, DDL fixes the findings from ordinary use and delivers each as a small numbered version you can accept or roll back ([turn](./protocol/turn.md)).
 
-How approvals, grants, Runs and the Git review work is in the host guides: [Claude](./hosts/claude/README.md) and [Codex](./hosts/codex/README.md).
+How approvals, mandates, Runs and the Git review work is in the host guides: [Claude](./hosts/claude/README.md) and [Codex](./hosts/codex/README.md).
 
 ## Read more
 

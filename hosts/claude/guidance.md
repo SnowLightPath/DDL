@@ -61,6 +61,7 @@ Every command defines its own D-targets (D1, D2, …). Cross-cutting targets bel
 2. Run the command's Phase sequence
 3. Scan for Detection Targets at each phase boundary
 4. In a project whose notebook has a `## Turn` section, a finding the human speaks outside a command starts or joins a Turn: read the DDL protocol's entry and its Turn operation first.
+5. There, 「見ていて」 (watch) opens the project's Watch: read the same two first.
 
 ### On completion
 

@@ -8,7 +8,7 @@ Read with Approval before a STOP or design.md human gate: the choice tool, recei
 
 | Concern | Implementation |
 |---|---|
-| Choice tool | GUI first: `request_user_input_async` where exposed for approval beside `sleep` (Timeout), one whole-set question with the prepared `nativeRequest` (`questions`, the prepared lines as `title`, `options`); `request_user_input` is Plan-only in some hosts and barred from permission requests in Default; a batch goes one question at a time, back to back at one break, nothing else between, or compatible decisions share one report. |
+| Choice tool | GUI first: `request_user_input_async` where exposed for approval beside `sleep` (Timeout), one whole-set question with the prepared `nativeRequest` (`questions`, the prepared lines as `title`, `options`: a pitch's four by its `pitch`); `request_user_input` is Plan-only in some hosts and barred from permission requests in Default; a batch goes one question at a time, back to back at one break, nothing else between, or compatible decisions share one report. |
 | Subset | Async has no multi-select field; no invented `multiSelect`. |
 | Receipt | Async `accepted: true` is a receipt, not an answer: give no final message after it and hold the turn with `sleep` (`duration_ms`, at most 12 hours a call, again when one runs out) until the reply arrives in the same turn. |
 | Timeout | Turn completion can clear the question (Observed): a screen without `sleep` cannot collect approval (`interface unavailable`). |
