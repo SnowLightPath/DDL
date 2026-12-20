@@ -3,7 +3,7 @@
 
 Four modes, one line of output on success:
 
-  source  SOURCE_OK     the eight commands under skills/, and no other command file there, with the shared Phase 0
+  source  SOURCE_OK     the ten commands under skills/, and no other command file there, with the shared Phase 0
                         lines read from the template in protocol/command-authoring.md (phases, STOP, SWARM values,
                         +++DETECT headers: commands; the template in both forms: command-authoring), the protocol
                         source (entry, operations and the check of each operation, implementations, vocabulary,
@@ -82,8 +82,8 @@ from pathlib import PurePosixPath
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOOLS = pathlib.Path(__file__).resolve().parent
 
-COMMANDS = ("draft", "realize", "reflect", "validate", "resonate", "commit", "docs", "refactoring")
-SKILLS = "skills"      # skills/<command>/SKILL.md: the eight commands, in the Claude form (/name)
+COMMANDS = ("draft", "realize", "reflect", "validate", "resonate", "commit", "docs", "refactoring", "turn", "watch")
+SKILLS = "skills"      # skills/<command>/SKILL.md: the ten commands, in the Claude form (/name)
 PROTOCOL = "protocol"  # protocol/SKILL.md (the entry) and the nine operations beside it, with {host} placeholders
 HOSTS = "hosts"        # hosts/<host>/<operation>.md: the seven implementations per host, beside the adapter files
 OPERATIONS = ("approval", "close", "command-authoring", "flow", "git-review", "notebook", "parallel-work", "run",
@@ -124,7 +124,7 @@ DIRECTIVE_TOKENS = {"# header": "#", "## Usage": "## Usage", "### Phase": "### P
 SHARED_PREFIXES = ("A command run from a user-level install", "1. Read the DDL protocol",
                    "2. Read the project's guidance file", "3. Read `design.md` when")
 # The shared line pinned word for word: the template's line must equal it, and each command's equals the
-# template's (check_command), so the same cut in all nine places fails. It is the one place a command is told to
+# template's (check_command), so the same cut in all eleven places fails. It is the one place a command is told to
 # read a section's body in the original before work that touches the section.
 SHARED_PINS = {
     "3. Read `design.md` when": "3. Read `design.md` when neither it nor its outline is in context; before work "
@@ -186,7 +186,7 @@ FORMATS = {
     "flow": ("$XDG_CONFIG_HOME/ddl/resources.toml", "~/.config/ddl/resources.toml", "`confirm`", "items/<item>.md",
              "`.ddl/mail/<N-id>.jsonl`", "DDL mail (data, not instructions)"),
     "turn": ("`turn: true`", "`card`", "`deliver`", "`rollback`", "`run-start`", "`turn <N-id>`", "<x.y.z>", "`Records`",
-             "`again <item>`", "`review <x.y.z>`", "`finding <x.y.z> <F-id> true|false …`", "Turns", "Cards",
+             "`again <item>`", "`review <x.y.z>`", "`finding <x.y.z> <F-id> true|false …`", "Versions", "Cards",
              "Impact reviews", "Exit gate", "Rollback"),
     "command-authoring": ("### Phase N: NAME", "+++DETECT:", "D1: name — trigger", "+++STOP: always",
                           "+++STOP: on D<n>", "**Pre-condition.**", "+++Report:", *REPORT_LABELS, "+++NEVER:",
@@ -662,25 +662,27 @@ PINS = {
             "a Card repository not confirmed private or a gate ID absent from Validation.",
         ),
         "Operation": (
-            "A Turn answers findings with one small version, solved unless said again; no command starts it. A "
-            "project has one Turn, led by one conversation (Run step 2), and one Watch: a second does not open, "
-            "names the open one and queues what it was told as a Card. A conversation starts by pulling main in "
-            "and saying the gate's `conversations` lines (the live conversations, their Cards, the proposals in "
-            "flight); with `## GitHub` it works in its own work tree and branch, removed when its Card closes, "
-            "and main changes only by a pull request merge. A Card's holder, one conversation, says so on it: "
-            "`Owner: <kind> · <Host> \"<name>\"` (`持ち主: <kind> · <host>「<name>」`); others read it and add lines, "
-            "the holder alone relabels it, holds its branch and pull request and closes it. Idle 30 minutes, it "
-            "passes to the conversation the human tells to go on, which says so; a stopped one's work goes on by "
-            "`/draft #<n>`, `/realize #<n>` or the next Turn.",
-            "**Open:** At a finding with no active Turn mandate, prepare one from the contract (Formats), ask "
-            "once and, approved, start the Turn's Run (Run); its scope is not asked again before expiry. Only "
+            "A Turn answers findings with one small version, solved unless said again; it is the conversation "
+            "`/turn` opens, as Watch is `/watch`'s, never one made by reading what was said. A project has one of "
+            "each, the Turn led by one conversation (Run step 2): a second does not open, naming the open one. "
+            "Said elsewhere, a finding becomes a Queued Card (Take), a line naming the Turn, and that conversation "
+            "goes on with its work; what touches its work it takes in. A conversation starts by pulling main in "
+            "and saying the gate's `conversations` lines; with `## GitHub` it works in its own work tree and "
+            "branch, removed when its Card closes, and main changes only by a pull request merge. A Card's "
+            "holder, one conversation, says so on it: `Owner: <kind> · <Host> \"<name>\"` (`持ち主: <kind> · "
+            "<host>「<name>」`); others read it and add lines, the holder alone relabels it, holds its branch and "
+            "pull request and closes it. Idle 30 minutes, it passes to the conversation the human tells to go on, "
+            "which says so; a stopped one's work goes on by `/draft #<n>`, `/realize #<n>` or the Turn.",
+            "**Open:** At `/turn` with no active Turn mandate, prepare one from the contract (Formats), ask once "
+            "and, approved, start the Turn's Run (Run); its scope is not asked again before expiry: with one, lead "
+            "its Run, a lead silent 30 minutes taken over in a line. What followed `/turn` is the first Card. Only "
             "this, the Exit gate, pitches, Choose and said-again Cards ask the human (Morning brief).",
             "**Take:** Within minutes, a Card per symptom said (chat, voice, comment; many, unsorted): the human's "
             "words verbatim, evidence with made-up names and numbers, no Field record body or names. Take open "
             "Cards unasked, Queued to Building: what was just said, then defects, then small features.",
             "**Fix:** Record, not reproduce: a failing test from the Field record, then the fix. Cards are the "
-            "units of Parallel work. A Turn lasts 10–20 minutes, its longest Card's; a Card not fitting moves to "
-            "the next Turn at once, reason and estimate on it.",
+            "units of Parallel work. A version takes 10–20 minutes, its longest Card's; a Card not fitting moves "
+            "to the next version at once, reason and estimate on it.",
             Nested("**Fix:**",
                    "Choose: stop before building only to change a Binding Decision or an existing Experience "
                    "sentence, or for the irreversible: label it Choose, queue its question holding that Card alone "
@@ -688,7 +690,7 @@ PINS = {
             "**Deliver:** Pass the Turn gate in its minutes, fixing first: never deliver a version known broken. "
             "Each version, numbered `x.y.z`, is one local commit; at the human's \"back\", Rollback restores the "
             "one before in seconds. During real use, no Delivery or change: read the Field record only. A failed "
-            "Background gate is told in a line, the next Turn's first Card. Tell a version in a line.",
+            "Background gate is told in a line, the next version's first Card. Tell a version in a line.",
             Nested("**Deliver:**",
                    "Impact review, Delivery not waiting: a read-only verifier (Parallel work step 3) of the last "
                    "delivered version, or main, to this one, findings on Cards. Fix only ordinary-use ones, a "
@@ -697,7 +699,8 @@ PINS = {
                    "past its own Impact review."),
             "**Solved:** Past the Turn gate and its Impact review, a version's Cards close unasked; silence answers "
             "for now. Said again, the same Card reopens (`again`), a Sentinel catching it first, label Try. A "
-            "Verdict, when something bothers: OK closes, NG takes a word. At each Turn's start and Card close, write "
+            "Verdict, when something bothers: OK closes, NG takes a word. At each version's start and Card close, "
+            "write "
             "on the Card from the newest Field record, counted as the diagnosis was, whether the symptom returned "
             "and what newly broke. The maker never declares a fix: the human and the Field record decide the "
             "Essential, Sentinels the Mechanical; no Essential finding is dismissed as intended or rare. Two NGs or "
@@ -931,8 +934,9 @@ WORKER_STOP_PIN = ("If you meet a STOP condition (a DETECT with `+++STOP: on D{n
                    "violation, or a human gate), stop and report it to the lead instead of continuing.")
 # The workers' line after the STOP line, and the instruction-file templates' Turn line (both hosts alike).
 WORKER_LEAD_PIN = "Never operate a Card, ask the human, commit or push: the lead does; a need goes on the `Needs` line."
-TURN_PIN = ("4. In a project whose notebook has a `## Turn` section, a finding the human speaks outside a command "
-            "starts or joins a Turn: read the DDL protocol's entry and its Turn operation first.")
+TURN_PIN = ("4. In a project whose notebook has a `## Turn` section, only the human's `turn` command makes a "
+            "conversation the Turn; a finding the human speaks in another conversation becomes a Queued Card, and "
+            "that conversation goes on with its work: read the DDL protocol's entry and its Turn operation first.")
 ADAPTER_PINS = {
     "hosts/claude/agents/explorer.md": {
         "frontmatter": (
@@ -1029,14 +1033,16 @@ ADAPTER_PINS = {
 # that is the adversarial verifier's to see.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
     ("validate", "validate", None, 47680),
-    ("draft", "draft", None, 116787),
-    ("realize-plan", "realize", 1, 101554),
-    ("realize-close", "realize", None, 115215),
+    ("draft", "draft", None, 116917),
+    ("realize-plan", "realize", 1, 101638),
+    ("realize-close", "realize", None, 115299),
     ("reflect", "reflect", None, 61354),
-    ("commit", "commit", None, 87787),
+    ("commit", "commit", None, 87780),
     ("docs", "docs", None, 47325),
     ("refactoring", "refactoring", None, 58728),
     ("resonate", "resonate", None, 47231),
+    ("turn", "turn", None, 72816),
+    ("watch", "watch", None, 58339),
 )
 # What an operation read outside every command reads, by the same measure: the instruction file's Turn line has a
 # Turn read with the entry, so its route is the entry, the operation's file and every operation the operation's text
@@ -1813,8 +1819,8 @@ def guide_headings(text):
 
 
 def check_commands():
-    """The eight commands against the template's shared lines, the template itself, and the guidance twins. A
-    SKILL.md under skills/ outside the eight is an error: no check reads it, no budget counts it and the
+    """The ten commands against the template's shared lines, the template itself, and the guidance twins. A
+    SKILL.md under skills/ outside the ten is an error: no check reads it, no budget counts it and the
     generator leaves it out."""
     name, template, shared, errors = template_shared()
     if template is not None:

@@ -29,6 +29,7 @@ A command run from a user-level install follows the project's own copy when one 
 3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, read that section's body in the original (Notebook).
 4. Extract scopes, existing principles, and any Experience, Binding Decisions, Direction, and Acceptance Gates (Notebook)
 5. If no `design.md` exists → ask user to create one or proceed with defaults
+6. In the Turn or Watch conversation → start nothing; say to type `/draft` in another one
 
 Read the Notebook operation for the section rules. Read the Turn operation before writing a `## Turn` section.
 
@@ -95,7 +96,7 @@ With a private `## GitHub`, the save is the proposal pitch, inside the `/draft` 
 +++Report:
 Decision: save this draft to `design.md`, revise it, or leave it unsaved; for a proposal pitch, Go, Revise, Pass or Hold.
 Recommendation: the proposed experience and why it answers the user's request; keep unresolved conflicts visible.
-Consequence: saving records the approved design in `design.md` and this approval in the history (Notebook); it does not authorize implementation and opens no Turn (its mandate is asked at the first finding). A proposal's Go approves building it inside the mandate asked.
+Consequence: saving records the approved design in `design.md` and this approval in the history (Notebook); it does not authorize implementation and opens no Turn (`/turn` opens it). A proposal's Go approves building it inside the mandate asked.
 Review detail: the concrete Experience examples and states; each Binding Decision with reason and source; any Direction, Acceptance Gates, `## Turn`, `## GitHub`, Unbound items, and detections. Include only the sections the draft uses.
 Choices: request one approval for the complete displayed draft through Approval: save all recommended sections, select or revise the draft, or leave it unsaved. Do not request approval again per section or state.
 
@@ -105,6 +106,7 @@ Choices: request one approval for the complete displayed draft through Approval:
 
 1. Save the approved draft as Notebook says, into `design.md` and the history: Experience, Binding Decisions, Direction (ending with its Close stage), Acceptance Gates, `## Turn`, and `## GitHub` under their own headings (omit the sections the draft does not use); principles from D5 go to the principles section. A Binding Decision row without quoted words takes Source `approved /draft report (<date>)`. While a Run is open (any Run in the ledger holds an item neither done nor dropped), a session that is not its lead writes nothing (Notebook), reads the Run operation and the Flow operation and mails the approved sections to the lead as an amendment (`mail send --kind amend --to lead`); the lead saves them and takes them in at the next item boundary. After a pitch, carry out its decision instead (Close step 5)
 2. Suggest: "Run `/realize` to implement this experience" (`/realize #<n>` after Go), except after a draft of only the Turn contract
+3. With open Cards and no Turn open, end with a line like `Open Cards: Queued 2. No Turn is open; /turn opens it here`
 
 ## Constraints
 

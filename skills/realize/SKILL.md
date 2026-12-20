@@ -28,6 +28,7 @@ A command run from a user-level install follows the project's own copy when one 
 3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, read that section's body in the original (Notebook).
 4. Extract scopes, principles, validation commands, and the Experience, Binding Decisions, Direction, and Acceptance Gates for the feature (Notebook)
 5. If no `design.md` exists → refuse ("Run `/draft` first")
+6. In the Turn or Watch conversation → start nothing; say to type `/realize` in another one
 
 Read the Notebook operation for the section rules.
 
@@ -169,11 +170,11 @@ For a pull request, carry out the decision as Close step 5 says, then enter Phas
 +++STOP: always
 
 +++Report:
-Outcome: the commit (and push) that closed the work (after commits in the mandate with no push: each commit's message and file count, and the commit to undo them to), or the pull request and its state, what now works, and either that nothing remains or what was left with its reason (for example a Binding Drift awaiting the user's choice); then, with open Cards, their counts in one line and, with no Turn open, the one ask to open it (Turn).
-Recommendation: none after a Close; name a next command only when work this command cannot do itself remains, with the reason (Approval).
+Outcome: the commit (and push) that closed the work (after commits in the mandate with no push: each commit's message and file count, and the commit to undo them to), or the pull request and its state, what now works, and either that nothing remains or what was left with its reason (such as a Binding Drift awaiting the user's choice); then, with open Cards and no Turn open, a line like `Open Cards: Queued 2. No Turn is open; /turn opens it here`.
+Recommendation: none after a Close; name a next command only when work this command cannot do remains, with the reason (Approval).
 Consequence: this report asks for no approval of the work; a named leftover starts its own workflow only when the user chooses it.
 Review detail: implemented files/scopes and key decisions; Binding Decisions honored or explicitly changed; Direction stages and deviations; mechanical results and actual human gates passed; advance-approved gates and what each would have shown; the Close changes recorded; detections and their resolution; the Run's count and flow lines (Run Formats). Distinguish native checks from simulated checks and unverified behavior.
-Choices: none but that ask; state that the work needs no approval and end the turn.
+Choices: none; state that the work needs no approval and end the turn.
 
 ## Constraints
 
@@ -181,4 +182,4 @@ Choices: none but that ask; state that the work needs no approval and end the tu
 +++NEVER: Hardcode validation commands — they come from design.md
 +++NEVER: Force code against the philosophy — if it is sound, the code follows naturally
 +++NEVER: Change a Binding Decision without the user's approval
-+++NEVER: Suggest a next command after the Close stage — state that nothing remains, or name what was left with its reason
++++NEVER: Suggest a next command but `/turn` after the Close stage — state that nothing remains, or name what was left with its reason

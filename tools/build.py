@@ -2,7 +2,7 @@
 """Build the deployable layouts under dist/ from the sources.
 
 Sources (hand-maintained, tracked):
-  skills/<name>/SKILL.md            the eight commands, in the Claude Code skill form (the union of the frontmatter
+  skills/<name>/SKILL.md            the ten commands, in the Claude Code skill form (the union of the frontmatter
                                     fields, `/name` for a command)
   protocol/SKILL.md                 the protocol entry; `{host}` and `{Host}` are placeholders for the host name
   protocol/<operation>.md           the nine operations beside the entry, with the same placeholders
@@ -57,7 +57,7 @@ Rules:
   - The Codex form of a command SKILL.md keeps name, description, and metadata.short-description from the
     source frontmatter and drops argument-hint and disable-model-invocation, which Codex does not know
     (agents/openai.yaml replaces the latter). Its body is the source body with slash commands turned into
-    skills: `/draft` -> `$draft` for the eight command names, not inside paths or words (the SLASH regex);
+    skills: `/draft` -> `$draft` for the ten command names, not inside paths or words (the SLASH regex);
     the Notebook Formats literals in PROTECTED keep their "/". Phase 0 stays as written.
   - The Codex form of the protocol entry keeps name and description (and metadata.short-description when
     the source has one); its body is only rendered, not even `/cmd` -> `$cmd`. The operations have no
@@ -100,7 +100,7 @@ import subprocess
 import sys
 import tempfile
 
-COMMANDS = ["draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate"]
+COMMANDS = ["draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn", "watch"]
 PROTOCOL = "ddl-protocol"
 OPERATIONS = ["approval", "parallel-work", "notebook", "close", "git-review", "run", "flow", "turn", "command-authoring"]
 IMPLEMENTATIONS = ["start", "approval", "parallel-work", "git-review", "run", "flow", "turn"]
@@ -137,7 +137,7 @@ OPENAI_YAML_PROTOCOL = ("# DDL: the protocol skill; the command skills read it i
 
 # Notebook Formats literals keep their "/" in both hosts: design.md records them as the protocol spells them.
 PROTECTED = ("approved /draft report", "approved in /realize plan", "delegated to /realize")
-SLASH = re.compile(r"(?<![A-Za-z0-9_./-])/(draft|realize|reflect|validate|commit|docs|refactoring|resonate)\b")
+SLASH = re.compile(r"(?<![A-Za-z0-9_./-])/(draft|realize|reflect|validate|commit|docs|refactoring|resonate|turn|watch)\b")
 
 
 def require(repo, rel):

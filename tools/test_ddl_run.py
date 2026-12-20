@@ -3870,6 +3870,25 @@ class TurnFixture(RunFixture):
         self.assertEqual((code, stderr), (0, ""), stdout)
         return stdout.splitlines()
 
+    def typed(self, session, *said, minutes=60):
+        """A Claude record of the conversation `session` in which the person said each of `said`, a minute apart from
+        `minutes` ago (one that begins with `/` is a command typed with the words after it), and the session-start
+        ledger line, now, that names the record. Its path."""
+        start, rows = time.time() - minutes * 60, []
+        for k, text in enumerate(said):
+            name, _, args = text.partition(" ")
+            content = ("<command-message>{}</command-message>\n<command-name>{}</command-name>\n"
+                       "<command-args>{}</command-args>".format(name[1:], name, args)) if name[:1] == "/" else text
+            rows.append({"type": "user", "isSidechain": False, "uuid": "u-{}".format(k), "origin": {"kind": "human"},
+                         "timestamp": ddl_gate_core.utc_stamp(start + 60 * k),
+                         "message": {"role": "user", "content": content}})
+        path = self.tmp / "records" / (session + ".jsonl")
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", session, "session-start", transcript=str(path))
+        return path
+
 
 class TurnTest(TurnFixture):
     """The Turn's run lane: a Turn Run only from a recorded Turn grant, the `turn` words and their events, a runner's
@@ -4050,7 +4069,7 @@ class TurnTest(TurnFixture):
             en, ja = self.report(run, "en"), self.report(run, "ja")
         # Said 1620, 700 and 1400 s before; closed 2100 and 1810 s after; 2 of the 3 Cards ever done said again.
         self.assertEqual(en[1:7], ["Records: commits 0 (inside the mandate 0), push reviews 0",
-                                   "Turns 3 · versions 3 · said→version median 23 min · version→closed median 33 min",
+                                   "Versions 3 · said→version median 23 min · version→closed median 33 min",
                                    "Cards opened 3, closed 2 (median 2.0 h, unasked 1) · said again 2 (67%) · NG 1 · "
                                    "Rollback 1",
                                    "Asked the human 4 (most in 24 h 3, answered 3) · Exit gate 3 (wait median 25 s, "
@@ -4059,7 +4078,7 @@ class TurnTest(TurnFixture):
                                    "not measured · Reversal 0",  # no version was reviewed: no fix to count against
                                    en[6]])
         self.assertTrue(en[6].startswith("Waiting: "), en[6])
-        self.assertEqual(ja[2:6], ["Turn 3 回 · 版 3 · 言ってから版まで 中央値 23 分 · 版から閉じるまで 中央値 33 分",
+        self.assertEqual(ja[2:6], ["版 3 · 言ってから版まで 中央値 23 分 · 版から閉じるまで 中央値 33 分",
                                    "Card 開いた 3、閉じた 2（中央値 2.0 時間、聞かずに 1）· 再発 2（67%）· NG 1 · Rollback 1",
                                    "人に聞いた 4 件（24 時間で最多 3、答えた 3）· Exit gate 3 回（待ち 中央値 25 秒、最長 13 分）· "
                                    "待ちで止まった呼び出し 2",
@@ -4069,13 +4088,13 @@ class TurnTest(TurnFixture):
     def test_what_cannot_be_derived_is_not_measured(self):
         run, report = self.turn_run()
         self.assertEqual(self.report(run, "en")[2:5], [
-            "Turns 0 · versions 0 · said→version median not measured · version→closed median not measured",
+            "Versions 0 · said→version median not measured · version→closed median not measured",
             "Cards opened 0, closed 0 (median not measured, unasked 0) · said again 0 (not measured) · NG 0 · "
             "Rollback 0",  # no Card was ever done: no share said again
             "Asked the human 0 (most in 24 h 0, answered 0) · Exit gate 0 (wait median not measured, longest not "
             "measured) · calls stopped by waiting 0"])
         self.assertEqual(self.report(run, "ja")[2:5], [
-            "Turn 0 回 · 版 0 · 言ってから版まで 中央値 未計測 · 版から閉じるまで 中央値 未計測",
+            "版 0 · 言ってから版まで 中央値 未計測 · 版から閉じるまで 中央値 未計測",
             "Card 開いた 0、閉じた 0（中央値 未計測、聞かずに 0）· 再発 0（未計測）· NG 0 · Rollback 0",
             "人に聞いた 0 件（24 時間で最多 0、答えた 0）· Exit gate 0 回（待ち 中央値 未計測、最長 未計測）· "
             "待ちで止まった呼び出し 0"])
@@ -4093,7 +4112,7 @@ class TurnTest(TurnFixture):
             ddl_gate_core.ledger_event(self.root, "claude", "L", "asked", ts="sometime", id=report)
         self.at(70, "answered", "L", id=report, choice=0)
         self.assertEqual(self.report(run, "en")[2:5], [
-            "Turns 1 · versions 2 · said→version median not measured · version→closed median not measured",
+            "Versions 2 · said→version median not measured · version→closed median not measured",
             "Cards opened 1, closed 1 (median not measured, unasked 1) · said again 0 (not measured) · NG 0 · "
             "Rollback 0",
             "Asked the human 1 (most in 24 h not measured, answered 1) · Exit gate not measured (wait median not "
@@ -4101,7 +4120,7 @@ class TurnTest(TurnFixture):
         self.assertEqual(self.report(run, "ja")[4], "人に聞いた 1 件（24 時間で最多 未計測、答えた 1）· Exit gate 未計測（待ち "
                                                      "中央値 未計測、最長 未計測）· 待ちで止まった呼び出し 未計測")
         self.assertEqual(ddl_run.turn_lines("ja", self.root, self.run_record(run), None, None), [
-            "Turn 未計測 · 版 未計測 · 言ってから版まで 中央値 未計測 · 版から閉じるまで 中央値 未計測",
+            "版 未計測 · 言ってから版まで 中央値 未計測 · 版から閉じるまで 中央値 未計測",
             "Card 開いた 未計測、閉じた 未計測（中央値 未計測、聞かずに 未計測）· 再発 未計測（未計測）· NG 未計測 · "
             "Rollback 未計測",
             "人に聞いた 未計測（24 時間で最多 未計測、答えた 未計測）· Exit gate 未計測（待ち 中央値 未計測、最長 未計測）· "
@@ -4115,17 +4134,17 @@ class TurnTest(TurnFixture):
         self.rewrite(run)
         later = self.start_run([])
         self.rewrite(later, seconds=100, lead="M")  # a plan's Run starts meanwhile
-        self.at(200, "turn", run=run, items=[])
+        self.at(200, "delivery", run=run, version="1.0", items=[])
         self.at(300, "denied", "L", rule="stop")  # the Turn Run's session
         self.at(300, "denied", "Y", rule="stop")  # another session's
         self.at(6000, "denied", "L", rule="stop")  # after the grant expired
-        self.at(6000, "turn", run=run, items=[])  # its mark, whenever
+        self.at(6000, "delivery", run=run, version="1.1", items=[])  # its mark, whenever
 
         def denials(lines):
             return next(line for line in lines if line.startswith("Denials: "))
 
         lines = self.report(run, "en")
-        self.assertEqual((lines[2].split(" · ")[0], denials(lines)), ("Turns 2", "Denials: 1"))
+        self.assertEqual((lines[2].split(" · ")[0], denials(lines)), ("Versions 2", "Denials: 1"))
         self.assertEqual(denials(self.report(later, "en")), "Denials: 3")  # a plan's Run counts by date
 
     def test_a_session_name_on_another_host_contributes_no_turn_events(self):
@@ -4317,12 +4336,15 @@ class SideBySideTest(TurnFixture):
         with self.assertRaisesRegex(ValueError, "a Turn is open in this project already: Run {}, whose lead made a "
                                                 "call 0 minutes ago".format(run)):
             self.turn_run()
-        # Its lead gone for 31 minutes, the next Turn begins.
+        # Its lead gone for 31 minutes, still no second Turn Run: `turn open` takes this one over with its open Cards.
         self.rewrite(run, lead="GONE")
         with mock.patch.dict(os.environ, self.env, clear=True):
             ddl_gate_core.ledger_event(self.root, "claude", "GONE", "prompt",
                                        ts=ddl_gate_core.utc_stamp(time.time() - 31 * 60))
-        self.assertNotEqual(self.turn_run()[0], run)
+        with self.assertRaisesRegex(ValueError, "a Turn Run lasts in this project already: Run {}, whose mandate has "
+                                                "not expired.*`turn open`".format(run)):
+            self.turn_run()
+        self.assertEqual([path.name for path in self.run_dir(run).parent.iterdir()], [run])  # nothing started
 
     def test_a_night_turn_takes_no_away_card_while_seven_pull_requests_wait_for_a_pitch(self):
         """A pull request waits for a pitch while its Card is labeled Try, or Away (built at night, not pitched yet)."""
@@ -4362,13 +4384,213 @@ class SideBySideTest(TurnFixture):
                 self.no("turn", run, "card", "C79", *argv, says="usage:")
 
 
+TURN_CONTRACT = """\
+# App
+
+## Turn
+
+- Card: GitHub issues, acme/app-cards
+- Field record: ~/Documents/App/runs/ (14 days)
+- Delivery: `python3 tools/deliver.py`
+- Rollback: `python3 tools/deliver.py --back`
+- Turn gate: V3
+- Labels: Queued=todo
+- Sentinels: tests/sentinels/
+- Mandate: src/**; 7 days
+
+## Validation
+
+```bash
+# V3 core: the unit tests
+python3 -m pytest -q
+```
+"""
+
+
+class CommandsStartWorkTest(TurnFixture):
+    """Work starts by the command the person typed: a conversation's kind from its last typed command, `turn open`
+    (led, ask, refused, and the takeover of a Turn whose lead is gone), a conversation in the middle of other work
+    opening no Turn, and `queue` against a fake gh first on PATH."""
+
+    def setUp(self):
+        super().setUp()
+        (self.project / "design.md").write_text(TURN_CONTRACT, encoding="utf-8")
+
+    def opened(self, session, language="en"):
+        """What `turn open` prints in the conversation `session` (none named when empty), after exit 0; its expiry,
+        when it has one, in seconds."""
+        code, stdout, stderr = self.call("turn", "open", "--language", language, CLAUDE_CODE_SESSION_ID=session,
+                                         CODEX_THREAD_ID="")
+        self.assertEqual((code, stderr), (0, ""), stdout)
+        found = json.loads(stdout)
+        if "expires" in found:
+            found["expires"] = round(ddl_gate_core.iso_seconds(found["expires"]))
+        return found
+
+    def said(self, session, kind="prompt", minutes=0, **fields):
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", session, kind,
+                                       ts=ddl_gate_core.utc_stamp(time.time() - minutes * 60), **fields)
+
+    def test_a_conversation_is_named_by_the_command_the_person_typed_there_last(self):
+        for session, said in (("A", ("/turn",)), ("B", ("/draft #36", "Keep the title short")), ("C", ("/watch",)),
+                              ("D", ("/watch", "/watch close")), ("E", ("/turn", "/realize #12")), ("F", ("hello",))):
+            self.typed(session, *said)
+        with open(str(self.tmp / "records" / "F.jsonl"), "a", encoding="utf-8") as fh:  # a summary quoting /turn
+            fh.write(json.dumps({"type": "user", "isCompactSummary": True, "origin": {"kind": "human"},
+                                 "timestamp": ddl_gate_core.utc_stamp(),
+                                 "message": {"role": "user", "content": "<command-name>/turn</command-name>"}}) + "\n")
+        now = time.time()
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            found = ddl_gate_core.live_conversations(self.root, ddl_gate_core.live_rows(self.root, now), now)
+        self.assertEqual({entry["session"]: entry["kind"] for entry in found},
+                         {"A": "Turn", "B": "Draft", "C": "Watch", "D": None, "E": None, "F": None})
+        code, stdout, _ = self.call("conversations", "--session", "Z")
+        self.assertEqual((code, stdout.splitlines()[0]), (0, "Live conversations: Turn · Watch · Draft · +3"))
+
+    def test_a_refused_turn_or_watch_names_no_work_while_another_conversation_holds_it(self):
+        """One Turn and one Watch per project: B typed /turn while A leads the live Turn, and V typed /watch while W's
+        Watch is open; neither is named by that work, and each is once the other's has ended."""
+        run, _ = self.turn_run()
+        self.rewrite(run, lead="A")
+        self.said("A")
+        self.typed("B", "/turn 保存されない")
+        self.assertEqual(self.opened("B")["state"], "refused")
+        self.said("W", "watch", watch="W-000000000001", expires=ddl_gate_core.utc_stamp(time.time() + 86400))
+        self.typed("V", "/watch")
+
+        def kinds():
+            now = time.time()
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                return {entry["session"]: entry["kind"] for entry in ddl_gate_core.live_conversations(
+                    self.root, ddl_gate_core.live_rows(self.root, now), now)}
+        self.assertEqual(kinds(), {"A": "Turn", "B": None, "W": "Watch", "V": None})
+        code, stdout, _ = self.call("conversations", "--session", "Z")
+        self.assertEqual((code, stdout.splitlines()[0]), (0, "Live conversations: Turn · Watch · Claude · +1"))
+        # A's Turn Run led by a conversation gone half an hour, and W's Watch closed: B is the Turn, V the Watch.
+        self.rewrite(run, lead="GONE")
+        self.said("W", "watch-closed", watch="W-000000000001")
+        self.assertEqual(kinds(), {"A": None, "B": "Turn", "W": None, "V": "Watch"})
+
+    def test_turn_open_leads_asks_or_refuses_and_takes_over_a_turn_whose_lead_is_gone(self):
+        self.assertEqual(self.opened(""), {"state": "refused", "reason": ddl_run.TURN_OPEN_TEXT["en"]["session"].format(
+            "CLAUDE_CODE_SESSION_ID, CODEX_THREAD_ID")})
+        (self.project / "design.md").write_text("# App\n", encoding="utf-8")
+        self.assertEqual(self.opened("X"), {"state": "refused", "reason": "the notebook has no ## Turn; write the Turn "
+                                                                          "contract with /draft first"})
+        (self.project / "design.md").write_text(TURN_CONTRACT, encoding="utf-8")
+        self.assertEqual(self.opened("X"), {"state": "ask"})  # no Turn Run: the command asks the mandate once
+        run, report = self.turn_run()
+        expires = round(ddl_gate_core.iso_seconds(json.loads(next(self.grants.glob(
+            "*/grants/{}.json".format(report))).read_text())["grant"]["expires"]))
+        self.rewrite(run, lead="ME")
+        self.assertEqual(self.opened("ME"), {"state": "led", "run": run, "expires": expires, "took": False})
+        # Its lead live in another conversation: never replaced, and named.
+        self.rewrite(run, lead="L")
+        self.said("L")
+        self.typed("X", "/turn")
+        self.assertEqual(self.opened("X"), {"state": "refused", "reason": (
+            "a Turn is open in another conversation (Claude L, Run {}, its last call 0 minutes ago); say it there, or "
+            "put it on a Queued Card".format(run))})
+        # Its lead silent for 31 minutes: `turn open` takes the Run over with no question, its open Cards with it, in a
+        # conversation whose last typed command is not /turn too (the owner's Open to the question equals /turn).
+        self.rewrite(run, lead="GONE")
+        self.said("GONE", minutes=31)
+        self.typed("Y", "/turn", "/realize #12")
+        took = self.opened("Y")
+        join = took.pop("join")
+        self.assertEqual(took, {"state": "led", "run": run, "expires": expires, "took": True})
+        self.assertRegex(join, r"run-join {} --peer claude-turn --runtime claude --lead --bind [0-9a-f]{{32}}".format(
+            run))
+        peers = json.loads((self.run_dir(run) / "peers.json").read_text())
+        self.assertEqual((peers["lead"], sorted(peers["peers"])), ("claude-turn", ["claude-turn", "lead"]))
+        self.assertEqual([(line["session"], line["run"], line["from"], line["to"])
+                          for line in self.events("lead-takeover")], [("Y", run, "lead", "claude-turn")])
+        self.assertEqual(self.ok(*join.split())["lead"], "claude-turn")  # the run-join the command runs next
+        # The mandate lasts, so no second Turn Run starts from a new one: `turn open` is the way in.
+        with self.assertRaisesRegex(ValueError, "a Turn Run lasts in this project already: Run {}".format(run)):
+            self.turn_run()
+
+    def test_a_takeover_waiting_for_its_run_join_is_not_undone(self):
+        """Y took the Turn over and has not run its run-join yet: X's `turn open` in that gap is refused, naming the
+        Turn; a takeover whose run-join never binds is gone half an hour after it joined, and X may take it then."""
+        run, _ = self.turn_run()
+        self.rewrite(run, lead="GONE")
+        self.said("GONE", minutes=31)
+        self.typed("X", "/turn")
+        self.assertTrue(self.opened("Y")["took"])
+        refused = self.opened("X")
+        self.assertEqual(refused, {"state": "refused", "reason": (
+            "a Turn is open in another conversation (Claude claude-turn, Run {}, its last call 0 minutes ago); say it "
+            "there, or put it on a Queued Card".format(run))})
+        path = self.run_dir(run) / "peers.json"
+        peers = json.loads(path.read_text())
+        peers["peers"]["claude-turn"]["joinedAt"] = ddl_gate_core.utc_stamp(time.time() - 31 * 60)
+        path.write_text(json.dumps(peers))
+        self.assertTrue(self.opened("X")["took"])
+        self.assertEqual(json.loads(path.read_text())["lead"], "claude-turn-2")
+
+    def test_a_conversation_in_the_middle_of_other_work_opens_no_turn(self):
+        stage = self.start_run([{"id": "I1", "kind": "write", "card": 32}])
+        (self.run_dir(stage) / "peers.json").write_text(json.dumps({"lead": "lead", "peers": {"lead": {
+            "runtime": "claude", "session": "M", "cursor": 0, "joinedAt": ddl_gate_core.utc_stamp()}}}))
+        self.typed("M", "/turn")
+        self.assertEqual(self.opened("M", "ja"), {"state": "refused", "reason": (
+            "この会話では Card #32 の Stage が途中です。Turn は別の会話で開いてください")})
+        # A /draft typed before the /turn, with no proposal's pull request opened since; once one is, it is done.
+        self.typed("D", "/draft #36", "/turn")
+        self.assertEqual(self.opened("D")["reason"], "a /draft #36 is unfinished here (no proposal's pull request "
+                                                     "was opened since it was typed); open the Turn in another "
+                                                     "conversation")
+        self.said("D", "allowed", allow="pr", id="/draft", verb="view")
+        self.assertEqual(self.opened("D")["state"], "refused")
+        self.said("D", "allowed", allow="pr", id="/draft", verb="create")
+        self.assertEqual(self.opened("D"), {"state": "ask"})
+        # The Stage's lead asks the Turn mandate itself: run-start refuses that Turn Run alike, until the Stage closes.
+        (self.run_dir(stage) / "peers.json").write_text(json.dumps({"lead": "lead", "peers": {"lead": {
+            "runtime": "claude", "session": "S", "cursor": 0, "joinedAt": ddl_gate_core.utc_stamp()}}}))
+        with self.assertRaisesRegex(ValueError, "a Stage of Card #32 is unfinished here; open the Turn in another"):
+            self.turn_run()
+        self.assertEqual(self.call("run-item", stage, "I1", "done")[0], 0)
+        self.assertTrue(self.turn_run()[0])
+
+    def test_queue_puts_what_the_owner_said_on_a_queued_card_in_the_turn_contracts_repository(self):
+        bin_dir = self.tmp / "fakebin"
+        (bin_dir / "repo.json").write_text('{"visibility":"PRIVATE"}')
+        self.write(bin_dir / "gh", "#!/bin/sh\necho \"$@\" >> {0}/gh.calls\ncase \"$1\" in repo) cat {0}/repo.json;; "
+                   "issue) echo https://github.com/acme/app-cards/issues/47;; esac\n".format(shlex.quote(str(bin_dir))))
+        (self.project / "card.md").write_text("ブリーフの件数が開くたびにずれる\n", encoding="utf-8")
+        argv = ("queue", "--title", "ブリーフの件数がずれる", "--body-file", "card.md")
+
+        def queued(*extra):
+            code, stdout, stderr = self.call(*argv, *extra, CLAUDE_CODE_SESSION_ID="Q")
+            self.assertEqual((code, stderr), (0, ""), stdout)
+            return json.loads(stdout)
+        self.assertEqual(queued(), {"card": 47, "repo": "acme/app-cards", "turn": None})
+        run, _ = self.turn_run()
+        self.rewrite(run, lead="L")
+        self.said("L")
+        self.assertEqual(queued("--language", "ja")["turn"], "Turn")
+        self.assertEqual((bin_dir / "gh.calls").read_text().splitlines(), [
+            "repo view acme/app-cards --json visibility",
+            "issue create --repo acme/app-cards --title ブリーフの件数がずれる --body-file card.md --label todo"] * 2)
+        self.assertEqual([(line["session"], line["card"], line["repo"]) for line in self.events("queued")],
+                         [("Q", 47, "acme/app-cards")] * 2)
+        # A Card repository that is not private, or a notebook without ## Turn: no Card is made.
+        (bin_dir / "repo.json").write_text('{"visibility":"PUBLIC"}')
+        self.no(*argv, says="acme/app-cards is PUBLIC: a Queued Card goes only to a private Card repository")
+        (self.project / "design.md").write_text("# App\n", encoding="utf-8")
+        self.no(*argv, says="the notebook has no ## Turn")
+        self.assertEqual(len((bin_dir / "gh.calls").read_text().splitlines()), 5)
+
+
 STAMP = "2026-12-18T00:00:00Z"  # when the gate recorded a Card a Watch raised
 
 
 class WatchTest(TurnFixture):
     """Watch's words against Claude records written into the test's home, a second DDL project and a third whose
     instruction file says `→ DDL-WATCH: off`, and a fake gh first on PATH that prints fakebin/view.json. The
-    conversation W leads the owner's one approval of a Watch. Where the gate does not read the off line or scan a
+    conversation W asked the owner's one approval of a Watch, as /watch asks it (no Run). Where the gate does not read the off line or scan a
     Card's text yet, a stand-in does."""
 
     def setUp(self):
@@ -4390,19 +4612,16 @@ class WatchTest(TurnFixture):
                                                 encoding="utf-8")
         self.mandate("W")
 
-    def mandate(self, session, days=30):
-        """The owner's one approval of a Watch, led by the conversation `session`: a plan's grant naming card for the
-        project's ## GitHub repository, recorded, and a Run started from it whose bound lead is that conversation. Its
-        expiry."""
+    def mandate(self, session, days=30, paths=()):
+        """The owner's one approval of a Watch, as /watch asks it in the conversation `session`: a grant of the class
+        card alone, with no path (`paths` gives some), for the project's ## GitHub repository, recorded as that
+        conversation's; no Run. Its expiry."""
         report, expires = self.prepared(), ddl_gate_core.utc_stamp(time.time() + days * 86400)
-        self.grant([], commands=("card",), ident=report, expires=expires)
+        self.grant([], commands=("card",), ident=report, expires=expires, handover=(), paths=paths)
         path = next(self.grants.glob("*/grants/{}.json".format(report)))
         record = json.loads(path.read_text())
-        record["grant"]["github"] = "acme/project"
+        record["grant"]["github"], record["session"] = "acme/project", session
         path.write_text(json.dumps(record))
-        run = self.run_started([], report=report)["run"]
-        (self.run_dir(run) / "peers.json").write_text(json.dumps({"lead": "lead", "peers": {"lead": {
-            "runtime": "claude", "session": session, "cursor": 0, "joinedAt": ddl_gate_core.utc_stamp()}}}))
         return expires
 
     def watches(self):
@@ -4539,11 +4758,25 @@ class WatchTest(TurnFixture):
                          ["issue view 43 --repo acme/ddl-cards --json number,title,body,state,comments"])
 
     def test_watch_open_needs_the_owners_one_approval_and_lasts_no_longer_than_it(self):
-        self.refused_watch("open", "--projects", str(self.project), session="Z", says="Ask that approval first")
+        self.refused_watch("open", "--projects", str(self.project), session="Z",
+                           says="Type /watch here and ask that approval once")
         expires = self.mandate("Y", days=2)
         self.watching("open", "--projects", str(self.project), session="Y")
         self.assertAlmostEqual(ddl_gate_core.iso_seconds(self.watches()["Y"]["expires"]),
                                ddl_gate_core.iso_seconds(expires), delta=0.01)
+
+    def test_the_watch_opens_under_the_card_only_mandate_its_conversation_asked_and_no_other(self):
+        """/watch's one question (or the owner's Open to 「見ていて」) is a mandate of card alone with no path: the
+        conversation that asked it opens the Watch under it with no Run and no typed command. A mandate with a path,
+        or another conversation's, opens nothing."""
+        self.mandate("P", paths=("src/**",))
+        self.mandate("R")
+        for session in ("P", "Q"):
+            with self.subTest(session=session):
+                self.refused_watch("open", "--projects", str(self.project), session=session,
+                                   says="Type /watch here and ask that approval once")
+        self.watching("open", "--projects", str(self.project), session="R")
+        self.assertEqual(sorted(self.watches()), ["R"])
 
     def test_a_watch_opened_again_by_its_conversation_keeps_when_it_opened(self):
         self.watching("open", "--projects", str(self.project))
@@ -5648,7 +5881,12 @@ class ImpactReviewTest(TurnFixture):
                                      "1.3 · Reversal 1")
         with mock.patch.dict(os.environ, self.env, clear=True):
             self.assertEqual(ddl_run.review_tally(run, self.ledger()), (2, 5, 4, 2, 1, 4 / 3, 1))
-        # A reviewed version without findings: no regression per fix. No review: nothing to count against.
+        # A reviewed version without findings: no regression per fix. No review: nothing to count against. One Turn
+        # Run lasts in a project at a time, so the first one's mandate ends before the next starts.
+        path = next(self.grants.glob("*/grants/{}.json".format(self.run_record(run)["report"])))
+        record = json.loads(path.read_text())
+        path.write_text(json.dumps(dict(record, grant=dict(record["grant"],
+                                                           expires=ddl_gate_core.utc_stamp(time.time() - 60)))))
         quiet, _ = self.turn_run()
         self.rewrite(quiet)
         self.assertEqual(self.report(quiet, "en")[5], "Impact reviews 0 · findings 0 (true 0, fixed 0, kept 0) · "
@@ -6397,6 +6635,8 @@ class ContextTest(RunFixture):
                                                   "input": "cat notes.md"}},
             {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c3", "output": "n" * 9}}])
         self.assertEqual(self.measured("--runtime", "codex", "--transcript", rollout)["lead"]["protocolBytes"], 100)
+        for path in (home + "turn/SKILL.md", ".agents/skills/watch/SKILL.md"):  # /turn and /watch, in both forms
+            self.assertTrue(ddl_run.PROTOCOL_FILE.search(path), path)
 
     def test_a_codex_rollout_is_told_per_model_from_its_turns_and_its_usage_records(self):
         got = self.measured("--runtime", "codex", "--transcript", str(CONTEXT_CODEX))
@@ -7267,7 +7507,8 @@ class ContextTest(RunFixture):
 
     def test_the_last_run_words_and_which_of_them_need_no_class(self):
         words = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner",
-                 "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief")
+                 "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief",
+                 "queue")
         self.assertEqual((ddl_run.WORDS, ddl_gate_core.RUN_WORDS), (words, words))
         self.assertEqual(launcher().SUBCOMMANDS, ("status", "cards", "prepare-report", "prepare-git-review") + words)
         self.assertEqual(ddl_gate_core.RUN_WORDS[4:8], ddl_run.RESOURCE_WORDS)  # appended: no word moved
@@ -7276,7 +7517,8 @@ class ContextTest(RunFixture):
         self.assertIn("turn", ddl_gate_core.GATE_WORDS)  # it writes the Turn's ledger events, as run-item does
         for word in ("conversations", "release", "watch", "brief"):  # they read; Watch writes only its record and
             self.assertIn(word, ddl_gate_core.GATE_WORDS)  # messages
-        for word in ("context", "keep", "turn", "conversations", "release", "watch", "brief"):
+        self.assertNotIn("queue", ddl_gate_core.GATE_WORDS)  # it makes a Card with no mandate: the gate's own rule
+        for word in ("context", "keep", "turn", "conversations", "release", "watch", "brief", "queue"):
             self.assertIn(" {} ".format(word), ddl_run.__doc__)
 
 

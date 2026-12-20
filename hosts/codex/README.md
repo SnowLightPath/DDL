@@ -28,7 +28,7 @@ A project used from both Codex and Claude Code carries both instruction files: `
 $draft Search with a Retry button
 ```
 
-Use `$realize` to review an implementation plan; it ends with the Close stage, which brings `design.md`, its history and documents up to date, then one Git review before committing. With a private repository under `## GitHub`, the draft opens a draft pull request (Go, Revise, Pass, Hold) that Close marks ready (Merge, Revise, Pass, Hold). Start with `$draft` rather than creating an empty `design.md`.
+Use `$realize` to review an implementation plan; it ends with the Close stage, which updates `design.md`, its history and documents, then one Git review before committing. With a private repository under `## GitHub`, the draft opens a draft pull request (Go, Revise, Pass, Hold) that Close marks ready (Merge, Revise, Pass, Hold).
 
 ## Skills
 
@@ -42,8 +42,10 @@ Use `$realize` to review an implementation plan; it ends with the Close stage, w
 | `$docs` | Review and correct documentation |
 | `$refactoring` | Review code quality and refactor |
 | `$commit` | Close the work and commit verified changes; `$commit remote` also proposes a push |
+| `$turn` | Open the Turn here, which fixes what you find |
+| `$watch` | Open the Watch (`$watch close` ends it) |
 
-`draft` and `realize` accept a feature; `reflect`, `resonate`, `docs` and `refactoring` accept a path; `validate` accepts a scope. `ddl-protocol` may appear in the skill list; the skills read it, you never invoke it. The notebook rules are in [notebook](../../protocol/notebook.md).
+`draft` and `realize` accept a feature; `reflect`, `resonate`, `docs` and `refactoring` accept a path; `validate` accepts a scope. `ddl-protocol` may appear in the skill list; the skills read it, you don't. The notebook rules are in [notebook](../../protocol/notebook.md).
 
 ## Scope
 
@@ -75,7 +77,7 @@ DDL on Codex was checked on particular versions. The [approval](approval.md#cove
 
 - **CLI:** as the notice above says, the work stays unapproved there, Git recording and sending included.
 - **GUI:** a question whose response ended first went unanswered, so DDL holds the response open with `sleep`.
-- **Turn:** Codex has no scheduled prompt, so the Rolling close runs only at the lead's turn boundaries; a Claude conversation keeps the always-on Turn and Watch. While the lead waits for a worker it takes none of your findings. Each version's Impact review runs detached in a read-only one-shot Claude, read at the lead's next turn boundary; not yet confirmed in a real Turn ([Coverage](turn.md#coverage)).
+- **Turn:** with no scheduled prompt the Rolling close runs only at the lead's turn boundaries, a Claude conversation keeping the night's and hourly work. A lead waiting for a worker takes none of your findings. Each version's Impact review runs in a detached read-only Claude, read at the lead's next turn boundary; not yet confirmed in a real Turn ([Coverage](turn.md#coverage)).
 - **Sandbox:** a push, pull request, merge or other `gh` call may ask you for network access, which no hook answers.
 
 See the [native question observations](../../docs/maintainers/README.md#native-question-observations) for receipts and timeout metadata.

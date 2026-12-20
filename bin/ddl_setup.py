@@ -224,7 +224,8 @@ import time
 import warnings
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SKILLS = ["ddl-protocol", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate"]
+SKILLS = ["ddl-protocol", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn",
+          "watch"]
 GATE_MARK = "ddl_gate.py"
 # The gate's files under each runtime's hooks/: the entry the settings name, the code it loads from beside itself,
 # and the Run subcommands that code imports. Each is linked, checked and removed on its own.

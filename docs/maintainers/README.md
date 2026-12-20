@@ -4,7 +4,7 @@ This page is for people and agents maintaining DDL, its adapters, and its docume
 
 ## Installation reference
 
-The installer runs the [generator](../../tools/build.py) first, then symlinks the nine skills (eight commands and `ddl-protocol`), the `explorer` and `worker` agents and the gate hook from `dist/` into each selected host's home, and merges the adapter's settings fragment. With no host flag it selects the host homes that exist; if neither does, pass `--claude` or `--codex`.
+The installer runs the [generator](../../tools/build.py) first, then symlinks the eleven skills (ten commands and `ddl-protocol`), the `explorer` and `worker` agents and the gate hook from `dist/` into each selected host's home, and merges the adapter's settings fragment. With no host flag it selects the host homes that exist; if neither does, pass `--claude` or `--codex`.
 
 The two Codex agent definitions are the exception: Codex opens an agent definition without following links and refuses to start a linked one, so the installer writes `~/.codex/agents/explorer.toml` and `worker.toml` as regular files: one marker comment line (DDL's installed copy, overwritten by the next install), then the bytes of the file in `dist/`. A copy is written where nothing is, over a link (its target named and left alone) or over a file that begins with the marker line; anything else there is not OK and is kept. The installer removes, and names, a Codex push rule link that an older install left in `~/.codex/rules/`.
 
@@ -34,7 +34,7 @@ The sources are a host-neutral tree: `skills/`, `protocol/`, the seven implement
 
 | Source | Generated into `dist/` |
 |---|---|
-| `skills/<name>/SKILL.md` (eight commands) | `dist/claude/.claude/skills/<name>/SKILL.md` byte for byte; `dist/codex/.agents/skills/<name>/SKILL.md` with `/name` as `$name`, plus `agents/openai.yaml` (no implicit invocation) |
+| `skills/<name>/SKILL.md` (ten commands) | `dist/claude/.claude/skills/<name>/SKILL.md` byte for byte; `dist/codex/.agents/skills/<name>/SKILL.md` with `/name` as `$name`, plus `agents/openai.yaml` (no implicit invocation) |
 | `protocol/SKILL.md` and `protocol/<operation>.md` (nine operations) | `skills/ddl-protocol/` in each host's layout, with `{host}` and `{Host}` rendered |
 | `hosts/<host>/{start,approval,parallel-work,git-review,run,flow,turn}.md` | Folded into that host's protocol only: `start.md` becomes the entry's `## Host` section, the other six the `## Implementation` section (Mapping, Observed, Coverage) of the operation of the same name |
 | `hosts/claude/guidance.md`, `settings.json`, `agents/` | `dist/claude/.claude/CLAUDE.md`, `settings.json`, `agents/` |

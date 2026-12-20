@@ -21,6 +21,8 @@ The notebook's outline, which the adapter's gate derives from `design.md`, is in
 | `$commit` | Close the work and commit (`$commit remote` also pushes) |
 | `$docs` | Audit and fix documentation |
 | `$refactoring` | Audit and fix code quality |
+| `$turn` | Make this conversation the project's Turn, which fixes and delivers what the owner says |
+| `$watch` | Make this conversation the project's Watch (`$watch close` closes it) |
 
 ## Structure
 
@@ -58,8 +60,8 @@ Every skill defines its own D-targets (D1, D2, …). Cross-cutting targets below
 1. Identify which scopes (from `design.md`) are affected
 2. Run the skill's Phase sequence
 3. Scan for Detection Targets at each phase boundary
-4. In a project whose notebook has a `## Turn` section, a finding the human speaks outside a command starts or joins a Turn: read the DDL protocol's entry and its Turn operation first.
-5. There, 「見ていて」 (watch) opens the project's Watch: read the same two first.
+4. In a project whose notebook has a `## Turn` section, only the human's `turn` command makes a conversation the Turn; a finding the human speaks in another conversation becomes a Queued Card, and that conversation goes on with its work: read the DDL protocol's entry and its Turn operation first.
+5. There, only `$watch` opens the project's Watch, and 「見ていて」 (watch) asks the same question: read the same two first.
 
 ### On completion
 

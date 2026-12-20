@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import check_ddl  # noqa: E402
 import ddl_setup  # noqa: E402
 
-COMMANDS = ("draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate")
+COMMANDS = ("draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn", "watch")
 HOST_NAMES = check_ddl.HOST_NAMES
 HOST_OPERATIONS = check_ddl.HOST_OPERATIONS
 BUDGET_LIMITS = {route: limit for route, _, _, limit in check_ddl.READ_ROUTES}  # the reading routes' limits, by name
@@ -318,7 +318,7 @@ def command_text(name, body=COMMAND):
 
 
 def write_commands(repo, body=COMMAND):
-    """The 8 command files under skills/ and the 2 guidance twins, as the command checks expect them; the twins'
+    """The 10 command files under skills/ and the 2 guidance twins, as the command checks expect them; the twins'
     Notebook, Behavior and Constraints carry the lines pinned for them."""
     for name in COMMANDS:
         write(repo / check_ddl.SKILLS / name / "SKILL.md", command_text(name, body))
@@ -568,7 +568,7 @@ REFERENCE_FIXTURES = {
 def write_protocol_fixture(repo):
     """The whole source tree that passes every source check: protocol/ (the entry and nine operations with {host}
     placeholders), hosts/<host>/ (seven link-free implementations, the guidance twin and the adapter files),
-    skills/ (eight commands) and the gate's three files under tools/; the Formats literals, the Exceptions
+    skills/ (ten commands) and the gate's three files under tools/; the Formats literals, the Exceptions
     keywords, the Mapping concerns and the pinned rules come from the checker's tables. Returns the protocol
     directory."""
     bundle = repo / check_ddl.PROTOCOL
@@ -672,7 +672,7 @@ PINNED_RULES = {
     "protocol/turn.md": {
         "Syntax": ("The gate refuses to prepare the mandate (exit 2) ",),
         "Operation": ("A Turn answers findings with one small version, ",
-                      "**Open:** At a finding with no active Turn mandate, ",
+                      "**Open:** At `/turn` with no active Turn mandate, ",
                       "**Take:** Within minutes, a Card per symptom said ", "**Fix:** Record, not reproduce: ", "Choose: stop before building only ",
                       "**Deliver:** Pass the Turn gate in its minutes, ", "Impact review, Delivery not waiting: ",
                       "**Solved:** Past the Turn gate and its Impact review, ",
@@ -878,6 +878,8 @@ class ProtocolTest(unittest.TestCase):
         codex = files["codex/.agents/skills/draft/SKILL.md"].decode("utf-8")
         self.assertIn("$draft", codex)
         self.assertNotIn("/draft", codex)
+        for name in ("turn", "watch"):  # the commands that open the Turn and the Watch: `$turn`, `$watch` in Codex
+            self.assertIn(f"- `${name}` — run", files[f"codex/.agents/skills/{name}/SKILL.md"].decode("utf-8"))
         self.assertNotIn("argument-hint", codex)
         self.assertIn("codex/.agents/skills/draft/agents/openai.yaml", files)
         self.assertIn("codex/.agents/skills/ddl-protocol/agents/openai.yaml", files)
@@ -1431,7 +1433,8 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual([route[:3] for route in check_ddl.READ_ROUTES], [
             ("validate", "validate", None), ("draft", "draft", None), ("realize-plan", "realize", 1),
             ("realize-close", "realize", None), ("reflect", "reflect", None), ("commit", "commit", None),
-            ("docs", "docs", None), ("refactoring", "refactoring", None), ("resonate", "resonate", None)])
+            ("docs", "docs", None), ("refactoring", "refactoring", None), ("resonate", "resonate", None),
+            ("turn", "turn", None), ("watch", "watch", None)])
         bundle = write_protocol_fixture(self.repo)
         run = bundle / "run.md"
         run.write_text(run.read_text(encoding="utf-8") + "\n```\n" + "x" * max(BUDGET_LIMITS.values()) + "\n```\n",
@@ -2379,8 +2382,8 @@ class ProtocolTest(unittest.TestCase):
                 self.assert_only_pinned(path, "Implementation", opening)
                 source.write_text(original, encoding="utf-8")
 
-    def test_pinned_rejects_the_third_phase_0_line_cut_in_all_nine_places(self):
-        """The template and the eight commands carry the same third line, so the same cut in all nine leaves them
+    def test_pinned_rejects_the_third_phase_0_line_cut_in_all_eleven_places(self):
+        """The template and the ten commands carry the same third line, so the same cut in all eleven leaves them
         equal and the command checks silent: the pin on the template's line is the check that fails."""
         write_protocol_fixture(self.repo)
         clause = "; before work that touches a section, read that section's body in the original (Notebook)"
@@ -2677,7 +2680,7 @@ class ProtocolTest(unittest.TestCase):
         cases = (
             *((path, "Behavior", [turn[path]], [("read the DDL protocol's entry and its Turn operation first",
                                                  "read the DDL protocol's entry first")]) for path in guides),
-            *((path, "Behavior", [turn[path]], [("a finding the human speaks outside a command",
+            *((path, "Behavior", [turn[path]], [("a finding the human speaks in another conversation",
                                                  "a finding a command reports")]) for path in guides),
             *((path, "Behavior", [turn[path]], [(turn[path] + "\n", ""),
                                                 ("## Constraints\n\n", "## Constraints\n\n" + turn[path] + "\n")])

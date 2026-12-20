@@ -8202,6 +8202,25 @@ class PlanGitHubGrantTest(GrantFlowTest):
         self.assertNotIn("github", self.record(prepared)["grant"])
         self.assertFalse((self.bin / "calls").exists())
 
+    def test_a_grant_whose_one_class_is_card_names_no_path_and_covers_no_edit(self):
+        """The mandate /watch asks: card alone, no path, no machine, nothing handed over. It is prepared and recorded,
+        and its empty paths cover no edit; empty paths beside any other class, a machine or a handover are refused."""
+        given = grant(paths=[], commands=["card"])
+        prepared = self.prepared("claude", grant=given, language="en")
+        self.assertIn("no edits; commands card; GitHub acme/app-prs; no machines", prepared["question"].split("\n")[5])
+        self.assert_allowed(self.approve("claude", prepared))
+        self.assertEqual(self.record(prepared)["grant"], dict(given, github="acme/app-prs"))
+        edit = payload("claude", transcript=fixture("claude_open.jsonl"), cwd=self.cwd, tool_name="Edit",
+                       tool_input={"file_path": "tools/a.py", "old_string": "a", "new_string": "b"})
+        decided = json.loads(self.run_gate("pre-tool-use", "claude", edit).stdout)["hookSpecificOutput"]
+        self.assertEqual((decided["permissionDecision"], decided["permissionDecisionReason"]),
+                         ("deny", ddl_gate.OUTSIDE_PATHS.format("tools/a.py", prepared["reportId"])))
+        for other in (dict(given, commands=["card", "test"]), dict(given, machines=["box"]),
+                      dict(given, handover=["code"])):
+            with self.subTest(other=other):
+                self.assertIn("grant.paths must be a list of 1 to 32 entries (none only in a grant whose one class is "
+                              "card", self.refused(other))
+
     def test_a_missing_public_internal_or_unreadable_repository_refuses_the_preparation(self):
         for answer, said in ((('{"visibility":"PUBLIC"}', 0), "acme/app-prs is PUBLIC"),
                              (('{"visibility":"INTERNAL"}', 0), "acme/app-prs is INTERNAL"),
@@ -9565,13 +9584,58 @@ class TurnPullRequestTest(GrantAnswers):
                              ("allow", ddl_gate.DRAFT_ALLOW.format("pr")))
 
 
+class QueueCallTest(GrantAnswers):
+    """`queue` with no mandate: in a project whose notebook has a valid Turn contract, the gate lets the conversation
+    itself put what the owner said on a Queued Card and refuses it in a child agent; any other form is the host's."""
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "design.md").write_text(TURN_NOTEBOOK, encoding="utf-8")
+        (self.root / "card.md").write_text("ブリーフの件数が開くたびにずれる\n", encoding="utf-8")
+
+    def test_queue_passes_for_the_conversation_itself_and_is_refused_in_a_child_agent(self):
+        call = GATE_CALL + " queue --title 'ブリーフの件数がずれる' --body-file card.md --language ja"
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                self.assertEqual(self.outcome(runtime, self.shell(runtime, call)),
+                                 ("allow", None if runtime == "codex" else ddl_gate.QUEUE_ALLOW))
+        self.assertEqual(self.outcome("claude", self.shell("claude", call), agent_id="worker-1"),
+                         ("deny", ddl_gate.QUEUE_CHILD))
+        # A body file outside the root, a word queue does not take, a redirect, or a notebook without a valid Turn
+        # contract: the host decides, as before.
+        for command in (call.replace("card.md", str(self.outside / "card.md")), call + " --repo acme/other",
+                        call + " > out.txt"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.outcome("claude", self.shell("claude", command)))
+        # A word the shell reads, glued to an option's value too: `--title=x>design-history.md` would truncate the
+        # history while the words show a title. Never the queue's allow.
+        for command in (GATE_CALL + " queue --title=x>design-history.md --body-file card.md",
+                        GATE_CALL + " queue --title 'x' --body-file card.md|cat", GATE_CALL + " queue --title $(id) "
+                        "--body-file card.md", GATE_CALL + " queue --title 'a > b' --body-file card.md"):
+            with self.subTest(command=command):
+                self.assertNotEqual((self.outcome("claude", self.shell("claude", command)) or [None])[0], "allow")
+        (self.root / "design.md").write_text("# App\n", encoding="utf-8")
+        self.assertIsNone(self.outcome("claude", self.shell("claude", call)))
+
+    def test_turn_open_is_refused_in_a_child_agent(self):
+        call = GATE_CALL + " turn open --language ja"
+        self.assertEqual(self.outcome("claude", self.shell("claude", call), agent_id="worker-1"),
+                         ("deny", ddl_gate.TURN_OPEN_CHILD))
+        self.assertNotEqual((self.outcome("claude", self.shell("claude", call)) or [None])[0], "deny")
+
+
 class StatusTurnTest(GateTest):
     """`status`'s two Turn lines (turn_status), right after the instruction-file line, which doctor reads: the
     notebook's Turn contract (valid with its Card repository, the keys at fault in the contract's order, or none) and
     which hosts' instruction files carry the guidance Turn line. No gh runs: status uses no network."""
 
-    GUIDANCE = ("4. In a project whose notebook has a `## Turn` section, a finding the human speaks outside a command "
-                "starts or joins a Turn: read the DDL protocol's entry and its Turn operation first.\n")
+    GUIDANCE = ("4. In a project whose notebook has a `## Turn` section, only the human's `turn` command makes a "
+                "conversation the Turn; a finding the human speaks in another conversation becomes a Queued Card, and "
+                "that conversation goes on with its work: read the DDL protocol's entry and its Turn operation first.\n")
+    # The line before the Turn opened only by its command, which an instruction file not yet updated from the
+    # template still carries: it counts as the Turn line too.
+    OLD_GUIDANCE = ("4. In a project whose notebook has a `## Turn` section, a finding the human speaks outside a "
+                    "command starts or joins a Turn: read the DDL protocol's entry and its Turn operation first.\n")
 
     def status(self, files, notebook=None):
         """The status lines of a new project whose top holds `files` (name: text; the first carries the marker) and,
@@ -9612,18 +9676,22 @@ class StatusTurnTest(GateTest):
                 self.assertEqual(self.status({"CLAUDE.md": ""}, notebook)[1][2], "Turn contract: " + expected)
 
     def test_the_hosts_line(self):
-        line = self.GUIDANCE
-        for files, expected in (
-                ({"CLAUDE.md": line}, "claude only (AGENTS.md lacks it)"),  # Codex without a file of its own
-                ({".claude/CLAUDE.md": line, "AGENTS.md": "# Codex\n"}, "claude only (AGENTS.md lacks it)"),
-                ({"CLAUDE.md": "", "CLAUDE.local.md": line, "AGENTS.md": ""}, "claude only (AGENTS.md lacks it)"),
-                ({"AGENTS.md": line, ".claude/CLAUDE.md": ""}, "codex only (.claude/CLAUDE.md lacks it)"),
-                ({"AGENTS.md": line, "CLAUDE.md": "", ".claude/CLAUDE.md": ""}, "codex only (CLAUDE.md lacks it)"),
-                ({".claude/CLAUDE.md": line, "AGENTS.md": "- " + line[3:]}, "claude and codex"),  # its stable part
-                ({"AGENTS.md": line}, "claude and codex"),  # Claude Code reads AGENTS.md without its own (host_sources)
-                ({"CLAUDE.md": "", "AGENTS.md": ""}, "none"), ({"AGENTS.md": ""}, "none"), ({"CLAUDE.md": ""}, "none")):
-            with self.subTest(files=list(files), expected=expected):
-                self.assertEqual(self.status(files)[1][-1], "Turn line: " + expected)
+        # The template's line and the earlier one alike, and one of each across the hosts.
+        for line in (self.GUIDANCE, self.OLD_GUIDANCE):
+            for files, expected in (
+                    ({"CLAUDE.md": line}, "claude only (AGENTS.md lacks it)"),  # Codex without a file of its own
+                    ({".claude/CLAUDE.md": line, "AGENTS.md": "# Codex\n"}, "claude only (AGENTS.md lacks it)"),
+                    ({"CLAUDE.md": "", "CLAUDE.local.md": line, "AGENTS.md": ""}, "claude only (AGENTS.md lacks it)"),
+                    ({"AGENTS.md": line, ".claude/CLAUDE.md": ""}, "codex only (.claude/CLAUDE.md lacks it)"),
+                    ({"AGENTS.md": line, "CLAUDE.md": "", ".claude/CLAUDE.md": ""}, "codex only (CLAUDE.md lacks it)"),
+                    ({".claude/CLAUDE.md": line, "AGENTS.md": "- " + line[3:]}, "claude and codex"),  # its stable part
+                    ({"AGENTS.md": line}, "claude and codex"),  # Claude Code reads AGENTS.md without its own
+                    ({"CLAUDE.md": "", "AGENTS.md": ""}, "none"), ({"AGENTS.md": ""}, "none"),
+                    ({"CLAUDE.md": ""}, "none")):
+                with self.subTest(line=line[56:90], files=list(files), expected=expected):
+                    self.assertEqual(self.status(files)[1][-1], "Turn line: " + expected)
+        mixed = {".claude/CLAUDE.md": self.GUIDANCE, "AGENTS.md": self.OLD_GUIDANCE}
+        self.assertEqual(self.status(mixed)[1][-1], "Turn line: claude and codex")
 
     def test_a_project_keeps_its_conversations_from_every_watch(self):
         for files, off in (({"CLAUDE.md": "→ DDL-WATCH: off\n"}, True),
@@ -12859,9 +12927,10 @@ class ResourceAnswerTest(GrantAnswers):
         # `turn` writes a Turn's ledger events, as run-item writes an item's; `conversations` and `release` came after
         # it, reading the ledger, Git and GitHub and writing nothing; `watch` records a Watch and its messages in the
         # gate's own stores, and `brief` reads the gate's record of this machine's projects and GitHub: none of them
-        # needs a class.
-        self.assertEqual((ddl_gate.RUN_WORDS[-7:], ddl_gate.GATE_WORDS[-6:]), (
-            ("context", "keep", "turn", "conversations", "release", "watch", "brief"),
+        # needs a class. `queue` makes a Card with no mandate: no grant answers it, the gate's own rule does
+        # (queue_call).
+        self.assertEqual((ddl_gate.RUN_WORDS[-8:], ddl_gate.GATE_WORDS[-6:]), (
+            ("context", "keep", "turn", "conversations", "release", "watch", "brief", "queue"),
             ("context", "turn", "conversations", "release", "watch", "brief")))
         self.assertNotIn("keep", ddl_gate.GATE_WORDS + ddl_gate.RESOURCE_WORDS)  # the command it runs has the class
 
@@ -15348,6 +15417,30 @@ class WatchTest(GateTest):
         self.assert_allowed(self.issue("pre-tool-use", "Seen in orchard.", session="not-a-watch"))
         (row,) = events(self.own, kind="denied", rule="watch-scan")[:1]
         self.assertEqual(row["session"], "watch-1")
+
+    def test_the_conversation_whose_watch_is_open_raises_cards_under_the_mandate_it_asked_with_no_run(self):
+        """/watch's one mandate (card alone, no path, asked by the Watch's conversation, no Run) lets that conversation
+        make a Card while its Watch is open; a closed Watch, or a Watch that is another conversation's, gets no Card
+        call under it."""
+        ident = "R-" + "c" * 16
+        store = pathlib.Path(self.grants) / project_key(self.own) / "grants"
+        store.mkdir(parents=True)
+        (store / (ident + ".json")).write_text(json.dumps({
+            "id": ident, "projectKey": project_key(self.own), "root": self.own, "approvedAt": "2026-12-20T00:00:00Z",
+            "grant": grant(paths=[], commands=["card"], github="acme/ddl-cards"), "session": "watch-1",
+            "host": "claude"}))
+        command = "gh issue create --repo acme/ddl-cards --title 'Gate asks again' --body 'What happened.' --label Queued"
+        path = pathlib.Path(self.grants) / "watch" / "W-1.json"
+        for watch, allowed in ((dict(self.watch, mandate=ident), True),
+                               (dict(self.watch, mandate=ident, closed=ddl_gate.utc_stamp()), False),
+                               (dict(self.watch, mandate=ident, session="watch-2"), False)):
+            with self.subTest(watch={key: watch.get(key) for key in ("session", "closed")}):
+                path.write_text(json.dumps(watch))
+                if allowed:
+                    decided = json.loads(self.shell(command).stdout)["hookSpecificOutput"]
+                    self.assertEqual(decided["permissionDecision"], "allow", decided)
+                else:
+                    self.assert_reason(self.shell(command), ddl_gate.CARD_LEAD.format(ident))
 
     def test_a_card_a_watch_made_goes_into_its_record(self):
         made = {"stdout": "https://github.com/acme/ddl-cards/issues/43\n", "stderr": "", "interrupted": False}

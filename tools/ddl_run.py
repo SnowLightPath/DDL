@@ -18,6 +18,7 @@ Usage (from inside the project; the project and its `.ddl/` ledger come from the
                                     [--files <glob>…] [--after <item>…]
   python3 tools/ddl_run.py turn <N-id> begin <item>… | version <x.y.z> <item>… | verdict <item> ok|ng|wait
   python3 tools/ddl_run.py turn <N-id> again <item>
+  python3 tools/ddl_run.py turn open [--language en|ja]
   python3 tools/ddl_run.py turn <N-id> review <x.y.z> [--base <x.y.z>|<commit>] [--host codex|claude] [--model <m>]
                                   [--timeout <minutes>] [--detach]
   python3 tools/ddl_run.py turn <N-id> finding <x.y.z> <F-id> true|false [--fixed <x.y.z> | --kept <item>]
@@ -54,6 +55,7 @@ Usage (from inside the project; the project and its `.ddl/` ledger come from the
   python3 tools/ddl_run.py watch tell --project <dir> --text <what was seen> [--language en|ja]
   python3 tools/ddl_run.py watch --taken <project> [--language en|ja]
   python3 tools/ddl_run.py brief [--language en|ja] [--date YYYY-MM-DD]
+  python3 tools/ddl_run.py queue --title <title> --body-file <path> [--language en|ja]
 
 `run-start` writes `.ddl/runs/<N-id>/run.json` from {report, items, slots?} and prints {run, path}; `slots`
 {think, run} are the Run's thinking and run slots (default 5 and 0). An item's kind is write, verify, explore,
@@ -74,9 +76,9 @@ asks for a revised plan. `run-item` sets one item's status (under a
 lock on the Run's directory) and prints {run, item, status}, and writes an `item` event (run, item, status, itemKind).
 An item may name its Card (`card`, an issue number from 1). With `turn: true` the report must be a recorded Turn grant
 (its record's `grant.turn`) and the Run keeps `turn` {contract, repo}: a Turn Run, whose items come one Card at a
-time. One Turn runs in a project at a time: it is refused, naming the open one, while another Turn Run's mandate
-lasts and its lead (unless that is the conversation that asked the new mandate) wrote a ledger event in the last 30
-minutes. `takeover` (1 to 4 Run IDs, never with `turn`) carries on the Runs whose lead stopped: each named Run must
+time. One Turn runs in a project at a time: it is refused while another Turn Run's mandate lasts, naming the open
+one and how long ago its lead last called when that lead wrote a ledger event in the last 30 minutes, else saying
+that `turn open` takes it over with its open Cards. `takeover` (1 to 4 Run IDs, never with `turn`) carries on the Runs whose lead stopped: each named Run must
 be open (an item neither done nor dropped), no Turn Run, named in the plan's report text, and have a lead whose bound
 session wrote no ledger event for 30 minutes (a lead never bound is gone; one still at work gets mail instead), have
 no runner at work (its `runner.lock`, which run-start then holds until the drop) and no unfinished item that waits
@@ -96,6 +98,26 @@ ref in `snapshot`), and none outside Git; `verdict <item> ok|ng|wait` a `verdict
 `again <item>` reopens a closed Card the human raised again, so it counts as said again and not as a new Card: the
 item, done, goes back to ready (an `item` event) and an `again` event {run, item}, prints {run, event, item, status}
 and refuses an item the Run lacks or one not done (nothing written).
+`turn open [--language en|ja]` is /turn's: run in the conversation that becomes the Turn (the session its host names,
+`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`), it asks nothing and prints one JSON object, exit 0. `{"state": "led",
+"run", "expires", "took"}` when this conversation leads the project's Turn Run whose mandate lasts: already (`took`
+false), or now (`took` true) when that Run's lead is gone (no ledger event of its bound session for 30 minutes; a
+lead that joined and has not bound yet, as a takeover leaves it until its run-join, is gone 30 minutes after it
+joined, so a takeover in progress is never undone): the commands run it only at /turn or at the owner's Open to the
+question that equals it, so the
+conversation becomes the Run's lead with no question and its open Cards carry on, the old lead stays a peer, a
+`lead-takeover` event {run, from, to} records it, and `join` holds the words that follow the gate's path to bind it
+(`run-join <N-id> --peer claude-turn --runtime claude --lead --bind <nonce>`; a conversation that is a bound peer
+already needs none). A lead still live is never replaced, and the gate's hook refuses `turn open` in a child agent.
+`{"state": "ask"}` only when the project has no Turn Run whose mandate lasts: the command asks the Turn mandate
+once (prepare-report with `turn: true`), then run-start with `"turn": true` and run-join `--lead`. `{"state":
+"refused", "reason"}`, one line in `--language`, when the host names no session, the notebook has no valid `## Turn`
+(it says to write the Turn contract with /draft), a Turn's lead is live in another conversation (named, with its
+Run and last call), or this conversation is in the middle of other work: it leads a Run that is no Turn Run with an
+unfinished item (`a Stage of Card #32 is unfinished here; open the Turn in another conversation`), or the newest
+command typed here other than /turn and /watch is a /draft still in force under which no proposal's pull request
+was opened since. run-start with `"turn": true` and `watch open` refuse that conversation alike; one whose work is
+done (its draft pitched, its Stage closed) takes the next command's work.
 `review <x.y.z>` is an Impact review of a delivered version: a model that did not make it reads, only, the change
 from the base to the version's commit in a work tree of that commit and answers one question, what the change could
 break that it did not mean to change. The base is `--base` (a delivered version, else a commit), else the version
@@ -168,11 +190,11 @@ bucket; for one ID only its latest ask, open until an answer to that ID; then by
 grant), confirm (a report with `confirm`), Git (a review), other, and unknown when a report's record is gone),
 waiting, denials, mandate. For a Run a Records line follows the questions: the commits (the hook's `commit` events,
 allowed inside a mandate, and those a Git review allowed), how many of them inside the mandate, and the push reviews
-that allowed a push. A Turn Run adds four lines after Records, `Turns <n> · versions <n> · said→version median <d> ·
-version→closed median <d>`, `Cards opened <n>, closed <n> (median <d>, unasked <n>) · said again <n> (<p>%) · NG <n>
+that allowed a push. A Turn Run adds four lines after Records, `Versions <n> · said→version median <d> ·
+version→closed median <d>` (one fix delivered is a version: the Turn is the conversation, never counted), `Cards opened <n>, closed <n> (median <d>, unasked <n>) · said again <n> (<p>%) · NG <n>
 · Rollback <n>`, `Asked the human <n> (most in 24 h <n>, answered <n>) · Exit gate <n> (wait median <d>, longest <d>)
 · calls stopped by waiting <n>` and `Impact reviews <n> · findings <n> (true <n>, fixed <n>, kept <n>) · regressions
-per fix <r> · Reversal <n>` (`Turn <n> 回 · 版 …`; <d> in s, min or h, as turn_lines derives them: unasked the closed
+per fix <r> · Reversal <n>` (`版 <n> · 言ってから版まで …`; <d> in s, min or h, as turn_lines derives them: unasked the closed
 Cards never given a Verdict, said again the Cards reopened by `again` and their share of those ever done, asked the
 human the prepared reports put to the human in its sessions; the last as review_tally counts it, <r> with one decimal, not
 measured while a finding is untriaged or no item was delivered), and its window is its sessions' events from its
@@ -531,9 +553,12 @@ fits is cut with ` …(+<n> B)`, nothing follows it but the last lines, and the 
 `conversations [--session <id>] [--language en|ja]` prints two lines (English by default) for a conversation's start.
 The first names the other conversations live in the project: each session with a ledger line in the last 30 minutes
 but the caller's own (`--session`) and a Run's workers, by its work (Turn: the lead of a Turn Run whose mandate has
-not expired; Stage: the lead of another Run with an unfinished item; Draft: a /draft still in force; Watch: a session
-that wrote a `watch` line; else its host) and the Cards it holds (its latest `owner` lines and its Runs' unfinished
-items): `いま動いている会話: Turn（#34）· Watch`, or `いま動いているほかの会話はありません`; past three it counts the rest
+not expired; Stage: the lead of another Run with an unfinished item; else the command the person typed there last,
+while in force: /draft and /turn for 24 hours, /watch until `/watch close`, but a /turn or /watch while another
+conversation is the live Turn lead or has the Watch open names none; else Draft for a call the /draft mandate
+allowed, Watch for a Watch it opened that is neither closed nor over; else its host) and the Cards it holds (its
+latest `owner` lines and its Runs' unfinished items): `Live conversations: Turn (#41) · Draft (#36) · Watch`,
+`いま動いている会話: Turn（#34）· Watch`, or `いま動いているほかの会話はありません`; past three it counts the rest
 (`· ほか 2`, `· +2`). The second names the proposals
 in flight, the open draft pull requests of the `## GitHub` repository (`gh pr list --draft`): `進行中の構想: #30 <title>
 （card/30-<slug>）`, `進行中の構想はありません`, or that they could not be read and why. Exit 0; 2 outside a DDL project.
@@ -562,9 +587,12 @@ its root, conversations and last day, leaving out a project whose instruction fi
 with `--projects <a,b>` (a candidate's name or a project's directory; an opted-out one is refused) it records the
 Watch in the user-level store (`watch/<W-id>.json` {id, host, session, project, projects, opened, expires}, `--days`
 from 1 to 7, 7 by default, and never past the owner's one approval of it), writes a `watch` ledger line and prints
-`Watch を開きました: 3 つのプロジェクトの会話の記録を読みます（期限 2026-12-26）` and the projects. That approval is a plan
-whose grant names the class card for the project's own `## GitHub` repository, with a Run started from it that this
-conversation leads; without it `watch open --projects` is refused and says to ask it first. Another conversation's
+`Watch を開きました: 3 つのプロジェクトの会話の記録を読みます（期限 2026-12-26）` and the projects. That approval is the
+one question /watch (or 「見ていて」) puts, a mandate this conversation asked itself of the class card alone, with no
+path, for the project's own `## GitHub` repository; no Run is needed (an older approval, a plan's grant naming card
+with a Run started from it that this conversation leads, still opens one). While the Watch is open its conversation
+leads that mandate, so its Card calls pass. Without it `watch open --projects` is refused and says to ask it first, and a
+conversation in the middle of other work (as `turn open` reads it) is refused, the work named. Another conversation's
 Watch here that has not run out or been closed refuses it, named, until that conversation has been silent for 2
 hours; then it is taken over and its record stays, marked as taken over. `watch close` (the Watch's own conversation
 only) ends it. `watch scan` reads the last 7 days of each watched project's
@@ -606,6 +634,17 @@ requests opened in the last 7 days on main and on a card branch, the retargets t
 its ledger records them, and of the stacked ones the ones closed unmerged). With nothing to decide it says so. It writes nothing; exit 0, a
 usage error 2.
 
+`queue --title <title> --body-file <path> [--language en|ja]` puts what the owner said in any conversation (a Draft, a
+Stage, one with no work yet) on a Card labeled Queued (the name the Turn contract's Labels gives that role) in the
+Turn contract's Card repository, which gh must report private, and the conversation goes on with its own work. It
+needs no mandate: the gate's hook lets the call pass for the conversation itself, with the body file inside the
+project root, and refuses it in a child agent. The body holds the owner's words as said, then what was seen, with
+made-up names and numbers. It writes a `queued` ledger line {card, repo} and prints `{"card": 47, "repo":
+"<owner>/<name>", "turn": "Turn (#41)" | null}`, the live Turn conversation as the live line names it (in
+`--language`). The Card is not made in a Turn: its pull request waits for the build pitch once a Turn takes it in
+(`turn <N-id> card <item> --ref 47`). Without a valid `## Turn`, a private Card repository, a title of one line (at
+most 256 characters) or a body file of 1 to 65,536 bytes it makes nothing and exits 2.
+
 The import boundary: this module imports the gate's code `ddl_gate_core` from its own directory,
 symbolic links resolved, so an installed `~/.claude/hooks/ddl_run.py` link finds the gate beside the
 file it points at, and reads through it what the hook shares: project detection and the ledger root,
@@ -629,7 +668,8 @@ if HERE not in sys.path:
 import ddl_gate_core as gate  # noqa: E402
 
 WORDS = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner",
-         "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief")
+         "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief",
+         "queue")
 RUN_ID_BYTES = 6  # a Run ID is N- and these random bytes in hex
 RUN_ID = re.compile(r"N-[0-9a-f]{%d}" % (2 * RUN_ID_BYTES))
 ITEM_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}")
@@ -648,16 +688,16 @@ KIND_TEXT = {"ja": ("。計画 {}、確認 {}、Git {}、ほか {}", "、不明 
              "en": ("; plan {}, confirm {}, Git {}, other {}", ", unknown {}")}
 RECORDS_TEXT = {"ja": ("記録", "コミット {} 件（委任の内 {}）、プッシュの確認 {} 回"),
                 "en": ("Records", "commits {} (inside the mandate {}), push reviews {}")}
-# A Turn Run's four lines after Records: its Turns and versions, its Cards, the questions put to the human and its
+# A Turn Run's four lines after Records: its versions, its Cards, the questions put to the human and its
 # Exit gates; then how a count reads (times, and things asked) and a duration (seconds, minutes, hours); then its
 # Impact reviews, last of the four; then a share in whole percent.
 TURN_TEXT = {
-    "ja": ("Turn {} · 版 {} · 言ってから版まで 中央値 {} · 版から閉じるまで 中央値 {}",
+    "ja": ("版 {} · 言ってから版まで 中央値 {} · 版から閉じるまで 中央値 {}",
            "Card 開いた {}、閉じた {}（中央値 {}、聞かずに {}）· 再発 {}（{}）· NG {} · Rollback {}",
            "人に聞いた {}（24 時間で最多 {}、答えた {}）· Exit gate {}（待ち 中央値 {}、最長 {}）· 待ちで止まった呼び出し {}",
            ("{} 回", "{} 件"), ("{} 秒", "{} 分", "{} 時間"),
            "Impact review {} · 所見 {}（本当 {}、直した {}、残した {}）· 直し 1 件あたりの回帰 {} · Reversal {}", "{}%"),
-    "en": ("Turns {} · versions {} · said→version median {} · version→closed median {}",
+    "en": ("Versions {} · said→version median {} · version→closed median {}",
            "Cards opened {}, closed {} (median {}, unasked {}) · said again {} ({}) · NG {} · Rollback {}",
            "Asked the human {} (most in 24 h {}, answered {}) · Exit gate {} (wait median {}, longest {}) · "
            "calls stopped by waiting {}", ("{}", "{}"), ("{} s", "{} min", "{} h"),
@@ -686,13 +726,37 @@ TURN_USAGE = ("usage: ddl_gate.py turn <N-id> card <item> (--ref <issue> | --new
               "| turn <N-id> review <x.y.z> --import <report.json> --reviewer <name> "
               "| turn <N-id> finding <x.y.z> <F-id> true|false "
               "[--fixed <x.y.z> | --kept <item>] [--ordinary|--rare] [--data-loss|--no-data-loss] "
-              "[--reverses <x.y.z>:<F-id>]")
+              "[--reverses <x.y.z>:<F-id>] | turn open [--language en|ja]")
 TURN_VERBS = ("card", "begin", "version", "verdict", "again", "review", "finding")
+# `turn open`: what /turn finds in the conversation that runs it (turn_open), one line each in the owner's language.
+# A refusal names what is in the way; the work in the middle of which a conversation opens no Turn or Watch
+# (middle_of_work) is named with the work it would open.
+TURN_OPEN_TEXT = {
+    "en": {"session": "this conversation's host names no session here ({}), so it cannot become the Turn; run /turn in "
+                      "the conversation itself",
+           "contract": "the notebook has no ## Turn; write the Turn contract with /draft first",
+           "invalid": "the notebook's Turn contract is not valid ({}); fix it with /draft first",
+           "live": "a Turn is open in another conversation ({} {}, Run {}, its last call {} minutes ago); say it "
+                   "there, or put it on a Queued Card",
+           "stage": "a Stage of {} is unfinished here", "run": "Run {}",
+           "draft": "a /draft{} is unfinished here (no proposal's pull request was opened since it was typed)",
+           "elsewhere": "; open the {} in another conversation", "cards": ", "},
+    "ja": {"session": "この会話のホストがセッションを示していないため、Turn にできません（{}）。Turn にする会話そのもので /turn を"
+                      "打ってください",
+           "contract": "ノートに ## Turn がありません。先に /draft で Turn contract を書いてください",
+           "invalid": "ノートの Turn contract が正しくありません（{}）。先に /draft で直してください",
+           "live": "Turn は別の会話で開いています（{} {}、Run {}、最後の呼び出しは {} 分前）。そちらで言うか、Queued の Card に"
+                   "してください",
+           "stage": "この会話では {} の Stage が途中です", "run": "Run {}",
+           "draft": "この会話では /draft{} が途中です（打ってから構想の PR を開いていません）",
+           "elsewhere": "。{} は別の会話で開いてください", "cards": "、"}}
+TURN_LEAD_PEER = "{}-turn"  # the peer name a conversation that takes a Turn over joins as (its host's), then -2, -3, …
+MIDDLE_COMMANDS = 20  # typed commands middle_of_work looks back through for the /draft before a /turn or /watch
 VERSION = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,3}")  # a delivered version: 1 to 4 numbers, as 1.4.21
 VERDICTS = ("ok", "ng", "wait")
 USAGE = ("usage: ddl_run.py report|run-start|run-item|snapshot|resources|measure|remote|service|runner|restore|context"
-         "|keep|turn|conversations|release … ({}; {}; {}; {}; and the resource words, restore, context, keep, turn, "
-         "conversations and release in the module's docstring)").format(
+         "|keep|turn|conversations|release|queue … ({}; {}; {}; {}; and the resource words, restore, context, keep, "
+         "turn, conversations, release and queue in the module's docstring)").format(
              REPORT_USAGE, RUN_USAGE, SNAPSHOT_USAGE, RUNNER_USAGE)
 SNAPSHOT_REFS = "refs/ddl/snapshots"
 SNAPSHOT_FLAGS = {"make": ("--run", "--item", "--git-dir", "--work-tree"), "list": ("--run", "--git-dir", "--work-tree")}
@@ -946,9 +1010,9 @@ def turn_lines(language, root, run, events, chosen):
     (None without a ledger: nothing measured). A value that cannot be derived is not measured, never estimated.
     The fourth counts its Impact reviews (review_tally).
 
-    Turns are the Run's `turn` events and versions its `delivery` events. said→version: the median over its
-    deliveries of the time since the human's latest prompt (a `prompt` line with no rule) in a session of its lead,
-    before the delivery's Turn (the latest `turn` before it) began; one delivery without either leaves it not
+    Versions are the Run's `delivery` events. said→version: the median over its deliveries of the time since the
+    human's latest prompt (a `prompt` line with no rule) in a session of its lead, before the work on the delivery
+    began (the latest `turn` event before it); one delivery without either leaves it not
     measured. Cards opened are the `card` events, closed those whose item is done, their median life from the card to
     the item's last `done` event (not measured when a closed one has none). version→closed: over the closed Cards
     with a `done` event, from the latest `delivery` naming the item at or before its last `done` to that `done`; the
@@ -977,7 +1041,7 @@ def turn_lines(language, root, run, events, chosen):
             text[4][2].format("{:.1f}".format(seconds / 3600))
 
     if chosen is None:
-        return [text[0].format(count(None), *[unmeasured] * 3), text[1].format(*[unmeasured] * 8),
+        return [text[0].format(*[unmeasured] * 3), text[1].format(*[unmeasured] * 8),
                 text[2].format(count(None, 1), *[unmeasured] * 2, count(None), *[unmeasured] * 3),
                 text[5].format(count(None), *[unmeasured] * 6)]
 
@@ -1033,8 +1097,7 @@ def turn_lines(language, root, run, events, chosen):
     reviews, found, true, fixed, kept, rate, reversal = review_tally(run["id"], [event for _, event in sorted(
         ((stamp_seconds(event.get("ts")) or 0.0, event) for event in chosen if event.get("run") == run["id"]),
         key=lambda pair: pair[0])])
-    return [text[0].format(count(len(turns)), len(deliveries), span(None if None in said else median_of(said)),
-                           span(median_of(shipped))),
+    return [text[0].format(len(deliveries), span(None if None in said else median_of(said)), span(median_of(shipped))),
             text[1].format(len(cards), len(lives), span(None if None in lives else median_of(lives)),
                            sum(name not in verdicted for name in closed), len(again), share,
                            sum(event.get("verdict") == "ng" for _, event in verdicts), rollbacks),
@@ -1495,7 +1558,9 @@ def run_start(data, runtime=None):
     `done` is never a gate pass. `outside` changes nothing: the Run starts, and the lead asks for a revised plan.
     With `turn: true` it is a Turn Run, which only a recorded Turn grant starts (its record's `grant.turn`, which the
     gate wrote from the approved contract): the Run keeps that contract's digest and Card repository as `turn`, and
-    its items, the Cards, come later (`turn … card`). While another Turn is open (open_turn) none begins.
+    its items, the Cards, come later (`turn … card`). While another Turn Run's mandate lasts (open_turn names a live
+    lead; lasting_turns any: `turn open` takes a gone lead's Run over), or while the conversation that asked the
+    mandate is in the middle of other work (middle_of_work), none begins.
 
     With `takeover`, 1 to TAKEOVER_RUNS Run IDs, the new Run carries on the unfinished items of Runs whose lead
     stopped (takeover_plan says when it may): each is copied into the new Run, set `dropped` with `takenOverBy` in its
@@ -1542,6 +1607,15 @@ def run_start(data, runtime=None):
             raise ValueError("a Turn is open in this project already: Run {}, whose lead made a call {} minute{} ago. One "
                              "Turn runs in a project at a time; say it to that conversation, or put it on a Queued Card "
                              "for it.".format(opened[0], minutes, "" if minutes == 1 else "s"))
+        lasting = lasting_turns(root)
+        if lasting:
+            raise ValueError("a Turn Run lasts in this project already: Run {}, whose mandate has not expired. One Turn "
+                             "runs in a project at a time, so no second Turn Run starts: `turn open` in this "
+                             "conversation leads it, or takes it over with its open Cards when its lead is "
+                             "gone.".format(lasting[0]))
+        busy = middle_of_work(root, grant.get("host"), grant.get("session"), "en", "Turn")
+        if busy:  # the conversation that asked the mandate is at other work
+            raise ValueError(busy + ".")
     taken = []
     if "takeover" in data:
         taken = takeover_plan(root, data["takeover"], items, report_text(match[2], record))
@@ -1633,6 +1707,159 @@ def open_turn(root, asker):
             continue
         return run["id"], now - last
     return None
+
+
+def lasting_turns(root):
+    """The IDs of the project's Turn Runs whose mandate has not expired (gate.turn_expiry), the latest started first:
+    while one lasts, no second Turn Run starts, live lead or not."""
+    import time
+    now = time.time()
+    found = [(str(run.get("startedAt") or ""), run["id"]) for run in ledger_runs(root)
+             if isinstance(run.get("turn"), dict) and now < (gate.turn_expiry(root, run) or 0)]
+    return [run_id for _, run_id in sorted(found, reverse=True)]
+
+
+def turn_open(argv):
+    """`turn open [--language en|ja]`: what /turn finds in the conversation that runs it (the session its host names,
+    watch_caller), as one object. {state: led, run, expires, took} when it leads the project's Turn Run whose mandate
+    lasts: already (took false), or now (took true), when that Run's lead is gone (silent LEAD_GONE seconds; a lead
+    that joined and has not bound yet, as a takeover leaves it until its run-join, counts as live for LEAD_GONE
+    seconds after it joined): the commands run `turn open` only at /turn or at the owner's Open to the question that
+    equals it, so the
+    Run and its open Cards carry on here with no question (take_turn; `join` then holds the run-join words, after the
+    gate's path, that bind this conversation as the lead). {state: ask} only when the project has no Turn Run whose
+    mandate lasts: the command asks the Turn mandate once (prepare-report with turn: true, then run-start with turn:
+    true and run-join --lead). {state: refused, reason} (TURN_OPEN_TEXT) when the host names no session, the notebook
+    has no valid ## Turn, this conversation is in the middle of other work (middle_of_work), or a Turn's lead is live
+    in another conversation (named): a live lead is never replaced. The gate's hook refuses it in a child agent. It
+    asks nothing; only a takeover writes."""
+    import time
+    options = word_options(argv, ("--language",), (), TURN_USAGE)
+    language = options.get("--language", "en")
+    if language not in TURN_OPEN_TEXT:
+        raise ValueError(TURN_USAGE)
+    text = TURN_OPEN_TEXT[language]
+    decision = gate.project_decision(os.getcwd())
+    root = gate.ledger_root(decision)
+    if not root:
+        raise ValueError("a Turn belongs to a DDL project; run turn open from inside the project.")
+    host, session = watch_caller()
+    if not session:
+        return {"state": "refused", "reason": text["session"].format(", ".join(name for name, _ in WATCH_SESSION))}
+    contract, problems, _ = gate.turn_contract(gate.notebook_file_text(decision, gate.project_root(decision)))
+    if contract is None or problems:
+        return {"state": "refused", "reason": text["invalid"].format(", ".join(problems)) if contract is not None
+                else text["contract"]}
+    now, lasting = time.time(), []
+    for run in ledger_runs(root):
+        expires = gate.turn_expiry(root, run) if isinstance(run.get("turn"), dict) else None
+        if expires is None or now >= expires:
+            continue
+        try:
+            peers = read_peers(root, run["id"])
+        except ValueError:
+            continue
+        if gate.bound_lead(peers, host, session):
+            return {"state": "led", "run": run["id"], "expires": gate.utc_stamp(expires), "took": False}
+        lasting.append((run, peers, expires))
+    events = ledger_lines(root) or []
+    busy = middle_of_work(root, host, session, language, "Turn", events)
+    if busy:
+        return {"state": "refused", "reason": busy}
+    gone = []
+    for run, peers, expires in lasting:
+        try:
+            last = lead_last_call(root, run["id"], events)
+        except ValueError:
+            continue
+        lead = peers["peers"].get(peers["lead"]) if peers.get("lead") else None
+        lead = lead if isinstance(lead, dict) else {}
+        if last is None and lead.get("session") is None and lead.get("bind"):
+            last = stamp_seconds(lead.get("joinedAt"))  # a takeover whose run-join has not bound yet is never undone
+        if last is not None and now - last < LEAD_GONE:
+            return {"state": "refused", "reason": text["live"].format(
+                gate.HOST_NAMES.get(lead.get("runtime"), lead.get("runtime")),
+                str(lead["session"])[:8] if lead.get("session") else peers["lead"], run["id"],
+                max(0, int((now - last) // 60)))}
+        gone.append((str(run.get("startedAt") or ""), run["id"], expires))
+    if not gone:
+        return {"state": "ask"}
+    _, run_id, expires = max(gone)
+    name, nonce = take_turn(root, run_id, host, session)
+    opened = {"state": "led", "run": run_id, "expires": gate.utc_stamp(expires), "took": True}
+    if nonce:
+        opened["join"] = "run-join {} --peer {} --runtime {} --lead --bind {}".format(run_id, name, host, nonce)
+    return opened
+
+
+def take_turn(root, run_id, host, session):
+    """Make the conversation (host, session) the lead of the Turn Run `run_id`, whose lead is gone, under the Run's
+    lock: its peer of that host and session when it is one, bound, already; else a new peer (TURN_LEAD_PEER, its
+    host's) with a one-time bind nonce that this conversation's `run-join … --lead --bind <nonce>` binds (the gate's
+    bind_session), reading the Run's mail from where the old lead stopped. The old lead stays a peer. A
+    `lead-takeover` ledger line {run, from, to} of this conversation records it. (the peer's name, the nonce or
+    None)."""
+    import hashlib
+
+    def change(data):
+        old = data.get("lead")
+        before = data["peers"].get(old) if old else None
+        mine = [name for name, entry in data["peers"].items() if isinstance(entry, dict) and not entry.get("bind")
+                and not entry.get("runner") and (entry.get("runtime"), entry.get("session")) == (host, session)]
+        if mine:
+            data["lead"] = mine[0]
+            return old, mine[0], None
+        base = TURN_LEAD_PEER.format(host)
+        name = next(candidate for candidate in [base] + ["{}-{}".format(base, n) for n in range(2, 1000)]
+                    if candidate not in data["peers"])
+        nonce = secrets.token_hex(16)
+        cursor = before.get("cursor") if isinstance(before, dict) and type(before.get("cursor")) is int else 0
+        data["peers"][name] = {"runtime": host, "session": None, "cursor": cursor, "joinedAt": gate.utc_stamp(),
+                               "bind": hashlib.sha256(nonce.encode()).hexdigest()}
+        data["lead"] = name
+        return old, name, nonce
+
+    old, name, nonce = update_peers(root, run_id, change)
+    gate.ledger_event(root, host, session, "lead-takeover", run=run_id, to=name, **{"from": old})
+    return name, nonce
+
+
+def middle_of_work(root, host, session, language, work, events=None):
+    """Why the conversation (host, session) opens no `work` (Turn or Watch) now, one line in `language`
+    (TURN_OPEN_TEXT), or None. It is in the middle of other work while it leads a Run that is no Turn Run with an
+    unfinished item (a Stage, named by its Cards, else by the Run's ID), or while the newest command the person typed
+    there that is neither /turn nor /watch is a /draft still in force (gate.typed_commands, the record its
+    `session-start` ledger line names) and no proposal's pull request was opened under the /draft mandate since (an
+    `allowed` ledger line of this conversation with the mandate's ID, `pr` and the verb create). A conversation whose
+    work is done (its draft pitched, its Stage closed) takes the next command's work. `events`: the ledger's, when
+    the caller read them already."""
+    text = TURN_OPEN_TEXT[language]
+    for run in ledger_runs(root):
+        unfinished = [item for item in run.get("items") or [] if isinstance(item, dict)
+                      and item.get("status") not in ("done", "dropped")]
+        if isinstance(run.get("turn"), dict) or not unfinished:
+            continue
+        try:
+            peers = read_peers(root, run["id"])
+        except ValueError:
+            continue
+        if gate.bound_lead(peers, host, session):
+            cards = sorted({item["card"] for item in unfinished if type(item.get("card")) is int})
+            named = text["cards"].join("Card #{}".format(card) for card in cards) if cards \
+                else text["run"].format(run["id"])
+            return text["stage"].format(named) + text["elsewhere"].format(work)
+    events = (ledger_lines(root) or []) if events is None else events
+    typed = next((one for one in gate.typed_commands(host, session_record(events, session, host)[0], MIDDLE_COMMANDS)
+                  if one[0] not in ("turn", "watch")), None)
+    if not typed or typed[0] != "draft" or typed[2] is None:
+        return None
+    if any(event.get("kind") == "allowed" and (event.get("host"), event.get("session")) == (host, session)
+           and event.get("id") == gate.DRAFT_ID and event.get("allow") == "pr" and event.get("verb") == "create"
+           and (stamp_seconds(event.get("ts")) or 0) >= typed[2] for event in events):
+        return None
+    card = typed[1].split()[:1]
+    named = " " + card[0] if card and re.fullmatch(r"#[1-9][0-9]{0,8}", card[0]) else ""
+    return text["draft"].format(named) + text["elsewhere"].format(work)
 
 
 def runner_held(root, run_id):
@@ -1834,7 +2061,9 @@ def turn_command(argv):
     (`verdict`), a closed Card the human raised again and that opens again (`again`, turn_again), an Impact review of
     a delivered version (`review`, turn_review) and the lead's triage of one of its findings (`finding`,
     turn_finding). Only on a Turn Run and only for its own items; it prints what it wrote. `review` gives (exit
-    status, its output); the others their output."""
+    status, its output); the others their output. `turn open` is /turn's own (turn_open)."""
+    if argv[:1] == ["open"]:
+        return turn_open(argv[1:])
     if len(argv) < 2 or not RUN_ID.fullmatch(argv[0]) or argv[1] not in TURN_VERBS:
         raise ValueError(TURN_USAGE)
     run_id, verb, rest = argv[0], argv[1], argv[2:]
@@ -1971,12 +2200,19 @@ def turn_card(root, run_id, argv):
 def made_card(run_id, run, title, body):
     """The number of the Card `gh issue create` makes in the Turn Run's Card repository with `title` and the body in the
     file `body`; ValueError when gh cannot make it or prints no issue's address."""
-    import subprocess
     repo = run["turn"].get("repo")
     if not isinstance(repo, str) or not gate.REPO_NAME.fullmatch(repo):
         raise ValueError("Run {} names no Card repository to make the Card in.".format(run_id))
+    return gh_card(repo, title, body)
+
+
+def gh_card(repo, title, body, label=None):
+    """The number of the Card `gh issue create` makes in `repo` with `title`, the body in the file `body` and, when
+    given, the one `label`; ValueError when gh cannot make it or prints no issue's address."""
+    import subprocess
     try:
-        proc = subprocess.run(["gh", "issue", "create", "--repo", repo, "--title", title, "--body-file", body],
+        proc = subprocess.run(["gh", "issue", "create", "--repo", repo, "--title", title, "--body-file", body]
+                              + (["--label", label] if label else []),
                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=gate.GH_SECONDS)
     except subprocess.TimeoutExpired:
         raise ValueError("gh issue create took longer than {} seconds; no Card was taken in.".format(gate.GH_SECONDS))
@@ -6417,7 +6653,8 @@ REWRITE_TOKENS = 30000  # a cache write larger than this after a conversation's 
 # The files of the DDL protocol and of its commands: a read of one, or a shell call whose command names one, is
 # counted in `protocolBytes`.
 PROTOCOL_FILE = re.compile(r"/skills/ddl-protocol/"
-                           r"|/skills/(?:draft|realize|reflect|validate|commit|docs|refactoring|resonate)/SKILL\.md")
+                           r"|/skills/(?:draft|realize|reflect|validate|commit|docs|refactoring|resonate|turn|watch)"
+                           r"/SKILL\.md")
 MODEL_DATE = re.compile(r"-\d{8}$")  # a snapshot date after a model's name: the same model, of the same family
 # The entries of a Codex rollout: a file that holds none of them (and for Claude, see claude_entry) is no record of
 # the host it was named for.
@@ -7965,6 +8202,8 @@ def observe_command(argv):
 
 NIGHT_CAP = 6  # pull requests waiting for a pitch past which a night Turn takes no new Away Card
 CONVERSATIONS_USAGE = "usage: ddl_gate.py conversations [--session <id>] [--language en|ja]"
+QUEUE_USAGE = "usage: ddl_gate.py queue --title <title> --body-file <path> [--language en|ja]"
+QUEUE_TITLE, QUEUE_BODY = 256, 65536  # a Queued Card's title (characters) and body (bytes) at most
 CONVERSATIONS_TEXT = {
     "ja": {"live": "いま動いている会話: {}", "alone": "いま動いているほかの会話はありません", "held": "{}（{}）",
            "comma": "、", "more": "ほか {}", "proposals": "進行中の構想: {}", "none": "進行中の構想はありません",
@@ -8030,6 +8269,57 @@ def conversations_command(argv):
                                            gate.shown(pull.get("headRefName") or "", 80))
                    for pull in pulls if type(pull.get("number")) is int]
     return lines + [text["proposals"].format(" · ".join(shown_pulls)) if shown_pulls else text["none"]]
+
+
+def queue_command(argv):
+    """`queue --title <title> --body-file <path> [--language en|ja]`: what the owner said in any conversation, put on
+    a Card labeled Queued (the name the Turn contract's Labels gives that role, else Queued) in the Turn contract's
+    Card repository, with no mandate: the gate's hook lets this call pass for the conversation itself and refuses it
+    in a child agent (gate.queue_call). The notebook must hold a valid Turn contract whose Card repository gh reports
+    private; the title is one line of at most QUEUE_TITLE characters, the body a regular file of at most QUEUE_BODY
+    bytes (the owner's words as said, then what was seen, with made-up names). A `queued` ledger line {card, repo} of
+    the conversation its host names (watch_caller) follows. Prints {card, repo, turn}: turn is the live Turn
+    conversation's name as the live line gives it (gate.live_names, in `--language`), else None. A Card made so is
+    not made in a Turn: when a Turn takes it in (`turn <N-id> card <item> --ref <n>`), its pull request waits for
+    the build pitch. A usage error or a refusal raises ValueError: nothing was made."""
+    import time
+    options = word_options(argv, ("--title", "--body-file", "--language"), (), QUEUE_USAGE)
+    language, title, body = options.get("--language", "en"), options.get("--title"), options.get("--body-file")
+    if language not in CONVERSATIONS_TEXT or not title or not body:
+        raise ValueError(QUEUE_USAGE)
+    if not title.strip() or "\n" in title or "\r" in title or len(title) > QUEUE_TITLE:
+        raise ValueError("--title takes one line of 1 to {} characters.".format(QUEUE_TITLE))
+    try:
+        info = os.stat(body)
+    except OSError:
+        info = None
+    if info is None or not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= QUEUE_BODY:
+        raise ValueError("--body-file takes a regular file of 1 to {} bytes: the owner's words, then what was "
+                         "seen.".format(QUEUE_BODY))
+    decision = gate.project_decision(os.getcwd())
+    root = gate.ledger_root(decision)
+    if not root:
+        raise ValueError("a Queued Card belongs to a DDL project; run queue from inside the project.")
+    contract, problems, _ = gate.turn_contract(gate.notebook_file_text(decision, gate.project_root(decision)))
+    if contract is None:
+        raise ValueError("the notebook has no ## Turn: a Queued Card goes to the Turn contract's Card repository; "
+                         "write the contract with /draft first.")
+    if problems:
+        raise ValueError("the notebook's Turn contract is not valid ({}); fix it with /draft first.".format(
+            ", ".join(problems)))
+    repo = contract["Card"]
+    visibility = gate.repo_visibility(repo)
+    if visibility != "PRIVATE":
+        raise ValueError("{} is {}: a Queued Card goes only to a private Card repository.".format(
+            repo, visibility or "unreadable (gh repo view failed)"))
+    card = gh_card(repo, title, body, (contract.get("Labels") or {}).get("Queued", "Queued"))
+    host, session = watch_caller()
+    gate.ledger_event(root, host if session else None, session, "queued", card=card, repo=repo)
+    now, text = time.time(), CONVERSATIONS_TEXT[language]
+    turns = [entry for entry in gate.live_conversations(root, gate.live_rows(root, now), now, session)
+             if entry["kind"] == "Turn"]
+    return {"card": card, "repo": repo,
+            "turn": gate.live_names(turns[:1], text["held"], text["comma"], text["more"]) if turns else None}
 
 
 def night_cap(run, card):
@@ -8732,10 +9022,12 @@ def watch_project(word, candidates):
 
 
 def watch_mandate(host, session):
-    """The grant record of the owner's one approval of a Watch that the conversation (host, session) leads, or None: an
-    active plan grant (gate.active_grants, no Turn's) whose commands name `card` for this project's own `## GitHub`
-    repository (gate.card_repository), with a Run started from it whose bound lead is that conversation
-    (gate.grant_reach); of several, the one that runs out last. Also the repository, or None without `## GitHub`."""
+    """The grant record of the owner's one approval of a Watch for the conversation (host, session), or None: an active
+    plan grant (gate.active_grants, no Turn's) whose commands name `card` for this project's own `## GitHub`
+    repository (gate.card_repository) that the conversation asked itself, card alone with no path (gate.card_only:
+    the one question /watch, or 「見ていて」, puts; the owner's Open is the command typed), which needs no Run; or, as
+    an older approval was given, one with a Run started from it whose bound lead is that conversation
+    (gate.grant_reach). Of several, the one that runs out last. Also the repository, or None without `## GitHub`."""
     decision = gate.project_decision(os.getcwd())
     root = gate.ledger_root(decision)
     github = gate.github_section(gate.notebook_file_text(decision, gate.project_root(decision)))[0]
@@ -8745,7 +9037,9 @@ def watch_mandate(host, session):
                and "card" in record["grant"]["commands"]
                and str(gate.card_repository(record) or "").lower() == github.lower()]
     reach = gate.grant_reach(root, host, session, records) if records else {}
-    led = [record for record in records if reach.get(record["id"]) == "lead"]
+    led = [record for record in records if reach.get(record["id"]) == "lead"
+           or (record.get("host"), record.get("session")) == (host, session) and gate.card_only(record["grant"])
+           and record["grant"]["paths"] == []]
     return max(led, key=lambda record: gate.iso_seconds(record["grant"]["expires"]) or 0, default=None), github
 
 
@@ -8753,8 +9047,10 @@ def watch_open(options, language, now):
     """`watch open`: without `--projects`, the candidates (watch_candidates) and how to name them; with it, the Watch
     of this project recorded for this conversation (its host's session, watch_caller) over the projects it names:
     `watch/<id>.json`, a `watch` ledger line here, and what it reads and until when. It lasts `--days` days
-    (WATCH_DAYS at most and by default) and no longer than the owner's one approval of it, which this conversation
-    must lead (watch_mandate). The project's Watch that is not over (gate.live_watch) refuses another conversation's,
+    (WATCH_DAYS at most and by default) and no longer than the owner's one approval of it, the card-only mandate this
+    conversation asked itself (watch_mandate): no Run. While it is open, that mandate lets this conversation raise
+    Cards (gate.grant_reach). A conversation in the middle of other work opens none (middle_of_work). The project's Watch that is not over
+    (gate.live_watch) refuses another conversation's,
     named, until its conversation has been silent for gate.WATCH_SILENT; then that record is kept, marked `replaced`.
     The same conversation opening again keeps its Watch's ID and when it opened, so what its scans read starts no
     later. No record is removed."""
@@ -8788,12 +9084,16 @@ def watch_open(options, language, now):
                          "stays until it runs out or its own conversation runs watch close.".format(
                              other.get("host"), other.get("session"),
                              watch_date(gate.iso_seconds(other.get("expires")) or now)))
+    events = ledger_lines(root) or []
+    busy = None if mine else middle_of_work(root, host, session, language, "Watch", events)
+    if busy:
+        raise ValueError(busy)
     mandate, github = watch_mandate(host, session)
     if mandate is None:
-        raise ValueError("a Watch opens only under the owner's one approval of it, and this conversation leads none. "
-                         "Ask that approval first: a plan that says what the Watch reads and until when, whose grant "
-                         "names the command class card for this project's ## GitHub repository ({}); once it is "
-                         "approved, start its Run and lead it here, then open the Watch.".format(
+        raise ValueError("a Watch opens only under the owner's one approval of it, and this conversation has none. "
+                         "Type /watch here and ask that approval once: a mandate that says what the Watch reads and "
+                         "until when, of the command class card alone, with no path, for this project's ## GitHub "
+                         "repository ({}); once it is approved, open the Watch.".format(
                              github or "the design doc names none yet"))
     ends = min(now + int(days) * DAY, gate.iso_seconds(mandate["grant"]["expires"]))
     opened = mine.get("opened") if mine and gate.iso_seconds(mine.get("opened")) is not None else gate.utc_stamp(now)
@@ -9386,6 +9686,15 @@ def main(argv) -> int:
         sys.stdout.buffer.write("".join(line + "\n" for line in lines).encode("utf-8"))
         sys.stdout.flush()
         return code
+    if argv and argv[0] == "queue":
+        try:
+            found = queue_command(argv[1:])
+        except Exception as exc:  # a usage error or a refusal: no Card was made
+            print("DDL queue: {}".format(exc), file=sys.stderr)
+            return 2
+        sys.stdout.buffer.write((json.dumps(found, ensure_ascii=False) + "\n").encode("utf-8"))
+        sys.stdout.flush()
+        return 0
     if argv and argv[0] == "brief":
         try:
             lines = brief_command(argv[1:])

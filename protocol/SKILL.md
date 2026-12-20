@@ -71,7 +71,7 @@ implementations.
 | [Git review](git-review.md) | An ordinary commit or push, in any command | [{Host}](hosts/{host}/git-review.md) |
 | [Run](run.md) | A plan's mandate; the Run it starts and reports | [{Host}](hosts/{host}/run.md) |
 | [Flow](flow.md) | A runner, a resource (`measure`, `remote`, `service`), mail or a `restore` | [{Host}](hosts/{host}/flow.md) |
-| [Turn](turn.md) | A human's finding, Verdict, release or watch request in a `## Turn` notebook; a Rolling close; the morning brief | [{Host}](hosts/{host}/turn.md) |
+| [Turn](turn.md) | `/turn`, `/watch`, a finding, Verdict or release in a `## Turn` notebook; a Rolling close; the morning brief | [{Host}](hosts/{host}/turn.md) |
 | [Command authoring](command-authoring.md) | Creating or changing a command | [{Host}](hosts/{host}/start.md) (at Start) |
 
 Read the operation before the action, unless already in context; once

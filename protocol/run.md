@@ -2,7 +2,7 @@
 
 ## Read when
 
-Read before a `/realize` plan or a Turn (Turn) asks for its mandate, on first entry to the approved work and before the report that ends it; the command supplies the plan, its report ID and the planned work.
+Read before a `/realize` plan or a Turn (Turn) asks for its mandate, on first entry to the approved work and before the report that ends it; the command supplies the plan and its report ID.
 
 ## Syntax
 
@@ -54,7 +54,7 @@ A Run is one approved plan's or Turn's work, held as items in a ledger; its mand
   - The gate's `keep -- X` runs only a `build`, `test` or `check` `X` (else exit 2, nothing run) and is decided as `X` alone, mandate or none.
   - `snapshot`: the entry's Snapshot.
   - `commit`: `git commit` with `-m <message>` or `-F <file>` (and `--cleanup=verbatim`), nothing else, on a branch of this project's repository or its second git directory; a non-empty index whose every staged path a path glob covers (a protected file only by its literal path); the gate records a `commit` event and, once it ran, a `warn` for any path outside the mandate, which the next push review marks. With a commit hook in the repository, the question's `Mandate` line carries `commit goes to a Git review (commit hooks)` (`commit は hook があるため Git の確認`), with one in second git directories `commit in <dirs> goes to a Git review (commit hooks)` (`commit（<dirs>）は hook があるため Git の確認`), the report file a note after the mandate block.
-  - `remote-run`: Flow Formats; `card`, `pr`, `deliver`, `rollback`: Turn Formats, Git review. A plan mandate takes `pr` and `card` only for the private repository `## GitHub` names (else the preparation refuses), stored with it; neither covers a push to the default branch. With it, a typed `/draft` is its conversation's mandate (no worker) for 24 hours or until another typed command: `card`, a `commit` of only the notebook and its history on a Card branch, its push, `gh pr create`, `edit`, `view`, `list` while it changes nothing else. Other gate subcommands need no class; the gate is the running one or that under `$HOME`.
+  - `remote-run`: Flow Formats; `card`, `pr`, `deliver`, `rollback`: Turn Formats, Git review. A plan mandate takes `pr` and `card` only for the private repository `## GitHub` names (else the preparation refuses), stored with it; neither covers a push to the default branch. With it, a typed `/draft` is its conversation's mandate (no worker) for 24 hours or until another typed command: `card`, a `commit` of only the notebook and its history on a Card branch, its push, `gh pr create`, `edit`, `view`, `list` while it changes nothing else; typed `/turn`, `/watch`: Turn. Other gate subcommands need no class; the gate is the running one or that under `$HOME`.
 - The question's extra lines (Approval Formats): `Mandate` (`委任`), which names that project's directory first (`Mandate: in <dir>, …`, `委任: <dir> で…`), then `Confirm` (`確認`).
 - Run ID `N-<id>`: 12 hexadecimal characters.
 - Ledger: `.ddl/events.jsonl` (one event per line; `run-item` adds `item`, its kind as `itemKind`; `keep` adds `kept`) and `.ddl/runs/<run id>/run.json` in the main work tree, the notes directory `.ddl/runs/<run id>/notes/` and `keep`'s logs in `out/` beside it or, without a Run, `.ddl/out/`; the directory ignores itself.

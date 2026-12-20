@@ -1,6 +1,6 @@
 # DDL for Claude
 
-Describe the experience you want, review the plan, and keep the design aligned with the code. DDL adds `/draft`, `/realize`, `/reflect`, and five supporting commands to Claude Code. This guide covers only what is particular to Claude Code; the rules both hosts share are in the [protocol](../../protocol/SKILL.md).
+Describe the experience you want, review the plan, and keep the design aligned with the code. DDL adds `/draft`, `/realize`, `/reflect`, and seven supporting commands to Claude Code. This guide covers only what is particular to Claude Code; the rules both hosts share are in the [protocol](../../protocol/SKILL.md).
 
 ## Quick start
 
@@ -26,7 +26,7 @@ Open Claude in the project, accept its folder-trust prompt, and describe what yo
 /draft Search with a Retry button
 ```
 
-Review the draft before saving it. Use `/realize` to review an implementation plan; it ends with the Close stage ([close](../../protocol/close.md)) and one Git review before committing. With a private repository under `## GitHub`, the draft opens a draft pull request (Go, Revise, Pass, Hold) that Close marks ready (Merge, Revise, Pass, Hold).
+Use `/realize` to review an implementation plan; it ends with the Close stage ([close](../../protocol/close.md)) and one Git review before committing. With a private repository under `## GitHub`, the draft opens a draft pull request (Go, Revise, Pass, Hold) that Close marks ready (Merge, Revise, Pass, Hold).
 
 ## Commands
 
@@ -40,10 +40,12 @@ Review the draft before saving it. Use `/realize` to review an implementation pl
 | `/docs` | Review and correct documentation |
 | `/refactoring` | Review code quality and refactor |
 | `/commit` | Close the work and commit verified changes; `/commit remote` also proposes a push |
+| `/turn` | Open the Turn here, which fixes what you find |
+| `/watch` | Open the Watch (`/watch close` ends it) |
 
 `draft` and `realize` accept a feature; `reflect`, `resonate`, `docs`, and `refactoring` accept a path; `validate` accepts a scope. Commands that change files snapshot first. A command runs `INIT → SURVEY/READ → WORK → REPORT (+++STOP) → EXECUTE → VERIFY`; run alone, `/reflect`, `/docs`, `/resonate` and `/refactoring` apply reversible changes first, then report.
 
-No command starts a Turn, the use-and-fix loop ([turn](../../protocol/turn.md)). In a project whose `design.md` has a `## Turn` section, what you say you found while using the work starts or joins one, and each fix comes back as a small version `x.y.z`. Each version's Impact review runs in the background and returns as a notice; not yet confirmed in a real Turn ([Coverage](./turn.md#coverage)).
+The Turn ([turn](../../protocol/turn.md)) needs a `## Turn` section: what you found comes back fixed as a version `x.y.z`; said elsewhere, a Card it takes. Each version's Impact review returns in the background as a notice; not yet confirmed in a real Turn ([Coverage](./turn.md#coverage)).
 
 ## Scope
 

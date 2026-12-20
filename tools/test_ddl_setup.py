@@ -254,6 +254,9 @@ class SetupTest(unittest.TestCase):
                     link = self.home / rt["home"] / "hooks" / name
                     self.assertEqual((link.is_symlink(), os.path.realpath(link)),
                                      (True, str((ROOT / rt["dist"] / "hooks" / name).resolve())))
+                for name in ("turn", "watch"):  # the commands that open the Turn and the Watch, linked like the rest
+                    link = self.home / rt["home"] / "skills" / name
+                    self.assertEqual((link.is_symlink(), (link / "SKILL.md").is_file()), (True, True), link)
                 self.assertTrue(self.settings_path(runtime).is_file())
         self.assertFalse(self.grants.exists(), "install must leave the mandate store to the gate hook")
         out = self.cli("doctor", "--claude", "--codex")
@@ -2091,7 +2094,7 @@ class SetupTest(unittest.TestCase):
         shutil.copy(self.fake_bin / "codex", self.fake_bin / "gh")  # doctor asks no forge: a gh call would be logged
         # The guidance Turn line as the hosts' template has it, and a notebook whose Turn contract is whole.
         guidance = (ROOT / "hosts/claude/guidance.md").read_text(encoding="utf-8")
-        turn = next(line for line in guidance.splitlines() if "starts or joins a Turn" in line) + "\n"
+        turn = next(line for line in guidance.splitlines() if "becomes a Queued Card" in line) + "\n"
         notebook = ("# App\n\n## Turn\n\n- Card: GitHub issues, acme/app-cards\n- Field record: runs/ (14 days)\n"
                     "- Delivery: `python3 tools/deliver.py`\n- Rollback: `python3 tools/deliver.py --back`\n"
                     "- Turn gate: V1 (3 minutes)\n- Sentinels: tests/sentinels/\n- Mandate: src/**; 7 days\n\n"

@@ -50,9 +50,11 @@ Usage (the same command serves Claude Code and Codex CLI; the hook payload JSON 
                                   ask --to HOST-SESSION --text TEXT | tell --project DIR --text TEXT |
                                   --taken PROJECT   [--language en|ja]
   python3 tools/ddl_gate.py brief [--language en|ja] [--date YYYY-MM-DD]
+  python3 tools/ddl_gate.py turn open [--language en|ja]
+  python3 tools/ddl_gate.py queue --title TITLE --body-file FILE [--language en|ja]
 run-start, run-item, report, snapshot, resources, measure, remote, service, context, keep, turn, conversations,
-release, watch and brief (RUN_WORDS) live in tools/ddl_run.py beside this file, which `main` imports for those words
-only (`ddl_run.py <word> …` runs them too, alike); no hook event imports it. The resource table they read is this
+release, watch, brief and queue (RUN_WORDS) live in tools/ddl_run.py beside this file, which `main` imports for those
+words only (`ddl_run.py <word> …` runs them too, alike); no hook event imports it. The resource table they read is this
 module's (read_resource_table, below).
 
 prepare-report reads JSON {language, decision, recommendation, consequence, detail, options?,
@@ -638,6 +640,10 @@ GITHUB_COMMANDS = ("card", "pr")
 TURN_CLASSES = ("build", "test", "check", "snapshot", "commit") + TURN_COMMANDS  # a Turn grant's commands, in order
 EXIT_GATE_KINDS = {"edit", "read", "gate", *TURN_CLASSES}  # what goes on while a queued Exit gate waits (no exit)
 GRANT_LISTS = {"paths": (1, 32), "commands": (0, 9), "machines": (0, 8), "handover": (0, 8)}  # entries per list
+# The one grant that edits nothing: a plan's grant whose one class is `card`, with no machine and nothing handed over
+# (the mandate /watch asks: a Watch reads and raises Cards, and writes no file), may name no path. Its empty paths
+# cover no edit anywhere (edit_grant); every other grant names 1 to 32.
+CARD_ONLY = {"commands": ["card"], "machines": [], "handover": []}
 GRANT_BUDGET = {"minutes": (1, 10080), "fixAttempts": (0, 10)}
 GRANT_NAME_LIMIT = 80  # characters of one machine or handed-over entry
 # The question's extra line, then the three lines of the block in report.md.
@@ -916,6 +922,20 @@ DRAFT_VERBS = ("create", "edit", "view", "list", "close")
 DRAFT_CLAUDE = _Pattern("DRAFT_CLAUDE", r"(?:<command-message>[^<>]*</command-message>\s*)?"
                                         r"<command-name>/([^<>\s]+)</command-name>")
 DRAFT_CODEX = _Pattern("DRAFT_CODEX", r"\$([A-Za-z][A-Za-z0-9_:-]*)(?=\s|$)")
+DRAFT_ARGS = _Pattern("DRAFT_ARGS", r"(?s)\s*<command-args>(.*?)</command-args>")  # what was typed after the name
+# The work a typed command in force gives its conversation (typed_kind): /draft and /turn while in force, /watch
+# until `/watch close`. Any other command gives none; only the person's own typing names a conversation's work.
+TYPED_WORK = {"draft": "Draft", "turn": "Turn", "watch": "Watch"}
+# The gate's `queue` (tools/ddl_run.py): what the owner said, put on a Card labeled Queued in the Turn contract's Card
+# repository. It is the one call the gate lets pass with no mandate (queue_call), from the conversation the owner
+# speaks in; a child agent's is refused.
+QUEUE_OPTIONS = {"--title": None, "--body-file": None, "--language": ("en", "ja")}
+QUEUE_ALLOW = "DDL: what the owner said goes on a Queued Card (queue)"
+QUEUE_CHILD = ("DDL: `queue` is refused in a child agent: only the conversation the owner speaks in puts what the "
+               "owner said on a Queued Card; hand it to that conversation instead")
+QUEUE_SHELL = _Pattern("QUEUE_SHELL", r"[<>|&;$`()*?\[\]{}~!#\\]")  # a character the shell may read in a word
+TURN_OPEN_CHILD = ("DDL: `turn open` is refused in a child agent: only the conversation the owner speaks in opens the "
+                   "Turn or takes it over; put the need on your `Needs` line")
 DRAFT_ALLOW = "DDL: inside the /draft mandate ({})"
 DRAFT_REFUSED = ("DDL: `{}` is refused inside the /draft mandate: it opens, edits, views and lists the proposal's pull "
                  "request, and closes it after the owner's answer Pass; marking it ready comes at Close, after the "
@@ -1034,7 +1054,8 @@ EVENT_LIMITS = {"transcript": 1024}  # the fields kept longer: a conversation re
 ARMED_LIMIT = 8  # prepared questions one session keeps waiting for their answers; past it the oldest is let go
 # The subcommands tools/ddl_run.py holds (see run_module); tools/test_ddl_run.py pins them to its WORDS.
 RUN_WORDS = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner",
-             "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief")
+             "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief",
+             "queue")
 CACHE ="pycache"  # the launcher's bytecode cache under the state directory (ddl_gate.py reads the same name)
 ENTRY = None  # the launcher's path as it was run; ddl_gate.py sets it (gate_path_tokens)
 # A timestamp the gate reads: date, `T`, time to the minute or finer, then `Z` or `±HH:MM` (group 8, optional
@@ -2714,17 +2735,27 @@ def report_directory():
     return pathlib.Path(state_directory()) / "reports"
 
 
-def grant_entries(grant, key, check):
-    """One list of a grant: its size, then each entry as one printable line that passes `check`, all different."""
-    values, (low, high) = grant[key], GRANT_LISTS[key]
+def grant_entries(grant, key, check, low=None):
+    """One list of a grant: its size (`low` entries at least when given, else GRANT_LISTS'), then each entry as one
+    printable line that passes `check`, all different."""
+    values, (least, high) = grant[key], GRANT_LISTS[key]
+    low = least if low is None else low
     if not isinstance(values, list) or not low <= len(values) <= high:
-        raise ValueError("grant.{} must be a list of {} to {} entries.".format(key, low, high))
+        raise ValueError("grant.{} must be a list of {} to {} entries{}.".format(
+            key, least, high, " (none only in a grant whose one class is card, with no machine and nothing handed "
+                              "over)" if key == "paths" else ""))
     for value in values:
         if not one_line(value) or value != value.strip() or not value.isprintable():
             raise ValueError("grant.{}: each entry is one printable line without surrounding spaces.".format(key))
         check(value)
     if len(set(values)) != len(values):
         raise ValueError("grant.{} entries must differ.".format(key))
+
+
+def card_only(grant):
+    """True for a plan's grant whose one class is card, with no machine and nothing handed over (CARD_ONLY)."""
+    return isinstance(grant, dict) and "turn" not in grant and all(grant.get(key) == value
+                                                                   for key, value in CARD_ONLY.items())
 
 
 def relative_glob(value):
@@ -2740,7 +2771,8 @@ def validated_grant(grant, now):
     (turn_grant) adds `turn` {repo, delivery, rollback, contract}, may name TURN_COMMANDS, and ends within TURN_DAYS
     of `now`, so that a record written by hand holds no longer one; a plan's grant may name GITHUB_COMMANDS. A
     recorded grant may hold `github`, the `## GitHub` repository its approval kept (proved_grant): an <owner>/<repo>
-    name. The preparation refuses a `github` given in its input (prepare_report)."""
+    name. The preparation refuses a `github` given in its input (prepare_report). A plan's grant whose one class is
+    card, with no machine and nothing handed over (CARD_ONLY), may name no path: it edits nothing."""
     turn = isinstance(grant, dict) and "turn" in grant
     if not isinstance(grant, dict) or set(grant) - {"github"} != set(GRANT_KEYS + (("turn",) if turn else ())):
         raise ValueError("grant must be an object with exactly these keys: {}.".format(", ".join(GRANT_KEYS)))
@@ -2762,7 +2794,7 @@ def validated_grant(grant, now):
                 GRANT_NAME_LIMIT))
 
     for key, check in (("paths", path), ("commands", command), ("machines", name), ("handover", name)):
-        grant_entries(grant, key, check)
+        grant_entries(grant, key, check, 0 if key == "paths" and card_only(grant) else None)
     budget = grant["budget"]
     if not isinstance(budget, dict) or set(budget) != set(GRANT_BUDGET):
         raise ValueError("grant.budget must be exactly {}.".format(" and ".join(GRANT_BUDGET)))
@@ -2879,12 +2911,14 @@ def grant_line(language, grant, hooks=False, second=(), place=None, github=None,
     hooked += [GITHUB_PART.format(github)] if github else []
     where = GRANT_PLACE[lang].format(project_name(place)) if isinstance(place, str) and place else ""
     if is_japanese(language):
-        parts = ["編集 {} 範囲".format(len(paths)), "命令 " + "・".join(commands) if commands else "命令なし", *hooked,
+        parts = ["編集 {} 範囲".format(len(paths)) if paths else "編集なし",
+                 "命令 " + "・".join(commands) if commands else "命令なし", *hooked,
                  "マシン {} 台".format(len(machines)) if machines else "マシンなし"]
         parts += ["引き継ぎ {} 件".format(len(handover))] if handover else []
         parts += ["{} 分".format(budget["minutes"]), "直し {} 回".format(budget["fixAttempts"]), "期限 " + day]
         return fit_line(where + "、".join(parts))
-    parts = ["edit " + counted(len(paths), "scope"), "commands " + ", ".join(commands) if commands else "no commands",
+    parts = ["edit " + counted(len(paths), "scope") if paths else "no edits",
+             "commands " + ", ".join(commands) if commands else "no commands",
              *hooked, counted(len(machines), "machine") if machines else "no machines"]
     parts += ["{} handed over".format(len(handover))] if handover else []
     parts += [counted(budget["minutes"], "minute"), counted(budget["fixAttempts"], "fix attempt"), "expires " + day]
@@ -5063,12 +5097,15 @@ HOST_FILE_NOTICE = ("DDL: this is a DDL project without an instruction file for 
                     "+++STOP without the human's submitted answer. Tell the user the file is missing (template: "
                     "hosts/{1}/guidance.md of the DDL install).")
 # `status`'s two Turn lines (turn_status), which doctor reads by their shape: the notebook's Turn contract, and which
-# hosts' instruction files carry the guidance Turn line, found by its stable part (TURN_GUIDANCE, hosts/*/guidance.md).
+# hosts' instruction files carry the guidance Turn line, found by its stable part (TURN_GUIDANCE, hosts/*/guidance.md):
+# the template's, or the line before the Turn opened only by its command, which a project's instruction file keeps until
+# it is updated from the template.
 TURN_CONTRACT_LINE = {"valid": "Turn contract: valid ({})", "missing": "Turn contract: missing {}",
                       "none": "Turn contract: none"}
 TURN_HOSTS_LINE = {"both": "Turn line: claude and codex", "one": "Turn line: {} only ({} lacks it)",
                    "none": "Turn line: none"}
-TURN_GUIDANCE = "a finding the human speaks outside a command starts or joins a Turn"
+TURN_GUIDANCE = ("a finding the human speaks in another conversation becomes a Queued Card",
+                 "a finding the human speaks outside a command starts or joins a Turn")
 
 
 def instruction_directories(cwd):
@@ -5208,7 +5245,7 @@ def turn_status(project):
     grant could be prepared from the notebook's `## Turn` and `## GitHub` but for the repositories' visibility
     (turn_contract, Delivery and Rollback no exit, github_section), else the keys at fault in the contract's order
     (`## GitHub` last when that section is at fault), else none. The guidance Turn line: whether a
-    file each host loads here (host_sources) holds TURN_GUIDANCE; when one host's do, the other's own file
+    file each host loads here (host_sources) holds a part of TURN_GUIDANCE; when one host's do, the other's own file
     (host_source, else its first name) is named as lacking."""
     def read(path):
         try:
@@ -5227,7 +5264,8 @@ def turn_status(project):
     pulls = ", " + GITHUB_PART.format(github) if github else ""
     lines = [TURN_CONTRACT_LINE["none"] if contract is None else TURN_CONTRACT_LINE["missing"].format(
         ", ".join(problems)) if problems else TURN_CONTRACT_LINE["valid"].format(contract["Card"] + pulls)]
-    carried = [host for host in RUNTIMES if any(TURN_GUIDANCE in read(path) for path in host_sources(host, project))]
+    carried = [host for host in RUNTIMES if any(part in text for path in host_sources(host, project)
+                                                for text in (read(path),) for part in TURN_GUIDANCE)]
     if len(carried) == 1:
         other = next(host for host in RUNTIMES if host not in carried)
         own = host_source(other, project)
@@ -5589,7 +5627,8 @@ LIVE_KINDS = ("Turn", "Watch", "Stage", "Draft")  # a conversation's work, in th
 HOST_NAMES = {"claude": "Claude", "codex": "Codex"}  # a live conversation whose work the ledger does not tell
 LIVE_LINE = "Live conversations: {}"  # SessionStart's line, the words `conversations` prints (tools/ddl_run.py)
 LIVE_MOST = 3  # conversations a live line names; the others it counts (`+2`, `ほか 2`)
-LIVE_MARKS = ('"kind":"owner"', '"kind":"watch"', '"kind":"session-start"', '"id":"' + DRAFT_ID + '"')
+LIVE_MARKS = ('"kind":"owner"', '"kind":"watch"', '"kind":"watch-closed"', '"kind":"session-start"',
+              '"id":"' + DRAFT_ID + '"')
 HOLDER_LINE = _Pattern("HOLDER_LINE", r"[ \t]*(?:持ち主[ \t]*[:：]|Owner:)[ \t]*(\S.*?)[ \t]*")
 HOLDER_VERBS = {"issue": ("edit", "close", "reopen", "comment"), "pr": ("create", "edit", "ready", "close")}
 HOLDER_FLAGS = {"--draft", "-d", "--delete-branch", "--undo", "--web", "-w", "--fill", "-f", "--fill-first",
@@ -5606,11 +5645,16 @@ def live_conversations(root, events, now, caller=None):
     those of the last LIVE_SECONDS and every `owner`, `watch` and `session-start` line and /draft call: live_rows):
     each session with a ledger line in the last LIVE_SECONDS but `caller` (a session ID) and a Run's worker (a peer of a
     Run that is not its lead), in LIVE_KINDS order, the newest first within each. `kind` is Turn for the lead of a Turn
-    Run whose mandate has not expired, Stage for the lead of another Run with an unfinished item, Draft for a session
-    the /draft mandate allowed a call or whose record shows a /draft still in force (draft_started), Watch for one that
-    wrote a `watch` line, else None. `cards` are the Cards it holds, in number order: each whose latest `owner` line it
-    wrote, and each Card of its Runs' unfinished items that no later holder line gave to another."""
-    last, records, drafts, watches, owners = {}, {}, set(), set(), {}
+    Run whose mandate has not expired, Stage for the lead of another Run with an unfinished item; else the work of the
+    command the person typed there last, while it is in force (typed_kind: /draft and /turn for DRAFT_HOURS, /watch
+    until `/watch close`), but a typed /turn only while no other conversation is the live lead (a ledger line in the
+    last LIVE_SECONDS) of a Turn Run whose mandate has not expired, and a typed /watch only while no other
+    conversation's Watch is open: a project has one of each, and a refused one names no work by it; else Draft for a
+    session the /draft mandate allowed a call, Watch for one whose Watch is
+    open (its `watch` line, neither closed by a later `watch-closed` line nor past its expiry), else None. `cards` are
+    the Cards it holds, in number order: each whose latest `owner` line it wrote, and each Card of its Runs' unfinished
+    items that no later holder line gave to another."""
+    last, records, drafts, watches, owners = {}, {}, set(), {}, {}
     for event in events:
         key = (event.get("host"), event.get("session"))
         if not isinstance(key[1], str) or not key[1] or not isinstance(key[0], (str, type(None))):
@@ -5624,7 +5668,9 @@ def live_conversations(root, events, now, caller=None):
         elif kind == "owner" and type(event.get("card")) is int:
             owners[event["card"]] = key
         elif kind == "watch":
-            watches.add(key)
+            watches[key] = iso_seconds(event.get("expires"))
+        elif kind == "watch-closed":
+            watches.pop(key, None)
         if event.get("id") == DRAFT_ID:
             drafts.add(key)
     led, workers = {}, set()
@@ -5653,12 +5699,21 @@ def live_conversations(root, events, now, caller=None):
             if turn:
                 entry["kind"] = "Turn"
             entry["cards"].update(item["card"] for item in unfinished if type(item.get("card")) is int)
+    # One Turn and one Watch per project: the live lead of an unexpired Turn Run, and each Watch still open.
+    turn_leads = {key for key, entry in led.items()
+                  if entry["kind"] == "Turn" and now - last.get(key, float("-inf")) < LIVE_SECONDS}
+    open_watches = {key for key, ends in watches.items() if ends is None or now < ends}
     found = []
     for key, moment in last.items():
         if now - moment >= LIVE_SECONDS or key[1] == caller or key in workers and key not in led:
             continue
-        kind = led[key]["kind"] if key in led else "Draft" if key in drafts or key[0] in RUNTIMES and \
-            draft_started(key[0], records.get(key)) is not None else "Watch" if key in watches else None
+        typed = typed_kind(typed_in_force(key[0], records.get(key))) if key not in led and key[0] in RUNTIMES \
+            else None
+        if typed == "Turn" and turn_leads - {key} or typed == "Watch" and open_watches - {key}:
+            typed = None  # its /turn or /watch was refused: another conversation holds that work
+        watching = key in open_watches
+        kind = led[key]["kind"] if key in led else \
+            typed or ("Draft" if key in drafts else "Watch" if watching else None)
         cards = {card for card in led.get(key, {}).get("cards", ()) if owners.get(card, key) == key}
         cards.update(card for card, owner in owners.items() if owner == key)
         found.append((LIVE_KINDS.index(kind) if kind in LIVE_KINDS else len(LIVE_KINDS), -moment,
@@ -7639,11 +7694,21 @@ def turn_lead(root, run, runtime, payload):
 
 
 def grant_reach(root, runtime, session, records):
-    """Roles belong to host/session pairs. The asker stays a member when a bound Run lead takes over."""
+    """Roles belong to host/session pairs. The asker stays a member when a bound Run lead takes over. A Watch needs no
+    Run: the conversation whose Watch here is open (watch_over: not closed, taken over or expired) leads the mandate
+    it asked for that Watch (its record's `mandate`), when that grant is card alone with no path (card_only), so its
+    Card calls pass and nothing else does."""
     if runtime not in ("claude", "codex") or not isinstance(session, str) or not session:
         return {}
     caller = runtime, session
     reach = {record["id"]: "member" for record in records if (record.get("host"), record.get("session")) == caller}
+    watched = [record["id"] for record in records if record["id"] in reach and card_only(record.get("grant"))
+               and record["grant"].get("paths") == []]
+    if watched:
+        now, here = time.time(), os.path.realpath(root)
+        mandates = {watch.get("mandate") for watch in watch_records() if (watch["host"], watch["session"]) == caller
+                    and os.path.realpath(watch["project"]) == here and not watch_over(watch, now)}
+        reach.update((ident, "lead") for ident in watched if ident in mandates)
     wanted = {record["id"] for record in records}
     turns = {record["id"] for record in records if record.get("grant", {}).get("turn")}
     for name, data in project_runs(root) if wanted else ():
@@ -11537,11 +11602,12 @@ def tool_note(runtime, payload, project, decision, note):
 
 
 def allowed_event(root, runtime, session, note, call):
-    """The ledger line of an allow: what it allowed (`allow`: `edit`, `read`, the command classes, `gate`, or the
-    reviewed `commit` or `push`; the line's own `kind` is `allowed`) and the grant or Git review behind it."""
+    """The ledger line of an allow: what it allowed (`allow`: `edit`, `read`, the command classes, `gate`, `queue`, or
+    the reviewed `commit` or `push`; the line's own `kind` is `allowed`), the grant or Git review behind it, and for a
+    pull request call under the /draft mandate its verb (`verb`)."""
     given = note.get("allowed") or {}
     ledger_event(root, runtime, session, "allowed", allow=given.get("kind"), id=given.get("id"),
-                 grants=given.get("grants"), **call)
+                 grants=given.get("grants"), verb=given.get("verb"), **call)
 
 
 def escalated(payload):
@@ -11758,12 +11824,18 @@ def remote_default(here, remote):
 # --- the /draft mandate (DRAFT_HOURS) ------------------------------------------------------------
 
 def typed_command(runtime, entry, exec_turn=False):
-    """The name of the command the person typed in one entry of the conversation record, or None: on Claude a `user`
-    entry of human origin (origin.kind) whose text begins with the block Claude writes for a command,
-    `<command-name>/<name></command-name>`, after its `<command-message>` if any; never a sidechain, a meta entry, a
-    compaction summary, a tool's result or one without that origin, as is_human_prompt_claude reads them, so that a
-    summary or a result quoting a command starts nothing; on Codex a UserMessage, in a turn `codex exec` did not start
-    (`exec_turn`), whose text begins with `$<name>`."""
+    """The name of the command the person typed in one entry of the conversation record, or None (typed_words)."""
+    typed = typed_words(runtime, entry, exec_turn)
+    return typed[0] if typed else None
+
+
+def typed_words(runtime, entry, exec_turn=False):
+    """(name, what was typed after it) of the command the person typed in one entry of the conversation record, or
+    None: on Claude a `user` entry of human origin (origin.kind) whose text begins with the block Claude writes for a
+    command, `<command-name>/<name></command-name>`, after its `<command-message>` if any, the rest from its
+    `<command-args>`; never a sidechain, a meta entry, a compaction summary, a tool's result or one without that
+    origin, as is_human_prompt_claude reads them, so that a summary or a result quoting a command starts nothing; on
+    Codex a UserMessage, in a turn `codex exec` did not start (`exec_turn`), whose text begins with `$<name>`."""
     if runtime == "claude":
         origin, content = entry.get("origin"), (entry.get("message") or {}).get("content")
         if entry.get("type") != "user" or entry.get("isSidechain") or entry.get("isMeta") \
@@ -11772,35 +11844,66 @@ def typed_command(runtime, entry, exec_turn=False):
                 and all(isinstance(b, dict) and b.get("type") == "tool_result" for b in content) \
                 or not isinstance(origin, dict) or origin.get("kind") != "human":
             return None
-        found = DRAFT_CLAUDE.match(past_lead(claude_text(entry)))
-        return found[1] if found else None
+        text = past_lead(claude_text(entry))
+        found = DRAFT_CLAUDE.match(text)
+        args = DRAFT_ARGS.match(text, found.end()) if found else None
+        return (found[1], args[1].strip() if args else "") if found else None
     payload = entry.get("payload")
     item = payload.get("item") if isinstance(payload, dict) and entry.get("type") == "event_msg" \
         and payload.get("type") == "item_completed" else None
     if exec_turn or not isinstance(item, dict) or item.get("type") != "UserMessage":
         return None
-    found = DRAFT_CODEX.match(past_lead(codex_text(item)))
-    return found[1] if found else None
+    text = past_lead(codex_text(item))
+    found = DRAFT_CODEX.match(text)
+    return (found[1], text[found.end():].strip()) if found else None
 
 
-def draft_started(runtime, path):
-    """When (seconds) the person typed `/draft` in the conversation record `path`, when that is the latest command they
-    typed there (typed_command) and less than DRAFT_HOURS ago; else None, also for an entry without its time and for
-    a record that cannot be read. The walk goes back from the end and stops at the first entry older than that."""
+def typed_commands(runtime, path, most=1):
+    """[(name, what was typed after it, seconds)] of the commands the person typed in the conversation record `path`
+    (typed_words) less than DRAFT_HOURS ago, the newest first, at most `most`; seconds is None for an entry without
+    its time. [] for a record that cannot be read. The walk goes back from the end and stops at the first entry older
+    than that."""
+    found = []
     if not isinstance(path, str) or not path:
-        return None
+        return found
     since = time.time() - DRAFT_HOURS * 3600
     try:
         for entry, exec_turn in record_rows(runtime, path, {"lines": 0, "parsed": 0}):
             seconds = iso_seconds(entry.get("timestamp"))
             if seconds is not None and seconds <= since:
-                return None
-            name = typed_command(runtime, entry, exec_turn)
-            if name is not None:
-                return seconds if name == "draft" else None
+                break
+            typed = typed_words(runtime, entry, exec_turn)
+            if typed is not None:
+                found.append(typed + (seconds,))
+                if len(found) >= most:
+                    break
     except (OSError, ValueError, TypeError, AttributeError):
+        return []
+    return found
+
+
+def typed_in_force(runtime, path):
+    """(name, what was typed after it, seconds) of the latest command the person typed in the conversation record
+    `path`, while it is in force: less than DRAFT_HOURS ago, until the person types another (typed_commands); None
+    otherwise, also for an entry without its time."""
+    found = typed_commands(runtime, path)
+    return found[0] if found and found[0][2] is not None else None
+
+
+def typed_kind(typed):
+    """The work a typed command in force (typed_in_force) gives its conversation, one of LIVE_KINDS, or None: Draft
+    for /draft, Turn for /turn, Watch for /watch but `/watch close` (TYPED_WORK); none for any other command."""
+    if not typed or typed[0] not in TYPED_WORK:
         return None
-    return None
+    return None if typed[0] == "watch" and typed[1].split()[:1] == ["close"] else TYPED_WORK[typed[0]]
+
+
+def draft_started(runtime, path):
+    """When (seconds) the person typed `/draft` in the conversation record `path`, when that is the latest command they
+    typed there and less than DRAFT_HOURS ago (typed_in_force); else None, also for an entry without its time and for
+    a record that cannot be read."""
+    typed = typed_in_force(runtime, path)
+    return typed[2] if typed and typed[0] == "draft" else None
 
 
 def draft_mandate(runtime, payload, project):
@@ -11961,8 +12064,68 @@ def draft_call(runtime, payload, project, note):
                 reason = DRAFT_BRANCH.format(shown(text, 80), why) if why else None
         if reason:
             return refused(note, "draft", [record], reason)
-        note["allowed"] = {"kind": kind, "id": DRAFT_ID, "grants": None}
+        # The verb of a pull request call (`create` opens the proposal's: its /draft is then pitched, done).
+        note["allowed"] = {"kind": kind, "id": DRAFT_ID, "grants": None, "verb": words[2] if kind == "pr" else None}
         return permission("allow", DRAFT_ALLOW.format(kind))
+    except Exception:
+        return None
+
+
+def queue_call(runtime, payload, project, note):
+    """The answer to a call of this gate's `queue` alone in its command, by the path the protocol writes
+    (spelled_gate_call) or the gate's path written out, or None (judged on as before): the deny for a child agent
+    (QUEUE_CHILD), whatever its words; the allow (QUEUE_ALLOW) for the conversation itself in a DDL project whose
+    notebook has a valid Turn contract, when the words after `queue` are `--title <title>`, `--body-file <path>` (a
+    file inside the root and not protected, as a Card call's body file) and `--language en|ja`, each once, the first
+    two required. The command is literal words alone: none but the gate's path holds a character the shell may read
+    (QUEUE_SHELL: a redirect, a pipe, a substitution, a glob, quoted or not, `--title=` forms too), so what runs is
+    what the words show; anything else is the host's. The subcommand puts the Card in that contract's Card repository
+    with the Queued label and nothing else, so this is the one call the gate lets pass with no mandate. Any failure
+    is None."""
+    try:
+        if payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()) or escalated(payload) \
+                or not ordinary_shell(payload):
+            return None
+        command = shell_command(payload.get("tool_input"))
+        if not isinstance(command, str) or "queue" not in command or "\n" in command.strip():
+            return None
+        cwd, words = call_cwd(payload), spelled_gate_call(command)
+        if words is not None:
+            at = words.index(GATE_FILES[0])
+        else:
+            segments = shell_words(command)
+            if not segments or len(segments) != 1:
+                return None
+            words, at = segments[0], script_index(segments[0])
+            if at is None or not is_gate_file(words[at], cwd):
+                return None
+        if words[at + 1:at + 2] != ["queue"]:
+            return None
+        if payload.get("agent_id"):
+            note["rule"] = "queue-child"
+            return deny(QUEUE_CHILD)
+        if any(QUEUE_SHELL.search(word) for k, word in enumerate(words) if k != at):
+            return None  # a word the shell may read (`--title=x>file` redirects): the call is not what it shows
+        given, rest = {}, words[at + 2:]
+        while rest:
+            name, equal, value = rest.pop(0).partition("=")
+            if name not in QUEUE_OPTIONS or name in given or not equal and not rest:
+                return None
+            given[name] = value if equal else rest.pop(0)
+            if QUEUE_OPTIONS[name] and given[name] not in QUEUE_OPTIONS[name]:
+                return None
+        if not given.get("--title") or not given.get("--body-file"):
+            return None
+        root = project_root(project)
+        if not project.get("ddl") or not root:
+            return None
+        contract, problems, _ = turn_contract(notebook_file_text(project, root))
+        place = Place(project, root)
+        body = os.path.realpath(os.path.join(cwd, given["--body-file"]))
+        if not contract or problems or not place.usable(body) or not os.path.isfile(body):
+            return None
+        note["allowed"] = {"kind": "queue", "id": None, "grants": None}
+        return permission("allow", QUEUE_ALLOW)
     except Exception:
         return None
 
@@ -12516,8 +12679,9 @@ def open_answer(runtime, payload, project, note, state, git_review):
         note["rule"] = "unreadable-record"
         return {"systemMessage": UNREADABLE}
     # An OPEN record: a Card another live conversation holds stays its holder's (holder_guard); the person's answer
-    # Merge lets its one merge form pass, grant or no grant; the active grants answer for what they classify;
-    # everything else is the host's.
+    # Merge lets its one merge form pass, grant or no grant; the gate's `queue` passes for the conversation itself and
+    # is refused in a child agent (queue_call); the active grants answer for what they classify; everything else is
+    # the host's.
     held = holder_guard(runtime, payload, project, note)
     if held is not None:
         return held
@@ -12527,6 +12691,9 @@ def open_answer(runtime, payload, project, note, state, git_review):
     intake = main_intake(runtime, payload, project, note)
     if intake is not None:
         return intake
+    queued_card = queue_call(runtime, payload, project, note)  # the owner's words on a Queued Card, with no mandate
+    if queued_card is not None:
+        return queued_card
     # The /draft mandate answers a Card or pull request call that no active grant allows (draft_call).
     looked = dict(note)
     granted = grant_decision(runtime, payload, project, looked)
@@ -13244,7 +13411,8 @@ def gate_dirs_hit(runtime, payload, member):
 
 
 def turn_event_guard(command, runtime, payload, note):
-    """Check the target before any grant shortcut, including for a caller with no grant of its own."""
+    """Check the target before any grant shortcut, including for a caller with no grant of its own. `turn open`, which
+    may make its conversation the Turn's lead, is refused in a child agent (TURN_OPEN_CHILD)."""
     if not isinstance(command, str) or "turn" not in re.sub(r"""[\\'"\n]""", "", command):
         return None
     text = heredoc_head(command) or command
@@ -13257,7 +13425,14 @@ def turn_event_guard(command, runtime, payload, note):
         if words[:1] == ["cd"] and len(words) == 2:
             cwds[:] = unique(cwds + [os.path.realpath(os.path.join(where, words[1])) for where in cwds])
         i = script_index(words)
-        if i is None or words[i + 1:i + 2] != ["turn"] or len(words) < i + 4:
+        if i is None or words[i + 1:i + 2] != ["turn"]:
+            return False
+        if words[i + 2:i + 3] == ["open"] and payload.get("agent_id") \
+                and any(is_gate_file(words[i], where) for where in cwds):
+            note.update(rule="turn-open-child")
+            refused.append(deny(TURN_OPEN_CHILD))
+            return True
+        if len(words) < i + 4:
             return False
         run, verb = words[i + 2:i + 4]
         if verb in ("card", "begin", "version", "verdict", "again", "review", "finding"):

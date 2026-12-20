@@ -86,7 +86,7 @@ Choices: use the prepared native question and its exact action labels for one wh
 +++STOP: on D6
 
 4. Create the reviewed commit with the approved verbatim message using the supported ordinary form (Git review Operands), unless step 7 recorded it inside the mandate
-5. Report the commit hash as progress. Do not emit a new STOP report between an approved commit and its approved push; finish the reviewed set before the final informational report, which states that nothing remains or names what was left with its reason, then, with open Cards, their counts in one line and, with no Turn open, the one ask to open it (Turn), and suggests no next command
+5. Report the commit hash as progress. Do not emit a new STOP report between an approved commit and its approved push; finish the reviewed set before the final informational report, which states that nothing remains or names what was left with its reason, then, with open Cards and no Turn open, a line like `Open Cards: Queued 2. No Turn is open; /turn opens it here`
 
 ### Phase 4: PUSH
 
@@ -105,4 +105,4 @@ Only if user specified `remote` or explicitly requested:
 +++NEVER: Bypass the guard with another transport
 +++NEVER: Hardcode validation commands — they come from design.md
 +++NEVER: Sync changes between repositories or machines by copying files; use the remote (branches, pushes, pulls, pull requests)
-+++NEVER: Suggest a next command after recording — state that nothing remains, or name what was left with its reason
++++NEVER: Suggest a next command but `/turn` after recording — state that nothing remains, or name what was left with its reason

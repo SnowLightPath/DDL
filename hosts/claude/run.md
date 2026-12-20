@@ -8,11 +8,11 @@ Read with the Run operation before a plan names a mandate; it names the gate's g
 
 | Concern | Implementation |
 |---|---|
-| Grant record | The gate writes it in the user-level store (`$DDL_GATE_GRANT_DIR`, else `$XDG_STATE_HOME/ddl-gate`, else `$HOME/.local/state/ddl-gate`) at the first PreToolUse call or Stop whose transcript holds the answer (step 1); a typed `/draft` (Formats) is a `user` entry, `origin.kind` `human`, holding `<command-name>/draft</command-name>`. |
+| Grant record | The gate writes it in the user-level store (`$DDL_GATE_GRANT_DIR`, else `$XDG_STATE_HOME/ddl-gate`, else `$HOME/.local/state/ddl-gate`) at the first PreToolUse call or Stop whose transcript holds the answer (step 1); a typed command (Formats) is a `user` entry, `origin.kind` `human`, holding `<command-name>/<name></command-name>`. |
 | Decision | PreToolUse answers a call step 1 allows with `permissionDecision: allow`, reason `DDL: inside grant <R-id> (<kind>)` (`/draft`: `DDL: inside the /draft mandate (<kind>)`), and one it denies with `deny`. |
 | Event record | The hook's five events append to `.ddl/events.jsonl`. |
 | Answer time | From a transcript: the `timestamp` of the question's tool-call entry and of its answer's (`toolUseResult.answers`); from the ledger, the hook's clock at the question's PreToolUse call and that answer `timestamp`. One carrying `afkTimeoutMs` counts as a timeout (approval). |
-| Subcommands | By the Snapshot row's gate path and clause (Host): `report --run <N-id>` (or `--session <id>`, or `--runtime claude --transcript <file>`), `context (--run <N-id> | --session <id> | --runtime claude|codex --transcript <file>) [--over <bytes>]` and `context --startup --runtime claude|codex [--cwd <dir>]` (each reads only), `run-start` (JSON on stdin), `run-item <N-id> <item> <status>` and `run-join <N-id> --peer <name> --runtime claude|codex [--lead]`. |
+| Subcommands | By the Snapshot row's gate path and clause (Host): `report --run <N-id>` (or `--session <id>`, or `--runtime claude --transcript <file>`), `context (--run <N-id> | --session <id> | --runtime claude|codex --transcript <file>) [--over <bytes>]` and `context --startup --runtime claude|codex [--cwd <dir>]`, `run-start` (JSON on stdin), `run-item <N-id> <item> <status>` and `run-join <N-id> --peer <name> --runtime claude|codex [--lead]`. |
 
 ## Observed
 

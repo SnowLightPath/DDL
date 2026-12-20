@@ -478,15 +478,15 @@ class Project:
     # --- Watch ---------------------------------------------------------------------------------------------------
 
     def watch_opened(self, *projects, where=(None, None)):
-        """This conversation opened as the Watch the owner approved over the DDL projects at `projects`: the question
-        of what it may do (write the texts of its Cards under watch/ and raise them in this project's repository, for
-        7 days) answered with its first option, its Run begun with this conversation its lead, and `watch open` run by
-        this conversation. The conversation record. (`where`: the directory and conversation of a Watch that is not the
-        owner's conversation in this project.)"""
-        out = self.prepare(where, kind="plan", grant=mandate(["watch/**"], ["card"]), decision="Watch を開くか",
+        """This conversation opened as the Watch over the DDL projects at `projects`, as /watch opens it: the owner
+        typed /watch there, its one question (raise Cards in this project's repository, for 7 days) answered with its
+        first option, and `watch open` run by this conversation, with no Run. The conversation record. (`where`: the
+        directory and conversation of a Watch that is not the owner's conversation in this project.)"""
+        typed = command("watch")
+        self.started(self.transcript(typed), where[1] or SESSION, where[0])
+        out = self.prepare(where, kind="plan", grant=mandate([], ["card"]), decision="Watch を開くか",
                            recommendation="開く")
-        record = self.owner_answers(out, labels(out)[0], before=said("見ていて"), where=where)
-        self.lead_run(out["reportId"], record, ("watch/**",), where=where)
+        record = self.owner_answers(out, labels(out)[0], before=typed, where=where)
         code, _, err = self.gate("watch", "open", "--projects", ",".join(map(str, projects)), cwd=where[0],
                                  session=where[1] or SESSION)
         if code:

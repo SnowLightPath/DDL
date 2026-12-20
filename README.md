@@ -26,6 +26,8 @@ Open your project and describe the experience you want with `/draft` (Claude) or
 | Use it to… | Claude | Codex |
 |---|---|---|
 | Draft the desired experience | `/draft` | `$draft` |
+| Open the Turn that fixes what you find | `/turn` | `$turn` |
+| Open the Watch that reads the field (`/watch close` ends it) | `/watch` | `$watch` |
 | Implement an approved plan | `/realize` | `$realize` |
 | Align the design with what was built | `/reflect` | `$reflect` |
 | Run the project's checks | `/validate` | `$validate` |
@@ -36,7 +38,7 @@ Open your project and describe the experience you want with `/draft` (Claude) or
 
 ## The loop
 
-Draft the design, realize it with an approved plan, then close with one review of the final diff. After that, use the work and say what you find; in a project with a Turn section, DDL fixes the findings from ordinary use and delivers each as a small numbered version you can accept or roll back ([turn](./protocol/turn.md)).
+Draft the design, realize it with an approved plan, then close with one review of the final diff. After that, use the work and say what you find; in a project with a Turn section, DDL fixes the findings from ordinary use and delivers each as a small numbered version (x.y.z) you can accept or roll back ([turn](./protocol/turn.md)).
 
 How approvals, mandates, Runs and the Git review work is in the host guides: [Claude](./hosts/claude/README.md) and [Codex](./hosts/codex/README.md).
 

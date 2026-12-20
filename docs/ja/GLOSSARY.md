@@ -236,7 +236,7 @@
 | Core Loop / Support Commands | コアループ / サポートコマンド |  |  |
 | Close（Direction の最後の段階） | Close |  | 英字のまま |
 | close the work | 作業を閉じる |  | Close 段階で作業を終えること |
-| Turn（使って直すループ） | Turn |  | 英字のまま、大文字で始めて書く |
+| Turn（使って直す、開いたままの会話） | Turn |  | 英字のまま、大文字で始めて書く。1 回の直しと届けは「版」 |
 | Stage（書いてから作るループ） | Stage |  | 英字のまま書く。一般の stage は段階と訳す |
 | Card | Card | カード | 英字のまま書く |
 | Card repository | Card の置き場 |  |  |
