@@ -5815,7 +5815,9 @@ def holder_guard(runtime, payload, project, note):
     holds it and is live, else None: the call is judged on as before. A pull request named by its number without
     --repo is looked up in the `## GitHub` repository, else the Card repository of the Turn contract. A holder line the
     call posts goes to `note` (`owners`), which tool_note writes as an `owner` ledger line of this conversation (host,
-    session) with the Card's number once the call passes, unless this conversation holds the Card already. Whatever
+    session) with the Card's number once the call passes, unless this conversation holds the Card already; a Card it
+    reopens goes there too (`reopens`), a `reopen` line {card, repo} once the call passes, so that the morning brief
+    tells a Card a conversation reopened from one the owner said again (tools/ddl_run.py brief_reopened). Whatever
     cannot be read refuses nothing, and a ledger line that cannot be read is passed over."""
     if payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()):
         return None
@@ -5877,6 +5879,7 @@ def holder_guard(runtime, payload, project, note):
     note["owners"] = [{"card": card, "repo": repo, "work": detail[0], "line": detail[1]}
                       for card, what, repo, detail in touched
                       if what == "holder" and holders.get(card, (None,))[0] != caller]  # tool_note writes them
+    note["reopens"] = [{"card": card, "repo": repo} for card, what, repo, _ in touched if what == "reopen"]
     return None
 
 
@@ -8404,6 +8407,14 @@ def below_ledger(path, root):
     return LEDGER in names or any(name.casefold() == LEDGER for name in names) and folds_case(root or os.path.dirname(real))
 
 
+def notebook_top(project):
+    """The directory the notebook is looked for from (import_line, session_notebook_path): the ledger root, below whose
+    `.ddl` nothing is a notebook. A decision that carries `asMain` (tools/ddl_run.py's start-up measure in a linked
+    work tree that lies below the ledger, `.ddl/trees/<name>`) has its own work tree's top instead, so that the tree
+    finds its notebook as the main tree will find it once the branch is there; a hook's lookup carries no such key."""
+    return project_root(project) if project.get("asMain") else ledger_root(project)
+
+
 def import_line(project):
     """(kind, notebook, named) of the instruction file's first `@<file>` import under its Notebook heading; `named`
     is the path the line names, resolved from that file and normalized:
@@ -8437,7 +8448,7 @@ def import_line(project):
                 parts = named.split(os.sep)
                 if not any(part.casefold() == LEDGER for part in parts + os.path.realpath(path).split(os.sep)):
                     return "notebook", path, named  # no ledger directory in sight, in any spelling
-                root = ledger_root(project)
+                root = notebook_top(project)
                 tops = {root, project_root(project)} if root else ()
                 fold = (lambda part: part.casefold()) if root and folds_case(root) else (lambda part: part)
                 for i in range(len(parts) - 2 if root else 0):
@@ -11563,6 +11574,8 @@ def tool_note(runtime, payload, project, decision, note):
     passes = decided in (None, "allow")  # an allowed call keeps the bookkeeping of a call the gate let pass
     for owner in note.get("owners") or () if passes else ():  # a holder line the call posts (holder_guard)
         ledger_event(ledger_root(project), runtime, session, "owner", **owner)
+    for reopened in note.get("reopens") or () if passes else ():  # a Card the call reopens (holder_guard)
+        ledger_event(ledger_root(project), runtime, session, "reopen", **reopened)
     asked = note.get("asked") if passes else None
     # Look for the answers while the record is OPEN, and when a new question joins the asked ones. A call
     # that is denied or asked does not wait for that reading: the next call that passes looks.
@@ -14204,14 +14217,14 @@ def session_notebook_path(project):
     (its `@<file>` line under `## Notebook`: named_notebook), that file and no other: nothing when it is not there.
     When it names none, the nearest design.md from the working directory up to the top of the work tree (the
     directory holding `.git`; $HOME and above excluded), so that a package with its own instruction file and
-    notebook below a repository's gets its own; never one below a `.ddl` directory (below_ledger: a session whose
-    working directory is the ledger's finds the project's). tools/ddl_run.py's `context --startup` sizes the same
-    file."""
+    notebook below a repository's gets its own; never one below a `.ddl` directory (below_ledger from notebook_top:
+    a session whose working directory is the ledger's finds the project's). tools/ddl_run.py's `context --startup`
+    sizes the same file, in a linked work tree below the ledger the one the main tree will find (notebook_top)."""
     path = named_notebook(project)
     if path is None:
         path = next((candidate for candidate in (os.path.join(directory, "design.md")
                                                  for directory in instruction_directories(project["cwd"]))
-                     if os.path.isfile(candidate) and not below_ledger(candidate, ledger_root(project))), None)
+                     if os.path.isfile(candidate) and not below_ledger(candidate, notebook_top(project))), None)
     return path if path is not None and os.path.isfile(path) else None
 
 

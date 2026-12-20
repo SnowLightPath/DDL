@@ -4950,13 +4950,14 @@ class BriefTest(TurnFixture):
 
     def stack(self, open_pulls, closed_pulls=()):
         """DDL's open and closed pull requests (number, branch, base, hours ago it was opened, and for a closed one
-        hours ago it merged, or None); none in Lantern and no Card in either."""
-        def pull(number, branch, base, hours, merged=None):
+        hours ago it merged, or None, and the files it changed); none in Lantern and no Card in either."""
+        def pull(number, branch, base, hours, merged=None, files=()):
             at = lambda hours: ddl_gate_core.utc_stamp(time.time() - hours * 3600)
             return {"number": number, "title": "PR {}".format(number),
                     "url": "https://github.com/acme/ddl/pull/{}".format(number), "headRefName": branch,
                     "headRefOid": str(number % 10) * 40, "baseRefName": base, "isDraft": False,
-                    "createdAt": at(hours), "mergedAt": at(merged) if merged else None, "closingIssuesReferences": []}
+                    "createdAt": at(hours), "mergedAt": at(merged) if merged else None, "closingIssuesReferences": [],
+                    "files": [{"path": path} for path in files]}
         self.gh("pr", "open", "acme/ddl", [pull(*row) for row in open_pulls])
         self.gh("pr", "closed", "acme/ddl", [pull(*row) for row in closed_pulls])
         for kind, state, repo in (("issue", "open", "acme/ddl"), ("pr", "open", "acme/lantern"),
@@ -4979,8 +4980,57 @@ class BriefTest(TurnFixture):
                          "並べて作った PR 2 本 · 積んだ PR 2 本（付け替え 0、見送りで捨てた 1 本）")
         self.assertEqual(self.brief()[-1], "Side by side: 2 · stacked: 2 (retargeted 0, dropped by Pass 1)")
         self.assertIn("pr list --repo acme/ddl --state closed --limit 100 --json "
-                      "number,headRefName,baseRefName,createdAt,mergedAt,closingIssuesReferences",
+                      "number,headRefName,baseRefName,createdAt,mergedAt,closingIssuesReferences,files",
                       (self.tmp / "fakebin" / "gh.calls").read_text().splitlines())
+
+    def answered(self, number, action, hours):
+        """The owner's answer to DDL's pull request `number`, given `hours` ago."""
+        key, ident = ddl_gate_core.project_key(self.root), "R-{:016x}".format(number)
+        (self.grants / key / "answers").mkdir(parents=True, exist_ok=True)
+        (self.grants / key / "answers" / (ident + ".json")).write_text(json.dumps({
+            "id": ident, "report": ident, "projectKey": key, "root": self.root, "repo": "acme/ddl", "number": number,
+            "head": str(number % 10) * 40, "action": action, "session": "s", "host": "claude",
+            "answeredAt": ddl_gate_core.utc_stamp(time.time() - hours * 3600),
+            "expires": ddl_gate_core.utc_stamp(time.time() + 86400)}))
+
+    def test_a_card_a_conversation_reopened_is_not_said_again_and_one_the_owner_reopened_still_is(self):
+        """Card #36's proposal #37 merged before its answer, so its building conversation reopened it and pitches the
+        build from #41; the owner reopened Card #40 on GitHub; a conversation reopened Card #45 before #44 closed it
+        again, and the owner reopened it after; the Turn said Card #47 again before reopening it."""
+        self.stack([(41, "card/36-start-work", "main", 2), (46, "card/45-sort", "main", 2)],
+                   [(37, "card/36-start-work", "main", 30, 20), (44, "card/45-sort-first", "main", 50, 10)])
+        self.gh("issue", "open", "acme/ddl", [
+            {"number": number, "title": "Card {}".format(number), "url": "https://github.com/acme/ddl/issues/{}".format(
+                number), "labels": [], "stateReason": "REOPENED", "createdAt": "2026-12-0{}T00:00:00Z".format(day)}
+            for number, day in ((36, 1), (40, 2), (45, 3), (47, 4))])
+        ago = lambda hours: ddl_gate_core.utc_stamp(time.time() - hours * 3600)
+        ddl_gate_core.ledger_event(self.root, "claude", "s", "reopen", ts=ago(10), card=36, repo="acme/ddl")
+        ddl_gate_core.ledger_event(self.root, "claude", "s", "reopen", ts=ago(15), card=45)  # before #44 merged
+        ddl_gate_core.ledger_event(self.root, None, None, "card", ts=ago(3), run="N-1", item="C1", card=47)
+        ddl_gate_core.ledger_event(self.root, None, None, "again", ts=ago(2), run="N-1", item="C1")
+        ddl_gate_core.ledger_event(self.root, "claude", "t", "reopen", ts=ago(1), card=47, repo="acme/ddl")
+        lines = self.brief()
+        self.assertEqual([lines[0]] + [line.split("  ")[0] for line in lines[1:7:2]] + [lines[7]], [
+            "Morning brief: 4 waiting · 2 projects · 3 to decide today",
+            "Said again DDL #40 Card 40", "Said again DDL #47 Card 47", "Build DDL #46 PR 46 (said again)",
+            "Pitches moved to tomorrow 1: Build DDL #41 PR 41"])
+
+    def test_a_proposal_merged_before_its_answer_gets_a_line_that_asks_nothing_and_a_merged_build_none(self):
+        notebook, build = ("design.md", "design-history.md"), ("design.md", "tools/x.py")
+        self.stack([(35, "card/33-later", "main", 5)], [
+            (37, "card/36-start-work", "main", 30, 20, notebook),  # merged before its answer, Go after: the line
+            (43, "card/42-outline", "main", 30, 20, notebook),  # a design change answered Merge before it merged
+            (29, "card/28-fix", "main", 30, 20, build),  # a build
+            (38, "card/34-split", "main", 40, 30, notebook), (39, "card/34-split", "main", 20, 10, build),
+            (32, "card/33-later", "main", 30, 20, notebook),  # its branch has a pull request open again
+            (31, "card/30-old", "main", 24 * 16, 24 * 15, notebook)])  # merged longer than two weeks ago
+        self.answered(37, "go", 19)
+        self.answered(43, "merge", 21)
+        lines, merged = self.brief("--language", "ja"), "判断の前にマージされた構想: DDL #37（Card #36）。作るなら /realize #36"
+        self.assertEqual(lines[0], "朝のブリーフ（待っているピッチ 1 件 · 2 つのプロジェクト · きょう判断するのは 3 件まで）")
+        self.assertEqual(([line for line in lines if "/realize" in line], lines[3]), ([merged], merged))
+        self.assertEqual(self.brief()[3],
+                         "Proposal merged before its answer: DDL #37 (Card #36). /realize #36 builds it")
 
     def test_the_brief_counts_the_retargets_the_ledger_holds_from_the_last_week(self):
         self.stack([(50, "card/50-a", "main", 10)])
@@ -7265,6 +7315,36 @@ class ContextTest(RunFixture):
         self.assertEqual(self.measured("--startup", "--runtime", "claude")["notMeasured"], [
             "startup.notebook", "startup.memory", "startup.skills.plugins", "startup.skills.switchedOff", "notebookForm",
             "notebookWhole"])
+
+    def test_check_in_a_linked_work_tree_sizes_its_notebook_as_the_main_tree_will(self):
+        # A Card's work tree lies below the ledger and keeps no outline file: its notebook is sized all the same, to
+        # the byte as the main tree sizes the same notebook, and the check fails there when its outline is over.
+        line = "\n## Notebook\n\n@.ddl/outline/design.md\n"
+        text = "# Notes\n\n## Experience\n\n" + "".join(
+            "### E{0} Scene {0}\n\nIntro {0}.\n\n1. **Item {0}.** {1}\n\n".format(n, "b" * 400) for n in (1, 2))
+        tree = pathlib.Path(self.root, ".ddl", "trees", "card-1")
+        tree.parent.mkdir(parents=True, exist_ok=True)
+        self.git("worktree", "add", "-q", "-b", "card-1", str(tree))
+        for top in (tree, self.project):
+            with (top / "CLAUDE.md").open("a", encoding="utf-8") as fh:
+                fh.write(line)
+        (tree / "design.md").write_text(text, encoding="utf-8")
+        sized = {host: self.measured("--startup", "--runtime", host, cwd=tree) for host in ("claude", "codex")}
+        self.assertEqual([(got["notebookForm"], got["notebookWhole"]) for got in sized.values()],
+                         [("outline", len(text))] * 2)
+        (self.project / "design.md").write_text(text, encoding="utf-8")
+        for host, got in sized.items():
+            self.assertEqual(got, self.measured("--startup", "--runtime", host))
+        (self.project / "design.md").unlink()
+        largest = max(got["startup"]["notebook"] for got in sized.values())
+        unsized = ["not measured: claude memory", "not measured: codex guidance", "not measured: codex memory"]
+        for limit, told in ((largest, ["CONTEXT_OK"]), (largest - 1, ["{} notebook: {} of {} B".format(
+                host, got["startup"]["notebook"], largest - 1) for host, got in sized.items()
+                if got["startup"]["notebook"] > largest - 1])):
+            with self.subTest(limit=limit), mock.patch.dict(ddl_run.STARTUP_LIMITS, notebook=limit):
+                code, stdout, stderr = self.call("context", "--check", cwd=tree)
+                self.assertEqual((code, stdout.splitlines(), stderr), (int(limit < largest), told + unsized, ""))
+        self.assertFalse((tree / ".ddl").exists())  # sizing derives in memory: nothing is written into the tree
 
     def observed(self, *argv, cwd=None, code=0):
         """The lines `context --observe` prints, with its exit status and nothing on standard error."""

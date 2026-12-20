@@ -1033,7 +1033,7 @@ ADAPTER_PINS = {
 # that is the adversarial verifier's to see.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
     ("validate", "validate", None, 47680),
-    ("draft", "draft", None, 116917),
+    ("draft", "draft", None, 116940),
     ("realize-plan", "realize", 1, 101638),
     ("realize-close", "realize", None, 115299),
     ("reflect", "reflect", None, 61354),

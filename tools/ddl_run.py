@@ -459,7 +459,9 @@ start (the file named under `## Notebook` in the instruction file `status` names
 above the directory: one notebook for both hosts), derived in memory by the gate's own functions (start_notebook) and
 written nowhere: its outline, or the whole notebook where the line of the host's own instruction file names the
 notebook itself or the notebook has no outline; for Codex the text SessionStart injects, its header line included,
-for Claude what its instruction file imports. Beside `startup`, `notebookLine` says what the line under
+for Claude what its instruction file imports. In a linked work tree (a Card's, under `.ddl/trees/`) it is that tree's
+notebook, found and sized as the main tree will find and size it once the branch is there, though no outline file is
+kept in the tree. Beside `startup`, `notebookLine` says what the line under
 `## Notebook` of the host's own instruction files names, as the gate reads it (host_line): the first such line in the
 files the host loads from the directory of the one `status` names (Claude: `CLAUDE.md`, `.claude/CLAUDE.md`,
 `CLAUDE.local.md`, and `AGENTS.md` where that directory holds no `CLAUDE.md` of either form; Codex: `AGENTS.md`; the
@@ -618,15 +620,19 @@ days. For each whose notebook's `## GitHub` names a repository it reads with gh 
 proposal pitch, a ready one a build pitch), the open Cards of the Card repository (the Turn contract's Card line, else
 that one) and the closed pull requests, merged or not. A pitch whose head the owner answered (in the project's answer
 store) is not asked again, a proposal held so counts as held, and a draft whose proposal got Go is being built. It
-asks, in this order and oldest first within each, the Cards said again (reopened: their pull request when one is open
-on their `card/<n>-` branch), a pull request another open one is stacked on (`（上に #41 が乗っている）`, so it comes
-before the one on it, which says `（#38 の上に積んだ）`), build pitches, proposal pitches and Choose Cards,
-at most 3 a day less the decisions recorded for the day (`brief/<date>.json`; `--date` names another day; a Hold is
-none): `実装 DDL #32 聞き直しをなくす（夜に Turn が作った）  [マージ / 修正 / 見送り / 保留]`, each followed by its page
+asks, in this order and oldest first within each, the Cards said again (reopened, unless a `reopen` line the gate
+wrote for a conversation of the project names it after its last merge and no Turn's `again` does: their pull request
+when one is open on their `card/<n>-` branch), a pull request another open one is stacked on
+(`（上に #41 が乗っている）`, so it comes before the one on it, which says `（#38 の上に積んだ）`), build pitches, proposal
+pitches and Choose Cards, at most 3 a day less the decisions recorded for the day (`brief/<date>.json`; `--date`
+names another day; a Hold is none): `実装 DDL #32 聞き直しをなくす（夜に Turn が作った）  [マージ / 修正 / 見送り / 保留]`, each followed by its page
 and, for a pull request, its head and project, which a `pr` preparation names; the rest in one line (`あすに回したピッチ
-1 件: 構想 DDL #34 …`). Then a line per project without `## GitHub` (its name and the Git reviews waiting) and per
-project gh could not read (why, and the Git reviews this machine's records show waiting), and three lines over all of
-them: `聞かずに解決した直し 6 件: DDL 2 · Lantern 4 / 夜に上がった Card 3 枚（DDL 1 · Lantern 2）` (pull requests merged in
+1 件: 構想 DDL #34 …`). Then a line per proposal merged before its answer, which asks nothing (a pull request of a
+`card/<n>-` branch that changed the notebook and its history alone, merged in the last 14 days with no answer recorded
+before, and no later one of its branch open or merged):
+`判断の前にマージされた構想: DDL #37（Card #36）。作るなら /realize #36`; a line per project without `## GitHub` (its
+name and the Git reviews waiting) and per project gh could not read (why, and the Git reviews this machine's records
+show waiting), and three lines over all of them: `聞かずに解決した直し 6 件: DDL 2 · Lantern 4 / 夜に上がった Card 3 枚（DDL 1 · Lantern 2）` (pull requests merged in
 the last 24 hours that close a Card, with no answer of the owner's recorded for them; open Cards made in the last 24
 hours), `進めているもの: Stage 2 · Turn 3 / 置いてある構想 2 枚` (Runs with an unfinished item, Turn Runs whose mandate
 lasts; proposals held) and `並べて作った PR 4 本 · 積んだ PR 2 本（付け替え 1 回、見送りで捨てた 1 本）` (the Cards' pull
@@ -7575,6 +7581,18 @@ def host_guidance(host, decision):
     return NOT_MEASURED if source is None else file_size(source)
 
 
+def measured_project(cwd=None):
+    """The gate's project_decision for `cwd` (the working directory) as `context --startup` and `--check` size it: in a
+    linked work tree that lies below the ledger (a Card's, `.ddl/trees/<name>`, where the gate looks for no notebook)
+    marked `asMain`, so that the tree's notebook is found and sized as the main tree will find and size it once the
+    branch is there (the gate's notebook_top), though no outline file is kept there. A linked work tree elsewhere is
+    found so already."""
+    decision = gate.project_decision(os.path.abspath(cwd) if cwd else os.getcwd())
+    if decision["ddl"] and gate.below_ledger(gate.project_root(decision), gate.ledger_root(decision)):
+        decision["asMain"] = True
+    return decision
+
+
 def startup_notebook(host, decision):
     """(bytes, {notebookForm, notebookWhole, notebookLine, notebookScenes?, notebookSections?}) of the notebook a
     session of `host` starts with: the UTF-8 bytes of what its context then holds (the gate's start_notebook, which
@@ -7633,7 +7651,7 @@ def startup_sizes(host, cwd=None):
     plugin lists are not looked for and no settings file is read, so `skills.plugins` and `skills.switchedOff` are
     `not measured`: `count` and `bytes` are of the two skill directories alone, the skills a host's settings switch
     off among them."""
-    decision = gate.project_decision(os.path.abspath(cwd) if cwd else os.getcwd())
+    decision = measured_project(cwd)
     if not decision["ddl"]:
         return {"project": False}
     top, home = gate.project_root(decision), os.path.expanduser("~")
@@ -7679,7 +7697,7 @@ def startup_check(cwd=None):
         unsized += ["{}: {} {}".format(NOT_MEASURED, host, name) for name in missing]
         unread = unread or "notebook" in missing
     try:
-        notebook = gate.read_notebook(gate.project_decision(os.path.abspath(cwd) if cwd else os.getcwd()))
+        notebook = gate.read_notebook(measured_project(cwd))
         problem = notebook and gate.fence_problem(notebook[1], notebook[0])
     except Exception:
         problem = None  # the sizes above already say what could not be read
@@ -9316,7 +9334,7 @@ BRIEF_WEEK = 7  # days the line of pull requests made side by side and stacked s
 BRIEF_GROUPS = ("again", "stacked", "build", "proposal", "choose")  # the order the brief asks in
 BRIEF_FIELDS = {"open": "number,title,url,headRefName,headRefOid,baseRefName,isDraft,createdAt",
                 "cards": "number,title,url,labels,stateReason,createdAt",
-                "closed": "number,headRefName,baseRefName,createdAt,mergedAt,closingIssuesReferences"}
+                "closed": "number,headRefName,baseRefName,createdAt,mergedAt,closingIssuesReferences,files"}
 BRIEF_TEXT = {
     "ja": {"head": "朝のブリーフ（待っているピッチ {} 件 · {} つのプロジェクト · きょう判断するのは {} 件まで）",
            "kinds": {"again": "再発", "build": "実装", "proposal": "構想", "choose": "選ぶ"},
@@ -9326,6 +9344,7 @@ BRIEF_TEXT = {
            "page": "    {}（版 {}、{}）", "carried": "あすに回したピッチ {} 件: {}", "nothing": "判断を待つものはありません",
            "solved": "聞かずに解決した直し {} 件", "raised": "夜に上がった Card {} 枚", "split": ": {}", "each": "（{}）",
            "progress": "進めているもの: Stage {} · Turn {}", "held": "置いてある構想 {} 枚",
+           "merged": "判断の前にマージされた構想: {} #{}（Card #{}）。作るなら /realize #{}",
            "nogithub": "{}: ## GitHub なし。待っている Git review {} 件",
            "unread": "{}: GitHub を読めませんでした（{}）。この機械の記録では、待っている Git review {} 件"},
     "en": {"head": "Morning brief: {} waiting · {} · {} to decide today",
@@ -9337,6 +9356,7 @@ BRIEF_TEXT = {
            "nothing": "Nothing waits for your decision", "solved": "Fixes solved without asking {}",
            "raised": "Cards raised overnight {}", "split": ": {}", "each": " ({})",
            "progress": "In progress: Stage {} · Turn {}", "held": "held proposals {}",
+           "merged": "Proposal merged before its answer: {} #{} (Card #{}). /realize #{} builds it",
            "nogithub": "{}: no ## GitHub; Git reviews waiting {}",
            "unread": "{}: GitHub could not be read ({}); this machine's records show Git reviews waiting {}"}}
 
@@ -9362,10 +9382,10 @@ def brief_command(argv):
 
 def brief_lines(language, day, now):
     """The morning brief: the head line, the asks (at most BRIEF_ASKS less the day's decisions that are no Hold), each
-    with its page, the rest in one line, a line per project without `## GitHub` or that gh could not read, then the
-    fixes solved without asking and the Cards raised in the last BRIEF_HOURS, the work in progress and the
-    proposals held, and the pull requests made side by side and stacked in the last BRIEF_WEEK days, over every
-    project seen in the last BRIEF_DAYS (brief_project)."""
+    with its page, the rest in one line, a line per proposal merged before its answer (brief_merged), a line per
+    project without `## GitHub` or that gh could not read, then the fixes solved without asking and the Cards raised
+    in the last BRIEF_HOURS, the work in progress and the proposals held, and the pull requests made side by side and
+    stacked in the last BRIEF_WEEK days, over every project seen in the last BRIEF_DAYS (brief_project)."""
     text = BRIEF_TEXT[language]
     counted = sum(entry.get("action") != "wait" for entry in gate.brief_decisions(day))
     room = max(0, BRIEF_ASKS - counted)
@@ -9391,6 +9411,7 @@ def brief_lines(language, day, now):
             item["word"], item["name"], item["number"], item["title"]) for item in rest)))
     if not items:
         lines.append(text["nothing"])
+    lines += [line for project in found for line in project["merged"]]  # no ask: they count as no decision
     lines += [project["line"] for project in found if project["line"]]
 
     def split(key, wrap):
@@ -9428,17 +9449,67 @@ def brief_retargets(root, now):
                for event in rows)
 
 
+def brief_reopened(root, repo, github, closes):
+    """The Cards of `repo` that a conversation of the project at `root` reopened, which are no Card said again: a
+    `reopen` line of its ledger (the gate writes it when a `gh issue reopen` passes; one without a repository names
+    `github`, where gh takes the project's calls) names the Card no earlier than the last merge that closed it
+    (`closes`: {Card: seconds}), and no `again` line of a Turn names it since. A Card the owner reopens on GitHub
+    leaves no such line, nor does a ledger that cannot be read: those stay said again."""
+    rows = gate.ledger_rows(root, ('"kind":"reopen"', '"kind":"again"', '"kind":"card"'))
+    items = {(event.get("run"), event.get("item")): event.get("card") for event in rows if event.get("kind") == "card"}
+    found, said = set(), set()
+    for event in rows:
+        kind = event.get("kind")
+        card = items.get((event.get("run"), event.get("item"))) if kind == "again" else event.get("card")
+        if kind not in ("reopen", "again") or type(card) is not int \
+                or (gate.iso_seconds(event.get("ts")) or 0) < closes.get(card, 0):
+            continue
+        if kind == "again":
+            said.add(card)
+        elif isinstance(repo, str) and str(event.get("repo") or github).casefold() == repo.casefold():
+            found.add(card)
+    return found - said
+
+
+def brief_merged(decision, closed, heads, answers, now):
+    """[(pull request number, Card)] of the proposals merged before their answer: a pull request of `closed` from a
+    `card/<n>-` branch that changed the notebook and its history alone (gate.notebook_files), merged in the last
+    BRIEF_DAYS days with no answer recorded here before it merged (`answers`: a design change pitched as a build and
+    merged is answered), and no later pull request of its branch open (`heads`: open ones by branch) or merged."""
+    found, names = [], None
+    for pull in closed:
+        branch, merged = pull.get("headRefName"), gate.iso_seconds(pull.get("mergedAt"))
+        card = re.match(r"card/([1-9][0-9]{0,8})-", str(branch))
+        files = pull.get("files") if isinstance(pull.get("files"), list) else []
+        paths = [entry.get("path") for entry in files if isinstance(entry, dict)]
+        if not card or merged is None or merged < now - BRIEF_DAYS * 86400 or not paths \
+                or len(paths) >= gate.PR_FILES or branch in heads:
+            continue
+        if any(other.get("headRefName") == branch and (gate.iso_seconds(other.get("mergedAt")) or 0) > merged
+               for other in closed):
+            continue
+        if any((gate.iso_seconds(record.get("answeredAt")) or now) <= merged
+               for record in answers.get(pull["number"], [])):
+            continue
+        if names is None:
+            names = gate.notebook_files(gate.Place(decision, gate.project_root(decision)))
+        if all(isinstance(path, str) and path.casefold() in names for path in paths):
+            found.append((pull["number"], int(card[1])))
+    return found
+
+
 def brief_project(entry, now, text, language):
-    """What the brief takes from one project of the record (`entry`): {name, items, line, solved, raised, stage, turn,
-    held, side, onto, dropped}; None when its root is no DDL project any more. Without `## GitHub`, or when gh cannot
-    read it, `line` says so with the Git reviews waiting here, and nothing is asked of it."""
+    """What the brief takes from one project of the record (`entry`): {name, items, line, merged, solved, raised,
+    stage, turn, held, side, onto, dropped}; None when its root is no DDL project any more. Without `## GitHub`, or
+    when gh cannot read it, `line` says so with the Git reviews waiting here, and nothing is asked of it. A Card
+    reopened is said again unless a conversation of this project reopened it (brief_reopened)."""
     root = entry["root"]
     decision = gate.project_decision(root)
     if gate.ledger_root(decision) != root:
         return None
     stage, turn = brief_runs(root, now)
-    found = {"name": entry["name"], "items": [], "line": None, "solved": 0, "raised": 0, "stage": stage, "turn": turn,
-             "held": 0, "side": 0, "onto": 0, "dropped": 0, "retargeted": brief_retargets(root, now)}
+    found = {"name": entry["name"], "items": [], "line": None, "merged": [], "solved": 0, "raised": 0, "stage": stage,
+             "turn": turn, "held": 0, "side": 0, "onto": 0, "dropped": 0, "retargeted": brief_retargets(root, now)}
     notebook = gate.notebook_file_text(decision, gate.project_root(decision))
     github = gate.github_section(notebook)[0]
     reviews = sum(str(marker.get("current")).startswith("G-")
@@ -9477,6 +9548,19 @@ def brief_project(entry, now, text, language):
         base = pull.get("baseRefName")
         return base if isinstance(base, str) and gate.PR_BRANCH.fullmatch(base) else None
 
+    closes = {}  # a Card's number: when the last pull request that closes it merged
+    for pull in closed:
+        refs, merged = pull.get("closingIssuesReferences"), gate.iso_seconds(pull.get("mergedAt"))
+        numbers = [ref.get("number") for ref in refs if isinstance(ref, dict) and gate.same_repository(ref, place)] \
+            if isinstance(refs, list) else []
+        for number in numbers + [card_of(pull.get("headRefName"))]:
+            if merged is not None and type(number) is int:
+                closes[number] = max(merged, closes.get(number, merged))
+    reopened = brief_reopened(root, place, github, closes)
+
+    def again(issue):  # said again: reopened, and not by one of this project's conversations
+        return issue is not None and issue.get("stateReason") == "REOPENED" and issue["number"] not in reopened
+
     def item(group, word, number, title, at, url, head=None, pitch=None, note=""):
         options = "[{}]".format(" / ".join(option["label"] for option in gate.PITCHES[pitch][1][language])) \
             if pitch else ""
@@ -9506,21 +9590,23 @@ def brief_project(entry, now, text, language):
             continue  # its proposal got Go: it is being built
         issue = cards.get(card)
         on = [other for other in stacked.get(pull.get("headRefName"), []) if other != number]
-        again = issue is not None and issue.get("stateReason") == "REOPENED"
+        said = again(issue)
         under = lower(pull)
-        note = text["said"] if again else text["stacked"].format(" ".join("#{}".format(n) for n in on)) if on else \
+        note = text["said"] if said else text["stacked"].format(" ".join("#{}".format(n) for n in on)) if on else \
             text["upper"].format("#{}".format(heads[under]) if under in heads else under) if under else \
             text["away"] if issue is not None and "Away" in held(issue) else ""
         pitch = "proposal" if draft else "build"
-        found["items"].append(item("again" if again else "stacked" if on else pitch, pitch, number, pull.get("title"),
+        found["items"].append(item("again" if said else "stacked" if on else pitch, pitch, number, pull.get("title"),
                                    pull.get("createdAt"), pull.get("url"), head, pitch, note))
     for issue in issues:
         if issue["number"] in asked:
             continue
-        group = "again" if issue.get("stateReason") == "REOPENED" else "choose" if "Choose" in held(issue) else None
+        group = "again" if again(issue) else "choose" if "Choose" in held(issue) else None
         if group:
             found["items"].append(item(group, group, issue["number"], issue.get("title"), issue.get("createdAt"),
                                        issue.get("url")))
+    found["merged"] = [text["merged"].format(entry["name"], number, card, card)
+                       for number, card in brief_merged(decision, closed, heads, answers, now)]
     found["raised"] = sum(recent(issue.get("createdAt")) for issue in issues)
     found["solved"] = sum(recent(pull.get("mergedAt")) and not answers.get(pull["number"])
                           and bool(pull.get("closingIssuesReferences") or card_of(pull.get("headRefName")))

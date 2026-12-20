@@ -8310,6 +8310,18 @@ class TurnCardTest(GrantAnswers):
         self.assertEqual(self.refusal("claude", "gh issue reopen 42 --repo acme/app-cards", session_id="old"),
                          ddl_gate.CARD_HELD.format(42, 'Turn · Claude "undo"', "0 minutes", 30))
 
+    def test_a_card_this_conversation_reopens_leaves_a_reopen_line_and_a_refused_reopen_none(self):
+        """The morning brief tells a Card a conversation reopened from one the owner said again by this line."""
+        root = os.path.realpath(str(self.root))
+        self.assertEqual(self.outcome("claude", self.shell("claude", "gh issue reopen 41 --repo acme/app-cards"))[0],
+                         "allow")
+        self.assertEqual([(row["host"], row["session"], row["card"], row["repo"])
+                          for row in events(root, kind="reopen")], [("claude", "claude", 41, "acme/app-cards")])
+        ddl_gate.ledger_event(root, "codex", "stage", "owner", card=42, work="Stage", line="Stage · Codex")
+        self.assertEqual(self.refusal("claude", "gh issue reopen 42 --repo acme/app-cards"),
+                         ddl_gate.CARD_HELD.format(42, "Stage · Codex", "0 minutes", 30))
+        self.assertEqual([row["card"] for row in events(root, kind="reopen")], [41])
+
     def test_a_card_call_of_another_shape_is_refused(self):
         form = "is no Card call of grant {}".format(self.ident)
         for command in ("gh issue create --repo acme/other --title x --body y",
