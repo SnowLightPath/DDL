@@ -17,13 +17,22 @@ cut short) is passed over: the module's source is compiled instead, so the cache
 never change a decision. Otherwise the interpreter's own bytecode settings apply, except that no bytecode is
 written beside a source: never a `__pycache__` beside the sources (dist/, a project's copy, the repository).
 A gate whose code cannot be loaded at all fails open: a hook event gets a warning and is allowed, a
-subcommand exits 2.
+subcommand exits 2. A Python older than MINIMUM (macOS's /usr/bin/python3 is 3.9, and a host whose PATH begins
+with /usr/bin runs it for a bare `python3`, as a documented `python3 …/ddl_gate.py <subcommand>` does) starts the
+gate again under the newest `python3.<minor>` of MINIMUM or later it finds (newer_python); without one the gate
+fails open as above, its line naming that interpreter, its version and the fix. This file stays readable by such an
+interpreter, so that it can do either.
 """
 import os
 import stat  # loaded by os already
 import sys
 
 CACHE = "pycache"  # the same name as ddl_gate_core.CACHE
+MINIMUM = (3, 11)  # the oldest Python the gate runs under
+# Where a newer Python is looked for after PATH when an older one runs the gate (newer_python): Homebrew on Apple
+# silicon and on Intel, and the python.org installer.
+PLACES = ("/opt/homebrew/bin", "/usr/local/bin", "/Library/Frameworks/Python.framework/Versions/Current/bin")
+AGAIN = "DDL_GATE_NEWER_PYTHON"  # set while the gate starts again under a newer Python, so that it never loops
 # The words the core answers as subcommands (status, cards, the preparations, and ddl_gate_core.RUN_WORDS). They are
 # named here because a missing core cannot name them; tools/test_ddl_run.py pins them to the core's. Any other
 # first argument, a hook event or not, fails open when the core is missing: a hook must never deny by accident.
@@ -113,19 +122,56 @@ def load_core():
     return ddl_gate_core
 
 
+def fail_open(argv, said, warning):
+    """A subcommand prints `said` and exits 2; any other first argument, a hook event or not, is allowed with
+    `warning` as the message the host shows: a hook must never deny by accident."""
+    if argv[:1] and argv[0] in SUBCOMMANDS:
+        print(said, file=sys.stderr)
+        return 2
+    import json
+    print(json.dumps({"systemMessage": warning}))
+    return 0
+
+
+def too_old():
+    """The line for an interpreter older than MINIMUM: the one that ran, its version, and the fix."""
+    least = "{}.{}".format(*MINIMUM)
+    return ("DDL gate: Python {}.{}.{} at {} is older than {}, the least the gate runs under; install DDL again with "
+            "`bash bin/install.sh` under Python {} or later").format(
+                *sys.version_info[:3], sys.executable or "an unknown path", least, least)
+
+
+def newer_python():
+    """A `python3.<minor>` of MINIMUM or later to run the gate in place of an older Python, the newest first, looked
+    for on PATH and then in PLACES; None without one. Its name says its version, so it is not started to be asked."""
+    places = [place for place in os.environ.get("PATH", "").split(os.pathsep) if place] + list(PLACES)
+    for minor in range(MINIMUM[1] + 20, MINIMUM[1] - 1, -1):
+        for place in places:
+            path = os.path.join(place, "python3.{}".format(minor))
+            if os.path.isfile(path) and os.access(path, os.X_OK):
+                return path
+    return None
+
+
 def main(argv):
+    if sys.version_info < MINIMUM:  # a tuple compare: a call outside a DDL project stays as fast as before
+        newer = None if os.environ.get(AGAIN) else newer_python()
+        if newer:  # start again under it, with the same arguments and the input nothing has read yet
+            os.environ[AGAIN] = sys.executable or "an older Python"
+            flags = ["-I"] if sys.flags.isolated else []
+            try:
+                os.execv(newer, [newer] + flags + [os.path.abspath(__file__)] + list(argv))
+            except OSError:
+                pass  # the line below names the Python that ran
+        line = too_old()
+        return fail_open(argv, line + ".", line + "; the call was allowed (fail-open).")
+    os.environ.pop(AGAIN, None)  # what the gate starts sees the caller's environment
     try:
         core = load_core()
     except Exception as exc:  # fail-open: a gate whose code is missing or broken must never deny by accident
         problem = "{}: {}".format(type(exc).__name__, exc)
-        if argv[:1] and argv[0] in SUBCOMMANDS:
-            print("DDL gate: the gate's code could not be loaded ({}); install DDL again.".format(problem),
-                  file=sys.stderr)
-            return 2
-        import json
-        print(json.dumps({"systemMessage": "DDL gate: internal error ({}); the call was allowed (fail-open)."
-                          .format(problem)}))
-        return 0
+        return fail_open(argv, "DDL gate: the gate's code could not be loaded ({}); install DDL again.".format(problem),
+                         "DDL gate: internal error ({}); the call was allowed (fail-open).".format(problem))
     core.ENTRY = __file__
     return core.main(argv)
 

@@ -32,10 +32,11 @@ both come from `hosts/<host>/guidance.md`).
              the place of a link (whose target is named and left as it is) and of a file that begins
              with the marker line, and is refused, with the file kept, where anything else is
   doctor     build dist/, check every link, copy and merged entry (a copy is OK only as a regular file
-             equal to the marker line and the bytes in dist/), report a retired link as not OK until
-             install removes it, probe the configured hooks in a temporary home (an unreviewed commit
-             or push is denied; on Claude an edit inside a mandate written into that home's store is
-             allowed), run the gate's tests, check the gate's mandate store, say whether the current
+             equal to the marker line and the bytes in dist/; a hook command is compared without its
+             first word) and the interpreter the hook commands name, report a retired link as not OK
+             until install removes it, probe the configured hooks in a temporary home (an unreviewed
+             commit or push is denied; on Claude an edit inside a mandate written into that home's
+             store is allowed), run the gate's tests, check the gate's mandate store, say whether the current
              directory is a DDL project and, in one, which selected host has no instruction file of
              its own there (below), print what a session of each host starts with there (the
              start-up check, below), and audit the user-level settings for exits (below); prints
@@ -81,8 +82,16 @@ appended after any group that already carries a DDL command (one whose `command`
 values when the key is absent (a different existing value is kept and reported by `doctor`).
 Codex `hooks.json` gets the same `hooks` treatment. The hook commands are rewritten for the user
 level: `$CLAUDE_PROJECT_DIR/.claude/hooks/ddl_gate.py` becomes `$HOME/.claude/hooks/ddl_gate.py`,
-and the Codex `git rev-parse` form becomes `$HOME/.codex/hooks/ddl_gate.py`. The first time a file
-is changed, a copy is kept next to it as `<name>.ddl-backup`.
+and the Codex `git rev-parse` form becomes `$HOME/.codex/hooks/ddl_gate.py`; the leading `python3`
+becomes the interpreter that runs install, quoted for the shell: the `python3` found on PATH when it
+is that very interpreter (a name such as `/opt/homebrew/bin/python3`, which follows its upgrades),
+else the interpreter's own path. A host whose PATH begins with an older `python3` (macOS
+`/usr/bin/python3` is 3.9) so still runs the hook under the one that installed it. The gate needs
+Python 3.11 or later: install refuses an older one with one line that names it and the command that
+runs install again under a newer one, doctor reports an older one that runs it as not OK and checks
+the interpreter the installed hook commands name (missing, older or a bare name is not OK), and
+uninstall works under any version. `--project` keeps the bare `python3`: a project's files go to
+other machines. The first time a file is changed, a copy is kept next to it as `<name>.ddl-backup`.
 
 The exit audit (doctor). An exit leaves the machine or cannot be undone: a push, pull request and
 release commands, publishing a package or an image, a transfer to another machine, a branch-moving
@@ -205,7 +214,8 @@ install. doctor checks that only its owner can enter it; its hook probes and its
 gate's tests get a disposable store, so doctor never writes into the durable one: the mandate the
 Claude probe needs is written into the probe's own temporary home.
 
-Standard library only; python3 is the same dependency the gate hook has.
+Standard library only; Python 3.11 or later, the same dependency the gate hook has. The file stays
+readable by an older Python, so that install and doctor can say it is too old.
 """
 import argparse
 import ast
@@ -215,6 +225,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -227,6 +238,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILLS = ["ddl-protocol", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn",
           "watch"]
 GATE_MARK = "ddl_gate.py"
+# The oldest Python the gate runs under (MINIMUM in tools/ddl_gate.py): install refuses an older one, doctor reports
+# one that runs it or that the hook commands name. This file stays readable by an older one, so that it can say so.
+MINIMUM_PYTHON = (3, 11)
 # The gate's files under each runtime's hooks/: the entry the settings name, the code it loads from beside itself,
 # and the Run subcommands that code imports. Each is linked, checked and removed on its own.
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
@@ -513,9 +527,20 @@ def grant_store():
     return pathlib.Path(os.path.abspath(base))
 
 
-def fragment_for(rt):
+def hook_python():
+    """The interpreter the user-level hook commands name: this one, which runs install. The `python3` found on PATH
+    when it is this very interpreter (a name such as /opt/homebrew/bin/python3, which follows its upgrades), else
+    this interpreter's own path. A host whose PATH begins with an older `python3` still runs this one."""
+    found = shutil.which("python3")
+    if found and os.path.realpath(found) == os.path.realpath(sys.executable):
+        return os.path.abspath(found)
+    return sys.executable
+
+
+def fragment_for(rt, python=None):
     """The adapter's settings with the hook commands rewritten for the user level; read from dist/ when
-    it is built, otherwise generated in memory (uninstall needs no dist/)."""
+    it is built, otherwise generated in memory (uninstall needs no dist/). With `python`, each command
+    begins with that interpreter's path where the adapter's begins with `python3`."""
     path = ROOT / rt["fragment"]
     if path.is_file():
         data = load_json(path)
@@ -527,9 +552,38 @@ def fragment_for(rt):
         for group in groups:
             for hook in group.get("hooks", []):
                 hook["command"] = hook["command"].replace(old, new)
+                if python and hook["command"].startswith("python3 "):
+                    hook["command"] = shlex.quote(python) + hook["command"][len("python3"):]
     data.pop("$comment", None)
     data.pop("description", None)
     return data
+
+
+# A hook command's first word, as the shell reads it (quoted pieces and plain characters up to a blank), and the rest.
+FIRST_WORD = re.compile(r"""\s*((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+)\s*(.*)""", re.S)
+
+
+def command_interpreter(command):
+    """(the program a hook command runs, the rest of the command); (None, the command) when its first word cannot be
+    read. The program of a DDL hook command is the interpreter that runs the gate."""
+    match = FIRST_WORD.fullmatch(command)
+    if not match:
+        return None, command
+    try:
+        words = shlex.split(match.group(1))
+    except ValueError:
+        return None, command
+    return (words[0] if len(words) == 1 else None), match.group(2)
+
+
+def without_interpreter(group):
+    """A hook group with the first word left out of each command: doctor compares an installed group with the
+    adapter's whatever interpreter install named."""
+    hooks = group.get("hooks") if isinstance(group, dict) else None
+    if not isinstance(hooks, list):
+        return group
+    return dict(group, hooks=[dict(h, command=command_interpreter(h["command"])[1])
+                              if isinstance(h, dict) and isinstance(h.get("command"), str) else h for h in hooks])
 
 
 def is_ddl_group(group):
@@ -598,14 +652,15 @@ def unmerge(settings, frag):
 
 
 def merged_state(settings, frag):
-    """(present, missing, differing) entries of the fragment inside settings, for doctor."""
+    """(present, missing, differing) entries of the fragment inside settings, for doctor. A hook group is
+    present whatever interpreter its commands begin with (doctor_hook_python checks that one)."""
     present, missing, differing = [], [], []
     for event, groups in frag.get("hooks", {}).items():
-        have = [g for g in section(section(settings, "hooks"), event, list) if is_ddl_group(g)]
+        have = [without_interpreter(g) for g in section(section(settings, "hooks"), event, list) if is_ddl_group(g)]
         for g in groups:
             words = g["hooks"][0]["command"].split()
             what = words[2] if len(words) > 2 else words[-1]
-            (present if g in have else missing).append(f"hooks.{event} ({what})")
+            (present if without_interpreter(g) in have else missing).append(f"hooks.{event} ({what})")
     for key, value in frag.get("env", {}).items():
         got = section(settings, "env").get(key)
         (present if got == value else differing if got is not None else missing).append(f"env.{key}")
@@ -733,6 +788,8 @@ def cmd_install(args, report):
     if args.project:
         return install_project(args, report)
     keys = selected_runtimes(args)
+    python = hook_python()  # the hook commands name this interpreter, not a bare python3
+    report.info(f"the hook commands run {python} (Python {version_text(sys.version_info[:3])})")
     # Settings files left unmerged and copies whose place may not be looked at: they alone make install exit 1,
     # as other `not OK` lines never did.
     refused = 0
@@ -792,7 +849,7 @@ def cmd_install(args, report):
                     link.parent.rmdir()
             report.good(f"remove {pretty(link)} (was {old}; DDL no longer installs it)")
         settings_path = base / rt["settings"]
-        fragment = fragment_for(rt)
+        fragment = fragment_for(rt, python)
         settings, problem = user_settings(settings_path)
         problem = problem or misplaced(settings, fragment)
         if problem:  # the file is the user's: what cannot be merged into safely is left exactly as it is
@@ -2369,6 +2426,79 @@ def gate_suite():
     return False, "FAILED: " + ", ".join(parts)
 
 
+def version_text(version):
+    """A version tuple as Python writes it: (3, 11) as 3.11."""
+    return ".".join(str(part) for part in version)
+
+
+def older_python(argv):
+    """The line for install or doctor run by a Python older than MINIMUM_PYTHON: the least one, the version and the
+    path that ran, and the command that runs it again under a newer interpreter."""
+    least = version_text(MINIMUM_PYTHON)
+    again = " ".join(shlex.quote(word) for word in [str(ROOT / "bin" / "ddl_setup.py"), *argv])
+    return (f"DDL needs Python {least} or later, and this is Python {version_text(sys.version_info[:3])} at "
+            f"{sys.executable or 'an unknown path'}; run it again with a newer interpreter: "
+            f"<path to python{least} or later> {again}")
+
+
+VERSION_PROBE = "import sys; print('%d.%d.%d' % sys.version_info[:3])"
+
+
+def python_version(path):
+    """(the version of the interpreter at `path` as a tuple, None), or (None, why it could not be told)."""
+    try:
+        proc = subprocess.run([path, "-I", "-c", VERSION_PROBE], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=10)
+    except subprocess.TimeoutExpired:
+        return None, "it did not answer within 10 seconds"
+    except OSError as error:
+        return None, error.strerror or type(error).__name__
+    found = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)\s*", proc.stdout)
+    if proc.returncode or not found:
+        return None, "it did not print its version"
+    return tuple(int(part) for part in found.groups()), None
+
+
+def hook_interpreters(settings):
+    """The interpreters the DDL hook commands in settings begin with, each once in the order met; None stands for a
+    first word that cannot be read."""
+    found = []
+    for groups in section(settings, "hooks").values():
+        for group in groups if isinstance(groups, list) else []:
+            for hook in group["hooks"] if is_ddl_group(group) else []:
+                command = hook.get("command") if isinstance(hook, dict) else None
+                if isinstance(command, str) and GATE_MARK in command:
+                    word = command_interpreter(command)[0]
+                    if word not in found:
+                        found.append(word)
+    return found
+
+
+def doctor_hook_python(settings_path, settings, report):
+    """The interpreter the installed hook commands name must be there and be MINIMUM_PYTHON or later. A bare name is
+    not OK either: the host runs whichever comes first on its own PATH, which can be an older one (macOS
+    /usr/bin/python3 is 3.9, and a host's PATH can begin with /usr/bin)."""
+    least = version_text(MINIMUM_PYTHON)
+    for word in hook_interpreters(settings):
+        said = f"{pretty(settings_path)}: the hook commands run {word}"
+        if word is None:
+            report.fail(f"{pretty(settings_path)}: a hook command's first word cannot be read (run install)")
+        elif "/" not in word:
+            report.fail(f"{said}, whichever comes first on the host's PATH, which may be older than Python {least} "
+                        "(run install to name the interpreter's path)")
+        elif not (os.path.isfile(word) and os.access(word, os.X_OK)):
+            report.fail(f"{said}, which is missing (run install under Python {least} or later)")
+        else:
+            version, problem = python_version(word)
+            if version is None:
+                report.fail(f"{said}, whose version could not be told ({problem})")
+            elif version < MINIMUM_PYTHON:
+                report.fail(f"{said}, which is Python {version_text(version)}, older than {least} "
+                            f"(run install under Python {least} or later)")
+            else:
+                report.good(f"{said} (Python {version_text(version)})")
+
+
 def cmd_doctor(args, report):
     keys = selected_runtimes(args)
     for key in keys:
@@ -2419,6 +2549,7 @@ def cmd_doctor(args, report):
             report.fail(f"{pretty(settings_path)}: {m} missing (run install)")
         for d in differing:
             report.info(f"{pretty(settings_path)}: {d} has another value (kept; DDL's is not applied)")
+        doctor_hook_python(settings_path, settings, report)
         doctor_git_hooks(key, base, settings, report)
         if key == "codex":
             config = base / "config.toml"
@@ -2531,9 +2662,14 @@ def main(argv):
         parser.error("--project applies to install only")
     if args.strict and args.command != "doctor":
         parser.error("--strict applies to doctor only")
+    old = sys.version_info < MINIMUM_PYTHON  # uninstall works under any version
+    if old and args.command == "install" and not args.project:  # the hook commands would name this interpreter
+        raise SystemExit(visible(older_python(argv)))
     report = Report(dry_run=args.dry_run)
     if args.dry_run:
         print("(dry run: nothing is written)")
+    if old and args.command == "doctor":
+        report.fail(older_python(argv))
     try:
         if args.command in ("install", "doctor"):
             ensure_dist(report)

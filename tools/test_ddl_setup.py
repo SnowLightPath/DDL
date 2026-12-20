@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -324,6 +325,75 @@ class SetupTest(unittest.TestCase):
         self.install()
         for runtime in RUNTIMES:
             self.assertEqual(len(self.read_settings(runtime)["hooks"]["PreToolUse"]), 1)
+
+    def hook_commands(self, runtime):
+        """Every DDL hook command in the runtime's user settings."""
+        return [hook["command"] for groups in self.read_settings(runtime)["hooks"].values() for group in groups
+                for hook in group["hooks"] if "ddl_gate.py" in hook["command"]]
+
+    def test_install_names_its_own_interpreter_in_the_hook_commands_and_doctor_accepts_it(self):
+        out = self.install()
+        version = ".".join(map(str, sys.version_info[:3]))
+        named = {ddl_setup.command_interpreter(command)[0]
+                 for runtime in RUNTIMES for command in self.hook_commands(runtime)}
+        self.assertEqual(len(named), 1, named)
+        python = named.pop()
+        self.assertEqual((os.path.isabs(python), os.path.realpath(python)), (True, os.path.realpath(sys.executable)))
+        self.assertIn(f"info      the hook commands run {python} (Python {version})\n", out)
+        for runtime, home in (("claude", '"$HOME"/.claude/hooks/'), ("codex", '"$HOME/.codex/hooks/')):
+            for command in self.hook_commands(runtime):
+                self.assertTrue(command.startswith(shlex.quote(python) + " " + home), command)
+        code, lines = self.doctor("--claude", "--codex")
+        self.assertEqual(code, 0, lines)
+        for rt in RUNTIMES.values():
+            line = f"OK        ~/{rt['home']}/{rt['settings']}: the hook commands run {python} (Python {version})"
+            self.assertIn(line, lines)
+
+    def test_the_hook_interpreter_is_the_python3_on_path_only_when_that_is_the_installing_one(self):
+        same, other, empty = self.base / "same", self.base / "other", self.base / "empty"
+        for directory in (same, other, empty):
+            directory.mkdir()
+        (same / "python3").symlink_to(os.path.realpath(sys.executable))  # a stable name that follows upgrades
+        (other / "python3").write_text("#!/bin/sh\n")
+        (other / "python3").chmod(0o755)
+        for path, expected in ((same, str(same / "python3")), (other, sys.executable), (empty, sys.executable)):
+            with self.subTest(path=path.name), mock.patch.dict(os.environ, {"PATH": str(path)}):
+                self.assertEqual(ddl_setup.hook_python(), expected)
+
+    def test_doctor_says_not_ok_for_hook_commands_that_name_an_old_missing_or_bare_python(self):
+        self.install()
+        old = self.base / "old python/python3"  # says it is 3.9.6 when asked, and runs the gate as this interpreter
+        old.parent.mkdir()
+        old.write_text('#!/bin/sh\nif [ "$1 $2" = "-I -c" ]; then echo 3.9.6; exit 0; fi\n'
+                       f'exec {shlex.quote(sys.executable)} "$@"\n')
+        old.chmod(0o755)
+        missing = self.base / "gone/python3"
+        said = "not OK    ~/.claude/settings.json: the hook commands run "
+        too_old = f"{old}, which is Python 3.9.6, older than 3.11 (run install under Python 3.11 or later)"
+
+        def name_in_hooks(python):
+            """The Claude settings with each DDL hook command beginning with `python` in place of the installed one."""
+            settings = self.read_settings("claude")
+            for groups in settings["hooks"].values():
+                for hook in (hook for group in groups for hook in group["hooks"] if "ddl_gate.py" in hook["command"]):
+                    hook["command"] = shlex.quote(str(python)) + " " + ddl_setup.command_interpreter(hook["command"])[1]
+            return settings
+
+        frag = ddl_setup.fragment_for(ddl_setup.RUNTIMES["claude"])
+        for python, line in ((old, too_old),
+                             (missing, f"{missing}, which is missing (run install under Python 3.11 or later)"),
+                             ("python3", "python3, whichever comes first on the host's PATH, which may be older than "
+                                         "Python 3.11 (run install to name the interpreter's path)")):
+            with self.subTest(python=python):
+                settings, report = name_in_hooks(python), ddl_setup.Report()
+                _, out = self.in_home(ddl_setup.doctor_hook_python, self.settings_path("claude"), settings, report)
+                self.assertEqual((out, report.ok, report.bad), (said + line + "\n", 0, 1))
+                self.assertEqual(ddl_setup.merged_state(settings, frag)[1], [],
+                                 "a hook group is present whatever interpreter its commands name")
+        # The whole doctor: the old interpreter still runs the probes, and its line is the one thing not OK.
+        self.write_settings("claude", name_in_hooks(old))
+        code, lines = self.doctor("--claude")
+        self.assertEqual((code, [line for line in lines if line.startswith("not OK")]), (1, [said + too_old]))
 
     def test_installed_configs_enforce_stop_and_resume_for_both_runtimes(self):
         self.install()

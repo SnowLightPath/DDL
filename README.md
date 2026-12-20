@@ -4,13 +4,13 @@
 
 Design-Doc Loop (DDL) gives people and coding agents a shared `design.md`: the experience to build, the decisions that bind it, and the checks that show it works. Use the loop wherever it helps; the commands are optional.
 
-To see the whole workflow and a day of a project and of DDL, open [`experience/index.html`](./experience/index.html) in a browser.
+To see the whole workflow and a day of a project and of DDL, open [`experience/index.html`](./experience/index.html) in a browser on a computer; the page is not made for phone screens.
 
 ![Design-Doc Loop overview](./assets/main.webp)
 
 ## Install
 
-Python 3 is required. Install once for the Claude or Codex environment on your machine; the installer keeps your existing settings.
+Python 3.11 or later is required: run the installer with it, and the hooks use that same interpreter. Install once for the Claude or Codex environment on your machine; the installer keeps your existing settings.
 
 ```bash
 git clone https://github.com/SnowLightPath/DDL.git

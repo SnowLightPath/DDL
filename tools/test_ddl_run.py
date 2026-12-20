@@ -375,6 +375,35 @@ class LayoutTest(SplitTest):
         self.assertIn("ddl_gate_core", written)
         self.assertIn("ddl_run", written)
 
+    def test_an_older_python_runs_the_gate_again_under_a_newer_one(self):
+        """macOS /usr/bin/python3 is 3.9, and a host whose PATH begins with /usr/bin runs the gate with it: the gate
+        starts again under a newer python3.<minor> it finds, and says what ran with a line when there is none."""
+        old = "/usr/bin/python3"
+        try:
+            older = subprocess.run([old, "-I", "-c", "import sys; print(sys.version_info < (3, 11))"],
+                                   capture_output=True, encoding="utf-8", timeout=30).stdout.strip() == "True"
+        except OSError:
+            older = False
+        if not older:
+            self.skipTest("no Python older than 3.11 at " + old)
+        entry = self.layout("older-python") / "ddl_gate.py"
+        newer = self.tmp / "newer-bin"
+        newer.mkdir()
+        (newer / "python3.99").symlink_to(sys.executable)
+        run = lambda argv, **extra: subprocess.run(
+            [old, "-I", str(entry), *argv], input="{}", capture_output=True, encoding="utf-8", cwd=str(self.unrelated),
+            env=self.env(PATH="{}:/usr/bin:/bin".format(newer), **extra), timeout=60)
+        proc = run(["status"])
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertTrue(proc.stdout.startswith("DDL project: no"), proc.stdout)
+        # Already started again (or nothing newer): a subcommand names the Python and exits 2, a hook event is allowed.
+        proc = run(["status"], DDL_GATE_NEWER_PYTHON="1")
+        self.assertEqual((proc.returncode, proc.stdout), (2, ""))
+        self.assertIn("is older than 3.11", proc.stderr)
+        proc = run(["pre-tool-use", "--runtime", "claude"], DDL_GATE_NEWER_PYTHON="1")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertIn("(fail-open)", json.loads(proc.stdout)["systemMessage"])
+
     def test_a_copy_without_its_modules_fails_open(self):
         entry = self.layout("entry-only-copy", ("ddl_gate.py",)) / "ddl_gate.py"
         for runtime in ("claude", "codex"):
@@ -7317,8 +7346,9 @@ class ContextTest(RunFixture):
             "notebookWhole"])
 
     def test_check_in_a_linked_work_tree_sizes_its_notebook_as_the_main_tree_will(self):
-        # A Card's work tree lies below the ledger and keeps no outline file: its notebook is sized all the same, to
-        # the byte as the main tree sizes the same notebook, and the check fails there when its outline is over.
+        # A Card's work tree lies below the ledger, where no session has kept an outline file yet: its notebook is
+        # sized all the same, to the byte as the main tree sizes the same notebook, and the check fails there when
+        # its outline is over.
         line = "\n## Notebook\n\n@.ddl/outline/design.md\n"
         text = "# Notes\n\n## Experience\n\n" + "".join(
             "### E{0} Scene {0}\n\nIntro {0}.\n\n1. **Item {0}.** {1}\n\n".format(n, "b" * 400) for n in (1, 2))

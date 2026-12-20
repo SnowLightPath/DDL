@@ -7,7 +7,7 @@ Use DDL in the **Codex GUI** to describe what you want, review recommendations t
 
 ## Quick start
 
-Install once; Python 3 is required.
+Install once with Python 3.11 or later.
 
 ```bash
 git clone https://github.com/SnowLightPath/DDL.git

@@ -460,8 +460,9 @@ above the directory: one notebook for both hosts), derived in memory by the gate
 written nowhere: its outline, or the whole notebook where the line of the host's own instruction file names the
 notebook itself or the notebook has no outline; for Codex the text SessionStart injects, its header line included,
 for Claude what its instruction file imports. In a linked work tree (a Card's, under `.ddl/trees/`) it is that tree's
-notebook, found and sized as the main tree will find and size it once the branch is there, though no outline file is
-kept in the tree. Beside `startup`, `notebookLine` says what the line under
+notebook, found and sized as the main tree will find and size it once the branch is there, as a session started in
+that tree gets it (the gate keeps that outline under the tree's own `.ddl/outline/`, which ignores itself). Beside
+`startup`, `notebookLine` says what the line under
 `## Notebook` of the host's own instruction files names, as the gate reads it (host_line): the first such line in the
 files the host loads from the directory of the one `status` names (Claude: `CLAUDE.md`, `.claude/CLAUDE.md`,
 `CLAUDE.local.md`, and `AGENTS.md` where that directory holds no `CLAUDE.md` of either form; Codex: `AGENTS.md`; the
@@ -7583,14 +7584,11 @@ def host_guidance(host, decision):
 
 def measured_project(cwd=None):
     """The gate's project_decision for `cwd` (the working directory) as `context --startup` and `--check` size it: in a
-    linked work tree that lies below the ledger (a Card's, `.ddl/trees/<name>`, where the gate looks for no notebook)
-    marked `asMain`, so that the tree's notebook is found and sized as the main tree will find and size it once the
-    branch is there (the gate's notebook_top), though no outline file is kept there. A linked work tree elsewhere is
-    found so already."""
-    decision = gate.project_decision(os.path.abspath(cwd) if cwd else os.getcwd())
-    if decision["ddl"] and gate.below_ledger(gate.project_root(decision), gate.ledger_root(decision)):
-        decision["asMain"] = True
-    return decision
+    linked work tree that lies below the ledger (a Card's, `.ddl/trees/<name>`, where the ledger root's lookup finds
+    no notebook) marked `asMain` (the gate's tree_project), so that the tree's notebook is found and sized as the main
+    tree will find and size it once the branch is there, and as a session started in that tree gets it (the gate
+    keeps that outline under the tree's own `.ddl/outline/`). A linked work tree elsewhere is found so already."""
+    return gate.tree_project(gate.project_decision(os.path.abspath(cwd) if cwd else os.getcwd()))
 
 
 def startup_notebook(host, decision):

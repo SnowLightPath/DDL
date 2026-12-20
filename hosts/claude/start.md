@@ -33,7 +33,7 @@ Read once per Claude session, after the entry and before the first command step,
 ## Coverage
 
 - Enforced: the import line, the SessionStart re-statement and `disable-model-invocation: true` in command skill frontmatter, under trusted project or user-level settings.
-- Outline: the import loads it and is read before the hook's rewrite (both Observed), so it is stale until the next start or compaction when the notebook changes outside a session and absent at a first start (Observed); at a start the hook's line names the file to read. No file in a linked work tree. Unverified: the import's re-read after a compaction.
+- Outline: the import loads it and is read before the hook's rewrite (both Observed), so it is stale until the next start or compaction when the notebook changes outside a session and absent at a first start (Observed); at a start the hook's line names the file to read. A linked work tree gets a file of its own only under the ledger (a Card's, `.ddl/trees/<name>`). Unverified: the import's re-read after a compaction.
 - Lookup: the `Skill` tool resolves a skill name to the user-level copy; Phase 0 reads the project copy by path (Observed).
 - Naming: never name a protocol file `claude.md` or `CLAUDE.md`; it would load as a nested instruction file (Observed).
 - `keep` is an instruction the hook does not force.

@@ -8408,11 +8408,25 @@ def below_ledger(path, root):
 
 
 def notebook_top(project):
-    """The directory the notebook is looked for from (import_line, session_notebook_path): the ledger root, below whose
-    `.ddl` nothing is a notebook. A decision that carries `asMain` (tools/ddl_run.py's start-up measure in a linked
-    work tree that lies below the ledger, `.ddl/trees/<name>`) has its own work tree's top instead, so that the tree
-    finds its notebook as the main tree will find it once the branch is there; a hook's lookup carries no such key."""
+    """The directory the notebook is looked for from (import_line, session_notebook_path), and the one whose
+    `.ddl/outline/` keeps its outline (keep_outline): the ledger root, below whose `.ddl` nothing is a notebook. A
+    decision that carries `asMain` (tree_project: in a linked work tree that lies below the ledger,
+    `.ddl/trees/<name>`) has its own work tree's top instead, so that the tree finds its notebook as the main tree
+    will find it once the branch is there and keeps its outline where its own instruction file imports it. Only the
+    outline's step of a hook (start_text, refresh_outline) and tools/ddl_run.py's start-up measure carry that key;
+    every other lookup of a hook carries none."""
     return project_root(project) if project.get("asMain") else ledger_root(project)
+
+
+def tree_project(project):
+    """`project` marked `asMain` (notebook_top) when its work tree is a linked one that lies below the ledger (a
+    Card's, `.ddl/trees/<name>`, where the ledger root's lookup finds no notebook), else `project` itself; a copy, so
+    that the caller's decision is left as it was. A linked work tree elsewhere finds its notebook so already."""
+    if project.get("ddl") and not project.get("asMain"):
+        root = ledger_root(project)
+        if root and below_ledger(project_root(project), root):
+            return dict(project, asMain=True)
+    return project
 
 
 def import_line(project):
@@ -8424,7 +8438,8 @@ def import_line(project):
                                     file the gate keeps (keep_outline) for the notebook `<that directory>/<rest>`.
                                     The top of the call's own work tree stands for the ledger root too: a linked
                                     work tree's instruction file is the main one's text, and its line names that
-                                    tree's notebook, of which no file is kept;
+                                    tree's notebook, of which no file is kept unless the tree lies below the
+                                    ledger (keep_outline);
       ("notebook", path, named)     any other path that lies below no `.ddl` directory: the notebook itself, the
                                     path as the line gives it;
       ("stray", None, named)        a path below a `.ddl` directory that is not that file (a wrong relative path,
@@ -14305,13 +14320,15 @@ def keep_outline(project, notebook, outline=False):
     main work tree and holds kept_text (`outline` as there), whichever form either host's line asks for
     (start_notebook). It is written when it is missing or its bytes are not the ones the gate derives now, so that a
     gate that derives another outline replaces the file of the gate before it, and only here: a notebook outside
-    the work tree, or in a work tree that does not hold the ledger (a linked one), gets no file.
+    the work tree, or in a work tree that does not hold the ledger (a linked one), gets no file. A linked work tree
+    below the ledger (a Card's, marked by tree_project) keeps the file under its own top instead, in a `.ddl` that
+    ignores itself as the ledger does (ledger_directory), so that Git shows nothing new in that tree.
 
     Returns ("current", file), ("written", file), the file named from the top of the work tree, or (None, reason:
     OUTLINE_REASONS). It never raises, and a failed write changes no decision."""
     name, text, parts, _ = notebook
     try:
-        root = ledger_root(project)
+        root = notebook_top(project)
         if parts is None:
             return None, OUTLINE_REASONS["outside"]
         if root != project_root(project):
@@ -14341,13 +14358,14 @@ def keep_outline(project, notebook, outline=False):
 
 def drop_outline(project):
     """Remove the outline file of the notebook the instruction file names (notebook_line) when that notebook is not
-    there: what was kept for it describes nothing. Only in the main work tree, and only a regular file with one name
-    below directories that are no links (outline_file). It never raises and answers nothing."""
+    there: what was kept for it describes nothing. Only in the work tree that keeps the file (keep_outline), and only a
+    regular file with one name below directories that are no links (outline_file). It never raises and answers
+    nothing."""
     try:
         named = named_notebook(project)
         if named is None or os.path.exists(named):
             return
-        root = ledger_root(project)
+        root = notebook_top(project)
         parts = relative_parts(os.path.realpath(named), root) if root == project_root(project) else None
         if parts:
             target = outline_file(root, parts)
@@ -14359,9 +14377,10 @@ def drop_outline(project):
 
 
 def refresh_outline(project):
-    """keep_outline for the project's notebook when it has one, else drop_outline; it never raises and answers
-    nothing."""
+    """keep_outline for the project's notebook when it has one, else drop_outline, in a Card's work tree for that
+    tree's own notebook (tree_project); it never raises and answers nothing."""
     try:
+        project = tree_project(project)
         notebook = read_notebook(project)
         if notebook is not None:
             keep_outline(project, notebook)
@@ -14411,7 +14430,9 @@ def start_text(runtime, project):
     path below a `.ddl` directory that is no outline of the gate's, or another name than the one the gate keeps
     the notebook under); then OUTLINE_UNKEPT when there is no notebook to read either. Nothing when Claude has no
     instruction file here or none of its files has a line (nothing imports the kept file), or when it imports the
-    notebook itself."""
+    notebook itself. In a Card's work tree below the ledger all of this is of that tree's own notebook, whose outline
+    the tree keeps under its own top (tree_project), so that a conversation started there gets its outline too."""
+    project = tree_project(project)
     notebook = read_notebook(project)
     brief = lambda text: shown(text) if len(shown(text)) <= 300 else "…" + shown(text)[-299:]  # a path, on one line
 
@@ -14436,7 +14457,7 @@ def start_text(runtime, project):
         return None
     if kept is None:
         return OUTLINE_MISSING.format(detail, brief(name if parts else path))
-    if kind == "stray" or not same_file(named, os.path.join(ledger_root(project), LEDGER, OUTLINE, *parts)):
+    if kind == "stray" or not same_file(named, os.path.join(notebook_top(project), LEDGER, OUTLINE, *parts)):
         return OUTLINE_MISSING.format(stray(named), brief(name))
     return OUTLINE_WRITTEN.format(brief(detail), notebook_stamp(text)[0]) if kept == "written" else None
 

@@ -4,7 +4,7 @@ Describe the experience you want, review the plan, and keep the design aligned w
 
 ## Quick start
 
-Install once; Python 3 is required.
+Install once with Python 3.11 or later.
 
 ```bash
 git clone https://github.com/SnowLightPath/DDL.git

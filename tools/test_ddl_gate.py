@@ -2445,6 +2445,48 @@ class OutlineTest(GateTest):
                          "before using the notebook.".format(package / "plan.md"))
         self.assertFalse((package / ".ddl" / "outline").exists() or (package.parent / ".ddl").exists())
 
+    def test_a_card_work_tree_below_the_ledger_keeps_its_own_outline_for_both_hosts(self):
+        # A Card's work tree lies under the main tree's `.ddl/trees/`: a conversation started there gets that tree's
+        # outline, kept under the tree's own `.ddl/outline/` where its instruction file imports it, and Git shows
+        # nothing new in the tree; the main tree's file stays the main notebook's.
+        env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        main, _, main_kept = self.notebook("@../.ddl/outline/design.md")
+        shutil.rmtree(main / ".git")
+        tree = main / ".ddl" / "trees" / "card-1"
+
+        def git(top, *args):
+            proc = subprocess.run(["git", "-C", str(top), *args], capture_output=True, text=True, env=env)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            return proc.stdout
+
+        git(main, "init", "-q", "-b", "main")
+        for key, value in (("user.email", "fixture@example.invalid"), ("user.name", "DDL fixture"),
+                           ("commit.gpgSign", "false")):
+            git(main, "config", key, value)
+        ddl_gate.ledger_directory(str(main))  # the main tree's ledger, which ignores itself
+        git(main, "add", "-A")
+        git(main, "commit", "-q", "-m", "base")
+        git(main, "worktree", "add", "-q", "-b", "card-1", str(tree))
+        text = small_notebook(351)  # the branch's own notebook
+        (tree / "design.md").write_text(text, encoding="utf-8")
+        git(tree, "commit", "-q", "-am", "card")
+        kept, outline = tree / ".ddl" / "outline" / "design.md", ddl_gate.notebook_outline(text, "design.md")
+        written = ("DDL: the notebook outline .ddl/outline/design.md was written at this start (sha256 {}). If the "
+                   "outline in context shows another hash or none, read that file.").format(notebook_stamp(text)[0])
+        self.assertEqual(self.start("claude", str(tree)), written)
+        self.assertEqual(kept.read_text(encoding="utf-8"), outline)
+        self.assertIsNone(self.start("claude", str(tree), "compact"))  # the file is current: nothing more to say
+        self.assertEqual(self.start("codex", str(tree)), OUTLINE_HEADER + "\n\n" + outline)
+        self.assertEqual(git(tree, "status", "--porcelain", "--untracked-files=all"), "")
+        self.assertFalse(main_kept.exists())  # the main tree's file does not flip to this notebook
+        # The tree's notebook changes: the next prompt keeps its file current, as in the main tree.
+        changed = small_notebook(360)
+        (tree / "design.md").write_text(changed, encoding="utf-8")
+        self.assertIsNone(self.fire("claude", "user-prompt-submit", str(tree), prompt="go"))
+        self.assertEqual(kept.read_text(encoding="utf-8"), ddl_gate.notebook_outline(changed, "design.md"))
+        self.start("claude", str(main))
+        self.assertEqual(main_kept.read_text(encoding="utf-8"), ddl_gate.notebook_outline(small_notebook(), "design.md"))
+
     def test_the_file_follows_the_notebook_at_every_prompt_stop_and_start_on_both_hosts(self):
         root, cwd, kept = self.notebook()
         steps = self.STEPS + (("user-prompt-submit", {"prompt": NOTICE}), ("session-start", {"source": "compact"}))
