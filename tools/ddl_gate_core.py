@@ -86,7 +86,8 @@ opens) the answers are Go, Revise, Pass and Hold, and the report may carry the g
 too, a Turn's `turn review` and `turn finding` keep what another model's review of a version's head found, and the
 head's verification record while no confirmed ordinary-use finding is left, in that review or an earlier one of the
 head, and that review read the Turn's own range (`<project key>/verified/<head>.json`, record_review): with it the
-lead merges unasked a pull request at that head that changes no notebook file (unasked_merge).
+lead merges unasked a pull request at that head that changes no notebook file, no instruction file and no rule of the
+gate's (unasked_merge).
 prepare-git-review reads JSON {language: en|ja, operations: [{cwd, command}, ...]}, snapshots the staged changes and push
 targets, writes review detail in the private state directory, and prints the same shape with
 reviewId. Neither creates approval; invalid input prints `DDL STOP: …` / `DDL Git review: …` on
@@ -1046,8 +1047,9 @@ PR_DECIDED_ELSEWHERE = ("DDL: the {} decided in another project's conversation f
 PR_UNMERGED = ("DDL grant: `{}` is refused under grant {}: no answer Merge to {} at {} is recorded for this "
                "conversation (an answer holds for that head, the conversation that asked it, and {} days), and this "
                "pull request waits for the build pitch: {}. The lead of a Turn merges unasked only a fix the principal "
-               "said in that Turn, which changes no design doc file and passed the Turn gate and another model's "
-               "Impact review at its head; pitch the pull request as it is now and ask")
+               "said in that Turn, which changes no notebook (design doc) file, no instruction file and no rule of the "
+               "gate's, and passed the Turn gate and another model's Impact review at its head; pitch the pull request "
+               "as it is now and ask")
 MERGE_UNSEEN = {
     "child": "a child agent merges nothing unasked",
     "lead": "this is not the lead conversation of a grant with pr",
@@ -1071,8 +1073,9 @@ MERGE_UNSEEN = {
     "watch": "Card #{} was raised by Watch",
     "away": "Card #{} was taken while the principal was away (Away)",
     "labels": "whether Card #{} was taken while the principal was away is not known ({})"}
-MERGE_UNASKED = ("DDL grant {}: {} #{} at {} is the fix of Card #{} the principal said in this Turn, changes no design doc "
-                 "file, and passed another model's Impact review at that head (version {} of Run {})")
+MERGE_UNASKED = ("DDL grant {}: {} #{} at {} is the fix of Card #{} the principal said in this Turn, changes no "
+                 "notebook (design doc) file, no instruction file and no rule of the gate's, and passed another "
+                 "model's Impact review at that head (version {} of Run {})")
 # A pull request pitched to the person: a report prepared with `pr` {number, head, pitch?, project?}
 # (pull_presentation). The gate sets its four answers, in the order of the pitch's actions (PITCHES), and records
 # whichever the person submits in the user-level store beside the grants (`<project key>/answers/R-<id>.json`,
@@ -9667,8 +9670,9 @@ def pull_answer(project, runtime, session, repo, head, number=None, anyone=False
 # findings of earlier reviews of that head the lead confirmed as ordinary-use, which a later review never clears) and,
 # while none of them is a confirmed ordinary-use finding (unsettled), the head's verification record
 # (`<project key>/verified/<head>.json`: {projectKey, head, version, run, report, recordedAt}), which lets the lead merge
-# a pull request at that head unasked when it changes no notebook file (pull_merge), and carries the person's answer
-# Merge to an earlier head over main brought in (main_carried). Only `turn review` and `turn finding` write them
+# a pull request at that head unasked when it changes no notebook file, no instruction file and no rule of the gate's
+# (pull_merge, unasked_merge), and carries the person's answer Merge to an earlier head over main brought in
+# (main_carried). Only `turn review` and `turn finding` write them
 # (tools/ddl_run.py), and the gate lets only the lead conversation of a Turn, or of another Run for its own pull
 # request's head (STAGE_RECORDS), run those (turn_event_guard). Only a review the gate started on the host other than
 # the lead's, over the Run's own range
