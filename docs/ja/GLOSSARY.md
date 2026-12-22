@@ -2,7 +2,7 @@
 
 > このページは日本語版を保守する人のための内部資料です。DDL を使う方は[基本ガイド](./design_philosophy.md)や[詳説版](./design_philosophy_extended.md)をご覧ください。
 
-英語版（`docs/en/`）を正本として日本語版（`docs/ja/`）を訳すときの対応表です。ページの辞書（`experience/glossary.js`）、protocol、コマンド、ゲートの文言も、この表の対に従います。表に無い語を新しく訳したら表に足します。`python3 -I tools/check_ddl.py docs` は「使わない訳」の列の語が日本語版に残っていないかを確かめます。
+英語版（`docs/en/`）を正本として日本語版（`docs/ja/`）を訳すときの対応表です。ページの辞書（`experience/index.html`）、protocol、コマンド、ゲートの文言も、この対に従います。新しく訳した語は表に足します。`python3 -I tools/check_ddl.py docs` は「使わない訳」の列の語が日本語版に残っていないか確かめます。
 
 ## 翻訳・編集の方針
 
@@ -60,6 +60,7 @@
 | design.md | design.md |  | 設計書の名前 |
 | design doc (design.md) / shared design doc / Otto's notebook | 設計書（design.md）/ 共有の設計書 / Otto のノート |  | 前の語は notebook / ノート |
 | history file（設計書の） | 履歴ファイル |  | `design-history.md` |
+| cover / pages（ノートの） | 表紙 / ページ |  | 表紙は設計書（design.md）、ページは履歴ファイル（design-history.md）。体験のページとは別 |
 | living document / living spec | 生きた文書 / 生きた仕様 |  |  |
 | source of truth | 正（source of truth） |  | 初出に英語を添える |
 | session discontinuity (problem) | セッションの断絶（という問題） | 記憶の切断 |  |
@@ -121,7 +122,6 @@
 | lane | レーン |  |  |
 | outlook | 見通し |  | Direction の意味 |
 | bind / binds / binding | 拘束する / 拘束 |  | 「Why it binds」は表の見出しのまま |
-| existing premise | 既存の前提 |  |  |
 | delegated | 委任された |  | 「任された」とは書かない |
 | human | 人間 | 我々 | 役割としての human |
 | equal partner | 対等なパートナー | 対等な関係 |  |
@@ -152,7 +152,7 @@
 | snapshot（ゲートの `snapshot` が作る途中の版） | 保存点 |  |  |
 | mandate（計画が名指しする範囲、予算、期限） | 委任 | 許諾 | 前の英語は grant。入力と記録のキー `grant` は変えない |
 | exit / exit gate | 出口 / 出口のゲート |  | 手元の戻せる作業の外へ出る操作 |
-| human attention / owner's attention | 人間の注意 / オーナーの注意 |  | 「オーナーの注意は予算」（基本ガイドの節） |
+| human attention / principal's attention | 人間の注意 / Principal の注意 |  | 「Principal の注意は予算」（基本ガイドの節） |
 | reversible | 戻せる |  | 保存点から戻せること |
 | protected file | 保護されたファイル |  | どの委任も及ばないファイル |
 | standalone command | 単独で呼んだコマンド |  |  |
@@ -239,13 +239,14 @@
 | Turn（使って直す、開いたままの会話） | Turn |  | 英字のまま、大文字で始めて書く。1 回の直しと届けは「版」 |
 | Stage（書いてから作るループ） | Stage |  | 英字のまま書く。一般の stage は段階と訳す |
 | Card | Card | カード | 英字のまま書く |
+| Aria / Sonata / Symphony | Aria / Sonata / Symphony | アリア、ソナタ、シンフォニー、編成、形態 | プロジェクトが選ぶ 3 つの名前 |
 | Card repository | Card の置き場 |  |  |
 | DDL (Design-Doc Loop) / Design-Doc Loop Workflow | DDL（Design-Doc Loop）/ Design-Doc Loop ワークフロー |  |  |
 | project / field project / self-application / two levels | プロジェクト / フィールドのプロジェクト / 自己適用 / 2 段の入れ子 |  |  |
 | field（プロジェクトが使われる場所） | フィールド | 現場 | ラベルの Field と Field record は英字のまま |
-| owner / you (owner) | オーナー / あなた（オーナー） |  |  |
+| principal / you (principal) | Principal / あなた（Principal） | オーナー、プリンシパル | 英字のまま書く。前の英語は owner。持ち主（owner files）は別の語 |
 | plan | 計画 |  |  |
-| morning brief | 朝のブリーフ | 朝のまとめ | 判断を待つピッチが並ぶ 1 つのキュー |
+| morning brief / morning time | 朝のブリーフ / 朝の時刻 | 朝のまとめ | 判断を待つピッチが並ぶ 1 つのキュー |
 | release / "release it" | リリース / 「リリースして」 | 「送って」 | 前の英語は send。キーの Release と Release gate は英字のまま |
 | notice | 通知 | 知らせ | 「知らせる」も書かない |
 | hearing | ヒアリング |  |  |
@@ -263,6 +264,7 @@
 | deploy | デプロイ | 配備 | Exit gate が待つ操作の一つ（push、公開、デプロイ、Release） |
 | Sentinel / Sentinels（contract のキー） | Sentinel / Sentinels | センチネル | 英字のまま書く |
 | Field record | Field record |  | 英字のまま書く |
+| Field note | Field note | フィールドノート | 英字のまま書く。DDLを使う人が、DDLのせいで起きたことを全文を読んでから公開のIssueとして送るもの |
 | Delivery | Delivery | デリバリー | 英字のまま書く |
 | Rollback | Rollback | ロールバック | 英字のまま書く |
 | Draft / Watch / Watch points | Draft / Watch / Watch points |  | 英字のまま書く |
@@ -295,29 +297,12 @@
 | Distributed Cognition | 分散認知 |  | 見出しでは英語を添える |
 | Cognitive Foundations（§1 の見出し） | 認知の基盤 | 認知科学的基盤 | 本文は哲学も含む |
 | Nonaka's SECI model | 野中の SECI モデル |  | 文献欄は Nonaka & Takeuchi のまま |
-| bootstrapping / ecosystem | ブートストラップ / エコシステム |  | 先行例の語 |
-| Human-AI / Human-LLM | 人間と AI / 人間と LLM |  |  |
-| bolted on / organic | 後付け / 有機的 |  |  |
-| spent（Direction が） | 使い終えた |  |  |
-| wrong turns | 誤った道筋 |  |  |
-| high-signal tokens | 信号の濃いトークン |  |  |
-| role fluidity | 役割の流動性 |  |  |
-| co-thinker | 共に考える者 |  |  |
 | persist / persistence | 永続させる / 永続化 |  | 表の見出し Persistence は「永続性」 |
-| endorse | 承認する |  |  |
-| Mapping（実装の節） | 対応表 |  | ツールと関心事の対応を書く節 |
-| vibe coding | vibe coding |  | 英字のまま |
-| deliverables | 成果物 |  | artifact と同じ語でよい |
 | runtime（実行時の意味。runtime checks） | 実行時 |  | Claude Code や Codex を指す runtime は「実行環境」 |
 | design policy | 設計方針 |  | principle の「原則」とは別の語 |
-| design philosophy | 設計哲学 | 設計思想 |  |
-| embody / manifested | 体現する / 具現化された |  |  |
-| lasting checks | 長く残るチェック |  |  |
-| Changelog / Follow-up / Initial version | 変更履歴 / 追補 / 初版 |  |  |
-| README-as-design Alternative（§5 の見出し） | README-as-design という代替 |  |  |
 | source（Binding Decision の出どころ） | 出どころ | 出典 | 表の見出し Source は英字のまま |
 | framework（枠組みの意味） | 枠組み |  | Next.js のような framework は「フレームワーク」 |
-| public surface | 外部に公開する面 |  |  |
 | integration | 統合 |  | Git の merge は「マージ」 |
 | alignment | 整合 |  | terminology alignment は「用語の統一」 |
+| design philosophy | 設計哲学 | 設計思想 |  |
 | where / wherever（場所の意味） | ところ | 所では | 「所では」「所だけ」とは書かない |

@@ -6,8 +6,7 @@ description: "Use when executing or authoring a Design-Doc Loop command that use
 
 # DDL protocol
 
-Design-Doc Loop: a human-LLM workflow protocol; commands describe their work
-in phases.
+Design-Doc Loop: a human-LLM workflow protocol.
 
 ## Start
 
@@ -24,24 +23,23 @@ in phases.
 ## Instruction set
 
 Commands are programs and this protocol is their instruction set: the
-processor (the LLM) runs each `+++` directive by the operation defined here,
-and the host harness implements the processor as described in the host
-implementations.
+processor (the LLM) runs each `+++` directive by the operation defined here;
+the host harness implements the processor (host implementations).
 
 | Directive | Syntax | Count | Placement | Rule |
 |---|---|---|---|---|
 | `# header` | `# command-name` and a one-line intent | 1 | command file | The first heading names the command, the next line states its purpose. |
 | `## Usage` | `## Usage` and a dash list of invocations | 1+ | command file | One item per form, `/command` or `/command <arg>`, each with its behavior. |
-| `### Phase` | `### Phase N: NAME` | 3+ | command file | N from 0, ascending by one; at least INIT, a work phase and REPORT. Phase 0 reads only what is not in context, in the order of its shared lines (Command authoring Example); roles: Command authoring Operands. |
+| `### Phase` | `### Phase N: NAME` | 3+ | command file | N from 0, ascending by one; at least INIT, a work phase and REPORT. Phase 0 reads only what is not in context, in its shared lines' order (Command authoring Example); roles: Command authoring Operands. |
 | `+++DETECT` | `+++DETECT:` then indented `D1: name — trigger` lines | 1+ | phase body; `G<n>` in the guidance file binds every command | D from 1, unique and ascending per command; each trigger operationally verifiable; check a phase's targets in parallel. |
 | `+++STOP` | `+++STOP: always` / `+++STOP: on D<n>` | 1+ | phase body | `always` is required at REPORT; `on D<n>` halts when that detection fires. A STOP is an executable halt: run Approval, never auto-proceed; the phase after `always` opens with the `**Pre-condition.**` line (Command authoring Formats). |
 | `+++SWARM` | `+++SWARM: <condition>` then a fenced operand block (Parallel work Syntax) | 0+ | phase body | Fan `each` out to workers, one per unit or batch. |
 | `+++NEVER` | `+++NEVER: <prohibition in the imperative>` | 1+ | command `## Constraints`; global in the guidance file | Binds this command, or every command from the guidance file; refuse the prohibited action in every phase. |
 | `+++Report` | `+++Report:` then labeled lines (labels: Approval Formats) | 0+ | body of a phase with `+++STOP: always` (REPORT, or a REVIEW filling its role: Command authoring Operands) | Content contract at a STOP: the command says what the user reviews; Approval says how to present and ask. |
-| `+++DDL_PHASE` | `+++DDL_PHASE: <PhaseName>` | 0+ | output | Output marker on the first line of a mutating phase, paired with its heading; the host's start implementation says whether it is required. |
-| `+++DDL_REPORT` | `+++DDL_REPORT` alone on a line, then the report | 0+ | output | Output heading before the decision report at every STOP, in every host, once it is prepared (Approval). |
+| `+++DDL_PHASE` | `+++DDL_PHASE: <PhaseName>` | 0+ | output | Output marker on the first line of a mutating phase, paired with its heading; required or not: Host. |
+| `+++DDL_REPORT` | `+++DDL_REPORT` alone on a line, then the report | 0+ | output | Output heading before the decision report at every STOP in every host, once prepared (Approval). |
 
-- Markdown headings mark document structure and are never instructions.
+- Markdown headings mark document structure, never instructions.
 - A `+++` line in a phase body is an instruction.
 - A command file writes `+++DDL_PHASE` and `+++DDL_REPORT` only inside a rule,
   never as output lines.
@@ -66,33 +64,40 @@ implementations.
 |---|---|---|
 | [Approval](approval.md) | A decision report or a human gate at a STOP | [{Host}](hosts/{host}/approval.md) |
 | [Parallel work](parallel-work.md) | A `+++SWARM` selecting two or more units | [{Host}](hosts/{host}/parallel-work.md) |
-| [Notebook](notebook.md) | Writing notebook sections, decisions, plans, gates, marks; the section rules where a command names them | [{Host}](hosts/{host}/start.md) (at Start) |
+| [Notebook](notebook.md) | Writing notebook sections, decisions, plans, gates, marks; section rules a command names | [{Host}](hosts/{host}/start.md) (at Start) |
 | [Close](close.md) | The Close stage or scan | Git review's: [{Host}](hosts/{host}/git-review.md) |
-| [Git review](git-review.md) | An ordinary commit or push, in any command | [{Host}](hosts/{host}/git-review.md) |
+| [Git review](git-review.md) | An ordinary commit or push in any command, a Field note | [{Host}](hosts/{host}/git-review.md) |
 | [Run](run.md) | A plan's mandate; the Run it starts and reports | [{Host}](hosts/{host}/run.md) |
 | [Flow](flow.md) | A runner, a resource (`measure`, `remote`, `service`), mail or a `restore` | [{Host}](hosts/{host}/flow.md) |
 | [Turn](turn.md) | `/turn`, `/watch`, a finding, Verdict or release in a `## Turn` notebook; a Rolling close; the morning brief | [{Host}](hosts/{host}/turn.md) |
 | [Command authoring](command-authoring.md) | Creating or changing a command | [{Host}](hosts/{host}/start.md) (at Start) |
 
-Read the operation before the action, unless already in context; once
-installed it carries the host's implementation (Implementation). A session
-starts with the notebook's outline in context, not its sections' bodies
-(Notebook Implementation). Search sources first, then read only the ranges
-needed, in the original; save a repeated procedure as a program called with
-arguments. No hit, or a stale index, is not proof of absence: read the
-original or state the doubt. Reread after a compaction or an edit.
+Read the operation before the action unless in context; installed, it
+carries the host's implementation (Implementation). Search sources first,
+then read only the ranges needed, in the original; save a repeated procedure
+as a program called with arguments. No hit, or a stale index, is no proof
+of absence: read the original or state the doubt. Reread after an edit.
 
-**Saved output:** Run every check, test and build through the gate's `keep`
-(Host): the ledger keeps the whole output and its hash; the conversation gets
-the exit status, the counts, every failure and warning, the omission and the
-path, never only a success tail or only the first lines. Saved output may
-hold secrets and the ledger is untracked: never copy it into a shared record
-or mail. Bound other long output at its source (a count, a search, a range)
-and say what was omitted and where the whole is.
+**Saved output:** Run the notebook's Validation and mechanical gates through
+the gate's `validate` (Host) and every other check, test and build but a quick
+check of one's own edit (`git diff --check`) through its `keep`: the ledger
+keeps the whole output and its hash; the conversation gets the exit status,
+the counts, every failure and warning, the omission and the path, never only a
+success tail or the first lines. Saved output may hold secrets and stays
+untracked: never copy it into a shared record or mail. Bound other long output
+at its source (a count, a search, a range), saying what was omitted and where
+the whole is.
 
 **Snapshot:** The gate's `snapshot` (Host), a commit of the work tree at
 `refs/ddl/snapshots/<run id | adhoc>/<UTC stamp>-<item | snap>`; it moves no
 branch, index or file; `--git-dir` and `--work-tree` inside the root.
+
+**Clock:** The gate gives the time in the human's clock in a line at each
+boundary (start, prompt, wake, hourly when unattended). Now and elapsed time
+come only from it, `clock` (Host; a record's stamp too) or records, never
+estimated; no line, run `clock` before a time word. A day turns at the human's
+morning time (`clock --morning`). Where read later, write dates and times, not
+"tomorrow".
 
 **Reader's words:** The notebook (its reasons, technologies, labels) and an
 agent's instructions are context for deciding, never a reader's text. What a

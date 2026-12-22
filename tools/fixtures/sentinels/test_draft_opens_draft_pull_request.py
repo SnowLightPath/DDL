@@ -7,14 +7,14 @@ import walk
 class DraftOpensDraftPullRequestTest(unittest.TestCase):
 
     def test_draft_commits_the_notebook_and_opens_a_draft_pull_request(self):
-        """A /draft the owner typed lets that conversation commit the notebook and its history on the Card branch,
+        """A /draft the principal typed lets that conversation commit the notebook and its history on the Card branch,
         push that branch and open a draft pull request, and nothing more."""
         project = walk.Project()
         self.addCleanup(project.close)
         record = project.transcript(walk.command("draft", "#12"))
         notebook = (project.root / "design.md").read_text(encoding="utf-8")
         project.git("checkout", "-q", "-b", "card/12-idea")
-        project.write("design.md", notebook + "\n- The owner sees the new idea work.\n")
+        project.write("design.md", notebook + "\n- The principal sees the new idea work.\n")
         project.write("design-history.md", "# History\n\n- Why the new idea.\n")
         project.write("src/app.py", "print('App')\n")
         project.git("add", "design.md", "design-history.md", "src/app.py")

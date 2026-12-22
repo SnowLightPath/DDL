@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<link rel="icon" href="data:,">
+<title>Model results · DDL Benchmark</title>
+<style>
+/* Offline subset of experience/tokens.css */
+:root {
+  --md-ref-typeface-brand: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --md-ref-typeface-plain: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --md-sys-typescale-display-medium-size: 2.8125rem;
+  --md-sys-typescale-display-small-size: 2.25rem;
+  --md-sys-typescale-headline-small-size: 1.5rem;
+  --md-sys-typescale-title-large-size: 1.375rem;
+  --md-sys-typescale-title-medium-size: 1rem;
+  --md-sys-typescale-label-large-line-height: 1.25rem;
+  --md-sys-typescale-label-large-weight: 500;
+  --md-sys-typescale-body-medium-size: 0.875rem;
+  --md-sys-typescale-body-small-size: 0.75rem;
+  --md-sys-typescale-emphasized-label-large-weight: 700;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-large-increased: 20px;
+  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-shape-corner-full: 9999px;
+  --md-sys-state-focus-indicator-thickness: 3px;
+  --dd-spring-fast-spatial: linear(0, 0.072, 0.238, 0.44, 0.638, 0.806, 0.934, 1.021, 1.071, 1.092, 1.093, 1.081, 1.063,
+    1.044, 1.026, 1.012, 1.002, 0.995, 0.992, 0.991, 0.992, 0.993, 0.995, 0.997, 1);
+  --dd-spring-fast-spatial-duration: 350ms;
+  --dd-effects-fast: cubic-bezier(0.31, 0.94, 0.34, 1);
+  --dd-effects-fast-duration: 150ms;
+  --dd-top-bar: 64px;
+  --dd-button: 40px;
+  --dd-chip: 32px;
+  --dd-icon-in-button: 18px;
+  --dd-button-corner-rest: 20px;
+  --dd-button-corner-pressed: 8px;
+  color-scheme: light;
+  --md-sys-color-primary: #5050b0;
+  --md-sys-color-on-primary: #f4f1ff;
+  --md-sys-color-primary-container: #9696fb;
+  --md-sys-color-secondary-container: #b4d4fd;
+  --md-sys-color-on-secondary-container: #29496b;
+  --md-sys-color-tertiary: #0055c4;
+  --md-sys-color-error: #b41340;
+  --md-sys-color-surface: #f2f7ff;
+  --md-sys-color-on-surface: #292f36;
+  --md-sys-color-surface-variant: #d4deea;
+  --md-sys-color-on-surface-variant: #565c64;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #eaf1fb;
+  --md-sys-color-surface-container: #e1e9f3;
+  --md-sys-color-outline-variant: #a7aeb6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --md-sys-color-primary: #a5a5ff;
+    --md-sys-color-on-primary: #211d80;
+    --md-sys-color-primary-container: #9696fb;
+    --md-sys-color-secondary-container: #28496a;
+    --md-sys-color-on-secondary-container: #b3d3fb;
+    --md-sys-color-tertiary: #6e9bff;
+    --md-sys-color-error: #ff6e84;
+    --md-sys-color-surface: #080f15;
+    --md-sys-color-on-surface: #e8eef7;
+    --md-sys-color-surface-variant: #1d272f;
+    --md-sys-color-on-surface-variant: #a5acb4;
+    --md-sys-color-surface-container-lowest: #000000;
+    --md-sys-color-surface-container-low: #0d141b;
+    --md-sys-color-surface-container: #131a22;
+    --md-sys-color-outline-variant: #424950;
+  }
+}
+:root {
+  --accent: var(--md-sys-color-primary);
+  --on-accent: var(--md-sys-color-on-primary);
+  --ink: var(--md-sys-color-on-surface);
+  --muted: var(--md-sys-color-on-surface-variant);
+  --line: var(--md-sys-color-surface-variant);
+  --wash: var(--md-sys-color-surface-container);
+  --card: var(--md-sys-color-surface-container-lowest);
+  --tone: var(--md-sys-color-secondary-container);
+  --on-tone: var(--md-sys-color-on-secondary-container);
+  --red: var(--md-sys-color-error);
+  --pill: var(--md-sys-shape-corner-full);
+  --body: var(--md-sys-typescale-body-medium-size);
+  --small: var(--md-sys-typescale-body-small-size);
+  --label: var(--md-sys-typescale-label-large-weight);
+  --strong: var(--md-sys-typescale-emphasized-label-large-weight);
+  font-family: var(--md-ref-typeface-plain);
+  font-variant-numeric: tabular-nums;
+  background: var(--md-sys-color-surface);
+  color: var(--ink);
+  line-height: 1.5;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body, h1, h2, h3, p, figure, dl, dd { margin: 0 }
+button, input { font: inherit; color: inherit; background: none; border: 0; padding: 0 }
+button, summary, .point, tbody tr { cursor: pointer; touch-action: manipulation }
+button { font-weight: var(--label); font-size: var(--body); overflow-wrap: anywhere }
+:focus-visible { outline: var(--md-sys-state-focus-indicator-thickness) solid var(--accent); outline-offset: 2px }
+button:disabled { opacity: .5; cursor: wait }
+svg { display: block }
+.shell { width: min(1160px, 94%); margin: auto }
+.bar, .brand, .actions, .switch, .file, .intro, .meta, .head, .key, .selection, .efforts, .run-title,
+.target, .best, .best button, #choices, #choices button, #legend, #legend button {
+  display: flex; align-items: center; gap: 12px;
+}
+.bar, .intro, .head, .selection { justify-content: space-between }
+.bar { min-height: var(--dd-top-bar); padding: 12px 0 }
+.brand { font-family: var(--md-ref-typeface-brand); font-size: var(--md-sys-typescale-title-large-size); font-weight: var(--label) }
+.brand svg { color: var(--accent); width: 36px; height: 36px }
+.switch { padding: 4px; gap: 0; background: var(--wash); border-radius: var(--pill) }
+.switch button, .file, .efforts button, #legend button, .target button {
+  border-radius: var(--dd-button-corner-rest);
+  min-height: var(--dd-chip);
+  line-height: var(--md-sys-typescale-label-large-line-height);
+  padding: 6px 16px;
+}
+.switch button, .efforts button { color: var(--muted) }
+.switch button[aria-pressed=true], .efforts button[aria-pressed=true] { color: var(--on-accent); background: var(--accent) }
+.file { color: var(--on-tone); background: var(--tone); min-height: var(--dd-button); gap: 8px }
+.file svg { width: var(--dd-icon-in-button); height: var(--dd-icon-in-button) }
+button:hover { text-decoration: underline; text-underline-offset: 3px }
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: border-radius var(--dd-spring-fast-spatial-duration) var(--dd-spring-fast-spatial) }
+  button:active { border-radius: var(--dd-button-corner-pressed) }
+}
+main { padding-bottom: 48px }
+.intro { padding: 20px 4px 24px; flex-wrap: wrap }
+h1, h2, h3 { font-family: var(--md-ref-typeface-brand); font-weight: var(--label); line-height: 1.25 }
+h1 { font-size: var(--md-sys-typescale-display-medium-size) }
+h2 { font-size: var(--md-sys-typescale-headline-small-size) }
+h3 { font-size: var(--md-sys-typescale-title-medium-size) }
+.intro p { margin-top: 6px; color: var(--muted); overflow-wrap: anywhere }
+.meta { font-size: var(--body); color: var(--muted); flex-wrap: wrap; gap: 4px 10px; overflow-wrap: anywhere }
+.meta b { font-weight: var(--label); color: var(--ink) }
+.meta code { padding-left: 12px; border-left: 1px solid var(--md-sys-color-outline-variant); font-size: var(--small) }
+#alert { color: var(--red); background: var(--card); border-radius: var(--md-sys-shape-corner-medium); padding: 16px; margin-bottom: 16px }
+.panel, .best { border-radius: var(--md-sys-shape-corner-extra-large); background: var(--card); margin-bottom: 16px }
+.best {
+  gap: 20px; padding: 20px 24px; flex-wrap: wrap;
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 28%, var(--md-sys-color-surface));
+}
+.target { gap: 8px; flex-wrap: wrap }
+.target label { font-weight: var(--label); margin-right: 4px }
+.target input { border: 1px solid var(--accent); border-radius: var(--md-sys-shape-corner-medium); padding: 8px 12px; width: 100px; background: var(--card) }
+.target input::placeholder { color: var(--muted) }
+.target button { color: var(--accent); padding: 6px }
+#choices { flex: 1 1 400px; flex-wrap: wrap; gap: 8px }
+#choices .choice {
+  flex: 1 1 auto; min-width: 0; background: var(--card);
+  padding: 12px 16px; border-radius: var(--md-sys-shape-corner-large);
+}
+.choice h3 { color: var(--accent); font-size: var(--body); font-weight: var(--strong) }
+#choices button { width: 100%; text-align: left; justify-content: space-between; font-size: var(--md-sys-typescale-title-medium-size); flex-wrap: wrap; gap: 0 12px; padding: 4px 0 0 }
+.choice small { color: var(--muted); font-weight: var(--label); font-size: var(--body) }
+.compare { padding: 24px }
+.key, .selection, .efforts, .run-title, #legend, .head { flex-wrap: wrap }
+.key { color: var(--muted); font-size: var(--body); gap: 8px }
+.key svg { color: var(--accent) }
+#legend { margin: 16px 0; gap: 8px }
+#legend button { gap: 8px; padding: 4px 14px 4px 5px; background: var(--wash); text-align: left }
+#legend button[aria-pressed=true] { color: var(--on-tone); background: var(--tone) }
+#legend b { border-radius: var(--pill); min-width: 26px; padding: 2px 6px; text-align: center; color: var(--on-accent); background: var(--accent) }
+.plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+.plots figure { min-width: 0; background: var(--md-sys-color-surface-container-low); border-radius: var(--md-sys-shape-corner-large-increased); padding: 16px }
+.plots .head span { color: var(--muted); font-size: var(--small) }
+.chart { min-height: 232px; display: grid; place-items: center; margin-top: 8px }
+.chart svg { width: 100%; overflow: visible }
+.gridline { stroke: var(--md-sys-color-outline-variant); opacity: .48; stroke-dasharray: 3 4 }
+.axis { fill: var(--muted); font-size: var(--small) }
+.point text { font-size: var(--small); font-weight: var(--strong); pointer-events: none }
+.point:hover .disc, .point:focus-visible .disc { stroke: var(--md-sys-color-tertiary); stroke-width: 3 }
+.caption, .empty { color: var(--muted); font-size: var(--body) }
+.caption { margin-top: 12px }
+.empty { padding: 32px 24px; text-align: center }
+#models { overflow: hidden }
+#models .head { padding: 20px 24px }
+.status, .count { display: inline-block; background: var(--wash); color: var(--muted); white-space: normal; overflow-wrap: anywhere; border-radius: var(--md-sys-shape-corner-small); font-size: var(--small); font-weight: var(--label); padding: 4px 10px }
+.count, .status.pass { color: var(--on-tone); background: var(--tone) }
+.status.fail { color: var(--red) }
+table { border-collapse: collapse; width: 100%; text-align: right; font-size: var(--body) }
+th, td { padding: 0 12px }
+th { background: var(--md-sys-color-surface-container-low); font-size: var(--body); font-weight: var(--label); color: var(--muted); height: 40px }
+tr > :first-child { text-align: left; padding-left: 24px }
+tr > :nth-child(2) { text-align: left }
+tr > :last-child { padding-right: 24px }
+td { height: 52px; border-top: 1px solid var(--line); white-space: nowrap }
+tbody tr:hover { background: var(--md-sys-color-surface-container-low) }
+tbody tr.selected { background: var(--wash); box-shadow: inset 4px 0 var(--accent) }
+.pick { display: block; text-align: left; max-width: 25em; white-space: normal; padding: 6px 0 }
+.pick small { margin-left: 8px; color: var(--muted); font-size: var(--small); font-weight: var(--label) }
+.selected .pick, .pick:hover { color: var(--accent) }
+.quality { font-weight: var(--strong) }
+#detail { padding: 20px 24px; scroll-margin: 16px }
+#back { display: inline-block; color: var(--accent); font-size: var(--body); margin-top: 16px }
+.selection h2 { overflow-wrap: anywhere }
+.eyebrow { font-size: var(--body); color: var(--muted); margin-bottom: 4px }
+.efforts { gap: 4px }
+.efforts button { background: var(--wash) }
+.efforts i { font-weight: var(--strong); font-style: normal; margin-right: 6px }
+.run { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px }
+.run-title { color: var(--muted); font-size: var(--body); overflow-wrap: anywhere }
+dl { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 16px; margin-top: 12px }
+dt { font-size: var(--body); color: var(--muted) }
+dd { font-weight: var(--label); font-size: var(--md-sys-typescale-title-large-size); overflow-wrap: anywhere }
+details { margin: 20px 4px 0; font-size: var(--body); color: var(--muted) }
+summary { width: fit-content; color: var(--accent); font-weight: var(--label) }
+details p { max-width: 80ch; margin-top: 6px }
+@media (max-width: 920px) {
+  dl { grid-template-columns: repeat(4, minmax(0,1fr)) }
+  .best, .compare, #detail, #models .head { padding: 16px }
+  .best { gap: 12px }
+  .plots figure { padding: 12px }
+  th, td { padding: 0 6px }
+  .pick small { display: block; margin: 0 }
+  h1 { font-size: var(--md-sys-typescale-display-small-size) }
+  h2 { font-size: var(--md-sys-typescale-title-large-size) }
+}
+@media (max-width: 740px) {
+  .plots { grid-template-columns: 1fr }
+  .brand { font-size: var(--body); gap: 6px }
+  .brand svg { width: 26px; height: 26px }
+  .actions, .bar { gap: 4px }
+  .file { padding: 8px 11px; border-radius: var(--pill) }
+  .file span { display: none }
+  .switch button { padding: 4px 8px; font-size: var(--small) }
+  .intro { gap: 8px; padding: 12px 4px 16px }
+  .meta, .intro p { font-size: var(--body) }
+  .panel, .best { border-radius: var(--md-sys-shape-corner-large-increased); margin-bottom: 12px }
+  #legend button { font-size: var(--small) }
+  .compare { padding: 16px 10px }
+  .compare > .head { padding: 0 6px }
+  .caption { padding: 0 6px }
+  table, tbody { display: block }
+  thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+  tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); padding: 12px 16px; border-top: 1px solid var(--line); gap: 8px }
+  tbody td, tbody tr > :first-child, tbody tr > :last-child { padding: 0; border: 0; height: auto; text-align: left }
+  tbody td:first-child { grid-column: span 2; align-self: center }
+  .pick { padding: 0; max-width: none }
+  .pick small { display: inline; margin-left: 6px }
+  td[data-name]::before { content: attr(data-name); display: block; color: var(--muted); font-size: var(--small); font-weight: var(--label) }
+  td[colspan] { align-self: center }
+  .status { padding: 3px 6px }
+  .efforts button { padding: 6px 10px }
+  dl { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  dd { font-size: var(--md-sys-typescale-title-medium-size) }
+}
+@media (max-width: 380px) {
+  .brand { font-size: var(--small) }
+  .pick small { display: block; margin-left: 0 }
+  .target label { font-size: var(--body) }
+  .target input { width: 80px }
+  .target { gap: 4px }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="shell bar">
+    <div class="brand">
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="10" fill="currentColor"/>
+        <path d="M8 25v-6h4v6zm8 0V13h4v12zm8 0V7h4v18z" fill="var(--on-accent)"/>
+      </svg>
+      DDL Benchmark
+    </div>
+    <div class="actions">
+      <div class="switch" role="group" aria-label="Language / 言語">
+        <button lang="en" id="en" aria-pressed="true">English</button>
+        <button lang="ja" id="ja" aria-pressed="false">日本語</button>
+      </div>
+      <button class="file" id="open">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>
+        <span data-label="open"></span>
+      </button>
+      <input hidden type="file" id="file" accept=".json,application/json">
+    </div>
+  </div>
+</header>
+<main class="shell">
+  <div class="intro">
+    <div>
+      <h1 data-label="title"></h1>
+      <p><span data-label="task"></span> <bdi id="problem"></bdi></p>
+    </div>
+    <div class="meta" aria-live="polite">
+      <span id="source"></span>
+      <b id="date"></b>
+      <code id="revision"></code>
+    </div>
+  </div>
+  <p id="alert" role="alert" hidden></p>
+  <noscript>Enable JavaScript to compare results. 比較結果を表示するには JavaScript を有効にしてください。</noscript>
+  <section class="best" aria-labelledby="target-label">
+    <div class="target">
+      <label id="target-label" for="target" data-label="target"></label>
+      <input type="number" inputmode="decimal" id="target" min="0" step="any">
+      <button id="reset" data-label="reset"></button>
+    </div>
+    <div id="choices" aria-live="polite"></div>
+  </section>
+  <section class="panel compare" aria-labelledby="comparison">
+    <div class="head">
+      <h2 id="comparison" data-label="compare"></h2>
+      <div class="key">
+        <svg width="36" height="20" viewBox="0 0 36 20" aria-hidden="true"><path stroke="currentColor" stroke-width="2.5" d="M0 10h36"/><circle cx="18" cy="10" r="7" fill="currentColor"/></svg>
+        <span data-label="frontier"></span>
+      </div>
+    </div>
+    <div id="legend" role="group" aria-labelledby="comparison"></div>
+    <div class="plots">
+      <figure aria-labelledby="tokens-title">
+        <figcaption class="head"><h3 id="tokens-title" data-label="byTokens"></h3><span id="tokens-count"></span></figcaption>
+        <div id="tokens" class="chart"></div>
+      </figure>
+      <figure aria-labelledby="seconds-title">
+        <figcaption class="head"><h3 id="seconds-title" data-label="byTime"></h3><span id="seconds-count"></span></figcaption>
+        <div id="seconds" class="chart"></div>
+      </figure>
+    </div>
+    <p class="caption" data-label="definition"></p>
+  </section>
+  <section id="models" class="panel" aria-labelledby="minimum">
+    <div class="head"><h2 id="minimum" data-label="minimum"></h2><span class="count" id="count"></span></div>
+    <table id="results" aria-labelledby="minimum">
+      <thead><tr>
+        <th scope="col" data-label="model"></th><th scope="col" data-label="effort"></th>
+        <th scope="col" data-label="tokens"></th><th scope="col" data-label="seconds"></th><th scope="col" data-label="quality"></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="empty" id="empty" data-label="empty" hidden></p>
+  </section>
+  <section id="detail" class="panel" aria-labelledby="selected" tabindex="-1" hidden>
+    <div class="selection">
+      <div>
+        <p class="eyebrow" data-label="inspect"></p>
+        <h2 id="selected"></h2>
+      </div>
+      <div class="efforts" id="efforts" role="group"></div>
+    </div>
+    <div id="runs" aria-live="polite"></div>
+    <a id="back" href="#models" data-label="back"></a>
+  </section>
+  <details>
+    <summary data-label="help"></summary>
+    <p data-label="guide"></p>
+    <p data-label="load"></p>
+  </details>
+</main>
+<script id="snapshot" type="application/json">
+{
+  "generated": "2026-12-21",
+  "ddl": "0476609",
+  "problem": "the model results page",
+  "rows": [
+    {
+      "host": "codex",
+      "model": "gpt-6.1-sol",
+      "family": "sol",
+      "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"],
+      "status": "measured",
+      "from": "medium",
+      "pairs": [
+        {
+          "effort": "medium",
+          "result": "pass",
+          "step": null,
+          "draft": 82,
+          "realize": 76,
+          "quality": 79,
+          "corrections": 2,
+          "tokens": 412000,
+          "seconds": 1380,
+          "refused": 2,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "host": "codex",
+      "model": "gpt-6-astra",
+      "family": "astra",
+      "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"],
+      "status": "measured",
+      "from": "high",
+      "pairs": [
+        {
+          "effort": "high",
+          "result": "pass",
+          "step": null,
+          "draft": 74,
+          "realize": 88,
+          "quality": 81,
+          "corrections": 1,
+          "tokens": 670000,
+          "seconds": 1890,
+          "refused": 0,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "host": "claude",
+      "model": "opus-5-5",
+      "family": "opus",
+      "efforts": ["low", "medium", "high", "xhigh"],
+      "status": "reference",
+      "from": "xhigh",
+      "pairs": [
+        {
+          "effort": "xhigh",
+          "result": "pass",
+          "step": null,
+          "draft": 90,
+          "realize": 92,
+          "quality": 91,
+          "corrections": 1,
+          "tokens": 710000,
+          "seconds": 2110,
+          "refused": 0,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "host": "claude",
+      "model": "sonnet-5-5",
+      "family": "sonnet",
+      "efforts": ["low", "medium", "high", "xhigh"],
+      "status": "pending",
+      "from": null,
+      "pairs": []
+    },
+    {
+      "host": "codex",
+      "model": "gpt-6-luna",
+      "family": "luna",
+      "efforts": ["low", "medium", "high"],
+      "status": "unmeasured",
+      "from": null,
+      "pairs": []
+    }
+  ],
+  "notCallable": ["gpt-6.3-astra"]
+}
+</script>
+<script id="benchmark">
+'use strict';
+
+const words = {
+  en: {
+    title: 'Model results', task: 'Benchmark task ·', snapshot: 'Snapshot', local: 'Local file',
+    open: 'Open results.json', minimum: 'Minimum passing effort', model: 'Model', effort: 'Effort',
+    tokens: 'Tokens', seconds: 'Time', quality: 'Quality', compare: 'Cost vs. quality',
+    frontier: 'Pareto frontier', minutes: 'Time (min)', byTokens: 'Tokens vs. quality', byTime: 'Time vs. quality',
+    target: 'Minimum quality', any: 'Any', reset: 'Reset', fewest: 'Fewest tokens', fastest: 'Fastest',
+    both: 'Fewest tokens and fastest', noMatch: 'No recorded pass meets this target with both costs available.',
+    check: 'Enter a quality score of zero or more.',
+    definition: 'Filled circles mark the frontier. Here, higher quality costs more and spending less lowers quality. Each number identifies the same run in both charts.',
+    back: '↑ Back to models',
+    inspect: 'Run details', choose: 'Reasoning effort', reference: 'Reference', pending: 'Pending',
+    unmeasured: 'Unmeasured', unavailable: 'Unavailable', noPass: 'No pass', noRun: 'No run at this effort.',
+    pass: 'Passed', fail: 'Failed', draft: 'Draft', realize: 'Realize', corrections: 'Corrections', refused: 'Refusals',
+    empty: 'No models in this file.', noPoints: 'No passing runs with both quality and this cost.',
+    error: 'Could not read those results. The previous data is still shown. Choose a valid results.json to retry.',
+    help: 'How to read and update these results',
+    guide: 'Each row shows the lowest reasoning effort that completed the task. Select a model, then an effort to inspect its runs. Both charts include reference runs. The recommendations use passes with all three measurements. Ties favor the lower remaining cost, then higher quality. A dash means the value is missing.',
+    load: 'This page opens with a dated copy of results.json. Choose “Open results.json” to compare a newer file on your device. The file stays local. Reload to return to the snapshot.',
+    passed: n => `${n} passing model${n === 1 ? '' : 's'}`,
+    ratio: (n, total) => `${n} of ${total} on frontier`,
+    time: (m, s) => `${m}m ${s}s`
+  },
+  ja: {
+    title: 'モデル別の結果', task: 'ベンチマーク課題 ·', snapshot: '同梱データ', local: '選択したファイル',
+    open: 'results.json を開く', minimum: '合格に必要な最低推論レベル', model: 'モデル', effort: '推論レベル',
+    tokens: 'トークン数', seconds: '時間', quality: '品質', compare: 'コストと品質',
+    frontier: 'パレートフロンティア', minutes: '時間（分）', byTokens: 'トークン数と品質', byTime: '時間と品質',
+    target: '品質の下限', any: '指定なし', reset: 'リセット', fewest: '最少トークン', fastest: '最短時間',
+    both: '最少トークンかつ最短時間', noMatch: '条件を満たし、両方のコストが分かる合格結果はありません。',
+    check: '品質の下限には0以上の数値を入力してください。',
+    definition: '塗りつぶした点がパレートフロンティアです。これらの点では、より高い品質にはより多くのコストが必要です。両図の同じ番号は同じ試行を示します。',
+    back: '↑ モデル一覧に戻る',
+    inspect: '試行の詳細', choose: '推論レベル', reference: '参考値', pending: '測定待ち',
+    unmeasured: '未測定', unavailable: '利用不可', noPass: '合格なし', noRun: 'この推論レベルの試行記録はありません。',
+    pass: '合格', fail: '不合格', draft: '設計', realize: '実装', corrections: '修正回数', refused: '拒否回数',
+    empty: 'モデルの記録がありません。', noPoints: '品質と選択したコストの両方が記録された合格結果がありません。',
+    error: '結果を読み込めなかったため、前のデータを表示しています。正しい results.json を選び直してください。',
+    help: '結果の見方と更新方法',
+    guide: '一覧にはモデルごとに合格した最も低い推論レベルを示します。モデルと推論レベルを選ぶと、試行の詳細を確認できます。グラフには参考値も含みます。候補は品質と両方のコストが分かる合格結果から選びます。同点なら、もう一方のコストが低い順、次に品質が高い順で選びます。「—」は値がない項目です。',
+    load: '最初は同梱の results.json の内容を表示します。「results.json を開く」で手元の更新版に切り替えられます。ファイルは外部に送信されません。ページを再読み込みすると同梱データに戻ります。',
+    passed: n => `合格 ${n} モデル`,
+    ratio: (n, total) => `フロンティア ${n} / ${total} 件`,
+    time: (m, s) => `${m}分${s}秒`
+  }
+};
+
+const isName = value => typeof value === 'string' && value.trim().length > 0;
+const isMetric = value => Number.isFinite(value) && value >= 0;
+const isPass = pair => pair.result === 'pass';
+
+function readResults(data) {
+  const check = valid => { if (!valid) throw new Error('Invalid results.json'); };
+  check(Array.isArray(data?.rows));
+  const unavailable = data.notCallable ?? [];
+  check(Array.isArray(unavailable) && unavailable.every(isName));
+  const rows = data.rows.map(row => {
+    check(isName(row?.model) && Array.isArray(row.pairs));
+    check(row.from == null || isName(row.from));
+    check(Array.isArray(row.efforts) && row.efforts.every(isName));
+    for (const pair of row.pairs) {
+      check(isName(pair?.effort) && isName(pair.result));
+      for (const key of ['quality', 'tokens', 'seconds']) {
+        check(pair[key] == null || isMetric(pair[key]));
+      }
+    }
+    // Effort names are open-ended. Only the order supplied by the model ranks them.
+    const efforts = [...new Set([...row.efforts, row.from, ...row.pairs.map(p => p.effort)].filter(isName))];
+    const passes = row.pairs.filter(isPass);
+    const firstLevel = efforts.find(level => passes.some(p => p.effort === level));
+    const first = passes.find(p => p.effort === firstLevel);
+    return { ...row, efforts, first };
+  });
+  for (const model of unavailable) {
+    rows.push({ model, status: 'unavailable', efforts: [], pairs: [] });
+  }
+  return { ...data, rows };
+}
+
+function plottedRuns(rows) {
+  const runs = [];
+  rows.forEach((row, index) => {
+    for (const pair of row.pairs) {
+      if (isPass(pair) && isMetric(pair.quality) && (isMetric(pair.tokens) || isMetric(pair.seconds))) {
+        runs.push({ index, pair, id: runs.length + 1 });
+      }
+    }
+  });
+  return runs;
+}
+
+function recommendations(runs, floor) {
+  const eligible = runs.filter(({pair}) =>
+    pair.quality >= floor && isMetric(pair.tokens) && isMetric(pair.seconds));
+  if (!eligible.length) return [];
+  // Prefer the cheaper alternative on the other axis before breaking a cost tie by quality.
+  function winners(primary, secondary) {
+    const compare = (a, b) => a.pair[primary] - b.pair[primary] ||
+      a.pair[secondary] - b.pair[secondary] || b.pair.quality - a.pair.quality;
+    const best = eligible.reduce((a, b) => compare(a, b) <= 0 ? a : b);
+    return eligible.filter(run => compare(run, best) === 0);
+  }
+  const fewest = winners('tokens', 'seconds');
+  const fastest = winners('seconds', 'tokens');
+  return fewest[0] === fastest[0] ? [['both', fewest]] : [['fewest', fewest], ['fastest', fastest]];
+}
+
+function placeMarkers(anchors, width, height) {
+  // Keep the exact coordinates for the frontier. Only the number badges move.
+  const radius = 13, gap = 2 * radius + 8;
+  const placed = [];
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const inside = p => p.x >= 48 && p.x <= width - 20 && p.y >= 23 && p.y <= height - 50;
+  const positions = anchors.map(p => {
+    if (!inside(p) || anchors.some(q => q !== p && distance(p, q) < gap)) return null;
+    placed.push(p);
+    return p;
+  });
+  // The legend remains available when the plot has no room for another number.
+  return positions.map((position, i) => {
+    if (position) return position;
+    const anchor = anchors[i];
+    for (let r = gap; r <= gap * 3; r += gap / 2) {
+      for (let k = 0; k < 16; k++) {
+        const angle = k * Math.PI / 8;
+        const p = { x: anchor.x + r * Math.cos(angle), y: anchor.y + r * Math.sin(angle) };
+        if (inside(p) && placed.every(q => distance(p, q) >= gap) &&
+            anchors.every(q => distance(p, q) >= radius + 8)) {
+          placed.push(p);
+          return p;
+        }
+      }
+    }
+    return null;
+  });
+}
+
+function compareRuns(rows, axis) {
+  const runs = plottedRuns(rows)
+    .filter(run => isMetric(run.pair[axis]))
+    .map(run => ({ ...run, cost: run.pair[axis], quality: run.pair.quality }));
+  runs.sort((a, b) => a.cost - b.cost || b.quality - a.quality);
+  const points = [];
+  let best = -Infinity;
+  for (const run of runs) {
+    const last = points.at(-1);
+    // Identical coordinates share one mark, but every tied run keeps its name.
+    if (last && last.cost === run.cost && last.quality === run.quality) {
+      last.runs.push(run);
+    } else {
+      points.push({ cost: run.cost, quality: run.quality, frontier: run.quality > best, runs: [run] });
+      best = Math.max(best, run.quality);
+    }
+  }
+  return points;
+}
+
+</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const text = (id, value) => { $(id).textContent = value; };
+const pressed = (node, active) => node.setAttribute('aria-pressed', String(active));
+function add(parent, tag, content, className) {
+  const node = document.createElement(tag);
+  if (content != null) node.textContent = content;
+  if (className) node.className = className;
+  parent.append(node);
+  return node;
+}
+
+let lang = 'en';
+let t = words.en;
+let runs;
+let data, current, effort, local = false, invalid = false;
+const number = value => isMetric(value) ? value.toLocaleString(lang) : '—';
+function format(key, value) {
+  if (key !== 'seconds' || !isMetric(value)) return number(value);
+  return t.time(Math.floor(value / 60), String(value % 60).padStart(2, '0'));
+}
+function nameOf(row) {
+  return row.model + (row.status === 'reference' ? ` · ${t.reference}` : '');
+}
+function status(row) {
+  return ['pending', 'unmeasured', 'unavailable'].includes(row.status) ? row.status : 'noPass';
+}
+function badge(parent, type) {
+  add(parent, 'span', t[type], `status ${type}`);
+}
+
+function selectRun(index, level, reveal = false) {
+  current = index;
+  const row = data.rows[index];
+  effort = level ?? row?.first?.effort ?? row?.pairs[0]?.effort ?? row?.efforts[0];
+  for (const [i, tr] of Array.from($('rows').children).entries()) {
+    tr.classList.toggle('selected', i === current);
+    pressed(tr.querySelector('button'), i === current);
+  }
+  showDetails();
+  drawCharts();
+  if (reveal) {
+    $('detail').scrollIntoView({ block: 'nearest' });
+    $('detail').focus({ preventScroll: true });
+  }
+}
+
+function showRows() {
+  const body = $('rows');
+  body.replaceChildren();
+  const total = data.rows.length;
+  const passed = data.rows.filter(row => row.first).length;
+  text('count', t.passed(passed));
+  $('results').hidden = !total;
+  $('empty').hidden = !!total;
+  data.rows.forEach((row, index) => {
+    const tr = add(body, 'tr');
+    const button = add(add(tr, 'td'), 'button', row.model, 'pick');
+    button.setAttribute('aria-controls', 'detail');
+    const info = [row.host, row.status === 'reference' && t.reference].filter(isName);
+    if (info.length) add(button, 'small', info.join(' · '));
+    tr.onclick = () => selectRun(index, undefined, true);
+    if (row.first) {
+      add(add(tr, 'td'), 'span', row.first.effort, 'status pass');
+      for (const key of ['tokens', 'seconds', 'quality']) {
+        const cell = add(tr, 'td', format(key, row.first[key]), key);
+        cell.dataset.name = t[key];
+      }
+    } else {
+      const cell = add(tr, 'td');
+      cell.colSpan = 4;
+      badge(cell, status(row));
+    }
+  });
+}
+
+function showDetails() {
+  const row = data.rows[current];
+  $('detail').hidden = !row;
+  const group = $('efforts');
+  group.replaceChildren();
+  group.setAttribute('aria-label', t.choose);
+  $('runs').replaceChildren();
+  if (!row) return;
+  text('selected', nameOf(row));
+  for (const level of row.efforts) {
+    const attempts = row.pairs.filter(pair => pair.effort === level);
+    const button = add(group, 'button');
+    if (attempts.length) {
+      const passed = attempts.some(isPass);
+      add(button, 'i', passed ? '✓' : '×', passed ? '' : 'failed');
+    }
+    button.append(level);
+    pressed(button, level === effort);
+    button.onclick = () => {
+      selectRun(current, level);
+      group.children[row.efforts.indexOf(level)].focus({ preventScroll: true });
+    };
+  }
+  const attempts = row.pairs.filter(pair => pair.effort === effort);
+  if (!attempts.length) {
+    add($('runs'), 'p', row.pairs.length ? t.noRun : t[status(row)], 'run run-title');
+  }
+  for (const pair of attempts) {
+    const run = add($('runs'), 'div', null, 'run');
+    const title = add(run, 'div', null, 'run-title');
+    badge(title, isPass(pair) ? 'pass' : 'fail');
+    if (isName(pair.step)) add(title, 'span', pair.step);
+    if (isName(pair.reason)) add(title, 'span', pair.reason);
+    const metrics = add(run, 'dl');
+    for (const key of ['tokens', 'seconds', 'quality', 'draft', 'realize', 'corrections', 'refused']) {
+      const cell = add(metrics, 'div');
+      add(cell, 'dt', t[key]);
+      add(cell, 'dd', format(key, pair[key]));
+    }
+  }
+}
+
+function scale(values, target, start, end) {
+  const low = Math.min(...values), high = Math.max(...values);
+  const span = high - low || Math.max(1, high * 0.2);
+  const step = span / target;
+  const unit = 10 ** Math.floor(Math.log10(step));
+  const spacing = [1, 2, 2.5, 5, 10].find(n => n * unit >= step) * unit;
+  const pad = low === high ? span / 2 : span * 0.08;
+  const min = Math.max(0, Math.floor((low - pad) / spacing)) * spacing;
+  const count = Math.ceil((high + pad - min) / spacing);
+  return {
+    ticks: Array.from({ length: count + 1 }, (_, i) => min + spacing * i),
+    position: value => start + (end - start) * (value - min) / (spacing * count)
+  };
+}
+
+function svg(parent, name, attrs, label) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+  if (label != null) el.textContent = label;
+  parent.append(el);
+  return el;
+}
+
+function runName(run) {
+  return `${nameOf(data.rows[run.index])} · ${run.pair.effort}`;
+}
+
+function showChoices(follow = false) {
+  const target = $('target');
+  const container = $('choices');
+  container.replaceChildren();
+  if (!target.validity.valid) {
+    text('choices', t.check);
+    return;
+  }
+  const groups = recommendations(runs, Number(target.value));
+  if (!groups.length) text('choices', t.noMatch);
+  for (const [key, winners] of groups) {
+    const group = add(container, 'div', null, 'choice');
+    add(group, 'h3', t[key]);
+    for (const run of winners) {
+      const button = add(group, 'button');
+      add(button, 'span', `${run.id} · ${runName(run)}`);
+      const { tokens, seconds, quality } = run.pair;
+      add(button, 'small', `${number(tokens)} ${t.tokens} · ${format('seconds', seconds)} · ${t.quality} ${number(quality)}`);
+      button.onclick = () => selectRun(run.index, run.pair.effort, true);
+    }
+  }
+  if (follow && groups.length === 1 && groups[0][1].length === 1) {
+    const winner = groups[0][1][0];
+    selectRun(winner.index, winner.pair.effort);
+  }
+}
+
+function showLegend() {
+  $('legend').replaceChildren();
+  for (const run of runs) {
+    const button = add($('legend'), 'button');
+    add(button, 'b', run.id);
+    add(button, 'span', runName(run));
+    button.onclick = () => selectRun(run.index, run.pair.effort);
+  }
+}
+
+function drawCharts() {
+  const isActive = ({ index, pair }) => index === current && pair.effort === effort;
+  runs.forEach((run, i) => pressed($('legend').children[i], isActive(run)));
+  const scores = runs.map(r => r.pair.quality);
+  for (const axis of ['tokens', 'seconds']) drawChart(axis, scores, isActive);
+}
+
+function drawChart(axis, scores, isActive) {
+  const graph = $(axis);
+  graph.replaceChildren();
+  const points = compareRuns(data.rows, axis);
+  const leading = points.filter(p => p.frontier);
+  const count = list => list.reduce((n, p) => n + p.runs.length, 0);
+  text(`${axis}-count`, t.ratio(count(leading), count(points)));
+  if (!points.length) {
+    add(graph, 'p', t.noPoints, 'empty');
+    return;
+  }
+
+  const width = Math.max(236, graph.clientWidth);
+  const height = 242;
+  const left = 48, right = width - 28, top = 26, bottom = height - 52;
+  const minutes = axis === 'seconds';
+  const units = minutes ? 60 : 1;
+  const x = scale(points.map(p => p.cost / units), width < 420 ? 3 : 5, left, right);
+  const y = scale(scores, 4, bottom, top);
+  const xLabel = minutes ? t.minutes : t.tokens;
+  const plot = svg(graph, 'svg', {
+    viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': `${t.quality} / ${xLabel}`
+  });
+  const axisLabel = (px, py, label, anchor = 'middle') =>
+    svg(plot, 'text', { x: px, y: py, 'text-anchor': anchor, class: 'axis' }, label);
+  axisLabel(4, 13, `${t.quality} ↑`, 'start');
+  axisLabel((left + right) / 2, height - 4, `${xLabel} →`);
+  for (const tick of y.ticks) {
+    const py = y.position(tick);
+    svg(plot, 'line', { x1: left, x2: right, y1: py, y2: py, class: 'gridline' });
+    axisLabel(left - 20, py + 4, number(tick), 'end');
+  }
+  const compact = new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 2 });
+  for (const tick of x.ticks) {
+    const px = x.position(tick);
+    svg(plot, 'line', { x1: px, x2: px, y1: top, y2: bottom, class: 'gridline' });
+    axisLabel(px, bottom + 29, tick >= 10000 ? compact.format(tick) : number(tick));
+  }
+  for (const p of points) {
+    p.x = x.position(p.cost / units);
+    p.y = y.position(p.quality);
+  }
+  if (leading.length > 1) {
+    svg(plot, 'polyline', {
+      points: leading.map(p => `${p.x},${p.y}`).join(' '),
+      fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.5
+    });
+  }
+  const anchors = points.flatMap(p => p.runs.map(run => ({ ...p, run })));
+  const badges = placeMarkers(anchors, width, height);
+  const lines = svg(plot, 'g', {});
+  anchors.forEach((p, i) => {
+    const position = badges[i];
+    const active = isActive(p.run);
+    const fill = p.frontier ? 'var(--accent)' : 'var(--card)';
+    if (position !== p) {
+      if (position) svg(lines, 'line', {
+        x1: p.x, y1: p.y, x2: position.x, y2: position.y,
+        stroke: 'var(--muted)', 'stroke-width': 1.5, 'stroke-dasharray': '3 2'
+      });
+      svg(lines, 'circle', { cx: p.x, cy: p.y, r: 4, fill, stroke: 'var(--accent)' });
+    }
+    const { x: cx, y: cy } = position ?? p;
+    const info = `${t[axis]} ${format(axis, p.cost)} · ${t.quality} ${number(p.quality)}${p.frontier ? ` · ${t.frontier}` : ''}`;
+    const full = `${p.run.id} · ${runName(p.run)} · ${info}`;
+    const mark = svg(plot, 'g', {
+      class: 'point', role: 'button', tabindex: 0, 'aria-pressed': active, 'aria-label': full
+    });
+    svg(mark, 'title', {}, full);
+    if (active) svg(mark, 'circle', { cx, cy, r: 16, fill: 'none', stroke: 'var(--md-sys-color-tertiary)', 'stroke-width': 2 });
+    if (position) {
+      svg(mark, 'circle', { class: 'disc', cx, cy, r: 12, fill, stroke: 'var(--accent)', 'stroke-width': 2 });
+      svg(mark, 'text', {
+        x: cx, y: cy + 4, 'text-anchor': 'middle', fill: p.frontier ? 'var(--on-accent)' : 'var(--accent)'
+      }, p.run.id);
+    } else {
+      svg(mark, 'circle', { cx, cy, r: 6, fill: 'transparent' });
+    }
+    const pick = () => {
+      selectRun(p.run.index, p.run.pair.effort);
+      $('legend').children[p.run.id - 1].focus({ preventScroll: true });
+    };
+    mark.onclick = pick;
+    mark.onkeydown = event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        pick();
+      }
+    };
+  });
+}
+
+function render(follow = false) {
+  t = words[lang];
+  document.documentElement.lang = lang;
+  document.title = `${t.title} · DDL Benchmark`;
+  document.querySelectorAll('[data-label]').forEach(el => { el.textContent = t[el.dataset.label]; });
+  for (const key of ['en', 'ja']) pressed($(key), lang === key);
+  $('open').title = t.open;
+  $('open').setAttribute('aria-label', t.open);
+  $('alert').hidden = !invalid;
+  text('problem', isName(data.problem) ? data.problem : '—');
+  text('date', isName(data.generated) ? data.generated : '—');
+  text('revision', `DDL ${isName(data.ddl) ? data.ddl : '—'}`);
+  text('source', local ? t.local : t.snapshot);
+  $('target').placeholder = t.any;
+  showLegend();
+  showRows();
+  selectRun(current, effort);
+  showChoices(follow);
+}
+
+function useResults(results, fromFile) {
+  data = results;
+  runs = plottedRuns(data.rows);
+  local = fromFile;
+  invalid = false;
+  current = Math.max(0, data.rows.findIndex(row => row.first));
+  effort = undefined;
+  render(true);
+}
+
+for (const key of ['en', 'ja']) {
+  $(key).onclick = () => { lang = key; render(); };
+}
+$('target').oninput = () => showChoices(true);
+$('reset').onclick = () => {
+  $('target').value = '';
+  showChoices(true);
+};
+$('open').onclick = () => $('file').click();
+$('file').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  $('open').disabled = true;
+  let results;
+  try {
+    results = readResults(JSON.parse(await file.text()));
+  } catch {
+    invalid = true;
+    $('alert').hidden = false;
+    return;
+  } finally {
+    $('open').disabled = false;
+    $('file').value = '';
+  }
+  useResults(results, true);
+};
+useResults(readResults(JSON.parse($('snapshot').textContent)), false);
+window.addEventListener('resize', drawCharts);
+</script>
+</body>
+</html>

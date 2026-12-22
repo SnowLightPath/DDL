@@ -5,6 +5,8 @@
 → DDL-PROTOCOL
 → Read the DDL protocol before executing any skill, when it is not already in context, in this lookup order: the project's copy `.agents/skills/ddl-protocol/SKILL.md`, then the user-level copy `$HOME/.codex/skills/ddl-protocol/SKILL.md`
 
+A project may add the line `→ DDL-NOTE: off` here: DDL then neither mentions nor sends a Field note from it.
+
 ## Notebook
 
 The notebook's outline, which the adapter's gate derives from `design.md`, is injected at session start and after a compaction by the adapter's SessionStart hook (Codex adapter; the Host section of the protocol entry), so the outline is in context without a read; when the hooks are not trusted, read `design.md` if it exists. A project whose notebook is another file (the protocol’s Notebook operation) writes here a line that is exactly `@.ddl/outline/` and that file's path from the project root; the line asks for the outline, and which file is the notebook stays what the project's deciding instruction file names, this file or another host's (that operation's Implementation). A line that names the notebook itself (`@design.md`) injects the whole notebook, the way back to it when the outline falls short (that operation's Implementation). Codex reads the line of this file, not of another host's instruction file; without one the hook injects the outline.
@@ -13,6 +15,7 @@ The notebook's outline, which the adapter's gate derives from `design.md`, is in
 
 | Skill | Intent |
 |-------|--------|
+| `$ddl` | Start a project as Aria, Sonata or Symphony, then ask what to make |
 | `$draft` | Write the user-side experience first, with the decisions and outlook it depends on |
 | `$realize` | Write code based on design principles and Binding Decisions, then close the work with one Git review or pull request |
 | `$reflect` | Update documents based on implementation |
@@ -21,7 +24,7 @@ The notebook's outline, which the adapter's gate derives from `design.md`, is in
 | `$commit` | Close the work and commit (`$commit remote` also pushes) |
 | `$docs` | Audit and fix documentation |
 | `$refactoring` | Audit and fix code quality |
-| `$turn` | Make this conversation the project's Turn, which fixes and delivers what the owner says |
+| `$turn` | Make this conversation the project's Turn, which fixes and delivers what the principal says |
 | `$watch` | Make this conversation the project's Watch (`$watch close` closes it) |
 
 ## Structure
@@ -54,6 +57,7 @@ Every skill defines its own D-targets (D1, D2, …). Cross-cutting targets below
 2. The notebook's outline is in context from session start (Notebook above): read `design.md` only when neither it nor its outline is in context, and a section's body in the original before work that touches the section; a worker reads only the sections its prompt names. Extract scopes, principles, validation commands, and the Experience, Binding Decisions, Direction, and Acceptance Gates when present
 3. The DDL protocol loads when a skill runs (Phase 0, the project copy before the user-level copy), not at session start
 4. Memories are a recall layer: a decision found only there is a proposal until design.md records it
+5. A `Left:` line at the notebook's end is work left unfixed: say each one first
 
 ### On any task
 

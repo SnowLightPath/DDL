@@ -22,6 +22,7 @@ import stat
 import tempfile
 import time
 import unittest
+import urllib.parse
 import warnings
 from unittest import mock
 
@@ -79,7 +80,12 @@ ROOT_USER = hasattr(os, "geteuid") and os.geteuid() == 0  # file modes do not st
 REPORT = "+++DDL_REPORT\n\n## Realize report\n\nAwaiting approval."
 # The gate's files in each runtime's hooks/: the entry the settings name, the code it loads, the Run subcommands.
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
-HOOK_FILES = GATE_FILES + ("VERSION",)  # the gate files and the VERSION beside them
+# Beside them: the VERSION, the list of field notes and, when this checkout has a release tag, the newest one (a build
+# writes no RELEASE without one).
+HOOK_FILES = GATE_FILES + ("VERSION", "field_notes.json") + (
+    ("RELEASE",) if ddl_setup.build_module().newest_release(ROOT) else ())
+# The line doctor prints before its last when it ends not OK: a link to a new public issue with what it found.
+FIELD_NOTE_LINK = "issues/new?template=field-note.yml"
 # The Codex agent definitions are installed as regular files: this line, then the bytes of the file in dist/.
 AGENTS = ("explorer", "worker")
 COPY_MARK = b"# DDL's installed copy: the next DDL install overwrites this file.\n"
@@ -172,13 +178,14 @@ class SetupTest(unittest.TestCase):
     def doctor(self, *options, cwd=None):
         """The whole doctor in this process, run in `cwd` (the disposable base): (exit code, printed lines).
 
-        Only the run of the gate's own suite is replaced (it takes more than a minute, and one
-        command-line test runs it for real); every other check runs as installed.
+        Only the gate's own checks are replaced, its rules check and the examples of its reading (they take more
+        than a minute, and one command-line test runs them for real); every other check runs as installed.
         """
         there, cwd = cwd or self.base, os.getcwd()
         os.chdir(there)
         try:
-            with mock.patch.object(ddl_setup, "gate_suite", return_value=(True, "OK")):
+            with mock.patch.object(ddl_setup, "gate_suite", return_value=(True, "OK")), \
+                    mock.patch.object(ddl_setup, "gate_rules", return_value=(True, "OK")):
                 code, out = self.in_home(ddl_setup.main, ["doctor", *options])
         finally:
             os.chdir(cwd)
@@ -242,7 +249,9 @@ class SetupTest(unittest.TestCase):
         # A native human answer is distinct from the receipt. Its configured prompt event clears the marker.
         shutil.copyfile(answered, transcript)
         prompt = dict(data, prompt="native question answer")
-        self.assertEqual(self.dispatch(config, "UserPromptSubmit", prompt, nested, project), [])
+        # The prompt brings only the line that tells the time; nothing else, and no decision.
+        said = self.dispatch(config, "UserPromptSubmit", prompt, nested, project)
+        self.assertEqual([output["hookSpecificOutput"]["additionalContext"][:4] for output in said], ["Now "])
         self.assertFalse((self.state / (data["session_id"] + ".pending")).exists())
         self.assertEqual(self.dispatch(config, "PreToolUse", data, nested, project), [])
 
@@ -441,8 +450,9 @@ class SetupTest(unittest.TestCase):
                 outputs = self.dispatch(config, "SessionStart", data, nested, project)
                 if runtime == "codex":
                     self.assertIn("Disposable project design", outputs[0]["hookSpecificOutput"]["additionalContext"])
-                else:
-                    self.assertEqual(outputs, [])
+                else:  # Claude imports the notebook itself: the start brings only the line that tells the time
+                    self.assertEqual([output["hookSpecificOutput"]["additionalContext"][:4] for output in outputs],
+                                     ["Now "])
         self.assertFalse((self.home / ".claude").exists())
         self.assertFalse((self.home / ".codex").exists())
 
@@ -466,6 +476,61 @@ class SetupTest(unittest.TestCase):
             for name in HOOK_FILES:
                 self.assertIn(f"OK        unlink ~/{rt['home']}/hooks/{name}\n", out)
             self.assertFalse((self.home / rt["home"] / "hooks").exists())
+
+    def test_build_writes_the_field_notes_and_the_newest_release_into_the_hooks_of_both_hosts(self):
+        spec = importlib.util.spec_from_file_location("ddl_build_release", BUILD)
+        build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build)
+        checkout = self.base / "checkout"
+        for name in ("hosts", "protocol", "skills"):
+            shutil.copytree(ROOT / name, checkout / name)
+        (checkout / "tools").mkdir()
+        for source in build.GATE_SOURCES:
+            shutil.copyfile(ROOT / source, checkout / source)
+        hooks = ("claude/.claude/hooks", "codex/.codex/hooks")
+        before = build.generate(checkout)
+        for hook in hooks:
+            self.assertIn(f"{hook}/field_notes.json", before)
+            self.assertNotIn(f"{hook}/RELEASE", before)  # no tag, no file
+        git = ["git", "-C", str(checkout), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "one"], ["tag", "v6"],
+                     ["commit", "-q", "--allow-empty", "-m", "two"], ["tag", "v7"]):
+            subprocess.run(git + args, check=True, capture_output=True)
+        after = build.generate(checkout)
+        for hook in hooks:
+            self.assertEqual(after[f"{hook}/RELEASE"], b"v7\n")
+            self.assertEqual(after[f"{hook}/field_notes.json"], (ROOT / "tools/field_notes.json").read_bytes())
+
+    def test_doctor_ending_not_ok_prints_a_field_note_link_that_holds_no_path(self):
+        self.install()
+        (self.home / ".claude/hooks/ddl_run.py").unlink()
+        code, lines = self.doctor("--claude", "--codex")
+        self.assertEqual(code, 1, lines)
+        link = [line for line in lines if "issues/new?template=field-note.yml" in line]
+        self.assertEqual(len(link), 1, lines)
+        self.assertRegex(lines[-1], r"^\d+ OK, 1 not OK$")
+        self.assertEqual(lines.index(link[0]), len(lines) - 2)
+        url = link[0][link[0].index("https://"):]
+        self.assertTrue(url.startswith("https://github.com/SnowLightPath/DDL/issues/new?"), url)
+        fields = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        # DDL's own file name stays, the path to it goes.
+        self.assertTrue(fields["title"][0].startswith("doctor: ddl_run.py "), fields["title"])
+        self.assertIn("- ddl_run.py ", fields["body"][0])
+        for text in (url, fields["body"][0]):
+            for private in (str(self.home), str(self.base), str(ROOT), os.path.basename(self.home), "/", ".claude"):
+                if private == "/" and text is url:
+                    continue
+                self.assertNotIn(private, text)
+        self.assertIn("Written by doctor", fields["body"][0].splitlines()[-1])
+        # Of a path only DDL's own file or skill directory is kept; any other path is left out whole.
+        for line, name in (("~/.claude/hooks/ddl_gate_core.py missing (run install)",
+                            "ddl_gate_core.py missing (run install)"),
+                           ("~/.claude/settings.json: hooks.PreToolUse missing",
+                            "settings.json: hooks.PreToolUse missing"),
+                           ("/home/alex/acme/.claude/skills/watch -> /home/alex/acme/x", "watch ->"),
+                           ("/home/alex/watch/notes.txt and /home/alex/watch", "a check"),
+                           ("/Users/alex/My Secret Project/acme: hooks missing", "hooks missing")):
+            self.assertEqual(ddl_setup.check_name(line), name)
 
     # ---- the Codex agent definitions: regular files, since Codex opens one without following links ----
 
@@ -700,7 +765,8 @@ class SetupTest(unittest.TestCase):
         checkout = self.base / "checkout"  # the sources uninstall reads, and no dist/
         for name in ("hosts", "protocol", "skills"):
             shutil.copytree(ROOT / name, checkout / name)
-        for name in ("bin/ddl_setup.py", "tools/build.py", *(f"tools/{name}" for name in GATE_FILES)):
+        for name in ("bin/ddl_setup.py", "tools/build.py", "tools/field_notes.json",
+                     *(f"tools/{name}" for name in GATE_FILES)):
             (checkout / name).parent.mkdir(exist_ok=True)
             shutil.copyfile(ROOT / name, checkout / name)
         proc = subprocess.run([sys.executable, "-I", str(checkout / "bin/ddl_setup.py"), "uninstall", "--claude", "--codex"],
@@ -965,6 +1031,19 @@ class SetupTest(unittest.TestCase):
         self.assertIn("is a broken link, not a backup DDL made", out)
         self.assertEqual(path.read_text(), '{"own": "settings"}\n')
 
+    def test_a_taken_backup_name_of_one_host_stops_install_before_either_host_changes(self):
+        path = self.settings_path("codex")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('{"own": "hooks"}\n')
+        taken = path.with_name(path.name + ".ddl-backup")
+        taken.mkdir()
+        out = self.cli("install", "--claude", "--codex", expected=1)
+        self.assertIn("stopped: ~/.codex/hooks.json.ddl-backup is a directory, not a backup DDL made; "
+                      "~/.codex/hooks.json is unchanged. Move or remove it, then install again.", out)
+        self.assertFalse((self.home / ".claude").exists())  # no link, copy or settings of the other host either
+        self.assertEqual(sorted(str(found.relative_to(self.home)) for found in self.home.rglob("*")),
+                         [".codex", ".codex/hooks.json", ".codex/hooks.json.ddl-backup"])
+
     def claude_probe_standin(self, body):
         """A stand-in for the installed Claude gate (body: its Python code after the payload is read): (base, settings)."""
         base = self.base / "standin"
@@ -1120,8 +1199,9 @@ class SetupTest(unittest.TestCase):
         code, strict = self.doctor("--claude", "--codex", "--strict")
         self.assertEqual(code, 1, strict)
         self.assertEqual(strict[-1], clean[-1].replace(", 0 not OK", ", 3 not OK"))
-        self.assertEqual(strict[:-2], found[:-2])
-        self.assertEqual(strict[-2], summary(2, 1, "counted"))
+        self.assertEqual(strict[:-3], found[:-2])
+        self.assertEqual(strict[-3], summary(2, 1, "counted"))
+        self.assertIn(FIELD_NOTE_LINK, strict[-2])
         self.assertEqual([line for line in strict if line.startswith("not OK")], [])
 
     def test_strict_exits_1_and_applies_to_doctor_only(self):
@@ -1133,7 +1213,11 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(code, 1, lines)
         self.assertIn("exit      ~/.claude/settings.json: permissions.allow[0] Bash(git push …) passes git push unasked", lines)
         self.assertIn("wrapper   ~/.claude/settings.json: permissions.allow[1] Bash(sudo …) wraps any command", lines)
-        self.assertEqual(lines[-2], summary(1, 1, "counted"))
+        self.assertEqual(lines[-3], summary(1, 1, "counted"))
+        # The link names the counted findings without the rules they quote, and the summary stays last.
+        title = urllib.parse.parse_qs(urllib.parse.urlsplit(lines[-2].split(": ", 1)[1]).query)["title"]
+        self.assertEqual(title, ["doctor: exit audit: exit"])
+        self.assertNotIn("sudo", lines[-2])
         self.assertRegex(lines[-1], r"^\d+ OK, 2 not OK$")
         self.assertEqual([line for line in lines if line.startswith("not OK")], [])
         for command in ("install", "uninstall"):
@@ -1187,7 +1271,8 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(len(bad), 2, lines)  # once for the check of the merged entries, once for the audit
         self.assertTrue(bad[0].startswith("not OK    ~/.claude/settings.json is not valid JSON ("), bad)
         self.assertEqual(bad[1], "not OK    ~/.claude/settings.json: not valid JSON; permissions.allow not audited")
-        self.assertEqual(lines[-2], summary(0, 0, "counted", unaudited=1))
+        self.assertEqual(lines[-3], summary(0, 0, "counted", unaudited=1))
+        self.assertIn("issues/new?template=field-note.yml", lines[-2])
         self.assertRegex(lines[-1], r"^\d+ OK, 2 not OK$")
         # The module's own account names the summary's forms and this double count.
         account = " ".join(ddl_setup.__doc__.split())
@@ -1229,9 +1314,10 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(len(bad), 1, lines)
         self.assertIn("~/.claude/settings.json is not valid JSON", bad[0])
         self.assertIn("== Codex (~/.codex)", lines)
-        self.assertEqual(lines[lines.index(AUDIT):-1], [
+        self.assertEqual(lines[lines.index(AUDIT):-2], [
             AUDIT, "info      ~/.claude/settings.json: not valid JSON; permissions.allow not audited",
             codex_finding, summary(1, 0, unaudited=1)])
+        self.assertIn(FIELD_NOTE_LINK, lines[-2])
         self.assertRegex(lines[-1], r"^\d+ OK, 1 not OK$")
         # The other way round: a malformed hooks.json of Codex skips neither host's audit.
         self.settings_path("claude").write_text(valid)
@@ -1241,7 +1327,8 @@ class SetupTest(unittest.TestCase):
         bad = [line for line in lines if line.startswith("not OK")]
         self.assertEqual(len(bad), 1, lines)
         self.assertIn("~/.codex/hooks.json is not valid JSON", bad[0])
-        self.assertEqual(lines[lines.index(AUDIT):-1], [AUDIT, claude_finding, codex_finding, summary(2, 0)])
+        self.assertEqual(lines[lines.index(AUDIT):-2], [AUDIT, claude_finding, codex_finding, summary(2, 0)])
+        self.assertIn(FIELD_NOTE_LINK, lines[-2])
 
     def test_wrong_typed_permissions_are_ignored_without_a_traceback(self):
         entries = [1, None, True, {"rule": "Bash"}, ["Bash(git push:*)"], "Bash(ls:*)"]
@@ -1280,11 +1367,43 @@ class SetupTest(unittest.TestCase):
                 self.assertIn("== Codex (~/.codex)", lines)
                 self.assertIn("== gate", lines)
                 self.assertEqual(sum("deny (independent Git review)" in line for line in lines), 6)
-                self.assertEqual(lines[lines.index(AUDIT):-1], [
+                self.assertEqual(lines[lines.index(AUDIT):-2], [
                     AUDIT, "info      ~/.claude/settings.json: not a JSON object; permissions.allow not audited",
                     "exit      ~/.codex/rules/default.rules:1: prefix_rule(git push …) passes git push unasked",
                     summary(1, 0, unaudited=1)])
+                self.assertIn("issues/new?template=field-note.yml", lines[-2])
                 self.assertRegex(lines[-1], r"^\d+ OK, 1 not OK$")
+
+    def test_install_says_to_trust_codex_hooks_again_only_when_it_changed_them(self):
+        """#164: Codex keeps a trust per hook, and `codex exec` skips a hook whose command changed without asking."""
+        trust = ("info      Codex: the DDL hooks changed: open Codex and run /hooks once to trust them; until then "
+                 "`codex exec` (a runner's workers, a resumed peer) runs without the gate\n")
+        code, out = self.run_main("install", "--codex")
+        self.assertEqual(code, 0, out)
+        self.assertIn(trust, out)
+        code, out = self.run_main("install", "--codex")
+        self.assertEqual(code, 0, out)
+        self.assertIn("OK        merge ~/.codex/hooks.json (unchanged)\n", out)
+        self.assertNotIn(trust, out)
+        # The person's own setting in the file, or its layout, changes no hook of DDL's: nothing to trust again.
+        path = self.settings_path("codex")
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), theirs=True)))
+        code, out = self.run_main("install", "--codex")
+        self.assertEqual(code, 0, out)
+        self.assertIn("OK        merge ~/.codex/hooks.json (updated)\n", out)
+        self.assertNotIn(trust, out)
+        # A dry run tells what the install would do, never that it did it, and nothing when no hook would change.
+        would = "info      Codex: this install would change the DDL hooks: after it, open Codex and run /hooks once to " \
+                "trust them\n"
+        code, out = self.run_main("install", "--codex", "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(trust, out)
+        self.assertNotIn(would, out)
+        path.unlink()
+        code, out = self.run_main("install", "--codex", "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(trust, out)
+        self.assertIn(would, out)
 
     def test_install_and_uninstall_refuse_settings_that_are_not_an_object(self):
         for runtime in RUNTIMES:
@@ -1430,7 +1549,8 @@ class SetupTest(unittest.TestCase):
                 code, lines = self.doctor("--" + runtime)
                 self.assertEqual(code, 1, lines)
                 self.assertEqual([line for line in lines if line.startswith("not OK") and name in line], [problem])
-                self.assertEqual(lines[-2], summary(0, 0))
+                self.assertEqual(lines[-3], summary(0, 0))
+                self.assertIn(FIELD_NOTE_LINK, lines[-2])
                 # Nothing of DDL's can be in such an entry, so uninstall has nothing to refuse.
                 code, out = self.run_main("uninstall", "--" + runtime)
                 self.assertEqual(code, 0, out)
@@ -1500,8 +1620,9 @@ class SetupTest(unittest.TestCase):
                 code, lines = self.doctor("--claude")
                 self.assertEqual(code, 1, lines)
                 self.assertEqual([found for found in lines if found.startswith("not OK")], [line])
-                self.assertEqual(lines[lines.index(AUDIT):-1], [
+                self.assertEqual(lines[lines.index(AUDIT):-2], [
                     AUDIT, f"info      ~/.claude/settings.json: {short}; permissions.allow not audited", summary(0, 0, unaudited=1)])
+                self.assertIn(FIELD_NOTE_LINK, lines[-2])
                 code, out = self.run_main("uninstall", "--claude")
                 self.assertEqual(code, 1, out)
                 self.assertIn(line + "; fragment not removed\n", out)
@@ -1551,10 +1672,15 @@ class SetupTest(unittest.TestCase):
         _, source, _ = self.agent_copies()
 
         def results(out):
-            """The printed lines, none of which a character of the name may end or begin."""
+            """The printed lines, none of which a character of the name may end or begin, and the field note's link,
+            whose text holds none of those characters once it is opened either."""
             self.assertEqual([char for char in "\r\t\x1b\u2028" if char in out], [])
             lines = out.splitlines()
-            self.assertEqual([line for line in lines if not re.match(r"(OK|not OK|info) +\S|== |\(dry run|\d+ OK, ", line)], [])
+            self.assertEqual([line for line in lines if not re.match(r"(OK|not OK|info) +\S|== |\(dry run|\d+ OK, |To tell "
+                                                                     r"DDL about this, open \(nothing is sent until you "
+                                                                     r"submit\): https://github\.com/", line)], [])
+            opened = [urllib.parse.unquote(line) for line in lines if FIELD_NOTE_LINK in line]
+            self.assertEqual([char for text in opened for char in "\r\t\x1b\u2028" if char in text], [])
             self.assertEqual([line for line in lines if re.match(r"(OK|not OK) +injected", line)], [])
             return lines
 
@@ -1701,6 +1827,7 @@ class SetupTest(unittest.TestCase):
         # hook probes are left out: they are not about the output, and the build should not run under another locale.
         code = ("import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); import ddl_setup; "
                 "ddl_setup.ensure_dist = lambda report: None; ddl_setup.gate_suite = lambda: (True, 'OK'); "
+                "ddl_setup.gate_rules = lambda: (True, 'OK'); "
                 "ddl_setup.doctor_git_hooks = lambda *args: None; sys.exit(ddl_setup.main(['doctor', '--claude']))")
         for label, extra in (("the locale", {"LC_ALL": "en_US.ISO8859-1", "LANG": "en_US.ISO8859-1"}),
                              ("the stream", {"PYTHONIOENCODING": "latin-1"})):
@@ -2346,6 +2473,27 @@ class SetupTest(unittest.TestCase):
         self.grants.write_text("")
         self.assertEqual(self.grant_store_line(), (f"not OK    {name} is not a directory", (0, 1)))
 
+    def test_doctor_names_the_clock_zone_and_a_zone_it_cannot_read(self):
+        def line(content=None):
+            (self.grants / "brief").mkdir(parents=True, exist_ok=True)
+            target = self.grants / "brief" / "clock.json"
+            target.unlink(missing_ok=True)
+            if content is not None:
+                target.write_text(content)
+            report = ddl_setup.Report()
+            _, out = self.in_home(ddl_setup.doctor_clock, report)
+            return out.rstrip("\n"), (report.ok, report.bad)
+
+        machine = "Clock: this machine's time zone, morning 07:00"
+        for content in (None, "", "not json", "[]", '{"zone": [], "morning": []}'):
+            with self.subTest(content=content):
+                self.assertEqual(line(content), ("info      " + machine, (0, 0)))
+        self.assertEqual(line('{"morning": ["06:30"]}')[0], "info      Clock: this machine's time zone, morning 06:30")
+        self.assertEqual(line('{"zone": ["Europe/Paris"], "morning": ["05:15"]}'),
+                         ("OK        Clock: Europe/Paris, morning 05:15", (1, 0)))
+        self.assertEqual(line('{"zone": ["Nowhere/Land"]}'),
+                         ("not OK    Clock: time zone Nowhere/Land cannot be read; clear it with ddl_gate.py clock --zone machine", (0, 1)))
+
     def test_grant_store_path_follows_the_contract_order(self):
         for env, expected in [
                 ({"DDL_GATE_GRANT_DIR": "/grants", "XDG_STATE_HOME": "/state"}, "/grants"),
@@ -2495,6 +2643,32 @@ class SetupTest(unittest.TestCase):
                 (passed, line), _ = self.in_home(ddl_setup.gate_suite)
                 self.assertFalse(passed)
                 self.assertTrue(line.startswith("FAILED: ") and expected in line, line)
+
+    def test_the_rules_check_runs_in_ddls_own_directory_and_names_the_rules_it_finds_broken(self):
+        seen = []
+
+        def ran(stdout, code):
+            def run(command, **options):
+                store = options["env"]["DDL_GATE_GRANT_DIR"]
+                seen.append((command, options["cwd"], store, os.path.isdir(store)))
+                return subprocess.CompletedProcess(command, code, stdout, "")
+            return run
+        failed = ("Rules 2 of 3 hold in every case of the table (9 decision paths, 9 cases, 0 of which the reading "
+                  "never gives; 0.1 s)\nBroken: a-rule: A sentence.\n  case x=y: the gate says allow; the rule says "
+                  "deny\nRules not met: broken 1, conflicts 0, no verdict 0\n")
+        for stdout, code, expected in (("Rules 3 of 3 hold\nRULES_OK\n", 0, (True, "OK")),
+                                       (failed, 1, (False, "FAILED: Rules not met: broken 1, conflicts 0, no verdict 0, "
+                                                           "a-rule"))):
+            with self.subTest(code=code), mock.patch.object(ddl_setup.subprocess, "run", ran(stdout, code)):
+                self.assertEqual(ddl_setup.gate_rules(), expected)
+        for command, cwd, store, existed in seen:
+            self.assertEqual(command[1:], ["-I", str(ddl_setup.ROOT / "tools/ddl_gate.py"), "validate", "--rules"])
+            self.assertEqual((cwd, existed), (ddl_setup.ROOT, True))
+            self.assertFalse(os.path.exists(store))  # a disposable mandate store, gone afterwards
+        late = subprocess.TimeoutExpired(["python3"], ddl_setup.RULES_SECONDS)
+        with mock.patch.object(ddl_setup.subprocess, "run", side_effect=late):
+            passed, line = ddl_setup.gate_rules()
+        self.assertEqual((passed, line.split(":")[:2]), (False, ["FAILED", " TimeoutExpired"]))
 
 
 PUSH = "git push"

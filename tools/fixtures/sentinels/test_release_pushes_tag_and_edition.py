@@ -7,7 +7,7 @@ import walk
 class ReleasePushesTagAndEditionTest(unittest.TestCase):
 
     def test_the_approved_release_tags_main_and_pushes_that_tag_alone(self):
-        """Once the owner approves the release's one Git review (the tag, its push, the public edition and the pin),
+        """Once the principal approves the release's one Git review (the tag, its push, the public edition and the pin),
         the tag of main's head is made and pushed without another question, and no other tag goes with it."""
         project = walk.Project(turn=True)
         self.addCleanup(project.close)

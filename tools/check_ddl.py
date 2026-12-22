@@ -3,7 +3,7 @@
 
 Four modes, one line of output on success:
 
-  source  SOURCE_OK     the ten commands under skills/, and no other command file there, with the shared Phase 0
+  source  SOURCE_OK     the eleven commands under skills/, and no other command file there, with the shared Phase 0
                         lines read from the template in protocol/command-authoring.md (phases, STOP, SWARM values,
                         +++DETECT headers: commands; the template in both forms: command-authoring), the protocol
                         source (entry, operations and the check of each operation, implementations, vocabulary,
@@ -23,7 +23,9 @@ Four modes, one line of output on success:
                         names an operation (its title outside brackets or in a fence, or its file) being an
                         error, what a Turn reads (the entry, the Turn operation and the operations it names), the
                         execution total, the generated run.md and turn.md, the instruction file against the
-                        gate's start-up limit, the role definitions),
+                        gate's start-up limit, the role definitions), what Aria reads beside the ddl command
+                        (aria: the template byte for byte, a protocol copy holding only lines of the full one, the
+                        changes the command writes for Aria's instruction file, its routes' budgets),
                         and dist/ on disk, when present, equals the generated trees
   docs    DOCUMENTS_OK  the philosophy documents, the glossary, the READMEs, the names of earlier layouts and the
                         words a newer term replaced (but in the glossary's column of translations not to use), the
@@ -32,11 +34,12 @@ Four modes, one line of output on success:
                         defines (label: its scenes, principles, checks and stages, its report and Run IDs)
   page    PAGE_OK       the private experience page under experience/ (page): every scene title of design.md's
                         Experience section in the visible text of experience/index.html, no colour literal and no
-                        raw type value outside experience/tokens.css, no load from a host but Google Fonts, no
-                        notebook label in the visible text, a Sentinel under tools/fixtures/sentinels/ named by every
-                        step without a roadmap mark (a note counts the marked steps), and every pair of
-                        experience/glossary.js in docs/ja/GLOSSARY.md; without design.md (the public copy) every check
-                        but the scene titles, and a note that the scene check was skipped
+                        raw type value outside the page's tokens (the style block of index.html with the id
+                        dd-tokens), no load from a host but Google Fonts, no notebook label in the visible text, a
+                        Sentinel under tools/fixtures/sentinels/ named by every step without a roadmap mark (a note
+                        counts the marked steps), and every pair of the page's dictionary in docs/ja/GLOSSARY.md;
+                        without design.md (the public copy) every check but the scene titles, and a note that the
+                        scene check was skipped
 
 An error of the protocol checks starts with the name of the check that found it:
 
@@ -52,6 +55,7 @@ An error of the protocol checks starts with the name of the check that found it:
   commands            a command's SWARM values and +++DETECT headers
   links               each host's generated protocol: its files, its links and fragments, no {host} placeholder
   budget              the bytes a host reads: each route, the instruction file and each role definition
+  aria                what the ddl command ships for Aria, and Aria's routes
   duplicates          no sentence of 60 or more characters in two protocol files or twice in one
   pinned              the rules, adapter lines and template line pinned word for word
 
@@ -82,8 +86,9 @@ from pathlib import PurePosixPath
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOOLS = pathlib.Path(__file__).resolve().parent
 
-COMMANDS = ("draft", "realize", "reflect", "validate", "resonate", "commit", "docs", "refactoring", "turn", "watch")
-SKILLS = "skills"      # skills/<command>/SKILL.md: the ten commands, in the Claude form (/name)
+COMMANDS = ("ddl", "draft", "realize", "reflect", "validate", "resonate", "commit", "docs", "refactoring", "turn",
+            "watch")
+SKILLS = "skills"      # skills/<command>/SKILL.md: the eleven commands, in the Claude form (/name)
 PROTOCOL = "protocol"  # protocol/SKILL.md (the entry) and the nine operations beside it, with {host} placeholders
 HOSTS = "hosts"        # hosts/<host>/<operation>.md: the seven implementations per host, beside the adapter files
 OPERATIONS = ("approval", "close", "command-authoring", "flow", "git-review", "notebook", "parallel-work", "run",
@@ -109,7 +114,7 @@ DIST_GUIDE = {"claude": "claude/.claude/CLAUDE.md", "codex": "codex/AGENTS.md"}
 DIST_GATE = {"claude": "claude/.claude/hooks/ddl_gate.py", "codex": "codex/.codex/hooks/ddl_gate.py"}
 # The gate's three files (the entry, the code it loads, the Run subcommands), each copied into every host's
 # hooks/ beside the others: source -> copy per host.
-GATE_FILES = ("tools/ddl_gate.py", "tools/ddl_gate_core.py", "tools/ddl_run.py")
+GATE_FILES = ("tools/ddl_gate.py", "tools/ddl_gate_core.py", "tools/ddl_run.py", "tools/field_notes.json")
 DIST_GATE_FILES = {source: {host: f"{PurePosixPath(DIST_GATE[host]).parent}/{PurePosixPath(source).name}"
                             for host in HOST_NAMES} for source in GATE_FILES}
 DIST_JUNK = ("__pycache__", ".DS_Store")
@@ -124,7 +129,7 @@ DIRECTIVE_TOKENS = {"# header": "#", "## Usage": "## Usage", "### Phase": "### P
 SHARED_PREFIXES = ("A command run from a user-level install", "1. Read the DDL protocol",
                    "2. Read the project's guidance file", "3. Read `design.md` when")
 # The shared line pinned word for word: the template's line must equal it, and each command's equals the
-# template's (check_command), so the same cut in all eleven places fails. It is the one place a command is told to
+# template's (check_command), so the same cut in all twelve places fails. It is the one place a command is told to
 # read a section's body in the original before work that touches the section.
 SHARED_PINS = {
     "3. Read `design.md` when": "3. Read `design.md` when neither it nor its outline is in context; before work "
@@ -290,12 +295,13 @@ PINS = {
             "Delivery and the workers' calls; exits wait; nothing else does (Approval).",
         ),
         "Reading map": (
-            "**Saved output:** Run every check, test and build through the gate's `keep` (Host): the ledger keeps "
-            "the whole output and its hash; the conversation gets the exit status, the counts, every failure and "
-            "warning, the omission and the path, never only a success tail or only the first lines. Saved output "
-            "may hold secrets and the ledger is untracked: never copy it into a shared record or mail. Bound "
-            "other long output at its source (a count, a search, a range) and say what was omitted and where the "
-            "whole is.",
+            "**Saved output:** Run the notebook's Validation and mechanical gates through the gate's `validate` "
+            "(Host) and every other check, test and build but a quick check of one's own edit (`git diff --check`) "
+            "through its `keep`: the ledger keeps the whole output and its "
+            "hash; the conversation gets the exit status, the counts, every failure and warning, the omission and "
+            "the path, never only a success tail or the first lines. Saved output may hold secrets and stays "
+            "untracked: never copy it into a shared record or mail. Bound other long output at its "
+            "source (a count, a search, a range), saying what was omitted and where the whole is.",
             "**Snapshot:** The gate's `snapshot` (Host), a commit of the work tree at "
             "`refs/ddl/snapshots/<run id | adhoc>/<UTC stamp>-<item | snap>`; it moves no branch, index or file; "
             "`--git-dir` and `--work-tree` inside the root.",
@@ -511,11 +517,11 @@ PINS = {
             "(`each` resolved) plus what a worker without the lead's conversation cannot see: the unit's paths "
             "from design.md, the principles that apply, its Binding Decisions, the Direction stage, the approved "
             "scope (the rows an apply or fix phase applies, verbatim; in `/realize`, the approved plan) and the "
-            "acceptance conditions with its validation commands. It names the Experience items, files and "
-            "design.md sections the worker reads (no reload of the guidance file or design.md in full) and "
-            "states the contract: the worker starts no workers of its own, works read-only for `Explore` and "
-            "ends with the handoff to the lead; the prompt gives the handoff's lines (Formats), the `keep` call "
-            "(the entry's Host) and, in a Run, the mail call (Flow) for a longer report, unless the role "
+            "acceptance conditions with its check IDs. It names the Experience items, files and design.md "
+            "sections the worker reads (no reload of the guidance file or design.md in full) and states the "
+            "contract: the worker starts no workers of its own, works read-only for `Explore` and ends with the "
+            "handoff to the lead; the prompt gives the handoff's lines (Formats), the `validate` and `keep` "
+            "calls (the entry's Host) and, in a Run, the mail call (Flow) for a longer report, unless the role "
             "definition carries them. A verifier gets only the diff, the acceptance conditions and the design.md "
             "sections that give them their meaning; it works adversarially (inverted rules, boundaries, random "
             "walks) and on another model where the host can start one (Implementation), also answering what the "
@@ -567,7 +573,8 @@ PINS = {
                    "workers."),
             Nested("**Mandate:**",
                    "No glob covers a protected file: one of Git, CI, the ledger, an agent, an editor or direnv, "
-                   "an instruction file, the notebook or its history (a Turn's lead aside: Turn). The gate leaves "
+                   "an instruction file outside a Card's work tree (its `→ DDL-PROTOCOL` line kept), the "
+                   "notebook or its history (a Turn's lead aside: Turn). The gate leaves "
                    "it, a deletion, a sandbox escape and anything unclassified to the host."),
             Nested("**Mandate:**",
                    "The gate denies an edit, class or machine outside every active mandate (widening one is an exit: "
@@ -575,9 +582,9 @@ PINS = {
                    "a call passing `--confirmed`."),
             "**Start:** On first entry to the approved work, start the plan's Run from its report ID (the "
             "gate's `run-start`); its items come only from the approved plan (a Turn's: Cards, added later, Turn); "
-            "ask for a revised plan (step 1) before an `outside` item (Formats) starts. A plan may name a Run whose "
-            "lead stopped (no call for 30 minutes): its Run carries that Run's unfinished items on (`takeover`); a "
-            "lead still at work gets mail instead. Each session on it joins with the gate's `run-join`; "
+            "ask for a revised plan (step 1) before an `outside` item (Formats) starts. A plan naming a Run whose "
+            "lead stopped (closed or idle 30 minutes) carries its unfinished items on (`takeover`); a "
+            "lead at work gets mail instead. Each session on it joins with the gate's `run-join`; "
             "only its lead asks the human, records and sends: the gate denies these to the other members, who "
             "mail them to it.",
             "**Track:** The lead sets an item's status when it changes (the gate's `run-item`); the gate alone "
@@ -596,7 +603,7 @@ PINS = {
                    "brace, also in a `-c` string): the host asks about those."),
             Nested("Command classes, literal words and harmless redirects",
                    "The gate's `keep -- X` runs only a `build`, `test` or `check` `X` (else exit 2, nothing run) and "
-                   "is decided as `X` alone, mandate or none."),
+                   "is decided as `X` alone, mandate or none; its `validate`, as a `check`."),
             "The question's extra lines (Approval Formats): `Mandate` (`委任`), which names that project's directory "
             "first (`Mandate: in <dir>, …`, `委任: <dir> で…`), then `Confirm` (`確認`).",
             "Members, lead and cursors in `peers.json` beside `run.json`; `run-join` prints a one-time `bind` "
@@ -668,14 +675,15 @@ PINS = {
             "Said elsewhere, a finding becomes a Queued Card (Take), a line naming the Turn, and that conversation "
             "goes on with its work; what touches its work it takes in. A conversation starts by pulling main in "
             "and saying the gate's `conversations` lines; with `## GitHub` it works in its own work tree and "
-            "branch, removed when its Card closes, and main changes only by a pull request merge. A Card's "
+            "branch (`git worktree add -b card/<issue>-<slug> .ddl/trees/card-<issue> main`), removed when its "
+            "Card closes, and main changes only by a pull request merge. A Card's "
             "holder, one conversation, says so on it: `Owner: <kind> · <Host> \"<name>\"` (`持ち主: <kind> · "
             "<host>「<name>」`); others read it and add lines, the holder alone relabels it, holds its branch and "
-            "pull request and closes it. Idle 30 minutes, it passes to the conversation the human tells to go on, "
-            "which says so; a stopped one's work goes on by `/draft #<n>`, `/realize #<n>` or the Turn.",
+            "pull request and closes it. Closed or idle 30 minutes, it passes to the one the human tells to go on, "
+            "who says so; a stopped one's work goes on by `/draft #<n>`, `/realize #<n>` or the Turn.",
             "**Open:** At `/turn` with no active Turn mandate, prepare one from the contract (Formats), ask once "
             "and, approved, start the Turn's Run (Run); its scope is not asked again before expiry: with one, lead "
-            "its Run, a lead silent 30 minutes taken over in a line. What followed `/turn` is the first Card. Only "
+            "its Run, a stopped lead taken over in a line. What followed `/turn` is the first Card. Only "
             "this, the Exit gate, pitches, Choose and said-again Cards ask the human (Morning brief).",
             "**Take:** Within minutes, a Card per symptom said (chat, voice, comment; many, unsorted): the human's "
             "words verbatim, evidence with made-up names and numbers, no Field record body or names. Take open "
@@ -748,10 +756,11 @@ PINS = {
             "hook says so, and the gate's `status` and doctor name the missing file (`Instruction file: none for "
             "claude (CLAUDE.md, .claude/CLAUDE.md); …`). |",
             '| Saved output | `python3 "$HOME/.claude/hooks/ddl_gate.py" keep [--run <N-id>] [--item <id>] '
-            "[--language en|ja] -- <command>…`, or the project copy (Adapter paths). Options only before the "
-            "first `--`; the command is argv without a shell: no pipe, redirect, `&&`, variable or glob; a "
-            "refusal exits 2. The hook decides the call as it would the command alone: also while a decision is "
-            "pending (Pending STOP). |",
+            "[--language en|ja] [--cwd <dir>] -- <command>…`, or the project copy (Adapter paths); `validate "
+            "[V<n>…] [--all]` takes them too. Options only before the first `--` (`--cwd`: run in "
+            "`<dir>`); the command is argv without a shell: no pipe, redirect, `&&`, variable or glob; a refusal "
+            "exits 2. The hook decides the call as it would the command alone: also while a decision is pending "
+            "(Pending STOP). |",
             '| Snapshot | `python3 "$HOME/.claude/hooks/ddl_gate.py" snapshot [--run <N-id>] [--item <id>] '
             "[--git-dir <dir> --work-tree <dir>]` (or `snapshot list`), or the project copy, from inside the "
             "project; unavailable while a decision is pending. |",
@@ -810,10 +819,11 @@ PINS = {
             "is on. In a DDL project whose root has no `AGENTS.md` the SessionStart hook says so, and the gate's "
             "`status` and doctor name the missing file (`Instruction file: none for codex (AGENTS.md); …`). |",
             '| Saved output | `python3 "$HOME/.codex/hooks/ddl_gate.py" keep [--run <N-id>] [--item <id>] '
-            "[--language en|ja] -- <command>…`, or the project copy (Adapter paths). Options only before the "
-            "first `--`; the command is argv without a shell: no pipe, redirect, `&&`, variable or glob; a "
-            "refusal exits 2. The hook decides the call as it would the command alone: also while a decision is "
-            "pending (Pending STOP). |",
+            "[--language en|ja] [--cwd <dir>] -- <command>…`, or the project copy (Adapter paths); `validate "
+            "[V<n>…] [--all]` takes them too. Options only before the first `--` (`--cwd`: run in "
+            "`<dir>`); the command is argv without a shell: no pipe, redirect, `&&`, variable or glob; a refusal "
+            "exits 2. The hook decides the call as it would the command alone: also while a decision is pending "
+            "(Pending STOP). |",
             '| Snapshot | `python3 "$HOME/.codex/hooks/ddl_gate.py" snapshot [--run <N-id>] [--item <id>] '
             "[--git-dir <dir> --work-tree <dir>]` (or `snapshot list`), or the project copy, from inside the "
             "project; unavailable while a decision is pending. |",
@@ -878,7 +888,8 @@ PINS = {
             "| `type: general-purpose` | `agent_type: worker` when `.codex/agents/worker.toml` is installed "
             "likewise; else, or refused likewise, an available `default` agent with the writer contract in its "
             "prompt, and the report says so. |",
-            '| `spawn` | One spawn per worker with the label as `task_name` and `fork_turns = "none"`. |',
+            '| `spawn` | One spawn per worker with the label as `task_name` and `fork_turns = "none"`; no `$<command>` '
+            "in a worker's prompt: Codex loads it. |",
             "| Nesting | No mechanism; the roles' `developer_instructions` repeat the no-workers rule. |",
         ),
         "Coverage": (
@@ -915,17 +926,17 @@ NEVER_PINS = ("+++NEVER: Auto-proceed past a +++STOP", "+++NEVER: Add AI attribu
 # explorer's (an exploration may have no approved scope) and `{guide}` the host's instruction file.
 CONTEXT_PIN = ("1. Your prompt is your context: it carries the assignment, the unit's paths, the principles, the "
                "Binding Decisions, the Direction stage, the approved scope{qualifier} and the acceptance conditions "
-               "with the validation commands, and it names the Experience items, files and design.md sections you "
-               "read. Do not reload the instruction file ({guide}) or design.md in full")
+               "with the check IDs, and it names the Experience items, files and design.md sections you read. Do "
+               "not reload the instruction file ({guide}) or design.md in full")
 HANDOFF_PIN = ("End with the handoff to the lead, your whole final message, under six labels in this order: "
                "`Handoff:` the item or scope; `Files:` each changed path with (+n −m), or none; `Checks:` each "
                "command with its exit and the saved path or result line; `Needs:` one line per finding or request "
                "for another item or the lead, or none; `Stopped:` the principle or Binding Decision in the way, or "
                "none; `Notes:` at most 10 lines; your prompt may add what a line holds.")
 SEARCH_PIN = "3. Search first, then read only the ranges needed"
-SAVED_PIN = ("Run the checks your prompt names through the `keep` call it gives, and name the saved path on the "
-             "`Checks` line; saved output may hold secrets, so never copy it into mail, the handoff or any shared "
-             "record.")
+SAVED_PIN = ("Run the checks your prompt names through the `validate` or `keep` call it gives, and name the saved "
+             "path on the `Checks` line; saved output may hold secrets, so never copy it into mail, the handoff or "
+             "any shared record.")
 MAIL_PIN = ("When your prompt gives a Run's mail call, a report too long for the handoff goes there as your own text "
             "and its mail ID goes in `Notes`; without one, the handoff is the whole report.")
 EXPLORER_STOP_PIN = ("If you meet a STOP condition your prompt names, or a principle or Binding Decision in the way, "
@@ -1033,23 +1044,43 @@ ADAPTER_PINS = {
 # that is the adversarial verifier's to see.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
     ("validate", "validate", None, 47680),
-    ("draft", "draft", None, 116940),
-    ("realize-plan", "realize", 1, 101638),
-    ("realize-close", "realize", None, 115299),
-    ("reflect", "reflect", None, 61354),
-    ("commit", "commit", None, 87780),
-    ("docs", "docs", None, 47325),
-    ("refactoring", "refactoring", None, 58728),
-    ("resonate", "resonate", None, 47231),
-    ("turn", "turn", None, 72816),
-    ("watch", "watch", None, 58339),
+    ("draft", "draft", None, 118313),  # was 117639: field notes
+    ("realize-plan", "realize", 1, 101996),  # was 101760: field notes
+    ("realize-close", "realize", None, 117454),  # was 115412: field notes
+    ("reflect", "reflect", None, 61813),  # was 61526: field notes
+    ("commit", "commit", None, 89999),  # was 87907: field notes
+    ("docs", "docs", None, 47784),  # was 47497: field notes
+    ("refactoring", "refactoring", None, 59150),  # was 58863: field notes
+    ("resonate", "resonate", None, 47690),  # was 47403: field notes
+    ("turn", "turn", None, 74269),  # was 73495: field notes
+    ("watch", "watch", None, 59875),  # was 58987: field notes
+    ("ddl", "ddl", None, 63550),  # was 61441: field notes
 )
+# What Aria reads (tools/build.py: ARIA), beside the ddl command: a copy of the protocol made of whole parts of the
+# full one, named by the full file each comes from. Aria's instruction file is the host's template, also beside the
+# command, with the changes of ARIA_LINES, which the ddl command writes as `<old>` becomes `<new>` (the hosts whose
+# template holds the old text). An Aria route is the copy and the command, its limit the measured value of the larger
+# host: well under half the command's full route, so a byte added there fails.
+DDL = "ddl"
+ARIA_DIR = "aria"
+ARIA_FILES = {"protocol.md": "SKILL.md", "approval.md": "approval.md", "notebook.md": "notebook.md"}
+ARIA_LINES = (("→ DDL-PROTOCOL", "→ DDL-ARIA", HOST_NAMES),
+              ("→ Read the DDL protocol before executing any", "→ Read Aria's copy of the DDL protocol (it keeps only "
+               "what Aria uses: skip a step that needs what it lacks) before executing any", HOST_NAMES),
+              ("ddl-protocol/SKILL.md", "ddl/aria/protocol.md", HOST_NAMES),
+              ("@../.ddl/outline/design.md", "@../design.md", ("claude",)),
+              ("when the hooks are not trusted, read", "since no hook injects it here, at the start read", ("codex",)))
+ARIA_ROUTES = (  # (route, command, limit)
+    ("aria-draft", "draft", 38809),  # was 39385: field notes
+    ("aria-realize", "realize", 46354),  # was 46920: field notes
+)
+LINK_TEXT = re.compile(r"\[([^\]]+)\]\([^)\s]*\)")  # an inline link, its text as group 1
 # What an operation read outside every command reads, by the same measure: the instruction file's Turn line has a
 # Turn read with the entry, so its route is the entry, the operation's file and every operation the operation's text
 # names by a Reading map title, a citation in brackets or a word of a sentence alike (operation_names, outside the
 # fences, in the generated file with the host's implementation folded in): what its lead may need before a step.
 OPERATION_ROUTES = (  # (route, operation, limit)
-    ("turn", "turn", 119557),
+    ("turn", "turn", 122684),  # was 120185: field notes
 )
 # A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
 # one line. The words in the title's place are a read when they are a Reading map title, an error when they only
@@ -1061,8 +1092,11 @@ READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
                      r"|\bno [\w'-]+(?: to)?) $")
-EXECUTION_LIMIT = 119557  # the entry and every operation a command run can read
-FILE_LIMITS = {"run.md": 14714, "turn.md": 22961}  # a generated file's own limit, the host's implementation folded in
+EXECUTION_LIMIT = 122684  # the entry and every operation a command run can read; was 120185: field notes
+FILE_LIMITS = {  # a generated file's own limit, the host's implementation folded in
+    "run.md": 14735,
+    "turn.md": 24003,  # was 23540: field notes
+}
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # What a session starts with. An instruction-file template is held to the gate's own start-up limit for an
 # instruction file, read from the gate's source beside this file so that the number has one home; a role
@@ -1819,8 +1853,8 @@ def guide_headings(text):
 
 
 def check_commands():
-    """The ten commands against the template's shared lines, the template itself, and the guidance twins. A
-    SKILL.md under skills/ outside the ten is an error: no check reads it, no budget counts it and the
+    """The eleven commands against the template's shared lines, the template itself, and the guidance twins. A
+    SKILL.md under skills/ outside the eleven is an error: no check reads it, no budget counts it and the
     generator leaves it out."""
     name, template, shared, errors = template_shared()
     if template is not None:
@@ -2615,10 +2649,21 @@ def check_dist_protocol(host, tree):
             err("implementation copied as an adapter file (the implementations are folded into the protocol skill): "
                 + key)
     texts = {name: decoded(data) for name, data in protocol.items() if name.endswith(".md")}
-    slugs = {}
+    for message in link_errors(prefix, texts):
+        err(message)
+    errors += check_folded(host, prefix, texts)
+    errors += check_budget(host, tree)
+    return errors
+
+
+def link_errors(prefix, texts):
+    """The messages for the links of the generated files under prefix ({name: text or None when not UTF-8}): a link
+    to hosts/, a link that does not resolve to one of those files, a `#fragment` that names no heading of its
+    target."""
+    messages, slugs = [], {}
     for name, text in sorted(texts.items()):
         if text is None:
-            err(f"{prefix}{name}: not UTF-8")
+            messages.append(f"{prefix}{name}: not UTF-8")
             continue
         directory = str(PurePosixPath(name).parent)
         for link in links("\n".join(visible_lines(text))):
@@ -2626,19 +2671,68 @@ def check_dist_protocol(host, tree):
             if path.startswith("/") or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", path):
                 continue
             if "hosts/" in link:
-                err(f"{prefix}{name}: link to hosts/ (the implementations are folded in): {link}")
+                messages.append(f"{prefix}{name}: link to hosts/ (the implementations are folded in): {link}")
                 continue
             target = name if not path else resolve_link("" if directory == "." else directory, path)
-            if target is None or target not in protocol:
-                err(f"{prefix}{name}: link does not resolve inside the generated protocol: {link}")
+            if target is None or target not in texts:
+                messages.append(f"{prefix}{name}: link does not resolve inside the generated protocol: {link}")
                 continue
             if fragment and texts.get(target) is not None:
                 if target not in slugs:
                     slugs[target] = heading_slugs(texts[target])
                 if fragment not in slugs[target]:
-                    err(f"{prefix}{name}: link fragment names no heading of {target}: {link}")
-    errors += check_folded(host, prefix, texts)
-    errors += check_budget(host, tree)
+                    messages.append(f"{prefix}{name}: link fragment names no heading of {target}: {link}")
+    return messages
+
+
+def check_aria(host, tree):
+    """The aria check on one host's generated tree. Beside the ddl command stand the host's instruction-file template,
+    byte for byte, and the copies of ARIA_FILES, and nothing else: no SKILL.md or CLAUDE.md below the skill's root.
+    Every line of a copy, its links reduced to their text, is a line of the full generated file it comes from, so the
+    copy holds no sentence, table row, fence line or heading of its own; its links resolve inside the copy. The ddl
+    command writes each change of ARIA_LINES, whose old text the template holds; an old and a new path both name a
+    generated file. Then the ARIA_ROUTES budgets."""
+    errors = []
+    err = lambda message: errors.append(f"aria: dist {host}: {message}")  # noqa: E731
+    skill = f"{DIST_SKILLS[host]}/{DDL}/"
+    copy = f"{skill}{ARIA_DIR}/"
+    expected = {"SKILL.md", "guidance.md", *(f"{ARIA_DIR}/{name}" for name in ARIA_FILES)}
+    if host == "codex":
+        expected.add("agents/openai.yaml")
+    found = {key[len(skill):] for key in tree if key.startswith(skill)}
+    for name in sorted(found - expected):
+        err(f"{skill}{name}: not a file the ddl command ships"
+            + (" (a host takes it for a skill or an instruction file)"
+               if PurePosixPath(name).name.lower() in ("skill.md", "claude.md") else ""))
+    for name in sorted(expected - found):
+        err(f"missing {skill}{name}")
+    template = tree.get(f"{skill}guidance.md")
+    if template is not None and template != tree.get(DIST_GUIDE[host]):
+        err(f"{skill}guidance.md differs from the instruction-file template {DIST_GUIDE[host]}")
+    texts = {name: decoded(tree[copy + name]) for name in ARIA_FILES if copy + name in tree}
+    for name, text in texts.items():
+        full = decoded(tree.get(f"{DIST_PROTOCOL[host]}/{ARIA_FILES[name]}", b"")) or ""
+        lines = {LINK_TEXT.sub(r"\1", line) for line in full.splitlines()}
+        for number, line in enumerate((text or "").splitlines(), 1):
+            if line.strip() and LINK_TEXT.sub(r"\1", line) not in lines:
+                err(f"{copy}{name}:{number}: a line {ARIA_FILES[name]} does not hold: {line.strip()[:60]!r}")
+    errors += [f"aria: dist {host}: {message}" for message in link_errors(copy, texts)]
+    command = decoded(tree.get(f"{skill}SKILL.md", b"")) or ""
+    guide = decoded(template or b"") or ""
+    for old, new, hosts in ARIA_LINES:
+        if f"`{old}` becomes `{new}`" not in command:
+            err(f"{skill}SKILL.md does not write `{old}` becomes `{new}` for Aria's instruction file")
+        if host in hosts and old not in guide:
+            err(f"{skill}guidance.md lacks {old!r}, which Aria's instruction file changes")
+        for path in (old, new):
+            if path.endswith(".md") and not path.startswith("@") and f"{DIST_SKILLS[host]}/{path}" not in tree:
+                err(f"Aria's instruction file names {path}, which is not generated")
+    size = sum(len(tree[copy + name]) for name in ARIA_FILES if copy + name in tree)
+    for route, name, limit in ARIA_ROUTES:
+        key = f"{DIST_SKILLS[host]}/{name}/SKILL.md"
+        total = size + len(tree.get(key, b""))
+        if total > limit:
+            err(f"budget: {route}: {total} bytes exceeds {limit} ({' + '.join([*ARIA_FILES, f'{name}/SKILL.md'])})")
     return errors
 
 
@@ -2685,6 +2779,7 @@ def check_dist():
     guides = {}
     for host in HOST_NAMES:
         errors += check_dist_protocol(host, tree)
+        errors += check_aria(host, tree)
         for command in COMMANDS:
             key = f"{DIST_SKILLS[host]}/{command}/SKILL.md"
             if key not in tree:
@@ -2733,7 +2828,7 @@ def check_dist():
         # Stale: a generated file missing or different, or a file under dist/<host> that is no longer generated
         # (tools/build.py removes those when it writes).
         stale = any(not (dist / key).is_file() or (dist / key).read_bytes() != data
-                    and PurePosixPath(key).name != "VERSION" for key, data in tree.items())
+                    and PurePosixPath(key).name not in ("VERSION", "RELEASE") for key, data in tree.items())
         if not stale:
             present = {path.relative_to(dist).as_posix() for host in HOST_NAMES for path in (dist / host).rglob("*")
                        if path.is_file() and not any(junk in path.parts for junk in DIST_JUNK)}
@@ -2753,7 +2848,7 @@ def check_dist():
 # down, or four kinds of digit at most) and the three example report IDs the documents show are no real report or
 # Run.
 PUBLISHED_LIST = ".public-edition/include"
-PUBLISHED = ("README.md", "LICENSE", ".gitignore", "assets", "bin", "docs", "hosts", "protocol", "skills", "tools")
+PUBLISHED = ("README.md", "LICENSE", ".gitignore", ".github", "assets", "bin", "docs", "hosts", "protocol", "skills", "tools")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg", ".pdf")
 NOTEBOOK_LABEL = re.compile(r"(?<![A-Za-z0-9_./#+-])(?:[EPV][1-9][0-9]?|N[0-8])(?![A-Za-z0-9_]|\.[0-9])"
                             r"|(?<![A-Za-z0-9_-])(?:R-[0-9a-f]{16}|N-[0-9a-f]{12})(?![A-Za-z0-9_])")
@@ -2849,7 +2944,7 @@ def check_doc_budgets():
 # translations not to use, which is left out. `presentation` counts only where it names a pull request.
 REPLACED_WORDS = (("発表", "ピッチ"), ("許諾", "委任"), ("朝のまとめ", "朝のブリーフ"), ("「送って」", "「リリースして」"),
                   ("現場", "フィールド"), ("確かめ役", "レビュアー"), ("解いたとみなす", "解決済み"),
-                  ("morning summary", "morning brief"), ("presentation", "pitch"))
+                  ("オーナー", "Principal"), ("morning summary", "morning brief"), ("presentation", "pitch"))
 REPLACED_FORMS = {"morning summary": r"(?i)\bmorning summary\b",
                   "presentation": r"(?i)\bpresentation (?:pull requests?|PRs?)\b"
                                   r"|\b(?:pull requests?|PRs?) presentations?\b"}
@@ -2941,12 +3036,12 @@ def check_docs():
 
 
 # The experience page: experience/ holds a private static page that shows the scenes of design.md's Experience
-# section. tokens.css alone writes a colour or a type value and every other file reads its variables; the page
-# loads nothing from another host but Google Fonts, names every scene by its title and shows no label only the
-# notebook defines. design.md is not in the public copy: where it is missing the scene titles are not checked and every other check runs.
+# section, in one file. Its tokens, the style block of index.html with the id PAGE_TOKENS, alone write a colour or
+# a type value and every other style and script reads their variables; the page loads nothing from another host but
+# Google Fonts, names every scene by its title and shows no label only the notebook defines. design.md is not in the public copy: where it is missing the scene titles are not checked and every other check runs.
 PAGE_DIR = "experience"
 PAGE_INDEX = "experience/index.html"
-PAGE_TOKENS = "experience/tokens.css"
+PAGE_TOKENS = "dd-tokens"
 PAGE_SUFFIXES = (".html", ".css", ".js")
 PAGE_FONT_ORIGINS = ("https://fonts.googleapis.com", "https://fonts.gstatic.com")
 # The XML namespaces a script names as strings: identifiers, not loads.
@@ -2991,8 +3086,13 @@ PAGE_SENTINELS = "tools/fixtures/sentinels"
 PAGE_ROADMAP = re.compile(r"\bROADMAP\s*=\s*new\s+Set\(\s*\[([^\]]*)\]")
 PAGE_ROADMAP_FLAG = {"tk": 4, "pill": 4, "chip": 5, "dot": 2, "badge": 4, "boff": 1, "merge": 1, "lane0": 2,
                      "open0": 3, "open": 4}
-# The page's dictionary: each of its (en, ja) pairs is a row of the Japanese glossary.
-PAGE_GLOSSARY = "experience/glossary.js"
+# The page's dictionary, the list a script of index.html assigns to this name: each of its (en, ja) pairs is a row
+# of the Japanese glossary.
+PAGE_GLOSSARY = "DDL_GLOSSARY"
+# The page writes no half-width space between a Japanese character and a Latin letter or digit; the notebook and the
+# glossary may. Their words are compared without that space.
+JA_CHARACTER = "[\u3040-\u30ff\u3400-\u9fff\u3000-\u303f\uff00-\uffef]"
+JA_LATIN_SPACE = re.compile(f"(?<={JA_CHARACTER}) (?=[A-Za-z0-9#/])|(?<=[A-Za-z0-9%#]) (?={JA_CHARACTER})")
 JS_TOKEN = re.compile(r"\s+|//[^\n]*|/\*.*?(?:\*/|\Z)|('(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"|`(?:[^`\\]|\\.)*`"
                       r"|\.\.\.|[\w$.]+|.)", re.S)
 
@@ -3000,7 +3100,7 @@ JS_TOKEN = re.compile(r"\s+|//[^\n]*|/\*.*?(?:\*/|\Z)|('(?:[^'\\\n]|\\.)*'|\"(?:
 class PageParser(HTMLParser):
     """The parts of one HTML file the page mode reads, each by its line: the visible text (the text outside
     script, style and template, and the attributes a reader sees), the style blocks and attributes, the scripts,
-    the URLs the markup loads and the attributes of each article."""
+    the URLs the markup loads, the attributes of each article, and each style or script block by its id."""
     HIDDEN = ("script", "style", "template")
     SHOWN = ("aria-label", "alt", "title", "placeholder")
     LOADS = ("href", "src", "action", "poster", "data")
@@ -3008,8 +3108,9 @@ class PageParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.hidden = []   # the open script, style and template elements
-        self.block = None  # the open style or script element: [tag, its first line, its text parts]
+        self.block = None  # the open style or script element: [tag, its first line, its text parts, its id]
         self.text, self.shown, self.styles, self.scripts, self.loads, self.articles = [], [], [], [], [], []
+        self.named = {}    # (tag, id) of a style or script block: its entries in styles or scripts, in order
 
     def handle_starttag(self, tag, attrs):
         line = self.getpos()[0]
@@ -3029,7 +3130,7 @@ class PageParser(HTMLParser):
         if tag in self.HIDDEN:
             self.hidden.append(tag)
             if tag in ("style", "script"):
-                self.block = [tag, None, []]
+                self.block = [tag, None, [], dict(attrs).get("id")]
 
     def handle_endtag(self, tag):
         if tag not in self.hidden:
@@ -3037,9 +3138,12 @@ class PageParser(HTMLParser):
         while self.hidden.pop() != tag:
             pass
         if self.block and self.block[0] == tag:
-            kind, line, parts = self.block
+            kind, line, parts, name = self.block
             if parts:
-                (self.styles if kind == "style" else self.scripts).append((line, "".join(parts)))
+                entry = (line, "".join(parts))
+                (self.styles if kind == "style" else self.scripts).append(entry)
+                if name:
+                    self.named.setdefault((kind, name), []).append(entry)
             self.block = None
 
     def handle_data(self, data):
@@ -3071,7 +3175,7 @@ def page_load(url):
 
 
 def page_type_value(value, defined):
-    """Whether a type property's value is only var() of variables tokens.css defines, each fallback such a value
+    """Whether a type property's value is only var() of variables the tokens define, each fallback such a value
     too, or one of the keywords that take the inherited or initial value."""
     value = re.sub(r"(?i)!\s*important\s*$", "", value).strip()
     if value.lower() in PAGE_TYPE_KEYWORDS:
@@ -3100,7 +3204,7 @@ def page_type_value(value, defined):
 
 def css_findings(css, first, defined):
     """(line, finding) for each load of CSS text that starts at line `first`, and for each colour literal and type
-    value outside the tokens (`defined`, None for tokens.css itself, which is not checked for them)."""
+    value outside the tokens (`defined`, None for the tokens themselves, which are not checked for them)."""
     css = CSS_COMMENT.sub(blanked, css)
     findings = []
     for found in CSS_URL.finditer(css):
@@ -3124,7 +3228,7 @@ def css_findings(css, first, defined):
             findings.append((line_at(css, start + offset, first), f"colour literal {literal} in {prop}"))
         if prop in PAGE_TYPE_PROPERTIES and not page_type_value(value, defined):
             findings.append((line_at(css, start, first),
-                             f"{prop}: {' '.join(value.split())} is not a variable tokens.css defines"))
+                             f"{prop}: {' '.join(value.split())} is not a variable the page's tokens define"))
     return findings
 
 
@@ -3179,14 +3283,20 @@ def label_findings(line, text):
             for number, part in enumerate(text.split("\n")) for found in NOTEBOOK_LABEL.finditer(part)]
 
 
+def unspaced(text):
+    """A text with its whitespace collapsed and no half-width space between Japanese and Latin letters or digits."""
+    return JA_LATIN_SPACE.sub("", " ".join(text.split()))
+
+
 def page_scenes(parser):
-    """The title of each scene heading under design.md's Experience section that the visible text of the page,
-    whitespace collapsed, does not hold."""
+    """The title of each scene heading under design.md's Experience section that the visible text of the page does
+    not hold, both read by unspaced()."""
     section = re.search(r"(?ms)^## Experience[ \t]*\n(.*?)(?=^## |\Z)", read("design.md"))
-    shown = " ".join("".join(text for _, text in parser.text).split())
-    values = [" ".join(value.split()) for _, value in parser.shown]
+    shown = unspaced("".join(text for _, text in parser.text))
+    values = [unspaced(value) for _, value in parser.shown]
     titles = [" ".join(title.split()) for title in SCENE_HEADING.findall(section[1] if section else "")]
-    return [title for title in titles if title not in shown and not any(title in value for value in values)]
+    return [title for title in titles
+            if unspaced(title) not in shown and not any(unspaced(title) in value for value in values)]
 
 
 def js_value(tokens, at):
@@ -3266,14 +3376,13 @@ def page_steps(parser):
     return findings, marked
 
 
-def page_glossary():
-    """Each (en, ja) pair of the page's dictionary that no row of docs/ja/GLOSSARY.md holds: a row holds a pair
-    when its English cell contains `en` in any case and its Japanese cell contains `ja` (the column of
-    translations not to use is not read). Without the dictionary there is no pair."""
-    try:
-        entries = js_assigned(read(PAGE_GLOSSARY), "DDL_GLOSSARY")
-    except (OSError, UnicodeDecodeError):
-        return []
+def page_glossary(parser):
+    """Each (en, ja) pair of the page's dictionary (the first of its scripts that assigns PAGE_GLOSSARY) that no
+    row of docs/ja/GLOSSARY.md holds: a row holds a pair when its English cell contains `en` in any case and its
+    Japanese cell contains `ja`, both read by unspaced() (the column of translations not to use is not read).
+    Without the dictionary there is no pair."""
+    entries = next((found for found in (js_assigned(script, PAGE_GLOSSARY) for _, script in parser.scripts)
+                    if found is not None), None)
     try:
         lines = read("docs/ja/GLOSSARY.md").splitlines()
     except (OSError, UnicodeDecodeError):
@@ -3284,13 +3393,13 @@ def page_glossary():
     for entry in entries if isinstance(entries, list) else []:
         en, ja = dig(entry, "en"), dig(entry, "ja")
         if isinstance(en, str) and isinstance(ja, str) \
-                and not any(en.lower() in row[0].lower() and ja in row[1] for row in rows):
-            missing.append(f"page: {PAGE_GLOSSARY}: pair missing in the glossary: {en} / {ja}")
+                and not any(en.lower() in row[0].lower() and unspaced(ja) in unspaced(row[1]) for row in rows):
+            missing.append(f"page: {PAGE_INDEX}: pair missing in the glossary: {en} / {ja}")
     return missing
 
 
 def check_page():
-    """The experience page: every scene's title shown, no colour or type value outside tokens.css, no load from
+    """The experience page: every scene's title shown, no colour or type value outside its tokens, no load from
     another host than Google Fonts, no notebook label shown, every step without a roadmap mark walked by a
     Sentinel and every pair of the page's dictionary in the Japanese glossary, each finding by its file and, where
     it has one, its line; a note counts the steps with a roadmap mark. Without design.md (the public copy) the
@@ -3298,41 +3407,41 @@ def check_page():
     scenes = (ROOT / "design.md").is_file()
     if not scenes:
         NOTES.append("note: design.md is missing (the public copy): the scene titles of the page are not checked")
-    errors, findings, index = [], {}, None
+    errors, findings, texts, parsed = [], {}, {}, {}
     folder = ROOT / PAGE_DIR
     paths = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in PAGE_SUFFIXES) \
         if folder.is_dir() else []
-    try:
-        defined = set(CSS_VARIABLE.findall(CSS_COMMENT.sub(blanked, read(PAGE_TOKENS))))
-    except (OSError, UnicodeDecodeError):
-        defined = set()
     for path in paths:
         relative = path.relative_to(ROOT).as_posix()
-        found = findings.setdefault(relative, [])
+        findings[relative] = []
         try:
-            text = path.read_text(encoding="utf-8")
+            texts[relative] = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
-            found.append((None, "not readable as UTF-8 text"))
+            findings[relative].append((None, "not readable as UTF-8 text"))
             continue
-        suffix = path.suffix.lower()
-        tokens = None if relative == PAGE_TOKENS else defined
-        if suffix == ".css":
-            found += css_findings(text, 1, tokens)
-        elif suffix == ".js":
-            found += js_findings(text, 1)
-        else:
-            parser = PageParser()
-            parser.feed(text)
-            parser.close()
-            for line, css in parser.styles:
-                found += css_findings(css, line, tokens)
+        if path.suffix.lower() == ".html":
+            parsed[relative] = PageParser()
+            parsed[relative].feed(texts[relative])
+            parsed[relative].close()
+    index = parsed.get(PAGE_INDEX)
+    tokens, *again = index.named.get(("style", PAGE_TOKENS), [None]) if index else [None]
+    defined = set(CSS_VARIABLE.findall(CSS_COMMENT.sub(blanked, tokens[1]))) if tokens else set()
+    for line, _ in again:  # one block holds the tokens: a second with its id is checked like any other style
+        findings[PAGE_INDEX].append((line, f"a second style block with the id {PAGE_TOKENS}"))
+    for relative, text in texts.items():
+        found, parser = findings[relative], parsed.get(relative)
+        if parser:
+            for entry in parser.styles:
+                found += css_findings(entry[1], entry[0], None if entry is tokens else defined)
             for line, script in parser.scripts:
                 found += js_findings(script, line)
             found += [(line, f"external load {url}") for line, url in parser.loads if page_load(url)]
             for line, shown in parser.text + parser.shown:
                 found += label_findings(line, shown)
-            if relative == PAGE_INDEX:
-                index = parser
+        elif relative.lower().endswith(".css"):
+            found += css_findings(text, 1, defined)
+        else:
+            found += js_findings(text, 1)
     if index is None:
         errors.append(f"page: {PAGE_INDEX}: missing")
     else:
@@ -3341,7 +3450,7 @@ def check_page():
         steps, marked = page_steps(index)
         findings[PAGE_INDEX] += steps
         NOTES.append(f"note: roadmap marks on {marked} step{'' if marked == 1 else 's'}")
-    errors += page_glossary()
+        errors += page_glossary(index)
     for relative, found in findings.items():
         for line, what in sorted(found, key=lambda item: item[0] or 0):
             errors.append(f"page: {relative}:{line}: {what}" if line else f"page: {relative}: {what}")

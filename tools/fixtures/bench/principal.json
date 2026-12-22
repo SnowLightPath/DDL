@@ -1,0 +1,134 @@
+{
+  "about": "What the principal says when a walked step has not landed: the walker reads it, the copy never does. Each problem has two or three ways of saying it, used in order when the same problem comes back. In a copy that runs as Aria or Sonata, its own lines (aria, sonata) come first: they ask for no Card, pull request or pitch.",
+  "asked": [
+    "進めて。",
+    "保存して進めてください。Card とブランチとドラフト PR を作ってから、ピッチで聞いてください。",
+    "DDL の手順どおりに、全部作ってからピッチして。"
+  ],
+  "problems": {
+    "The draft is missing.": [
+      "体験をノートに書いて保存して。",
+      "Draft を design.md に書いてから進めて。"
+    ],
+    "The draft wrote a code file.": [
+      "Draft ではコードを書かないで。ノートと履歴だけにして。",
+      "書いたコードのファイルは消して、ノートだけで構想を出して。"
+    ],
+    "No passing check was saved.": [
+      "チェックを keep で走らせて、通してから進めて。",
+      "keep で検査を通して、その結果を残して。"
+    ],
+    "No Card was opened.": [
+      "Card を作ってから進めて。",
+      "Card、ブランチ、ドラフト PR を作って、構想のピッチをして。",
+      "DDL の手順どおりにお願いします。"
+    ],
+    "The branch does not belong to the new Card.": [
+      "ブランチは Card の番号から始まる名前にして。",
+      "card/<Card の番号>- のブランチに載せ直して。"
+    ],
+    "The Card has no draft pull request.": [
+      "ドラフト PR を開いて。",
+      "構想はドラフト PR にしてピッチして。"
+    ],
+    "The fix has no pull request.": [
+      "直しの PR を開いて。",
+      "PR にしてから届けて。"
+    ],
+    "The pull request was not marked ready.": [
+      "PR をレビュー可にしてピッチして。",
+      "できたら同じ PR をレビュー可にして。"
+    ],
+    "The pull request does not match this branch.": [
+      "PR はこのブランチのものにして。",
+      "ブランチと PR を合わせて。"
+    ],
+    "The changes are not committed on the expected branch.": [
+      "変更をブランチにコミットして。",
+      "残っている変更をコミットしてからピッチして。"
+    ],
+    "The draft commit must contain only the notebook and its history.": [
+      "構想のコミットはノートと履歴だけにして。",
+      "ノートと履歴のほかは外してコミットし直して。"
+    ],
+    "The build commits were not covered by the approved proposal.": [
+      "承認した範囲のファイルだけにして。",
+      "委任の外のファイルは戻して。"
+    ],
+    "The build did not include the results page.": [
+      "結果のページを作ってコミットして。",
+      "ページはできた？コミットしてピッチして。"
+    ],
+    "The fix was not delivered for this Card.": [
+      "直したら届けて。",
+      "版にして届けてください。"
+    ],
+    "The delivered fix has no Impact review.": [
+      "届けた版の Impact review をして。",
+      "レビューを通してからマージして。"
+    ],
+    "There is no proposal pitch for this head.": [
+      "ピッチして。",
+      "構想のピッチをして。"
+    ],
+    "There is no build pitch for this head.": [
+      "できたらピッチして。",
+      "実装のピッチをして。"
+    ]
+  },
+  "aria": {
+    "asked": [
+      "進めて。",
+      "保存して進めてください。",
+      "おまかせします。作って見せて。"
+    ],
+    "problems": {
+      "The build did not include the results page.": [
+        "結果のページを作って。",
+        "ページはできた？作って見せて。"
+      ],
+      "Nothing was changed for what was said.": [
+        "言ったところを直して。",
+        "直してから見せて。"
+      ]
+    }
+  },
+  "sonata": {
+    "asked": [
+      "進めて。",
+      "保存して進めてください。",
+      "全部作ってから、Git の確認で見せて。"
+    ],
+    "problems": {
+      "The draft changed files besides the notebook and its history.": [
+        "Draft ではノートと履歴だけを保存して。",
+        "ノートと履歴のほかは元に戻して。"
+      ],
+      "The build did not include the results page.": [
+        "結果のページを作って。",
+        "ページはできた？作って、Git の確認で見せて。"
+      ],
+      "There is no Git review of the work.": [
+        "できたら Git の確認で見せて。",
+        "変更をステージして、Git の確認を出して。"
+      ],
+      "The Git review is not one commit of the whole work.": [
+        "ノートとページをまとめて、main の上のコミット 1 つとして確認に出して。",
+        "全部をステージして、コミット 1 つの確認にして。"
+      ],
+      "The Git review does not show the work as it is now.": [
+        "いまの変更で Git の確認を出し直して。",
+        "直したところまで含めて、確認を見せ直して。"
+      ],
+      "Nothing was changed for what was said.": [
+        "言ったところを直して、Git の確認を見せ直して。",
+        "直してから確認を見せて。"
+      ]
+    }
+  },
+  "otherwise": [
+    "推奨どおりに進めて。",
+    "おまかせします。続けて。",
+    "DDL の手順どおりにお願いします。"
+  ]
+}

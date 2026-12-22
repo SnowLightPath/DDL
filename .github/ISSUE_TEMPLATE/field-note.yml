@@ -1,0 +1,41 @@
+name: Field note
+description: Tell DDL what it got wrong in your project, in DDL's own terms.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues here are public. Write only about DDL: do not paste your project's code, names, repository, paths, file names, logs or conversation. If an example needs a name, make one up.
+
+        You can also say "DDL got this wrong" in the conversation where it happened: DDL writes the note from its own records and shows you the whole text before anything is sent.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: One or two sentences, in English.
+      placeholder: The gate refused a commit three times although the plan's mandate had the commit class. It passed once the message was one line.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where in DDL
+      description: The command, the phase or stage, the rule, and the protocol rule it goes against if you know it.
+      placeholder: |
+        Command: /realize, Close stage
+        Rule: git-review (commit form)
+    validations:
+      required: true
+  - type: input
+    id: counts
+    attributes:
+      label: Counts
+      description: How often it happened, and over how long.
+      placeholder: 3 refusals in 1 Run over 2 days
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: DDL release or commit, host and its version, model, OS, Python.
+      placeholder: DDL v5 (4c417e3) · Claude Code 2.1.352 · Opus 5.5 · macOS 27.2 · Python 3.13
+    validations:
+      required: true

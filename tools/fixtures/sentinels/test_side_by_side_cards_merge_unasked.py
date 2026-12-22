@@ -9,9 +9,9 @@ MERGE = "gh pr merge {} --repo owner/repo --match-head-commit {} --merge"
 class SideBySideCardsMergeUnaskedTest(unittest.TestCase):
 
     def test_two_cards_built_side_by_side_each_merge_without_a_pitch(self):
-        """In a live Turn, two Cards the owner said are built side by side, each on its own branch from the same main;
+        """In a live Turn, two Cards the principal said are built side by side, each on its own branch from the same main;
         each fix's Impact review starts where its branch left main and clears it, and each pull request merges
-        without asking the owner."""
+        without asking the principal."""
         project = walk.Project(turn=True)
         self.addCleanup(project.close)
         run, record = project.turn_begun()

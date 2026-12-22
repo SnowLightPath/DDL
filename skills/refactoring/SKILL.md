@@ -95,7 +95,7 @@ Apply every refactor inside the scopes Phase 0 selected, and a D6 or D8 fix only
 
 Run full validation:
 
-1. Run all validation commands defined in `design.md` in parallel (Saved output), comparing each output with its expected value
+1. Run the gate's `validate` (Saved output), comparing each result with its expected value
 2. Re-scan for any new Detection Targets introduced by refactoring
 3. Summarize: what was fixed, what remains, any regressions
 

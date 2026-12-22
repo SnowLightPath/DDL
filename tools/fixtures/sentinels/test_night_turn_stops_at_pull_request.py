@@ -10,7 +10,7 @@ PULL = "https://github.com/owner/repo/pull/31"
 class NightTurnStopsAtPullRequestTest(unittest.TestCase):
 
     def test_the_night_turn_merges_nothing_and_takes_no_card_past_six_waiting(self):
-        """While the owner is away, the Turn builds a Card to its pull request and merges nothing, and once more than
+        """While the principal is away, the Turn builds a Card to its pull request and merges nothing, and once more than
         six pull requests wait for a pitch it takes no new Card."""
         project = walk.Project(turn=True)
         self.addCleanup(project.close)
@@ -20,7 +20,7 @@ class NightTurnStopsAtPullRequestTest(unittest.TestCase):
         head = project.fix_reviewed(run, 12, 31, {"src/app.py": "print('App')\n"}, labels=("away",))
         found = project.hook("pre-tool-use", MERGE.format(head), record)
         self.assertEqual(found[0], "deny", found)
-        self.assertIn("waits for the build pitch: Card #12 was taken while the owner was away", found[1])
+        self.assertIn("waits for the build pitch: Card #12 was taken while the principal was away", found[1])
         project.started(record)
         project.gh_answer("pr", "list", [{"number": 31, "title": "The night's fix", "url": PULL, "headRefName": "card/12-fix",
                                           "headRefOid": head, "baseRefName": "main", "isDraft": False,

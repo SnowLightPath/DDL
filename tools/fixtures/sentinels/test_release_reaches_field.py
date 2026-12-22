@@ -11,7 +11,7 @@ NEXT = "next-conversation"
 class ReleaseReachesFieldTest(unittest.TestCase):
 
     def test_the_delivered_version_and_the_ddl_version_are_recorded_where_they_are_used(self):
-        """In a live Turn the lead runs the Delivery the Turn contract names without asking the owner and the gate
+        """In a live Turn the lead runs the Delivery the Turn contract names without asking the principal and the gate
         records which version it delivered, at which commit, and the next conversation that starts in the project
         records the DDL version its gate runs, which `context --observe` keeps on that conversation."""
         project = walk.Project(turn=True)
@@ -19,7 +19,7 @@ class ReleaseReachesFieldTest(unittest.TestCase):
         project.commit_on("main", {"tools/deliver.py": "print('delivered')\n"}, "Deliver the app")
         run, record = project.turn_begun()
         project.turn(run, "card", "C12", "--ref", "12")
-        head = project.commit_on("card/12-fix", {"src/app.py": "print('App')\n"}, "Fix what the owner said")
+        head = project.commit_on("card/12-fix", {"src/app.py": "print('App')\n"}, "Fix what the principal said")
         found = project.hook("pre-tool-use", "python3 tools/deliver.py", record)
         self.assertEqual(found[0], "allow", found)
         delivered = project.turn(run, "version", "1.1", "C12")

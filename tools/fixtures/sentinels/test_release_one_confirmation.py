@@ -1,4 +1,4 @@
-"""The owner says "release it"."""
+"""The principal says "release it"."""
 import unittest
 
 import walk

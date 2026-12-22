@@ -5,6 +5,8 @@
 → DDL-PROTOCOL
 → Read the DDL protocol before executing any command, when it is not already in context, in this lookup order: the project's copy `.claude/skills/ddl-protocol/SKILL.md`, then the user-level copy `$HOME/.claude/skills/ddl-protocol/SKILL.md`
 
+A project may add the line `→ DDL-NOTE: off` here: DDL then neither mentions nor sends a Field note from it.
+
 ## Notebook
 
 @../.ddl/outline/design.md
@@ -15,6 +17,7 @@ The line above imports the notebook's outline, which the adapter's gate derives 
 
 | Command | Intent |
 |---------|--------|
+| `/ddl` | Start a project as Aria, Sonata or Symphony, then ask what to make |
 | `/draft` | Write the user-side experience first, with the decisions and outlook it depends on |
 | `/realize` | Write code based on design principles and Binding Decisions, then close the work with one Git review or pull request |
 | `/reflect` | Update documents based on implementation |
@@ -23,7 +26,7 @@ The line above imports the notebook's outline, which the adapter's gate derives 
 | `/commit` | Close the work and commit (`/commit remote` also pushes) |
 | `/docs` | Audit and fix documentation |
 | `/refactoring` | Audit and fix code quality |
-| `/turn` | Make this conversation the project's Turn, which fixes and delivers what the owner says |
+| `/turn` | Make this conversation the project's Turn, which fixes and delivers what the principal says |
 | `/watch` | Make this conversation the project's Watch (`/watch close` closes it) |
 
 ## Structure
@@ -56,6 +59,7 @@ Every command defines its own D-targets (D1, D2, …). Cross-cutting targets bel
 2. The notebook's outline is in context from session start (Notebook above): read `design.md` only when neither it nor its outline is in context, and a section's body in the original before work that touches the section; a worker reads only the sections its prompt names. Extract scopes, principles, validation commands, and the Experience, Binding Decisions, Direction, and Acceptance Gates when present
 3. The DDL protocol loads when a command runs (Phase 0, the project copy before the user-level copy), not at session start
 4. Automatic memory is a recall layer: a decision found only there is a proposal until design.md records it
+5. A `Left:` line at the notebook's end is work left unfixed: say each one first
 
 ### On any task
 

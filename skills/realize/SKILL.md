@@ -27,12 +27,12 @@ A command run from a user-level install follows the project's own copy when one 
 2. Read the project's guidance file when it is not already in context (the host loads `AGENTS.md` for Codex, and `CLAUDE.md` or `.claude/CLAUDE.md` for Claude Code, at session start), and any applicable command overlay.
 3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, read that section's body in the original (Notebook).
 4. Extract scopes, principles, validation commands, and the Experience, Binding Decisions, Direction, and Acceptance Gates for the feature (Notebook)
-5. If no `design.md` exists → refuse ("Run `/draft` first")
+5. If no `design.md` exists → refuse ("Run `/draft` or `/ddl` first")
 6. In the Turn or Watch conversation → start nothing; say to type `/realize` in another one
 
 Read the Notebook operation for the section rules.
 
-When a STOP needs a decision, read the Approval operation and its implementation for the current host before presenting the decision. When a SWARM fires, read the Parallel work operation and its implementation before fan-out. Before the Phase 1 plan, read the Run operation, and the Flow operation when the plan names a machine, a service or a confirmation; when Direction lacks a Close stage, read the Close operation before the plan adds one.
+When a STOP needs a decision, read the Approval operation and its implementation for the current host before presenting the decision. When a SWARM fires or a verifier starts, read the Parallel work operation and its implementation first. Before the Phase 1 plan, read the Run operation, and the Flow operation when the plan names a machine, a service or a confirmation; when Direction lacks a Close stage, read the Close operation before the plan adds one.
 
 ### Phase 1: READ
 
@@ -53,7 +53,9 @@ When a STOP needs a decision, read the Approval operation and its implementation
 
 +++STOP: always
 
-Lead with the decision to implement the complete proposed plan, the recommended approach and reason, and what approval authorizes (Approval). Make the files to touch, each lane's owner files (one owner for a shared file; clear a Lane Overlap, D7, first), every contract the work changes with its shape and one example, principles applied, how each Binding Decision is honored, the Direction stage to start from and any planned deviation, and the gates to pass available as review detail before approval. For each `Unbound:` line marked delegated, state the choice and its reason. State the mandate the plan asks for (Run): its scope, budget and expiry, and pass it to the report's preparation. Group lines awaiting choice into compatible complete plan options, or leave the unresolved portion pending; do not start a serial approval sequence. An argument that names a technology different from a Binding Decision on the same topic is shown as a separately identified Binding Decision change with the D6 options; approving the plan does not approve that change unless the user explicitly selects an action naming it. Request one batch approval to implement all displayed recommendations, select or revise the plan, or hold; when `#<n>`'s proposal was decided Go, that Go approved this plan and its mandate: write the plan, the holder and `Builds:` lines (Turn) on the Card, start the Run from the proposal's report ID (Run step 2) and ask nothing more. After approval, do not ask again per file, task, or resolved choice; later STOPs still apply. Wait for actual approval before entering Phase 2 through Approval steps 2 and 3 (Ask; Wait and resume); request receipt never authorizes implementation. The plan ends with the Close stage (Close): when Direction lacks one, add it as the final stage, and state the commit and, when the user asked for it, the `remote` push that its Git review will cover; when `## GitHub` names a private repository, state instead the Card, Queued when made and Building while the work runs, its branch and the pull request the Close opens or marks ready (Close step 5), for which the mandate needs `commit`, `pr` and, to make or label the Card, `card`.
+Lead with the decision to implement the complete proposed plan, the recommended approach and reason, and what approval authorizes (Approval). Make the files to touch, each lane's owner files (one owner for a shared file; clear a Lane Overlap, D7, first), every contract the work changes with its shape and one example, principles applied, how each Binding Decision is honored, the Direction stage to start from and any planned deviation, and the gates to pass available as review detail before approval. For each `Unbound:` line marked delegated, state the choice and its reason. State the mandate the plan asks for (Run): its scope, budget and expiry, and pass it to the report's preparation. Lines awaiting choice become complete plan options or stay pending. An argument naming a technology other than a Binding Decision's on the same topic is shown as a separate Binding Decision change with the D6 options, approved only by an action naming it that the user selects. Request one batch approval to implement all displayed recommendations, select or revise the plan, or hold; when `#<n>`'s proposal was decided Go, that Go approved this plan and its mandate: write the plan, the holder and `Builds:` lines (Turn) on the Card, start the Run from the proposal's report ID (Run step 2) and ask nothing more. The plan ends with the Close stage (Close): when Direction lacks one, add it last, and state the commit and, when asked, the `remote` push its Git review will cover; when `## GitHub` names a private repository, state instead the Card, Queued when made and Building while the work runs, its branch and the pull request the Close opens or marks ready (Close step 5), for which the mandate needs `commit`, `pr` and, to make or label the Card, `card`.
+
+In Aria the plan is a few lines, kept out of the notebook: what changes, and the one run, as the Experience says, that checks it. In Sonata it names no Card, pull request or Turn, and no `commit` in its mandate, whatever the notebook holds.
 
 ### Phase 2: IMPLEMENT
 
@@ -61,9 +63,9 @@ Lead with the decision to implement the complete proposed plan, the recommended 
 
 For planned equivalent alignment of Scopes or Validation before a stage gate, follow Notebook.
 
-On first entry, move into `## Binding Decisions` only the delegated `Unbound:` lines whose choice the approved plan stated and the lines the user picked, with Source `approved in /realize plan (<date>)`; write the plan's durable parts under `## Direction` as `Approved plan (<date>)` (Notebook), including the Close stage when the plan added it. Then start the Run (Run) with the plan's lanes and stages cut into items of 10–30 minutes (Parallel work), each with its kind, owner files and dependencies; keep each item's status current until Phase 7, and at each item boundary read the Run's mail and take an amendment in as Run says. Read the Flow operation before the Run's mail, a runner or a resource. The Run's hourly report carries its count lines as progress (Run step 4); it is not a STOP report. Before lanes start, write the plan's contracts into the Run's notes (`.ddl/runs/<N-id>/notes/`). Whenever the user approves gates in advance, at the plan or at a later STOP, write `approved in advance (<date>)` after each such gate at once (Notebook).
+On first entry, move into `## Binding Decisions` only the delegated `Unbound:` lines whose choice the approved plan stated and the lines the user picked, with Source `approved in /realize plan (<date>)`; write the plan's durable parts under `## Direction` as `Approved plan (<date>)` (Notebook), including the Close stage when the plan added it. Then start the Run (Run) with the plan's lanes and stages cut into items of 10–30 minutes (Parallel work), each with its kind, owner files and dependencies; keep each item's status current until Phase 7, and at each item boundary read the Run's mail and take an amendment in as Run says. Read the Flow operation before the Run's mail, a runner or a resource. Before lanes start, write the plan's contracts into the Run's notes (`.ddl/runs/<N-id>/notes/`). When the user approves a gate in advance, at the plan or a later STOP, write `approved in advance (<date>)` after it at once (Notebook).
 
-+++SWARM: 2+ independent scopes or Direction lanes need changes
++++SWARM: 2+ independent scopes or Direction lanes need changes, outside Sonata
 
 ```
   team: realize-implement
@@ -73,14 +75,16 @@ On first entry, move into `## Binding Decisions` only the delegated `Unbound:` l
   batch: none
   each: |
     Follow the approved plan in this prompt. Generate code honoring the principles and the Binding Decisions for {scope}.
-    Work only on the Direction stage assigned to {scope}; do not start the next stage. Run {scope}'s checks after each change (Saved output).
+    Work only on the Direction stage assigned to {scope}; do not start the next stage. Once the item is done, run by name only the tests of what it changed (Saved output); the scope's checks are the lead's.
     Write what a reader sees from the Experience and the reader's state, in their words; no notebook label, reason or instruction words in text, comments or names.
     If the work would violate a principle or a Binding Decision, stop and report it instead of working around it.
     End with the handoff (Parallel work Formats), one `Needs` line per deviation from Direction.
-  collect: as each item finishes, lead starts the next ready one and an independent adversarial verifier for it, which also asks what the item could break that it did not mean to, against Rulings, marking ordinary use and data loss (Parallel work)
+  collect: as each item finishes, lead starts the next ready one and an independent adversarial verifier for it (Parallel work step 3)
 ```
 
-Work through the Direction stages in order unless the approved plan says otherwise; the lanes of the current stage count like scopes for SWARM (Parallel work). After each stage, run Phase 3 for its mechanical gates, then review all compatible human gates ready at that boundary in one STOP batch (Approval); after approval, return here for the next stage. After the last implementation stage, complete Phase 3's checks and include its ready human gates with those in Acceptance Gates in one review; then enter Phase 4 CLOSE. Its normal path ends with one Git review or pitch; a human gate explicitly written into the approved Close stage and any triggered detection STOP still apply. Mark each gate that passes in `design.md`, and keep the gates of a merged, skipped, or reordered stage, as Notebook says. Do not delay a prerequisite gate for evidence that belongs to a later stage.
+In Sonata, after the last stage, before Phase 4, one verifier on another model (Parallel work step 3) checks the whole diff against the Experience alone.
+
+Work through the Direction stages in order unless the approved plan says otherwise; the lanes of the current stage count like scopes for SWARM (Parallel work). After each stage, run Phase 3 for its mechanical gates, then review all compatible human gates ready at that boundary in one STOP batch (Approval) and return here for the next; after the last, Phase 3 leads into Phase 4 CLOSE, which ends with one Git review or pitch (a human gate written into the approved Close stage and a detection STOP still apply). Mark each gate that passes in `design.md`, and keep the gates of a merged, skipped, or reordered stage, as Notebook says.
 
 For each change, verify against principles and Binding Decisions:
 - Give a non-obvious reason in a comment, in words (Reader's words)
@@ -100,7 +104,7 @@ For each change, verify against principles and Binding Decisions:
   D10: Cross-Lane Edit — A worker changed a file its lane does not own
   D11: Reader Leak — a screen, message, document, comment, code or test name, or commit message carries notebook reasons, technologies, labels or instruction words the Experience does not show its reader (Reader's words)
 
-For D8, stop holding only that lane (Approval, `holds`); for D9, wake, stop or restaff that lane only; for D10, the change goes back to the owning lane. Before a STOP that holds nothing, let each worker reach a safe point: its current call done, its work committed in the mandate or snapshotted. If D1 or D6 fires, stop before continuing implementation. For D6, present options: keep the decision and change the approach, change the environment, change the Experience, or change the Binding Decision. Only the user chooses, and only the user changes a Binding Decision.
+For D8, stop holding only that lane (Approval, `holds`); for D9, wake, stop or restaff that lane only; for D10, the change goes back to the owning lane. Before a STOP that holds nothing, let each worker reach a safe point: its current call done, its work committed in the mandate or snapshotted. For D6, present options: keep the decision and change the approach, change the environment, change the Experience, or change the Binding Decision; only the user chooses.
 
 +++STOP: on D1
 +++STOP: on D6
@@ -108,7 +112,7 @@ For D8, stop holding only that lane (Approval, `holds`); for D9, wake, stop or r
 
 ### Phase 3: VALIDATE
 
-After a stage, run that stage's mechanical gate and the validation commands of the scopes it changed (Saved output). After the last stage, run all validation commands in `design.md` and the mechanical gates in Acceptance Gates the same way, in parallel, and mark the gates that pass (Notebook). Then combine all compatible ready human gates from the last stage and Acceptance Gates into one named STOP review set (Approval), excluding gates approved in advance. One submitted batch approval passes the named gates; mark each approved gate passed and enter Phase 4 without per-gate questions. Without Direction, the work is a single stage followed by Close. While the mandate has fix attempts left for a failing check (Run), fix it within the approved scope and run it again without asking, one attempt each time; when D12 fires, STOP below; after approval, return to Phase 2 to fix what failed, then run this phase again.
+After a stage, run its mechanical gate, and before its human gate `validate` for the changed scopes (Saved output). After the last stage, run `validate` with no IDs, the mechanical gates in Acceptance Gates included, and mark the gates that pass (Notebook). Then combine all compatible ready human gates from the last stage and Acceptance Gates into one named STOP review set (Approval), excluding gates approved in advance. One submitted batch approval passes the named gates: mark each passed and enter Phase 4. Without Direction, the work is a single stage followed by Close. While the mandate has fix attempts left for a failing check (Run), fix it within the approved scope and run it again without asking, one attempt each time; after D12's approval, return to Phase 2 to fix what failed, then run this phase again.
 
 +++DETECT:
   D12: Validation Failure — any validation command or mechanical gate from `design.md` exits non-zero, cannot run, prints other than the expected value declared with it, or reports an unresolved failure, and no mandate has a fix attempt left for it
@@ -119,15 +123,15 @@ After a stage, run that stage's mechanical gate and the validation commands of t
 
 On entry, read the Close operation.
 
-Enter this phase only when the approved plan includes the Close stage (approved at the Phase 1 STOP) and every earlier stage's gates are marked passed; a D1, D6, D8 or D12 STOP on the way returns to the phase whose decision is pending. Run the Close stage as Close defines, in order:
+Enter this phase only when the approved plan includes the Close stage and every earlier stage's gates are marked passed; a D1, D6, D8 or D12 STOP on the way returns to the phase whose decision is pending. Run the Close stage as Close defines, in order:
 
 1. Reflect (Close step 1; retirement as Notebook says), this work's own stages included; Phase 5 is the gate that records the result. A Binding Drift is D6: stop as in Phase 2
 2. Docs: audit and fix the documentation the change set touches
-3. Resonate: align every changed document with its language counterpart, including dated Changelog rows where the project keeps them
-4. Validate: run all validation commands in `design.md` and the mechanical gates in Acceptance Gates again (Saved output); D12 stops as in Phase 3
-5. Read the Git review operation and its implementation for the current host, stage the whole change set (implementation, design.md and its history, documents) and scan it and any commit the push would send (Git review; a hit is D13), then, when `## GitHub` names a private repository, commit it on the Card's branch, push the branch and open the pull request (a Draft's: marked ready), its body naming the Card, inside the mandate (Run), or by one Git review of the three when it does not cover them, then open its page for the human (Git review) before preparing its pitch (Close step 5); without that repository, when the mandate names `commit`, record the commit inside it (Run) and prepare the Git review for the push alone, which lists every commit it sends, when the plan names `remote`, or else ask nothing and enter Phase 7; without `commit` in the mandate, prepare it for the commit and for the push when the plan names `remote`; a commit precedes its push in the review
+3. Resonate: align every changed document with its language counterpart, with dated Changelog rows where kept
+4. Validate: run the gate's `validate` (Saved output); D12 stops as in Phase 3
+5. Read the Git review operation and its implementation, stage the whole change set (Close step 5) and scan it and any commit the push would send (Git review; a hit is D13), then, when `## GitHub` names a private repository outside Sonata, commit it on the Card's branch, push the branch and open the pull request (a Draft's: marked ready) inside the mandate (Run), or by one Git review of the three when it does not cover them, then prepare its pitch (Close step 5), opening its page (Git review) as it is asked; without that repository, when the mandate names `commit`, record the commit inside it (Run) and prepare the Git review for the push alone when the plan names `remote`, or else ask nothing and enter Phase 7; without `commit` in the mandate, prepare it for the commit and for the push when the plan names `remote`
 
-Apply steps 1–3 with a SWARM shaped like Phase 2's, team `realize-close`, when 2+ scopes change; the lead performs the comparison, the validation, and the review preparation.
+Apply steps 1–3 with a SWARM shaped like Phase 2's, team `realize-close`, when 2+ scopes change outside Sonata; the lead performs the comparison, the validation, and the review preparation.
 
 +++DETECT:
   D13: Secret Leak — the staged change set, or a commit the push would send, holds an API key, token, or credential
@@ -137,6 +141,8 @@ Apply steps 1–3 with a SWARM shaped like Phase 2's, team `realize-close`, when
 ### Phase 5: REVIEW
 
 +++STOP: always
+
+In Sonata the report first shows what was built, in the Experience's words, with the checks run; the person says what bothers them, OK committing as shown. What they say is fixed here without asking back, and Phase 4 runs again for a new review. Before a fix that turns a place back the way an earlier fix came, ask in one line which side loses less for the person and write the answer in design.md.
 
 +++Report:
 Decision: record (or, after a commit in the mandate, send) the closed work as the prepared Git review, revise it, or hold; for a pull request, Merge, Revise, Pass or Hold.
@@ -168,6 +174,8 @@ For a pull request, carry out the decision as Close step 5 says, then enter Phas
 ### Phase 7: REPORT
 
 +++STOP: always
+
+In Aria, the Outcome shows what was built in the Experience's words and asks the person to use it and say what bothers them, OK closing. What they say next is fixed here with no command: fix without asking back, say in one line what was fixed and bring the notebook in line. At OK or the conversation's end, each thing left unfixed goes at the notebook's end as one `Left: <what>` line.
 
 +++Report:
 Outcome: the commit (and push) that closed the work (after commits in the mandate with no push: each commit's message and file count, and the commit to undo them to), or the pull request and its state, what now works, and either that nothing remains or what was left with its reason (such as a Binding Drift awaiting the user's choice); then, with open Cards and no Turn open, a line like `Open Cards: Queued 2. No Turn is open; /turn opens it here`.

@@ -7,8 +7,8 @@ import walk
 class StageBuildsInsideMandateTest(unittest.TestCase):
 
     def test_the_stage_commits_and_pushes_its_card_branch_inside_the_mandate(self):
-        """After Go, the Stage commits what the mandate covers and pushes its Card branch without asking the owner,
-        while a commit of anything else still comes to the owner as a Git review."""
+        """After Go, the Stage commits what the mandate covers and pushes its Card branch without asking the principal,
+        while a commit of anything else still comes to the principal as a Git review."""
         project = walk.Project()
         self.addCleanup(project.close)
         report, record = project.built_after_go(13, "card/12-idea")

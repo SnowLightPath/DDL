@@ -16,10 +16,10 @@ Read before a runner, a resource's use or a Run's mail, with the Flow operation;
 
 | Fact | Version | Date |
 |---|---|---|
-| Trusted in `/hooks`: PostToolUse bound a joining `codex exec` session, the lead's mail came as additional context, a non-lead's `prepare-git-review` was denied | codex-cli 0.171.0 | 2026-11-25 |
+| `codex exec` ran the hooks `/hooks` trusted (a join bound, the lead's mail came, a non-lead's `prepare-git-review` denied), none an install had changed since | codex-cli 0.171.0, 0.179.0 | 2026-12-21 |
 | Resuming a session (Mail row) ran one turn of it (5 s) | codex-cli 0.167.2 | 2026-11-23 |
 
 ## Coverage
 
 - The gate does not see a direct plugin call: the Resources row binds as an instruction.
-- Binding a joining session and handing it the lead's mail are observed under `codex exec` with trusted hooks only (Observed).
+- Under `codex exec` the gate acts only once `/hooks` trusts what each install changed (Observed).

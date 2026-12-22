@@ -29,28 +29,13 @@ A command run from a user-level install follows the project's own copy when one 
 5. If no `design.md` exists → refuse ("Declare scopes and a Validation block in design.md first")
 6. If a scope is given, validate only that scope
 
-When a STOP needs a decision, read the Approval operation and its implementation for the current host before presenting the decision. When a SWARM fires, read the Parallel work operation and its implementation before fan-out.
+When a STOP needs a decision, read the Approval operation and its implementation for the current host before presenting the decision.
 
 ### Phase 1: SCAN
 
-+++SWARM: 2+ scopes in design.md
+Run the gate's `validate` (Saved output), with only that scope's check IDs when a scope is given: it runs, in parallel, the checks whose inputs changed since their last result and reports the others unchanged with that result. Run each check it lists as not run yourself (Saved output). Build the PASS/FAIL matrix per scope from its lines: each check under the scopes its Validation heading names, and the mechanical gates from Acceptance Gates as named results.
 
-```
-  team: validate-scan
-  spawn: validator-{scope}
-  type: Explore
-  max: 5
-  batch: auto
-  each: |
-    Run the validation commands for {scope} listed in this prompt (the Validation block and the mechanical gates in Acceptance Gates that name {scope}), as Saved output says.
-    Edit no files; the commands may write only their own caches and build output, the gate only the output it saves.
-    End with the handoff (Parallel work Formats), one `Checks` line per command with its PASS or FAIL.
-  collect: lead aggregates per-scope results into a PASS/FAIL matrix
-```
-
-Mechanical gates from Acceptance Gates that name no scope are run by the lead (Saved output) and reported as named results.
-
-Mark a check PASS only from an observed command result: its exit code and, when declared, its expected output must match. A failed worker launch, empty response, or absent result leaves the check NOT RUN. Run that check in the lead when possible (Saved output) and report the sequential fallback; otherwise report the blocker. Do not turn a worker or host failure into a validation success.
+Mark a check PASS only from an observed or recorded result: its exit code and, when declared, its expected output must match. An absent result leaves the check NOT RUN; report the blocker. Do not turn a host failure into a validation success.
 
 +++DETECT:
   D1: Silenced Failure — A missing result, non-zero exit code, or output other than the expected value declared with the command is reported as PASS
@@ -70,7 +55,7 @@ Emit `+++DDL_REPORT`, then report the results without auto-fixing. If a next act
 Outcome: the overall PASS/FAIL result and every unresolved failure or blocker, without a full command inventory in the main report.
 Recommendation: the next command selected below with a short reason, or, when every check passes, that nothing remains.
 Consequence: choosing that command starts its workflow, not an automatic fix or a waiver of its approval gates; when nothing remains, no choice is offered.
-Review detail: each scope or gate's Validation Command, Status, exit code and Output Excerpt, with the corresponding detection code where applicable.
+Review detail: each scope or gate's check ID, Status (run or unchanged, and PASS, FAIL or NOT RUN), exit code and result line or saved path, with the corresponding detection code where applicable.
 Choices: when next direction is needed, request it for the complete proposed next action through Approval, without per-check approval; otherwise state that no approval is required and end the turn.
 
 If any FAIL or detection target fired, list it explicitly with the corresponding D-code.

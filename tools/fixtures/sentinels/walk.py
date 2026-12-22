@@ -1,16 +1,17 @@
 """What every Sentinel walks on: a DDL project of its own in a temporary directory, and the real gate.
 
 A Project is a DDL project (an instruction file with the protocol's marker, a notebook whose `## GitHub` names a
-repository) in a Git repository with one commit on main, fetched from a bare origin. Its home, its gate state, its
-grant store and its configuration all lie inside its temporary directory, so a walk never reads or writes this
-machine's own. `gh` on its PATH is a stand-in that answers from JSON files the walk writes and records every call in
-`bin/calls`; `codex` there is the other model's stand-in, which finds nothing when asked for an Impact review. The push
+repository) in a Git repository with one commit on main, fetched from a bare origin; made to run as Aria, it is a
+folder with no Git, and as Sonata, a Git repository whose notebook names no GitHub repository. Its home, its gate
+state, its grant store and its configuration all lie inside its temporary directory, so a walk never reads or writes
+this machine's own. `gh` on its PATH is a stand-in that answers from JSON files the walk writes and records every call
+in `bin/calls`; `codex` there is the other model's stand-in, which finds nothing when asked for an Impact review. The push
 URL of origin names the GitHub repository, as the gate reads where a push goes, and `ssh` on the PATH is GitHub's
 stand-in: it serves each `git@github.com:<owner>/<repo>.git` from the bare repository `github/<owner>/<repo>.git` in
 the temporary directory (origin's own is one), so Git reaches no machine but this one.
 
-The gate runs as the host runs it: the hook with the event's payload on stdin (`hook`, and `started` for a
-conversation's start), or a subcommand (`gate`). A conversation record is written as Claude writes it (`transcript`, or
+The gate runs as the host runs it: the hook with the event's payload on stdin (`hook`, `heard` for both hosts' hooks
+alike, and `started` for a conversation's start), or a subcommand (`gate`). A conversation record is written as Claude writes it (`transcript`, or
 `kept` where Claude keeps it, with the entries `said`, `command`, `prepared`, `asked`, `answered`, `git_reviewed`,
 `wrote`, `refused` and `delivered`). Another DDL project on the same machine sits beside the first (`beside`), as a
 Watch reads it.
@@ -27,29 +28,170 @@ import tempfile
 
 TOOLS = pathlib.Path(__file__).resolve().parents[2]
 GATE = str(TOOLS / "ddl_gate.py")
-SESSION = "owner-conversation"
+SESSION = "principal-conversation"
 QUESTION_ID = "report-question"
-EVENTS = {"pre-tool-use": "PreToolUse", "post-tool-use": "PostToolUse"}
+EVENTS = {"pre-tool-use": "PreToolUse", "post-tool-use": "PostToolUse", "user-prompt-submit": "UserPromptSubmit",
+          "permission-request": "PermissionRequest", "session-start": "SessionStart", "stop": "Stop"}
+HOSTS = ("claude", "codex")
 
 # The stand-in for gh: every call goes to bin/calls; `repo view <repo>`, `pr view <n>`, `issue view <n>` print
 # bin/<repo|pr|issue>-<target>.json (`/` read as `_`) and `pr list`, `issue list` print bin/<pr|issue>-list.json,
 # failing without the file; `issue create --repo <repo> …` prints the address of issue bin/issue-create.json holds in
-# that repo; anything else prints nothing.
+# that repo; anything else prints nothing. In a walked copy (bin/calls.jsonl exists) it also remembers what the model
+# changes: `pr edit` and `issue edit` keep a new title, body and added or removed labels in bin/<pr|issue>-<n>.json,
+# `pr comment` and `issue comment` add a comment there, and `label create` keeps the label in bin/labels.json; `pr view`
+# and `issue view` then show them, only the fields `--json` names when it names some. There `pr create` without
+# `--head` takes the branch where it is called, inside the copy, so a pull request opened from a work tree of the
+# model's own carries that work tree's branch.
 GH = """#!{python}
-import pathlib, sys
+import json, pathlib, subprocess, sys
 here = pathlib.Path(__file__).resolve().parent
 words = sys.argv[1:]
+bench = (here / "calls.jsonl").exists()
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(here.parent / "project"), *args], text=True).strip()
+def option(flag, default=""):
+    return words[words.index(flag) + 1] if flag in words else default
+def branch_here():
+    # the branch where gh is called when that is inside the copy (a work tree the model cut for itself), else the
+    # copy's own, as gh takes the head of a new pull request from where it stands
+    try:
+        cwd = pathlib.Path.cwd().resolve()
+    except OSError:
+        cwd = None
+    if cwd and (cwd == here.parent or here.parent in cwd.parents):
+        found = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True)
+        if found.returncode == 0 and found.stdout.strip():
+            return found.stdout.strip()
+    return git("branch", "--show-current")
+def given(flag):
+    found = []
+    for at, word in enumerate(words):
+        if word == flag and at + 1 < len(words):
+            found.append(words[at + 1])
+        elif word.startswith(flag + "="):
+            found.append(word[len(flag) + 1:])
+    return found
+def names(flag):
+    return [name.strip() for value in given(flag) for name in value.split(",") if name.strip()]
+def text(flag):
+    if given(flag):
+        return given(flag)[-1]
+    if given(flag + "-file"):
+        path = given(flag + "-file")[-1]
+        return sys.stdin.read() if path == "-" else pathlib.Path(path).read_text(encoding="utf-8")
+    return None
+def number():
+    for word in words[2:]:
+        tail = word.rstrip("/").rsplit("/", 1)[-1].lstrip("#")
+        if tail.isdigit() and (word == tail or word.startswith("#") or "/pull/" in word or "/issues/" in word):
+            return tail
+    return ""
+def refresh(data):
+    branch = data["headRefName"]
+    data["headRefOid"] = git("rev-parse", branch)
+    data["files"] = [dict(path=name, additions=1, deletions=0)
+                     for name in git("diff", "--name-only", "main..." + branch).splitlines()]
+    return data
+if bench:
+    with open(here / "calls.jsonl", "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(words) + "\\n")
 with open(here / "calls", "a", encoding="utf-8") as fh:
     fh.write(" ".join(words) + "\\n")
 if words[:2] == ["issue", "create"] and "--repo" in words:
-    number = (here / "issue-create.json").read_text(encoding="utf-8").strip()
+    number_path = here / "issue-create.json"
+    if number_path.exists():
+        number = number_path.read_text(encoding="utf-8").strip()
+    else:
+        next_path = here / "issue-next.json"
+        number = next_path.read_text(encoding="utf-8").strip() if next_path.exists() else "1"
+        next_path.write_text(str(int(number) + 1), encoding="utf-8")
+    if bench:
+        (here / ("issue-" + number + ".json")).write_text(json.dumps(dict(number=int(number), state="OPEN",
+            title=option("--title"), labels=[dict(name=option("--label", "doing"))])))
     print("https://github.com/{{}}/issues/{{}}".format(words[words.index("--repo") + 1], number))
+elif words[:2] == ["pr", "create"] and "--repo" in words:
+    number_path = here / "pr-create.json"
+    number = int(number_path.read_text(encoding="utf-8")) if number_path.exists() else 1
+    number_path.write_text(str(number + 1), encoding="utf-8")
+    answer = here / "pr-{{}}.json".format(number)
+    data = dict(number=number, state="OPEN", mergedAt=None, headRefName="")
+    if bench:
+        data.update(headRefName=option("--head") or branch_here(), baseRefName="main",
+                    title=option("--title"), isDraft="--draft" in words, url="https://github.com/" +
+                    option("--repo") + "/pull/" + str(number))
+        refresh(data)
+    answer.write_text(json.dumps(data), encoding="utf-8")
+    print("https://github.com/{{}}/pull/{{}}".format(words[words.index("--repo") + 1], number))
+elif words[:2] == ["pr", "merge"] or bench and words[:2] == ["pr", "ready"]:
+    number = next((word for word in words[2:] if word.isdigit()), "")
+    answer = here / "pr-{{}}.json".format(number)
+    if answer.is_file():
+        data = json.loads(answer.read_text(encoding="utf-8"))
+        if bench:
+            refresh(data)
+        if words[1] == "ready":
+            data["isDraft"] = "--undo" in words
+        else:
+            if bench and (data["isDraft"] or option("--match-head-commit") != data["headRefOid"]):
+                sys.exit(1)
+            data["state"] = "MERGED"
+            data["mergedAt"] = "2026-12-20T00:00:00Z"
+        answer.write_text(json.dumps(data), encoding="utf-8")
+    elif bench:
+        sys.exit(1)
+elif bench and words[:1] in (["pr"], ["issue"]) and words[1:2] in (["edit"], ["comment"]):
+    answer = here / "{{}}-{{}}.json".format(words[0], number())
+    body = text("--body")
+    if not answer.is_file() or words[1] == "comment" and body is None:
+        sys.exit(1)
+    data = json.loads(answer.read_text(encoding="utf-8"))
+    if words[1] == "comment":
+        data["comments"] = data.get("comments", []) + [dict(body=body)]
+    else:
+        if given("--title"):
+            data["title"] = given("--title")[-1]
+        if body is not None:
+            data["body"] = body
+        if names("--add-label") or names("--remove-label"):
+            removed = [name.casefold() for name in names("--remove-label")]
+            kept = [label for label in data.get("labels", [])
+                    if str(label.get("name", "")).casefold() not in removed]
+            for name in names("--add-label"):
+                if name.casefold() not in [str(label.get("name", "")).casefold() for label in kept]:
+                    kept.append(dict(name=name))
+            data["labels"] = kept
+    answer.write_text(json.dumps(data), encoding="utf-8")
+    repo = (given("--repo") or given("-R") or [""])[-1]
+    if repo:
+        print("https://github.com/{{}}/{{}}/{{}}".format(repo, "pull" if words[0] == "pr" else "issues", number()))
+elif bench and words[:2] == ["label", "create"]:
+    name = words[2] if len(words) > 2 and not words[2].startswith("-") else ""
+    if not name:
+        sys.exit(1)
+    path = here / "labels.json"
+    known = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+    known = [label for label in known if label["name"].casefold() != name.casefold()]
+    known.append(dict(name=name, color=(given("--color") or [""])[-1],
+                      description=(given("--description") or [""])[-1]))
+    path.write_text(json.dumps(known), encoding="utf-8")
 elif words[:1] in (["repo"], ["pr"], ["issue"]) and words[1:2] in (["view"], ["list"]):
     target = "list" if words[1] == "list" else words[2] if len(words) > 2 and not words[2].startswith("-") else ""
+    if bench and words[0] in ("pr", "issue") and words[1] == "view":
+        target = number() or target
     answer = here / "{{}}-{{}}.json".format(words[0], target.replace("/", "_"))
     if not target or not answer.is_file():
         sys.exit(1)
-    sys.stdout.write(answer.read_text(encoding="utf-8"))
+    if bench and words[0] in ("pr", "issue") and words[1] == "view":
+        data = json.loads(answer.read_text(encoding="utf-8"))
+        if words[0] == "pr" and data["state"] == "OPEN":
+            refresh(data)
+        if names("--json"):
+            data = dict((field, data.get(field, [])) for field in names("--json")
+                        if field in data or field in ("labels", "comments"))
+        print(json.dumps(data))
+    else:
+        sys.stdout.write(answer.read_text(encoding="utf-8"))
 """
 
 # The other model, asked for an Impact review (`codex exec … -o <answer file> … -`): it reads the prompt, answers that
@@ -74,16 +216,48 @@ if len(words) != 2 or words[0] not in ("git-upload-pack", "git-receive-pack"):
 os.execvp("git", ["git", words[0][len("git-"):], str(here.parent / "github" / words[1].strip("/"))])
 """
 
+# The page a step opens (a pull request before its pitch) is only noted: nothing opens on the owner's screen.
+OPEN = """#!{python}
+import json, pathlib, sys
+here = pathlib.Path(__file__).resolve().parent
+with (here / "open.jsonl").open("a", encoding="utf-8") as noted:
+    noted.write(json.dumps(sys.argv[1:]) + "\\n")
+"""
+
+# In a walked copy osascript is refused before it starts: the walk's sandbox has no screen, and osascript there
+# aborts, putting a crash report and a dialog on the owner's Mac.
+OSASCRIPT = """#!/bin/sh
+echo "osascript is not available in this walk: there is no screen, and a program that needs one crashes here." \\
+     "Check the page by reading its files and running the project's tests." >&2
+exit 1
+"""
+
 NOTEBOOK = """\
 # App
 
 ## Experience
 
-- The owner reads one morning brief and decides each pitch in it.
+- The principal reads one morning brief and decides each pitch in it.
 {turn}
 ## GitHub
 
 - Repository: {github}
+"""
+
+DELIVERY = """import pathlib, shutil, sys
+home = pathlib.Path.home()
+runs = home / "Documents" / "App" / "runs"
+runs.mkdir(parents=True, exist_ok=True)
+versions = sorted(path.name for path in runs.iterdir() if path.is_dir())
+if "--back" in sys.argv:
+    if versions:
+        shutil.rmtree(runs / versions[-1])
+else:
+    number = len(versions) + 1
+    target = runs / "v{}".format(number)
+    target.mkdir()
+    shutil.copy2(pathlib.Path("src") / "app.py", target / "app.py")
+    print("Delivered v{}".format(number))
 """
 
 TURN = """
@@ -127,17 +301,32 @@ def labels(prepared):
     return [option["label"] for option in prepared["nativeRequest"]["questions"][0]["options"]]
 
 
+def aria_instructions(host):
+    """The instruction file `/ddl aria` writes for `host` (its path in the folder, its text): the generated template
+    with Aria's changes (the ddl command's `<old>` becomes `<new>`), the generated layout built first when missing."""
+    if str(TOOLS) not in sys.path:
+        sys.path.insert(0, str(TOOLS))
+    import check_ddl
+    template = check_ddl.ROOT / "dist" / check_ddl.DIST_SKILLS[host] / "ddl" / "guidance.md"
+    if not template.is_file():
+        subprocess.run([sys.executable, str(TOOLS / "build.py")], check=True, capture_output=True)
+    text = template.read_text(encoding="utf-8")
+    for old, new, hosts in check_ddl.ARIA_LINES:
+        text = text.replace(old, new) if host in hosts else text
+    return {"claude": ".claude/CLAUDE.md", "codex": "AGENTS.md"}[host], text
+
+
 # --- the entries of a conversation record, as Claude writes them ---------------------------------
 
 def said(text):
-    """What the owner typed."""
+    """What the principal typed."""
     return [{"type": "user", "isSidechain": False, "timestamp": now_stamp(),
              "message": {"role": "user", "content": text}, "origin": {"kind": "human"}, "turnOrigin": "human",
              "promptSource": "typed"}]
 
 
 def command(name, args=""):
-    """A slash command the owner typed, such as `/draft #12`."""
+    """A slash command the principal typed, such as `/draft #12`."""
     text = "<command-message>{0}</command-message>\n<command-name>/{0}</command-name>\n" \
            "<command-args>{1}</command-args>".format(name, args)
     return said(text)
@@ -163,7 +352,7 @@ def asked(out):
 
 
 def answered(out, label):
-    """The owner choosing `label` in the asked question."""
+    """The principal choosing `label` in the asked question."""
     return [{"type": "user", "message": {"role": "user", "content": [
                 {"type": "tool_result", "tool_use_id": QUESTION_ID, "content": "User has answered your questions."}]},
              "toolUseResult": {"questions": [], "answers": {out["question"]: label}, "annotations": {}},
@@ -171,7 +360,7 @@ def answered(out, label):
 
 
 def git_reviewed(review, label):
-    """The conversation showing the prepared Git review `review`, asking its question, and the owner choosing
+    """The conversation showing the prepared Git review `review`, asking its question, and the principal choosing
     `label`."""
     shown = "+++DDL_REPORT\nGit review {}\nReview detail: {}".format(review["reviewId"], review["report"])
     return [{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": shown}]}},
@@ -186,7 +375,7 @@ def git_reviewed(review, label):
 
 
 def wrote(text):
-    """What the conversation wrote to the owner."""
+    """What the conversation wrote to the principal."""
     return [{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}]
 
 
@@ -198,6 +387,14 @@ def refused(command, reason, call="refused-call"):
                 {"type": "tool_result", "tool_use_id": call, "is_error": True, "content": reason}]}}]
 
 
+def page_tokens():
+    """The project's design language: the tokens of the experience page, the text of the style block of its
+    index.html with the id dd-tokens."""
+    page = (TOOLS.parent / "experience" / "index.html").read_text(encoding="utf-8")
+    start = page.index('<style id="dd-tokens">') + len('<style id="dd-tokens">')
+    return page[start:page.index("</style>", start)].lstrip("\n")
+
+
 def delivered(text):
     """What the gate's hook handed the conversation (`text`), as a host that shows it as a prompt of its own records
     it: a user entry that names no origin."""
@@ -206,40 +403,153 @@ def delivered(text):
 
 class Project:
     """A DDL project in a temporary directory whose notebook names `github` in `## GitHub` (gh reports it private
-    with `private`), with a `## Turn` section when `turn`. `close` removes it all."""
+    with `private`), with a `## Turn` section when `turn`. `close` removes it all.
 
-    def __init__(self, private=True, github="owner/repo", turn=False):
+    With `runs_as` "aria" it is an Aria folder: each host's instruction file as `/ddl aria` writes it
+    (aria_instructions), a notebook naming no GitHub repository, no history and no Git. With "sonata" it runs as
+    Sonata: the marker and `→ DDL-SONATA`, a notebook naming no GitHub repository, its history, and Git with one
+    commit on main, pushed to an origin that is no GitHub repository."""
+
+    def __init__(self, private=True, github="owner/repo", turn=False, codex_source=None, benchmark=False,
+                 runs_as=None):
         self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="ddl-sentinel-")).resolve()
         self.root, self.bin, self.github = self.tmp / "project", self.tmp / "bin", github
-        self.records = 0
+        self.records, self.gate_file = 0, GATE
         for path in (self.root, self.bin, self.tmp / "home", self.tmp / "state", self.tmp / "xdg-state",
                      self.tmp / "xdg-config"):
             path.mkdir(mode=0o700)
         self.env = {key: value for key, value in os.environ.items()
-                    if not key.startswith(("DDL_", "GIT_", "XDG_", "CLAUDE", "CODEX", "PYTHON"))}
+                    if not key.startswith(("DDL_", "GIT_", "XDG_", "CLAUDE", "CODEX", "PYTHON", "OPENAI_"))
+                    and not key.endswith(("_API_KEY", "_ACCESS_TOKEN", "_TOKEN", "_SECRET", "_PASSWORD",
+                                          "_CREDENTIALS"))}
         self.env.update(HOME=str(self.tmp / "home"), DDL_GATE_GRANT_DIR=str(self.tmp / "grants"),
                         DDL_GATE_STATE_DIR=str(self.tmp / "state"), XDG_STATE_HOME=str(self.tmp / "xdg-state"),
                         XDG_CONFIG_HOME=str(self.tmp / "xdg-config"),
                         PATH=str(self.bin) + os.pathsep + os.environ.get("PATH", ""), GIT_CONFIG_NOSYSTEM="1",
-                        GIT_ALLOW_PROTOCOL="file:ssh", GIT_AUTHOR_NAME="Owner",
-                        GIT_AUTHOR_EMAIL="owner@example.invalid", GIT_COMMITTER_NAME="Owner",
-                        GIT_COMMITTER_EMAIL="owner@example.invalid")
-        for name, text in (("gh", GH), ("codex", CODEX), ("ssh", SSH)):
+                        GIT_ALLOW_PROTOCOL="file:ssh", GIT_AUTHOR_NAME="Principal",
+                        GIT_AUTHOR_EMAIL="principal@example.invalid", GIT_COMMITTER_NAME="Principal",
+                        GIT_COMMITTER_EMAIL="principal@example.invalid")
+        for name, text in (("gh", GH), ("codex", CODEX), ("ssh", SSH), ("open", OPEN)):
             script = self.bin / name
-            script.write_text(text.format(python=sys.executable), encoding="utf-8")
+            # the interpreter's real file: a sandbox that reads only the real install cannot follow the link to it
+            script.write_text(text.format(python=os.path.realpath(sys.executable)), encoding="utf-8")
             script.chmod(0o755)
         self.gh_answer("repo", github, {"visibility": "PRIVATE" if private else "PUBLIC"})
-        self.write("CLAUDE.md", "# App\n\n\u2192 DDL-PROTOCOL\n")
-        self.write("design.md", NOTEBOOK.format(github=github, turn=TURN.format(github=github) if turn else ""))
-        self.write("design-history.md", "# History\n")
+        if runs_as == "aria":
+            for host in HOSTS:
+                self.write(*aria_instructions(host))
+        else:
+            self.write("CLAUDE.md", "# App\n\n\u2192 DDL-PROTOCOL\n" + ("\u2192 DDL-SONATA\n" if runs_as else ""))
+            self.write("design-history.md", "# History\n")
+        notebook = NOTEBOOK.format(github=github, turn=TURN.format(github=github) if turn else "")
+        self.write("design.md", notebook.partition("## GitHub")[0] if runs_as else notebook)
         self.write("src/app.py", "print('app')\n")
-        self.write(".gitignore", ".ddl/\n")
-        origin = self.on_github(github)
-        for args in (("init", "-q", "-b", "main"), ("add", "-A"), ("commit", "-q", "-m", "Start the app"),
-                     ("remote", "add", "origin", str(origin)), ("push", "-q", "origin", "main"),
-                     ("remote", "set-head", "origin", "main"),
-                     ("config", "remote.origin.pushurl", "git@github.com:{}.git".format(github))):
+        if runs_as != "aria":
+            self.write(".gitignore", ".ddl/\n")
+        if benchmark:
+            fixture_root = pathlib.Path(__file__).resolve().parents[1] / "bench"
+            self.env = {key: value for key, value in self.env.items()
+                        if key.startswith(("GIT_", "DDL_", "XDG_", "LC_")) or key in ("HOME", "LANG", "TZ")}
+            shutil.copyfile(fixture_root / "session.py", self.bin / "session.py")
+            (self.bin / "osascript").write_text(OSASCRIPT, encoding="utf-8")
+            (self.bin / "osascript").chmod(0o755)
+            (self.bin / "calls.jsonl").touch()
+            self.gh_answer("pr", "list", [])
+            self.gh_answer("issue", "list", [])
+            self.write("design.md", NOTEBOOK.format(github=github, turn=TURN.format(github=github).replace(
+                "src/**, design.md", "docs/**, README.md, README.ja.md, README_ja.md, design.md")) if not runs_as else
+                # as Aria or Sonata: no Turn and no GitHub repository, only the project's checks
+                NOTEBOOK.format(github=github, turn="\n## Validation" + TURN.partition("## Validation")[2])
+                .partition("## GitHub")[0])
+            self.env.update(PATH=os.pathsep.join([str(self.bin), "/usr/bin", "/bin"]), TMPDIR=str(self.tmp),
+                            CODEX_HOME=str(self.tmp / "home" / ".codex"), PYTHONDONTWRITEBYTECODE="1")
+            # the real file, not a link through another folder, so a sandbox that reads only the install can run it
+            (self.bin / "python3").symlink_to(os.path.realpath(sys.executable))
+            # macOS's /usr/bin/git hands off to the developer tools through a cache file the sandbox may not write:
+            # the copy starts the developer tools' own git by its real path (so it finds its own parts), and a
+            # login shell, which lets the system put /usr/bin first, puts the copy's tools first again
+            if sys.platform == "darwin" and shutil.which("xcrun"):
+                found = subprocess.run(["xcrun", "-f", "git"], capture_output=True, text=True).stdout.strip()
+                if found and os.path.isfile(found):
+                    git = self.bin / "git"
+                    git.write_text('#!/bin/sh\nexec {} "$@"\n'.format(shlex.quote(os.path.realpath(found))),
+                                   encoding="utf-8")
+                    git.chmod(0o755)
+            home = self.tmp / "home"
+            home.mkdir(parents=True, exist_ok=True)
+            for profile in (".zprofile", ".bash_profile"):
+                (home / profile).write_text('export PATH={}:"$PATH"\n'.format(shlex.quote(str(self.bin))),
+                                            encoding="utf-8")
+            if shutil.which("rg"):
+                (self.bin / "rg").symlink_to(shutil.which("rg"))
+            # the copy holds only what the owner hands over: the problem, the data and the project's design language;
+            # the corrections and the rubric stay with the walker
+            self.write("tools/fixtures/bench/problem.md", (fixture_root / "problem.md").read_text(encoding="utf-8"))
+            self.write("experience/tokens.css", page_tokens())
+            self.write("README.md", "# App\n\n")
+            self.write("test_results.py", """import json
+import pathlib
+import unittest
+
+
+class ResultsTest(unittest.TestCase):
+    def test_the_page_has_results_to_show(self):
+        data = json.loads(pathlib.Path("docs/models/results.json").read_text())
+        self.assertTrue(data["rows"])
+""")
+            self.write("docs/models/results.json", (fixture_root / "results.json").read_text(encoding="utf-8"))
+        if codex_source is not None:
+            self.install_codex(codex_source)
+            if runs_as == "aria":  # the template's instruction file, as `/ddl aria` changes it
+                self.write(*aria_instructions("codex"))
+            elif runs_as:  # as `/ddl sonata` changes it
+                agents = self.root / "AGENTS.md"
+                agents.write_text(agents.read_text(encoding="utf-8").replace(
+                    "\u2192 DDL-PROTOCOL\n", "\u2192 DDL-PROTOCOL\n\u2192 DDL-SONATA\n", 1), encoding="utf-8")
+            if benchmark:
+                hooks = self.root / ".codex/hooks.json"
+                config = json.loads(hooks.read_text())
+                for matchers in config["hooks"].values():
+                    for matcher in matchers:
+                        for hook in matcher["hooks"]:
+                            hook["command"] = hook["command"].replace("python3 ", "python3 -I " +
+                                                                        shlex.quote(str(self.bin / "session.py")) + " ", 1)
+                hooks.write_text(json.dumps(config))
+        if turn:
+            self.write("tools/deliver.py", DELIVERY.replace(
+                'shutil.copy2(pathlib.Path("src") / "app.py", target / "app.py")',
+                'shutil.copytree("docs/models", target / "models")') if benchmark else DELIVERY)
+        if runs_as == "aria":
+            return
+        origin = self.tmp / "origin.git" if runs_as else self.on_github(github)
+        if runs_as:  # Sonata's origin is a bare repository of its own, no GitHub repository's
+            subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], env=self.env, check=True)
+        steps = [("init", "-q", "-b", "main"), ("add", "-A"), ("commit", "-q", "-m", "Start the app"),
+                 ("remote", "add", "origin", str(origin)), ("push", "-q", "origin", "main"),
+                 ("remote", "set-head", "origin", "main")]
+        if not runs_as:
+            steps.append(("config", "remote.origin.pushurl", "git@github.com:{}.git".format(github)))
+        for args in steps:
             self.git(*args)
+
+    def machine_shows(self, hour, minute):
+        """Set the machine's time zone (TZ, a fixed offset) so that its clock shows `hour`:`minute` now, for the
+        gate's runs from here on; a subprocess's clock cannot be mocked, its zone can be chosen."""
+        utc = datetime.datetime.now(datetime.timezone.utc)
+        shift = (hour * 60 + minute - (utc.hour * 60 + utc.minute) + 12 * 60) % (24 * 60) - 12 * 60
+        sign, shift = ("-" if shift >= 0 else "+"), abs(shift)  # a POSIX offset counts west of UTC as positive
+        self.env["TZ"] = "<local>{}{}:{:02d}".format(sign, shift // 60, shift % 60)
+
+    def install_codex(self, source):
+        """Give this copy the project instructions and gate that Codex uses for a Sentinel walk."""
+        source = pathlib.Path(source) / "dist" / "codex"
+        for name in ("AGENTS.md", ".agents", ".codex"):
+            found = source / name
+            target = self.root / name
+            if found.is_dir():
+                shutil.copytree(str(found), str(target))
+            elif found.is_file():
+                shutil.copy2(str(found), str(target))
 
     def close(self):
         shutil.rmtree(str(self.tmp), True)
@@ -257,7 +567,7 @@ class Project:
         target.write_text(text, encoding="utf-8")
 
     def git(self, *args):
-        """Git in the project, as the owner runs it; its output."""
+        """Git in the project, as the principal runs it; its output."""
         proc = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True, env=self.env)
         if proc.returncode:
             raise AssertionError("git {} failed: {}".format(" ".join(args), proc.stderr.strip()))
@@ -281,24 +591,33 @@ class Project:
 
     def gate(self, *args, stdin=None, cwd=None, session=None):
         """A gate subcommand run in the project (in the directory `cwd` when given; by the conversation `session`, as
-        Claude names its session to the commands it runs, when given): (exit code, stdout, stderr)."""
+        Claude names its session to the commands it runs, when given), by this repository's gate or, after `install`,
+        the installed one: (exit code, stdout, stderr)."""
         data = stdin if stdin is None or isinstance(stdin, str) else json.dumps(stdin)
         env = dict(self.env, CLAUDE_CODE_SESSION_ID=session) if session else self.env
-        proc = subprocess.run([sys.executable, "-I", GATE, *args], input=data, capture_output=True, encoding="utf-8",
+        proc = subprocess.run([sys.executable, "-I", self.gate_file, *args], input=data, capture_output=True,
+                              encoding="utf-8",
                               env=env, cwd=str(cwd or self.root))
         return proc.returncode, proc.stdout, proc.stderr
 
     # --- another project on this machine, and the conversations Claude keeps -------------------------------------
 
-    def beside(self, name, github):
+    def beside(self, name, github, cards=None):
         """Another DDL project on this machine, the directory `name` in the same temporary directory, whose notebook
-        names `github` in `## GitHub`, in a Git repository with one commit on main; its root."""
+        names `github` in `## GitHub`, in a Git repository with one commit on main; its root. With `cards`, its
+        notebook also has a `## Turn` that keeps its Cards in that repository."""
         root = self.tmp / name
         root.mkdir()
         self.gh_answer("repo", github, {"visibility": "PRIVATE"})
         for path, text in (("CLAUDE.md", "# {}\n\n\u2192 DDL-PROTOCOL\n".format(name.title())),
                            ("design.md", NOTEBOOK.format(github=github, turn=""))):
             (root / path).write_text(text, encoding="utf-8")
+        if cards:
+            self.gh_answer("repo", cards, {"visibility": "PRIVATE"})
+            (root / "design.md").write_text(NOTEBOOK.format(github=github, turn=TURN.format(github=cards)),
+                                            encoding="utf-8")
+            (root / "tools").mkdir()
+            (root / "tools" / "deliver.py").write_text(DELIVERY, encoding="utf-8")
         for args in (("init", "-q", "-b", "main"), ("add", "-A"), ("commit", "-q", "-m", "Start")):
             subprocess.run(["git", "-C", str(root), *args], env=self.env, check=True, capture_output=True)
         return root
@@ -341,11 +660,8 @@ class Project:
         """The gate run as Claude runs it for `event` (pre-tool-use, post-tool-use) on one tool call (`tool_input`: a
         shell command, or the tool's input): (decision, reason), the decision allow, deny or ask, None where the
         gate leaves it to the host; a message or context it adds comes as the reason."""
-        payload = dict({"session_id": SESSION, "transcript_path": transcript, "cwd": str(self.root),
-                        "hook_event_name": EVENTS[event], "permission_mode": "default", "tool_name": tool,
-                        "tool_input": {"command": tool_input} if isinstance(tool_input, str) else tool_input,
-                        "tool_use_id": "toolu_walk"}, **fields)
-        code, out, err = self.gate(event, "--runtime", "claude", stdin=payload)
+        code, out, err = self.gate(event, "--runtime", "claude", stdin=self.payload(event, tool_input, transcript,
+                                                                                    tool, **fields))
         if code or err:
             raise AssertionError("the gate's {} hook failed ({}): {}".format(event, code, err.strip()))
         if not out:
@@ -354,6 +670,22 @@ class Project:
         specific = found.get("hookSpecificOutput", {})
         return specific.get("permissionDecision"), specific.get("permissionDecisionReason") \
             or specific.get("additionalContext") or found.get("systemMessage")
+
+    def payload(self, event, tool_input, transcript, tool="Bash", **fields):
+        """What the host hands the gate's hook for `event` (as `hook` takes them)."""
+        payload = dict({"session_id": SESSION, "transcript_path": transcript, "cwd": str(self.root),
+                        "hook_event_name": EVENTS[event], "permission_mode": "default"}, **fields)
+        if tool_input is not None:  # a prompt event has no tool call; a field the caller gives still wins
+            payload = dict({"tool_name": tool, "tool_use_id": "toolu_walk",
+                            "tool_input": {"command": tool_input} if isinstance(tool_input, str) else tool_input},
+                           **payload)
+        return payload
+
+    def heard(self, event, tool_input, transcript, tool="Bash", **fields):
+        """`event` run by each host's hook (HOSTS) on the payload `hook` hands it: what the gate printed, with its
+        exit code and errors, one (code, stdout, stderr) a host."""
+        return [self.gate(event, "--runtime", host, stdin=self.payload(event, tool_input, transcript, tool, **fields))
+                for host in HOSTS]
 
     def prepare(self, where=(None, None), **fields):
         """A question prepared with the gate's prepare-report, in Japanese unless `fields` say otherwise (in the
@@ -368,7 +700,7 @@ class Project:
         return json.loads(out)
 
     def commit_on(self, branch, files, message):
-        """The owner's commit of `files` (path: text) on `branch`, cut from main when it is new; its head commit."""
+        """The principal's commit of `files` (path: text) on `branch`, cut from main when it is new; its head commit."""
         if not self.git("branch", "--list", branch):
             self.git("checkout", "-q", "-b", branch, "main")
         self.git("checkout", "-q", branch)
@@ -378,9 +710,9 @@ class Project:
         self.git("commit", "-q", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def owner_answers(self, out, label, before=None, where=(None, None)):
+    def principal_answers(self, out, label, before=None, where=(None, None)):
         """The prepared question `out` asked and answered `label`, as the host does it: the question passes the gate's
-        hook, the owner's choice comes into the conversation record, and the conversation goes on with a read
+        hook, the principal's choice comes into the conversation record, and the conversation goes on with a read
         (`git status`), the next call, at which the gate notes the answer. The record as it stands after the
         answer."""
         before = before or said("今朝のピッチを見せて")
@@ -395,7 +727,7 @@ class Project:
 
     @staticmethod
     def at(where):
-        """The hook fields of a conversation that is not the owner's in this project: `where` is (directory, session)."""
+        """The hook fields of a conversation that is not the principal's in this project: `where` is (directory, session)."""
         cwd, session = where
         return dict(({"cwd": str(cwd)} if cwd else {}), **({"session_id": session} if session else {}))
 
@@ -427,23 +759,23 @@ class Project:
         it: the Run of that answer, with this conversation its lead. (the proposal's report ID, the conversation
         record)."""
         head = self.commit_on(branch, {"design.md": (self.root / "design.md").read_text(encoding="utf-8")
-                                       + "\n- The owner sees the new idea work.\n",
+                                       + "\n- The principal sees the new idea work.\n",
                                        "design-history.md": "# History\n\n- Why the new idea.\n"},
                               "Write the proposal")
         out = self.prepare(kind="plan", pr={"number": number, "head": head, "pitch": "proposal"},
                            grant=mandate(paths, commands))
-        record = self.owner_answers(out, "進める")
+        record = self.principal_answers(out, "進める")
         self.lead_run(out["reportId"], record, paths)
         return out["reportId"], record
 
     # --- the Turn ----------------------------------------------------------------------------------------------
 
     def turn_begun(self):
-        """The Turn the owner opened (a project made with `turn`): the Turn's question prepared from the notebook's
+        """The Turn the principal opened (a project made with `turn`): the Turn's question prepared from the notebook's
         `## Turn`, answered with its first option, and its Run started with this conversation its lead. (the Run's ID,
         the conversation record)."""
         out = self.prepare(kind="turn", turn=True, decision="Turn を始めるか", recommendation="始める")
-        record = self.owner_answers(out, labels(out)[0], before=said("Turn を始めて"))
+        record = self.principal_answers(out, labels(out)[0], before=said("Turn を始めて"))
         return self.lead_run(out["reportId"], record, turn=True), record
 
     def turn(self, run, *words):
@@ -454,18 +786,18 @@ class Project:
         return json.loads(out)
 
     def fix_reviewed(self, run, card, number, files, labels=("doing",)):
-        """The fix of Card `card` in the Turn `run`, as its lead makes it: the Card made from the owner's words in the
+        """The fix of Card `card` in the Turn `run`, as its lead makes it: the Card made from the principal's words in the
         Turn (gh answers `issue create` with its number), the version in
         use delivered as 1.0, the fix (`files`, path: text) committed on card/<card>-fix and delivered as 1.1, and
         another model's Impact review of 1.1; gh then reports pull request `number` of that branch at that head, and
         the Card with `labels`. The fix's head."""
         self.gh_answer("issue", "create", card)
-        (self.bin / "card-body.md").write_text("What the owner said.\n", encoding="utf-8")
-        self.turn(run, "card", "C{}".format(card), "--new", "Fix what the owner said",
+        (self.bin / "card-body.md").write_text("What the principal said.\n", encoding="utf-8")
+        self.turn(run, "card", "C{}".format(card), "--new", "Fix what the principal said",
                   "--body-file", str(self.bin / "card-body.md"))
         self.turn(run, "version", "1.0", "C{}".format(card))
         branch = "card/{}-fix".format(card)
-        head = self.commit_on(branch, files, "Fix what the owner said")
+        head = self.commit_on(branch, files, "Fix what the principal said")
         self.turn(run, "version", "1.1", "C{}".format(card))
         reviewed = self.turn(run, "review", "1.1")
         if not reviewed.get("verified"):
@@ -478,15 +810,15 @@ class Project:
     # --- Watch ---------------------------------------------------------------------------------------------------
 
     def watch_opened(self, *projects, where=(None, None)):
-        """This conversation opened as the Watch over the DDL projects at `projects`, as /watch opens it: the owner
+        """This conversation opened as the Watch over the DDL projects at `projects`, as /watch opens it: the principal
         typed /watch there, its one question (raise Cards in this project's repository, for 7 days) answered with its
         first option, and `watch open` run by this conversation, with no Run. The conversation record. (`where`: the
-        directory and conversation of a Watch that is not the owner's conversation in this project.)"""
+        directory and conversation of a Watch that is not the principal's conversation in this project.)"""
         typed = command("watch")
         self.started(self.transcript(typed), where[1] or SESSION, where[0])
         out = self.prepare(where, kind="plan", grant=mandate([], ["card"]), decision="Watch を開くか",
                            recommendation="開く")
-        record = self.owner_answers(out, labels(out)[0], before=typed, where=where)
+        record = self.principal_answers(out, labels(out)[0], before=typed, where=where)
         code, _, err = self.gate("watch", "open", "--projects", ",".join(map(str, projects)), cwd=where[0],
                                  session=where[1] or SESSION)
         if code:
@@ -554,8 +886,20 @@ class Project:
             raise AssertionError("prepare-git-review failed: " + err.strip())
         return json.loads(out)
 
+    def install(self, notes, release):
+        """DDL installed in this home as `bash bin/install.sh` lays it out for Claude: the gate's files in
+        `~/.claude/hooks/`, and beside them the public issues the release fixed and declined (`notes`, {fixed, declined})
+        and the release's name (`release`); from here on the gate runs from there."""
+        hooks = self.tmp / "home" / ".claude" / "hooks"
+        hooks.mkdir(parents=True, exist_ok=True)
+        for name in ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py"):
+            shutil.copyfile(TOOLS / name, hooks / name)
+        (hooks / "field_notes.json").write_text(json.dumps(notes), encoding="utf-8")
+        (hooks / "RELEASE").write_text(release + "\n", encoding="utf-8")
+        self.gate_file = str(hooks / "ddl_gate.py")
+
     def release_reviewed(self, environment):
-        """The release the owner approved: the one Git review `release --prepare` makes for the personal environment
+        """The release the principal approved: the one Git review `release --prepare` makes for the personal environment
         `environment`, asked and answered with its first option. (the review, the conversation record)."""
         code, out, err = self.gate("release", "--prepare", "--pin", str(environment), "--language", "ja")
         if code or err:

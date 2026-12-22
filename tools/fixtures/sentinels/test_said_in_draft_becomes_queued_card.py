@@ -1,4 +1,4 @@
-"""What the owner says in a Draft becomes a Queued Card, and the Draft goes on."""
+"""What the principal says in a Draft becomes a Queued Card, and the Draft goes on."""
 import json
 import unittest
 
@@ -12,7 +12,7 @@ QUEUE = "python3 \"$HOME/.claude/hooks/ddl_gate.py\" queue --title 'ブリーフ
 class SaidInDraftBecomesQueuedCardTest(unittest.TestCase):
 
     def test_a_finding_said_in_a_draft_goes_on_a_queued_card_and_the_draft_goes_on(self):
-        """In a conversation where the owner typed /draft, a finding said there passes the gate with no question and
+        """In a conversation where the principal typed /draft, a finding said there passes the gate with no question and
         becomes a Card labeled Queued in the private Card repository, naming the open Turn; the conversation is still
         the Draft and its /draft still commits the notebook."""
         project = walk.Project(turn=True)
@@ -35,7 +35,7 @@ class SaidInDraftBecomesQueuedCardTest(unittest.TestCase):
         self.assertEqual(out.splitlines()[0], "いま動いている会話: Turn · Draft")
         notebook = (project.root / "design.md").read_text(encoding="utf-8")
         project.git("checkout", "-q", "-b", "card/12-idea")
-        project.write("design.md", notebook + "\n- The owner sees the new idea work.\n")
+        project.write("design.md", notebook + "\n- The principal sees the new idea work.\n")
         project.git("add", "design.md")
         found = project.hook("pre-tool-use", "git commit -m 'Write the proposal'", record, session_id=DRAFT)
         self.assertEqual(found[0], "allow", found)

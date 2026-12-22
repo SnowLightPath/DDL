@@ -2,7 +2,7 @@
 """Build the deployable layouts under dist/ from the sources.
 
 Sources (hand-maintained, tracked):
-  skills/<name>/SKILL.md            the ten commands, in the Claude Code skill form (the union of the frontmatter
+  skills/<name>/SKILL.md            the eleven commands, in the Claude Code skill form (the union of the frontmatter
                                     fields, `/name` for a command)
   protocol/SKILL.md                 the protocol entry; `{host}` and `{Host}` are placeholders for the host name
   protocol/<operation>.md           the nine operations beside the entry, with the same placeholders
@@ -14,6 +14,7 @@ Sources (hand-maintained, tracked):
   tools/ddl_gate.py                 the gate hook's entry, a launcher
   tools/ddl_gate_core.py            the gate's code, which the entry loads from beside it
   tools/ddl_run.py                  the gate's Run subcommands (report, run-start, run-item, snapshot), imported beside it
+  tools/field_notes.json            the public issues fixed and declined, which the gate reads beside it
 
 Generated (dist/, untracked; `python3 tools/build.py`):
   dist/claude/.claude/CLAUDE.md                                hosts/claude/guidance.md
@@ -24,7 +25,15 @@ Generated (dist/, untracked; `python3 tools/build.py`):
   dist/claude/.claude/hooks/VERSION                            the commit the build comes from (`git rev-parse --short
                                                                HEAD`; for --back the restored one), "unknown" outside
                                                                a Git work tree; the gate names it in its ledger
+  dist/claude/.claude/hooks/field_notes.json                   tools/field_notes.json; an empty list from a tree older
+                                                               than it (a version --back restores)
+  dist/claude/.claude/hooks/RELEASE                            the newest `v<n>` tag reachable from HEAD; no file
+                                                               without one
   dist/claude/.claude/skills/<name>/SKILL.md                  skills/<name>/SKILL.md, byte for byte
+  dist/claude/.claude/skills/ddl/guidance.md                   hosts/claude/guidance.md, the template the ddl command
+                                                               writes into a project
+  dist/claude/.claude/skills/ddl/aria/protocol.md              what Aria reads: whole parts of the generated entry
+  dist/claude/.claude/skills/ddl/aria/<operation>.md           and of approval.md and notebook.md (ARIA)
   dist/claude/.claude/skills/ddl-protocol/SKILL.md             protocol/SKILL.md with hosts/claude/start.md folded in
                                                                as its `## Host` section, {host} = claude, {Host} = Claude
   dist/claude/.claude/skills/ddl-protocol/<operation>.md       protocol/<operation>.md, rendered the same way; approval,
@@ -37,11 +46,13 @@ Generated (dist/, untracked; `python3 tools/build.py`):
   dist/codex/.codex/hooks/ddl_gate_core.py                     tools/ddl_gate_core.py
   dist/codex/.codex/hooks/ddl_run.py                           tools/ddl_run.py
   dist/codex/.codex/hooks/VERSION                              the same commit
+  dist/codex/.codex/hooks/field_notes.json, RELEASE            the same
   dist/codex/.agents/skills/<name>/SKILL.md                    skills/<name>/SKILL.md in the Codex form
   dist/codex/.agents/skills/<name>/agents/openai.yaml          no implicit invocation
   dist/codex/.agents/skills/ddl-protocol/SKILL.md              protocol/SKILL.md folded and rendered for codex / Codex,
                                                                in the Codex form, plus agents/openai.yaml
   dist/codex/.agents/skills/ddl-protocol/<operation>.md        protocol/<operation>.md, folded and rendered the same way
+  dist/codex/.agents/skills/ddl/guidance.md, ddl/aria/*.md     hosts/codex/guidance.md and Aria's copy, the same way
   dist/.build.json                                             not deployed: how many allowed rollback lines the ledger
                                                                held when this script last wrote dist/ (for --back)
 
@@ -57,7 +68,7 @@ Rules:
   - The Codex form of a command SKILL.md keeps name, description, and metadata.short-description from the
     source frontmatter and drops argument-hint and disable-model-invocation, which Codex does not know
     (agents/openai.yaml replaces the latter). Its body is the source body with slash commands turned into
-    skills: `/draft` -> `$draft` for the ten command names, not inside paths or words (the SLASH regex);
+    skills: `/draft` -> `$draft` for the eleven command names, not inside paths or words (the SLASH regex);
     the Notebook Formats literals in PROTECTED keep their "/". Phase 0 stays as written.
   - The Codex form of the protocol entry keeps name and description (and metadata.short-description when
     the source has one); its body is only rendered, not even `/cmd` -> `$cmd`. The operations have no
@@ -88,9 +99,9 @@ ledger as it stood when dist/ was written, so the gate's allowed rollback line f
 that stopped, never takes off one more version (previous_delivery), and exits 2 with a message
 when there is no earlier delivery or its commit is not in the repository. A build and --back both write
 dist/.build.json (the roll back lines counted, the work tree, and the commit the output was built from). --back also
-exits 2, leaving the output unchanged, when that record is missing, broken or from another work tree, or when more
-than one roll back line in the ledger is not counted in it: a stop costs one rebuild, going back one version too far
-is not noticed.
+exits 2, leaving the output unchanged, when that record is missing, broken or from another work tree, names no
+commit (a build without Git, which says so and succeeds), or when more than one roll back line in the ledger is not
+counted in it: a stop costs one rebuild, going back one version too far is not noticed.
 """
 import os
 import json
@@ -100,7 +111,8 @@ import subprocess
 import sys
 import tempfile
 
-COMMANDS = ["draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn", "watch"]
+COMMANDS = ["ddl", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn",
+            "watch"]
 PROTOCOL = "ddl-protocol"
 OPERATIONS = ["approval", "parallel-work", "notebook", "close", "git-review", "run", "flow", "turn", "command-authoring"]
 IMPLEMENTATIONS = ["start", "approval", "parallel-work", "git-review", "run", "flow", "turn"]
@@ -113,9 +125,16 @@ NOT_DEPLOYED = ["README.md"]
 GATE_SOURCE = "tools/ddl_gate.py"
 # The gate's files, each copied byte for byte into <adapter>/hooks/ under its own name: the hook's entry (the
 # launcher the settings name), the code it loads from beside itself, and the Run subcommands that code imports.
-GATE_SOURCES = (GATE_SOURCE, "tools/ddl_gate_core.py", "tools/ddl_run.py")
+FIELD_NOTES = "tools/field_notes.json"
+GATE_SOURCES = (GATE_SOURCE, "tools/ddl_gate_core.py", "tools/ddl_run.py", FIELD_NOTES)
+# What goes beside the gate for a source tree older than the list of field notes (a delivery --back restores):
+# nothing fixed, nothing declined.
+NO_FIELD_NOTES = b'{"fixed": [], "declined": []}\n'
 # Beside the gate's files: the commit the build comes from, which the gate reads as the version it runs.
 VERSION = "VERSION"
+# And the newest release tag (`v<n>`) reachable from the commit, which the gate tells people in its closing reply;
+# no file when the checkout has no such tag.
+RELEASE = "RELEASE"
 # Written beside claude/ and codex/ by a build and by --back (not by write() alone): how many allowed rollback lines
 # the ledger held then, so --back can tell whether the gate already wrote the line of the call that runs it.
 RECORD = ".build.json"
@@ -135,9 +154,28 @@ OPENAI_YAML_PROTOCOL = ("# DDL: the protocol skill; the command skills read it i
                         "does not start it on its own (the host's implementations are folded into the entry and the operations).\n"
                         + OPENAI_POLICY)
 
+# The ddl command starts a project as Aria, Sonata or Symphony. Beside its SKILL.md go the host's instruction-file template, which it
+# writes into the project, and what Aria reads: a copy of the rendered entry and of the two operations Aria uses, made
+# of whole parts chosen by heading (an H2 section, or `<H2>/<H3>` for one H3 section under it), so it says nothing the
+# full protocol does not. The entry's Reading map keeps the rows of those operations only, and a paragraph that opens
+# with a label in ARIA_DROPPED leaves (it needs the gate, which Aria does not use), as does Approval's host Coverage
+# (what the hook covers). A link to a part the copy lacks
+# becomes its text. No generated name below a skill's root is SKILL.md (hosts take every such file for a skill) or
+# CLAUDE.md (Claude loads it as an instruction file).
+DDL = "ddl"
+ARIA_DIR = "aria"
+ARIA = {  # the rendered file: (its name in aria/, the parts kept)
+    "SKILL.md": ("protocol.md", ("Start", "Instruction set", "Pending STOP", "Reading map", "Interruption")),
+    "approval.md": ("approval.md", ("Operands", "Operation", "Formats", "Exceptions", "Implementation/Mapping")),
+    "notebook.md": ("notebook.md", ("Operands", "Operation", "Formats", "Exceptions", "Implementation")),
+}
+ARIA_DROPPED = ("**Saved output:**", "**Snapshot:**")
+LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]*)\)")
+
 # Notebook Formats literals keep their "/" in both hosts: design.md records them as the protocol spells them.
 PROTECTED = ("approved /draft report", "approved in /realize plan", "delegated to /realize")
-SLASH = re.compile(r"(?<![A-Za-z0-9_./-])/(draft|realize|reflect|validate|commit|docs|refactoring|resonate|turn|watch)\b")
+SLASH = re.compile(r"(?<![A-Za-z0-9_./-])/(ddl|draft|realize|reflect|validate|commit|docs|refactoring|resonate|turn|watch)"
+                   r"(?![\w-])")
 
 
 def require(repo, rel):
@@ -148,6 +186,14 @@ def require(repo, rel):
     if not path.is_file():
         raise SystemExit(f"{rel}: missing")
     return path.read_bytes()
+
+
+def gate_source(repo, rel):
+    """The bytes of one of the gate's files (require), except that a tree without the list of field notes, one
+    older than it, carries an empty list (NO_FIELD_NOTES)."""
+    if rel == FIELD_NOTES and not os.path.lexists(repo / rel):
+        return NO_FIELD_NOTES
+    return require(repo, rel)
 
 
 def split_frontmatter(name, text, short_description):
@@ -230,23 +276,102 @@ def relink(text, name):
     return text
 
 
+def split_at(text, level):
+    """[(title, chunk)]: the text cut before each heading of that level outside fences, the heading line starting its
+    chunk; the first chunk, before any such heading, has the title None. Joined, the chunks are the text."""
+    chunks, title, start, offset, fence = [], None, 0, 0, None
+    mark = "#" * level + " "
+    for line in text.splitlines(keepends=True):
+        token = re.match(r"\s*(`{3,}|~{3,})(.*)", line)
+        if fence:
+            if token and token[1][0] == fence[0] and len(token[1]) >= len(fence) and not token[2].strip():
+                fence = None
+        elif token:
+            fence = token[1]
+        elif line.startswith(mark):
+            chunks.append((title, text[start:offset]))
+            title, start = line[len(mark):].strip(), offset
+        offset += len(line)
+    return chunks + [(title, text[start:])]
+
+
+def slug(title):
+    return re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+
+
+def aria(texts):
+    """{name in aria/: text} from a host's rendered entry and operations ({file: text}, the entry without its Codex
+    frontmatter): the parts of ARIA, in their order in the source, with the entry's frontmatter, the Reading map rows
+    of other operations and the paragraphs of ARIA_DROPPED left out, then each link pointed at the copy or, when the
+    copy lacks its file or heading, replaced by its text."""
+    names, result = {source: name for source, (name, _) in ARIA.items()}, {}
+    for source, (name, keep) in ARIA.items():
+        text = texts[source]
+        if text.startswith("---\n"):
+            text = text[text.index("\n---\n", 3) + 5:].lstrip("\n")
+        head, *parts = split_at(text, 2)
+        kept = [head[1]]
+        for title, chunk in parts:
+            below = [part.split("/", 1)[1] for part in keep if part.startswith(title + "/")]
+            if title in keep:
+                kept.append(chunk)
+            elif below:
+                first, *rest = split_at(chunk, 3)
+                kept.append(first[1].split("\n", 1)[0] + "\n\n" + "".join(c for t, c in rest if t in below))
+        text = "".join(kept).rstrip("\n") + "\n"
+        paragraphs = [p for p in text.split("\n\n") if not p.lstrip().startswith(ARIA_DROPPED)]
+        lines = []
+        for line in "\n\n".join(paragraphs).split("\n"):
+            row = LINK.search(line) if line.startswith("| [") else None
+            if row is None or row[2].partition("#")[0] in names:
+                lines.append(line)
+        result[name] = "\n".join(lines)
+    headings = {name: {slug(title) for level in (2, 3) for title, _ in split_at(text, level) if title}
+                for name, text in result.items()}
+
+    def relinked(found, name):
+        path, _, fragment = found[2].partition("#")
+        target = names.get(path) if path else name
+        if target is None or (fragment and fragment not in headings[target]):
+            return found[1]
+        return f"[{found[1]}]({names[path] if path else ''}{'#' + fragment if fragment else ''})"
+
+    return {name: LINK.sub(lambda found: relinked(found, name), text) for name, text in result.items()}
+
+
 def hidden(rel):
     return any(part.startswith(".") or part == "__pycache__" for part in rel.parts)
 
 
 def short_commit(repo, rev="HEAD"):
-    """The short name of commit `rev` in the checkout at `repo`, or None when it is not a Git work tree."""
-    got = subprocess.run(["git", "-C", str(repo), "rev-parse", "--short", rev], stdout=subprocess.PIPE,
-                         stderr=subprocess.DEVNULL)
+    """The short name of commit `rev` in the checkout at `repo`, or None when it is not a Git work tree or there is
+    no Git."""
+    try:
+        got = subprocess.run(["git", "-C", str(repo), "rev-parse", "--short", rev], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
     text = got.stdout.decode(errors="replace").strip()
     return text if got.returncode == 0 and text else None
+
+
+def newest_release(repo):
+    """The newest `v<n>` tag reachable from HEAD in the checkout at `repo`, or None."""
+    try:
+        got = subprocess.run(["git", "-C", str(repo), "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+    text = got.stdout.decode(errors="replace").strip()
+    return text if got.returncode == 0 and re.fullmatch(r"v[0-9]+", text) else None
 
 
 def generate(repo, version=None):
     """Every output file, keyed by its path relative to dist/ (posix form). The VERSION beside the hooks names
     `version`, else the commit the checkout is on, else "unknown"."""
     repo = pathlib.Path(repo)
-    gate = {source: require(repo, source) for source in GATE_SOURCES}
+    gate = {source: gate_source(repo, source) for source in GATE_SOURCES}
+    release = newest_release(repo)
     stamp = ((version or short_commit(repo) or "unknown") + "\n").encode("utf-8")
     skills = {name: require(repo, f"skills/{name}/SKILL.md").decode("utf-8") for name in COMMANDS}
     for name, text in skills.items():
@@ -295,6 +420,10 @@ def generate(repo, version=None):
         if f"{spec['adapter']}/hooks/{VERSION}" in out:
             raise SystemExit(f"hosts/{host}/hooks/{VERSION}: collides with the version the build writes")
         out[f"{spec['adapter']}/hooks/{VERSION}"] = stamp
+        if release:
+            if f"{spec['adapter']}/hooks/{RELEASE}" in out:
+                raise SystemExit(f"hosts/{host}/hooks/{RELEASE}: collides with the release the build writes")
+            out[f"{spec['adapter']}/hooks/{RELEASE}"] = (release + "\n").encode("utf-8")
         for name, text in skills.items():
             skill = f"{spec['skills']}/{name}"
             if host == "codex":
@@ -312,6 +441,7 @@ def generate(repo, version=None):
             out[f"{protocol}/agents/openai.yaml"] = OPENAI_YAML_PROTOCOL.encode("utf-8")
         else:
             out[f"{protocol}/SKILL.md"] = rendered.encode("utf-8")
+        texts = {"SKILL.md": rendered}
         for name, text in operations.items():
             stem = name.removesuffix(".md")
             if stem in folded and stem != "start":
@@ -319,7 +449,12 @@ def generate(repo, version=None):
                     text = fold(text, folded[stem])
                 except SystemExit as exc:
                     raise SystemExit(f"protocol/{name} with hosts/{host}/{name}: {exc}") from None
-            out[f"{protocol}/{name}"] = render(relink(text, name), host).encode("utf-8")
+            texts[name] = render(relink(text, name), host)
+            out[f"{protocol}/{name}"] = texts[name].encode("utf-8")
+        ddl = f"{spec['skills']}/{DDL}"
+        out[f"{ddl}/{GUIDANCE}"] = out[spec["guidance"]]
+        for name, text in aria(texts).items():
+            out[f"{ddl}/{ARIA_DIR}/{name}"] = text.encode("utf-8")
     return out
 
 
@@ -400,8 +535,8 @@ def check(repo, out=None):
             problems.append(f"missing: {rel}")
         elif path.is_symlink() or not path.is_file():
             problems.append(f"not a file: {rel}")
-        elif path.read_bytes() != data and pathlib.PurePosixPath(rel).name != VERSION:
-            problems.append(f"differs: {rel}")  # VERSION names the commit: it only has to exist
+        elif path.read_bytes() != data and pathlib.PurePosixPath(rel).name not in (VERSION, RELEASE):
+            problems.append(f"differs: {rel}")  # VERSION and RELEASE name the commit: they only have to exist
     problems += [f"extra: {rel}" for rel in sorted(present) if rel not in files]
     return problems, len(files)
 
@@ -469,9 +604,12 @@ def recorded_rollbacks(out):
 
 
 def head_commit(repo):
-    """The commit the checkout at `repo` is on, or None when it is not a git work tree."""
-    got = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], stdout=subprocess.PIPE,
-                         stderr=subprocess.DEVNULL)
+    """The commit the checkout at `repo` is on, or None when it is not a git work tree or there is no Git."""
+    try:
+        got = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
     text = got.stdout.decode().strip()
     return text if got.returncode == 0 and text else None
 
@@ -514,6 +652,11 @@ def write_back(repo, out=None):
     if record is None or record.get("tree") != os.path.realpath(str(repo)):
         print("stopped: dist/.build.json is missing or belongs to another work tree; dist is unchanged. "
               "Run python3 tools/build.py, then roll back again.", file=sys.stderr)
+        raise SystemExit(2)
+    if not isinstance(record.get("commit"), str) or not record["commit"]:  # which version dist holds is unknown
+        print("stopped: dist/.build.json records no commit dist was built from (a build without Git), so the version "
+              "before it is unknown; dist is unchanged. Build from a Git checkout, then roll back again.",
+              file=sys.stderr)
         raise SystemExit(2)
     counted = recorded_rollbacks(target)
     if counted is None or delivered(repo)[1] - counted > 1:
@@ -586,8 +729,11 @@ def main(argv):
     target = out.resolve() if out is not None else repo / "dist"
     refuse_symlinks(target, [RECORD])
     written = write(repo, target)
-    record_rollbacks(target, delivered(repo)[1], repo, head_commit(repo))
+    commit = head_commit(repo)
+    record_rollbacks(target, delivered(repo)[1], repo, commit)
     print(f"built {', '.join(HOSTS)} ({len(written)} files)")
+    if commit is None:
+        print("the version it was built from is not recorded (no Git here): --back cannot roll this build back")
     return 0
 
 

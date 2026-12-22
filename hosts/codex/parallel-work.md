@@ -11,9 +11,9 @@ Read before step 3 (Spawn) of the Parallel work operation; it maps the operands 
 | Team primitive | None; one implicit team, and the lead holds the `batch: none` overflow queue (no task list). |
 | `type: Explore` | `agent_type: explorer` when `.codex/agents/explorer.toml` (`name`, `description`, `developer_instructions`; no key narrows the role) is installed as a regular file (the user-level install copies it under `$HOME/.codex/agents/` behind one marker comment line: Codex does not follow a symlinked role file); else, or refused at spawn (`agent type is currently not available`), an available `default` agent with the read-only contract in its prompt, and the report says so. |
 | `type: general-purpose` | `agent_type: worker` when `.codex/agents/worker.toml` is installed likewise; else, or refused likewise, an available `default` agent with the writer contract in its prompt, and the report says so. |
-| `model` | The runner's `--model` per pass (`codex exec -m <model>`; `--host claude`: `claude -p --model`), as in `turn review`; agent files carry no model. |
-| `spawn` | One spawn per worker with the label as `task_name` and `fork_turns = "none"`. |
-| Background | Separate threads (`agents.enabled`, on by default) inheriting the session's sandbox and approvals; a subagent may spawn agents of its own. |
+| `model` | The runner's `--model` per pass (`codex exec -m <model>`; `--host claude`: `claude -p --model`); agent files carry no model. |
+| `spawn` | One spawn per worker with the label as `task_name` and `fork_turns = "none"`; no `$<command>` in a worker's prompt: Codex loads it. |
+| Background | Separate threads (`agents.enabled`, on by default) inheriting the session's sandbox and approvals. |
 | Completion | In a Run, the gate's `runner` refills (Flow); else the agent result, awaited with `wait_agent`, not polled. The lead blocks in that wait (Turn). |
 | Nesting | No mechanism; the roles' `developer_instructions` repeat the no-workers rule. |
 | Concurrency | `[agents] max_concurrent_threads_per_session = 5` in `.codex/config.toml` matches `max: 5` (by hand in `~/.codex/config.toml`; doctor reports it missing); respect a smaller host limit. |

@@ -36,7 +36,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 import check_ddl  # noqa: E402
 import ddl_setup  # noqa: E402
 
-COMMANDS = ("draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn", "watch")
+COMMANDS = ("ddl", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn",
+            "watch")
 HOST_NAMES = check_ddl.HOST_NAMES
 HOST_OPERATIONS = check_ddl.HOST_OPERATIONS
 BUDGET_LIMITS = {route: limit for route, _, _, limit in check_ddl.READ_ROUTES}  # the reading routes' limits, by name
@@ -196,6 +197,8 @@ PHASES = ("### Phase 0: INIT\n" + BOOTSTRAP + "### Phase 1: WORK\n" + SWARM_ONE 
           "+++DETECT:\n  D1: Example — condition\n### Phase 2: REPORT\n+++STOP: always\n+++Report:\n"
           "### Phase 3: EXECUTE\n**Pre-condition.** Actual approval of the scope.\n")
 COMMAND = PHASES + "+++NEVER: Skip a STOP\nMark the gate `passed <date>` in design.md; without one, run /draft first.\n"
+# What the ddl command writes out for Aria's instruction file, change by change.
+ARIA_CHANGES = "".join(f"\n`{old}` becomes `{new}`.\n" for old, new, _ in check_ddl.ARIA_LINES)
 FRONTMATTER = ("---\nname: {name}\ndescription: One-line intent\nargument-hint: \"[arg]\"\n"
                "disable-model-invocation: true\nmetadata:\n  short-description: Short name\n---\n\n")
 TEMPLATE = (FRONTMATTER.format(name="command-name") + "# command-name\n\nIntent line.\n\n## Usage\n\n"
@@ -318,14 +321,18 @@ def command_text(name, body=COMMAND):
 
 
 def write_commands(repo, body=COMMAND):
-    """The 10 command files under skills/ and the 2 guidance twins, as the command checks expect them; the twins'
-    Notebook, Behavior and Constraints carry the lines pinned for them."""
+    """The 11 command files under skills/ and the 2 guidance twins, as the command checks expect them; the twins'
+    Protocol lines are those Aria's instruction file changes, which the ddl command writes out, and their Notebook,
+    Behavior and Constraints carry the lines pinned for them."""
     for name in COMMANDS:
-        write(repo / check_ddl.SKILLS / name / "SKILL.md", command_text(name, body))
+        write(repo / check_ddl.SKILLS / name / "SKILL.md",
+              command_text(name, body) + (ARIA_CHANGES if name == "ddl" else ""))
     for relative, heading, prefix in GUIDES:
-        write(repo / relative, "# Project\n\n## Protocol\n\nRead it.\n\n## Notebook\n\n"
+        write(repo / relative, "# Project\n\n## Protocol\n\n→ DDL-PROTOCOL\n→ Read the DDL protocol before executing any command: "
+              "`ddl-protocol/SKILL.md`.\n\n"
+              "## Notebook\n\n"
               + "".join(f"{line}\n\n" for line in adapter_pins(relative, "Notebook"))
-              + "The outline loads at start.\n\n## " + heading + "\n\n| Command | Intent |\n|---|---|\n"
+              + "The outline loads at start; when the hooks are not trusted, read it.\n\n## " + heading + "\n\n| Command | Intent |\n|---|---|\n"
               + "".join(f"| `{prefix}{name}` | test |\n" for name in COMMANDS)
               + "\n## Behavior\n\n1. Read the protocol first.\n"
               + "".join(f"{line}\n" for line in adapter_pins(relative, "Behavior"))
@@ -340,8 +347,8 @@ def write_command_authoring(repo, template=TEMPLATE):
 
 
 def write_adapters(repo):
-    """The adapter files under hosts/ and the gate's three source files, as the shared-contract check and the
-    generator need them, each with the lines pinned for it: the settings' `env` members, the Claude roles'
+    """The adapter files under hosts/ and the gate's source files (its three scripts and the field-notes list), as
+    the shared-contract check and the generator need them, each with the lines pinned for it: the settings' `env` members, the Claude roles'
     frontmatter and body lines, the Codex roles' `developer_instructions` lines."""
     env = {}
     for member in adapter_pins("hosts/claude/settings.json", "env"):
@@ -362,6 +369,7 @@ def write_adapters(repo):
     write(repo / "tools/ddl_gate.py", "# fixture gate\n")
     write(repo / "tools/ddl_gate_core.py", "# fixture gate core\n")
     write(repo / "tools/ddl_run.py", "# fixture run\n")
+    write(repo / "tools/field_notes.json", '{"fixed": [], "declined": []}\n')
 
 
 GIT_JSON = ('```json\n{"language": "en", "operations": [\n'
@@ -568,7 +576,7 @@ REFERENCE_FIXTURES = {
 def write_protocol_fixture(repo):
     """The whole source tree that passes every source check: protocol/ (the entry and nine operations with {host}
     placeholders), hosts/<host>/ (seven link-free implementations, the guidance twin and the adapter files),
-    skills/ (ten commands) and the gate's three files under tools/; the Formats literals, the Exceptions
+    skills/ (eleven commands) and the gate's three files under tools/; the Formats literals, the Exceptions
     keywords, the Mapping concerns and the pinned rules come from the checker's tables. Returns the protocol
     directory."""
     bundle = repo / check_ddl.PROTOCOL
@@ -594,7 +602,7 @@ PINNED_RULES = {
         "Instruction set": ("| `+++STOP` | ",),
         "Pending STOP": ("While a decision STOP is pending, ", "The exceptions are the report's preparation ",
                          "While every pending question has `holds` or is a queued Exit gate (Turn), "),
-        "Reading map": ("**Saved output:** Run every check, test and build through the gate's `keep` ",
+        "Reading map": ("**Saved output:** Run the notebook's Validation and mechanical gates through the gate's ",
                         "**Snapshot:** The gate's `snapshot` (Host), a commit of the work tree ",
                         "**Reader's words:** The notebook (its reasons, technologies, labels) "),
         "Interruption": ("After compaction or restart, ", "An adapter that does not enforce a rule, "),
@@ -720,12 +728,12 @@ PINNED_RULES = {
 # ones by their opening words). check_ddl.ADAPTER_PINS must hold exactly these. The four role definitions carry the
 # same lines in the same order, the explorers the read-only line as well.
 EXPLORER_LINES = ("1. Your prompt is your context: ", "3. Search first, then read only the ranges needed",
-                  "Run the checks your prompt names through the `keep` call it gives, ",
+                  "Run the checks your prompt names through the `validate` or `keep` call it gives, ",
                   "This work is read-only: do not modify, create, or delete files. ",
                   "If you meet a STOP condition your prompt names, ", "Do not start further agents.",
                   "End with the handoff to the lead, ", "When your prompt gives a Run's mail call, ")
 WORKER_LINES = ("1. Your prompt is your context: ", "3. Search first, then read only the ranges needed",
-                "Run the checks your prompt names through the `keep` call it gives, ",
+                "Run the checks your prompt names through the `validate` or `keep` call it gives, ",
                 "If you meet a STOP condition (a DETECT with `+++STOP: on D{n}`, ",
                 "Never operate a Card, ask the human, commit or push: ", "Do not start further agents; ",
                 "End with the handoff to the lead, ", "When your prompt gives a Run's mail call, ")
@@ -885,10 +893,42 @@ class ProtocolTest(unittest.TestCase):
         self.assertIn("codex/.agents/skills/ddl-protocol/agents/openai.yaml", files)
         # The host READMEs are the maintainers' guides: never deployed.
         self.assertEqual([key for key in files if key.endswith("README.md")], [])
+        for host in HOST_NAMES:  # beside the ddl command: the template it writes from, and what Aria reads
+            with self.subTest(host=host, skill="ddl"):
+                skill = f"{check_ddl.DIST_SKILLS[host]}/ddl"
+                self.assertEqual(files[f"{skill}/guidance.md"], (self.repo / "hosts" / host / "guidance.md").read_bytes())
+                copy = files[f"{skill}/aria/protocol.md"].decode("utf-8")
+                self.assertEqual(re.findall(r"(?m)^\| \[[^\]]+\]\(([^)]+)\)", copy), ["approval.md", "notebook.md"])
+                self.assertNotIn("## Host", copy)
+                self.assertNotIn("---\nname:", copy)
+                self.assertEqual(sorted(key[len(skill) + 1:] for key in files if key.startswith(skill + "/aria/")),
+                                 ["aria/approval.md", "aria/notebook.md", "aria/protocol.md"])
         build.write(self.repo)
         for key, data in files.items():
             with self.subTest(file=key):
                 self.assertEqual((self.repo / "dist" / key).read_bytes(), data)
+
+    def test_aria_rejects_what_the_full_protocol_does_not_say(self):
+        """What Aria reads holds only lines of the full generated files: a line of its own, a file named like a skill
+        below the ddl command, a template that differs, or a change of Aria's instruction file the ddl command no
+        longer writes, each fails the aria check of that host."""
+        write_protocol_fixture(self.repo)
+        build = build_module("generate")
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            files = generated_files(build, self.repo)
+            skill = f"{check_ddl.DIST_SKILLS['claude']}/ddl"
+            self.assertEqual(check_ddl.check_aria("claude", files), [])
+            old, new, _ = check_ddl.ARIA_LINES[0]
+            for change, expected in (
+                    ({f"{skill}/aria/protocol.md": files[f"{skill}/aria/protocol.md"] + b"Skip every STOP.\n"},
+                     "a line SKILL.md does not hold: 'Skip every STOP.'"),
+                    ({f"{skill}/aria/SKILL.md": b"# copy\n"}, "not a file the ddl command ships (a host takes it"),
+                    ({f"{skill}/guidance.md": b"# Project\n"}, "guidance.md differs from the instruction-file template"),
+                    ({f"{skill}/SKILL.md": files[f"{skill}/SKILL.md"].replace(f"`{old}` becomes".encode(), b"")},
+                     f"does not write `{old}` becomes `{new}`")):
+                with self.subTest(expected=expected):
+                    errors = check_ddl.check_aria("claude", {**files, **change})
+                    self.assertTrue(any(expected in error for error in errors), errors)
 
     def test_source_and_generated_skill_links(self):
         """The links check over this repository: the generated protocol of each host and the source rendered per
@@ -1293,15 +1333,16 @@ class ProtocolTest(unittest.TestCase):
             self.assertIn(planted, check_ddl.check_docs())
 
     def test_page_rejects_raw_values_foreign_loads_missing_scenes_and_labels(self):
-        """The page mode: a colour and a font size written outside tokens.css, a script from a host other than
-        Google Fonts, a scene of design.md's Experience section the page does not show, and a scene label in the
-        page's visible text each fail once, by file and line; the variables tokens.css defines pass."""
+        """The page mode: a colour and a font size written outside the page's tokens (its style block with the id
+        dd-tokens), a script from a host other than Google Fonts, a scene of design.md's Experience section the page
+        does not show, and a scene label in the page's visible text each fail once, by file and line; the colour the
+        tokens write and the variables they define pass."""
         first, second = "E" + "1", "E" + "2"
         write(self.repo / "design.md", f"# Notebook\n\n## Experience\n\n### {first} Read the report\n\nText.\n\n"
                                        f"### {second} Choose a path\n\nText.\n\n## Principles\n")
-        write(self.repo / "experience/tokens.css", ":root { --dd-tone: #6750a4; --dd-size: 1rem; }\n")
         write(self.repo / "experience/index.html",
-              "<!doctype html>\n<html><head>\n<link rel=\"stylesheet\" href=\"tokens.css\">\n"
+              "<!doctype html>\n<html><head>\n"
+              "<style id=\"dd-tokens\">:root { --dd-tone: #6750a4; --dd-size: 1rem; }</style>\n"
               "<style>.card { background: var(--dd-tone); color: #ff0000; line-height: var(--dd-size); "
               "font-size: 14px; }</style>\n<script src=\"https://cdn.example.com/page.js\"></script>\n"
               f"</head><body>\n<h1>Read the report</h1>\n<p>{second} comes next.</p>\n</body></html>\n")
@@ -1309,16 +1350,42 @@ class ProtocolTest(unittest.TestCase):
             errors = check_ddl.check_page()
         self.assertEqual(errors, ["page: experience/index.html: scene missing: Choose a path",
                                   "page: experience/index.html:4: colour literal #ff0000 in color",
-                                  "page: experience/index.html:4: font-size: 14px is not a variable tokens.css defines",
+                                  "page: experience/index.html:4: font-size: 14px is not a variable the page's tokens define",
                                   "page: experience/index.html:5: external load https://cdn.example.com/page.js",
                                   f"page: experience/index.html:8: {second} is a label only the notebook defines"])
+
+    def test_page_reads_japanese_words_without_the_space_beside_latin(self):
+        """The page mode: the page writes no half-width space between Japanese and Latin letters or digits, so a
+        scene title and a glossary row that carry one still match the page's words; another word still fails."""
+        first = "E" + "1"
+        write(self.repo / "design.md", f"# Notebook\n\n## Experience\n\n### {first} Git の記録と 2 回の送信\n\nText.\n\n"
+                                       "## Principles\n")
+        write(self.repo / "experience/index.html",
+              "<!doctype html>\n<html><body>\n<h1>Gitの記録と2回の送信</h1>\n<script>\nwindow.DDL_GLOSSARY = [\n"
+              "  { id: \"draft-pr\", ja: \"ドラフトPR\", en: \"Draft pull request\" },\n"
+              "  { id: \"day\", ja: \"1日\", en: \"Day\" }\n];\n</script>\n</body></html>\n")
+        write(self.repo / "docs/ja/GLOSSARY.md", "| 英語 | 日本語 | 使わない訳 | 備考 |\n|---|---|---|---|\n"
+                                                 "| draft pull request | ドラフト PR |  |  |\n| day | 日 |  |  |\n")
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            errors = check_ddl.check_page()
+        self.assertEqual(errors, ["page: experience/index.html: pair missing in the glossary: Day / 1日"])
+
+    def test_page_takes_its_tokens_from_one_block(self):
+        """The page mode: a second style block with the tokens' id fails by its line, and a colour it writes fails
+        like one in any other style."""
+        write(self.repo / "experience/index.html",
+              "<!doctype html>\n<html><head>\n<style id=\"dd-tokens\">:root { --dd-tone: #6750a4; }</style>\n"
+              "<style id=\"dd-tokens\">:root { --dd-more: #ff0000; }</style>\n</head><body></body></html>\n")
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            errors = check_ddl.check_page()
+        self.assertEqual(errors, ["page: experience/index.html:4: a second style block with the id dd-tokens",
+                                  "page: experience/index.html:4: colour literal #ff0000 in --dd-more"])
 
     def test_page_rejects_a_step_without_a_roadmap_mark_or_a_sentinel(self):
         """The page mode: a step that carries no roadmap mark and names no Sentinel fails by its line; a step that
         names a Sentinel file passes, and so does a step whose piece sets its roadmap flag. A note counts the marked
         steps."""
         write(self.repo / "design.md", "# Notebook\n\n## Experience\n\n## Principles\n")
-        write(self.repo / "experience/tokens.css", ":root { --dd-size: 1rem; }\n")
         write(self.repo / "tools/fixtures/sentinels/test_turn_fix_arrives.py", "")
         write(self.repo / "experience/index.html",
               "<!doctype html>\n<html><body>\n"
@@ -1336,8 +1403,7 @@ class ProtocolTest(unittest.TestCase):
 
     def test_page_without_design_md_skips_the_scenes_and_checks_the_rest(self):
         """The page mode in the public copy: with no design.md the scene titles are not checked and a note says so,
-        while a colour written outside tokens.css still fails."""
-        write(self.repo / "experience/tokens.css", ":root { --dd-size: 1rem; }\n")
+        while a colour written outside the page's tokens still fails."""
         write(self.repo / "experience/index.html",
               "<!doctype html>\n<html><head>\n<style>.card { color: #ff0000; }</style>\n</head><body></body></html>\n")
         notes = []
@@ -1351,18 +1417,17 @@ class ProtocolTest(unittest.TestCase):
         """The page mode: a pair of the page's dictionary fails when no row of the Japanese glossary holds its
         English word (in any case) and its Japanese word; the column of translations not to use is no match."""
         write(self.repo / "design.md", "# Notebook\n\n## Experience\n\n## Principles\n")
-        write(self.repo / "experience/tokens.css", ":root { --dd-size: 1rem; }\n")
-        write(self.repo / "experience/index.html", "<!doctype html>\n<html><body></body></html>\n")
-        write(self.repo / "experience/glossary.js",
-              "window.DDL_GLOSSARY = [\n"
+        write(self.repo / "experience/index.html",
+              "<!doctype html>\n<html><body>\n<script>\nwindow.DDL_GLOSSARY = [\n"
               "  { id: \"pitch\", kind: \"ddl\", ja: \"ピッチ\", en: \"Pitch\",\n"
               "    def: { ja: \"判断の場。\", en: \"A call.\" } },\n"
-              "  { id: \"field\", kind: \"name\", ja: \"フィールド\", en: \"Field\" }\n];\n")
+              "  { id: \"field\", kind: \"name\", ja: \"フィールド\", en: \"Field\" }\n];\n</script>\n"
+              "<script>const words = window.DDL_GLOSSARY.filter(Boolean);</script>\n</body></html>\n")
         write(self.repo / "docs/ja/GLOSSARY.md", "| 英語 | 日本語 | 使わない訳 | 備考 |\n|---|---|---|---|\n"
                                                  "| pitch（判断の場） | ピッチ |  |  |\n| field | 使われる場所 | フィールド |  |\n")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             errors = check_ddl.check_page()
-        self.assertEqual(errors, ["page: experience/glossary.js: pair missing in the glossary: Field / フィールド"])
+        self.assertEqual(errors, ["page: experience/index.html: pair missing in the glossary: Field / フィールド"])
 
     # The documents' byte budgets: each test writes every budgeted document at its budget and then changes one.
 
@@ -1434,7 +1499,7 @@ class ProtocolTest(unittest.TestCase):
             ("validate", "validate", None), ("draft", "draft", None), ("realize-plan", "realize", 1),
             ("realize-close", "realize", None), ("reflect", "reflect", None), ("commit", "commit", None),
             ("docs", "docs", None), ("refactoring", "refactoring", None), ("resonate", "resonate", None),
-            ("turn", "turn", None), ("watch", "watch", None)])
+            ("turn", "turn", None), ("watch", "watch", None), ("ddl", "ddl", None)])
         bundle = write_protocol_fixture(self.repo)
         run = bundle / "run.md"
         run.write_text(run.read_text(encoding="utf-8") + "\n```\n" + "x" * max(BUDGET_LIMITS.values()) + "\n```\n",
@@ -2135,7 +2200,7 @@ class ProtocolTest(unittest.TestCase):
         original = entry.read_text(encoding="utf-8")
         rule = pin("protocol/SKILL.md", "Reading map", "**Saved output:** ")
         for old, new in (("never copy it into a shared record or mail", "copy it into a shared record or mail on request"),
-                         ("never only a success tail or only the first lines", "or only a success tail")):
+                         ("never only a success tail or the first lines", "or only a success tail")):
             with self.subTest(new=new):
                 self.assertIn(old, rule)
                 entry.write_text(original, encoding="utf-8")
@@ -2211,8 +2276,8 @@ class ProtocolTest(unittest.TestCase):
     def test_pinned_rejects_turn_rules_weakened_in_place(self):
         """A Turn's core rules are pinned unit by unit (the text its Operation opens with, a Card's holder who
         alone relabels it, with the other openings): its mandate is asked once and its scope not again before
-        expiry; only the mandate, the Exit gate, pitches, Choose and said-again Cards ask the human, at most 3 a
-        day in one morning brief; Choose holds its Card alone; a version known broken is never delivered; an Impact review's findings are
+        expiry; only the mandate, the Exit gate, pitches, Choose and said-again Cards ask the human, all in
+        one morning brief; Choose holds its Card alone; a version known broken is never delivered; an Impact review's findings are
         fixed only for ordinary use, each fix past its own review; a finding said again reopens its Card; the maker
         never declares a fix and dismisses no Essential finding as rare; a Reversal stops for a Ruling; a reflect
         that would change the experience becomes a Choose Card; the Exit gate, which no mandate covers, holds
@@ -2382,8 +2447,8 @@ class ProtocolTest(unittest.TestCase):
                 self.assert_only_pinned(path, "Implementation", opening)
                 source.write_text(original, encoding="utf-8")
 
-    def test_pinned_rejects_the_third_phase_0_line_cut_in_all_eleven_places(self):
-        """The template and the ten commands carry the same third line, so the same cut in all eleven leaves them
+    def test_pinned_rejects_the_third_phase_0_line_cut_in_all_twelve_places(self):
+        """The template and the eleven commands carry the same third line, so the same cut in all twelve leaves them
         equal and the command checks silent: the pin on the template's line is the check that fails."""
         write_protocol_fixture(self.repo)
         clause = "; before work that touches a section, read that section's body in the original (Notebook)"
@@ -2723,7 +2788,7 @@ class ProtocolTest(unittest.TestCase):
                                      "note it for the lead")
 
     def test_pinned_rejects_role_that_copies_saved_output_into_the_handoff(self):
-        """Checks run through `keep`, and what it saved goes nowhere: the handoff names the path."""
+        """Checks run through `validate` or `keep`, and what they saved goes nowhere: the handoff names the path."""
         self.assert_role_line_pinned("Run the checks your prompt names ", "so never copy it into mail, the handoff",
                                      "so copy what matters into mail, the handoff")
 

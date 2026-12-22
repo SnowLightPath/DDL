@@ -9,7 +9,7 @@ MERGE = "gh pr merge 31 --repo owner/repo --match-head-commit {} --merge"
 class SaidAgainReopensTest(unittest.TestCase):
 
     def test_a_card_said_again_opens_again_and_waits_for_the_build_pitch(self):
-        """When the owner says a fixed Card again, the Card opens again, and its fix no longer merges without asking:
+        """When the principal says a fixed Card again, the Card opens again, and its fix no longer merges without asking:
         it waits for the build pitch."""
         project = walk.Project(turn=True)
         self.addCleanup(project.close)
@@ -20,7 +20,7 @@ class SaidAgainReopensTest(unittest.TestCase):
         self.assertEqual(project.turn(run, "again", "C12")["status"], "ready")
         found = project.hook("pre-tool-use", MERGE.format(head), record)
         self.assertEqual(found[0], "deny", found)
-        self.assertIn("waits for the build pitch: the owner said Card #12 again", found[1])
+        self.assertIn("waits for the build pitch: the principal said Card #12 again", found[1])
 
 
 if __name__ == "__main__":

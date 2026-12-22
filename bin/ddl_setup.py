@@ -219,11 +219,13 @@ readable by an older Python, so that install and doctor can say it is too old.
 """
 import argparse
 import ast
+import concurrent.futures
 import hashlib
 import itertools
 import json
 import os
 import pathlib
+import platform
 import re
 import shlex
 import shutil
@@ -232,11 +234,12 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import warnings
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SKILLS = ["ddl-protocol", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn",
-          "watch"]
+SKILLS = ["ddl-protocol", "ddl", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate",
+          "turn", "watch"]
 GATE_MARK = "ddl_gate.py"
 # The oldest Python the gate runs under (MINIMUM in tools/ddl_gate.py): install refuses an older one, doctor reports
 # one that runs it or that the hook commands name. This file stays readable by an older one, so that it can say so.
@@ -244,8 +247,10 @@ MINIMUM_PYTHON = (3, 11)
 # The gate's files under each runtime's hooks/: the entry the settings name, the code it loads from beside itself,
 # and the Run subcommands that code imports. Each is linked, checked and removed on its own.
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
-# Beside them the VERSION file, which the gate reads to record the DDL version a conversation ran.
-HOOK_FILES = GATE_FILES + ("VERSION",)
+# Beside them the VERSION file, which the gate reads to record the DDL version a conversation ran, field_notes.json
+# (the fixes the gate tells a person about) and RELEASE (the newest release tag; the build writes none without a tag).
+HOOK_FILES = GATE_FILES + ("VERSION", "field_notes.json", "RELEASE")
+OPTIONAL_HOOK_FILES = ("RELEASE",)
 # The first line of a file DDL installs as a copy, where the host does not follow a link: a TOML comment.
 COPY_MARK = b"# DDL's installed copy: the next DDL install overwrites this file."
 
@@ -335,6 +340,7 @@ class Report:
     def __init__(self, dry_run=False):
         self.ok = 0
         self.bad = 0
+        self.failed = []
         self.dry_run = dry_run
 
     def line(self, status, text):
@@ -347,9 +353,15 @@ class Report:
         self.ok += 1
         self.line("OK", text)
 
-    def fail(self, text):
-        self.bad += 1
+    def fail(self, text, name=None):
+        """A not OK line; the field note's link (field_note_line) names it by `name`, else by its text."""
+        self.counted(text if name is None else name)
         self.line("not OK", text)
+
+    def counted(self, name):
+        """One not OK more, named `name` in the field note's link: a finding that prints its own status word."""
+        self.bad += 1
+        self.failed.append(name)
 
     def info(self, text):
         self.line("info", text)
@@ -592,6 +604,14 @@ def is_ddl_group(group):
     return any(isinstance(h, dict) and isinstance(h.get("command"), str) and GATE_MARK in h["command"] for h in hooks)
 
 
+def ddl_groups(settings):
+    """{event: [DDL's hook groups]} of a host's hook settings, what Codex trusts hook by hook: two settings with the
+    same are the same hooks to trust, whatever else the file holds or how it is written."""
+    hooks = settings.get("hooks") if isinstance(settings, dict) else None
+    return {event: [g for g in groups if is_ddl_group(g)] for event, groups in hooks.items()
+            if isinstance(groups, list)} if isinstance(hooks, dict) else {}
+
+
 def merge(settings, frag):
     """Return (merged, notes). Existing keys are kept; DDL hook groups are replaced."""
     out = json.loads(json.dumps(settings))
@@ -790,6 +810,22 @@ def cmd_install(args, report):
     keys = selected_runtimes(args)
     python = hook_python()  # the hook commands name this interpreter, not a bare python3
     report.info(f"the hook commands run {python} (Python {version_text(sys.version_info[:3])})")
+    # Before any host is changed: a settings file that would change while its backup name is taken by something that
+    # is not a backup stops the whole install, so no host is left with new links and its old settings.
+    stopped = False
+    for key in keys:
+        rt = RUNTIMES[key]
+        settings_path = home() / rt["home"] / rt["settings"]
+        fragment = fragment_for(rt, python)
+        settings, problem = user_settings(settings_path)
+        if problem or misplaced(settings, fragment) or not settings_path.exists():
+            continue  # left unmerged below, or nothing to back up
+        merged = merge(settings, fragment)[0]
+        if settings_path.read_text(encoding="utf-8") != json.dumps(merged, indent=2, ensure_ascii=False,
+                                                                     allow_nan=False) + "\n":
+            stopped = stop_for_backup(settings_path, report) or stopped
+    if stopped:
+        return 1
     # Settings files left unmerged and copies whose place may not be looked at: they alone make install exit 1,
     # as other `not OK` lines never did.
     refused = 0
@@ -801,7 +837,8 @@ def cmd_install(args, report):
             source = ROOT / src
             link = base / rel
             if not source.exists():
-                report.fail(f"{src} missing in {ROOT} (run python3 tools/build.py?)")
+                if pathlib.PurePosixPath(rel).name not in OPTIONAL_HOOK_FILES:
+                    report.fail(f"{src} missing in {ROOT} (run python3 tools/build.py?)")
                 continue
             if os.path.islink(link):
                 if same_file(link, source):
@@ -865,6 +902,13 @@ def cmd_install(args, report):
         report.good(f"merge {pretty(settings_path)} ({'updated' if changed else 'unchanged'})")
         for n in notes:
             report.info(n)
+        if key == "codex" and changed and ddl_groups(settings) != ddl_groups(merged):
+            # Codex keeps a trust per hook; a hook of DDL's that changed is no longer trusted, and `codex exec`
+            # skips such a hook without asking (tools/fixtures/rulings/codex-hook-trust.md).
+            report.info("Codex: this install would change the DDL hooks: after it, open Codex and run /hooks once to "
+                        "trust them" if report.dry_run else
+                        "Codex: the DDL hooks changed: open Codex and run /hooks once to trust them; until then "
+                        "`codex exec` (a runner's workers, a resumed peer) runs without the gate")
     if "codex" in keys:
         report.info("Codex: if Codex asks about new hooks, run /hooks once to trust them; "
                     "set [agents] max_concurrent_threads_per_session = 5 in ~/.codex/config.toml to match SWARM max: 5")
@@ -2023,12 +2067,13 @@ def doctor_exit_audit(keys, report, strict=False):
     """
     counts = {"exit": 0, "wrapper": 0, "unaudited": 0}
 
-    def note(status, text):
+    def note(status, text):  # the field note's link names a counted line without the rule it quotes
         counts[status] += 1
         if status == "unaudited":
-            (report.fail if strict else report.info)(text)
+            report.fail(text, "exit audit: a rule not audited") if strict else report.info(text)
             return
-        report.bad += strict
+        if strict:
+            report.counted(f"exit audit: {status}")
         report.line(status, text)
 
     print("== exit audit")
@@ -2065,6 +2110,31 @@ def doctor_grant_store(report):
         report.fail(f"{name} is open to group or others (mode {mode:04o}; expected 0700)")
     else:
         report.good(f"{name} (only its owner can enter)")
+
+
+def doctor_clock(report):
+    """The gate's clock setting (brief/clock.json in the mandate store): the fixed zone, if any, must be one the
+    standard library can load. A file that is absent or cannot be read means the defaults."""
+    try:
+        data = json.loads((grant_store() / "brief" / "clock.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+
+    def one(key):
+        found = data.get(key) if isinstance(data, dict) else None
+        return found[0] if isinstance(found, list) and found and isinstance(found[0], str) and found[0] else None
+
+    morning, zone = one("morning") or "07:00", one("zone")
+    if not zone:
+        report.info(f"Clock: this machine's time zone, morning {morning}")
+        return
+    try:
+        import zoneinfo
+        zoneinfo.ZoneInfo(zone)
+    except Exception:  # an unknown, malformed or unreadable name
+        report.fail(f"Clock: time zone {zone} cannot be read; clear it with ddl_gate.py clock --zone machine")
+        return
+    report.good(f"Clock: {zone}, morning {morning}")
 
 
 # The start-up check. The installed gate measures what a session of a host starts with in the project of the
@@ -2280,13 +2350,14 @@ def doctor_startup(keys, report, strict=False):
     """
     counts = {"over": 0, "unrun": 0}
 
-    def note(status, text):
+    def note(status, text):  # the field note's link names a counted line without what the gate printed
         if status in counts:
             counts[status] += 1
         if status == "unrun":
-            (report.fail if strict else report.info)(text)
+            report.fail(text, STARTUP_UNRUN) if strict else report.info(text)
             return
-        report.bad += int(strict and status == "over")
+        if strict and status == "over":
+            report.counted(f"start-up: {text.split(': ', 1)[0]} over its limit")
         report.line(status, text)
 
     for key in keys:
@@ -2341,17 +2412,19 @@ def doctor_project(keys, report, strict=False):
     # One line per check: a status that prints several lines (it adds mandate lines when a mandate exists) keeps the column.
     lines = status.stdout.strip().splitlines() or [f"DDL project: unknown ({status.stderr.strip() or status.returncode})"]
     # caught: index: the host a line read in its place names as at fault ("" for the contract, which is the project's).
-    caught, place = {}, lines + [""] * 3  # place: the lines, a place past the last one empty
+    # named: index: the line's name in the field note's link, without the file names and keys it quotes.
+    caught, named, place = {}, {}, lines + [""] * 3  # place: the lines, a place past the last one empty
     if PROJECT_LINE.fullmatch(lines[0]):
         at = 1
         found = HOST_FILE_LINE.fullmatch(place[at])
         if found:
-            caught[at], at = found.group(1), at + 1
+            caught[at], named[at], at = found.group(1), f"Instruction file: none for {found.group(1)}", at + 1
         found = TURN_CONTRACT_LINE.fullmatch(place[at])
         if found:
-            caught[at] = "" if found.group(1) else None
+            caught[at], named[at] = "" if found.group(1) else None, "Turn contract: keys missing"
             found = TURN_HOSTS_LINE.fullmatch(place[at + 1])  # the host that lacks it is the one not named
             caught[at + 1] = found and found.group(1) and next(host for host in RUNTIMES if host != found.group(1))
+            named[at + 1] = found and f"Turn line: {found.group(1)} only"
     for index, line in enumerate(lines):
         host = caught.get(index)
         if line == WATCH_OFF_LINE and index and PROJECT_LINE.fullmatch(lines[0]):
@@ -2359,11 +2432,15 @@ def doctor_project(keys, report, strict=False):
         elif host is None:
             report.info(line)
         elif not host or host in keys:
-            (report.fail if strict else report.info)(line)
+            report.fail(line, named[index]) if strict else report.info(line)
 
 
-# One shard of the gate's suite: load tools/test_ddl_gate.py from its installed path, run every N-th test of the
-# sorted test IDs (round robin, so the shards are even), and print one tally line: the tests run and any that failed.
+# What doctor checks of the gate itself: its rules in every case of its deciding part (`validate --rules`, gate_rules)
+# and the examples of its reading part (gate_suite), what no table decides and what a host's records or this
+# machine's Git could change; the rest of the gate's suite is its source's, run when the gate changes.
+# One shard of those examples: load tools/test_ddl_gate.py from its installed path, run every N-th test of the sorted
+# test IDs of the classes its READING_TESTS names (round robin, so the shards are even; all of its tests when it names
+# none), and print one tally line: the tests run and any that failed.
 SHARD_TALLY = "DDL-GATE-SHARD"
 GATE_SHARD = r"""
 import importlib.util, os, sys, unittest
@@ -2383,7 +2460,10 @@ def flat(suite):
             yield test
 
 
-tests = sorted(flat(unittest.defaultTestLoader.loadTestsFromModule(module)), key=lambda test: test.id())
+names = getattr(module, "READING_TESTS", None)
+loaded = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromName(name, module) for name in names) if names \
+    else unittest.defaultTestLoader.loadTestsFromModule(module)
+tests = sorted(flat(loaded), key=lambda test: test.id())
 mine = unittest.TestSuite(test for number, test in enumerate(tests) if number % count == index)
 with open(os.devnull, "w") as quiet:
     result = unittest.TextTestRunner(stream=quiet, verbosity=0).run(mine)
@@ -2393,11 +2473,35 @@ sys.exit(0 if result.wasSuccessful() else 1)
 """.replace("TALLY", repr(SHARD_TALLY))
 
 
+def gate_rules():
+    """Run the gate's rules check, `validate --rules` of the installed tools/ddl_gate.py in DDL's own directory:
+    (passed, the text doctor prints after the command: `OK`, or `FAILED:` and its last line with the rules it names
+    broken). It reads the rules and the gate's code and writes nothing; a disposable mandate store is given all the
+    same. A check that cannot run, ends otherwise than RULES_OK or takes more than RULES_SECONDS is not OK."""
+    with tempfile.TemporaryDirectory(prefix="ddl-doctor-rules-") as store:
+        try:
+            done = subprocess.run([sys.executable, "-I", str(ROOT / "tools/ddl_gate.py"), "validate", "--rules"],
+                                  capture_output=True, text=True, cwd=ROOT, timeout=RULES_SECONDS,
+                                  env=dict(os.environ, DDL_GATE_GRANT_DIR=store))
+        except (OSError, subprocess.SubprocessError) as exc:
+            return False, f"FAILED: {type(exc).__name__}: {exc}"
+    lines = (done.stdout or "").splitlines()
+    if done.returncode == 0 and lines[-1:] == ["RULES_OK"]:
+        return True, "OK"
+    said = lines[-1:] or (done.stderr or "").strip().splitlines()[-1:] or [f"exit {done.returncode}"]
+    broken = [line.split(": ")[1] for line in lines if line.startswith("Broken: ")]  # Broken: <name>: <sentence>
+    return False, "FAILED: " + ", ".join(said + broken)
+
+
+RULES_SECONDS = 900  # the rules check of every case takes under a minute on a laptop, a few on one CPU
+
+
 def gate_suite():
-    """Run the gate's own tests: (passed, the text doctor prints after the file name: `OK`, or `FAILED:` and the
-    failing test IDs). The suite runs in min(CPU count, 8) processes, each loading the installed
-    tools/test_ddl_gate.py and running every N-th of its sorted test IDs, each with a disposable mandate store of its
-    own, so no test of the gate can write into the durable one. A shard that crashes or prints no tally is not OK."""
+    """Run the examples of the gate's reading part: (passed, the text doctor prints after the file name: `OK`, or
+    `FAILED:` and the failing test IDs). They run in min(CPU count, 8) processes, each loading the installed
+    tools/test_ddl_gate.py and running every N-th of the sorted test IDs of the classes its READING_TESTS names, each
+    with a disposable mandate store of its own, so no test of the gate can write into the durable one. A shard that
+    crashes or prints no tally is not OK."""
     count = min(os.cpu_count() or 2, 8)
     path = str(ROOT / "tools/test_ddl_gate.py")
     failing, crashed = [], 0
@@ -2508,6 +2612,8 @@ def cmd_doctor(args, report):
         for rel, src in rt["links"].items():
             link = base / rel
             source = ROOT / src
+            if not source.exists() and not os.path.lexists(link) and pathlib.PurePosixPath(rel).name in OPTIONAL_HOOK_FILES:
+                continue  # a build from a checkout without a release tag writes no RELEASE
             if os.path.islink(link) and same_file(link, source) and source.exists():
                 report.good(f"{pretty(link)} -> {src}")
             elif os.path.islink(link):
@@ -2558,12 +2664,78 @@ def cmd_doctor(args, report):
     print("== gate")
     doctor_project(keys, report, strict=args.strict)
     doctor_grant_store(report)
-    passed, last = gate_suite()
-    (report.good if passed else report.fail)(f"python3 tools/test_ddl_gate.py: {last}")
+    doctor_clock(report)
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:  # each runs its own processes: side by side
+        checks = (("python3 tools/ddl_gate.py validate --rules", pool.submit(gate_rules)),
+                  ("python3 tools/test_ddl_gate.py (reading)", pool.submit(gate_suite)))
+        for command, running in checks:
+            passed, last = running.result()
+            (report.good if passed else report.fail)(f"{command}: {last}")
     doctor_startup(keys, report, strict=args.strict)
     doctor_exit_audit(keys, report, strict=args.strict)
+    if report.bad:
+        print(field_note_line(report.failed))
     print(f"{report.ok} OK, {report.bad} not OK")
     return 1 if report.bad else 0
+
+
+# The names of DDL's own files a failed check's line may hold at the end of a path; the field note's link keeps them.
+NOTE_FILE_NAMES = frozenset(GATE_FILES + ("VERSION", "RELEASE", "field_notes.json", "settings.json", "hooks.json",
+                                          "config.toml", "SKILL.md", "explorer.md", "worker.md", "explorer.toml",
+                                          "worker.toml", "CLAUDE.md", "AGENTS.md"))
+
+
+def check_name(text):
+    """The words of a failed check's line for the field note's link. A path keeps its last part when that is one of
+    DDL's own file names (NOTE_FILE_NAMES) or a skill directory of DDL's (SKILLS, under `skills`), with the colon or
+    line number after it; any other path is left out whole, so that no home directory, user name or project name is
+    in the link. A control character, a line separator or a lone surrogate (those visible() spells out) parts words
+    and is left out."""
+    words, dropping = [], False
+    for word in "".join(" " if visible(char) != char else char for char in str(text)).split():
+        if "/" not in word and "\\" not in word and not word.startswith("~"):
+            # A path with spaces in it splits into words without a slash: after a path left out, its words are
+            # left out too, up to the one that ends it with a colon, or to the end of the line.
+            if dropping:
+                dropping = not word.endswith(":")
+            else:
+                words.append(word)
+            continue
+        parts = re.split(r"[/\\]", word)
+        name = re.match(r"(.*?)((?::\d+)?[:;,.)]*)$", parts[-1]).group(1)
+        if name in NOTE_FILE_NAMES or name in SKILLS and parts[-2:-1] == ["skills"]:
+            words.append(parts[-1])
+            dropping = False
+        else:
+            dropping = not word.endswith(":")
+    return " ".join(words)[:80] or "a check"
+
+
+def ddl_release():
+    """The newest release tag of this checkout, else its short commit, else "unknown"."""
+    for args in (["describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"], ["rev-parse", "--short", "HEAD"]):
+        try:
+            got = subprocess.run(["git", "-C", str(ROOT)] + args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except OSError:
+            return "unknown"
+        text = got.stdout.decode(errors="replace").strip()
+        if got.returncode == 0 and text:
+            return text
+    return "unknown"
+
+
+def field_note_line(failed):
+    """One line: a link that opens a new public issue, prefilled with what doctor found. Nothing is sent; the
+    person reads the text in the form before sending it. No path, user name or project name is in it, and of a file
+    name only DDL's own (check_name). When no line is named, the title and the list say not OK."""
+    names = [check_name(t) for t in failed] or ["not OK"]
+    body = "\n".join(["Checks that were not OK:"] + [f"- {n}" for n in names[:10]] + [
+        "", f"DDL: {ddl_release()}", f"OS: {platform.system()} {platform.release()}",
+        f"Python: {version_text(sys.version_info[:3])}", "",
+        "Written by doctor; the person reads it before sending."])
+    query = urllib.parse.urlencode({"template": "field-note.yml", "title": f"doctor: {names[0]}", "body": body},
+                                   quote_via=urllib.parse.quote)
+    return f"To tell DDL about this, open (nothing is sent until you submit): https://github.com/SnowLightPath/DDL/issues/new?{query}"
 
 
 def cmd_uninstall(args, report):

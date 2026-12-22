@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>Model benchmark</title>
+  <style>
+    :root {
+      color-scheme: light;
+      /* The experience palette is embedded so the page can still open offline. */
+      --paper: #f2f7ff;
+      --surface: #fff;
+      --ink: #292f36;
+      --muted: #565c64;
+      --line: #d4deea;
+      --accent: #5050b0;
+      --on-accent: #f4f1ff;
+      --accent-container: #dbe3ef;
+      --wash: #eaf1fb;
+      --dot: #3e5e80;
+      --error: #b41340;
+      --marker-size: 32px;
+      font-family: "Google Sans Flex", Roboto, "Noto Sans JP", system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --paper: #080f15;
+        --surface: #131a22;
+        --ink: #e8eef7;
+        --muted: #a5acb4;
+        --line: #424950;
+        --accent: #a5a5ff;
+        --on-accent: #211d80;
+        --accent-container: #232d37;
+        --wash: #1d272f;
+        --dot: #b4d4fd;
+        --error: #ffb2b9;
+      }
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    button { color: inherit; font: inherit; cursor: pointer; }
+    button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    .wrap { width: min(100% - 2.5rem, 72rem); margin: auto; }
+    .top { border-bottom: 1px solid var(--line); }
+    .top .wrap { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 4rem; }
+    .brand { font-weight: 740; letter-spacing: .08em; }
+    .switch { display: inline-flex; flex-wrap: wrap; gap: .15rem; padding: .2rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--paper); }
+    .switch button { border: 0; border-radius: 1rem; padding: .4rem .7rem; background: transparent; color: var(--muted); font-size: .875rem; white-space: nowrap; }
+    .switch button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); font-weight: 650; }
+    main { padding: clamp(2rem, 6vw, 4.5rem) 0 3.5rem; }
+    .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 22rem); align-items: end; gap: 1.5rem; margin-bottom: 2.25rem; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(2.25rem, 6vw, 3.5625rem); font-weight: 500; letter-spacing: -.02em; line-height: 1.12; }
+    :lang(ja) h1 { font-size: clamp(1.9rem, 5.3vw, 3.6rem); letter-spacing: -.045em; }
+    .intro p { color: var(--muted); line-height: 1.55; }
+    .intro .lede { margin-top: .85rem; max-width: 36rem; }
+    .file-box { background: var(--wash); border: 1px solid var(--line); border-radius: 1.5rem; padding: 1rem; }
+    .choose { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 1.5rem; padding: .65rem .95rem; font-weight: 650; }
+    .choose:hover { box-shadow: 0 1px 3px #0003; }
+    #file-status { margin-top: .55rem; font-size: .875rem; overflow-wrap: anywhere; }
+    #file-status.error { color: var(--error); }
+    .panel { margin-bottom: 1.25rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--surface); overflow: hidden; }
+    .panel-header { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: .85rem; padding: 1.2rem clamp(1rem, 3vw, 1.6rem); }
+    h2 { font-size: 1.3rem; letter-spacing: -.035em; }
+    .subtle { color: var(--muted); font-size: .875rem; line-height: 1.5; }
+    .panel-header .subtle { margin-top: .25rem; }
+    .table-scroll { overflow: auto; }
+    .table-scroll:focus-visible { outline-offset: -3px; }
+    table { width: 100%; border-collapse: collapse; text-align: start; }
+    th, td { padding: .7rem clamp(.75rem, 2vw, 1.6rem); text-align: start; }
+    thead th { background: var(--wash); color: var(--muted); font-size: .8rem; font-weight: 650; white-space: nowrap; }
+    tbody tr + tr { border-top: 1px solid var(--line); }
+    tbody th { font-weight: 650; overflow-wrap: anywhere; min-width: 10rem; }
+    .host { display: block; margin-top: .15rem; font-size: .78rem; font-weight: 450; color: var(--muted); }
+    td.metric { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    thead .metric { text-align: end; }
+    .pass { color: var(--accent); font-weight: 650; }
+    .muted { color: var(--muted); }
+    .chart-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem); gap: 1.5rem; padding: 0 clamp(1rem, 3vw, 1.6rem) 1.35rem; }
+    .chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: 0 clamp(1rem, 3vw, 1.6rem) 1.15rem; }
+    .quality-filter { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .875rem; }
+    .quality-filter select { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: .8rem; padding: .45rem; }
+    #overview-best { display: flex; flex-wrap: wrap; gap: .55rem 1.4rem; margin: 0 1rem 1.3rem; padding: .8rem 1rem; background: var(--wash); border-radius: 1rem; }
+    #overview-best div { min-width: min(100%, 15rem); }
+    #overview-best dt { color: var(--muted); font-size: .8rem; }
+    #overview-best dd { margin: .2rem 0 0; font-size: .9rem; font-weight: 650; overflow-wrap: anywhere; }
+    .chart-label { font-size: .85rem; font-weight: 650; color: var(--muted); }
+    .chart-x-label { margin: 1.8rem 0 0 2.7rem; text-align: center; }
+    #plot { position: relative; margin: .9rem .95rem 0 2.7rem; height: clamp(13rem, 31vw, 20rem); border: solid var(--line); border-width: 0 0 1px 1px; }
+    .tick { position: absolute; color: var(--muted); pointer-events: none; font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .tick-y { width: 100%; top: var(--position); border-top: 1px solid var(--line); }
+    .tick-y span { position: absolute; right: calc(100% + .45rem); transform: translateY(-50%); }
+    .tick-x { height: 100%; top: 0; left: var(--position); border-left: 1px solid var(--line); }
+    .tick-x span { position: absolute; top: calc(100% + .35rem); transform: translateX(-50%); }
+    .point { position: absolute; display: grid; place-items: center; width: var(--marker-size); height: var(--marker-size); transform: translate(-50%, -50%); padding: 0; border: 0; border-radius: 50%; background: transparent; }
+    .point:focus-visible, .point:hover, .point[aria-pressed="true"] { z-index: 1; background: var(--accent-container); }
+    .point::after, .legend-shape { display: inline-block; width: .7rem; height: .7rem; background: var(--dot); border-radius: 50%; }
+    .point::after { content: ""; border: 1px solid var(--surface); }
+    .frontier::after, .legend-frontier { background: var(--accent); border-radius: .09rem; transform: rotate(45deg); }
+    .point.cluster { border: 2px solid var(--dot); background: var(--surface); color: var(--ink); font-size: .8rem; font-weight: 750; }
+    .point.cluster::after { content: none; }
+    .point.cluster.frontier { border-color: var(--accent); }
+    .point.cluster[aria-pressed="true"] { background: var(--accent-container); }
+    .chart-aside { align-self: start; border: 1px solid var(--line); border-radius: .75rem; padding: 1rem; overflow-wrap: anywhere; }
+    .chart-aside p + p { margin-top: .65rem; }
+    .legend { display: flex; align-items: center; gap: .55rem; font-size: .875rem; color: var(--muted); }
+    #point-detail { margin-top: .9rem; padding: .85rem 0 0; border-top: 1px solid var(--line); font-size: .875rem; }
+    #point-detail ul { margin: 0; padding: 0; list-style: none; }
+    #point-detail li + li { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+    .empty { padding: 0 1rem 1.2rem; }
+    @media (max-width: 44rem) {
+      .intro, .chart-content { grid-template-columns: minmax(0, 1fr); }
+      .chart-content { gap: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <span class="brand">DDL</span>
+      <div class="switch" id="languages" role="group" aria-label="Language">
+        <button type="button" lang="en" value="en" aria-pressed="true">English</button>
+        <button type="button" lang="ja" value="ja" aria-pressed="false">日本語</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div>
+        <h1 data-label="title">Model benchmark</h1>
+        <p class="lede" data-label="intro">Compare reasoning effort, cost, and quality on the same DDL task.</p>
+      </div>
+      <div class="file-box">
+        <button type="button" class="choose" id="choose" data-label="open">Open results.json</button>
+        <input id="file" type="file" accept=".json,application/json" hidden>
+        <p id="file-status" role="status">Choose the benchmark results file from your device.</p>
+      </div>
+    </div>
+    <noscript><p>This page uses JavaScript to read the results file. / 結果ファイルの読み込みには JavaScript が必要です。</p></noscript>
+    <div id="results" hidden>
+      <section class="panel" aria-labelledby="summary-title">
+        <div class="panel-header">
+          <div>
+            <h2 id="summary-title" data-label="summary">First passing effort</h2>
+            <p class="subtle" id="benchmark-meta"></p>
+          </div>
+        </div>
+        <div class="table-scroll" role="region" aria-labelledby="summary-title" tabindex="0">
+          <table aria-labelledby="summary-title">
+            <thead><tr>
+              <th scope="col" data-label="model">Model</th>
+              <th scope="col" data-label="firstEffort">Passes from</th>
+              <th scope="col" class="metric" data-label="tokens">Tokens</th>
+              <th scope="col" class="metric" data-label="seconds">Elapsed time</th>
+              <th scope="col" class="metric" data-label="quality">Quality</th>
+            </tr></thead>
+            <tbody id="summary-rows"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="chart-title">
+        <div class="panel-header">
+          <div>
+            <h2 id="chart-title" data-label="chart">Compare runs</h2>
+            <p class="subtle" id="chart-intro"></p>
+          </div>
+        </div>
+        <div class="chart-controls">
+          <div class="switch" id="metrics" role="group" aria-label="Chart view">
+            <button type="button" value="overview" data-label="overview" aria-pressed="true">Overview</button>
+            <button type="button" value="tokens" data-label="tokenView" aria-pressed="false">Tokens vs. quality</button>
+            <button type="button" value="seconds" data-label="timeView" aria-pressed="false">Time vs. quality</button>
+          </div>
+          <label class="quality-filter" id="quality-filter"><span data-label="minQuality">Minimum quality</span>
+            <select id="quality-floor"><option value="" data-label="anyQuality">Any score</option></select>
+          </label>
+        </div>
+        <dl id="overview-best" hidden></dl>
+        <p id="chart-empty" class="subtle empty" hidden></p>
+        <div id="chart-content" class="chart-content">
+          <div>
+            <p class="chart-label" id="vertical-label">Elapsed time</p>
+            <div id="plot" role="group" aria-labelledby="chart-title cost-label vertical-label"></div>
+            <p class="chart-label chart-x-label" id="cost-label">Tokens</p>
+          </div>
+          <aside class="chart-aside">
+            <p class="legend"><span class="legend-shape legend-frontier" aria-hidden="true"></span><span data-label="frontier">Pareto frontier</span></p>
+            <p class="legend"><span class="legend-shape" aria-hidden="true"></span><span data-label="otherPass">Other passing runs</span></p>
+            <p class="subtle" data-label="selectPoint">Select a point to see its runs.</p>
+            <div id="point-detail" aria-live="polite"></div>
+          </aside>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="runs-title" id="runs-panel">
+        <div class="panel-header">
+          <div>
+            <h2 id="runs-title" data-label="runs">Results by effort</h2>
+            <p class="subtle" data-label="missingHint">A dash means the metric was not reported.</p>
+          </div>
+        </div>
+        <div class="table-scroll" role="region" aria-labelledby="runs-title" tabindex="0">
+          <table aria-labelledby="runs-title">
+            <thead><tr>
+              <th scope="col" data-label="model">Model</th>
+              <th scope="col" data-label="effort">Effort</th>
+              <th scope="col" data-label="result">Result</th>
+              <th scope="col" class="metric" data-label="tokens">Tokens</th>
+              <th scope="col" class="metric" data-label="seconds">Elapsed time</th>
+              <th scope="col" class="metric" data-label="quality">Quality</th>
+            </tr></thead>
+            <tbody id="run-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    "use strict";
+
+    const labels = {
+      en: {
+        title: "Model benchmark", intro: "Compare reasoning effort, cost, and quality on the same DDL task.",
+        language: "Language", open: "Open results.json", chooseFile: "Choose the benchmark results file from your device.",
+        loading: "Reading results…", invalid: "Could not read benchmark results. Choose a valid results.json file.",
+        loaded: "Loaded", empty: "This file has no benchmark results.",
+        summary: "First passing effort", model: "Model", firstEffort: "Passes from", effort: "Effort", result: "Result",
+        tokens: "Tokens", seconds: "Elapsed time", quality: "Quality", chart: "Compare runs", chartView: "Chart view",
+        overview: "Overview", tokenView: "Tokens vs. quality", timeView: "Time vs. quality",
+        overviewIntro: "Find passing runs that meet your quality target. The bottom left uses fewer tokens and less time. A frontier run has no match with equal or better quality, equal or lower costs, and an improvement on at least one measure.",
+        minQuality: "Minimum quality", anyQuality: "Any score", fewestTokens: "Fewest tokens", fastest: "Shortest time", highestQuality: "Highest quality",
+        chartIntro: "A run is on the Pareto frontier if no other run costs less at the same or higher quality, or scores higher at the same cost.",
+        chartEmpty: "No passing runs have both quality and the selected cost.", overviewEmpty: "No passing runs with all three values meet the selected quality.",
+        frontier: "Pareto frontier", otherPass: "Other passing runs", selectPoint: "Select a mark to see its runs. A number shows how many runs overlap.",
+        runs: "Results by effort", missingHint: "A dash means the metric was not reported.",
+        pass: "Pass", fail: "Fail", refused: "Refused", timeout: "Timed out", incomplete: "Incomplete",
+        pending: "Pending", unmeasured: "Unmeasured", notCallable: "Unavailable", reference: "Reference",
+        untested: "Untested", noPass: "No passing run", min: "m", sec: "s"
+      },
+      ja: {
+        title: "モデルベンチマーク", intro: "同じ DDL タスクでの推論強度、コスト、品質を比較できます。",
+        language: "表示言語", open: "results.json を開く", chooseFile: "端末に保存したベンチマーク結果ファイルを選んでください。",
+        loading: "結果を読み込み中…", invalid: "結果を読み込めませんでした。有効な results.json を選んでください。",
+        loaded: "読み込み済み", empty: "このファイルにベンチマーク結果はありません。",
+        summary: "完了できた最低推論強度", model: "モデル", firstEffort: "最低推論強度", effort: "推論強度", result: "結果",
+        tokens: "トークン数", seconds: "所要時間", quality: "品質", chart: "実行結果を比較", chartView: "グラフの表示",
+        overview: "全体比較", tokenView: "トークンと品質", timeView: "時間と品質",
+        overviewIntro: "必要な品質を満たす実行を探せます。左下ほどトークンが少なく、時間が短い結果です。3 指標すべてで同等以上かつ、どれか一つでも優れる別の実行がなければ、パレートフロンティアに入ります。",
+        minQuality: "品質の下限", anyQuality: "指定なし", fewestTokens: "最少トークン", fastest: "最短時間", highestQuality: "最高品質",
+        chartIntro: "同等以上の品質でコストが低い結果も、同じコストで品質が高い結果もない点が、パレートフロンティアです。",
+        chartEmpty: "品質と選択中のコストが両方そろった完了結果はありません。", overviewEmpty: "3 指標がそろい、指定した品質を満たす完了結果はありません。",
+        frontier: "パレートフロンティア", otherPass: "その他の完了結果", selectPoint: "印を選ぶと実行結果を確認できます。数字は、重なっている実行の件数です。",
+        runs: "推論強度別の結果", missingHint: "「—」は値が記録されていない項目です。",
+        pass: "完了", fail: "未完了", refused: "拒否", timeout: "時間切れ", incomplete: "未完了",
+        pending: "計測待ち", unmeasured: "未計測", notCallable: "利用不可", reference: "参考値",
+        untested: "未試行", noPass: "完了した試行なし", min: "分", sec: "秒"
+      }
+    };
+
+    const get = id => document.getElementById(id);
+    const label = key => Object.hasOwn(labels[language], key) ? labels[language][key] : key;
+    const present = value => typeof value === "string" && value.trim().length > 0;
+    const metrics = ["tokens", "seconds", "quality"];
+    const chartViews = {
+      overview: { x: "tokens", y: "seconds", measures: metrics },
+      tokens: { x: "tokens", y: "quality", measures: ["tokens", "quality"] },
+      seconds: { x: "seconds", y: "quality", measures: ["seconds", "quality"] }
+    };
+    const missing = "—";
+    let language = "en";
+    let view = "overview";
+    let qualityFloor = "";
+    let fileState = "chooseFile";
+    let fileName = "";
+    let request = 0;
+    let benchmark = null;
+    let activePoint = null;
+
+    function element(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function array(value, valid) {
+      if (!Array.isArray(value) || !value.every(valid)) throw new Error("Invalid benchmark format");
+      return value;
+    }
+
+    function readBenchmark(data) {
+      const rows = array(data?.rows, row => present(row?.model)).map(row => {
+        const pairs = array(row.pairs ?? [], pair => present(pair?.effort) && present(pair.result));
+        const efforts = array(row.efforts ?? [], present);
+        const order = [...new Set([...efforts, ...pairs.map(pair => pair.effort)])];
+        const runs = order.flatMap(effort => {
+          const attempts = pairs.filter(pair => pair.effort === effort);
+          return attempts.length ? attempts : [{ effort, result: "untested" }];
+        });
+        return { model: row.model, host: row.host, status: row.status, runs,
+          first: runs.find(run => run.result === "pass") };
+      });
+      const unavailable = array(data.notCallable ?? [], present);
+      for (const model of new Set(unavailable)) {
+        if (!rows.some(row => row.model === model)) rows.push({ model, status: "notCallable", runs: [] });
+      }
+      return { rows, generated: data.generated, problem: data.problem };
+    }
+
+    function number(value, compact = false) {
+      return new Intl.NumberFormat(language, compact ? { notation: "compact", maximumFractionDigits: 1 }
+        : { maximumFractionDigits: 6 }).format(value);
+    }
+
+    function elapsed(seconds) {
+      const minutes = Math.floor(seconds / 60);
+      const remainder = seconds % 60;
+      const parts = [];
+      if (minutes) parts.push(number(minutes) + label("min"));
+      if (remainder || !minutes) parts.push(number(remainder) + label("sec"));
+      return parts.join(language === "ja" ? "" : " ");
+    }
+
+    function hasMetric(value) {
+      return Number.isFinite(value) && value >= 0;
+    }
+
+    function metric(value, key) {
+      if (!hasMetric(value)) return missing;
+      return key === "seconds" ? elapsed(value) : number(value);
+    }
+
+    function tableRow(row, values) {
+      const name = element("th", "", row.model);
+      name.scope = "row";
+      const context = [row.host, row.status === "reference" ? label("reference") : ""].filter(present);
+      if (context.length) name.append(element("span", "host", context.join(" · ")));
+      const tr = element("tr");
+      tr.append(name, ...values);
+      return tr;
+    }
+
+    function metricCells(run) {
+      return metrics.map(key => element("td", "metric", metric(run?.[key], key)));
+    }
+
+    function showTables(rows) {
+      get("summary-rows").replaceChildren(...rows.map(row => {
+        const status = ["notCallable", "pending", "unmeasured"].includes(row.status) ? row.status : "noPass";
+        return tableRow(row, [element("td", row.first ? "pass" : "muted", row.first?.effort ?? label(status)),
+          ...metricCells(row.first)]);
+      }));
+      const details = rows.flatMap(row => row.runs.map(run => tableRow(row, [
+        element("td", "", run.effort), element("td", run.result === "pass" ? "pass" : "muted", label(run.result)),
+        ...metricCells(run)
+      ])));
+      get("run-rows").replaceChildren(...details);
+      get("runs-panel").hidden = !details.length;
+    }
+
+    function getPoints(rows, chartView, floor) {
+      const { x, y, measures } = chartView;
+      const points = [];
+      for (const row of rows) {
+        for (const run of row.runs) {
+          if (run.result !== "pass" || !measures.every(key => hasMetric(run[key])) || run.quality < floor) continue;
+          points.push({ ...run, model: row.model, host: row.host, status: row.status, id: points.length });
+        }
+      }
+      for (const point of points) {
+        point.frontier = !points.some(other => {
+          const improvement = key => key === "quality" ? other[key] - point[key] : point[key] - other[key];
+          return measures.every(key => improvement(key) >= 0) && measures.some(key => improvement(key) > 0);
+        });
+      }
+      return points.sort((a, b) => a[x] - b[x] || (y === "quality" ? b[y] - a[y] : a[y] - b[y]));
+    }
+
+    function scale(minimum, maximum) {
+      const roughStep = (maximum - minimum) / 4;
+      const unit = 10 ** Math.floor(Math.log10(roughStep));
+      const step = [1, 2, 5, 10].find(multiplier => multiplier >= roughStep / unit) * unit;
+      const start = Math.floor(minimum / step);
+      const end = Math.ceil(maximum / step);
+      return {
+        ticks: Array.from({ length: end - start + 1 }, (_, index) => (start + index) * step),
+        percent: value => 100 * (value / step - start) / (end - start)
+      };
+    }
+
+    function tick(axis, position, text) {
+      const node = element("div", `tick tick-${axis}`);
+      node.style.setProperty("--position", `${position}%`);
+      node.setAttribute("aria-hidden", "true");
+      node.append(element("span", "", text));
+      return node;
+    }
+
+    function runName(run) {
+      const context = [run.host, run.status === "reference" ? label("reference") : ""].filter(present).join(" · ");
+      return `${run.model} · ${run.effort}${context ? ` (${context})` : ""}`;
+    }
+
+    function showBest(points) {
+      const best = get("overview-best");
+      best.hidden = view !== "overview" || !points.length;
+      if (best.hidden) return;
+      const comparisons = [["tokens", "fewestTokens", Math.min], ["seconds", "fastest", Math.min], ["quality", "highestQuality", Math.max]];
+      best.replaceChildren(...comparisons.map(([key, title, bestOf]) => {
+        const value = bestOf(...points.map(point => point[key]));
+        const runs = points.filter(point => point[key] === value).map(runName);
+        const entry = element("div");
+        entry.append(element("dt", "", `${label(title)} · ${metric(value, key)}`), element("dd", "", runs.join(" / ")));
+        return entry;
+      }));
+    }
+
+    function groupOverlapping(points, width, height, markerSize) {
+      // Merge hit areas in screen coordinates so zoom and narrower layouts also stay selectable.
+      const groups = [];
+      for (const point of points) {
+        const matches = groups.filter(group => group.some(other => {
+          const dx = (point.x - other.x) * width / 100;
+          const dy = (point.y - other.y) * height / 100;
+          return Math.hypot(dx, dy) < markerSize;
+        }));
+        for (const group of matches) groups.splice(groups.indexOf(group), 1);
+        groups.push([point, ...matches.flat()]);
+      }
+      return groups;
+    }
+
+    function showChart(rows) {
+      const combined = view === "overview";
+      const chartView = chartViews[view];
+      const points = getPoints(rows, chartView, combined ? Number(qualityFloor) : 0);
+      get("chart-intro").textContent = label(combined ? "overviewIntro" : "chartIntro");
+      get("quality-filter").hidden = !combined;
+      get("chart-empty").hidden = !!points.length;
+      get("chart-empty").textContent = label(combined ? "overviewEmpty" : "chartEmpty");
+      get("chart-content").hidden = !points.length;
+      showBest(points);
+      if (!points.length) return;
+
+      const x = scale(0, Math.max(4, ...points.map(point => point[chartView.x])));
+      const high = Math.max(...points.map(point => point[chartView.y]));
+      const low = combined ? 0 : Math.min(...points.map(point => point[chartView.y]));
+      const padding = Math.max((high - low) / 10, 1);
+      const y = scale(Math.max(0, low - padding), high + padding);
+      const plot = get("plot");
+      get("cost-label").textContent = label(chartView.x);
+      get("vertical-label").textContent = label(chartView.y);
+      const axisLabel = (value, key) => key === "tokens" ? number(value, true) : metric(value, key);
+      plot.replaceChildren(
+        ...y.ticks.map(value => tick("y", 100 - y.percent(value), axisLabel(value, chartView.y))),
+        ...x.ticks.map(value => tick("x", x.percent(value), axisLabel(value, chartView.x)))
+      );
+
+      for (const point of points) {
+        point.x = x.percent(point[chartView.x]);
+        point.y = 100 - y.percent(point[chartView.y]);
+      }
+      const markerSize = Number.parseFloat(getComputedStyle(plot).getPropertyValue("--marker-size"));
+      const groups = groupOverlapping(points, plot.clientWidth, plot.clientHeight, markerSize);
+      const markers = new Map();
+      function showGroup(group) {
+        activePoint = group[0].id;
+        for (const [members, button] of markers) button.setAttribute("aria-pressed", String(members === group));
+        const list = element("ul");
+        for (const point of group) {
+          const item = element("li");
+          const values = metrics.map(key => `${label(key)} ${metric(point[key], key)}`).join(" · ");
+          item.append(element("strong", "", runName(point)), element("p", "subtle", values));
+          if (point.frontier) item.append(element("p", "pass", label("frontier")));
+          list.append(item);
+        }
+        get("point-detail").replaceChildren(list);
+      }
+
+      for (const group of groups) {
+        const frontier = group.find(point => point.frontier);
+        const anchor = frontier ?? group[0];
+        const button = element("button", `point${frontier ? " frontier" : ""}${group.length > 1 ? " cluster" : ""}`,
+          group.length > 1 ? number(group.length) : undefined);
+        button.type = "button";
+        button.style.left = `${anchor.x}%`;
+        button.style.top = `${anchor.y}%`;
+        const description = group.map(runName).join(" / ");
+        button.title = description;
+        button.setAttribute("aria-label", description);
+        button.addEventListener("click", () => showGroup(group));
+        markers.set(group, button);
+        plot.append(button);
+      }
+      showGroup(groups.find(group => group.some(point => point.id === activePoint)) ?? groups[0]);
+    }
+
+    function render() {
+      document.documentElement.lang = language;
+      document.title = label("title");
+      for (const node of document.querySelectorAll("[data-label]")) node.textContent = label(node.dataset.label);
+      for (const [id, value, groupLabel] of [["languages", language, "language"], ["metrics", view, "chartView"]]) {
+        get(id).setAttribute("aria-label", label(groupLabel));
+        for (const button of get(id).querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.value === value));
+      }
+
+      const status = get("file-status");
+      status.classList.toggle("error", fileState === "invalid");
+      status.textContent = fileState === "loaded" ? `${label(fileState)} · ${fileName}` : label(fileState);
+      get("results").hidden = fileState !== "loaded";
+      if (fileState !== "loaded") return;
+
+      get("benchmark-meta").textContent = [benchmark.problem, benchmark.generated].filter(present).join(" · ");
+      showTables(benchmark.rows);
+      const scores = [...new Set(benchmark.rows.flatMap(row => row.runs)
+        .filter(run => run.result === "pass" && hasMetric(run.quality)).map(run => run.quality))].sort((a, b) => a - b);
+      get("quality-floor").replaceChildren(...["", ...scores].map(score => {
+        const option = element("option", "", score === "" ? label("anyQuality") : number(score));
+        option.value = score;
+        return option;
+      }));
+      get("quality-floor").value = qualityFloor;
+      showChart(benchmark.rows);
+    }
+
+    get("languages").addEventListener("click", event => {
+      if (!Object.hasOwn(labels, event.target.value)) return;
+      language = event.target.value;
+      render();
+    });
+    get("metrics").addEventListener("click", event => {
+      if (!Object.hasOwn(chartViews, event.target.value)) return;
+      view = event.target.value;
+      activePoint = null;
+      render();
+    });
+    get("quality-floor").addEventListener("change", event => {
+      qualityFloor = event.target.value;
+      activePoint = null;
+      showChart(benchmark.rows);
+    });
+    new ResizeObserver(() => {
+      if (fileState === "loaded") showChart(benchmark.rows);
+    }).observe(get("plot"));
+    get("choose").addEventListener("click", () => get("file").click());
+    get("file").addEventListener("change", async event => {
+      const file = event.target.files[0];
+      if (!file) return;
+      event.target.value = "";
+      const current = ++request;
+      fileState = "loading";
+      render();
+      try {
+        const data = readBenchmark(JSON.parse(await file.text()));
+        if (current !== request) return;
+        benchmark = data;
+        fileName = file.name;
+        activePoint = null;
+        qualityFloor = "";
+        fileState = data.rows.length ? "loaded" : "empty";
+      } catch {
+        if (current !== request) return;
+        fileState = "invalid";
+      }
+      render();
+    });
+    render();
+  </script>
+</body>
+</html>

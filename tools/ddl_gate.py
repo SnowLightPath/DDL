@@ -5,7 +5,8 @@ The gate's code is `ddl_gate_core.py` beside this file (symbolic links resolved)
 are `ddl_run.py`; the core's docstring documents the events, the subcommands and the decisions. This file
 takes the same arguments: `<event> --runtime claude|codex` for the hook events, and the subcommands status,
 cards, prepare-report, prepare-git-review and the Run words (SUBCOMMANDS below: report, run-start, run-item, snapshot,
-context, keep and the rest).
+context, keep, clock and the rest). `--cwd DIR` before a subcommand (`ddl_gate.py --cwd DIR turn open`) runs it as if
+started in DIR, so that one call alone works for another project.
 
 It exists for start-up time: Python compiles a script's source on every start but loads an imported
 module's compiled bytecode. The launcher keeps bytecode in the private cache `<state dir>/pycache` (the
@@ -33,12 +34,14 @@ MINIMUM = (3, 11)  # the oldest Python the gate runs under
 # silicon and on Intel, and the python.org installer.
 PLACES = ("/opt/homebrew/bin", "/usr/local/bin", "/Library/Frameworks/Python.framework/Versions/Current/bin")
 AGAIN = "DDL_GATE_NEWER_PYTHON"  # set while the gate starts again under a newer Python, so that it never loops
+TROUBLES_BYTES = 64 * 1024  # past this, a gate that cannot load notes no more lines (note_trouble)
 # The words the core answers as subcommands (status, cards, the preparations, and ddl_gate_core.RUN_WORDS). They are
 # named here because a missing core cannot name them; tools/test_ddl_run.py pins them to the core's. Any other
 # first argument, a hook event or not, fails open when the core is missing: a hook must never deny by accident.
 SUBCOMMANDS = ("status", "cards", "prepare-report", "prepare-git-review", "report", "run-start", "run-item",
-               "snapshot", "resources", "measure", "remote", "service", "runner", "restore", "mail", "run-join",
-               "context", "keep", "turn", "conversations", "release", "watch", "brief", "queue")
+               "snapshot", "resources", "measure", "remote", "service", "runner", "table", "restore", "mail",
+               "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief", "queue", "validate",
+               "clock", "note")
 
 
 def cache_path():
@@ -124,13 +127,42 @@ def load_core():
 
 def fail_open(argv, said, warning):
     """A subcommand prints `said` and exits 2; any other first argument, a hook event or not, is allowed with
-    `warning` as the message the host shows: a hook must never deny by accident."""
+    `warning` as the message the host shows: a hook must never deny by accident. A leading `--cwd DIR` (or
+    `--cwd=DIR`) is passed over, so the word after it decides, as for the same call without it."""
+    if argv[:1] == ["--cwd"] or argv[:1] and argv[0].startswith("--cwd="):
+        argv = argv[2:] if argv[0] == "--cwd" else argv[1:]
     if argv[:1] and argv[0] in SUBCOMMANDS:
         print(said, file=sys.stderr)
         return 2
     import json
     print(json.dumps({"systemMessage": warning}))
     return 0
+
+
+def note_trouble(shape):
+    """One line in the user's Field note record, `<grant store>/note/troubles.jsonl` (the store found as
+    ddl_gate_core.grant_store finds it), when the gate's code could not be loaded and so no project is known: the
+    trouble `hook-error`, the step that failed as its rule and the exception's class as its shape, never its message.
+    The file stays small (TROUBLES_BYTES); nothing here raises."""
+    try:
+        import json
+        import time
+        base = os.environ.get("DDL_GATE_GRANT_DIR") or os.path.join(
+            os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state"), "ddl-gate")
+        directory = os.path.join(os.path.abspath(base), "note")
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        path = os.path.join(directory, "troubles.jsonl")
+        if os.path.exists(path) and os.path.getsize(path) > TROUBLES_BYTES:
+            return
+        line = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "what": "hook-error", "rule": "load_core",
+                "shape": shape, "count": 1}
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        try:
+            os.write(fd, (json.dumps(line) + "\n").encode("ascii"))
+        finally:
+            os.close(fd)
+    except Exception:
+        pass
 
 
 def too_old():
@@ -169,6 +201,7 @@ def main(argv):
     try:
         core = load_core()
     except Exception as exc:  # fail-open: a gate whose code is missing or broken must never deny by accident
+        note_trouble(type(exc).__name__)
         problem = "{}: {}".format(type(exc).__name__, exc)
         return fail_open(argv, "DDL gate: the gate's code could not be loaded ({}); install DDL again.".format(problem),
                          "DDL gate: internal error ({}); the call was allowed (fail-open).".format(problem))

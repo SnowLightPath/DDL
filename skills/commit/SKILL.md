@@ -39,7 +39,7 @@ Run the Close scan, then the verification checks:
 
 1. Close scan (Close, steps 1–3): compare the change set with `design.md` the way `/reflect` does (Experience the code revealed, every Binding Decision, Direction stages and Acceptance Gates whose gates are all marked passed, Scopes and Validation), audit the documentation it touches, and check every changed document that has a language counterpart. The findings are D7; a Binding Drift is D8. When nothing is found, say so in one progress line, without `+++DDL_REPORT`, and continue
 2. Once no Binding Drift (D8) is pending, apply the Close changes (D7) to the working tree without a separate approval; they join the change set, and the Git review shows them
-3. Run all validation commands defined in `design.md` and the mechanical gates in Acceptance Gates, if any (Saved output)
+3. Run the gate's `validate`, the mechanical gates in Acceptance Gates included (Saved output)
 4. Secret scan: check the files the commit would include (staged, unstaged, and the untracked files proposed for `Files`) for API keys, tokens, credentials
 5. Check for untracked files that should be included
 
@@ -93,7 +93,7 @@ Choices: use the prepared native question and its exact action labels for one wh
 Only if user specified `remote` or explicitly requested:
 
 1. Verify the reviewed source commit, resolved remote, and destination branch; push only the reviewed operation. A changed or unapproved target returns to Phase 2. A single approval covers the ready commit and its stated push; do not ask again merely because the commit has now been created
-2. On a Card's branch, open the reviewed pull request or mark the Draft's ready, then its page for the human (Git review), and pitch the build, the Card set Try; carry out the decision (Close step 5)
+2. On a Card's branch, open the reviewed pull request or mark the Draft's ready and pitch the build, its page opened when asked (Git review), the Card set Try; carry out the decision (Close step 5)
 3. Report push result and any pull request's state
 
 ## Constraints

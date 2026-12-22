@@ -6,8 +6,8 @@ import walk
 
 ORCHARD = "orchard-conversation"
 SAID = "The harvest calendar now shows the second picking week for the pear growers."
-TITLE = "The owner said the same instruction again"
-CLEAN = "In project A the owner said the same instruction again (2 times in one conversation).\n"
+TITLE = "The principal said the same instruction again"
+CLEAN = "In project A the principal said the same instruction again (2 times in one conversation).\n"
 
 
 class DdlWatchCarriesNoProjectContentTest(unittest.TestCase):

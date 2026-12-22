@@ -17,14 +17,23 @@ git clone https://github.com/SnowLightPath/DDL.git
 bash DDL/bin/install.sh
 ```
 
-Then follow the short project setup for [Claude](./hosts/claude/README.md#quick-start) or [Codex](./hosts/codex/README.md#quick-start). In the Codex GUI, DDL keeps its question open and waits for your answer.
+In the Codex GUI, DDL keeps its question open and waits for your answer.
+
+Use DDL's [model table](./docs/model-table.md) to choose a model and reasoning effort, or [compare quality and token use](./docs/benchmarks/results-page/).
 
 ## First command
 
-Open your project and describe the experience you want with `/draft` (Claude) or `$draft` (Codex). You review the design before it is saved.
+Open your project and type `/ddl` (Claude) or `$ddl` (Codex). Pick how the project runs, then say what to make:
+
+- **Aria**: a folder and its design doc, no Git. Write, build, say what to fix.
+- **Sonata**: Git. One lead takes one draft to one commit.
+- **Symphony**: GitHub, Cards and pull requests, a Turn and a Watch, conversations side by side.
+
+The flow is the same in all three: you see the draft before it is saved, the plan before it is built, and the result before it closes. Moving up later only adds. `/draft` in a folder with no design doc starts as Aria.
 
 | Use it to… | Claude | Codex |
 |---|---|---|
+| Start a project as Aria, Sonata or Symphony | `/ddl` | `$ddl` |
 | Draft the desired experience | `/draft` | `$draft` |
 | Open the Turn that fixes what you find | `/turn` | `$turn` |
 | Open the Watch that reads the field (`/watch close` ends it) | `/watch` | `$watch` |
@@ -38,9 +47,15 @@ Open your project and describe the experience you want with `/draft` (Claude) or
 
 ## The loop
 
-Draft the design, realize it with an approved plan, then close with one review of the final diff. After that, use the work and say what you find; in a project with a Turn section, DDL fixes the findings from ordinary use and delivers each as a small numbered version (x.y.z) you can accept or roll back ([turn](./protocol/turn.md)).
+Draft the design, realize it with an approved plan, then try the result and say what to fix; OK closes the work (in Sonata, OK is the commit you saw as a diff and message). In Symphony, the Turn fixes what you find in ordinary use and delivers each fix as a small numbered version (x.y.z) you can accept or roll back ([turn](./protocol/turn.md)).
 
 How approvals, mandates, Runs and the Git review work is in the host guides: [Claude](./hosts/claude/README.md) and [Codex](./hosts/codex/README.md).
+
+## When DDL gets in your way
+
+Say so in the conversation: DDL writes a Field note from its own records, with nothing from your project.
+You read the whole text before anything is sent, as a public issue under your own GitHub account; DDL sends nothing else.
+To write one by hand, use the [issue form](https://github.com/SnowLightPath/DDL/issues/new?template=field-note.yml).
 
 ## Read more
 
