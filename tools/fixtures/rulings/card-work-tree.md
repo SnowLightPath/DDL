@@ -20,3 +20,17 @@ A Card's work is cut into its own work tree at `.ddl/trees/card-<n>`, below the 
 | Aria, a project that is not a DDL project, any other Git command | answered as before | none: each is read before the refusal and ends it |
 
 A fix acts only on the refused row: it never lets a Card branch's work tree be made outside `.ddl/trees/` where the call shows its place, and never refuses one made below it.
+
+### a-merged-cards-work-tree-stays-while-a-shell-stands-in-it
+- en: In every case where the gate would remove a closed Card's work tree and the call that brings the look runs in that tree, or the record of a conversation still open names it, or a directory in it, as its latest working directory, the tree and its branch stay until a later look finds no such conversation.
+- when: the look at GitHub, or the one right after a merge, finds a Card branch main holds whose clean work tree lies below `.ddl/trees/`; the call's own directory is the one the host gives with it, or the one the shell call names; the other conversations are those the ledger names by a `session-start` line with a record
+- except: a conversation with a `session-end` line since; a record not written to for 24 hours, on Codex for 30 minutes; a record that cannot be read
+- then: nothing is removed and nothing is said; the tree goes at a later look
+- tolerable: a conversation whose record its host never named (Codex may leave it out) is seen only in its own calls: another conversation's look may take the tree from under it. Codex writes no line when a conversation closes, so quiet for 30 minutes counts as closed there, as everywhere in the gate. A closed one keeps its tree up to 30 minutes longer, which costs nothing; one left open and quiet for longer may lose its tree, all of it in main, and its next command there says once that the directory is gone
+
+| Case | Behaviour | Fixed by |
+|---|---|---|
+| a conversation merges from inside the Card's work tree | the tree stays; it goes once the conversation's record names another directory | `test_a_merged_cards_work_tree_stays_while_a_shell_stands_in_it` in `CardsSideBySideTest`, tools/test_ddl_run.py |
+| the conversation that merges has no record the gate knows | the tree stays at that look | the same test |
+| a Codex conversation stands in it, its record written within 30 minutes, then not | the tree stays, then goes | the same test |
+| a pull request closed without merging | must keep its tree, as before | `test_a_pull_request_closed_without_merging_keeps_its_work_tree` in the same class |

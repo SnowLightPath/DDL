@@ -34,7 +34,7 @@ The gate refuses a shell command it cannot read, because what it cannot read cou
 - en: In every case where the Python a member's call carries only reads, computes and changes files, the gate takes that code for no gate call, though it names the gate's files.
 - when: the code stands in a quoted here-document that Python takes on its input, or that `cat` writes to a `.py` file which nothing but Python runs in the same call, or in `-c`; it imports only modules of a fixed list of the standard library (`pathlib`, `re`, `json`, `os`, `shutil` and the like), uses no name that starts a program or loads code (`system`, `exec`, `subprocess`, `importlib`, a `__name__` but the plain ones) and parses; beside it, any program, `python3 -m` of a module named literally, and `py_compile`, `pyflakes` and other checkers over the gate's files; a script in a directory a variable names
 - except: an import of the gate's modules, a path of the ledger (but its work trees), the state or the store in a string of its own, a program it starts, code the gate cannot parse, a body the shell expands, a script that a shell or `xargs` takes, a script whose own name the shell builds
-- then: refused as before; the refusal names the first such word of the code and its line
+- then: refused as before; the refusal names the first such word of the code and its line, or, where no such code is the reason, the first command the gate cannot read
 - tolerable: a script written by one call and run by the next is not read, nor is a path that code builds from parts; code that does not name the gate's files is no question of this rule; a file of the project that has a library module's name is taken for the library's
 
 ### python-that-writes-no-file-reads-what-only-the-gate-writes
@@ -88,6 +88,15 @@ The gate refuses a shell command it cannot read, because what it cannot read cou
 | `grep -l "R-1" -r <store> --include=R-*.json`, a loop of `echo`, `ls`, `jq`, `grep` over the store | passes | `test_a_members_reads_of_the_store_pass_in_any_shape_and_its_writes_do_not` in `PeerMailTest` |
 | `sleep 45; ls "$TMPDIR"`, `for d in $(ls -td "$TMPDIR"x-*); do find $d/p -name "*.jsonl" \| head; done`, `find "$D/p" -type f` | passes | `test_a_wait_and_a_find_below_a_loops_word_only_read` in `PeerMailTest` |
 | `find $d -type f`, `D=$(cat a); find $D/p`, `for d in "$(cat a)"; do find $d/p; done`: the word may hold a blank or be an option of `find` | must stay refused | the same test |
+| a script written and run, then `S=$(grep -n …); sed -n "$S,$((S+28))p"` on the gate's source in the same call | passes: a plain sum is a number, here as in a call of reads alone | `test_a_member_runs_python_that_only_changes_files_in_the_call_that_carries_it` in `PeerMailTest`, tools/test_ddl_gate.py |
+| the same script given to `sh` | must stay refused, naming `sh /tmp/s/edit.py` | the same test |
+| `T=tools/test_ddl_gate.py; python3 $T -k A`: a test's file by a variable set once to its path | passes, as the path written out does | the same test |
+| `T` set twice, by `read`, from `$(…)` or in an `if`; a script named by a sum; `G=tools/ddl_gate.py; python3 $G status` | must stay refused | the same test |
+| `ls -t ~/notes \| head -5; gh issue list --repo <the Cards'> …`, also beside a program that is no reader | the `~/` is read as the home directory, and each part is judged as it would be alone | `test_a_read_of_cards_beside_reads_that_have_nothing_to_do_with_it_is_judged_alone` in `TurnCardTest`, tools/test_ddl_gate.py |
+| `cat ~/notes > ~/report; gh issue list --repo <the Cards'> …` | must not be allowed for the read alone: the part that writes a file is judged as any write | the same test |
+| a literal `gh issue list` beside `for f in a b; do rm /tmp/$f; done` | must stay refused, naming `do rm /tmp/$f` | the same test |
+| `ls <state>/x \| head; python3 -c "import json;print(1)"`: signs between quotes beside a read | passes: they are characters; `$` and a backquote between double quotes are still the shell's | the same test |
+| `cat <report>; gh issue view 11 … --jq '.body, (.comments[] \| .body)'`: a `gh` call that only views, in literal words | answered as that `gh` call alone | the same test |
 | `cat <report> \| tail -c +29001 \| head -c 29000`; a grep of the ledger, `D=<store>/r; wc $D/report.md`, `git log` and `shasum` in one call | passes, and is no recording or sending either | the same test |
 | `grep x <store>/r/report.md; python3 - <<'EOF' …`, its body naming no such place; `ps … \| grep x; ls "$TMPDIR"x-*` | passes: each would alone | the same test |
 | the same loop with `rm`, `find -delete`, or `DDL_GATE_GRANT_DIR=/x ls` | must stay refused | the same test |

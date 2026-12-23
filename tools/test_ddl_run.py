@@ -5831,6 +5831,26 @@ class MailTest(RunFixture):
         self.no("run-join", self.run_id, "--peer", "newcomer", "--runtime", "codex", "--bind", "a" * 32,
                 says="--bind re-binds a peer that joined")
         self.no("run-join", self.run_id, "--peer", "other", "--runtime", "codex", "--lead", says="has its one lead: claude-lead")
+        # The conversation that is bound as the lead, under a name the gate gave it, is told so by the call run-start
+        # printed; another one is refused as before.
+        path = self.run_dir(self.run_id) / "peers.json"
+        kept = path.read_text(encoding="utf-8")
+        bound = json.loads(kept)
+        bound["peers"]["claude-lead"].update(session="s-own", bind=None)
+        path.write_text(json.dumps(bound), encoding="utf-8")
+        join = ("run-join", self.run_id, "--peer", "claude-first", "--runtime", "claude", "--lead")
+        code, stdout, stderr = self.call(*join, CLAUDE_CODE_SESSION_ID="s-own")
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual((json.loads(stdout)["lead"], "bind" in json.loads(stdout)), ("claude-lead", False))
+        self.assertIn("leads the Run already, as claude-lead", stdout)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), bound)
+        self.assertEqual(self.call(*join, CLAUDE_CODE_SESSION_ID="s-other")[0], 2)
+        run = json.loads((self.run_dir(self.run_id) / "run.json").read_text(encoding="utf-8"))
+        ended = dict(run, items=[dict(item, status="done") for item in run["items"]])  # a Run that is over is led no more
+        (self.run_dir(self.run_id) / "run.json").write_text(json.dumps(ended), encoding="utf-8")
+        self.assertEqual(self.call(*join, CLAUDE_CODE_SESSION_ID="s-own")[0], 2)
+        (self.run_dir(self.run_id) / "run.json").write_text(json.dumps(run), encoding="utf-8")
+        path.write_text(kept, encoding="utf-8")
         self.no("run-join", self.run_id, "--peer", "codex-peer", "--runtime", "claude", says="as a codex peer already")
         for name in ("lead", "all", "Upper", "a" * 33, "-x"):
             self.no("run-join", self.run_id, "--peer", name, "--runtime", "claude", says="a peer is named by")
@@ -7055,6 +7075,43 @@ class CardsSideBySideTest(TurnFixture):
         self.assertTrue(os.path.isdir(tree))
         self.assertEqual(self.events("tree-removed"), [])
 
+    def test_a_merged_cards_work_tree_stays_while_a_shell_stands_in_it(self):
+        """The conversation that merged still stands in the Card's work tree, where its next command must run: the tree
+        goes at a later look, once the conversation's record names another directory or it closed."""
+        self.commit("main", {"design.md": self.GITHUB})
+        self.commit("card/155-fix", {"tools/gate.py": "fix\n"})
+        self.git("checkout", "-q", "main")
+        tree = os.path.join(self.root, ".ddl", "trees", "card-155")
+        self.git("worktree", "add", "-q", tree, "card/155-fix")
+        self.fake_gh(pulls=[])
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "merge", "-q", "--no-ff",
+                 "-m", "Merge pull request #156 from acme/card/155-fix", "card/155-fix")
+
+        with mock.patch.dict(os.environ, self.env, clear=True):  # no record is known: the merge's own call tells
+            ddl_gate_core.collide_refresh(self.root, time.time(), merged=True, here=[os.path.join(tree, "tools")])
+        self.assertTrue(os.path.isdir(tree))
+
+        def left(place):
+            record = self.typed("A", "Merge it")
+            with record.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "assistant", "cwd": place, "message": {"role": "assistant"}}) + "\n")
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                ddl_gate_core.collide_refresh(self.root, time.time(), merged=True)
+            return os.path.isdir(tree)
+
+        self.assertTrue(left(tree))
+        self.assertTrue(left(os.path.join(tree, "tools")))
+        self.assertEqual(self.events("tree-removed"), [])
+        record = self.tmp / "records" / "C.jsonl"  # Codex writes no end: its record counts for half an hour
+        record.write_text(json.dumps({"type": "turn_context", "payload": {"cwd": tree}}) + "\n")
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "codex", "C", "session-start", transcript=str(record))
+            self.assertIn(os.path.realpath(tree), ddl_gate_core.standing_places(self.root, time.time()))
+        self.assertTrue(left(self.root))
+        os.utime(record, (time.time() - 1860,) * 2)
+        self.assertFalse(left(self.root))
+        self.assertEqual([row["card"] for row in self.events("tree-removed")], [155])
+
     def test_one_conversation_that_holds_both_cards_of_an_overlap_gets_one_line(self):
         self.commit("main", {"design.md": self.GITHUB})
         self.commit("card/120-gate-table", {"tools/gate.py": "one\n"})
@@ -7935,16 +7992,18 @@ def rules_source(path, env):
 
 
 def public_edition(project):
-    """The project's public edition set up to go to DDL's public repository, as `.public-edition/edition.json` says."""
-    (project / ".public-edition").mkdir()
+    """The project's public edition set up to go to DDL's public repository, as `.public-edition/edition.json` says:
+    the project is DDL's own, whose Watch reads the projects named to it."""
+    (project / ".public-edition").mkdir(exist_ok=True)
     (project / ".public-edition" / "edition.json").write_text(json.dumps({
         "target": "https://someone@github.com/{}.git".format(ddl_gate_core.NOTE_REPOSITORY), "remote": "public-edition",
         "branch": "public", "target_branch": "main", "author": {"name": "Someone", "email": "someone@example.invalid"}}))
 
 
 class WatchTest(TurnFixture):
-    """Watch's words against Claude records written into the test's home, a second DDL project and a third whose
-    instruction file says `→ DDL-WATCH: off`, and a fake gh first on PATH that prints fakebin/view.json (for `pr list`
+    """Watch's words in DDL's own project (public_edition; `alone` makes it any other project, whose Watch reads it
+    alone) against Claude records written into the test's home, a second DDL project and a third whose instruction file
+    says `→ DDL-WATCH: off`, and a fake gh first on PATH that prints fakebin/view.json (for `pr list`
     fakebin/pulls.json, for `issue view` fakebin/card.json when there is one; an empty list without the file). The
     conversation W asked the principal's one approval of a Watch, as /watch asks it (no Run). Where the gate does not read the off line or scan a
     Card's text yet, a stand-in does."""
@@ -7968,7 +8027,16 @@ class WatchTest(TurnFixture):
                        shlex.quote(str(self.tmp / "fakebin"))))
         (self.project / "design.md").write_text("# Project\n\n## GitHub\n\n- Repository: acme/project\n",
                                                 encoding="utf-8")
+        public_edition(self.project)
         self.mandate("W")
+
+    def alone(self, field="runs/ (14 days)", more=""):
+        """The project as any other than DDL's: no public edition, a Turn contract whose Field record is `field`, with
+        the lines `more` added, and its ## GitHub repository."""
+        shutil.rmtree(str(self.project / ".public-edition"))
+        contract = TURN_CONTRACT.replace("~/Documents/App/runs/ (14 days)", field)
+        (self.project / "design.md").write_text(contract.replace("- Mandate:", more + "- Mandate:")
+                                                + "\n## GitHub\n\n- Repository: acme/project\n", encoding="utf-8")
 
     def mandate(self, session, days=30, paths=()):
         """The principal's one approval of a Watch, as /watch asks it in the conversation `session`: a grant of the class
@@ -8101,7 +8169,7 @@ class WatchTest(TurnFixture):
         until = ddl_gate_core.clock_shown(expires, "ja", MACHINE_CLOCK) + "、" + ddl_gate_core.clock_relative(
             expires, None, "ja", bare=True)
         place = "{} = {}（{}、project={}）: 会話 1 件"
-        self.assertEqual(lines[:5] + lines[6:], [
+        self.assertEqual(lines[:5] + lines[6:-1], [  # the last line is DDL's public issues
             "Watch（期限 {}）: この 7 日、2 つのプロジェクトの会話 2 件と台帳を読みました".format(until),
             place.format("プロジェクト A", "project", self.root, ddl_gate_core.project_key(self.root)),
             place.format("プロジェクト B", "other", self.other, ddl_gate_core.project_key(str(self.other))),
@@ -8110,8 +8178,92 @@ class WatchTest(TurnFixture):
             "#43: 閉じてから 2 日、同じ所見 2 回"])
         self.assertRegex(lines[5], r"\[project\] failing-check-[0-9a-f]{8}: プロジェクト B で同じコマンドが 3 回失敗している: "
                                    r"python3 -m unittest tests\Z")
-        self.assertEqual((self.tmp / "fakebin" / "gh.calls").read_text().splitlines(),
+        self.assertEqual((self.tmp / "fakebin" / "gh.calls").read_text().splitlines()[:-1],
                          ["issue view 43 --repo acme/ddl-cards --json number,state,closedAt"])
+
+    def test_the_watch_of_a_project_on_ddl_opens_over_that_project_alone(self):
+        """Outside DDL's own project `watch open` lists no other project: it names the records of use, the command that
+        gathers them and the Cards' repository; another project named with `--projects` is refused in one line before
+        any approval is looked for; the project itself opens, its record keeping that command, whatever its own
+        `→ DDL-WATCH: off` line says, and its scan reads it."""
+        self.alone(more="- Watch: `python3 tools/read_runs.py`\n")
+        self.conversation(self.other, "s-b", [user_text("見ていて")])
+        (self.project / "CLAUDE.md").write_text("# Project\n\n" + MARKER_LINE + "\n→ DDL-WATCH: off\n",
+                                                encoding="utf-8")
+        self.conversation(self.project, "s-a", [user_text("保存を直して")])
+        asked = lambda use: [
+            "このプロジェクトのWatchが読むのは、このプロジェクトだけです", "読むもの: {}と、このプロジェクトの会話の記録".format(use),
+            "走らせるもの: 記録を集めるコマンド（python3 tools/read_runs.py）", "書くもの: acme/projectのCard",
+            "開くとき: watch open --projects project"]
+        self.assertEqual(self.watching("open", "--language", "ja"),
+                         asked("使われたときの記録（runs/。まだ無い。現れたら次の読みから読む）"))
+        (self.project / "runs" / "v1").mkdir(parents=True)
+        (self.project / "runs" / "v1" / "run.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(self.watching("open", "--language", "ja"), asked("使われたときの記録（runs/、14日ぶん）"))
+        for word, session in (("other", "Z"), ("project,{}".format(self.other), "W")):
+            with self.subTest(word=word):
+                self.refused_watch("open", "--projects", word, session=session,
+                                   says="This project's Watch reads this project alone")
+        self.assertFalse((self.grants / "watch").exists())
+        opened = self.watching("open", "--projects", "project", "--language", "ja")
+        self.assertRegex(opened[0], r"\AWatchを開きました: このプロジェクトを読みます（期限 .+）\Z")
+        self.assertEqual(opened[1:], ["読むもの: 使われたときの記録（runs/、14日ぶん）と、このプロジェクトの会話の記録"])
+        record = self.watch_record()
+        self.assertEqual((record["projects"], record["collect"]), ([self.root], "python3 tools/read_runs.py"))
+        path = self.grants / "watch" / (record["id"] + ".json")
+        path.write_text(json.dumps(dict(record, projects=[str(self.other)])))  # as a version before this one opened it
+        self.assertNotIn(str(self.other), "\n".join(self.watching("scan") + self.watching("live")))
+        path.write_text(json.dumps(record))
+        notebook = (self.project / "design.md").read_text(encoding="utf-8")
+        (self.project / "design.md").write_text(notebook.replace("read_runs.py", "read_all.py"), encoding="utf-8")
+        self.refused_watch("open", "--projects", "project", says="no longer the one approved (now python3 tools/read_all.py)")
+        (self.project / "design.md").write_text(notebook, encoding="utf-8")
+        self.assertIn("project（{}、project={}）: 会話1件".format(self.root, ddl_gate_core.project_key(self.root)),
+                      self.watching("scan", "--language", "ja"))
+
+    def test_no_watch_opens_where_the_project_lacks_what_it_needs(self):
+        """A project with no ## Turn, a contract with a key malformed, no ## GitHub, or one that runs as Sonata opens no
+        Watch, and one line names what is missing."""
+        self.alone()
+        notebook, guide = self.project / "design.md", self.project / "CLAUDE.md"
+        whole, marked = notebook.read_text(encoding="utf-8"), guide.read_text(encoding="utf-8")
+        for text, line, says in (
+                ("# App\n\n## GitHub\n\n- Repository: acme/project\n", "", "the design doc lacks ## Turn"),
+                (whole.replace("runs/ (14 days)", "runs/"), "", "lacks Field record in its ## Turn"),
+                (whole.partition("## GitHub")[0], "", "the design doc lacks ## GitHub"),
+                (whole, "→ DDL-SONATA\n", "this project runs as Sonata")):
+            with self.subTest(says=says):
+                notebook.write_text(text, encoding="utf-8")
+                guide.write_text(marked + line, encoding="utf-8")
+                self.refused_watch("open", says=says)
+                self.refused_watch("open", "--projects", "project", says=says)
+
+    def test_a_watch_counts_the_cards_its_own_projects_watches_raised_and_taken_lists_them(self):
+        """The scan of a project's Watch counts the closed Card it raised from its own conversations, says that a
+        finding of the records of use is counted by reading them, and leaves out a Card DDL's Watch raised from the project;
+        `watch --taken` lists the project's own Cards with nothing carried."""
+        self.alone()
+        self.watching("open", "--projects", "project")
+        watch = self.watch_record()["id"]
+        (self.grants / "watch" / "W-{}.json".format("0" * 12)).write_text(json.dumps({
+            "id": "W-" + "0" * 12, "host": "claude", "session": "D", "project": str(self.other),
+            "projects": [self.root], "opened": STAMP, "expires": STAMP}))
+        (self.grants / "watch" / "cards.jsonl").write_text("".join(json.dumps(dict(
+            {"repo": "acme/project", "project": self.root, "at": STAMP, "watch": watch}, **row)) + "\n" for row in (
+                {"card": 46, "key": "failing-check-0a1b2c3d"}, {"card": 47, "key": "field-export-stops"},
+                {"card": 9, "key": "said-again", "repo": "acme/ddl-cards", "watch": "W-" + "0" * 12})))
+        (self.tmp / "fakebin" / "view.json").write_text(json.dumps(
+            {"number": 46, "title": "The project's export stops", "body": "project stops in src/export.py",
+             "comments": [], "state": "CLOSED", "closedAt": ddl_gate_core.utc_stamp(time.time() - 2 * 86400)}))
+        self.assertEqual([line for line in self.watching("scan") if line.startswith("#")], [
+            "#46: 2 days since it closed, the same finding 0 times",
+            "#47: 2 days since it closed; a finding of the records of use is counted by reading the new ones"])
+        (self.grants / "watch" / "cards.jsonl").write_text(json.dumps(
+            {"card": 46, "repo": "acme/project", "project": self.root, "key": None, "at": STAMP,
+             "watch": watch}) + "\n")
+        self.assertEqual(self.watching("--taken", "project")[0],
+                         "Cards raised from project's conversations: 1: #46. Names, files and conversation sentences "
+                         "carried: 0")
 
     def public_issues(self, *issues):
         """The project publishing to DDL's public repository, and its open issues the fake gh lists, each (number,
@@ -8333,6 +8485,222 @@ class WatchTest(TurnFixture):
         self.assertEqual(said(self.watching("live")), [
             "project A · claude-N (new):", "  principal: A conversation that started after the last reading.",
             "project B · claude-L:", "  principal: Build it again."])
+
+    def checks(self, session, *ran, prompts=()):
+        """A live conversation `session` of the project, its record holding shell calls `ran`, [(seconds ago, command,
+        failed)], and what the principal typed, `prompts` [(seconds ago, text)], in time order; the moments, by the
+        seconds ago given."""
+        now, rows = time.time(), []
+        for n, (ago, command, failed) in enumerate(ran):
+            said = {"type": "tool_result", "tool_use_id": "t{}".format(n), "is_error": failed,
+                    "content": "Exit code 1\nFAILED" if failed else "OK"}
+            rows += [(ago, context_reply("m{}".format(n), 10, context_call("t{}".format(n), "Bash", command=command))),
+                     (ago, {"type": "user", "message": {"role": "user", "content": [said]}})]
+        rows += [(ago, user_text(text)) for ago, text in prompts]
+        path = self.home / ".claude" / "projects" / ddl_run.claude_folder(self.root) / (session + ".jsonl")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(dict(row, cwd=self.root, timestamp=ddl_gate_core.utc_stamp(now - ago))) + "\n"
+                                for ago, row in sorted(rows, key=lambda row: -row[0])), encoding="utf-8")
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", session, "session-start", transcript=str(path))
+        return {ago: now - ago for ago, *_ in list(ran) + list(prompts)}
+
+    def used(self, name, ago):
+        """A record of use `runs/<name>` of the project, written `ago` seconds ago."""
+        path = self.project / "runs" / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text('{"words": "' + "a person's words " * 4 + '"}', encoding="utf-8")
+        os.utime(str(path), (time.time() - ago,) * 2)
+        return os.stat(str(path)).st_mtime
+
+    def test_watch_live_of_a_project_lists_new_records_of_use_and_a_check_failing_in_a_row(self):
+        """The reading of a project's own Watch: the records of use new since the last one, the conversation live there,
+        its new lines under the project's own name, a check that failed three times with no success between, how many
+        calls the gate refused, and the next reading with the command before it. The next reading tells none of it
+        again; a check that passed in between is no finding."""
+        self.alone(more="- Watch: `python3 tools/read_runs.py`\n")
+        self.watching("open", "--projects", "project")
+        first, last = self.used("a.json", 7200), self.used("b.json", 60)
+        at = self.checks("T", *[(ago, "make check", True) for ago in (300, 240, 180)],
+                         *[(ago, "make lint", ago != 200) for ago in (260, 230, 200, 170, 140)])
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", "T", "denied", rule="grant", tool="Edit", toolUseId="t9")
+        words, today = ddl_run.WATCH_WORDS["ja"], "{:02d}-{:02d}".format(
+            *ddl_gate_core.clock_wall(time.time(), MACHINE_CLOCK["zone"])[1:3])
+        shown = lambda one, other=None, day=None: ddl_run.moments_shown(words, one, other or one, MACHINE_CLOCK, day)
+        dates = {shown(moment)[:5] for moment in (first, last)}
+        lines, hour = self.watching("live", "--language", "ja"), lambda ago: ddl_gate_core.clock_hour(at[ago], MACHINE_CLOCK)
+        ends = ddl_run.watch_until(ddl_gate_core.iso_seconds(self.watch_record()["expires"]), "ja", time.time(),
+                                   MACHINE_CLOCK)
+        errors = ["  {} エラー: {} · Exit code 1".format(hour(ago), "make lint" if ago in (260, 230, 170, 140) else
+                                                        "make check") for ago in (300, 260, 240, 230, 180, 170, 140)]
+        self.assertEqual(lines[1:], [
+            "使われたときの記録: 新しい記録2件（{}）".format(shown(first, last))] + [
+            "  {} runs/{}".format(shown(moment, day=None if len(dates) > 1 else shown(first)[:5]), name)
+            for moment, name in ((first, "a.json"), (last, "b.json"))] + [
+            "いま動いている会話: claude-T", "project · claude-T:"] + errors + [
+            next(line for line in lines if "ゲートが断った（grant）: Edit" in line), "所見1件:",
+            "[project] {}: 同じ確かめが3回続けて落ちている（Claude、{}）: make check".format(
+                ddl_run.finding_key("failing-check", self.root, "make check"), shown(at[300], at[180], today)),
+            "DDLのこと1件（ゲートの断りなど）は、このプロジェクトのCardにしない",
+            "次の読み: 10分後。その前に記録を集める: python3 tools/read_runs.py"])
+        self.assertEqual(lines[0], "Watch live（期限 {}）: いま動いている会話1件、新しい行8".format(ends))
+        self.assertEqual(self.watching("live", "--language", "ja")[1:], [
+            "使われたときの記録: 新しい記録はありません", "いま動いている会話: claude-T",
+            "次の読み: 10分後。その前に記録を集める: python3 tools/read_runs.py"])
+        record = self.watch_record()  # the same Watch as a Codex conversation, which nothing wakes
+        (self.grants / "watch" / (record["id"] + ".json")).write_text(json.dumps(dict(record, host="codex")))
+        code, stdout, stderr = self.call("watch", "live", "--language", "ja", CLAUDE_CODE_SESSION_ID="",
+                                         CODEX_THREAD_ID="W")
+        self.assertEqual((code, stdout.splitlines()[-1]), (
+            0, "次の読み: この会話に次に話しかけたとき。その前に記録を集める: python3 tools/read_runs.py"), stderr)
+        utc, moment = {"zone": ddl_gate_core.clock_zone("UTC")}, ddl_gate_core.iso_seconds
+        self.assertEqual([ddl_run.moments_shown(words, moment(one), moment("2026-12-23T18:40:00Z"), utc, day)
+                          for one, day in (("2026-12-23T09:10:00Z", None), ("2026-12-22T23:10:00Z", None),
+                                           ("2026-12-23T09:10:00Z", "12-23"), ("2026-12-23T18:40:00Z", None))],
+                         ["12-23 09:10〜18:40", "12-22 23:10〜12-23 18:40", "09:10〜18:40", "12-23 18:40"])
+
+    def test_a_watch_lists_twenty_new_records_of_use_a_reading_and_the_rest_next_time(self):
+        """The records of use come at most twenty a reading, the latest first picked; the rest, and one changed since, come
+        at the next, also from the project's next Watch; one older than the contract's days never does, and a reading
+        from another conversation takes nothing from the Watch's own."""
+        self.alone()
+        self.watching("open", "--projects", "project")
+        self.assertEqual(self.watching("scan")[1], "Records of use: none yet (runs/)")
+        self.used("old.json", 15 * 86400)
+        for n in range(23):
+            self.used("r{:02d}.json".format(n), 3600 + 60 * n)
+
+        def listed(session="W"):
+            lines = self.watching("scan", session=session)
+            return lines[1], [line.split("/")[-1] for line in lines if line.startswith("  ")]
+        for session in ("Z", "W"):
+            head, names = listed(session)
+            self.assertRegex(head, r"\ARecords of use: 20 new \(.+\)\. 3 more at the next reading\Z")
+            self.assertEqual(names, ["r{:02d}.json".format(n) for n in range(19, -1, -1)])
+        self.used("r05.json", 30)
+        self.watching("close")
+        self.watching("open", "--projects", "project")
+        self.assertEqual(listed()[1], ["r22.json", "r21.json", "r20.json", "r05.json"])
+        self.assertEqual(listed(), ("Records of use: none new", []))
+        for n in range(22):  # two wait for the next reading, and grow older than the contract's days before it
+            self.used("s{:02d}.json".format(n), 14 * 86400 - 600 - n)
+        listed()
+        for name in ("s00.json", "s01.json"):
+            self.used(name, 14 * 86400 + 600)
+        self.assertEqual(sorted(listed()[1]), ["s00.json", "s01.json"])
+
+    def test_watch_scan_of_a_project_finds_its_own_trouble_and_counts_ddls_apart(self):
+        """The scan of a project's own Watch: a check that failed in a row and what the principal said again are
+        findings of the project, the same check with or without the gate's `keep`; a refusal by the gate is only counted
+        and a call of the gate itself that keeps failing is no finding; a closed Card's finding counts by the run of
+        failures, not by each, and only when enough of them came after it closed."""
+        self.alone()
+        self.watching("open", "--projects", "project")
+        gate_call = 'python3 "$HOME/.claude/hooks/ddl_gate.py" {}'.format
+        self.checks("T", (900, "make check", True), (800, gate_call("keep --language ja -- make check"), True),
+                    (700, "make check", True), (600, "make check", False), (500, "make lint", True),
+                    *[(ago, gate_call("run-item N-1 w1 done"), True) for ago in (450, 440, 430)],
+                    prompts=((400, "Save it as a draft"), (300, "save it  as a draft")))
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", "T", "denied", rule="grant", tool="Edit", toolUseId="t9")
+        beside = gate_call("keep -- make check && make lint")  # which of the two failed, the line does not say
+        self.assertEqual([ddl_run.check_line(line) for line in (gate_call("keep -- make check"), beside)],
+                         ["make check", beside])
+        key = ddl_run.finding_key("failing-check", self.root, "make check")
+        (self.grants / "watch" / "cards.jsonl").write_text(json.dumps(
+            {"card": 46, "repo": "acme/project", "project": self.root, "key": key, "at": STAMP,
+             "watch": self.watch_record()["id"]}) + "\n")
+        (self.tmp / "fakebin" / "view.json").write_text(json.dumps(
+            {"number": 46, "state": "CLOSED", "closedAt": ddl_gate_core.utc_stamp(time.time() - 86400 - 60)}))
+        lines = self.watching("scan")
+        self.assertEqual(lines[3:5], ["Live conversations: claude-T", "2 findings:"])
+        self.assertRegex(lines[5], r"\A\[project\] said-again-[0-9a-f]{8}: the principal said the same thing again "
+                                   r"\(Claude, 2 times, .+\): Save it as a draft\Z")
+        self.assertRegex(lines[6], r"\A\[project\] " + key + r": the same check failed 3 times in a row \(Claude, .+\): "
+                                   r"make check\Z")
+        self.assertEqual(lines[7:], ["1 of DDL's own (a refusal of its gate, …): no Card of this project",
+                                     "#46: 1 days since it closed, the same finding 1 times"])
+        (self.tmp / "fakebin" / "view.json").write_text(json.dumps(
+            {"number": 46, "state": "CLOSED", "closedAt": ddl_gate_core.utc_stamp(time.time() - 750)}))
+        self.assertEqual(self.watching("scan")[-1], "#46: 0 days since it closed, the same finding 0 times")
+
+    def test_a_codex_conversation_is_read_as_codex_writes_it_now(self):
+        """A Codex conversation of the project in the form Codex writes (0.171 to 0.180 seen): what the person said and
+        each command that ran are completed items, and the script that ran them says nothing the reading could use. A
+        check that failed three times in a row, one of its runs still going between, and the same words said twice are
+        findings; a turn that `codex exec` started and an answer to a question are not the person's words; the live
+        reading prints the words and the failures."""
+        self.alone()
+        self.watching("open", "--projects", "project")
+        now, ran = time.time(), []
+        event = lambda **payload: {"type": "event_msg", "payload": payload}
+        item = lambda turn, **fields: event(type="item_completed", turn_id=turn, item=fields)
+        said = lambda text, turn="t1": item(turn, type="UserMessage", content=[{"type": "text", "text": text}])
+        for code in (1, 1, None, 1):
+            ran += [{"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "call_id": "c",
+                                                          "input": "text(await tools.exec_command({cmd: 'make check'}))"}},
+                    item("t1", type="CommandExecution", command=["/bin/zsh", "-lc", "make check"], exit_code=code,
+                         status="failed" if code else "completed", aggregated_output="2 tests failed\n"),
+                    {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c", "output": [
+                        {"type": "input_text", "text": "Script completed\nWall time 0.3 seconds\nOutput:\n"}]}}]
+        answer = "<send_user_message_question_reply>" + json.dumps([{
+            "questionItemId": json.dumps(["request_user_input_async", "q1", 0]), "question": "Merge it?",
+            "answer": "Merge the pull request"}]) + "</send_user_message_question_reply>"
+        rows = [{"type": "session_meta", "payload": {"id": "K", "cwd": self.root, "cli_version": "0.180.0"}},
+                event(type="task_started", turn_id="t1"), said("Fix the save button"), said(answer)] + ran + [
+            said(answer), said("fix the  save button"),
+            event(type="task_started", turn_id="t2", turn_attribution={"turn_id": "t2", "turn_trigger": "exec"}),
+            said("Review the change", "t2"), said("Review the change", "t2")]
+        path = self.home.joinpath(".codex", "sessions", *time.strftime("%Y/%m/%d", time.localtime(now)).split("/"),
+                                  "rollout-k.jsonl")
+        path.parent.mkdir(parents=True)
+        path.write_text("".join(json.dumps(dict(row, timestamp=ddl_gate_core.utc_stamp(now - 300 + n))) + "\n"
+                                for n, row in enumerate(rows)), encoding="utf-8")
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "codex", "K", "session-start", transcript=str(path))
+        for word in ("scan", "live"):
+            with self.subTest(word=word):
+                lines = self.watching(word)
+                found = [line.split(": ", 1)[1] for line in lines if line.startswith("[project]")]
+                self.assertEqual(len(found), 2, lines)
+                self.assertRegex(found[0], r"\Athe principal said the same thing again \(Codex, 2 times, .+\): Fix the save")
+                self.assertRegex(found[1], r"\Athe same check failed 3 times in a row \(Codex, .+\): make check\Z")
+        self.assertEqual([line.split(" ", 3)[3] for line in lines if re.match(r"  [0-9]{2}:[0-9]{2} ", line)], [
+            "principal: Fix the save button", "principal: Merge the pull request"] + [
+            "error: make check · 2 tests failed"] * 3 + ["principal: Merge the pull request", "principal: fix the save button"])
+
+    def test_ddls_watch_leaves_a_projects_own_trouble_to_the_watch_open_there(self):
+        """While a watched project's own Watch is open and its conversation not silent, DDL's scan lists none of that
+        project's own findings and says why, and `watch tell` sends nothing; once that conversation closed, both are as
+        before."""
+        self.watching("open", "--projects", str(self.other))
+        failing = []
+        for n in range(3):
+            failing += [context_reply("m{}".format(n), 10, context_call("t{}".format(n), "Bash", command="make check")),
+                        {"type": "user", "message": {"role": "user", "content": [
+                            {"type": "tool_result", "tool_use_id": "t{}".format(n), "is_error": True,
+                             "content": "Exit code 1"}]}}]
+        self.conversation(self.other, "s-b", failing)
+        place = os.path.realpath(str(self.other))
+        (self.grants / "watch" / "W-{}.json".format("0" * 12)).write_text(json.dumps({
+            "id": "W-" + "0" * 12, "host": "claude", "session": "V", "project": place, "projects": [place],
+            "opened": STAMP, "expires": ddl_gate_core.utc_stamp(time.time() + 86400)}))
+
+        def ledger(kind):
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                ddl_gate_core.ledger_event(place, "claude", "V", kind)
+        told = lambda: self.watching("tell", "--project", str(self.other), "--text", "make check keeps failing")
+        ledger("prompt")
+        lines = self.watching("scan")
+        self.assertTrue(lines[1].endswith(" · its own Watch is open (the project's own trouble is left to it)"), lines)
+        self.assertFalse([line for line in lines if line.startswith("[project]")])
+        self.assertEqual(told(), ["project A has its own Watch open: the project's own trouble is left to it, and "
+                                  "nothing was told"])
+        self.assertFalse((self.other / ".ddl" / "messages").exists())
+        ledger("session-end")
+        self.assertTrue([line for line in self.watching("scan") if line.startswith("[project] failing-check-")])
+        self.assertIn("has no Turn running", told()[0])
 
     def test_watch_live_reports_a_codex_call_that_failed_after_the_reading_that_saw_the_call(self):
         """A call is in the record at one reading, its failed result at the next: that reading reports the failure and

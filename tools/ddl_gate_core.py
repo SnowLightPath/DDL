@@ -1403,6 +1403,7 @@ PEER_UNREAD = (" This command names the gate's files where they may run: in code
                "in one call{}. To read or change a file another way, use the reading or editing tools; to run the "
                "gate, call it alone in literal words.")
 PEER_CODE = "; this one does not pass, for {}"  # what code_acts names of the Python the call carries
+PEER_PART = "; here the gate cannot read `{}`"  # the first part of any other such command that gate_run cannot read
 # Python the gate reads as only reading, computing and changing files (code_acts): the modules it may import, the
 # names of a module's or an object's that start a program or load code, and the built-in names that run a text.
 CODE_MODULES = frozenset(("__future__", "ast", "base64", "collections", "copy", "csv", "dataclasses", "datetime",
@@ -5174,6 +5175,27 @@ def advance_review(key, marker, current, *, replacement=None, approved=False):
         os.close(lock)
 
 
+def renew_marker(key, original, ident, queued, holds, card, at, owner):
+    """Take the question `ident` into the marker of the open question `original` that it asks again, as one of its
+    askings, and as the current one when it is `queued`; what the marker holds becomes the new question's `holds` and
+    `card` when that one holds anything, and the conversation that prepared it, `owner` (preparing_conversation), the
+    marker's, so that the end of the older one's withdraws nothing (withdraw_markers). Under the lock an answer takes too (settle_provisional): False, with nothing
+    written, when the older question was answered meanwhile."""
+    lock = open_lock(os.path.join(grant_store(), key, "queued"))
+    try:
+        take_lock(lock)
+        latest = open_markers(key).get(original)
+        if latest is None:
+            return False
+        latest.update(ids=latest["ids"] + [ident], updatedAt=at, **({"current": ident} if queued else {}), **owner)
+        if holds and holds != latest.get("holds"):
+            latest.update(holds=holds, card=card or latest.get("card"))
+        write_marker(key, latest)
+        return True
+    finally:
+        os.close(lock)
+
+
 def write_marker(key, body):
     """Write the marker of an open queued question, privately (0600), whole or not at all."""
     store = grant_store()
@@ -5190,24 +5212,49 @@ def write_marker(key, body):
     os.replace(scratch, path)
 
 
-def validated_replaces(replaces, key, holds, provisional, decision, labels):
+def same_hold(old, holds, root):
+    """True when a question with the `holds` {run, items} (None for none) holds what the open marker `old` does: the
+    same Run and items, or none; or, once the marker's Run is no longer open (finished, or a Turn a later one renewed,
+    run_is_open), its Card (question_card), else items of the same names, in another Run."""
+    theirs, mine = old.get("holds") or {}, holds or {}
+    same_items = sorted(map(str, theirs.get("items") or [])) == sorted(map(str, mine.get("items") or []))
+    if theirs.get("run") == mine.get("run"):
+        return same_items
+    if not theirs or not mine or run_is_open(root, theirs.get("run")):
+        return False
+    card = question_card(root, holds)
+    return old["card"] == card if type(old.get("card")) is int and type(card) is int else same_items
+
+
+def open_twin(key, root, decision, labels, pull, holds):
+    """The marker of an open queued question (open_markers) that a question prepared without `replaces` asks again, or
+    None: the same decision line and option labels, on the same pull request `pull` or none, that holds the same
+    (same_hold), or one of the two holds nothing. The answer to either settles both, so the person is asked once. One
+    that stands alone (the marker's `alone`: it asks a mandate or a confirmation, goes ahead provisionally, or pitches
+    another project's pull request; one written before markers said so may) is no such one, since its answer decides
+    more than its words."""
+    for old in open_markers(key).values():
+        if str(old["id"]).startswith("R-") and old.get("alone") is False and old.get("decision") == decision and old.get("options") == labels \
+                and old.get("pull") == pull and (not holds or not old.get("holds") or same_hold(old, holds, root)):
+            return old
+    return None
+
+
+def validated_replaces(replaces, key, holds, provisional, decision, labels, root=None, pull=None):
     """The original of the open queued question `replaces` asks again, when it is the same question: this project's,
-    with the same Run and items (or none), the same provisional snapshot (or none), the same decision line and the
-    same option labels. ValueError otherwise."""
+    which holds the same (same_hold), with the same provisional snapshot (or none), the same decision line, the same
+    option labels and the same pull request of this project, `pull`, or none. ValueError otherwise."""
     markers = open_markers(key)
     original = next((name for name, record in markers.items() if isinstance(replaces, str) and replaces in record["ids"]),
                     None)
     if original is None:
         raise ValueError("replaces names an open queued question of this project, by its report ID.")
-    old, mine = markers[original], holds or {}
-    theirs = old.get("holds") or {}
-    same_holds = theirs.get("run") == mine.get("run") and \
-        sorted(map(str, theirs.get("items") or [])) == sorted(map(str, mine.get("items") or []))
-    if not same_holds or bool(old.get("provisional")) != bool(provisional) \
+    old = markers[original]
+    if not same_hold(old, holds, root) or bool(old.get("provisional")) != bool(provisional) \
             or old.get("snapshot") != (provisional or {}).get("snapshot") or old.get("decision") != decision \
-            or old.get("options") != labels:
-        raise ValueError("replaces asks the same question again: the same Run and items, snapshot, decision line and "
-                         "option labels as {}.".format(replaces))
+            or old.get("options") != labels or old.get("pull") != pull:
+        raise ValueError("replaces asks the same question again: the same Run and items, snapshot, decision line, "
+                         "option labels and pull request as {}.".format(replaces))
     return original
 
 
@@ -5552,6 +5599,7 @@ def prepare_report(runtime, data):
                        project is not None and project_decision(os.getcwd()).get("runs") == "sonata")
     promote = plan_promotion(language) if grant is not None and not turn else None
     optional = {key: data[key] for key in REPORT_OPTIONAL_KEYS if data.get(key) is not None}
+    original = twin = None
     if optional:
         root = cwd_ledger()[0]
         if project is None or root is None:
@@ -5560,12 +5608,12 @@ def prepare_report(runtime, data):
             validated_holds(optional["holds"], root)
         if "queue" in optional and optional["queue"] is not True:
             raise ValueError("queue is true when given: the question waits to be asked in a batch.")
-        original = None
         if "replaces" in optional:
             if optional.get("queue") is not True:
                 raise ValueError("replaces goes with queue: true: it asks an open queued question again.")
             original = validated_replaces(optional["replaces"], project, optional.get("holds"), optional.get("provisional"),
-                                          data["decision"], [o["label"] for o in options])
+                                          data["decision"], [o["label"] for o in options], root,
+                                          pull["number"] if pull and not pull.get("project") else None)
         if "provisional" in optional:
             if multi:
                 raise ValueError("a provisional report takes one answer: its first option is the one gone ahead with.")
@@ -5575,6 +5623,12 @@ def prepare_report(runtime, data):
         else None  # while the conversation's work runs: refused, or a pitch held to its Card's items
     if held:
         optional["holds"] = validated_holds(held, ledger)
+    if ledger is not None and project is not None and not {"replaces", "provisional"} & set(optional) \
+            and grant is None and confirm is None and not (pull and pull.get("project")):
+        twin = open_twin(project, ledger, data["decision"], [o["label"] for o in options],
+                         pull["number"] if pull else None, optional.get("holds"))
+        if twin:  # the same question waits already: this one takes its place, as with `replaces`
+            original, optional["replaces"] = twin["id"], twin["current"]
     record = {"version": REPORT_VERSION, "runtime": runtime, "language": language,
               "nonce": secrets.token_hex(NONCE_BYTES), "createdAt": created,
               **{key: data[key] for key in REPORT_LINE_KEYS},
@@ -5590,22 +5644,24 @@ def prepare_report(runtime, data):
     (directory / "report.md").write_bytes(text)
     record.update(question=question, nativeRequest=request, reportHash=hashlib.sha256(text).hexdigest())
     (directory / "report.json").write_text(review_json(record) + "\n", encoding="utf-8")
-    if "queue" in optional:  # open until its answer: Stop names it while it is not asked, its holds stay held, and
-        ident = "R-" + record["id"]  # a provisional one keeps every exit waiting
-        old = open_markers(project).get(original) if "replaces" in optional else None
-        if old:  # asked again: the original's marker, taken over
-            body = dict(old, current=ident, ids=old["ids"] + [ident], updatedAt=utc_stamp(created))
-        else:
-            body = {"id": ident, "current": ident, "ids": [ident], "holds": optional.get("holds"),
-                    "provisional": "provisional" in optional,
-                    "snapshot": optional["provisional"]["snapshot"] if "provisional" in optional else None,
-                    "decision": record["decision"], "options": [option["label"] for option in record["options"]],
-                    "createdAt": utc_stamp(created), **preparing_conversation(runtime),
-                    "card": question_card(ledger, optional.get("holds")),
-                    "pull": pull["number"] if pull and not pull.get("project") else None}
-        write_marker(project, body)
+    ident, holds = "R-" + record["id"], optional.get("holds")
+    if original:  # asked again: a queued one takes the original's marker over; one asked at once leaves the original
+        # waiting until the answer to either (asked_entry's `settles`). Answered meanwhile, it is not asked.
+        renew_marker(project, original, ident, "queue" in optional, holds, question_card(ledger, holds),
+                     utc_stamp(created), preparing_conversation(runtime))
+    elif "queue" in optional:  # open until its answer: Stop names it while it is not asked, its holds stay held, and
+        # a provisional one keeps every exit waiting
+        write_marker(project, {
+            "id": ident, "current": ident, "ids": [ident], "holds": holds, "provisional": "provisional" in optional,
+            "snapshot": optional["provisional"]["snapshot"] if "provisional" in optional else None,
+            "decision": record["decision"], "options": [option["label"] for option in record["options"]],
+            "createdAt": utc_stamp(created), **preparing_conversation(runtime), "card": question_card(ledger, holds),
+            "pull": pull["number"] if pull and not pull.get("project") else None,
+            "alone": bool(grant is not None or confirm is not None or "provisional" in optional
+                          or pull and pull.get("project"))})
     return {"reportId": "R-" + record["id"], "report": str(directory / "report.md"), "question": question,
             "nativeRequest": request, **({"holds": held} if held else {}),
+            **({"replaces": twin["current"]} if twin else {}),
             **({"note": " · ".join(said.format(pull["number"], why) for said, why in (
                 (BRINGS_UNREAD, unread), (REMARKS_UNREAD, unseen)) if why)} if unread or unseen else {})}
 
@@ -6627,6 +6683,10 @@ def own_tree_steps(runtime, tree):
 # them by name.
 UNCOVERED_HINT = (" Staged outside the mandate's paths: {}. Unstage them to commit inside the mandate, or prepare a "
                   "Git review to commit them as they are.")
+# The same for the /draft mandate of the conversation, with the two paths its commit takes (draft_git).
+DRAFT_UNCOVERED_HINT = (" Staged outside the /draft mandate: {}. The draft's commit takes only the notebook and its "
+                        "history, `{}` and `{}`, on a `card/<issue>-<slug>` branch. Unstage the rest to commit the "
+                        "proposal, or prepare a Git review to commit them as they are.")
 UNCOVERED_SHOWN = 5
 # The commit that would end a merge of something else than the mandate ends (commit_call's answer MERGING).
 MERGING = "merging"
@@ -6642,13 +6702,15 @@ OUTGROWN_LINE = {"pr": "Turn mandate {}: made before ## GitHub named {}, it hold
 HOOKED_HINT = " The mandate does not cover this commit because of a hook it may run: {}."
 
 
-def uncovered_hint(uncovered):
+def uncovered_hint(uncovered, drafted=None):
     """UNCOVERED_HINT for commit_allow's `uncovered` [(path, protected)]: the first UNCOVERED_SHOWN by name, a protected
-    one said to be so, then how many more there are."""
-    shown = ["`{}`{}".format(name, " (protected)" if protected else "") for name, protected in
+    one said to be so, then how many more there are; with `drafted`, the notebook and its history, the /draft
+    mandate's DRAFT_UNCOVERED_HINT, which names those two and says of none that it is protected."""
+    shown = ["`{}`{}".format(name, " (protected)" if protected and not drafted else "") for name, protected in
              uncovered[:UNCOVERED_SHOWN]]
     more = len(uncovered) - len(shown)
-    return UNCOVERED_HINT.format(", ".join(shown) + (" and {} more".format(more) if more > 0 else ""))
+    named = ", ".join(shown) + (" and {} more".format(more) if more > 0 else "")
+    return DRAFT_UNCOVERED_HINT.format(named, *drafted) if drafted else UNCOVERED_HINT.format(named)
 
 
 def commit_form(runtime, payload, project, command):
@@ -7525,8 +7587,8 @@ def marker_path(session_id) -> pathlib.Path:
 
 MARKER = "→ DDL-PROTOCOL"
 MARKERS = (MARKER, "-> DDL-PROTOCOL")
-# The line by which a project keeps its conversations from every Watch (watch_opted_out): a Watch neither lists nor
-# reads it, and `status` says WATCH_OFF_LINE there.
+# The line by which a project keeps its conversations from the Watches of other projects (watch_opted_out): they neither
+# list nor read it, and `status` says WATCH_OFF_LINE there. Its own Watch reads it all the same (watch_passes_over).
 WATCH_OFF = ("→ DDL-WATCH: off", "-> DDL-WATCH: off")
 WATCH_OFF_LINE = "Watch: off"
 # Where a person sends what DDL got wrong in their project, as an issue they read whole first: DDL's own public
@@ -7601,10 +7663,19 @@ def marker_line(path, markers=MARKERS):
 
 def watch_opted_out(root, lines=WATCH_OFF):
     """True when an instruction file the DDL marker is looked for in, from `root` up as project_decision looks,
-    holds the line `→ DDL-WATCH: off` (WATCH_OFF, or another of `lines`): no Watch lists or reads that project."""
+    holds the line `→ DDL-WATCH: off` (WATCH_OFF, or another of `lines`): no other project's Watch lists or reads that
+    project (watch_passes_over)."""
     return isinstance(root, str) and bool(root) and any(
         marker_line(os.path.join(directory, name), lines) is not None
         for directory in instruction_directories(root) for name in INSTRUCTION_FILES)
+
+
+def watch_passes_over(own, root):
+    """True when the Watch of the project at `own` lists and reads nothing of the project at `root`: another project
+    whose instruction file says `→ DDL-WATCH: off` (watch_opted_out). Its own project it reads whatever that line
+    says."""
+    same = isinstance(own, str) and isinstance(root, str) and os.path.realpath(own) == os.path.realpath(root)
+    return not same and watch_opted_out(root)
 
 
 def note_opted_out(root):
@@ -7764,7 +7835,8 @@ def project_status(argv) -> int:
     """`status [--cwd DIR]`: one line saying whether DIR (default: the current directory) is a DDL project; in one,
     a line for a host that has no instruction file of its own there (HOST_FILE_LINE), the two Turn lines
     (turn_status), what the project runs as when its instruction file says (RUNS_AS_LINE; after the lines doctor
-    reads by their place), `Watch: off` when the project keeps its conversations from every Watch (watch_opted_out),
+    reads by their place), `Watch: off` when the project keeps its conversations from other projects' Watches
+    (watch_opted_out),
     `Field note: off` when it keeps DDL from mentioning and preparing a note (note_opted_out), a line when the
     notebook's fences do not pair (fence_problem), then the grants and the open questions. An Aria
     folder gets ARIA_FOLDER and `Runs as: Aria`, and nothing more."""
@@ -8949,10 +9021,12 @@ def watch_verb(verb, standing, left="live"):
 
 # --- Watch: a conversation that reads other projects' conversations and raises Cards in its own private source ------
 # tools/ddl_run.py's `watch open` records a Watch in `<grant store>/watch/<id>.json`: {id, host, session, project (its
-# own project's root), projects (the roots it reads), opened, expires, and later closed or replaced}. It stays its
-# project's Watch until it expires, its own conversation closes it (`watch close`), or another conversation takes the
-# project over after it fell silent for WATCH_SILENT or closed (live_watch, watch_over, watch_silent); a project has
-# one Watch.
+# own project's root), projects (the roots it reads), opened, expires, collect (the command that gathers its records of
+# use, as the Turn contract's Watch line named it when it opened), and later closed or replaced}. DDL's Watch reads the
+# projects named to it; any other project's reads that project alone and has collect where its contract names one,
+# which passes in its conversation alone while it is open (watch_gathers). It stays its project's Watch until it
+# expires, its own conversation closes it (`watch close`), or another conversation takes the project over after it fell
+# silent for WATCH_SILENT or closed (live_watch, watch_over, watch_silent); a project has one Watch.
 # From a Watch that has not expired, a `gh issue create|comment|edit` is refused when its text carries what the Watch
 # read in a project it watches besides its own, or when the gate cannot read that text or finish reading for it
 # (watch_guard, watch_scan_text), and the gate's `queue` refuses such a text itself, before it makes its Card
@@ -10158,8 +10232,9 @@ def watch_public_quoted(text):
 def watch_card_line(runtime, payload):
     """After a Watch conversation's one `gh issue create` printed the new issue's address (made_card; and its response
     names no exit code but 0): one line {card, repo, project, key, at, watch} appended to `<grant store>/watch/cards.jsonl`. `key`
-    is the finding's key and `project` the watched project's root, from the Card's WATCH_MARK line (the project by its
-    project_key); without a project there, the one project the Watch reads besides its own, else None. A Card raised
+    is the finding's key and `project` the root of the project it was found in, from the Card's WATCH_MARK line (the
+    project by its project_key, the Watch's own among them); without a project there, the one project the Watch reads
+    besides its own, or its own when it reads no other, else None. A Card raised
     from an issue of DDL's public repository (its mark says `project=public public=<n>`) adds `public`, that issue's
     number, with no project; a Turn lead's Card goes in too when it is such a Card (watch None), since that lead takes
     the public issues in when no Watch does. A Card labelled Choose (card_roles) adds `home`, the Watch's own project,
@@ -10179,10 +10254,10 @@ def watch_card_line(runtime, payload):
         public = int(mark[3]) if mark and mark[3] else None
         if watch is None and public is None:
             return  # a Turn lead's Card goes in only when it was raised from a public issue
-        roots = watched_roots(watch) if watch is not None else []
+        roots, own = (watched_roots(watch), os.path.realpath(watch["project"])) if watch is not None else ([], None)
         project = None if public is not None else next(
-            (root for root in roots if project_key(root) == mark[2]), None) if mark and mark[2] \
-            else roots[0] if len(roots) == 1 else None
+            (root for root in roots + [own] if project_key(root) == mark[2]), None) if mark and mark[2] \
+            else (roots or [own])[0] if len(roots) < 2 else None
         row = {"card": int(made[2]), "repo": made[1], "project": project, "key": mark[1] if mark else None,
                "at": utc_stamp(), "watch": watch.get("id") if watch is not None else None}
         if public is not None:
@@ -11784,6 +11859,14 @@ def argv_reads(argv):
     return name in MORE_READERS or name == "read" or name in READ_ONLY_PROGRAMS and program_is_read_only(name, args)
 
 
+SUM_STAND_IN = "90071992"  # what gate_run reads a sum as, so that a program or a script named by one is still told
+
+
+def sums_out(text, number="1"):
+    """The shell text with each plain arithmetic expansion (`$((S+28))`: names, numbers and signs) as `number`."""
+    return re.sub(r"\$\(\([\w\s$+*/%,-]*\)\)", number, text)
+
+
 def only_reads(text, known=None, depth=0):
     """True when every command of the shell text `text` only reads (argv_reads), whatever loops over words or a glob,
     `if`, `while read`, pipes and substitutions stand around them, and nothing it sets moves what they run or the
@@ -11794,7 +11877,7 @@ def only_reads(text, known=None, depth=0):
     {name: its values as written, None for one not known} comes from the text around a substitution."""
     if depth > COMMAND_DEPTH:
         return False
-    text = re.sub(r"\$\(\([\w\s$+*/%,-]*\)\)", "1", text)  # plain arithmetic: a number
+    text = sums_out(text)
     counted = re.compile(r"\$\(\(\s*\$\(([^()`]*)\)\s*[-+*/%]\s*\d+\s*\)\)")  # and one on the number a read gives,
     text = counted.sub("1", text) + "".join("\n" + inner for inner in counted.findall(text))  # which is read too
     if re.search(r"\$\{(?!#?[A-Za-z_]\w*\}|[A-Za-z_]\w*(?::?[-+]|%|#|:\d)[^{}$`]*\})|\$\[", text):
@@ -13700,6 +13783,56 @@ def notebook_path(project, root):
     return named_notebook(tree_project(project)) or os.path.join(root, "design.md")
 
 
+# What may name the project's history file in a line of its instruction file (notebook_and_history): a Markdown link's
+# target, its label passed over, or the text of a code span; and what the text of such a path never holds (a blank, a
+# glob, a placeholder, a variable, a home directory, a URL or a revision, an import's `@`).
+HISTORY_NAME = _Pattern("HISTORY_NAME", r"\[[^\[\]]*\]\(\s*<?([^\s()<>#]+)(?:[\s>#][^()]*)?\)|(`+)([^`]+)\2")
+HISTORY_NOT = _Pattern("HISTORY_NOT", r"^@|[\s*?<>{}$~:|\\…]|\.{3}")
+
+
+def notebook_and_history(project, root, notebook):
+    """[the notebook, its history] as paths from `root`: the one pair by which a commit, a branch, a pull request and
+    the overlap of two Cards are judged (notebook_names, notebook_pair). `notebook` is the file the gate resolved; one
+    outside the root is none of the project's files, and design.md stands for it. The history is the file the guidance
+    names, else design-history.md beside the notebook. The name is read from the instruction file that names the
+    notebook (named_notebook; in a Card's work tree the tree's own), outside its code fences: a path alone in
+    backquotes, from the project's directory, or a Markdown link's target, from that file's (HISTORY_NAME), whose last
+    part is design-history.md (in any letter case where the file system ignores it), inside the root and below no
+    ledger directory (below_ledger). The bare name in backquotes says no place: the file beside the notebook. Of two
+    different files the one that alone is there counts (the guidance's template names the bare one too); two that are
+    there, or none, name none."""
+    name = os.path.relpath(notebook, root)
+    name = "design.md" if name == os.pardir or name.startswith(os.pardir + os.sep) else name.replace(os.sep, "/")
+    folder = name.rpartition("/")[0]
+    beside = folder + "/design-history.md" if folder else "design-history.md"
+    source, named = project.get("source"), {}
+    if not source:
+        return [name, beside]
+    try:
+        fold = str.casefold if folds_case(root) else str
+        own = max((n for n in INSTRUCTION_FILES if source.endswith(os.sep + n)), key=len)
+        with open(source, encoding="utf-8", errors="replace") as fh:
+            lines = fh.read().split("\n")
+        for line, fenced in zip(lines, fenced_lines(lines)):
+            for found in () if fenced else HISTORY_NAME.finditer(line):
+                path = found[1] or found[3].strip()
+                if HISTORY_NOT.search(path) or fold(path.rpartition("/")[2]) != "design-history.md":
+                    continue
+                one = beside
+                if found[1] or "/" in path:
+                    full = os.path.join(os.path.dirname(source) if found[1] else source[:-len(own)], path)
+                    full = os.path.join(os.path.realpath(os.path.dirname(full)), os.path.basename(full))
+                    parts = relative_parts(full, os.path.realpath(root))
+                    if not parts or below_ledger(full, root):
+                        continue
+                    one = "/".join(parts)
+                named.setdefault(fold(one), beside if fold(one) == fold(beside) else one)
+    except (OSError, ValueError):  # a file that cannot be read, or a path that cannot be resolved, names nothing
+        return [name, beside]
+    there = [one for one in named.values() if len(named) == 1 or os.path.isfile(os.path.join(root, one))]
+    return [name, there[0] if len(there) == 1 else beside]
+
+
 def command_lines(text):
     """A command compared with the notebook's: the whitespace inside each line collapsed, blank lines dropped,
     the line breaks kept (a newline ends a command, a space does not)."""
@@ -15398,6 +15531,7 @@ GH_EXPANDED = ("; here `{}` would be expanded by the shell: write the text in si
                "`--body-file` inside the root")
 GH_ESCAPED = ("; the gate does not read the `\\` in `{}`: put the text in a file inside the root and pass it with "
               "`--body-file`, or write it in single quotes without the `\\`")
+GH_BESIDE = ("; what the gate cannot read here is `{}` beside it: send that as a call of its own")
 GH_APART = ("; here it follows a here-document in one command: write the file in a call of its own, then run `gh` in "
             "another")
 
@@ -16462,19 +16596,17 @@ def stacked_on(text, repo, branch, default, instead=""):
 
 
 def notebook_files(place):
-    """The notebook the gate resolves and its history beside it (design-history.md), as paths from the project's root
-    without case: what a pull request or a branch must not change without the person. A notebook outside the root is
-    none of its files: then design.md and design-history.md at the root stand for it."""
+    """The notebook the gate resolves and its history (the file the guidance names, else design-history.md beside the
+    notebook: notebook_and_history), as paths from the project's root without case: what a pull request or a branch
+    must not change without the person. A notebook outside the root is none of its files: then design.md at the root
+    stands for it."""
     return {name.casefold() for name in notebook_names(place)}
 
 
 def notebook_names(place):
     """notebook_files in their own case: [the notebook, its history]."""
     place.notebook  # resolves notebook_file
-    name = os.path.relpath(place.notebook_file, place.root)
-    name = "design.md" if name == os.pardir or name.startswith(os.pardir + os.sep) else name.replace(os.sep, "/")
-    folder = name.rpartition("/")[0]
-    return [name, folder + "/design-history.md" if folder else "design-history.md"]
+    return notebook_and_history(place.project, place.root, place.notebook_file)
 
 
 def changes_notebook(paths, place):
@@ -17527,11 +17659,30 @@ def view_loops(command):
     return text if literal_shell(text) else command
 
 
+def home_out(command):
+    """`command` with the `~/` that begins a word of a segment without gh written out as the home directory, as the
+    shell reads it, so that a path there leaves the command literal; a segment that names gh stays as it is written.
+    `command` as it stands without such a word, with a here-document, or where the segments cannot be told."""
+    home = os.path.expanduser("~")
+    ends = []
+    parts = split_segments(command, ends) if "~/" in command and "<<" not in command and GH_WORD.search(command) \
+        and shlex.quote(home) == home else None
+    if not parts:
+        return command
+    out = []
+    for raw, masked, end in zip(*parts, ends):
+        if not GH_WORD.search(raw) and len(raw) == len(masked):
+            for found in reversed(list(re.finditer(r"(?<!\S)~(?=/)", masked))):
+                raw = raw[:found.start()] + home + raw[found.end():]
+        out.append(raw + (end or ""))
+    return "".join(out)
+
+
 def gh_apart(command):
     """`command` without what stands beside its `gh` reads, when each is a pipeline of its own, in literal words, at no
     loop, test or group (`gh issue|pr|label view|list …`, piped into nothing but readers), and all the rest only reads
-    and names no gh (only_reads): it takes nothing from them and gives them nothing, so each would pass or be refused
-    as it is alone. `command` as it stands otherwise."""
+    and names no gh (only_reads) nor sends its output to a file: it takes nothing from them and gives them nothing, so
+    each would pass or be refused as it is alone. `command` as it stands otherwise."""
     ends = []
     parts = split_segments(command, ends) if GH_WORD.search(command) else None
     if not parts:
@@ -17553,6 +17704,8 @@ def gh_apart(command):
                 and all(literal_shell(raw) and segment_is_read_only(raw, masked) for raw, masked in zip(raws[1:], masks[1:])):
             calls.append("|".join(raws))
             rest.append(" : " + (ends[last] or ""))
+        elif not all(redirects_are_harmless(raw, masked) for raw, masked in zip(raws, masks)):
+            return command  # it writes a file: that part is judged as any write is
         else:
             rest.append("|".join(raws) + (ends[last] or ""))
         k = last + 1
@@ -17606,9 +17759,9 @@ def command_grant(command, cwd, place, grants, note, held=False, child=False, ca
     working_place, validation_text, command_parts and gh_refused read."""
     cards = [record for record in grants if "card" in record["grant"]["commands"] and card_repository(record)]
     pulls = [record for record in grants if "pr" in record["grant"]["commands"] and record["grant"].get("github")]
-    written = gh_apart(view_loops(command)) if pulls or cards else command  # gh calls and segments are read from it
+    written = gh_apart(view_loops(home_out(command))) if pulls or cards else command  # gh calls, segments: read from it
     return table_decision(Facts(None, None, None, note, {"beside-hold": ("yes" if held else "no", None)}, readers={
-        "turn-command": lambda f: turn_call(command, grants, child, cwd, held),
+        "turn-command": lambda f: turn_call(command, grants, child, cwd, held, caller),
         "read-only": lambda f: whole_read(command),
         "cwd": lambda f: working_place(cwd, place),
         "validation-text": lambda f: validation_text(command, place, cwd, grants, held),
@@ -17634,9 +17787,10 @@ COMMAND_TABLE = (
     ("a-read-is-allowed-anywhere", {"turn-command": "none", "read-only": "yes"}, "allows", "read"),
     # a command class, a gate subcommand: only from a working directory inside the root
     ("a-command-from-elsewhere-is-the-hosts", {"cwd": "elsewhere"}, "none", "nothing"),
-    ("the-turns-command-beside-a-hold-is-the-hosts", {"turn-command": "delivery/rollback", "beside-hold": "yes"},
-     "none", "nothing"),
+    ("the-turns-command-beside-a-hold-is-the-hosts", {"turn-command": "delivery/rollback/gathering",
+                                                      "beside-hold": "yes"}, "none", "nothing"),
     ("the-turns-command-is-its-leads", {"turn-command": "delivery/rollback"}, "allows", "turn"),
+    ("the-gathering-command-is-its-watchs", {"turn-command": "gathering"}, "allows", "turn"),
     ("a-validation-command-is-a-check-word-for-word", {"validation-text": "exact"}, "allows", "check"),
     ("a-gh-call-the-mandate-cannot-read-is-refused", {"gh-refusal": "refuses"}, "refuses", "gh-refusal"),
     ("a-command-the-gate-cannot-read-literally-is-the-hosts", {"command-form": "other"}, "none", "nothing"),
@@ -17852,7 +18006,8 @@ def segments_moved():
     return "start", None
 
 
-TURN_KINDS = {"delivery": "deliver", "rollback": "rollback"}  # the kind an allow of the Turn's command notes
+# The kind an allow of the Turn's command, or of a Watch's gathering command, notes.
+TURN_KINDS = {"delivery": "deliver", "rollback": "rollback", "gathering": "gather"}
 
 
 def keep_place(command, cwd):
@@ -17868,16 +18023,42 @@ def keep_place(command, cwd):
     return "moved", (moved[0], moved[1], Place(here, project_root(here)))
 
 
-def turn_call(command, grants, child, cwd, held):
+def watch_gathers(command, cwd, child, caller, grants):
+    """(watch-gathers, the grant's ID) of a shell command: own for the command that gathers the records of use of the
+    project's Watch, as its record kept it when it opened (`collect`), blanks between its words collapsed, from the
+    Watch's own conversation (`caller`), never a child agent, while the Watch is open under one of the active
+    `grants`, run at the root of the project's main work tree; none for any other command, one the shell would build
+    and one that names an exit (turn_exit, as for a Delivery)."""
+    if child or not caller:
+        return "none", None
+
+    def words(text):  # as written, and as a shell reads them: blanks inside quotes are the word's own
+        try:
+            return text.split(), shlex.split(text)
+        except ValueError:
+            return None
+    root, given = ledger_root(project_decision(cwd)), words(command)
+    watch = next((watch for watch in (open_watches(*caller, root) if root and given else ())
+                  if isinstance(watch.get("collect"), str) and words(watch["collect"]) == given), None)
+    ident = watch and next((record["id"] for record in grants if record["id"] == watch.get("mandate")), None)
+    return ("own", ident) if ident and same_file(root, cwd) and literal_shell(command) \
+        and not turn_exit(command, cwd) else ("none", None)
+
+
+def turn_call(command, grants, child, cwd, held, caller=None):
     """(turn-command, (kind, grant ID, reason)) of a shell command against the active Turn grants' Delivery and
     Rollback (turn_command, the run's rule: that exact text from the Turn's lead conversation): delivery or rollback
     for it from the lead; refused for it from a child agent or another conversation, in another interpreter or with
     an exit inside, and for a lead-only command a pipeline or `keep` runs; held for such a command without a reason
-    beside a held question (`held`), the host's; none for any other command and without a Turn grant."""
+    beside a held question (`held`), the host's; gathering for the command that gathers the records of use of the
+    Watch the conversation `caller` has open (watch_gathers); none for any other command."""
     named, turns = turn_grants(grants)
     turned = turn_command(command, turns, child, cwd) if named == "named" else None
     if turned:
         return ("refused" if turned[2] else "delivery" if turned[0] == "deliver" else "rollback"), turned
+    gathers, ident = watch_gathers(command, cwd, child, caller, grants)
+    if gathers == "own":
+        return "gathering", ("gather", ident, None)
     if named == "none":
         return "none", None
     # A pipeline or keep may still run a lead-only command as a generic test or check.
@@ -17953,8 +18134,14 @@ def gh_refused(command, parts, cards, pulls, child, grants):
     """(gh-refusal, (rule, reason)) of a shell command's gh calls under the active grants `grants` (gh_refusal; `cards`
     those with the class card and a Card repository, `pulls` those with pr and a `## GitHub` repository): refuses for
     `gh pr merge` and `gh api` in any form, an alias or an extension, gh where the shell builds a word, and a Card or
-    pull request call anywhere but as a segment of its own; none otherwise, and without such a grant."""
+    pull request call anywhere but as a segment of its own; none otherwise, and without such a grant. Where each gh
+    call is literal and another segment is not, the reason names that one (GH_BESIDE)."""
     found = gh_refusal(command, parts, pulls, cards, child, grants) if pulls or cards else None
+    if found and not parts:
+        raws = [raw.strip() for raw in (split_segments(command) or ((),))[0] if raw.strip()]
+        other = next((raw for raw in raws if not GH_WORD.search(raw) and not literal_shell(raw)), None)
+        if other and all(literal_shell(raw) for raw in raws if GH_WORD.search(raw)):
+            found = found[0], found[1] + GH_BESIDE.format(shown(other, 80))
     return ("refuses" if found else "none"), found
 
 
@@ -19439,11 +19626,15 @@ def settled_replacement(label, record):
     return not any(label in marker["ids"] for marker in markers.values())
 
 
+SETTLING = ("provisional", "queued", "settles")  # what asked_entry marks a question by whose answer closes a marker
+
+
 def asked_entry(label, request, record):
     """What the session keeps of an asked question until its answer: its ID, its option labels, whether its first
     option records a grant or confirmations (a Git review's never does), and (only for one) that it pitches a pull
     request, whose every answer is recorded, that it is a Choose question (kind `decision`), whose answer the morning
-    brief counts, or that it is provisional or queued: its answer settles its marker."""
+    brief counts, or that it is provisional or queued, or asks a waiting queued question again without being queued
+    itself (`settles`): its answer settles its marker."""
     entry = {"id": label, "options": option_labels(request), "grant": bool(record and record.get("grant")),
              "confirm": bool(record and record.get("confirm"))}
     if record and record.get("pr"):
@@ -19454,6 +19645,8 @@ def asked_entry(label, request, record):
         entry["provisional"] = True
     if record and record.get("queue"):
         entry["queued"] = True
+    elif record and record.get("replaces"):
+        entry["settles"] = True
     return entry
 
 
@@ -19683,7 +19876,7 @@ def note_answer(runtime, payload, root, armed, close):
         ledger_event(root, runtime, session, "answered", ts=stamp, nulls=("choice",), id=ident,
                      toolUseId=close["toolUseId"], choice=choice, label=label if choice is not None else None,
                      timeout=close["timeout"])
-    if (armed.get("provisional") or armed.get("queued")) and not close["timeout"] and not armed.get("answered"):
+    if any(armed.get(mark) for mark in SETTLING) and not close["timeout"] and not armed.get("answered"):
         try:  # the marker is the project's the question was prepared in, which may be another than the asker's
             own = report_project(load_report(ident[2:], runtime), root)[0] if ident.startswith("R-") else root
         except Exception:
@@ -19791,10 +19984,14 @@ def settle_provisional(root, runtime, session, ident, choice, tool_use_id, ts=No
         if ident.startswith("G-"):
             advance_review(key, record, ident, approved=choice == 0)
             return
+        lock = open_lock(os.path.join(grant_store(), key, "queued"))
         try:
+            take_lock(lock)  # a preparation that asks it again meanwhile writes no marker back (renew_marker)
             os.unlink(os.path.join(grant_store(), key, "queued", original + ".json"))
         except OSError:
             pass
+        finally:
+            os.close(lock)
         if record.get("provisional"):
             for name in record["ids"]:  # every asking of it is answered by this one
                 ledger_event(root, runtime, session, "provisional-confirmed" if choice == 0 else "provisional-overturned",
@@ -20574,12 +20771,16 @@ def draft_git(runtime, payload, project, note):
     commit (commit_allow) of the notebook and its history alone, in this project's own work tree, on a
     `card/<issue>-<slug>` branch; a push (pull_push_allow) of such a branch while it changes nothing else
     (draft_branch), and its deletion after the person's answer Pass to its tip (branch_delete). Any failure is None.
+    For a commit a staged file keeps out, `note` gets `undrafted`, the staged paths that left the mandate and the two
+    it takes, which the refusal names (uncovered_hint).
     The decision is DRAFT_EXIT_TABLE over what draft_exit_form, draft_reach and draft_branch_change read, and the
     answers of commit_allow and pull_push_allow under the /draft mandate's grant."""
     looked = {}
 
     def commit(facts):
         answer = commit_allow(runtime, payload, project, looked, [facts.answer("typed-draft")])
+        if looked.get("uncovered"):
+            note["undrafted"] = looked["uncovered"], facts.answer("typed-draft")["grant"]["paths"]
         return ("allows" if verdict(answer) == "allow" and not looked["committed"]["second"]
                 and PR_BRANCH.fullmatch(looked["commit"]["branch"]) else "none"), answer
 
@@ -21808,8 +22009,9 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
      "turn_section", "mandate"),
     ("keep-cwd", ("here", "moved", "elsewhere"), "the gate's `keep --cwd <dir>` alone, and where it runs",
      "keep_place", "mandate"),
-    ("turn-command", ("none", "delivery", "rollback", "refused", "held"), "a command against the Turn grant's "
-     "Delivery and Rollback, as the run's rule reads it (turn_command)", "turn_call", "mandate"),
+    ("turn-command", ("none", "delivery", "rollback", "refused", "held", "gathering"), "a command against the Turn "
+     "grant's Delivery and Rollback, as the run's rule reads it (turn_command), or against the open Watch's gathering "
+     "command (watch_gathers)", "turn_call", "mandate"),
     ("read-only", ("no", "yes"), "the whole command only reads", "whole_read", "mandate"),
     ("cwd", ("inside-root", "elsewhere"), "a shell command's working directory", "working_place", "mandate"),
     ("validation-text", ("exact", "other"), "a Validation command word for word under a grant with check",
@@ -21883,6 +22085,8 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
     ("turn-text", ("other", "interpreter", "same"), "a command against a Turn grant's Delivery or Rollback",
      "turn_text", "run"),
     ("turn-exit", ("none", "names"), "the Turn's command names an exit", "turn_exit_word", "run"),
+    ("watch-gathers", ("none", "own"), "a command against the one that gathers the records of use of the caller's "
+     "open Watch", "watch_gathers", "run"),
     ("turn-notebook", ("none", "named"), "an edit of the notebook a Turn grant names", "turn_notebook", "run"),
     ("turn-edit", ("kept", "changed", "unread"), "the edit against the notebook's `## Turn`", "turn_edit", "run"),
     # What only the gate writes, a Watch's Card text and the resources: the axes their guards' own tables read
@@ -22090,9 +22294,9 @@ def outgrown_hint(facts):
 
 def review_refusal_with_hint(facts):
     """The Git review's refusal; for a protected file a grant names, staged in another work tree (commit_allow), with
-    the hint to commit from its own work tree, or else with the staged paths no glob of the grant covers, or with the
-    hook that keeps the commit out of the mandate, or with the mandate that is older than the contract
-    (outgrown_hint)."""
+    the hint to commit from its own work tree, or else with the staged paths no glob of the grant covers and those
+    outside the /draft mandate in force (draft_git), or with the hook that keeps the commit out of the mandate, or with
+    the mandate that is older than the contract (outgrown_hint)."""
     git_review = facts.answer("review")
     facts.note["rule"] = "git-review"
     hint = outgrown_hint(facts)
@@ -22103,9 +22307,11 @@ def review_refusal_with_hint(facts):
                     OWN_TREE_HINT.format(own_tree_steps(facts.runtime, facts.note.pop("ownTree"))))
     if facts.note.pop("merging", False):
         return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] + MERGING_HINT)
-    if facts.note.get("uncovered"):
+    uncovered, undrafted = facts.note.pop("uncovered", None), facts.note.pop("undrafted", None)
+    if uncovered or undrafted:
         return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] +
-                    uncovered_hint(facts.note.pop("uncovered")))
+                    (uncovered_hint(uncovered) if uncovered else "") +
+                    (uncovered_hint(*undrafted) if undrafted else ""))
     if facts.note.get("hooked"):
         return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] +
                     HOOKED_HINT.format(facts.note.pop("hooked")))
@@ -23097,6 +23303,8 @@ def bind_session(runtime, payload):
         return None
     say = lambda text: mail_output(MAIL_EVENTS["post-tool-use"], "DDL Run {}: {}".format(run, text))
     nonce = given or printed.get("bind")
+    if printed.get("already"):
+        return None  # this conversation is bound as the Run's lead, and the call's own answer says so
     if not isinstance(nonce, str) or not nonce:
         return say("run-join printed no bind nonce for {}, so this session is not its peer.".format(peer))
     elsewhere = open_elsewhere(session, root, run)
@@ -23672,14 +23880,13 @@ def card_branches(root, refs, main):
 
 def notebook_pair(root):
     """(notebook, history) of the project at `root` as paths from its top, without case: the notebook the gate
-    resolves (design.md when it lies outside the root) and design-history.md beside it."""
+    resolves (design.md when it lies outside the root) and its history (notebook_and_history)."""
     try:
-        name = os.path.relpath(notebook_path(project_decision(root), root), root)
+        project = project_decision(root)
+        notebook = notebook_path(project, root)
     except Exception:
-        name = "design.md"
-    name = "design.md" if name == os.pardir or name.startswith(os.pardir + os.sep) else name.replace(os.sep, "/")
-    folder = name.rpartition("/")[0]
-    return name.casefold(), (folder + "/design-history.md" if folder else "design-history.md").casefold()
+        project, notebook = {}, os.path.join(root, "design.md")
+    return tuple(name.casefold() for name in notebook_and_history(project, root, notebook))
 
 
 def changed_files(root, base, head):
@@ -24072,13 +24279,13 @@ def merge_only(before, after):
         return False
 
 
-def collide_refresh(root, now, merged=False):
+def collide_refresh(root, now, merged=False, here=()):
     """Look at the Cards side by side in the project at `root` and tell their holders what changed (collide_model,
     collide_notices, order_notices), when a Card branch or main moved since the last look or GitHub is due
     (COLLIDE_NETWORK, or at once after a merge: `merged`); only while the repository has a Card branch, and only one
     gate process at a time (`.ddl/collide.lock`, not waited for: the other one looks). What it read and told is kept
     in `.ddl/collide.json`. With the look at GitHub, and every COLLIDE_NETWORK seconds where no Card branch is, what
-    outlived its holder goes (tidy_up)."""
+    outlived its holder goes (tidy_up; `here`: the directories the call that brought the look stands in)."""
     read = card_refs(root)
     branches = read is not None and any(CARD_REF.fullmatch(ref) for ref in read[0])
     if read is None or not branches and not open_markers(project_key(root)):
@@ -24095,7 +24302,7 @@ def collide_refresh(root, now, merged=False):
             if isinstance(swept, (int, float)) and now - swept < COLLIDE_NETWORK:
                 return
             state["swept"] = now
-            tidy_up(root, now, state, None, [])
+            tidy_up(root, now, state, None, [], here)
             write_whole(os.path.join(root, LEDGER, COLLIDE_FILE), json.dumps(state, sort_keys=True))
             return
         due = merged or not isinstance(state["gh"].get("at"), (int, float)) \
@@ -24114,7 +24321,7 @@ def collide_refresh(root, now, merged=False):
         if due:
             gone = [pull for pull in listed or () if state["gh"].get("ok") and pull.get("number") not in
                     {other.get("number") for other in state["gh"]["pulls"]}]
-            tidy_up(root, now, state, model, gone)
+            tidy_up(root, now, state, model, gone, here)
         heads = {entry["head"] for entry in model["cards"].values()}
         for part in ("files", "scenes"):  # a stacked branch's key is `<head>@<the heads it is read against>`
             state[part] = {key: value for key, value in state[part].items() if key.partition("@")[0] in heads}
@@ -24131,7 +24338,8 @@ def collide_refresh(root, now, merged=False):
 # ago with its Run not taken over, is withdrawn: its marker moves aside (`<store>/<key>/withdrawn/`), a `withdrawn`
 # ledger line keeps why, and the next conversation told at its turn's end hears how many went (WITHDRAWN). A marker that
 # names no conversation (prepared before they named one) goes once its Run is closed or gone and it is a day old. A
-# closed Card's clean work tree no live conversation works in is removed, and its merged branch deleted, without force.
+# closed Card's clean work tree no live conversation works in and no shell stands in is removed, and its merged branch
+# deleted, without force.
 # A pull request answered Merge whose holder has been idle 30 minutes goes to the Turn's lead (TAKE_OVER).
 WITHDRAWN = "Withdrawn: {} question{} whose conversation{} ended or whose pull request{} closed. Nothing is asked."
 TAKE_OVER = ("Take over: #{} has the Principal's Merge answer ({}) and its holder has been idle {} minutes. Bring main "
@@ -24144,7 +24352,7 @@ MERGED_SUBJECT = _Pattern("MERGED_SUBJECT",
                           r"Merge pull request #([1-9][0-9]*) from \S+?/(card/([1-9][0-9]{0,8})-[a-z0-9-]+)")
 
 
-def tidy_up(root, now, state, model, gone):
+def tidy_up(root, now, state, model, gone, here=()):
     """With the look at GitHub: withdraw what outlived its holder (withdraw_markers), remove the closed Cards' trees
     (remove_trees) and hand a Merge-answered pull request whose holder is idle to the Turn's lead (take_over). The
     Card branches closed, {branch: (Card, when, pull request)}, are those of the pull requests that left the open list
@@ -24166,7 +24374,7 @@ def tidy_up(root, now, state, model, gone):
     except Exception:
         pass
     for step in (lambda: withdraw_markers(root, now, closed, state),
-                 lambda: remove_trees(root, now, closed, model["main"] if model else None),
+                 lambda: remove_trees(root, now, closed, model["main"] if model else None, here),
                  lambda: take_over(root, now, state, model)):
         try:
             step()
@@ -24197,7 +24405,7 @@ def withdraw_markers(root, now, closed, state):
             closings[name] = max(closings.get(name, 0), moment)
     done = 0
     for record in sorted(markers, key=lambda record: str(record.get("createdAt"))):
-        made = iso_seconds(record.get("createdAt")) or now
+        made = iso_seconds(record.get("updatedAt") or record.get("createdAt")) or now  # its latest asking's
         owner = (record.get("host"), record.get("session"))
         holds = record.get("holds") if isinstance(record.get("holds"), dict) else {}
         reason = None
@@ -24283,10 +24491,39 @@ def run_taken(root, run, owner):
     return isinstance(lead, dict) and (lead.get("runtime"), lead.get("session")) != owner
 
 
-def remove_trees(root, now, closed, main):
+def standing_places(root, now):
+    """The directories the shells of the project's conversations stand in, each a real path: of every conversation
+    whose newest `session-start` ledger line names its record and that has not closed since (SESSION_END), its record
+    written in the last TIDY_ENDED seconds (on Codex, which writes no such line, in the last LIVE_SECONDS), the working
+    directory the record names last (`cwd`; on Codex the one of its last `turn_context`). A record that cannot be read
+    tells none."""
+    records, places = {}, set()
+    for event in ledger_rows(root, ('"kind":"session-start"', '"kind":"{}"'.format(SESSION_END))):
+        key = event.get("host"), event.get("session")
+        if event.get("kind") == SESSION_END:
+            records.pop(key, None)
+        elif event.get("kind") == "session-start" and isinstance(event.get("transcript"), str):
+            records[key] = event["transcript"]
+    for (host, _), path in records.items():
+        try:
+            if now - os.stat(path).st_mtime >= (LIVE_SECONDS if host == "codex" else TIDY_ENDED):
+                continue
+            for entry in iter_entries_reversed(path, {"lines": 0, "parsed": 0}):
+                said = entry.get("payload") if entry.get("type") == "turn_context" else entry
+                if isinstance(said, dict) and isinstance(said.get("cwd"), str) and not entry.get("isSidechain"):
+                    places.add(os.path.realpath(said["cwd"]))
+                    break
+        except (OSError, ValueError):
+            continue
+    return places
+
+
+def remove_trees(root, now, closed, main, here=()):
     """Remove the work trees below the ledger of the closed Card branches (`closed`): only a tree on such a branch
-    whose head main (`main`, the default branch the collision model reads) already holds and whose Card no live
-    conversation holds or works on, with `git worktree remove` (which keeps a tree with changes or files Git does not
+    whose head main (`main`, the default branch the collision model reads) already holds, whose Card no live
+    conversation holds or works on, and which no conversation's shell stands in (`here`, where the call that brought
+    this look runs, and standing_places: a command there would not run; the next look removes it once they left), with
+    `git worktree remove` (which keeps a tree with changes or files Git does not
     track) and then `git branch -d`, never forced, with a `tree-removed` ledger line {tree, branch, card}. A pull
     request closed without merging keeps its tree: its commits may be all that is left of the work. A failure leaves
     it and says nothing; TIDY_TREES at most."""
@@ -24297,13 +24534,18 @@ def remove_trees(root, now, closed, main):
         return
     rows = live_rows(root, now)
     working = {card for entry in live_conversations(root, rows, now) for card in entry["cards"]}
-    removed = 0
+    removed, standing = 0, None
     for name in names:
         top = os.path.join(trees, name)
         branch = git_text(top, "symbolic-ref", "--quiet", "--short", "HEAD", optional=True) \
             if os.path.isfile(os.path.join(top, ".git")) else None
         if branch not in closed or closed[branch][0] in working or not main \
                 or git_read(root, "merge-base", "--is-ancestor", "refs/heads/" + branch, main, optional=True) is None:
+            continue
+        if standing is None:
+            standing = standing_places(root, now) | {os.path.realpath(place) for place in here}
+        inside = os.path.realpath(top)
+        if any(place == inside or place.startswith(inside + os.sep) for place in standing):
             continue
         if network_git(root, ("worktree", "remove", top), TIDY_SECONDS) is None:
             continue
@@ -24350,7 +24592,8 @@ def side_by_side(runtime, event, payload):
         command = shell_command(payload.get("tool_input")) if event == "post-tool-use" else None
         if root:
             collide_refresh(root, time.time(), merged=isinstance(command, str)
-                            and re.search(r"\bgh\s+pr\s+merge\b", command) is not None)
+                            and re.search(r"\bgh\s+pr\s+merge\b", command) is not None,
+                            here=[place for place in (payload.get("cwd"), call_cwd(payload)) if isinstance(place, str)])
     except Exception:
         pass
 
@@ -25161,7 +25404,7 @@ def edit_code_out(command, acts=code_acts):
         name = os.path.basename(argv[0])
         return not re.fullmatch(r"python(?:3(?:\.\d+)?)?", name) and name not in DATA_PROGRAMS and not argv_reads(argv) \
             and (name in ("awk", "sed") or any(one in word for one in written for word in argv))
-    if written and (built_command(text, reject_call=lambda argv: argvs.append(argv)) or any(map(takes, argvs))):
+    if written and (built_command(sums_out(text), reject_call=lambda argv: argvs.append(argv)) or any(map(takes, argvs))):
         return command, why
     return text, why
 
@@ -25192,7 +25435,34 @@ def runs_unseen(argv, command):
     return False
 
 
-def gate_run(command):
+def set_once_out(text):
+    """The shell text with each variable it sets once, as a command of its own outside any loop, test, group or chain,
+    to a plain path or word (literal_values, by variable_settings), written out as that value wherever this shell reads
+    it after that: not between single quotes, whose text another shell may read with a value of its own. The text as it
+    stands where nothing is set so, or where something in it may set a variable unseen."""
+    ends = []
+    parts = split_segments(text, ends) if re.search(r"(?:^|[;\n])\s*[A-Za-z_]\w*=", text) else None
+    settings = variable_settings(text, parts, ends) if parts else None
+    if settings is None:
+        return text
+    out, known, nested = [], {}, 0
+    for at, (raw, masked) in enumerate(zip(*parts)):
+        if known:
+            named = re.compile(r"\$(?:\{(" + "|".join(known) + r")\}|(" + "|".join(known) + r")(?!\w))")
+            raw = named.sub(lambda found: found[0] if shell_quote(raw, None, found.start()) in ("'", "\\") else
+                            known[found[1] or found[2]], raw)
+        before, nested = nested, shell_nesting(masked, nested)
+        if before == nested == 0 and stands_alone(at, masked, ends) and (at == 0 or ends[at - 1] in (";", "\n")):
+            try:
+                literal_values(shlex.split(raw), text, known, settings)
+            except ValueError:
+                pass
+            known = {name: value for name, value in known.items() if shlex.quote(value) == value}
+        out.append(raw + (ends[at] or ""))
+    return "".join(out)
+
+
+def gate_run(command, part=None):
     """How `command`, which names the gate's files, runs one of them, read where its words stand as the shell runs
     them (built_command: past reserved words, assignments and wrappers, into a shell's `-c`, `eval` and
     substitutions). "chained" when a command of it runs a gate file as its program or as the script an interpreter
@@ -25203,31 +25473,38 @@ def gate_run(command):
     one: the files are another program's operands (a search, a read, a test's script), a body only programs of
     DATA_PROGRAMS and known readers (argv_reads) take, so that writing a script runs nothing, Python that only reads
     and changes files, given to Python there or written to a `.py` file that nothing but Python runs (edit_code_out),
-    or every command of the text only reads (only_reads)."""
+    or every command of the text only reads (only_reads). A variable set once to a plain path is read as that path
+    (set_once_out), so a test's file named by one is that file. A plain sum in an operand is read as a number (sums_out);
+    one in the name of a program or a script is a word the shell builds. For "unread", the first part that cannot be read is added to the list `part`, when given."""
+    def cannot(found):
+        if part is not None:
+            part.append(shown(found, 80))
+        return "unread"
     if only_reads(command):
         return None
-    argvs, command = [], edit_code_out(command)[0]
+    argvs, command = [], set_once_out(sums_out(edit_code_out(command)[0], SUM_STAND_IN))
     try:
-        if built_command(command, reject_call=lambda argv: argvs.append(argv)):
-            return "unread"
+        built = built_command(command, reject_call=lambda argv: argvs.append(argv))
+        if built:
+            return cannot(built)
         commands = shell_commands(command)[0]
         text, placed = heredoc_bodies_out(command)
     except Exception:
-        return "unread"
-    named = lambda part: len(GATE_NAMED.findall(part))
-    runs, unseen = False, not placed
+        return cannot(command.strip().split("\n")[0])
+    named = lambda words: len(GATE_NAMED.findall(words))
+    runs, unseen = False, None if placed else "<<"
     for argv in argvs:
         at = script_index(argv)
         if at is not None and os.path.basename(argv[at]) in GATE_FILES:
             runs = True
-        elif runs_unseen(argv, command):
-            unseen = True
-    if named(command) > named(text) and any(os.path.basename(argv[0]) not in DATA_PROGRAMS and not argv_reads(argv)
-                                            for argv in argvs):
-        unseen = True
+        elif runs_unseen(argv, command) or SUM_STAND_IN in argv[0] + (argv[at] if at is not None else ""):
+            unseen = unseen or " ".join(argv).replace(SUM_STAND_IN, "$((…))")
+    if named(command) > named(text):
+        unseen = unseen or next((" ".join(argv) for argv in argvs if os.path.basename(argv[0]) not in DATA_PROGRAMS
+                                 and not argv_reads(argv)), None)
     if runs:
         return "chained" if len(commands) > 1 or len(argvs) > 1 else "alone"
-    return "unread" if unseen else None
+    return cannot(unseen) if unseen else None
 
 
 def cd_before_keep(text):
@@ -25418,11 +25695,48 @@ def writes_nothing(text):
     return True
 
 
+def gh_views(text):
+    """True when the shell text is literal and one pipeline of `gh issue` or `gh pr` calls that only read (gh_reads,
+    none that opens the browser) and of readers (only_reads), with no redirect into a file."""
+    parts = split_segments(text) if literal_shell(text) else None
+    for raw, masked in zip(*parts) if parts else ():
+        try:
+            words = strip_redirect_tokens(shlex.split(raw))
+        except ValueError:
+            return False
+        if not redirects_are_harmless(raw, masked) or network_redirect(raw, masked) or not (
+                words[:1] == ["gh"] and words[1:2] in (["issue"], ["pr"]) and gh_reads(words)
+                and not {"--web", "-w"} & set(words) or only_reads(raw)):
+            return False
+    return bool(parts)
+
+
+def signs_out(text):
+    """The shell text with what its quotes hold blanked but `$` and a backquote between double quotes, which the shell
+    still reads there: a parenthesis or a brace in a string is a character. The text as it stands when a quote does
+    not close."""
+    out, quote, i = [], None, 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and quote != "'":
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        if quote and ch != quote:
+            out.append(ch if quote == '"' and ch in "$`" else " ")
+        else:
+            quote = None if quote else ch if ch in "'\"" else None
+            out.append(ch)
+        i += 1
+    return text if quote else "".join(out)
+
+
 def reads_apart(text, named):
     """True when the shell text is commands (each a whole pipeline) that would each pass sent alone: those that name a
     place of the pattern `named` only read (only_reads), and every other one is a plain command that takes nothing
-    from them: no variable, substitution, group, loop or test in it, and no `cd` but as the first command. A place
-    named in a here-document's body is no read."""
+    from them: no variable, substitution, group, loop or test in it, and no `cd` but as the first command; or a `gh`
+    call that only views an issue or a pull request, whose quoted `--jq` may hold any sign (gh_views). A place named in
+    a here-document's body is no read."""
     out, readable = heredoc_bodies_out(text, quoted=True)
     ends = []
     parts = split_segments(out, ends) if readable and len(named.findall(text)) == len(named.findall(out)) else None
@@ -25433,9 +25747,9 @@ def reads_apart(text, named):
     for k, chunk in enumerate(chunks):
         words = re.findall(r"[^\s;|&(){}'\"]+", chunk)
         moves = {"cd", "pushd", "popd"} & set(words)
-        if not moves and only_reads(chunk):
+        if not moves and only_reads(chunk) or not named.search(chunk) and gh_views(chunk):
             continue
-        if not words or named.search(chunk) or re.search(r"[$`(){}]", chunk) \
+        if not words or named.search(chunk) or re.search(r"[$`(){}]", signs_out(chunk)) \
                 or words[0] in SHELL_WORDS + SHELL_HEADS or moves and k:
             return False
     return bool(chunks)
@@ -25809,7 +26123,8 @@ def peer_gate_words(command, member, payload):
     segments = shell_words(text)
     if segments is None:
         whole = spelled_gate_call(command)
-        run = gate_run(command) if member is not None and whole is None and GATE_NAMED.search(command) \
+        part = []
+        run = gate_run(command, part) if member is not None and whole is None and GATE_NAMED.search(command) \
             and not shell_is_read_only(re.sub(r"[*?]", "x", command))[0] else None
         if run is not None:
             moved = cd_before_keep(text) if run == "chained" else None
@@ -25817,7 +26132,7 @@ def peer_gate_words(command, member, payload):
                 {"chained": PEER_ALONE, "unread": PEER_UNREAD}.get(run, "")
             if run == "unread":
                 why = edit_code_out(command)[1]
-                told = told.format(PEER_CODE.format(why) if why else "")
+                told = told.format(PEER_CODE.format(why) if why else PEER_PART.format(part[0]) if part else "")
             return "unliteral", {"segments": None, "told": told, "command": command}
         segments = [whole] if whole is not None else shell_words(own_gate_spelled(text)) or []
     return "read", {"segments": segments, "told": None, "command": command}
@@ -26436,7 +26751,7 @@ def prompt_note(runtime, payload, project, answered):
     choice = labels.index(reply[2]) if reply[2] in labels else None
     ledger_event(root, runtime, session, "answered", nulls=("choice",), id=label, toolUseId=reply[0], choice=choice,
                  label=reply[2] if choice is not None else None, timeout=False)  # free text never enters the ledger
-    if any(entry["id"] == label and (entry.get("provisional") or entry.get("queued")) for entry in armed_questions(session)):
+    if any(entry["id"] == label and any(entry.get(mark) for mark in SETTLING) for entry in armed_questions(session)):
         settle_provisional(root, runtime, session, label, choice, reply[0])
     armed = armed_questions(session)
     pull = any(entry["id"] == label and entry.get("pr") for entry in armed)

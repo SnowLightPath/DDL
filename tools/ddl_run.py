@@ -10237,7 +10237,9 @@ def word_options(argv, values, flags=(), usage=MAIL_USAGE):
 
 def join_command(argv):
     """`run-join <N-id> --peer <name> --runtime claude|codex [--lead]`: record a peer of the Run (and with --lead its
-    one lead); joining again with the same runtime changes nothing. Prints {run, peer, runtime, lead}."""
+    one lead); joining again with the same runtime changes nothing. Prints {run, peer, runtime, lead}. The conversation
+    that leads the open Run already, bound (the gate joins one at its first Card call), gets its own name back with
+    `already`, whatever name it gives, and nothing changes."""
     if not argv or not RUN_ID.fullmatch(argv[0]):
         raise ValueError(JOIN_USAGE)
     run_id, options = argv[0], word_options(argv[1:], ("--peer", "--runtime", "--bind"), ("--lead",), JOIN_USAGE)
@@ -10261,6 +10263,13 @@ def join_command(argv):
 
     import hashlib
     given = options.get("--bind")
+    if options.get("--lead") and given is None:
+        load_run(root, run_id)
+        peers = read_peers(root, run_id)
+        if gate.bound_lead(peers, runtime, gate.preparing_conversation(runtime).get("session")) \
+                and gate.run_is_open(root, run_id):
+            return {"run": run_id, "peer": peers["lead"], "runtime": runtime, "lead": peers["lead"],
+                    "already": "this conversation leads the Run already, as {}: go on".format(peers["lead"])}
     nonce = given or secrets.token_hex(16)  # one-time: the session that runs this call binds with it
     try:
         lead = update_peers(root, run_id, gate.join_change(  # the gate's own join of a lead makes the same change
@@ -12090,7 +12099,7 @@ RULES_FINE = (
     ("turn-section", "mandate", ("turn_section",), ("none", "unchanged", "changed"), lambda module: ("grant", False)),
     ("keep-cwd", "mandate", ("keep_place",), ("here", "moved", "elsewhere"),
      lambda module: ("/keep-cwd", "true", None)),
-    ("turn-command", "mandate", ("turn_call",), ("none", "delivery", "rollback", "refused", "held"),
+    ("turn-command", "mandate", ("turn_call",), ("none", "delivery", "rollback", "refused", "held", "gathering"),
      lambda module: ("deliver", "grant", "turn-command")),
     ("read-only", "mandate", ("whole_read",), ("no", "yes"), lambda module: None),
     ("cwd", "mandate", ("working_place",), ("inside-root", "elsewhere"), lambda module: None),
@@ -12169,6 +12178,7 @@ RULES_FINE = (
     ("turn-grant", "run", ("turn_grants",), ("none", "named"), lambda module: [rules_turn()]),
     ("turn-text", "run", ("turn_text",), ("other", "interpreter", "same"), lambda module: None),
     ("turn-exit", "run", ("turn_exit_word",), ("none", "names"), lambda module: "turn-exit"),
+    ("watch-gathers", "run", ("watch_gathers",), ("none", "own"), lambda module: "grant"),
     ("turn-notebook", "run", ("turn_notebook",), ("none", "named"), lambda module: [rules_turn()]),
     ("turn-edit", "run", ("turn_edit",), ("kept", "changed", "unread"), lambda module: None),
     # Family protect: what only the gate writes (ledger_guard), a Watch's Card text (watch_guard), a resource whose
@@ -12261,8 +12271,8 @@ RULES_OWN = {"git_review_guard": (2, ("exit-kind", "review-state")),
                                     "kept-form", "form-paths", "class-granted", "ssh-reach", "remote-reach",
                                     "cd-place", "validation-checks", "check-answer", "grant-lead", "lead-taken",
                                     "child-agent", "lead-asked", "card-form", "pr-merge", "pr-form", "turn-grant",
-                                    "turn-text", "turn-exit", "turn-notebook", "turn-edit", "resource", "exit-behind",
-                                    "remote-grant", "remote-input", "handed")),
+                                    "turn-text", "turn-exit", "watch-gathers", "turn-notebook", "turn-edit", "resource",
+                                    "exit-behind", "remote-grant", "remote-input", "handed")),
              "draft_call": (3, ("draft-request", "typed-draft", "draft-answer", "branch-changes")),
              "peer_guard": (3, ("turn-record", "watch-owner", "membership", "gate-state", "gate-words", "mail-as",
                                 "call-kind", "runner", "run-lead")),
@@ -15904,10 +15914,12 @@ def release_command(argv):
 
 # --- Watch -----------------------------------------------------------------------------------------------------------
 # A Watch reads, on this machine, the conversation records and the ledgers of the DDL projects it was opened on, for at
-# most WATCH_DAYS days. It writes its own record in the user-level store (`watch/<id>.json`, beside the Cards it
-# raised, `watch/cards.jsonl`, which the gate writes); into a watched project's ledger it writes only messages: a
-# question to a live conversation (`messages/<host>-<session>.jsonl`), and a note for that project's Turn, to its live
-# lead the same way, else to `messages/turn-next.jsonl` for the next one. One Watch per project.
+# most WATCH_DAYS days: DDL's own (the project whose public edition goes to DDL's public repository,
+# public_repository) those named to it, any other project's that project alone (watches_itself). It writes its own
+# record in the user-level store (`watch/<id>.json`, beside the Cards it raised, `watch/cards.jsonl`, which the gate
+# writes); into a watched project's ledger it writes only messages: a question to a live conversation
+# (`messages/<host>-<session>.jsonl`), and a note for that project's Turn, to its live lead the same way, else to
+# `messages/turn-next.jsonl` for the next one. One Watch per project.
 
 WATCH_USAGE = ("usage: ddl_gate.py watch open [--projects <a,b>] [--days <n>] [--language en|ja] "
                "| watch scan [--language en|ja] | watch live [--language en|ja] | watch close [--language en|ja] "
@@ -15925,6 +15937,10 @@ WATCH_IDLE = 30 * 60  # seconds with no call after which a holder whose turn cam
 WATCH_DAYS = 7  # the longest a Watch lasts, the days a scan counts, and the days a closed Card's finding is counted
 WATCH_SINCE = 14 * DAY  # how far back the conversations go that make a project a candidate
 WATCH_FAILS = 3  # failures of one command in one project that make it look stuck
+WATCH_FIELD_KEY = "field-"  # begins the key a Watch gives a finding it read in the records of use; no scan counts it
+WATCH_FIELD = "field"  # under the store's watch/: `field/<project key>.json`, the records of use a project's Watch listed
+WATCH_FIELD_MOST = 20  # new records of use one reading lists, the newest; the rest wait for the next
+WATCH_RUN_BYTES = 8 * 1024 * 1024  # what a live reading rereads of a conversation's end, to tell failures in a row
 WATCH_LONGEST = 1000  # characters of a question or a note, on one line
 WATCH_HEAD = 50  # lines of a Claude transcript read for the working directory it names
 WATCH_SESSION = (("CLAUDE_CODE_SESSION_ID", "claude"), ("CODEX_THREAD_ID", "codex"))  # where a host names its session
@@ -15949,6 +15965,26 @@ WATCH_WORDS = {
            "candidate": "{}（{}）: 会話 {} 件、最後 {}",
            "pick": "読むプロジェクトを --projects で名指してください（例: --projects {}）",
            "none": "この 14 日に DDL の会話があったプロジェクトはありません", "comma": "、",
+           "alone": "このプロジェクトのWatchが読むのは、このプロジェクトだけです",
+           "alone-reads": "読むもの: {}と、このプロジェクトの会話の記録", "use": "使われたときの記録（{}、{}日ぶん）",
+           "use-none": "使われたときの記録（{}。まだ無い。現れたら次の読みから読む）",
+           "alone-runs": "走らせるもの: 記録を集めるコマンド（{}）", "alone-writes": "書くもの: {}のCard",
+           "alone-open": "開くとき: watch open --projects {}", "alone-opened": "Watchを開きました: このプロジェクトを読みます（期限 {}）",
+           "lacks": "Watchは開きません。設計書に足りないもの: {}（/draftで書けます）", "lacks-keys": "## Turnの{}",
+           "runs-as": "Watchは開きません。このプロジェクトは{}で動いていて、WatchはSymphonyのものです",
+           "other-command": "Watchは開きません。設計書の記録を集めるコマンドが、承認したときから変わりました（いまは{}）。このコマンドを名指して、もう一度聞いてください",
+           "alone-head": "Watch（期限 {}）: この{}日の会話{}件と台帳を読みました",
+           "alone-live": "Watch live（期限 {}）: いま動いている会話{}件、新しい行{}", "alone-place": "{}（{}、project={}）: 会話{}件",
+           "to": "〜", "field": "使われたときの記録: 新しい記録{}件（{}）", "field-left": "。残り{}件は次の読みで",
+           "field-same": "使われたときの記録: 新しい記録はありません", "field-none": "使われたときの記録: まだありません（{}）",
+           "field-unread": "使われたときの記録: 設計書から置き場を読めないので、会話だけを読みます",
+           "talking": "いま動いている会話: {}", "holds": "（{}）", "alone-found": "所見{}件:",
+           "in-a-row": "同じ確かめが{}回続けて落ちている（{}、{}）: {}",
+           "said-twice": "Principalが同じことをもう一度言った（{}、{}回、{}）: {}", "again": "{}。この{}日で{}度目",
+           "ddls": "DDLのこと{}件（ゲートの断りなど）は、このプロジェクトのCardにしない",
+           "alone-next": "次の読み: {}分後", "spoken": "次の読み: この会話に次に話しかけたとき", "gather": "。その前に記録を集める: {}", "gather-next": "次の読みの前に記録を集める: {}",
+           "tended": " · Watchが開いている（プロジェクト自身のことは任せる）",
+           "left": "{}では、そのプロジェクトのWatchが開いています。プロジェクト自身のことはそちらに任せ、何も伝えていません",
            "head": "Watch（期限 {}）: この {} 日、{} つのプロジェクトの会話 {} 件と台帳を読みました",
            "unread": "（読めない記録 {} 件）", "place": "{} = {}（{}、project={}）: 会話 {} 件", "versions": " · 版 {}",
            "live": " · いま動いている会話: {}", "off": "{} = {}: 読みません（DDL-WATCH: off）",
@@ -15957,6 +15993,7 @@ WATCH_WORDS = {
            "asked-in-mandate": "委任の内で人に尋ねた", "said-again": "Principal が同じ指示をもう一度言った",
            "failing": "{} で同じコマンドが {} 回失敗している: {}",
            "card": "#{}: 閉じてから {} 日、同じ所見 {} 回", "counted": "（数え終わり）",
+           "cardfield": "#{}: 閉じてから{}日。使われたときの記録の所見は、新しい記録を読んで数えます",
            "cardunread": "#{}: 読めませんでした（{}）",
            "ask": "ヒアリングを送りました → {} の {}（{}）: {}", "tell": "{} の Turn（{}）に伝えました: {}",
            "queued": "{} の Turn は動いていません。次にその Turn が開いたときに届きます: {}",
@@ -16020,6 +16057,32 @@ WATCH_WORDS = {
            "candidate": "{} ({}): {} conversations, last {}",
            "pick": "Name the projects to read with --projects (such as --projects {})",
            "none": "No project had DDL conversations in the last 14 days", "comma": ", ",
+           "alone": "This project's Watch reads this project alone",
+           "alone-reads": "Reads: {} and this project's conversation records",
+           "use": "the records of use ({}, {} days)", "use-none": "the records of use ({}, none yet: read from the reading after they appear)",
+           "alone-runs": "Runs: the command that gathers the records ({})", "alone-writes": "Writes: Cards in {}",
+           "alone-open": "To open: watch open --projects {}",
+           "alone-opened": "Watch open: it reads this project (until {})",
+           "lacks": "No Watch opens: the design doc lacks {} (/draft writes it)", "lacks-keys": "{} in its ## Turn",
+           "runs-as": "No Watch opens: this project runs as {}, and a Watch is Symphony's",
+           "other-command": "No Watch opens: the design doc's command that gathers the records is no longer the one approved "
+                            "(now {}); ask again with a question that names it",
+           "alone-head": "Watch (until {}): read the last {} days, {} conversations and the ledger",
+           "alone-live": "Watch live (until {}): {} conversations live, {} new lines",
+           "alone-place": "{} ({}, project={}): {} conversations",
+           "to": "-", "field": "Records of use: {} new ({})", "field-left": ". {} more at the next reading",
+           "field-same": "Records of use: none new", "field-none": "Records of use: none yet ({})",
+           "field-unread": "Records of use: the design doc does not name their place, so the conversations alone are read",
+           "talking": "Live conversations: {}", "holds": " ({}) ", "alone-found": "{} findings:",
+           "in-a-row": "the same check failed {} times in a row ({}, {}): {}",
+           "said-twice": "the principal said the same thing again ({}, {} times, {}): {}",
+           "again": "{}. Seen in the last {} days: {}",
+           "ddls": "{} of DDL's own (a refusal of its gate, …): no Card of this project",
+           "alone-next": "Next reading: in {} minutes", "spoken": "Next reading: when you next speak here",
+           "gather": ". Before it, gather the records: {}",
+           "gather-next": "Before the next reading, gather the records: {}",
+           "tended": " · its own Watch is open (the project's own trouble is left to it)",
+           "left": "{} has its own Watch open: the project's own trouble is left to it, and nothing was told",
            "head": "Watch (until {}): read the last {} days of {} projects, {} conversations and their ledgers",
            "unread": " ({} records not read)", "place": "{} = {} ({}, project={}): {} conversations",
            "versions": " · version {}",
@@ -16030,6 +16093,8 @@ WATCH_WORDS = {
            "said-again": "the principal said the same instruction again",
            "failing": "{}: the same command failed {} times: {}",
            "card": "#{}: {} days since it closed, the same finding {} times", "counted": " (counting done)",
+           "cardfield": "#{}: {} days since it closed; a finding of the records of use is counted by reading the new "
+                        "ones",
            "cardunread": "#{}: could not be read ({})",
            "ask": "Hearing sent → {}'s {} ({}): {}", "tell": "Told {}'s Turn ({}): {}",
            "queued": "{} has no Turn running; its next Turn gets this when it opens: {}",
@@ -16176,10 +16241,12 @@ def watch_rows():
 
 def project_watch(root, now, session=None):
     """The Watch of the project at `root` that is not over (gate.watch_over: run out, closed or taken over), the latest
-    opened (with `session`, that conversation's own), or None."""
+    opened (with `session`, that conversation's own), or None. One that reads its own project alone (watches_itself)
+    reads no other, also where an earlier version opened it over others."""
     found = [record for record in watch_records() if record["project"] == root
              and not gate.watch_over(record, now) and session in (None, record["session"])]
-    return max(found, key=lambda record: str(record.get("opened")), default=None)
+    watch = max(found, key=lambda record: str(record.get("opened")), default=None)
+    return dict(watch, projects=[root]) if watch and watches_itself(root) else watch
 
 
 def own_watch(word, now):
@@ -16206,9 +16273,24 @@ def watch_root(cwd, known):
     return known[cwd]
 
 
+def reads_itself(watch):
+    """True for a Watch that reads its own project alone, as every project's but DDL's own does (watches_itself)."""
+    return watch["projects"] == [watch.get("project")] and watches_itself(watch["project"])
+
+
+def own_watch_open(watch, root, now):
+    """True when the project at `root`, which another project's Watch `watch` reads, has its own Watch open
+    (gate.live_watch) and the conversation of that one is neither closed nor silent (gate.watch_silent): the project's
+    own trouble is then left to it."""
+    own = gate.live_watch(root, now) if root != watch.get("project") else None
+    return own is not None and gate.watch_silent(own, now) is None
+
+
 def made_up(watch, root, language):
     """The name a Watch's lines give the project at `root`: `プロジェクト A`, `project B`, … by its place in the
-    Watch's list, never its own name."""
+    Watch's list, never its own name; the project's own name when the Watch reads that project alone (reads_itself)."""
+    if reads_itself(watch):
+        return os.path.basename(root)
     index = watch["projects"].index(root)
     return WATCH_WORDS[language]["name"].format(chr(ord("A") + index) if index < 26 else index + 1)
 
@@ -16288,14 +16370,47 @@ def codex_command(payload):
         except (ValueError, RecursionError):
             return None
         given = (arguments.get("command") or arguments.get("cmd")) if isinstance(arguments, dict) else None
+    return command_line(given)
+
+
+def command_line(given):
+    """The command line of a Codex call's `given` command: `bash -lc <line>` is the line itself, other words are
+    joined as a shell reads them; None when it is none."""
     if isinstance(given, list) and given and all(isinstance(word, str) for word in given):
         return given[2] if len(given) == 3 and given[1] in ("-c", "-lc") else shlex_join(given)
     return given if isinstance(given, str) and given.strip() else None
 
 
-def codex_failed(output):
-    """Whether a Codex shell call's output says its command exited with a status other than 0: the exit code of its
-    metadata, else the one its text states (WATCH_FAILED)."""
+def codex_item(entry, kind):
+    """The completed item of the type `kind` (UserMessage, CommandExecution) a Codex rollout's entry holds, else None.
+    Codex (each record seen since 0.171) writes so what the person said and each command that ran (an
+    `item_completed` event), also the commands a script of the model's runs, whose own output names them in no fixed
+    form; an older form holds `user_message` events and the calls with their outputs, never both in one record."""
+    payload = entry.get("payload")
+    item = payload.get("item") if entry.get("type") == "event_msg" and isinstance(payload, dict) \
+        and payload.get("type") == "item_completed" else None
+    return item if isinstance(item, dict) and item.get("type") == kind else None
+
+
+def codex_said(entry, turns, answers=True):
+    """What the person said in a Codex rollout's entry, an answer to a question as the answer given (None without
+    `answers`); None for any other entry, and for a message of a turn `codex exec` started (`turns`:
+    gate.exec_turns), which is no person's."""
+    item = codex_item(entry, "UserMessage")
+    if item is None:
+        payload = entry.get("payload")
+        old = entry.get("type") == "event_msg" and payload.get("type") == "user_message"
+        return payload["message"] if old and isinstance(payload.get("message"), str) else None
+    if entry["payload"].get("turn_id") in turns:
+        return None
+    said = gate.codex_text(item)
+    reply = gate.codex_git_reply(said)
+    return said if not reply else str(reply[2]) if answers else None
+
+
+def codex_exit(output):
+    """The status a Codex shell call's output says its command exited with: the exit code of its metadata, else the
+    one its text states (WATCH_FAILED); None when it states none, as while the command still runs."""
     if isinstance(output, str):
         try:
             parsed = json.loads(output)
@@ -16306,23 +16421,31 @@ def codex_failed(output):
         meta = output.get("metadata")
         code = meta.get("exit_code") if isinstance(meta, dict) else None
         if type(code) is int:
-            return code != 0
+            return code
         output = output.get("output")
     said = WATCH_FAILED["codex"].search(output[:400]) if isinstance(output, str) else None
-    return bool(said) and int(said[1]) != 0
+    return int(said[1]) if said else None
 
 
-def watch_reading(host, path, since):
+def watch_reading(host, path, since, last=None):
     """What a scan reads of one conversation record, of its entries from `since` (seconds since the epoch) on, an
-    entry without a time not counted: {prompts: [(moment, text)], fails: [(moment, command)]}. The prompts are what the
-    human typed (gate.is_human_prompt_claude, a dialog's answer aside; Codex's `user_message` events); the failures are
-    the shell calls whose result says the command exited with a status other than 0 (a hook's refusal is none).
-    A Claude worker's entries (a sidechain) are not the lead's. OSError when the record cannot be read."""
-    found, calls = {"prompts": [], "fails": []}, {}
-    with open(path, encoding="utf-8", errors="replace") as fh:
+    entry without a time not counted: {prompts: [(moment, text)], ran: [(moment, command, failed)]}. The prompts are
+    what the human typed (gate.is_human_prompt_claude, codex_said; an answer to a question aside); what ran are the
+    shell calls whose result says the command exited with a status other than 0 (failed; a hook's refusal is none) and
+    those that passed: on Claude a result that is no error, a call sent to the background aside (its result tells
+    nothing of it), on Codex one that states the status 0. A Codex record that holds its commands as items (codex_item)
+    is read by those alone. A Claude worker's entries (a sidechain) are not the lead's. With `last`, only the record's
+    last so many bytes are read, from the first whole line in them. OSError when the record cannot be read."""
+    found, calls, sent, items = {"prompts": [], "ran": []}, {}, set(), []
+    turns = gate.exec_turns(path)[0] if host == "codex" else ()
+    with open(path, "rb") as fh:
+        size = os.fstat(fh.fileno()).st_size
+        if last is not None and size > last:
+            fh.seek(size - last)
+            fh.readline()
         for line in fh:
             try:
-                entry = json.loads(line)
+                entry = json.loads(line.decode("utf-8", "replace"))
             except (ValueError, RecursionError):
                 continue
             payload = entry.get("payload") if isinstance(entry, dict) else None
@@ -16333,16 +16456,21 @@ def watch_reading(host, path, since):
             counted = moment is not None and moment >= since
             if host == "codex":
                 kind, part = entry.get("type"), payload.get("type")
-                ident = payload.get("call_id") or payload.get("id")
-                if kind == "event_msg" and part == "user_message" and counted \
-                        and isinstance(payload.get("message"), str):
-                    found["prompts"].append((moment, payload["message"]))
+                ident, item = payload.get("call_id") or payload.get("id"), codex_item(entry, "CommandExecution")
+                said = codex_said(entry, turns, answers=False) if counted else None
+                if said is not None:
+                    found["prompts"].append((moment, said))
+                elif item is not None:
+                    line = command_line(item.get("command"))
+                    if counted and line and type(item.get("exit_code")) is int:
+                        items.append((moment, line, item["exit_code"] != 0))
                 elif kind == "response_item" and part in ("function_call", "local_shell_call") \
                         and isinstance(ident, str):
                     calls[ident] = codex_command(payload)
                 elif kind == "response_item" and part == "function_call_output" and counted \
-                        and isinstance(ident, str) and calls.get(ident) and codex_failed(payload.get("output")):
-                    found["fails"].append((moment, calls[ident]))
+                        and isinstance(ident, str) and calls.get(ident):
+                    code = codex_exit(payload.get("output"))
+                    found["ran"] += [] if code is None else [(moment, calls[ident], code != 0)]
                 continue
             if counted and "toolUseResult" not in entry and gate.is_human_prompt_claude(entry):
                 attachment = entry.get("attachment")
@@ -16355,12 +16483,105 @@ def watch_reading(host, path, since):
                 if block.get("type") == "tool_use" and block.get("name") == "Bash" \
                         and isinstance(block.get("input"), dict):
                     calls[ident] = block["input"].get("command")
-                elif block.get("type") == "tool_result" and block.get("is_error") is True and counted \
-                        and isinstance(calls.get(ident), str):
+                    if block["input"].get("run_in_background") is True:
+                        sent.add(ident)
+                elif block.get("type") == "tool_result" and counted and isinstance(calls.get(ident), str):
+                    if block.get("is_error") is not True:
+                        found["ran"] += [] if ident in sent else [(moment, calls[ident], False)]
+                        continue
                     said = WATCH_FAILED["claude"].match(plain_text(block.get("content")))
                     if said and int(said[1]) != 0:
-                        found["fails"].append((moment, calls[ident]))
+                        found["ran"].append((moment, calls[ident], True))
+    return dict(found, ran=items) if items else found
+
+
+def finding_key(kind, root, words):
+    """The key of a finding told by its words: `<kind>-<8 hex>` of the project at `root` and the words, a command's
+    line or what the principal said, so that the same finding has the same key in every reading."""
+    import hashlib
+    return "{}-{}".format(kind, hashlib.sha256((root + "\0" + words).encode("utf-8", "surrogateescape")).hexdigest()[:8])
+
+
+def said_words(prompt):
+    """What the principal said as a repeat is told by it: one space between its words, its case folded; None for a
+    command, a host's own block or less than 4 characters."""
+    words = " ".join(prompt.split()).casefold()
+    return words if len(words) >= 4 and not words.startswith(("/", "<", "$")) else None
+
+
+GATE_CALL = re.compile(r"(?:^|[/\s\"'])ddl_gate\.py\b[\"']?(?:\s+--cwd(?:=|\s+)\S+)?(?:\s+(\S+))?")
+
+
+def check_line(command):
+    """The line a command that ran is told by in a project's findings: of one the gate's `keep` ran, that command, so
+    that it is the same check with or without it (beside other commands in one line, the line); None for any other
+    call of the gate but `validate` (the project's own checks), whose failure is DDL's."""
+    alone, kept = (gate.keep_calls(command, literal=False, alone=only) for only in (True, False))
+    if alone:
+        return shlex_join(alone[0])
+    called = GATE_CALL.search(command)
+    return " ".join(command.split()) if kept or called is None or called[1] == "validate" else None
+
+
+def own_findings(root, who, reading):
+    """What a project's own Watch finds in one conversation of that project, `who` naming it, from what watch_reading
+    read: [{key, word, who, count, first, last, late, detail}], a command that failed WATCH_FAILS times or more with no
+    success of it between (`in-a-row`: check_line), and what the principal said more than once (`said-twice`);
+    `first` and `last` are its moments, `count` its times, and `late` the moment from which it alone makes the finding
+    (that of the third failure from the end, or the second saying): from one after a Card closed, it came back."""
+    found, runs, said = [], {}, {}
+
+    def seen(held, words, kind, word, moment, detail, least):
+        entry = held.setdefault(words, {"key": finding_key(kind, root, words), "word": word, "who": who, "count": 0,
+                                        "first": moment, "detail": detail, "moments": []})
+        entry["moments"].append(moment)
+        entry.update(count=entry["count"] + 1, last=moment, late=entry["moments"][-least:][0])
+        if entry["count"] == least:
+            found.append(entry)
+
+    for moment, command, failed in reading["ran"]:
+        line = check_line(command)
+        if line is None:
+            continue
+        if failed:
+            seen(runs, line, "failing-check", "in-a-row", moment, line, WATCH_FAILS)
+        else:
+            runs.pop(line, None)
+    for moment, prompt in reading["prompts"]:
+        words = said_words(prompt)
+        if words:
+            seen(said, words, "said-again", "said-twice", moment, " ".join(prompt.split()), 2)
     return found
+
+
+def moments_shown(text, first, last, setting, day=None):
+    """The moments `first` to `last` on the human's clock, `12-23 09:10〜18:40` (en `12-23 09:10-18:40`): the date
+    (month and day) before a time of another day than the one said before it, `day` (such as today's, not said) to
+    begin with; one time when both are the same minute."""
+    said = []
+    for moment in (first, last):
+        month, date = gate.clock_wall(moment, setting["zone"])[1:3]
+        here = "{:02d}-{:02d}".format(month, date)
+        said.append(("" if here == day else here + " ") + gate.clock_hour(moment, setting))
+        day = here
+    return said[0] if said[1] == said[0].split()[-1] else text["to"].join(said)
+
+
+def finding_lines(text, found, now, setting, days=None):
+    """The lines of own_findings' `found`, one per key: its latest, and with `days`, the days they were looked for in,
+    how many times it was seen in them when it was more than once; the latest first."""
+    groups, lines = {}, []
+    for entry in sorted(found, key=lambda entry: -entry["last"]):
+        groups.setdefault(entry["key"], []).append(entry)
+    today = "{:02d}-{:02d}".format(*gate.clock_wall(now, setting["zone"])[1:3])
+    for key, (entry, *others) in groups.items():
+        when = moments_shown(text, entry["first"], entry["last"], setting, today)
+        detail = gate.shown(entry["detail"], 80)
+        said = text["in-a-row"].format(entry["count"], entry["who"], when, detail) if entry["word"] == "in-a-row" \
+            else text["said-twice"].format(entry["who"], entry["count"], when, detail)
+        lines.append("[project] {}: {}".format(key, text["again"].format(said, days, len(others) + 1)
+                                               if days and others else said))
+    return lines
 
 
 def mandate_question(ident):
@@ -16400,12 +16621,14 @@ def watch_ledger(root, since):
 
 
 def watch_closed(watch, now):
-    """[(card, finding key, the moment it closed, None)] of each Card raised from the Watch's projects (watch_rows; one
-    per Card, its latest key) that closed in the last FIELD_DAYS days, read with gh, and [(card, key, None, why)] for
-    one gh could not read."""
-    keys = {}
+    """[(card, finding key, the moment it closed, None)] of each Card a Watch of the Watch's own project raised from the
+    projects it reads (watch_rows; one per Card, its latest key) that closed in the last FIELD_DAYS days, read with gh,
+    and [(card, key, None, why)] for one gh could not read. A Card another project's Watch raised is that project's to
+    count; a row whose Watch is not known counts here."""
+    keys, raisers = {}, {record["id"]: record["project"] for record in watch_records()}
     for row in watch_rows():
-        if row.get("project") in watch["projects"] and isinstance(row.get("key"), str) and row["key"]:
+        if row.get("project") in watch["projects"] and isinstance(row.get("key"), str) and row["key"] \
+                and raisers.get(row.get("watch"), watch["project"]) == watch["project"]:
             keys[(row["repo"], row["card"])] = row["key"]
     found = []
     for (repo, card), key in keys.items():
@@ -16428,17 +16651,25 @@ def watch_scan(watch, language, now):
     line of those on older DDL rules than the installed ones (watch_older), then the findings, one line each with its
     class and key: `ddl` first (a DDL rule or mechanism: a denial by a rule, a
     question inside a mandate, the principal saying an instruction again in one conversation), with its count and the
-    projects under their made-up names, then `project` (one command failing WATCH_FAILS times or more in one project);
+    projects under their made-up names, then `project` (one command failing WATCH_FAILS times or more in one project),
+    but none of a project whose own Watch is open (own_watch_open), which its line says;
     last, for each Card of watch_closed, the times its finding was seen in the WATCH_DAYS days after it closed, and
     what reading ahead of the Cards' check left unread (watch_ahead), then the new issues of DDL's public repository
-    when the Watch's own project publishes there (public_lines). It writes nothing but what the
-    gate remembers of the records it read ahead."""
-    import hashlib
-    text, window = WATCH_WORDS[language], now - WATCH_DAYS * DAY
-    places = [root for root in watch["projects"] if not gate.watch_opted_out(root)]
+    when the Watch's own project publishes there (public_lines).
+    Of a Watch that reads its own project alone (reads_itself): the head line, the new records of use (field_lines),
+    the project's line, the conversations live there (talking_lines), then what own_findings finds in each conversation
+    (finding_lines), how many of DDL's own signs were seen (no finding there), the closed Cards' counts by those same
+    findings, and the command that gathers the records.
+    It writes nothing but what the gate remembers of the records it read ahead and, from the Watch's own conversation,
+    the records of use it listed."""
+    text, window, setting = WATCH_WORDS[language], now - WATCH_DAYS * DAY, gate.clock_setting()
+    alone, own = reads_itself(watch), []
+    places = [root for root in watch["projects"] if not gate.watch_passes_over(watch.get("project"), root)]
     cards = watch_closed(watch, now)
     start = min([window] + [closed for _, _, closed, _ in cards if closed is not None])
     seen, occurrences, known, unread = {root: 0 for root in places}, [], {}, 0
+    talking = {root: gate.live_conversations(root, gate.live_rows(root, now), now, watch["session"]) for root in places}
+    kinds = {(entry["host"], entry["session"]): entry["kind"] for entries in talking.values() for entry in entries}
     for item in observed_files(os.path.expanduser("~"), start):
         if "notRead" in item:
             unread += 1
@@ -16453,17 +16684,21 @@ def watch_scan(watch, language, now):
             unread += 1
             continue
         seen[root] += item["modified"] >= window
+        if alone:
+            found = own_findings(root, kinds.get((item["host"], session)) or gate.HOST_NAMES[item["host"]], reading)
+            own += [entry for entry in found if entry["last"] >= window]
+            occurrences += [(entry["key"], "own", root, entry["late"], None) for entry in found]
+            continue
         heard = set()
         for moment, prompt in reading["prompts"]:
-            words = " ".join(prompt.split()).casefold()
-            if len(words) >= 4 and not words.startswith(("/", "<")):
-                if words in heard:
-                    occurrences.append(("said-again", "ddl", root, moment, None))
-                heard.add(words)
-        for moment, command in reading["fails"]:
+            words = said_words(prompt)
+            if words in heard:
+                occurrences.append(("said-again", "ddl", root, moment, None))
+            heard.update([words] if words else [])
+        for moment, command, failed in reading["ran"]:
             line = " ".join(command.split())
-            digest = hashlib.sha256((root + "\0" + line).encode("utf-8", "surrogateescape")).hexdigest()[:8]
-            occurrences.append(("failing-check-" + digest, "project", root, moment, line))
+            if failed:
+                occurrences.append((finding_key("failing-check", root, line), "project", root, moment, line))
     versions = {}
     for root in places:
         signals, versions[root] = watch_ledger(root, start)
@@ -16474,25 +16709,36 @@ def watch_scan(watch, language, now):
             group = groups.setdefault(key, {"class": kind, "count": 0, "roots": [], "detail": detail})
             group["count"] += 1
             group["roots"] += [] if root in group["roots"] else [root]
-    findings = sorted(((key, group) for key, group in groups.items()
-                       if group["class"] == "ddl" or group["count"] >= WATCH_FAILS),
-                      key=lambda pair: (pair[1]["class"] != "ddl", -pair[1]["count"], pair[0]))
-    until = watch_until(gate.iso_seconds(watch["expires"]), language, now, gate.clock_setting())
-    lines = [text["head"].format(until, WATCH_DAYS, len(places), sum(seen.values()))
+    tended = {root for root in places if own_watch_open(watch, root, now)}
+    findings = [] if alone else sorted(
+        ((key, group) for key, group in groups.items()
+         if group["class"] == "ddl" or group["count"] >= WATCH_FAILS and group["roots"][0] not in tended),
+        key=lambda pair: (pair[1]["class"] != "ddl", -pair[1]["count"], pair[0]))
+    until, total = watch_until(gate.iso_seconds(watch["expires"]), language, now, setting), sum(seen.values())
+    lines = [(text["alone-head"].format(until, WATCH_DAYS, total) if alone
+              else text["head"].format(until, WATCH_DAYS, len(places), total))
              + (text["unread"].format(unread) if unread else "")]
+    if alone:
+        lines += field_lines(watch, text, now, setting)
     for root in watch["projects"]:
         name = made_up(watch, root, language)
         if root not in seen:
             lines.append(text["off"].format(name, os.path.basename(root)))
             continue
-        live = gate.live_conversations(root, gate.live_rows(root, now), now, watch["session"])
-        lines.append(text["place"].format(name, os.path.basename(root), root, gate.project_key(root), seen[root]) + (
+        lines.append((text["alone-place"].format(name, root, gate.project_key(root), seen[root]) if alone else
+                      text["place"].format(name, os.path.basename(root), root, gate.project_key(root), seen[root])) + (
             text["versions"].format(text["comma"].join(versions[root])) if versions[root] else "") + (
             text["live"].format(text["comma"].join("{}{}-{}".format(entry["kind"] + " " if entry["kind"] else "",
                                                                     entry["host"], entry["session"])
-                                                   for entry in live)) if live else ""))
+                                                   for entry in talking[root])) if talking[root] and not alone else "")
+            + (text["tended"] if root in tended else ""))
+        lines += talking_lines(text, talking[root]) if alone else []
     lines += [line for line in [watch_older(watch, places, language)] if line]
-    lines.append(text["found"].format(len(findings)) if findings else text["nothing"])
+    told = finding_lines(text, own, now, setting, WATCH_DAYS)
+    lines += [text["alone-found"].format(len(told))] + told if told else \
+        [text["found"].format(len(findings)) if findings else text["nothing"]]
+    ddls = sum(1 for _, kind, _, moment, _ in occurrences if kind == "ddl" and moment >= window) if alone else 0
+    lines += [text["ddls"].format(ddls)] if ddls else []
     for key, group in findings:
         names = [made_up(watch, root, language) for root in group["roots"]]
         said = text["failing"].format(names[0], group["count"], gate.shown(group["detail"], 80)) \
@@ -16505,11 +16751,15 @@ def watch_scan(watch, language, now):
             lines.append(text["cardunread"].format(card, problem))
             continue
         days = int((now - closed) // DAY)
+        if key.startswith(WATCH_FIELD_KEY):
+            lines.append(text["cardfield"].format(card, min(days, WATCH_DAYS)))
+            continue
         count = sum(1 for found, _, _, moment, _ in occurrences
                     if found == key and closed <= moment < closed + WATCH_DAYS * DAY)
         lines.append(text["card"].format(card, min(days, WATCH_DAYS), count) + (
             text["counted"] if days >= WATCH_DAYS else ""))
-    return lines + watch_ahead(watch, text, now) + public_lines(watch.get("project"), language, now)
+    return lines + watch_ahead(watch, text, now) + public_lines(watch.get("project"), language, now) + (
+        [text["gather-next"].format(watch["collect"])] if watch.get("collect") else [])
 
 
 def live_tail(path, kept, budget, until):
@@ -16604,17 +16854,17 @@ def live_principal(entry):
     return said
 
 
-def live_said(host, entries, since, denied, worker):
+def live_said(host, entries, since, denied, worker, turns=()):
     """The lines a live reading takes of a record's new entries (live_tail): [(moment, label, text)], the label
-    `principal` for what the principal said (Claude: live_principal; Codex: `user_message`; none of a worker's, whose
-    prompts are its lead's), `asked` for a question put to the principal (gate.QUESTION_TOOLS, live_questions), `refused` with the
+    `principal` for what the principal said (Claude: live_principal; Codex: codex_said, `turns` those `codex exec`
+    started; none of a worker's, whose prompts are its lead's), `asked` for a question put to the principal (gate.QUESTION_TOOLS, live_questions), `refused` with the
     rule for a call's result the gate refused (`denied`, {tool call ID: (moment, rule, tool)} of the ledger: each one
     found is taken out of it; the text, what the record says) and `error` for one that failed (Claude: a result marked
-    an error; Codex: codex_failed), with its command (live_failure). An entry without a time or before `since`
+    an error; Codex: a command's item or output with a status other than 0), with its command (live_failure). An entry without a time or before `since`
     (seconds since the epoch; None for none) is passed over, but each call is remembered so that its result can name
     it. A failed Codex result whose call is not among `entries` (an earlier reading took it) is `uncalled`, unless it
     carries a name itself. A Claude worker's entries in its lead's record (a sidechain) are not the lead's."""
-    found, calls = [], {}
+    found, calls, ran = [], {}, host == "codex" and any(codex_item(entry, "CommandExecution") for entry in entries)
     for entry in entries:
         moment = gate.iso_seconds(entry.get("timestamp"))
         counted = moment is not None and (since is None or moment >= since)
@@ -16624,9 +16874,13 @@ def live_said(host, entries, since, denied, worker):
                 continue
             kind, part = entry.get("type"), payload.get("type")
             ident = payload.get("call_id") or payload.get("id")
-            if kind == "event_msg" and part == "user_message" and counted and not worker \
-                    and isinstance(payload.get("message"), str):
-                found.append((moment, "principal", payload["message"]))
+            said, item = codex_said(entry, turns) if counted and not worker else None, codex_item(entry, "CommandExecution")
+            if said is not None:
+                found.append((moment, "principal", said))
+            elif item is not None:
+                if counted and item.get("exit_code") not in (None, 0):
+                    found.append((moment, "error", live_failure(command_line(item.get("command")),
+                                                                item.get("aggregated_output"))))
             elif kind == "response_item" and part in ("function_call", "local_shell_call") and isinstance(ident, str):
                 calls[ident] = codex_command(payload) or payload.get("name")
                 if counted and payload.get("name") in gate.QUESTION_TOOLS["codex"]:
@@ -16635,8 +16889,8 @@ def live_said(host, entries, since, denied, worker):
                     and counted and isinstance(ident, str):
                 if ident in denied:
                     found.append((moment, ("refused", denied.pop(ident)[1]), live_output(payload.get("output"))))
-                elif (calls.get(ident) or ident not in calls and part == "function_call_output") \
-                        and codex_failed(payload.get("output")):
+                elif not ran and (calls.get(ident) or ident not in calls and part == "function_call_output") \
+                        and codex_exit(payload.get("output")) not in (None, 0):
                     named = calls.get(ident) or payload.get("name")
                     found.append((moment, "error" if named else "uncalled",
                                   live_failure(named, live_output(payload.get("output")))))
@@ -17000,15 +17254,21 @@ def watch_live(watch, language, now):
     of the conversations on older DDL rules (watch_older), the public issues made since the last reading when the
     Watch's own project publishes to DDL's public repository (public_lines), and when the
     next reading is due (WATCH_LIVE_WAKE: sooner while a watched
-    conversation is live). A reading takes at most gate.WATCH_SCAN_BYTES and gate.WATCH_AHEAD_SECONDS; what it left
+    conversation is live). A Watch that reads its own project alone (reads_itself) gives after the head line the new
+    records of use (field_lines) and the conversations live there (talking_lines), and after the blocks what
+    own_findings finds in each conversation with new lines, its last WATCH_RUN_BYTES of a day read, and that grew since
+    the last reading (finding_lines), how many calls the gate refused (DDL's own, no finding there), and with the next
+    reading the command that gathers the records before it. A reading takes at most gate.WATCH_SCAN_BYTES and
+    gate.WATCH_AHEAD_SECONDS; what it left
     is read next time, counted. It keeps where it stopped and watch_hash of each line it printed of the projects
     besides the Watch's own, which the Card's check reads (gate.watch_live_said), in gate.watch_live_file."""
     import time
     text, state, setting = WATCH_WORDS[language], live_state(watch), gate.clock_setting()
+    alone, grown, refusals = reads_itself(watch), [], 0
     before = gate.iso_seconds(state.get("at"))
     since = before if before is not None else now - gate.LIVE_SECONDS
     until, budget = time.monotonic() + gate.WATCH_AHEAD_SECONDS, gate.WATCH_SCAN_BYTES
-    places = [root for root in watch["projects"] if not gate.watch_opted_out(root)]
+    places = [root for root in watch["projects"] if not gate.watch_passes_over(watch.get("project"), root)]
     recent, unread = live_records(os.path.expanduser("~"), now - gate.LIVE_SECONDS, now, places)
     own, kept, said = os.path.realpath(watch.get("project") or ""), {}, {
         root: set(lines) for root, lines in state["said"].items()}
@@ -17051,10 +17311,19 @@ def watch_live(watch, language, now):
                 turns.append((moment, "turn", " ".join([event["kind"]] + parts)))
         kinds, reads = live_reads(root, watch, now, recent, known)
         live += len(kinds)
+        refusals += sum(map(len, denied.values()))
         found = {}
         for path, key, worker in reads:
             entries, fresh = tail(path)
-            items = live_said(key[0], entries, since if fresh else None, denied.setdefault(key, {}), worker)
+            if alone and entries and not worker:
+                try:
+                    reading = watch_reading(key[0], path, now - DAY, WATCH_RUN_BYTES)
+                except OSError:
+                    continue  # gone since: nothing more is told of it
+                grown += [entry for entry in own_findings(root, kinds.get(key) or gate.HOST_NAMES[key[0]], reading)
+                          if entry["last"] >= since]
+            items = live_said(key[0], entries, since if fresh else None, denied.setdefault(key, {}), worker,
+                              gate.exec_turns(path)[0] if key[0] == "codex" and entries else ())
             new = before is not None and path not in state["places"]
             found.setdefault((key, worker), [new, []])[1].extend(items)
             found[(key, worker)][0] = found[(key, worker)][0] or new
@@ -17103,18 +17372,145 @@ def watch_live(watch, language, now):
         {"version": WATCH_LIVE_VERSION, "watch": watch.get("id"), "at": gate.utc_stamp(now), "places": places_kept,
          "said": {root: sorted(lines) for root, lines in said.items()}, "collisions": printed},
         ensure_ascii=False) + "\n")
-    head = text["livehead"].format(watch_until(gate.iso_seconds(watch["expires"]), language, now, setting),
-                                   len(places), live, total) + (
+    ends = watch_until(gate.iso_seconds(watch["expires"]), language, now, setting)
+    head = (text["alone-live"].format(ends, live, total) if alone else
+            text["livehead"].format(ends, len(places), live, total)) + (
         text["liveleft"].format(left) if left else "") + (text["unread"].format(unread) if unread else "")
-    wake = text["next"].format(WATCH_LIVE_WAKE[0]) if live else text["rest"].format(WATCH_LIVE_WAKE[1])
+    wake = text["spoken"] if watch["host"] == "codex" else text["next"].format(WATCH_LIVE_WAKE[0]) if live \
+        else text["rest"].format(WATCH_LIVE_WAKE[1])  # Codex wakes no conversation by itself
+    if alone:
+        root = watch["project"]
+        told = finding_lines(text, grown, now, setting)
+        blocks = field_lines(watch, text, now, setting) + talking_lines(text, gate.live_conversations(
+            root, gate.live_rows(root, now), now, watch["session"])) + blocks + (
+            [text["alone-found"].format(len(told))] + told if told else []) + (
+            [text["ddls"].format(refusals)] if refusals else [])
+        wake = (wake if watch["host"] == "codex" else text["alone-next"].format(WATCH_LIVE_WAKE[not live])) + (
+            text["gather"].format(watch["collect"]) if watch.get("collect") else "")
     return [head] + blocks + [line for line in [watch_older(watch, places, language)] if line] + public_lines(
         watch.get("project"), language, now, before) + [wake]
 
 
-def watch_candidates(home, now):
+def watches_itself(root):
+    """True when the Watch of the project at `root` reads that project alone: every project's but DDL's own, whose
+    public edition goes to DDL's public repository (public_repository) and whose Watch reads the projects on DDL."""
+    return public_repository(root) is None
+
+
+def watch_contract(decision, text):
+    """(the Turn contract, the `## GitHub` repository) of the project a Watch that reads it alone opens in, as its
+    notebook holds them (gate.turn_contract, gate.github_section). ValueError, one line of `text` (WATCH_WORDS), when
+    the notebook lacks either or its contract has keys missing or malformed, naming them."""
+    notebook = gate.notebook_file_text(decision, gate.project_root(decision))
+    (contract, problems, _), repo = gate.turn_contract(notebook), gate.github_section(notebook)[0]
+    lacking = ["## Turn"] if contract is None else \
+        [text["lacks-keys"].format(text["comma"].join(problems))] if problems else []
+    lacking += [] if repo else [gate.GITHUB_HEADING]
+    if lacking:
+        raise ValueError(text["lacks"].format(text["comma"].join(lacking)))
+    return contract, repo
+
+
+def field_place(contract):
+    """(the place as written, its days) of a Turn contract's Field record line, `<path> (<n> days)`."""
+    place, _, days = contract["Field record"].rpartition("(")
+    return place.strip().strip("`"), int(days.split()[0])
+
+
+def field_files(root, place):
+    """(path, status) of each regular file of the records of use at `place` (field_place: a file, or a directory with
+    all below it but files whose name begins with a dot, such as .gitkeep; relative to the project's root, or from
+    `~`), in no order; no symbolic link below it is followed, and one that cannot be read is passed over."""
+    top = os.path.join(root, os.path.expanduser(place))
+    for path in [top] if os.path.isfile(top) else (os.path.join(folder, name) for folder, _, names in os.walk(top)
+                                                   for name in names if not name.startswith(".")):
+        try:
+            status = os.stat(path) if path == top else os.lstat(path)
+        except OSError:
+            continue
+        if stat.S_ISREG(status.st_mode):
+            yield path, status
+
+
+def field_words(root, contract, text):
+    """The records of use the Watch of the project at `root` reads, as its question and its opened line name them:
+    their place and days, or that there are none yet."""
+    place, days = field_place(contract)
+    return text["use-none"].format(place) if next(field_files(root, place), None) is None \
+        else text["use"].format(place, days)
+
+
+def field_lines(watch, text, now, setting):
+    """The records of use of the project whose Watch `watch` reads it alone that are new since the last reading: one
+    never listed, or changed since it was, of those the notebook's Turn contract places (field_files) and changed in
+    the days it gives. A head line, then the time and the path of the latest WATCH_FIELD_MOST of them, the earliest
+    first; the rest are counted and listed next time. The gate lists them and reads nothing of what they hold. What was
+    listed, and what waits, is kept for the project, so that its next Watch goes on from there and what waits is listed
+    whatever its age by then (WATCH_FIELD; unreadable, it starts over), and only when the Watch's own conversation
+    reads. One line when the notebook does not name the place, or
+    nothing is there yet."""
+    root = watch["project"]
+    decision = gate.project_decision(root)
+    contract = gate.turn_contract(gate.notebook_file_text(decision, gate.project_root(decision)))[0] or {}
+    if "Field record" not in contract:
+        return [text["field-unread"]]
+    place, days = field_place(contract)
+    there = {path: [status.st_mtime_ns, status.st_size] for path, status in field_files(root, place)}
+    if not there:
+        return [text["field-none"].format(place)]
+    kept = os.path.join(watch_directory(), WATCH_FIELD, gate.project_key(root) + ".json")
+    try:
+        with open(kept, encoding="utf-8") as fh:
+            told = json.load(fh)
+            listed, waited = dict(told["listed"]), list(told["waiting"])
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        listed, waited = {}, []
+    found = {path: seen for path, seen in there.items()
+             if seen[0] >= (now - days * DAY) * 10 ** 9 or path in waited}
+    new = sorted((path for path in found if listed.get(path) != found[path]), key=lambda path: (found[path][0], path))
+    shown_now, waiting = new[-WATCH_FIELD_MOST:], new[:-WATCH_FIELD_MOST]
+    if watch_caller() == (watch.get("host"), watch["session"]):
+        still = dict({path: listed[path] for path in found if path in listed}, **{path: found[path] for path in shown_now})
+        if (still, waiting) != (listed, waited):
+            gate.private_directory(watch_directory())
+            gate.private_directory(os.path.dirname(kept))
+            gate.write_whole(kept, json.dumps({"listed": still, "waiting": waiting}, ensure_ascii=False) + "\n")
+    if not new:
+        return [text["field-same"]]
+    moments = [found[path][0] / 10 ** 9 for path in shown_now]
+    dates = [gate.clock_wall(moment, setting["zone"])[1:3] for moment in moments]
+    day = "{:02d}-{:02d}".format(*dates[0]) if len(set(dates)) == 1 else None  # said once, in the head line
+    return [text["field"].format(len(shown_now), moments_shown(text, moments[0], moments[-1], setting)) + (
+        text["field-left"].format(len(waiting)) if waiting else "")] + [
+        "  {} {}".format(moments_shown(text, moment, moment, setting, day), gate.shown(os.path.relpath(path, root)
+                         if path.startswith(root + os.sep) else path, WATCH_LIVE_WIDTH))
+        for moment, path in zip(moments, shown_now)]
+
+
+def talking_lines(text, entries):
+    """The line naming the conversations live in a project's own Watch's project (`entries`: gate.live_conversations'),
+    each by its work, the Cards it holds and `<host>-<session>`, which `watch ask` takes; none without one."""
+    named = ["".join([entry["kind"] or "", text["holds"].format(text["comma"].join(
+        "#{}".format(card) for card in entry["cards"])) if entry["cards"] else " " if entry["kind"] else "",
+        "{}-{}".format(entry["host"], entry["session"])]) for entry in entries]
+    return [text["talking"].format(" · ".join(named))] if named else []
+
+
+def own_project_only(root, given, text):
+    """[root] when `--projects` names (`given`, a comma between two) the project at `root` alone, by its directory's
+    name or a directory in it; ValueError, one line of `text`, for any other."""
+    for word in [given] if given == os.path.basename(root) else map(str.strip, given.split(",")):
+        path = os.path.expanduser(word)
+        if word != os.path.basename(root) and not (
+                word and os.path.isdir(path) and watch_root(os.path.realpath(path), {}) == root):
+            raise ValueError(text["alone"])
+    return [root]
+
+
+def watch_candidates(home, now, own):
     """{root: {conversations, last}} of the DDL projects whose conversations on this machine changed in the last
     WATCH_SINCE seconds (observed_files; the working directory a record names makes its project, record_place), the
-    latest first, each whose instruction file says `→ DDL-WATCH: off` left out."""
+    latest first, each the Watch of the project at `own` passes over left out (gate.watch_passes_over)."""
     found, known = {}, {}
     for item in observed_files(home, now - WATCH_SINCE):
         try:
@@ -17127,13 +17523,13 @@ def watch_candidates(home, now):
             entry["conversations"] += 1
             entry["last"] = max(entry["last"], item["modified"])
     return {root: found[root] for root in sorted(found, key=lambda root: -found[root]["last"])
-            if not gate.watch_opted_out(root)}
+            if not gate.watch_passes_over(own, root)}
 
 
-def watch_project(word, candidates):
+def watch_project(word, candidates, own):
     """The ledger root of the project `--projects` names by `word`: a candidate's (its root's last component), else the
-    DDL project of a directory; ValueError for another word, a name two candidates share, or a project whose
-    instruction file says `→ DDL-WATCH: off`."""
+    DDL project of a directory; ValueError for another word, a name two candidates share, or a project the Watch of
+    the project at `own` passes over (gate.watch_passes_over: its instruction file says `→ DDL-WATCH: off`)."""
     named = [root for root in candidates if os.path.basename(root) == word]
     if len(named) > 1:
         raise ValueError("{} names {} projects ({}); name one by its directory.".format(word, len(named),
@@ -17143,8 +17539,9 @@ def watch_project(word, candidates):
     if root is None:
         raise ValueError("{} is no project with DDL conversations on this machine in the last 14 days, nor the "
                          "directory of a DDL project.".format(word))
-    if gate.watch_opted_out(root):
-        raise ValueError("{} is never watched: its instruction file says → DDL-WATCH: off.".format(word))
+    if gate.watch_passes_over(own, root):
+        raise ValueError("{} is never watched from another project: its instruction file says → DDL-WATCH: off."
+                         .format(word))
     return root
 
 
@@ -17173,18 +17570,24 @@ def watch_mandate(host, session):
 def watch_open(options, language, now):
     """`watch open`: without `--projects`, the candidates (watch_candidates) and how to name them; with it, the Watch
     of this project recorded for this conversation (its host's session, watch_caller) over the projects it names:
-    `watch/<id>.json`, a `watch` ledger line here, and what it reads and until when. It lasts `--days` days
-    (WATCH_DAYS at most and by default) and no longer than the principal's one approval of it, the card-only mandate this
-    conversation asked itself (watch_mandate): no Run. While it is open, that mandate lets this conversation raise
-    Cards (gate.grant_reach). A conversation in the middle of other work opens none (middle_of_work). The project's Watch that is not over
-    (gate.live_watch) refuses another conversation's,
-    named, until its conversation has been silent for gate.WATCH_SILENT or closed (gate.watch_silent); then that record
-    is kept, marked `replaced`.
+    `watch/<id>.json`, a `watch` ledger line here, and what it reads and until when. In any project but DDL's own
+    (watches_itself) there are no candidates: without `--projects`, what the question names of a Watch of this project
+    alone (the records of use and where they stand, the contract's command that gathers them, the Cards' repository),
+    and `--projects` takes this project only (own_project_only); one that runs as Aria or Sonata, or whose notebook
+    lacks what a Watch needs (watch_contract), opens none. The record then keeps that command as `collect`. It lasts
+    `--days` days (WATCH_DAYS at most and by default) and no longer than the principal's one approval of it, the
+    card-only mandate this conversation asked itself (watch_mandate): no Run. While it is open, that mandate lets this
+    conversation raise Cards (gate.grant_reach). A conversation in the middle of other work opens none
+    (middle_of_work). The project's Watch that is not over (gate.live_watch) refuses another conversation's, named,
+    until its conversation has been silent for gate.WATCH_SILENT or closed (gate.watch_silent); then that record is
+    kept, marked `replaced`.
     The same conversation opening again keeps its Watch's ID and when it opened, so what its scans read starts no
     later. No record is removed. Then it reads ahead the records the Watch's Cards' check reads, so that the first
     Card's check reads only what is new, and says what that left unread (watch_ahead)."""
-    text = WATCH_WORDS[language]
-    root, _ = gate.cwd_ledger()
+    text, decision = WATCH_WORDS[language], gate.project_decision(os.getcwd())
+    if decision.get("runs"):
+        raise ValueError(text["runs-as"].format(decision["runs"].capitalize()))
+    root = gate.ledger_root(decision)
     if not root:
         raise ValueError("a Watch belongs to a DDL project; open it from inside the project.")
     host, session = watch_caller()
@@ -17194,8 +17597,14 @@ def watch_open(options, language, now):
     days = options.get("--days", str(WATCH_DAYS))
     if not re.fullmatch(r"[1-9][0-9]?", days) or int(days) > WATCH_DAYS:
         raise ValueError("--days takes a whole number of days from 1 to {}.".format(WATCH_DAYS))
-    candidates, setting = watch_candidates(os.path.expanduser("~"), now), gate.clock_setting()
+    alone, setting = watches_itself(root), gate.clock_setting()
+    contract, repo = watch_contract(decision, text) if alone else (None, None)
+    candidates = {} if alone else watch_candidates(os.path.expanduser("~"), now, root)
     if "--projects" not in options:
+        if alone:
+            return [text["alone"], text["alone-reads"].format(field_words(root, contract, text))] + (
+                [text["alone-runs"].format(contract["Watch"])] if "Watch" in contract else []) + [
+                text["alone-writes"].format(repo), text["alone-open"].format(shlex_join([os.path.basename(root)]))]
         if not candidates:
             return [text["none"]]
         return [text["candidates"].format(len(candidates))] + [
@@ -17203,9 +17612,9 @@ def watch_open(options, language, now):
                                      gate.clock_when(entry["last"], language, setting, now))
             for place, entry in candidates.items()] + [
             text["pick"].format(",".join(map(os.path.basename, candidates)))]
-    projects = []
-    for word in options["--projects"].split(","):
-        place = watch_project(word.strip(), candidates)
+    projects = own_project_only(root, options["--projects"], text) if alone else []
+    for word in () if alone else options["--projects"].split(","):
+        place = watch_project(word.strip(), candidates, root)
         projects += [] if place in projects else [place]
     other = gate.live_watch(root, now)
     mine = other if other is not None and (other.get("host"), other.get("session")) == (host, session) else None
@@ -17228,11 +17637,16 @@ def watch_open(options, language, now):
                          "until when, of the command class card alone, with no path, for this project's ## GitHub "
                          "repository ({}); once it is approved, open the Watch.".format(
                              github or "the design doc names none yet"))
+    named = next((record for record in watch_records() if record.get("mandate") == mandate["id"]), None)
+    if alone and named and contract.get("Watch") not in (None, named.get("collect")):
+        raise ValueError(text["other-command"].format(contract["Watch"]))
     ends = min(now + int(days) * DAY, gate.iso_seconds(mandate["grant"]["expires"]))
     opened = mine.get("opened") if mine and gate.iso_seconds(mine.get("opened")) is not None else gate.utc_stamp(now)
     record = {"id": mine["id"] if mine else "W-" + secrets.token_hex(6), "host": host, "session": session,
               "project": root, "projects": projects, "opened": opened, "expires": gate.utc_stamp(ends),
               "mandate": mandate["id"]}
+    if alone and "Watch" in contract:
+        record["collect"] = contract["Watch"]
     gate.private_directory(watch_directory())
     gate.write_whole(os.path.join(watch_directory(), record["id"] + ".json"),
                      json.dumps(record, ensure_ascii=False, indent=1) + "\n")
@@ -17244,9 +17658,11 @@ def watch_open(options, language, now):
                                                                                         other.get("session")))
     gate.ledger_event(root, host, session, "watch", watch=record["id"], projects=len(projects),
                       expires=record["expires"], mandate=mandate["id"])
-    return [text["opened"].format(len(projects), watch_until(ends, language, now, setting)),
-            text["reads"].format(text["comma"].join(map(os.path.basename, projects)))] + lines + watch_ahead(
-        record, text, now)
+    until = watch_until(ends, language, now, setting)
+    said = [text["alone-opened"].format(until), text["alone-reads"].format(field_words(root, contract, text))] \
+        if alone else [text["opened"].format(len(projects), until),
+                       text["reads"].format(text["comma"].join(map(os.path.basename, projects)))]
+    return said + lines + watch_ahead(record, text, now)
 
 
 def watch_ahead(watch, text, now):
@@ -17322,7 +17738,7 @@ def watch_ask(options, language, now):
         raise ValueError(WATCH_USAGE)
     _, watch = own_watch("ask", now)
     for place in watch["projects"]:
-        if gate.watch_opted_out(place):
+        if gate.watch_passes_over(watch["project"], place):
             continue
         for entry in gate.live_conversations(place, gate.live_rows(place, now), now, watch["session"]):
             if (entry["host"], entry["session"]) == (host, session):
@@ -17337,7 +17753,8 @@ def watch_ask(options, language, now):
 def watch_tell(options, language, now):
     """`watch tell --project <dir> --text <what was seen>`: the note as a message to the Turn of that project (one the
     Watch reads, by its directory or its name): its live Turn Run lead, else `turn-next`, which its next Turn gets. It
-    carries nothing of the Watch's other projects (watch_carried)."""
+    carries nothing of the Watch's other projects (watch_carried). Where that project's own Watch is open
+    (own_watch_open) nothing is sent, and the line says so."""
     text, said, word = WATCH_WORDS[language], watch_said(options), options.get("--project") or ""
     if not word:
         raise ValueError(WATCH_USAGE)
@@ -17346,9 +17763,11 @@ def watch_tell(options, language, now):
     named = watch_root(os.path.realpath(path), {}) if os.path.isdir(path) else None
     places = [place for place in watch["projects"]
               if place == named or named is None and os.path.basename(place) == word]
-    if len(places) != 1 or gate.watch_opted_out(places[0]):
+    if len(places) != 1 or gate.watch_passes_over(watch["project"], places[0]):
         raise ValueError("{} is no project this Watch reads.".format(word))
     place, name = places[0], made_up(watch, places[0], language)
+    if own_watch_open(watch, place, now):
+        return [text["left"].format(name)]
     watch_carried(watch, place, said)
     turn = next((entry for entry in gate.live_conversations(place, gate.live_rows(place, now), now, watch["session"])
                  if entry["kind"] == "Turn"), None)

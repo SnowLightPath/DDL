@@ -51,6 +51,13 @@ A question that waits for the person stops the work it is about, and a Card's wo
 - then: goes on beside the question; in every excepted case it waits for the answer. A question with neither `holds` nor `queue` stops everything, as before
 - tolerable: a script of another Card's tree run from the held tree could itself write where the shell stands, as a test run from the main work tree could before; a command in the other tree that no class of the mandate names still waits
 
+### the-same-question-prepared-again-is-one-question
+- en: In every case where a question is prepared without `replaces` while a queued one with the same decision line and the same options waits in the project, on the same pull request or none, and the two hold the same or one of them holds nothing, the new one takes the older one's place, and the answer to either ends both and what they hold.
+- when: `prepare-report`, with `queue: true` or asked at once; two questions hold the same when they name the same Run and items, or, once the older one's Run is no longer open (finished, or a Turn a later one renewed), the same Card, or items of the same names where no Card is known; `replaces` is judged by the same measure
+- except: a question whose answer decides more than its words, on either side: one that asks a mandate or a confirmation, goes ahead provisionally, or pitches another project's pull request; an older one whose marker does not say whether it is such a one; another decision line, other options or another pull request; other items of an open Run; a Git review
+- then: the preparation names the older one (`replaces`), what the new one holds is held from then on, and it waits as its own conversation's, whatever became of the older one's; a queued one is the one asked from then on, one asked at once leaves the older waiting until the answer; an older one answered during the preparation stays answered, and the new one is not asked
+- tolerable: the recommendation, the consequence and the full text may differ between the two: the answer is to the decision and its options, which are the same words, and the lead goes by the one that was answered. Told apart by those texts, a question written again after a summary would never meet its older copy, and the person would be asked twice while the Card stays held; read as one, the most that is lost is the older wording. Two different questions written with the same words and options, one of which holds nothing, are read as one
+
 | Case | Behaviour | Fixed by |
 |---|---|---|
 | Card 9 held, the shell in its work tree: `cd <card-8> && sed -i '' -e … tools/held.py && git diff --numstat tools/held.py` | goes on | `test_a_workers_commands_in_its_own_work_tree_go_on_though_the_conversation_stands_in_the_held_one` in `HoldTest`, tools/test_ddl_gate.py |
@@ -69,5 +76,8 @@ A question that waits for the person stops the work it is about, and a Card's wo
 | `keep --cwd` in a folder outside the project | refused, the advice naming where results stay | `test_keep_runs_in_a_linked_work_tree_it_is_given_and_a_peer_chaining_cd_is_told_to_give_it` |
 | `open plan.html` through `/tmp/x/sh` while a question waits | waits for the answer | `test_a_page_opens_beside_a_question_only_through_a_usual_shell` in `TurnPullRequestTest` |
 | the same through no named shell, `zsh` or `/opt/homebrew/bin/fish` | must not be refused | the same test |
+| a queued question that holds an item, prepared again queued or asked at once, with its holds or none | named as replaced; one answer ends the hold and leaves nothing to ask | `test_the_same_question_prepared_again_is_one_question_and_one_answer_ends_its_hold` in `QueuedTraceTest`, tools/test_ddl_gate.py |
+| the same words on another item of the open Run, or another decision | must stay a question of its own | the same test |
+| the older one's Run ended and another carries the item on | the new one takes its place, with `replaces` or without | `test_a_question_of_a_run_that_ended_is_asked_again_in_the_run_that_carries_its_item_on` in `QueuedTraceTest` |
 
 A fix acts only on these rows: it never ends a wait the person's answer does not name, and never holds a file by a glob where the item is not built.

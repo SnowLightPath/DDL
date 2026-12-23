@@ -874,7 +874,10 @@ class ResultsTest(unittest.TestCase):
         """This conversation opened as the Watch over the DDL projects at `projects`, as /watch opens it: the principal
         typed /watch there, its one question (raise Cards in this project's repository, for 7 days) answered with its
         first option, and `watch open` run by this conversation, with no Run. The conversation record. (`where`: the
-        directory and conversation of a Watch that is not the principal's conversation in this project.)"""
+        directory and conversation of a Watch that is not the principal's conversation in this project.) Only DDL's
+        Watch reads another project than its own, so with one the Watch's project is DDL (`publishes_to_ddl`)."""
+        if set(projects) - {where[0] or self.root}:
+            self.publishes_to_ddl(where[0])
         typed = command("watch")
         self.started(self.transcript(typed), where[1] or SESSION, where[0])
         out = self.prepare(where, kind="plan", grant=mandate([], ["card"]), decision="Watch を開くか",
@@ -885,6 +888,16 @@ class ResultsTest(unittest.TestCase):
         if code:
             raise AssertionError("watch open failed: " + err.strip())
         return record
+
+    def publishes_to_ddl(self, root=None):
+        """The project at `root` (this one by default) as DDL itself: its public edition goes to DDL's public
+        repository. One already set up stays as it is."""
+        path = (root or self.root) / ".public-edition" / "edition.json"
+        path.parent.mkdir(exist_ok=True)
+        if not path.exists():
+            path.write_text(json.dumps({
+                "target": "https://github.com/SnowLightPath/DDL.git", "remote": "public-edition", "branch": "public",
+                "target_branch": "main", "author": self.EDITION}), encoding="utf-8")
 
     def card_call(self, repo, title, body):
         """The Watch's `gh issue create` of a Queued Card in `repo` whose text, `body`, it wrote to watch/card.md."""

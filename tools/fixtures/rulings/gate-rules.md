@@ -86,7 +86,7 @@ Each rule is one section: `when` (every `axis=value`, `/` for any of several val
 | edit-target | in-paths, outside-paths, protected, outside-root | one target of an edit, resolved: a path a reaching mandate's globs match; one inside the project no glob matches; a protected file (Git's, CI's, the ledger, an agent's or editor's settings, an instruction file outside a Card's work tree, the notebook or its history); a path outside the project or its top itself | mandate |
 | turn-section | none, unchanged, changed | an edit of a protected file a Turn mandate names (the notebook or its history): its lead conversation's edit that keeps `## Turn`; an edit that changes that section, or on Codex cannot be read so, from anyone; none for no such mandate or another conversation. In a Card's work tree, an edit of the instruction file whose `→ DDL-PROTOCOL` line makes the tree a DDL project, which a reaching mandate's glob covers: unchanged when it keeps that line, changed when it drops it or cannot be read so; none without such a glob | mandate |
 | keep-cwd | here, moved, elsewhere | the gate's `keep --cwd <dir>` alone: no such call; the call moved to that directory in a DDL project, decided as run there; a directory keep refuses or outside every DDL project | mandate |
-| turn-command | none, delivery, rollback, refused, held | a shell command against a Turn mandate's Delivery and Rollback, as the run's rules read it: that exact text from the Turn's lead (delivery, rollback); from a child agent or another conversation, in another interpreter, with an exit inside, or a lead-only command inside a pipeline or `keep` (refused); such a lead-only command beside a held question (held); none for anything else and without a Turn mandate | mandate |
+| turn-command | none, delivery, rollback, refused, held, gathering | a shell command against a Turn mandate's Delivery and Rollback, as the run's rules read it: that exact text from the Turn's lead (delivery, rollback); from a child agent or another conversation, in another interpreter, with an exit inside, or a lead-only command inside a pipeline or `keep` (refused); such a lead-only command beside a held question (held); the command that gathers the records of use of the Watch the conversation has open (gathering: watch-gathers); none for anything else | mandate |
 | read-only | no, yes | the whole command only reads | mandate |
 | cwd | inside-root, elsewhere | a shell command's working directory: inside the project and not protected, or elsewhere | mandate |
 | validation-text | exact, other | a mandate with `check` reaches, no question holds items, and the command is a Validation command of the notebook word for word, with nothing in it that keeps it from being a check | mandate |
@@ -133,6 +133,7 @@ Each rule is one section: `when` (every `axis=value`, `/` for any of several val
 | turn-grant | none, named | an active mandate is a Turn's, holding its Delivery and Rollback | run |
 | turn-text | other, interpreter, same | a shell command against a Turn mandate's Delivery or Rollback: that text (same); the same script and arguments run by another interpreter or with other options; anything else, and the Delivery run in a linked work tree | run |
 | turn-exit | none, names | the Turn's command names an exit | run |
+| watch-gathers | none, own | a shell command against the open Watch of the conversation that runs it, no child agent: that Watch's gathering command as its record kept it when it opened, blanks collapsed, in literal words with no exit inside, at the root of the main work tree, under the Watch's mandate (own); none for anything else | run |
 | turn-notebook | none, named | an edit of the notebook or its history that a Turn mandate's paths name literally | run |
 | turn-edit | kept, changed, unread | the edit keeps the notebook's `## Turn`, changes it, or cannot be read so | run |
 | turn-contract | valid, none | the notebook has a valid `## Turn` | run |
@@ -913,6 +914,14 @@ Each case of this family is built as it is in a project (the Run, the ledger, th
 - except: grant-lead=yes, child-agent=no | draft-mandate=allows
 - then: deny
 - source: TurnCardTest.test_delivery_and_rollback_by_the_records_exact_text
+
+### a-watchs-gathering-command-is-its-own-conversations
+- en: In every case where the conversation of an open Watch runs, in the project, the one command its question named to gather the records of use, the gate allows it; from anyone else that command is decided as any other.
+- ja: 開いているWatchの会話が、その問いが名指した、使われたときの記録を集めるコマンドをプロジェクトの中で走らせるときは、どの場合にもゲートが許可する。ほかの会話や子エージェントが走らせるときは、ほかのコマンドと同じに決める。
+- when: turn-command=gathering, project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, merge-answer=none, main-intake=none, queue-call=none, shell=yes, grant=reaches, mandate-call=shell, keep-cwd=here/moved, cwd=inside-root
+- except: host=codex, event=pre-tool-use | sandbox-escape=yes
+- then: allow
+- source: WatchTest.test_the_gathering_command_of_an_open_watch_passes_in_its_own_conversation_alone
 
 ## Protected files, the Watch and resources
 

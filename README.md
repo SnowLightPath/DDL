@@ -36,7 +36,7 @@ The flow is the same in all three: you see the draft before it is saved, the pla
 | Start a project as Aria, Sonata or Symphony | `/ddl` | `$ddl` |
 | Draft the desired experience | `/draft` | `$draft` |
 | Open the Turn that fixes what you find | `/turn` | `$turn` |
-| Open the Watch that reads the field (`/watch close` ends it) | `/watch` | `$watch` |
+| Open the Watch that finds what to fix in your project (`/watch close` ends it) | `/watch` | `$watch` |
 | Implement an approved plan | `/realize` | `$realize` |
 | Align the design with what was built | `/reflect` | `$reflect` |
 | Run the project's checks | `/validate` | `$validate` |

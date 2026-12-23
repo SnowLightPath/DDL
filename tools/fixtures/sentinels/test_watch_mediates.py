@@ -16,7 +16,7 @@ class WatchMediatesTest(unittest.TestCase):
         too, `watch live` shows the pair and the order by the answers, #13 first; the Watch's order with its reason
         puts #16 first, and the merge follows it: #13 waits for #16, which merges, and the next reading shows the
         order with the Watch's reason."""
-        project = walk.Project()
+        project = walk.Project(turn=True)
         self.addCleanup(project.close)
         records = {}
         for card, session, name in ((12, "saving", "save"), (15, "listing", "list")):

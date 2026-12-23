@@ -26,5 +26,5 @@ Read with the Turn operation at `/turn` or `/watch`, a finding, a Verdict or a r
 
 ## Coverage
 
-- Unverified live: the `card`, `pr`, `deliver` and `rollback` classes, a Turn mandate, `again`, the morning brief, a queued Exit gate, a pitch and the lead's merge, an Impact review, a night under `caffeinate`, the holder line, a release, Watch, `watch public`, `/turn`, `/watch`, `queue` and `also`.
+- Unverified live: the `card`, `pr`, `deliver` and `rollback` classes, a Turn mandate, `again`, the morning brief, a queued Exit gate, a pitch and the lead's merge, an Impact review, a night under `caffeinate`, the holder line, a release, Watch and its contract's command, `watch public`, `/turn`, `/watch`, `queue` and `also`.
 - Unverified: which record key marks a scheduled Rolling-close prompt (the boundary row names `turnOrigin` `scheduled`, the record showed `promptSource` `system`); a push answered under Remote Control (git review's Observed); an Away run.

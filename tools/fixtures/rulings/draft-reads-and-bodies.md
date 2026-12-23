@@ -15,6 +15,13 @@ Under a `/draft` the person typed, or a mandate they approved, the conversation 
 - then: the call is decided as it would be with the body file inside the project, and a Watch's text is read there for what it copies; a protected file inside the project gets `BODY_FILE_PROTECTED`, and a file anywhere else the call's form refusal naming `--body-file <path>`
 - tolerable: a file below `/tmp` that another program wrote passes too: the hook cannot tell which conversation wrote it, and what it sends is the file the call names; so does a file of another project where the person set `TMPDIR` to a directory that holds their projects
 
+### a-drafts-commit-takes-the-history-file-the-guidance-names
+- en: In every case where the project's instruction file names one history file and a conversation under the /draft mandate commits the notebook and that file alone, the gate lets the commit through, and the branch's push and draft pull request with it; a commit a staged file keeps out is refused with that file's name and the two paths the draft takes.
+- when: the instruction file that names the notebook (in a Card's work tree the tree's own) holds, outside its code fences, one path alone in backquotes or one Markdown link's target whose last part is `design-history.md` (in any letter case where the file system ignores it), inside the project; a commit, a push or a draft pull request of a `card/<n>-<slug>` branch in the forms the /draft mandate reads; Claude or Codex alike
+- except: no such name, two different ones that are both there or both missing (of two, the one that alone is there counts), the bare `design-history.md` in backquotes alone (it says no place), a path outside the project or below `.ddl/`: the history is `design-history.md` beside the notebook, as before; a child agent's call; no `/draft` in force (the refusal names no path of a draft)
+- then: allowed, `DDL: inside the /draft mandate (commit)` or `(pr)`; with another file staged, the Git review's refusal and ` Staged outside the /draft mandate: <the first five by name, and how many more>. The draft's commit takes only the notebook and its history, <the two paths> …`; the same file is the notebook's history for a merge unasked, a close, a branch's deletion and the overlap of two Cards
+- tolerable: a `design-history.md` beside the notebook is then no history of it: a pull request that changes that one alone may merge unasked, though the file stays protected from a mandate's edits
+
 | Case | Behaviour | Fixed by |
 |---|---|---|
 | `gh pr list --repo acme/app-prs --state open --limit 5 --json number,headRefName` under `/draft`, Claude or Codex | allowed | `test_a_draft_lists_pull_requests_and_sends_a_body_written_in_its_temporary_directory` in `TurnPullRequestTest`, tools/test_ddl_gate.py |
@@ -27,5 +34,9 @@ Under a `/draft` the person typed, or a mandate they approved, the conversation 
 | the same with a body file elsewhere on the machine, or a link in the temporary directory that leads there | must stay refused | the same test |
 | the same with a file of the person's in the home directory, where `TMPDIR` is set to it or to a directory that holds it | must stay refused | `test_a_temporary_directory_that_holds_the_home_directory_is_none` in `TurnPullRequestTest`, tools/test_ddl_gate.py |
 | a push, `gh pr ready`, `gh pr merge` under `/draft` | as before: no form that sends is loosened | `test_a_draft_the_person_typed_lets_its_conversation_make_the_proposal_and_nothing_more` |
+| a commit, push and `gh pr create` under `/draft` of `design.md` and `docs/design-history.md`, the history the instruction file names | allowed | `test_a_drafts_commit_push_and_pull_request_take_the_history_file_the_guidance_names` in `TurnPullRequestTest`, tools/test_ddl_gate.py |
+| the same commit with `notes/n1.md` staged too | refused, naming `notes/n1.md`, `design.md` and `docs/design-history.md` | `test_a_drafts_commit_refused_for_a_staged_file_names_it_and_what_the_draft_takes` in the same class |
+| a Turn's merge unasked of a pull request that changes the named history, and the deletion of such a branch | must wait for the person | `test_the_history_file_the_guidance_names_is_the_notebooks_for_a_merge_a_deletion_and_an_overlap` in the same class |
+| the same commit where the instruction file names no history file, or two that are both there or both missing | the file beside the notebook alone is the history, as before | `test_a_project_that_names_no_one_history_file_keeps_the_one_beside_its_notebook` in the same class |
 
 A fix acts only on the allowed rows: it never reads a body from a protected place or from outside the project and the temporary directory, and never refuses a list that only reads under the /draft mandate.
