@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Model results</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #172c3b;
+      background: #f1f6f8;
+      --ink: #172c3b;
+      --muted: #536978;
+      --line: #d8e2e8;
+      --paper: #fff;
+      --blue: #176a8a;
+      --blue-dark: #0b4d68;
+      --gold: #e7a62b;
+      --gold-dark: #76500a;
+      --frontier-line: #c2184b;
+      --error: #9d2c26;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    button, select { font: inherit; }
+    .shell { width: min(1180px, calc(100% - 32px)); margin: 0 auto; padding: 28px 0 52px; }
+    .topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
+    .eyebrow { margin: 0 0 8px; color: var(--blue); font-size: .78rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.8rem); line-height: 1.08; letter-spacing: -.035em; }
+    .subtitle { max-width: 720px; margin: 12px 0 0; color: var(--muted); line-height: 1.55; }
+    .language-switch { display: flex; flex: 0 0 auto; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); }
+    .language-choice { min-height: 38px; padding: 7px 13px; border: 0; border-radius: 999px; color: var(--muted); background: transparent; cursor: pointer; }
+    .language-choice[aria-pressed="true"] { color: white; background: var(--blue-dark); }
+    button:focus-visible, select:focus-visible { outline: 3px solid #f2bf55; outline-offset: 2px; }
+    .status { margin: 0 0 18px; padding: 12px 15px; border: 1px solid #bcd4df; border-radius: 12px; color: var(--blue-dark); background: #eaf5f8; }
+    .status.error { border-color: #e5b8b4; color: var(--error); background: #fff1ef; }
+    .panel { margin-top: 18px; padding: clamp(17px, 3vw, 25px); border: 1px solid var(--line); border-radius: 18px; background: var(--paper); box-shadow: 0 12px 32px rgb(23 44 59 / 7%); }
+    .panel-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+    h2 { margin: 0; font-size: 1.22rem; letter-spacing: -.015em; }
+    .panel-note { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .94rem; }
+    th, td { padding: 12px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-size: .78rem; letter-spacing: .045em; text-transform: uppercase; }
+    td:first-child { min-width: 150px; font-weight: 750; }
+    td.numeric, th.numeric { text-align: right; white-space: nowrap; }
+    .status-pill { display: inline-block; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: #f1f6f8; font-size: .8rem; white-space: nowrap; }
+    .controls { display: grid; grid-template-columns: repeat(2, minmax(180px, 1fr)); gap: 16px; max-width: 680px; }
+    .field { display: grid; gap: 7px; color: var(--muted); font-size: .87rem; font-weight: 700; }
+    select { width: 100%; min-height: 44px; padding: 9px 38px 9px 12px; border: 1px solid #aebfc9; border-radius: 10px; color: var(--ink); background: white; }
+    .selected-run { min-height: 68px; margin-top: 18px; padding: 15px 16px; border-left: 4px solid var(--blue); border-radius: 8px; background: #f1f6f8; line-height: 1.55; }
+    .selected-run dl { display: grid; grid-template-columns: repeat(4, minmax(100px, 1fr)); gap: 12px; margin: 13px 0 0; }
+    .selected-run dt { color: var(--muted); font-size: .78rem; }
+    .selected-run dd { margin: 3px 0 0; font-weight: 750; }
+    .chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .chart-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #fcfefe; }
+    .chart-card h3 { margin: 0 0 8px; font-size: 1rem; }
+    .chart-card svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .grid-line { stroke: #e3ebef; stroke-width: 1; }
+    .axis-line { stroke: #8297a3; stroke-width: 1.2; }
+    .tick-label { fill: #536978; font-size: 11px; }
+    .axis-label { fill: #172c3b; font-size: 12px; font-weight: 700; }
+    .point { fill: #176a8a; stroke: white; stroke-width: 2; }
+    .frontier-point { fill: var(--gold); stroke: var(--gold-dark); stroke-width: 1.8; }
+    .frontier-line { fill: none; stroke: var(--frontier-line); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+    .frontier-label { fill: #8c163f; font-size: 11px; font-weight: 800; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+    .selection-halo { fill: none; stroke: var(--blue-dark); stroke-width: 2.4; }
+    .chart-legend { display: flex; align-items: center; gap: 8px; margin: 8px 0 0 48px; color: var(--muted); font-size: .82rem; }
+    .frontier-symbol { position: relative; width: 26px; height: 0; border-top: 4px solid var(--frontier-line); }
+    .frontier-symbol::after { position: absolute; top: -6px; left: 9px; width: 8px; height: 8px; border: 1px solid var(--gold-dark); background: var(--gold); content: ""; transform: rotate(45deg); }
+    .empty-chart { min-height: 210px; display: grid; place-items: center; margin: 0; color: var(--muted); text-align: center; }
+    .footnote { margin: 13px 0 0; color: var(--muted); font-size: .84rem; line-height: 1.5; }
+    .empty-cell { padding: 22px 10px; color: var(--muted); text-align: center; }
+    @media (max-width: 780px) {
+      .chart-grid { grid-template-columns: 1fr; }
+      .selected-run dl { grid-template-columns: repeat(2, minmax(100px, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .shell { width: calc(100% - 22px); padding-top: 18px; }
+      .topbar { flex-direction: column-reverse; }
+      .language-switch { align-self: flex-end; }
+      .panel-heading { align-items: flex-start; flex-direction: column; }
+      .controls { grid-template-columns: 1fr; }
+      .panel { padding: 16px 12px; border-radius: 14px; }
+      th, td { padding: 10px 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow" id="eyebrow">Benchmark results</p>
+        <h1 id="page-title">Model results</h1>
+        <p class="subtitle" id="subtitle">Compare the lowest successful reasoning effort, quality, token use, and elapsed time.</p>
+      </div>
+      <nav class="language-switch" aria-label="Language">
+        <button class="language-choice" type="button" data-language="en" aria-pressed="true">English</button>
+        <button class="language-choice" type="button" data-language="ja" aria-pressed="false">日本語</button>
+      </nav>
+    </header>
+
+    <p class="status" id="load-status" role="status" aria-live="polite">Loading results.json…</p>
+
+    <section class="panel" aria-labelledby="summary-heading">
+      <div class="panel-heading">
+        <h2 id="summary-heading">Lowest successful effort by model</h2>
+        <p class="panel-note" id="summary-note">Costs and quality are for that model’s lowest passing run.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th scope="col" id="head-model">Model</th>
+            <th scope="col" id="head-effort">Lowest effort</th>
+            <th scope="col" class="numeric" id="head-tokens">Tokens</th>
+            <th scope="col" class="numeric" id="head-time">Time</th>
+            <th scope="col" class="numeric" id="head-quality">Quality</th>
+            <th scope="col" id="head-status">Status</th>
+          </tr></thead>
+          <tbody id="summary-body"><tr><td class="empty-cell" colspan="6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="selection-heading">
+      <div class="panel-heading">
+        <h2 id="selection-heading">Choose a model and effort</h2>
+        <p class="panel-note" id="selection-note">The selection highlights its measured result in both charts.</p>
+      </div>
+      <div class="controls">
+        <label class="field" for="model-select"><span id="label-model">Model</span>
+          <select id="model-select" aria-label="Model"></select>
+        </label>
+        <label class="field" for="effort-select"><span id="label-effort">Reasoning effort</span>
+          <select id="effort-select" aria-label="Reasoning effort"></select>
+        </label>
+      </div>
+      <div class="selected-run" id="selected-run" aria-live="polite">Choose a model to inspect its results.</div>
+    </section>
+
+    <section class="panel" aria-labelledby="charts-heading">
+      <div class="panel-heading">
+        <h2 id="charts-heading">Cost and quality</h2>
+        <p class="panel-note" id="charts-note">Each chart has its own Pareto frontier.</p>
+      </div>
+      <div class="chart-grid">
+        <article class="chart-card" aria-labelledby="token-chart-heading">
+          <h3 id="token-chart-heading">Tokens against quality</h3>
+          <div id="token-chart"></div>
+          <p class="chart-legend"><span class="frontier-symbol" aria-hidden="true"></span><span id="token-legend">Pareto frontier</span></p>
+        </article>
+        <article class="chart-card" aria-labelledby="time-chart-heading">
+          <h3 id="time-chart-heading">Time against quality</h3>
+          <div id="time-chart"></div>
+          <p class="chart-legend"><span class="frontier-symbol" aria-hidden="true"></span><span id="time-legend">Pareto frontier</span></p>
+        </article>
+      </div>
+      <p class="footnote" id="frontier-note">A point is on the frontier when no other measured point costs less and has equal or better quality.</p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      var COPY = {
+        en: {
+          title: 'Model results', eyebrow: 'Benchmark results',
+          subtitle: 'Compare the lowest successful reasoning effort, quality, token use, and elapsed time.',
+          summaryHeading: 'Lowest successful effort by model',
+          summaryNote: 'Costs and quality are for that model’s lowest passing run.',
+          model: 'Model', effort: 'Lowest effort', tokens: 'Tokens', time: 'Time',
+          quality: 'Quality', status: 'Status', selectionHeading: 'Choose a model and effort',
+          selectionNote: 'The selection highlights its measured result in both charts.',
+          reasoningEffort: 'Reasoning effort', chartsHeading: 'Cost and quality',
+          chartsNote: 'Each chart has its own Pareto frontier.',
+          tokensChart: 'Tokens against quality', timeChart: 'Time against quality',
+          frontier: 'Pareto frontier',
+          frontierNote: 'A point is on the frontier when no other measured point costs less and has equal or better quality.',
+          loading: 'Loading results.json…', loaded: 'Measured runs: ',
+          noResults: 'No benchmark results are available yet.',
+          noMeasurements: 'No measured runs are available yet.',
+          loadError: 'Could not read results.json. Serve the page and JSON together, then try again.',
+          invalidData: 'The results data is invalid, so no figures are shown.',
+          emptyTable: 'No results to show.',
+          noEffort: 'No reasoning effort is listed for this model.',
+          notMeasured: 'No result has been measured for this model and effort.',
+          chartEmpty: 'No measured runs have the cost and quality values needed for this chart.',
+          selected: 'Selected result', result: 'Result', pass: 'Pass',
+          fail: 'Did not pass', unavailable: 'Unavailable', measured: 'Measured',
+          pending: 'Pending', unmeasured: 'Unmeasured', reference: 'Reference',
+          secondsShort: 's', minutesShort: 'min', hoursShort: 'h',
+          qualityAxis: 'Quality', tokensAxis: 'Tokens', timeAxis: 'Time (seconds)'
+        },
+        ja: {
+          title: 'モデルの結果', eyebrow: 'ベンチマーク結果',
+          subtitle: 'タスクを完了した最小の推論 effort、品質、トークン数、所要時間を比較できます。',
+          summaryHeading: 'モデルごとの最小成功 effort',
+          summaryNote: '費用と品質は、そのモデルで最も低い成功 effort の実行結果です。',
+          model: 'モデル', effort: '最小 effort', tokens: 'トークン数', time: '時間',
+          quality: '品質', status: '状態', selectionHeading: 'モデルと effort を選択',
+          selectionNote: '選択した結果は両方のグラフで強調されます。',
+          reasoningEffort: '推論 effort', chartsHeading: '費用と品質',
+          chartsNote: '各グラフでパレート最前線を個別に表示します。',
+          tokensChart: 'トークン数と品質', timeChart: '所要時間と品質',
+          frontier: 'パレート最前線',
+          frontierNote: '他の測定点より費用が低く、品質が同等以上の点がない場合、その点を最前線として表示します。',
+          loading: 'results.json を読み込んでいます…', loaded: '測定済みの実行数: ',
+          noResults: 'ベンチマーク結果はまだありません。',
+          noMeasurements: '測定済みの実行結果はまだありません。',
+          loadError: 'results.json を読み込めません。ページと JSON を同じ場所から配信して、もう一度お試しください。',
+          invalidData: '結果データが無効なため、数値を表示できません。',
+          emptyTable: '表示できる結果はありません。',
+          noEffort: 'このモデルに推論 effort はありません。',
+          notMeasured: 'このモデルと effort の組み合わせは未測定です。',
+          chartEmpty: '費用と品質の両方がある測定結果はありません。',
+          selected: '選択した結果', result: '結果', pass: '成功',
+          fail: '未完了', unavailable: '利用不可', measured: '測定済み',
+          pending: '保留中', unmeasured: '未測定', reference: '参考値',
+          secondsShort: '秒', minutesShort: '分', hoursShort: '時間',
+          qualityAxis: '品質', tokensAxis: 'トークン数', timeAxis: '時間（秒）'
+        }
+      };
+      var CHART = { width: 680, height: 370, left: 68, right: 20, top: 24, bottom: 58, tickCount: 4 };
+      var language = 'en';
+      var rows = [];
+      var sourceRows = 0;
+      var selectedRow = -1;
+      var selectedEffort = '';
+      var loadedData = false;
+      var loadFailed = false;
+      var failureKind = 'load';
+      var byId = function (id) { return document.getElementById(id); };
+      var finiteNumber = function (value) { return typeof value === 'number' && Number.isFinite(value); };
+
+      function uniqueStrings(values) {
+        var seen = Object.create(null);
+        return values.filter(function (value) {
+          if (typeof value !== 'string' || !value || seen[value]) return false;
+          seen[value] = true;
+          return true;
+        });
+      }
+
+      function normalizeData(data) {
+        if (!data || typeof data !== 'object' || !Array.isArray(data.rows)) throw new Error('invalid');
+        if (data.notCallable !== undefined && !Array.isArray(data.notCallable)) throw new Error('invalid');
+        var normalized = data.rows.map(function (row) {
+          if (!row || typeof row !== 'object' || typeof row.model !== 'string' || !row.model) throw new Error('invalid');
+          if (row.efforts !== undefined && !Array.isArray(row.efforts)) throw new Error('invalid');
+          if (row.pairs !== undefined && !Array.isArray(row.pairs)) throw new Error('invalid');
+          var pairs = (row.pairs || []).map(function (pair) {
+            if (!pair || typeof pair !== 'object' || typeof pair.effort !== 'string') throw new Error('invalid');
+            return pair;
+          });
+          var efforts = uniqueStrings((row.efforts || []).concat(pairs.map(function (pair) { return pair.effort; })));
+          return {
+            model: row.model,
+            host: typeof row.host === 'string' ? row.host : '',
+            status: typeof row.status === 'string' ? row.status : '',
+            efforts: efforts,
+            pairs: pairs,
+            unavailable: false
+          };
+        });
+        var known = Object.create(null);
+        normalized.forEach(function (row) { known[row.model] = true; });
+        (data.notCallable || []).forEach(function (model) {
+          if (typeof model !== 'string' || !model) throw new Error('invalid');
+          if (!known[model]) {
+            normalized.push({ model: model, host: '', status: 'unavailable', efforts: [], pairs: [], unavailable: true });
+            known[model] = true;
+          }
+        });
+        return { rows: normalized, sourceRows: data.rows.length };
+      }
+
+      function lowestPassing(row) {
+        for (var i = 0; i < row.efforts.length; i += 1) {
+          var pair = row.pairs.find(function (candidate) {
+            return candidate.effort === row.efforts[i] && candidate.result === 'pass';
+          });
+          if (pair) return pair;
+        }
+        return null;
+      }
+
+      function defaultEffort(row) {
+        var pair = lowestPassing(row);
+        if (pair) return pair.effort;
+        return row.pairs.length ? row.pairs[0].effort : (row.efforts[0] || '');
+      }
+
+      function metric(value, allowNegative) {
+        return finiteNumber(value) && (allowNegative || value >= 0) ? value : null;
+      }
+
+      function measuredPoints(costKey) {
+        var result = [];
+        rows.forEach(function (row, rowIndex) {
+          row.pairs.forEach(function (pair) {
+            var cost = metric(pair[costKey], false);
+            var quality = metric(pair.quality, true);
+            if (cost === null || quality === null) return;
+            result.push({
+              rowIndex: rowIndex, model: row.model, host: row.host,
+              effort: pair.effort, result: pair.result, cost: cost, quality: quality
+            });
+          });
+        });
+        return result;
+      }
+
+      function paretoFrontier(points, costKey) {
+        return points.filter(function (point) {
+          return !points.some(function (other) {
+            return other !== point && other[costKey] <= point[costKey] &&
+              other.quality >= point.quality &&
+              (other[costKey] < point[costKey] || other.quality > point.quality);
+          });
+        });
+      }
+
+      function number(value, digits) {
+        return new Intl.NumberFormat(language, { maximumFractionDigits: digits || 0 }).format(value);
+      }
+
+      function compact(value) {
+        return new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 }).format(value);
+      }
+
+      function duration(value) {
+        if (!finiteNumber(value) || value < 0) return '—';
+        var t = COPY[language];
+        if (value < 60) return number(value, 1) + ' ' + t.secondsShort;
+        var hours = Math.floor(value / 3600);
+        var minutes = Math.floor((value - hours * 3600) / 60);
+        var seconds = value - hours * 3600 - minutes * 60;
+        var parts = [];
+        if (hours) parts.push(number(hours, 0) + ' ' + t.hoursShort);
+        if (minutes) parts.push(number(minutes, 0) + ' ' + t.minutesShort);
+        if (seconds >= 0.05) parts.push(number(seconds, 1) + ' ' + t.secondsShort);
+        return parts.join(' ') || '0 ' + t.secondsShort;
+      }
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, function (char) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char];
+        });
+      }
+
+      function labelFor(row) {
+        var duplicates = rows.filter(function (candidate) { return candidate.model === row.model; }).length;
+        return duplicates > 1 && row.host ? row.model + ' (' + row.host + ')' : row.model;
+      }
+
+      function statusLabel(status) {
+        var t = COPY[language];
+        return status === 'measured' || status === 'pending' || status === 'unmeasured' ||
+          status === 'reference' || status === 'unavailable' ? t[status] : (status || '—');
+      }
+
+      function setLanguage(next) {
+        if (next !== 'en' && next !== 'ja') return;
+        language = next;
+        document.documentElement.lang = language;
+        document.title = COPY[language].title;
+        document.querySelectorAll('.language-choice').forEach(function (button) {
+          button.setAttribute('aria-pressed', button.getAttribute('data-language') === language ? 'true' : 'false');
+        });
+        var t = COPY[language];
+        var text = {
+          eyebrow: t.eyebrow, 'page-title': t.title, subtitle: t.subtitle,
+          'summary-heading': t.summaryHeading, 'summary-note': t.summaryNote,
+          'head-model': t.model, 'head-effort': t.effort, 'head-tokens': t.tokens,
+          'head-time': t.time, 'head-quality': t.quality, 'head-status': t.status,
+          'selection-heading': t.selectionHeading, 'selection-note': t.selectionNote,
+          'label-model': t.model, 'label-effort': t.reasoningEffort,
+          'charts-heading': t.chartsHeading, 'charts-note': t.chartsNote,
+          'token-chart-heading': t.tokensChart, 'time-chart-heading': t.timeChart,
+          'token-legend': t.frontier, 'time-legend': t.frontier, 'frontier-note': t.frontierNote
+        };
+        Object.keys(text).forEach(function (id) { byId(id).textContent = text[id]; });
+        byId('model-select').setAttribute('aria-label', t.model);
+        byId('effort-select').setAttribute('aria-label', t.reasoningEffort);
+        if (!loadedData) byId('load-status').textContent = t.loading;
+        else if (loadFailed) showError(failureKind);
+        else render();
+      }
+
+      function showEmptySummary(message) {
+        byId('summary-body').innerHTML = '<tr><td class="empty-cell" colspan="6">' + escapeHtml(message) + '</td></tr>';
+      }
+
+      function renderSummary() {
+        if (!rows.length) {
+          showEmptySummary(COPY[language].emptyTable);
+          return;
+        }
+        var body = rows.map(function (row) {
+          var pair = lowestPassing(row);
+          var tokens = pair ? metric(pair.tokens, false) : null;
+          var seconds = pair ? metric(pair.seconds, false) : null;
+          var quality = pair ? metric(pair.quality, true) : null;
+          return '<tr><td>' + escapeHtml(labelFor(row)) + '</td>' +
+            '<td>' + (pair ? escapeHtml(pair.effort) : '—') + '</td>' +
+            '<td class="numeric">' + (tokens === null ? '—' : escapeHtml(number(tokens, 0))) + '</td>' +
+            '<td class="numeric">' + (seconds === null ? '—' : escapeHtml(duration(seconds))) + '</td>' +
+            '<td class="numeric">' + (quality === null ? '—' : escapeHtml(number(quality, 1))) + '</td>' +
+            '<td><span class="status-pill">' + escapeHtml(statusLabel(row.status)) + '</span></td></tr>';
+        }).join('');
+        byId('summary-body').innerHTML = body;
+      }
+
+      function fillModelOptions() {
+        var select = byId('model-select');
+        if (!rows.length) {
+          select.innerHTML = '<option value="">' + escapeHtml(COPY[language].emptyTable) + '</option>';
+          select.value = '';
+          return;
+        }
+        select.innerHTML = rows.map(function (row, index) {
+          return '<option value="' + index + '">' + escapeHtml(labelFor(row)) + '</option>';
+        }).join('');
+        select.value = String(selectedRow);
+      }
+
+      function fillEffortOptions(row) {
+        var select = byId('effort-select');
+        if (!row || !row.efforts.length) {
+          select.innerHTML = '<option value="">' + escapeHtml(COPY[language].noEffort) + '</option>';
+          select.value = '';
+          selectedEffort = '';
+          return;
+        }
+        select.innerHTML = row.efforts.map(function (effort) {
+          return '<option value="' + escapeHtml(effort) + '">' + escapeHtml(effort) + '</option>';
+        }).join('');
+        if (!row.efforts.includes(selectedEffort)) selectedEffort = defaultEffort(row);
+        select.value = selectedEffort;
+      }
+
+      function selectedPair(row) {
+        return row ? row.pairs.find(function (pair) { return pair.effort === selectedEffort; }) || null : null;
+      }
+
+      function renderSelected() {
+        var target = byId('selected-run');
+        var t = COPY[language];
+        var row = rows[selectedRow];
+        if (!row) {
+          target.textContent = t.noResults;
+          return;
+        }
+        if (!selectedEffort) {
+          target.textContent = t.noEffort;
+          return;
+        }
+        var pair = selectedPair(row);
+        if (!pair) {
+          target.innerHTML = '<strong>' + escapeHtml(labelFor(row)) + ' · ' + escapeHtml(selectedEffort) +
+            '</strong><br>' + escapeHtml(t.notMeasured);
+          return;
+        }
+        var result = pair.result === 'pass' ? t.pass : (pair.result === 'fail' ? t.fail : (pair.result || '—'));
+        var tokens = metric(pair.tokens, false);
+        var seconds = metric(pair.seconds, false);
+        var quality = metric(pair.quality, true);
+        target.innerHTML = '<strong>' + escapeHtml(t.selected) + ': ' + escapeHtml(labelFor(row)) + ' · ' +
+          escapeHtml(pair.effort) + '</strong><dl>' +
+          '<div><dt>' + escapeHtml(t.result) + '</dt><dd>' + escapeHtml(result) + '</dd></div>' +
+          '<div><dt>' + escapeHtml(t.tokens) + '</dt><dd>' + (tokens === null ? '—' : escapeHtml(number(tokens, 0))) + '</dd></div>' +
+          '<div><dt>' + escapeHtml(t.time) + '</dt><dd>' + (seconds === null ? '—' : escapeHtml(duration(seconds))) + '</dd></div>' +
+          '<div><dt>' + escapeHtml(t.quality) + '</dt><dd>' + (quality === null ? '—' : escapeHtml(number(quality, 1))) + '</dd></div></dl>';
+      }
+
+      function range(values, clampZero) {
+        var min = Math.min.apply(null, values);
+        var max = Math.max.apply(null, values);
+        var span = max - min;
+        var pad = span ? span * 0.1 : Math.max(Math.abs(max) * 0.1, 1);
+        return { min: clampZero ? Math.max(0, min - pad) : min - pad, max: max + pad };
+      }
+
+      function drawChart(containerId, costKey) {
+        var target = byId(containerId);
+        var t = COPY[language];
+        var points = measuredPoints(costKey);
+        if (!points.length) {
+          target.innerHTML = '<p class="empty-chart">' + escapeHtml(t.chartEmpty) + '</p>';
+          return;
+        }
+        var frontier = paretoFrontier(points, 'cost');
+        var frontierSet = new Set(frontier);
+        var xRange = range(points.map(function (point) { return point.cost; }), true);
+        var yRange = range(points.map(function (point) { return point.quality; }), false);
+        var plotW = CHART.width - CHART.left - CHART.right;
+        var plotH = CHART.height - CHART.top - CHART.bottom;
+        function px(value) { return CHART.left + (value - xRange.min) / (xRange.max - xRange.min) * plotW; }
+        function py(value) { return CHART.top + (yRange.max - value) / (yRange.max - yRange.min) * plotH; }
+        var xTitle = costKey === 'tokens' ? t.tokensAxis : t.timeAxis;
+        var svg = '<svg viewBox="0 0 ' + CHART.width + ' ' + CHART.height +
+          '" role="img" aria-label="' + escapeHtml(xTitle + ' versus ' + t.qualityAxis + ', ' + t.frontier) +
+          '" xmlns="http://www.w3.org/2000/svg">';
+        for (var i = 0; i <= CHART.tickCount; i += 1) {
+          var f = i / CHART.tickCount;
+          var yPos = CHART.top + f * plotH;
+          var yValue = yRange.max - f * (yRange.max - yRange.min);
+          var xPos = CHART.left + f * plotW;
+          var xValue = xRange.min + f * (xRange.max - xRange.min);
+          svg += '<line class="grid-line" x1="' + CHART.left + '" y1="' + yPos.toFixed(1) +
+            '" x2="' + (CHART.width - CHART.right) + '" y2="' + yPos.toFixed(1) + '"></line>';
+          svg += '<text class="tick-label" x="' + (CHART.left - 9) + '" y="' + (yPos + 4).toFixed(1) +
+            '" text-anchor="end">' + escapeHtml(number(yValue, 1)) + '</text>';
+          svg += '<line class="grid-line" x1="' + xPos.toFixed(1) + '" y1="' + CHART.top +
+            '" x2="' + xPos.toFixed(1) + '" y2="' + (CHART.height - CHART.bottom) + '"></line>';
+          svg += '<text class="tick-label" x="' + xPos.toFixed(1) + '" y="' +
+            (CHART.height - CHART.bottom + 19) + '" text-anchor="middle">' + escapeHtml(compact(xValue)) + '</text>';
+        }
+        svg += '<line class="axis-line" x1="' + CHART.left + '" y1="' + CHART.top + '" x2="' +
+          CHART.left + '" y2="' + (CHART.height - CHART.bottom) + '"></line>';
+        svg += '<line class="axis-line" x1="' + CHART.left + '" y1="' + (CHART.height - CHART.bottom) +
+          '" x2="' + (CHART.width - CHART.right) + '" y2="' + (CHART.height - CHART.bottom) + '"></line>';
+        svg += '<text class="axis-label" x="' + (CHART.left + plotW / 2) + '" y="' +
+          (CHART.height - 12) + '" text-anchor="middle">' + escapeHtml(xTitle) + '</text>';
+        svg += '<text class="axis-label" transform="translate(16 ' + (CHART.top + plotH / 2) +
+          ') rotate(-90)" text-anchor="middle">' + escapeHtml(t.qualityAxis) + '</text>';
+        var orderedFrontier = frontier.slice().sort(function (a, b) { return a.cost - b.cost || a.quality - b.quality; });
+        if (orderedFrontier.length > 1) {
+          var linePoints = orderedFrontier.map(function (point) { return px(point.cost).toFixed(1) + ',' + py(point.quality).toFixed(1); }).join(' ');
+          svg += '<polyline class="frontier-line" points="' + linePoints + '" aria-hidden="true"></polyline>';
+        }
+        points.forEach(function (point) {
+          var x = px(point.cost);
+          var y = py(point.quality);
+          var isFrontier = frontierSet.has(point);
+          var selected = point.rowIndex === selectedRow && point.effort === selectedEffort;
+          var costLabel = costKey === 'tokens' ? t.tokens + ': ' + number(point.cost, 0) :
+            t.time + ': ' + duration(point.cost);
+          var label = point.model + ' · ' + point.effort + ' — ' + costLabel +
+            ', ' + t.quality + ': ' + number(point.quality, 1) +
+            (isFrontier ? ', ' + t.frontier : '');
+          svg += '<g data-frontier="' + (isFrontier ? 'true' : 'false') +
+            '" tabindex="0" role="img" aria-label="' + escapeHtml(label) + '"><title>' +
+            escapeHtml(label) + '</title>';
+          if (selected) svg += '<circle class="selection-halo" cx="' + x.toFixed(1) +
+            '" cy="' + y.toFixed(1) + '" r="10"></circle>';
+          if (isFrontier) {
+            svg += '<path class="frontier-point" d="M ' + x.toFixed(1) + ' ' + (y - 7).toFixed(1) +
+              ' L ' + (x + 7).toFixed(1) + ' ' + y.toFixed(1) + ' L ' + x.toFixed(1) + ' ' +
+              (y + 7).toFixed(1) + ' L ' + (x - 7).toFixed(1) + ' ' + y.toFixed(1) + ' Z"></path>';
+          } else {
+            svg += '<circle class="point" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="5.5"></circle>';
+          }
+          if (isFrontier) {
+            var labelLeft = x > CHART.width - CHART.right - 110;
+            var labelX = labelLeft ? x - 11 : x + 11;
+            var labelY = Math.max(CHART.top + 12, Math.min(CHART.height - CHART.bottom - 6, y - 8));
+            svg += '<text class="frontier-label" x="' + labelX.toFixed(1) + '" y="' + labelY.toFixed(1) +
+              '" text-anchor="' + (labelLeft ? 'end' : 'start') + '" aria-hidden="true">' + escapeHtml(point.model) + '</text>';
+          }
+          svg += '</g>';
+        });
+        target.innerHTML = svg + '</svg>';
+      }
+
+      function renderStatus() {
+        var status = byId('load-status');
+        var count = rows.reduce(function (sum, row) { return sum + row.pairs.length; }, 0);
+        status.className = 'status';
+        if (!sourceRows && !rows.length) status.textContent = COPY[language].noResults;
+        else if (!count) status.textContent = COPY[language].noMeasurements;
+        else status.textContent = COPY[language].loaded + number(count, 0);
+      }
+
+      function render() {
+        renderStatus();
+        renderSummary();
+        byId('model-select').innerHTML = rows.length ? rows.map(function (row, index) {
+          return '<option value="' + index + '">' + escapeHtml(labelFor(row)) + '</option>';
+        }).join('') : '<option value="">' + escapeHtml(COPY[language].emptyTable) + '</option>';
+        byId('model-select').value = rows.length ? String(selectedRow) : '';
+        var row = rows[selectedRow] || null;
+        if (!row || !row.efforts.length) {
+          byId('effort-select').innerHTML = '<option value="">' + escapeHtml(COPY[language].noEffort) + '</option>';
+          selectedEffort = '';
+        } else {
+          byId('effort-select').innerHTML = row.efforts.map(function (effort) {
+            return '<option value="' + escapeHtml(effort) + '">' + escapeHtml(effort) + '</option>';
+          }).join('');
+          if (!row.efforts.includes(selectedEffort)) selectedEffort = defaultEffort(row);
+          byId('effort-select').value = selectedEffort;
+        }
+        renderSelected();
+        drawChart('token-chart', 'tokens');
+        drawChart('time-chart', 'seconds');
+      }
+
+      function showError(kind) {
+        loadFailed = true;
+        failureKind = kind === 'invalid' ? 'invalid' : 'load';
+        var message = failureKind === 'invalid' ? COPY[language].invalidData : COPY[language].loadError;
+        var status = byId('load-status');
+        status.className = 'status error';
+        status.textContent = message;
+        showEmptySummary(message);
+        byId('model-select').innerHTML = '<option value="">' + escapeHtml(COPY[language].emptyTable) + '</option>';
+        byId('effort-select').innerHTML = '<option value="">' + escapeHtml(COPY[language].noEffort) + '</option>';
+        byId('selected-run').textContent = message;
+        byId('token-chart').innerHTML = '<p class="empty-chart">' + escapeHtml(message) + '</p>';
+        byId('time-chart').innerHTML = '<p class="empty-chart">' + escapeHtml(message) + '</p>';
+      }
+
+      document.querySelectorAll('.language-choice').forEach(function (button) {
+        button.addEventListener('click', function () { setLanguage(button.getAttribute('data-language')); });
+      });
+      byId('model-select').addEventListener('change', function () {
+        selectedRow = Number(byId('model-select').value);
+        selectedEffort = rows[selectedRow] ? defaultEffort(rows[selectedRow]) : '';
+        render();
+      });
+      byId('effort-select').addEventListener('change', function () {
+        selectedEffort = byId('effort-select').value;
+        render();
+      });
+
+      window.ModelResultsPage = {
+        normalizeData: normalizeData,
+        lowestPassing: lowestPassing,
+        measuredPoints: measuredPoints,
+        paretoFrontier: paretoFrontier
+      };
+      window.ModelResultsPage.ready = fetch('results.json', { cache: 'no-store' })
+        .then(function (response) {
+          if (!response || !response.ok) throw new Error('load');
+          return response.json();
+        })
+        .then(function (data) {
+          var normalized = normalizeData(data);
+          rows = normalized.rows;
+          sourceRows = normalized.sourceRows;
+          var firstPassing = rows.findIndex(function (row) { return Boolean(lowestPassing(row)); });
+          selectedRow = firstPassing >= 0 ? firstPassing : (rows.length ? 0 : -1);
+          selectedEffort = selectedRow >= 0 ? defaultEffort(rows[selectedRow]) : '';
+          loadedData = true;
+          render();
+          return rows;
+        })
+        .catch(function (error) {
+          loadedData = true;
+          showError(error && (error.message === 'invalid' || error instanceof SyntaxError) ? 'invalid' : 'load');
+          return [];
+        });
+    }());
+  </script>
+</body>
+</html>

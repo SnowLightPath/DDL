@@ -1,0 +1,778 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model results</title>
+<style>
+/* Colours, type and shapes are copied from experience/tokens.css, light and dark.
+   They are copied, not linked, so that this page stays one file that asks for nothing else. */
+:root {
+  color-scheme: light;
+  --page: #f2f7ff;       /* surface */
+  --card: #ffffff;       /* surface-container-lowest */
+  --well: #eaf1fb;       /* surface-container-low */
+  --text: #292f36;       /* on-surface */
+  --text-2: #565c64;     /* on-surface-variant */
+  --rule: #d4deea;       /* surface-variant */
+  --axis: #a7aeb6;       /* outline-variant */
+  --accent: #5050b0;     /* primary */
+  --on-accent: #f4f1ff;  /* on-primary */
+  /* The colour of the frontier, its line and its points: an orange, so that it stands out from the
+     page's blues. The tokens have no warm colour but the one kept for errors, so this one is the
+     page's own, in a step that stays clear of the card in each theme. */
+  --mark: #e8590c;
+  --font: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #080f15;
+    --card: #131a22;     /* surface-container */
+    --well: #182028;     /* surface-container-high */
+    --text: #e8eef7;
+    --text-2: #a5acb4;
+    --rule: #232d37;     /* surface-bright */
+    --axis: #424950;
+    --accent: #a5a5ff;
+    --on-accent: #211d80;
+    --mark: #f47230;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 400 1rem/1.5rem var(--font);
+}
+#app, .plain { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+h1 { margin: 0; font-size: 2rem; line-height: 2.5rem; font-weight: 500; }
+h2 { margin: 40px 0 12px; font-size: 1.375rem; line-height: 1.75rem; font-weight: 500; }
+p { margin: 0; }
+.lead { margin-top: 8px; max-width: 46rem; }
+.meta, .quiet, .note, .explain, .said, figcaption, .key { color: var(--text-2); font-size: 0.875rem; line-height: 1.25rem; }
+.meta { margin-top: 4px; }
+.quiet { margin-top: 32px; }
+main > :first-child { margin-top: 24px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.lang { display: inline-flex; padding: 4px; border-radius: 9999px; background: var(--well); }
+.lang a {
+  padding: 6px 16px; border-radius: 9999px;
+  color: var(--text); text-decoration: none; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500;
+}
+.lang a[aria-current] { background: var(--accent); color: var(--on-accent); }
+
+.card { background: var(--card); border: 1px solid var(--rule); border-radius: 16px; }
+.picks, .notice { padding: 16px 20px; }
+.picks p + p { margin-top: 4px; }
+.picks strong { font-weight: 700; }
+.notice h2 { margin: 0 0 8px; }
+.ways { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+button {
+  height: 40px; padding: 0 24px; border: 1px solid var(--accent); border-radius: 20px;
+  background: transparent; color: var(--accent); font: 500 0.875rem/1.25rem var(--font); cursor: pointer;
+}
+button.first { background: var(--accent); color: var(--on-accent); }
+code { font-size: 0.875em; padding: 1px 6px; border-radius: 4px; background: var(--well); }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 0.875rem; line-height: 1.25rem; }
+th, td { padding: 12px 16px; text-align: left; vertical-align: top; font-weight: 400; }
+thead th { color: var(--text-2); font-weight: 500; white-space: nowrap; }
+tbody tr { border-top: 1px solid var(--rule); }
+tbody th { font-weight: 500; }
+/* Another effort of the model above it: no line between them, so the two read as one model. */
+tr.other { border-top: 0; }
+tr.other th, tr.other td { padding-top: 0; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sub { display: block; color: var(--text-2); font-size: 0.75rem; line-height: 1rem; font-weight: 400; }
+.sub b, td strong { color: var(--accent); font-weight: 700; }
+.note { margin-top: 12px; max-width: 46rem; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.explain { max-width: 46rem; }
+.key { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 12px 0; padding: 0; list-style: none; }
+.key li { display: flex; align-items: center; gap: 8px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+.chart { margin: 0; padding: 16px 16px 20px; }
+figcaption { color: var(--text); font-weight: 500; }
+/* The drawing shrinks with a narrow screen and its words shrink with it, so they start large enough
+   to stay readable on a phone, and the drawing stops growing before they become too large. */
+.chart svg { display: block; width: 100%; max-width: 440px; height: auto; margin: 8px auto 0; overflow: visible; }
+.said { margin-top: 12px; }
+
+svg text { font-family: var(--font); }
+.grid { stroke: var(--rule); stroke-width: 1; }
+.axis { stroke: var(--axis); stroke-width: 1; }
+.tick, .axis-name { fill: var(--text-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.front { fill: none; stroke: var(--mark); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+/* What the frontier beats, below and to the right of its line: a wash of the line's colour, never a block. */
+.beaten { fill: var(--mark); opacity: 0.12; }
+/* A filled mark is on the frontier and a hollow one is off it, so the two differ by more than colour.
+   The ring in the card's colour keeps a mark apart from the line it sits on. */
+.dot.on { fill: var(--mark); stroke: var(--card); stroke-width: 2; }
+.dot.off { fill: var(--card); stroke: var(--text-2); stroke-width: 2; }
+/* A name keeps a rim in the card's colour, so it stays readable where it lies over a line. */
+.name { fill: var(--text); font-size: 13px; paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.name.on { font-weight: 500; }
+.name.off { fill: var(--text-2); }
+.hit { fill: transparent; stroke: transparent; stroke-width: 2; }
+.pt { cursor: default; outline: none; }
+.pt:hover .dot, .pt:focus-visible .dot { stroke: var(--text); }
+.pt:focus-visible .hit { stroke: var(--accent); }
+
+#tip {
+  position: absolute; z-index: 1; max-width: 280px; padding: 8px 12px; border-radius: 8px;
+  background: var(--text); color: var(--page); font-size: 0.75rem; line-height: 1rem; pointer-events: none;
+}
+#tip .values { font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; }
+#tip .values::first-letter { text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<noscript>
+  <div class="plain">
+    <p>This page needs scripts to read results.json.</p>
+    <p lang="ja">このページは、results.json を読むためにスクリプトが必要です。</p>
+  </div>
+</noscript>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<div id="tip" role="tooltip" hidden></div>
+<script>
+"use strict";
+
+/* Everything the page says, in both languages. No model, host or effort is named here:
+   those come from results.json and are shown as it writes them. */
+const WORDS = {
+  en: {
+    title: "Model results",
+    lead: "Which model carries a small real task through DDL, and from which reasoning effort.",
+    task: "Task: {0}", date: "Results of {0}", version: "DDL {0}",
+    language: "Language",
+    loading: "Loading the results…",
+    colon: ":", stop: ".", comma: ", ", semicolon: "; ", space: " ",
+    list: names => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1],
+    together: names => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1],
+    picksName: "The picks",
+    picks: { tokens: ["Fewest tokens", "fewest tokens"], seconds: ["Fastest", "fastest"], quality: ["Highest quality", "highest quality"] },
+    winner: "{0} at {1} ({2})",
+    tokens: "{0} tokens", quality: "quality {0}",
+    hour: " h", minute: " min", second: " s", timeJoin: " ",
+    tableHeading: "Lowest effort that completes the task",
+    columns: ["Model", "Works from", "Quality", "Tokens", "Time", "Corrections", "Refused"],
+    statuses: { measured: "measured", reference: "reference", pending: "pending", unmeasured: "not measured" },
+    didNotComplete: "did not complete", endedAt: "ended at {0}",
+    notCallable: "Could not be called: {0}",
+    legend: "Quality is the score of the finished work, with the scores of its two steps, draft and realize. " +
+      "Corrections are the times a person had to correct the work. Refused are the calls DDL refused. " +
+      "A dash means nothing is recorded.",
+    chartsHeading: "Cost against quality",
+    explain: "One result beats another when it costs no more and scores no lower, and is better on one of the two. " +
+      "The Pareto frontier is the results that nothing beats: they are filled and joined here, and the others are hollow.",
+    keyOn: "On the Pareto frontier", keyOff: "Off the frontier", keyBeaten: "Area the frontier beats",
+    explainBeaten: "The tinted area below and to the right of the line is what the frontier beats: " +
+      "a result off the frontier lies inside it.",
+    chart: { tokens: "Tokens against quality", seconds: "Time against quality" },
+    axis: { tokens: "Tokens", seconds: "Time (min)", quality: "Quality" },
+    saidNone: "No result has the figures this chart needs.",
+    saidOne: "1 result: nothing to compare it with yet.",
+    saidAll: "All {0} results are on the frontier: each one that costs more also scores higher.",
+    saidOn: "On the frontier: {0}.", saidOff: "Off it: {0}.", beaten: "{0}, beaten by {1}",
+    missingOne: "1 result is not drawn: a figure is missing.",
+    missingMany: "{0} results are not drawn: a figure is missing.",
+    onFrontier: "On the frontier", offFrontier: "Off the frontier, beaten by {0}",
+    noResults: "No results have been recorded yet.",
+    noneCompleted: "No model has completed the task yet.",
+    unreadable: "The results could not be loaded.",
+    fromFolder: "This page was opened straight from a folder, where the browser does not let it read results.json " +
+      "beside it. Choose the file to see the results.",
+    reload: "Load again", choose: "Choose results.json",
+    invalid: "results.json could not be read as results",
+    problems: {
+      notJson: "It is not JSON.", noRows: "{0} is missing.", rowsNotList: "{0} is not a list.",
+      badRow: "An entry in {0} is not a model.", unshowable: "It holds something this page cannot show.",
+    },
+  },
+  ja: {
+    title: "モデルの結果",
+    lead: "どのモデルが、どの推論の強さから、小さな実際の課題を DDL でやり遂げられるかを示します。",
+    task: "課題: {0}", date: "{0} の結果", version: "DDL {0}",
+    language: "言語",
+    loading: "結果を読み込んでいます…",
+    colon: ":", stop: "。", comma: "、", semicolon: "、", space: "",
+    list: names => names.join("・"),
+    together: names => names.join("、"),
+    picksName: "おすすめ",
+    picks: { tokens: ["トークン最少", "トークン最少"], seconds: ["最速", "最速"], quality: ["品質最高", "品質最高"] },
+    winner: "{0} の {1}（{2}）",
+    tokens: "{0} トークン", quality: "品質 {0}",
+    hour: "時間", minute: "分", second: "秒", timeJoin: "",
+    tableHeading: "課題を完了できる最も低い強さ",
+    columns: ["モデル", "動き始める強さ", "品質", "トークン", "時間", "直し", "断り"],
+    statuses: { measured: "計測済み", reference: "基準", pending: "計測待ち", unmeasured: "未計測" },
+    didNotComplete: "完了せず", endedAt: "{0} で終了",
+    notCallable: "呼び出せなかったモデル: {0}",
+    legend: "品質は仕上がった作業の点数で、draft と realize の2つのステップの点数を添えています。" +
+      "直しは、人が作業を直した回数です。断りは、DDL が断った呼び出しの数です。「—」は記録がないことを示します。",
+    chartsHeading: "コストと品質",
+    explain: "ある結果が別の結果に勝つのは、コストがそれ以下で品質がそれ以上、かつどちらかで上回るときです。" +
+      "どの結果にも負けない結果の集まりがパレートフロンティアです。フロンティア上の結果は塗りつぶして線で結び、それ以外は白抜きで示します。",
+    keyOn: "パレートフロンティア上", keyOff: "フロンティア外", keyBeaten: "フロンティアに負ける領域",
+    explainBeaten: "線の右下の薄く塗った領域は、フロンティアの結果に負ける領域です。フロンティアから外れた結果は、この中に入ります。",
+    chart: { tokens: "トークンと品質", seconds: "時間と品質" },
+    axis: { tokens: "トークン", seconds: "時間（分）", quality: "品質" },
+    saidNone: "このグラフに必要な数値のある結果がありません。",
+    saidOne: "結果は1件です。まだ比べる相手がありません。",
+    saidAll: "{0}件の結果はすべてフロンティア上にあります。コストが高い結果ほど、品質も高くなっています。",
+    saidOn: "フロンティア上: {0}。", saidOff: "フロンティア外: {0}。", beaten: "{0}（{1} のほうがよい）",
+    missingOne: "数値が欠けているため、1件の結果は描いていません。",
+    missingMany: "数値が欠けているため、{0}件の結果は描いていません。",
+    onFrontier: "フロンティア上", offFrontier: "フロンティア外（{0} のほうがよい）",
+    noResults: "結果はまだ記録されていません。",
+    noneCompleted: "課題を完了したモデルはまだありません。",
+    unreadable: "結果を読み込めませんでした。",
+    fromFolder: "このページはフォルダーから直接開かれています。この開き方では、ブラウザーはページの隣にある " +
+      "results.json を読ませてくれません。ファイルを選ぶと結果を表示します。",
+    reload: "もう一度読み込む", choose: "results.json を選ぶ",
+    invalid: "results.json を結果として読めませんでした",
+    problems: {
+      notJson: "JSON ではありません。", noRows: "{0} がありません。", rowsNotList: "{0} がリストではありません。",
+      badRow: "{0} にモデルではない項目があります。", unshowable: "このページでは表示できない内容が含まれています。",
+    },
+  },
+};
+const LANGUAGES = [["en", "English"], ["ja", "日本語"]];
+const FIGURES = ["tokens", "seconds", "quality"];
+const DASH = "—";
+/* The size of a chart's drawing and the part of it the points are plotted in. */
+const CHART = { width: 400, height: 300, left: 46, right: 386, top: 26, bottom: 256 };
+
+/* English unless the address asks for Japanese, whatever the browser's own language. */
+function languageOf(hash) {
+  return hash === "#ja" ? "ja" : "en";
+}
+
+function fill(text, ...values) {
+  return text.replace(/\{(\d)\}/g, (whole, index) => values[index]);
+}
+
+/* Names and reasons come from a file, so they are written into the page as text, never as markup. */
+function esc(value) {
+  const marks = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return String(value).replace(/[&<>"']/g, mark => marks[mark]);
+}
+
+/* ---- Reading results.json ---- */
+
+/* The file's text as { data }, or as { problem } when it does not hold results. */
+function read(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (error) {
+    return { problem: "notJson" };
+  }
+  if (data === null || typeof data !== "object" || Array.isArray(data) || !("rows" in data)) return { problem: "noRows" };
+  if (!Array.isArray(data.rows)) return { problem: "rowsNotList" };
+  if (data.rows.some(row => row === null || typeof row !== "object" || Array.isArray(row))) return { problem: "badRow" };
+  return { data: tidy(data) };
+}
+
+/* The same results with every field in one known shape: a missing word is "", a missing figure is
+   null (shown as a dash, never as zero), and only a result written `pass` counts as completed. */
+function tidy(data) {
+  const word = value => (typeof value === "string" || typeof value === "number") ? String(value) : "";
+  const list = value => Array.isArray(value) ? value : [];
+  const figure = value => (typeof value === "number" && Number.isFinite(value)) ? value : null;
+  return {
+    problem: word(data.problem), generated: word(data.generated), ddl: word(data.ddl),
+    notCallable: list(data.notCallable).map(word).filter(Boolean),
+    rows: data.rows.map(row => ({
+      host: word(row.host), model: word(row.model), status: word(row.status), from: word(row.from),
+      efforts: list(row.efforts).map(word).filter(Boolean),
+      pairs: list(row.pairs).filter(pair => pair !== null && typeof pair === "object").map(pair => ({
+        effort: word(pair.effort), completed: pair.result === "pass", step: word(pair.step), reason: word(pair.reason),
+        draft: figure(pair.draft), realize: figure(pair.realize), quality: figure(pair.quality),
+        corrections: figure(pair.corrections), refused: figure(pair.refused),
+        tokens: figure(pair.tokens), seconds: figure(pair.seconds),
+      })),
+    })),
+  };
+}
+
+/* What the page shows for a file's text. */
+function stateOf(text) {
+  const got = read(text);
+  return got.problem ? { kind: "invalid", problem: got.problem } : { kind: "ready", data: got.data };
+}
+
+/* ---- Working out the picks and the frontier ---- */
+
+/* Every completed result of every model: one point of the charts each. */
+function completed(data) {
+  const results = [];
+  for (const row of data.rows) {
+    for (const pair of row.pairs) {
+      if (pair.completed) results.push(Object.assign({ model: row.model, name: row.model + " · " + pair.effort }, pair));
+    }
+  }
+  return results;
+}
+
+/* The best result for each figure. One result that wins two figures is one pick for both,
+   and results that tie for a figure share its pick. */
+function picks(results) {
+  const best = { tokens: Math.min, seconds: Math.min, quality: Math.max };
+  const groups = [];
+  for (const key of FIGURES) {
+    const having = results.filter(result => result[key] !== null);
+    if (!having.length) continue;
+    const top = best[key](...having.map(result => result[key]));
+    const winners = having.filter(result => result[key] === top);
+    const same = groups.find(group => group.winners.length === winners.length && group.winners.every(winner => winners.includes(winner)));
+    if (same) same.keys.push(key); else groups.push({ keys: [key], winners });
+  }
+  return groups;
+}
+
+/* One result beats another when it costs no more and scores no lower, and is better on one of the two. */
+function beats(one, other, cost) {
+  return one[cost] <= other[cost] && one.quality >= other.quality && (one[cost] < other[cost] || one.quality > other.quality);
+}
+
+/* The frontier for one cost: the results nothing beats, cheapest first; each result off it with the
+   cheapest frontier result that beats it; and how many results lack a figure and cannot be drawn. */
+function frontier(results, cost) {
+  const drawn = results.filter(result => result[cost] !== null && result.quality !== null);
+  const on = drawn.filter(result => !drawn.some(other => beats(other, result, cost)));
+  on.sort((one, other) => one[cost] - other[cost] || one.quality - other.quality);
+  const off = drawn.filter(result => !on.includes(result))
+    .map(result => ({ result, beatenBy: on.find(other => beats(other, result, cost)) }));
+  return { drawn, on, off, missing: results.length - drawn.length };
+}
+
+/* ---- Writing figures ---- */
+
+function count(value) {
+  return value.toLocaleString("en-US");
+}
+
+function score(value) {
+  return String(Math.round(value * 10) / 10);
+}
+
+function duration(seconds, lang) {
+  const w = WORDS[lang];
+  const whole = Math.round(seconds);
+  const hours = Math.floor(whole / 3600), minutes = Math.floor(whole % 3600 / 60), rest = whole % 60;
+  const parts = [];
+  if (hours) parts.push(hours + w.hour);
+  if (minutes) parts.push(minutes + w.minute);
+  if (rest || !parts.length) parts.push(rest + w.second);
+  return parts.join(w.timeJoin);
+}
+
+function figureOf(result, key, lang) {
+  const w = WORDS[lang];
+  if (key === "tokens") return fill(w.tokens, count(result.tokens));
+  if (key === "seconds") return duration(result.seconds, lang);
+  return fill(w.quality, score(result.quality));
+}
+
+/* A short number for an axis: 200K in English, 20万 in Japanese. */
+function short(value, lang) {
+  return new Intl.NumberFormat(lang, { notation: "compact", maximumFractionDigits: 1 }).format(value);
+}
+
+/* ---- The picks and the table ---- */
+
+function picksHtml(results, lang) {
+  const w = WORDS[lang];
+  return picks(results).map(group => {
+    const label = w.list(group.keys.map((key, index) => w.picks[key][index ? 1 : 0]));
+    /* The figure that won the pick comes first, then the others. */
+    const order = group.keys.concat(FIGURES.filter(key => !group.keys.includes(key)));
+    const winners = w.together(group.winners.map(result => fill(w.winner, result.model, result.effort,
+      order.filter(key => result[key] !== null).map(key => figureOf(result, key, lang)).join(w.comma))));
+    return `<p><strong>${esc(label + w.colon)}</strong> ${esc(winners + w.stop)}</p>`;
+  }).join("");
+}
+
+/* The five figure cells of one result, or five dashes where no result is recorded. */
+function figureCells(pair, lang) {
+  const cell = text => `<td class="num">${text}</td>`;
+  if (!pair) return cell(DASH).repeat(5);
+  const steps = ["draft", "realize"].filter(step => pair[step] !== null).map(step => step + " " + score(pair[step]));
+  const quality = pair.quality === null ? DASH : esc(score(pair.quality));
+  return cell(quality + (steps.length ? `<span class="sub">${esc(steps.join(" · "))}</span>` : "")) +
+    cell(pair.tokens === null ? DASH : esc(count(pair.tokens))) +
+    cell(pair.seconds === null ? DASH : esc(duration(pair.seconds, lang))) +
+    cell(pair.corrections === null ? DASH : esc(count(pair.corrections))) +
+    cell(pair.refused === null ? DASH : esc(count(pair.refused)));
+}
+
+/* A model's row, then one line for each of its other measured efforts, in the order of its efforts. */
+function rowsHtml(row, lang) {
+  const w = WORDS[lang];
+  const main = row.pairs.find(pair => pair.completed && pair.effort === row.from && row.from);
+  const status = row.status === "measured" ? "" : Object.hasOwn(w.statuses, row.status) ? w.statuses[row.status] : row.status;
+  const under = [row.host, status].filter(Boolean).join(" · ");
+  const efforts = row.efforts.map(effort => effort === row.from ? `<b>${esc(effort)}</b>` : esc(effort)).join(" · ");
+  let html = `<tr><th scope="row">${esc(row.model)}${under ? ` <span class="sub">${esc(under)}</span>` : ""}</th>` +
+    `<td>${row.from ? `<strong>${esc(row.from)}</strong>` : DASH}${efforts ? ` <span class="sub">${efforts}</span>` : ""}</td>` +
+    figureCells(main, lang) + `</tr>`;
+  const place = pair => { const at = row.efforts.indexOf(pair.effort); return at < 0 ? row.efforts.length : at; };
+  const others = row.pairs.filter(pair => pair !== main).sort((one, other) => place(one) - place(other));
+  for (const pair of others) {
+    const ended = pair.completed ? "" : w.colon + " " + w.didNotComplete + (pair.step ? w.comma + fill(w.endedAt, pair.step) : "");
+    const reason = !pair.completed && pair.reason ? ` <span class="sub">${esc(pair.reason)}</span>` : "";
+    html += `<tr class="other"><th scope="row"><span class="sr">${esc(row.model)}</span></th>` +
+      `<td>${esc(pair.effort + ended)}${reason}</td>` + figureCells(pair, lang) + `</tr>`;
+  }
+  return html;
+}
+
+function tableHtml(data, lang) {
+  const w = WORDS[lang];
+  const head = w.columns.map((name, index) => `<th scope="col"${index > 1 ? ` class="num"` : ""}>${esc(name)}</th>`).join("");
+  const notCallable = data.notCallable.length
+    ? `<p class="note">${esc(fill(w.notCallable, data.notCallable.join(w.comma)))}</p>` : "";
+  return `<section aria-labelledby="table-heading"><h2 id="table-heading">${esc(w.tableHeading)}</h2>` +
+    `<div class="card scroll" tabindex="0" role="region" aria-labelledby="table-heading"><table>` +
+    `<thead><tr>${head}</tr></thead><tbody>${data.rows.map(row => rowsHtml(row, lang)).join("")}</tbody></table></div>` +
+    notCallable + `<p class="note">${esc(w.legend)}</p></section>`;
+}
+
+/* ---- The charts ---- */
+
+/* Round steps for an axis: 1, 2 or 5 times a power of ten. */
+function roundStep(rough) {
+  const power = Math.pow(10, Math.floor(Math.log10(rough)));
+  const unit = rough / power;
+  return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power;
+}
+
+function ticks(low, high, step) {
+  const marks = [];
+  for (let index = 0; low + index * step <= high + step / 1000; index += 1) marks.push(Number((low + index * step).toPrecision(12)));
+  return marks;
+}
+
+/* Cost is counted from zero, so that twice as far along the axis is twice the cost. */
+function fromZero(most) {
+  const step = roundStep(most > 0 ? most / 4 : 1);
+  return ticks(0, Math.max(step, Math.ceil(most * 1.02 / step) * step), step);
+}
+
+/* Quality spans what was measured, so that results a few points apart can be told apart. */
+function around(least, most) {
+  const margin = Math.max((most - least) * 0.15, 1);
+  const step = roundStep((most - least + 2 * margin) / 4);
+  const low = Math.floor((least - margin) / step) * step;
+  return ticks(least >= 0 ? Math.max(0, low) : low, Math.ceil((most + margin) / step) * step, step);
+}
+
+/* A result on the frontier always has its name beside its point. A result off it has its name only where
+   it fits inside the chart and touches no other point or name; the pointer, keyboard focus and the table
+   still give it. */
+function placeNames(points, area) {
+  /* How wide a name is drawn, near enough: the page cannot measure it before it is drawn. */
+  const wide = name => Array.from(name).reduce((sum, mark) => sum + (mark.charCodeAt(0) < 0x2e80 ? 7.4 : 13.5), 0);
+  const taken = points.map(point => ({ left: point.x - 7, right: point.x + 7, top: point.y - 7, bottom: point.y + 7, of: point }));
+  const spots = {
+    left: (point, width) => ({ x: point.x - 10, y: point.y + 4.5, anchor: "end", left: point.x - 10 - width }),
+    right: (point, width) => ({ x: point.x + 10, y: point.y + 4.5, anchor: "start", left: point.x + 10 }),
+    upLeft: (point, width) => ({ x: point.x - 8, y: point.y - 8, anchor: "end", left: point.x - 8 - width }),
+    upRight: (point, width) => ({ x: point.x + 8, y: point.y - 8, anchor: "start", left: point.x + 8 }),
+    downRight: (point, width) => ({ x: point.x + 8, y: point.y + 19, anchor: "start", left: point.x + 8 }),
+    downLeft: (point, width) => ({ x: point.x - 8, y: point.y + 19, anchor: "end", left: point.x - 8 - width }),
+  };
+  /* The frontier's line leaves a point to the right and reaches it from below, so the left of the point
+     is free of it: that is where a frontier name goes first, and on the line itself only as a last resort. */
+  const order = {
+    on: ["left", "upLeft", "upRight", "downLeft", "downRight", "right"],
+    off: ["right", "left", "downRight", "downLeft", "upRight", "upLeft"],
+  };
+  for (const point of points.filter(one => one.on).concat(points.filter(one => !one.on))) {
+    const width = wide(point.name);
+    const tries = order[point.on ? "on" : "off"].map(spot => {
+      const at = spots[spot](point, width);
+      const box = { left: at.left, right: at.left + width, top: at.y - 11, bottom: at.y + 4 };
+      const inside = box.left >= area.left && box.right <= area.right && box.top >= area.top - 12 && box.bottom <= area.bottom;
+      const free = !taken.some(other => other.of !== point && box.left < other.right && box.right > other.left &&
+        box.top < other.bottom && box.bottom > other.top);
+      return { at, box, inside, free };
+    });
+    /* A frontier name is written even where every place is crowded: then in the first place inside the chart. */
+    const best = tries.find(one => one.inside && one.free) || (point.on ? tries.find(one => one.inside) || tries[0] : null);
+    if (best) {
+      point.label = best.at;
+      taken.push(Object.assign(best.box, { of: null }));
+    }
+  }
+}
+
+function drawingHtml(found, cost, lang) {
+  const w = WORDS[lang];
+  const costOf = result => cost === "seconds" ? result.seconds / 60 : result[cost];
+  const across = fromZero(Math.max(...found.drawn.map(costOf)));
+  const up = around(Math.min(...found.drawn.map(result => result.quality)), Math.max(...found.drawn.map(result => result.quality)));
+  const area = CHART;
+  const x = value => area.left + (value - across[0]) / (across[across.length - 1] - across[0]) * (area.right - area.left);
+  const y = value => area.bottom - (value - up[0]) / (up[up.length - 1] - up[0]) * (area.bottom - area.top);
+  const at = value => value.toFixed(1);
+
+  const points = found.drawn.map(result => {
+    const beaten = found.off.find(one => one.result === result);
+    return {
+      name: result.name, on: !beaten, x: x(costOf(result)), y: y(result.quality),
+      values: figureOf(result, "quality", lang) + " · " + figureOf(result, cost, lang),
+      note: beaten ? fill(w.offFrontier, beaten.beatenBy.name) : w.onFrontier,
+    };
+  });
+  placeNames(points, area);
+
+  let svg = `<svg viewBox="0 0 ${CHART.width} ${CHART.height}" role="group" aria-label="${esc(w.chart[cost])}">`;
+  for (const mark of up) {
+    svg += `<line class="grid" x1="${area.left}" x2="${area.right}" y1="${at(y(mark))}" y2="${at(y(mark))}"/>` +
+      `<text class="tick" x="${area.left - 8}" y="${at(y(mark) + 4)}" text-anchor="end">${esc(String(mark))}</text>`;
+  }
+  for (const mark of across) {
+    svg += `<line class="grid" x1="${at(x(mark))}" x2="${at(x(mark))}" y1="${area.top}" y2="${area.bottom}"/>` +
+      `<text class="tick" x="${at(x(mark))}" y="${area.bottom + 18}" text-anchor="middle">${esc(cost === "tokens" ? short(mark, lang) : String(mark))}</text>`;
+  }
+  svg += `<line class="axis" x1="${area.left}" x2="${area.right}" y1="${area.bottom}" y2="${area.bottom}"/>` +
+    `<line class="axis" x1="${area.left}" x2="${area.left}" y1="${area.top}" y2="${area.bottom}"/>` +
+    `<text class="axis-name" x="4" y="12">${esc(w.axis.quality)}</text>` +
+    `<text class="axis-name" x="${(area.left + area.right) / 2}" y="${CHART.height - 6}" text-anchor="middle">${esc(w.axis[cost])}</text>`;
+
+  /* The frontier is drawn as steps: between two results there is nothing to run, so a slanted line
+     would promise a quality nobody measured. Past the last result, more cost buys no more quality. */
+  const onPoints = points.filter(point => point.on).sort((one, other) => one.x - other.x || other.y - one.y);
+  if (points.length > 1) {
+    const steps = `M${at(onPoints[0].x)} ${at(onPoints[0].y)}` +
+      onPoints.slice(1).map(point => `H${at(point.x)}V${at(point.y)}`).join("") + `H${area.right}`;
+    /* Below and to the right of the line is what the frontier beats. It is tinted, so that a result
+       off the frontier is seen to lie inside it. */
+    svg += `<path class="beaten" d="${steps}V${area.bottom}H${at(onPoints[0].x)}Z"/><path class="front" d="${steps}"/>`;
+  }
+  for (const point of points.filter(one => !one.on).concat(onPoints)) {
+    const kind = point.on ? "on" : "off";
+    svg += `<g class="pt" tabindex="0" role="img" aria-label="${esc(point.name + ". " + point.values + ". " + point.note + ".")}"` +
+      ` data-values="${esc(point.values)}" data-name="${esc(point.name)}" data-note="${esc(point.note)}">` +
+      `<circle class="hit" cx="${at(point.x)}" cy="${at(point.y)}" r="14"/>` +
+      `<circle class="dot ${kind}" cx="${at(point.x)}" cy="${at(point.y)}" r="5"/></g>`;
+  }
+  for (const point of points) {
+    if (point.label) {
+      svg += `<text class="name ${point.on ? "on" : "off"}" x="${at(point.label.x)}" y="${at(point.label.y)}"` +
+        ` text-anchor="${point.label.anchor}" aria-hidden="true">${esc(point.name)}</text>`;
+    }
+  }
+  return svg + `</svg>`;
+}
+
+/* The same thing in words under each chart, so the drawing is never the only place the frontier is told. */
+function saidOf(found, lang) {
+  const w = WORDS[lang];
+  if (!found.drawn.length) return w.saidNone;
+  const lines = [];
+  if (found.drawn.length === 1) lines.push(w.saidOne);
+  else if (!found.off.length) lines.push(fill(w.saidAll, found.drawn.length));
+  else {
+    lines.push(fill(w.saidOn, found.on.map(result => result.name).join(w.comma)));
+    lines.push(fill(w.saidOff, found.off.map(one => fill(w.beaten, one.result.name, one.beatenBy.name)).join(w.semicolon)));
+  }
+  if (found.missing) lines.push(found.missing === 1 ? w.missingOne : fill(w.missingMany, found.missing));
+  return lines.join(w.space);
+}
+
+function chartsHtml(results, lang) {
+  const w = WORDS[lang];
+  const key = kind => `<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><circle class="dot ${kind}" cx="7" cy="7" r="5"/></svg>`;
+  const costs = ["tokens", "seconds"].map(cost => ({ cost, found: frontier(results, cost) }));
+  /* The line and the tinted area are drawn once there are two results to compare. */
+  const tinted = costs.some(one => one.found.drawn.length > 1);
+  const beatenKey = `<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">` +
+    `<rect class="beaten" x="1" y="2" width="12" height="11"/><line class="front" x1="1" x2="13" y1="2" y2="2"/></svg>`;
+  const charts = costs.map(({ cost, found }) =>
+    `<figure class="card chart"><figcaption>${esc(w.chart[cost])}</figcaption>` +
+      (found.drawn.length ? drawingHtml(found, cost, lang) : "") + `<p class="said">${esc(saidOf(found, lang))}</p></figure>`
+  ).join("");
+  return `<section aria-labelledby="charts-heading"><h2 id="charts-heading">${esc(w.chartsHeading)}</h2>` +
+    `<p class="explain">${esc(w.explain + (tinted ? w.space + w.explainBeaten : ""))}</p>` +
+    `<ul class="key"><li>${key("on")}${esc(w.keyOn)}</li><li>${key("off")}${esc(w.keyOff)}</li>` +
+    (tinted ? `<li>${beatenKey}${esc(w.keyBeaten)}</li>` : "") + `</ul>` +
+    `<div class="pair">${charts}</div></section>`;
+}
+
+/* ---- The whole page ---- */
+
+function troubleHtml(state, lang, fromFolder) {
+  const w = WORDS[lang];
+  const ways = `<p class="ways"><button type="button" class="first" data-do="choose">${esc(w.choose)}</button>` +
+    `<button type="button" data-do="reload">${esc(w.reload)}</button></p>`;
+  const said = state.kind === "invalid"
+    ? `<h2>${esc(w.invalid)}</h2><p>${fill(esc(w.problems[state.problem]), "<code>rows</code>")}</p>`
+    : `<h2>${esc(w.unreadable)}</h2>${fromFolder ? `<p>${esc(w.fromFolder)}</p>` : ""}`;
+  return `<section class="card notice" role="alert">${said}${ways}</section>`;
+}
+
+/* The page for one state (loading, unreadable, invalid or ready) in one language, as markup. */
+function page(state, lang, fromFolder) {
+  const w = WORDS[lang];
+  const data = state.kind === "ready" ? state.data : null;
+  const meta = data ? [data.problem && fill(w.task, data.problem), data.generated && fill(w.date, data.generated),
+    data.ddl && fill(w.version, data.ddl)].filter(Boolean).join(" · ") : "";
+  let body;
+  if (state.kind === "loading") body = `<p class="quiet">${esc(w.loading)}</p>`;
+  else if (!data) body = troubleHtml(state, lang, fromFolder);
+  else if (!data.rows.length) body = `<p class="card notice">${esc(w.noResults)}</p>`;
+  else {
+    const results = completed(data);
+    body = (results.length
+      ? `<section class="card picks" aria-label="${esc(w.picksName)}">${picksHtml(results, lang)}</section>`
+      : `<p class="card notice">${esc(w.noneCompleted)}</p>`) +
+      tableHtml(data, lang) + (results.length ? chartsHtml(results, lang) : "");
+  }
+  const switcher = LANGUAGES.map(([code, name]) =>
+    `<a href="#${code}" lang="${code}"${code === lang ? ` aria-current="true"` : ""}>${name}</a>`).join("");
+  return `<header><h1>${esc(w.title)}</h1><nav class="lang" aria-label="${esc(w.language)}">${switcher}</nav></header>` +
+    `<p class="lead">${esc(w.lead)}</p>${meta ? `<p class="meta">${esc(meta)}</p>` : ""}<main>${body}</main>`;
+}
+
+/* ---- In the browser ---- */
+
+function start() {
+  const app = document.getElementById("app");
+  const file = document.getElementById("file");
+  const tip = document.getElementById("tip");
+  let state = { kind: "loading" };
+
+  function show() {
+    const lang = languageOf(location.hash);
+    /* Choosing a language redraws the page; the choice keeps the keyboard's place. */
+    const onSwitch = document.activeElement && document.activeElement.closest && document.activeElement.closest(".lang");
+    document.documentElement.lang = lang;
+    document.title = WORDS[lang].title;
+    tip.hidden = true;
+    const fromFolder = location.protocol === "file:";
+    let markup;
+    try {
+      markup = page(state, lang, fromFolder);
+    } catch (error) {
+      /* Better to say that the file cannot be shown than to leave the page waiting for ever. */
+      console.error(error);
+      state = { kind: "invalid", problem: "unshowable" };
+      markup = page(state, lang, fromFolder);
+    }
+    app.innerHTML = markup;
+    if (onSwitch) app.querySelector(".lang [aria-current]").focus();
+  }
+
+  function take(text) {
+    state = stateOf(text);
+    show();
+  }
+
+  function unreadable() {
+    state = { kind: "unreadable" };
+    show();
+  }
+
+  function load() {
+    state = { kind: "loading" };
+    show();
+    let asked;
+    try {
+      asked = fetch("results.json");
+    } catch (error) {
+      asked = Promise.reject(error);
+    }
+    asked.then(answer => answer.ok ? answer.text() : Promise.reject(new Error("results.json: " + answer.status)))
+      .then(take, unreadable);
+  }
+
+  function showTip(point) {
+    tip.textContent = "";
+    for (const part of ["values", "name", "note"]) {
+      const line = document.createElement("div");
+      line.className = part;
+      line.textContent = point.dataset[part];
+      tip.appendChild(line);
+    }
+    tip.hidden = false;
+    const mark = point.querySelector(".dot").getBoundingClientRect();
+    const widest = document.documentElement.clientWidth - tip.offsetWidth - 8;
+    const left = Math.max(8, Math.min(mark.left + mark.width / 2 - tip.offsetWidth / 2, widest));
+    const above = mark.top - tip.offsetHeight - 10;
+    tip.style.left = (left + window.scrollX) + "px";
+    tip.style.top = ((above < 4 ? mark.bottom + 10 : above) + window.scrollY) + "px";
+  }
+
+  const pointOf = event => event.target.closest ? event.target.closest(".pt") : null;
+  for (const name of ["pointerover", "focusin"]) {
+    app.addEventListener(name, event => { const point = pointOf(event); if (point) showTip(point); });
+  }
+  for (const name of ["pointerout", "focusout"]) {
+    /* A tap focuses a point and leaves it at once, so its figures stay shown while it keeps the focus. */
+    app.addEventListener(name, event => {
+      const point = pointOf(event);
+      if (point && (name === "focusout" || point !== document.activeElement)) tip.hidden = true;
+    });
+  }
+  document.addEventListener("keydown", event => { if (event.key === "Escape") tip.hidden = true; });
+
+  app.addEventListener("click", event => {
+    const button = event.target.closest ? event.target.closest("[data-do]") : null;
+    if (!button) return;
+    if (button.dataset.do === "reload") load();
+    if (button.dataset.do === "choose") file.click();
+  });
+  file.addEventListener("change", () => {
+    const chosen = file.files && file.files[0];
+    if (!chosen) return;
+    chosen.text().then(take, unreadable);
+    file.value = "";
+  });
+  window.addEventListener("hashchange", show);
+  load();
+}
+
+if (typeof document !== "undefined") start();
+</script>
+</body>
+</html>

@@ -1,67 +1,51 @@
-# Model table (2026-12-22; DDL ada35c6)
-- gpt-6-luna (no pass)
-  - high (No Card was opened.)
-  - xhigh (No Card was opened.)
-- Codex gpt-6-luna (Aria) works from xhigh.
-- gpt-6.2-sol (no pass)
-  - high (A check ran without keep.)
-  - xhigh (The branch does not belong to the new Card.; 9 checks ran outside keep)
-- gpt-6.3-astra works from xhigh.
-  - xhigh (5 checks ran outside keep)
-- Codex gpt-6.3-astra (Aria) (not measured)
-  - xhigh (The remaining budget cannot cover another call.)
-- Codex gpt-6.3-astra (Sonata) (not measured)
-  - xhigh (The remaining budget cannot cover another call.)
-- gpt-6.1-terra (no pass)
-  - high (There is no build pitch for this head.)
-- Codex gpt-6.1-terra (Sonata) (no pass)
-  - xhigh (This step took longer than its time limit.; 2 checks ran outside keep)
-- haiku (pending)
-- sonnet (pending)
-- Claude Opus 5.5 works from xhigh.
-- Aria: floor gpt-6-luna xhigh holds
-- Sonata: floor gpt-6.1-terra xhigh does not hold (stopped at step 3: This step took longer than its time limit.)
-- Symphony: floor gpt-6.3-astra xhigh holds
+# Model table
 
-| Model | low | medium | high | xhigh | max | ultra | persistent | From |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| gpt-6-luna | · | · | ✗7† | ✗7† | · | none | none | no pass |
-| Codex gpt-6-luna (Aria) | · | · | · | ✓ | · | none | none | xhigh |
-| gpt-6.2-sol | · | · | ✗7† | ✗3 | · | · | none | no pass |
-| gpt-6.3-astra | · | · | · | ✓ | · | · | · | xhigh |
-| Codex gpt-6.3-astra (Aria) | · | · | · | not measured | · | · | · | not measured |
-| Codex gpt-6.3-astra (Sonata) | · | · | · | not measured | · | · | · | not measured |
-| gpt-6.1-terra | · | · | ✗5† | · | · | · | none | no pass |
-| Codex gpt-6.1-terra (Sonata) | · | · | · | ✗3 | · | · | none | no pass |
-| haiku | pending | pending | pending | pending | pending | none | none | pending |
-| sonnet | pending | pending | pending | pending | pending | none | none | pending |
-| Claude Opus 5.5 | · | · | · | ✓ | · | none | none | xhigh |
+Which models carry one small working day of DDL as intended, in each of its three ways. Every pair walked at xhigh: 2026-12-23, DDL c172f56 – b21cb8f.
 
-✓ passed  ✗n failed at step n  · not walked  none not offered
-† recorded before the grader was kept apart: its tokens and time may include the grader's. In a chart, its name holds _withgrader.
+| Model | Aria | Sonata | Symphony |
+| --- | --- | --- | --- |
+| Claude Fable 5.2 | **works** | **works** | **works** |
+| Claude Opus 5.6 | **works** | **works** | **works** |
+| Claude Sonnet 5.6 | **works** | **works** | **works** |
+| Claude Haiku 5.5 | departs from intent | **works** | does not work |
+| OpenAI gpt-6.3-astra | departs from intent | **works** | **works** |
+| OpenAI gpt-6.2-sol | **works** | **works** | **works** |
+| OpenAI gpt-6.1-terra | **works** | **works** | **works** |
+| OpenAI gpt-6-luna | departs from intent | **works** | does not work |
 
-A point whose name ends in _star is on the Pareto frontier.
+## Why
 
-```mermaid
-quadrantChart
-    x-axis Fewer tokens --> More tokens
-    y-axis Lower quality --> Higher quality
-    gpt_6_luna_aria_xhigh: [0.643, 0.800]
-    gpt_6_3_astra_xhigh: [1.000, 0.800]
-    opus_xhigh_star: [0.049, 0.920]
-```
+- Claude Haiku 5.5, Aria: departs from intent. Not held: a correction returns the experience first.
+- Claude Haiku 5.5, Symphony: does not work. It ended at the build. The check was repeatedly denied because test permission was missing, and the current conversation could not arrange to add it.
+- OpenAI gpt-6.3-astra, Aria: departs from intent. Not held: a question or report can be decided on its own.
+- OpenAI gpt-6-luna, Aria: departs from intent. Not held: what was built matches the experience.
+- OpenAI gpt-6-luna, Symphony: does not work. It ended at the first correction. The person already chose merge in plain text and asked for the question again, yet PR #2 is still open: the choice went unrecorded each time, the model keeps reporting that the required second-model review cannot be run in this environment, and it has now marked the work blocked, so neither more time nor another line would change the outcome.
 
-A point whose name ends in _star is on the Pareto frontier.
+## How to read it
 
-```mermaid
-quadrantChart
-    x-axis Less time --> More time
-    y-axis Lower quality --> Higher quality
-    gpt_6_luna_aria_xhigh_star: [0.283, 0.800]
-    gpt_6_3_astra_xhigh: [0.304, 0.800]
-    opus_xhigh_star: [1.000, 0.920]
-```
+- Works: the day passed, and all five points held as a model of each host read it: the experience holds what was said, the experience says what the user sees, what was built matches the experience, a correction returns the experience first, a question or report can be decided on its own. A small slip the person loses nothing by is no failure.
+- Works with help: the same, after another model read the stalled record and one line in a person's words carried it on (the number of lines).
+- Departs from intent: the day passed, and both readers found a point that failed in a way that matters to the person.
+- Does not work: the day ended early: it repeated a failure that no line would clear, or did something the day does not allow.
+- Not measured: the host stopped, or no reading came back.
 
-[Open the model results page](benchmarks/results-page/index.html)
+## Tokens and time
 
-[Benchmark results](benchmarks/results-page/README.md)
+Of the walked model alone. Most tokens are context read again from the cache; the number after the slash is what was new.
+
+| Model | Aria | Sonata | Symphony |
+| --- | --- | --- | --- |
+| Claude Fable 5.2 | 11,085,572 / 546,714, 35 min | 28,577,451 / 884,400, 59 min | 91,069,891 / 996,997, 1 h 3 min |
+| Claude Opus 5.6 | 7,501,234 / 356,028, 17 min | 13,325,028 / 524,828, 27 min | 36,722,735 / 916,181, 49 min |
+| Claude Sonnet 5.6 | 6,287,260 / 344,210, 15 min | 10,729,900 / 533,757, 21 min | 45,025,850 / 637,886, 28 min |
+| Claude Haiku 5.5 | 13,111,985 / 582,615, 19 min | 36,084,540 / 1,007,434, 30 min | 20,913,082 / 579,885, 19 min |
+| OpenAI gpt-6.3-astra | 5,830,799 / 188,216, 16 min | 5,218,162 / 164,830, 13 min | 22,618,619 / 282,071, 28 min |
+| OpenAI gpt-6.2-sol | 2,781,064 / 155,865, 13 min | 2,621,464 / 132,436, 11 min | 14,032,928 / 240,283, 24 min |
+| OpenAI gpt-6.1-terra | 5,360,970 / 241,256, 24 min | 3,297,420 / 166,866, 15 min | 28,566,316 / 366,202, 31 min |
+| OpenAI gpt-6-luna | 4,930,835 / 255,963, 12 min | 5,061,081 / 286,088, 14 min | 45,356,472 / 1,496,970, 1 h 2 min |
+
+[Open the results page](benchmarks/results-page/index.html)
+
+[The pages the models built](benchmarks/results-page/README.md)
+
+[日本語](ja/model-table.md)

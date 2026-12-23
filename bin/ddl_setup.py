@@ -839,6 +839,12 @@ def cmd_install(args, report):
             if not source.exists():
                 if pathlib.PurePosixPath(rel).name not in OPTIONAL_HOOK_FILES:
                     report.fail(f"{src} missing in {ROOT} (run python3 tools/build.py?)")
+                elif os.path.islink(link) and points_at_ddl(link, src):
+                    # An earlier install's: this build has no release tag, and the link would name the old release.
+                    old = os.readlink(link)
+                    if not report.dry_run:
+                        link.unlink()
+                    report.good(f"remove {pretty(link)} (was {old}; this build has no release tag)")
                 continue
             if os.path.islink(link):
                 if same_file(link, source):

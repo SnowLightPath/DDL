@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which model works, and from which reasoning effort</title>
+<style>
+  :root {
+    color-scheme: light;
+    --plane: #f9f9f9;
+    --surface: #ffffff;
+    --ink: #191919;
+    --ink-2: #666666;
+    --grid: #e7e7e7;
+    --axis: #c2c2c2;
+    --border: rgba(11, 11, 11, 0.10);
+    --frontier: #e8590c;
+    --muted: #8a8a8a;
+    --beaten: rgba(25, 25, 25, 0.07);
+    --tip-quiet: #c2c2c2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--plane);
+    color: var(--ink);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  }
+  .frame { max-width: 1080px; margin: 0 auto; padding: 24px 24px 48px; }
+  .top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+  h1 { font-size: 24px; line-height: 1.3; font-weight: 600; margin: 0; }
+  h2 { font-size: 18px; font-weight: 600; margin: 40px 0 4px; }
+  p { margin: 8px 0; }
+  code { font: 0.92em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .quiet { color: var(--ink-2); }
+  .answer { font-size: 19px; line-height: 1.5; font-weight: 600; margin: 20px 0 16px; }
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .switch { display: inline-flex; padding: 2px; border: 1px solid var(--axis); border-radius: 999px; background: var(--surface); }
+  .switch button { min-height: 32px; padding: 4px 14px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font: inherit; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+
+  .scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  table { width: 100%; min-width: 760px; border-collapse: collapse; }
+  th, td { padding: 12px 16px; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; font-weight: 400; }
+  thead th { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+  tbody th { font-weight: 600; white-space: nowrap; }
+  tbody th .quiet { font-weight: 400; }
+  tbody tr:last-child > * { border-bottom: 0; }
+  .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .efforts, .notes, .legend { list-style: none; padding: 0; }
+  .efforts { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; }
+  .efforts li { padding: 0 8px; border: 1px solid var(--grid); border-radius: 999px; color: var(--ink-2); font-size: 12px; line-height: 20px; }
+  .efforts li.lowest { border-color: var(--ink); background: var(--ink); color: var(--surface); font-weight: 600; }
+  .efforts li.stopped { border-style: dashed; border-color: var(--axis); }
+  .notes { margin: 6px 0 0; color: var(--ink-2); font-size: 12px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 8px 0 16px; color: var(--ink-2); font-size: 13px; }
+  .mark { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border: 2px solid var(--muted); border-radius: 50%; background: var(--surface); }
+  .mark.on { border-color: var(--frontier); background: var(--frontier); }
+  .swatch { display: inline-block; width: 14px; height: 10px; margin-right: 8px; border: 1px solid var(--grid); background: var(--beaten); }
+  .stroke { display: inline-block; width: 18px; height: 2px; margin-right: 6px; background: var(--frontier); vertical-align: middle; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; }
+  figure { min-width: 0; margin: 0; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  figcaption { margin-bottom: 8px; font-weight: 600; }
+  figure p { margin: 8px 0 0; font-size: 14px; }
+  .plot { position: relative; }
+  .plot svg { display: block; max-width: 100%; height: auto; }
+  .grid { stroke: var(--grid); stroke-width: 1; }
+  .axis { stroke: var(--axis); stroke-width: 1; }
+  .tick, .name { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .line { fill: none; stroke: var(--frontier); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .point { outline: none; }
+  .point .hit { fill: transparent; }
+  .point .halo { fill: none; stroke: var(--ink); stroke-width: 2; opacity: 0; }
+  .point:hover .halo { opacity: 0.3; }
+  .point:focus-visible .halo { opacity: 1; }
+  .beaten { fill: var(--beaten); }
+  .point .dot { fill: var(--surface); stroke: var(--muted); stroke-width: 2; }
+  .point.on .dot { fill: var(--frontier); stroke: var(--surface); }
+  .point .label { fill: var(--ink-2); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+  .point.on .label { fill: var(--ink); }
+  .tip { position: absolute; z-index: 1; display: grid; padding: 8px 10px; border-radius: 8px; background: var(--ink); color: var(--surface); font-size: 12px; line-height: 1.5; white-space: nowrap; pointer-events: none; }
+  .tip[hidden] { display: none; }
+  .tip b { font-weight: 600; }
+  .tip .quiet { color: var(--tip-quiet); }
+
+  .notice { margin-top: 20px; padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .notice .answer { margin-top: 0; }
+  .choose { min-height: 40px; margin-top: 8px; padding: 8px 18px; border: 0; border-radius: 999px; background: var(--ink); color: var(--surface); font: inherit; font-weight: 600; cursor: pointer; }
+
+  @media (max-width: 600px) {
+    .frame { padding: 16px 16px 40px; }
+    h1 { font-size: 20px; }
+    .answer { font-size: 17px; }
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+  <header class="top">
+    <div>
+      <h1 id="title">Which model works, and from which reasoning effort</h1>
+      <p id="measured" class="quiet"></p>
+    </div>
+    <div id="switch" class="switch" role="group" aria-label="Language">
+      <button type="button" data-lang="en" lang="en" aria-pressed="true">English</button>
+      <button type="button" data-lang="ja" lang="ja" aria-pressed="false">日本語</button>
+    </div>
+  </header>
+  <main id="page">
+    <noscript>
+      <p>This page needs JavaScript to read results.json.</p>
+      <p lang="ja">このページは results.json を読むために JavaScript が必要です。</p>
+    </noscript>
+  </main>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+</div>
+
+<script type="application/json" id="words">
+{
+  "en": {
+    "title": "Which model works, and from which reasoning effort",
+    "language": "Language",
+    "measured.task": "Task: {problem}",
+    "measured.date": "measured {date}",
+    "measured.ddl": "DDL {ddl}",
+    "answer.first": "{model} works from {effort}",
+    "answer.next": "{model} from {effort}",
+    "answer.join": ", ",
+    "answer.end": ".",
+    "answer.none": "No model has completed the task yet.",
+    "loading": "Reading results.json…",
+    "empty": "No model has been measured yet.",
+    "table.caption": "Each model at the lowest reasoning effort it works from",
+    "col.model": "Model",
+    "col.host": "Host",
+    "col.from": "Works from",
+    "col.quality": "Quality",
+    "col.tokens": "Tokens",
+    "col.time": "Time",
+    "quality.draft": "draft {n}",
+    "quality.realize": "realize {n}",
+    "list.join": ", ",
+    "state.reference": "reference",
+    "state.pending": "measurement pending",
+    "state.unmeasured": "not measured",
+    "works.none": "no effort completed the task",
+    "efforts.label": "Efforts {model} offers",
+    "efforts.lowest": "lowest that works",
+    "stopped.what": "did not complete the task",
+    "stopped.step": "stopped at {step}",
+    "notcallable": "Could not be called: {models}",
+    "charts.heading": "Cost against quality",
+    "charts.hint": "Each point is one measurement that completed the task. Up and to the left is better: more quality for less cost.",
+    "chart.tokens": "Tokens against quality",
+    "chart.time": "Time against quality",
+    "legend.on": "On the Pareto frontier: nothing measured is both cheaper and better",
+    "legend.off": "Not on the frontier",
+    "legend.beaten": "The range the frontier beats",
+    "frontier": "On the frontier: {points}.",
+    "leftout": "Left out for a missing number: {n}.",
+    "chart.none": "Nothing to chart yet.",
+    "point.on": "On the frontier",
+    "point.off": "Not on the frontier",
+    "unreadable": "results.json could not be read.",
+    "unreadable.folder": "A browser does not let a page opened straight from a folder read the file beside it.",
+    "choose.hint": "Choose the file to see the results.",
+    "choose": "Choose results.json",
+    "malformed": "results.json is not in the form this page reads.",
+    "malformed.json": "It is not JSON.",
+    "malformed.rows": "It has no `rows` list.",
+    "time.h": "{n} h",
+    "time.min": "{n} min",
+    "time.s": "{n} s",
+    "time.join": " "
+  },
+  "ja": {
+    "title": "どのモデルが、どの推論強度から動くか",
+    "language": "言語",
+    "measured.task": "課題: {problem}",
+    "measured.date": "計測日 {date}",
+    "measured.ddl": "DDL {ddl}",
+    "answer.first": "{model} は {effort} から",
+    "answer.next": "{model} は {effort} から",
+    "answer.join": "、",
+    "answer.end": "動きます。",
+    "answer.none": "まだどのモデルも課題を完了していません。",
+    "loading": "results.json を読んでいます…",
+    "empty": "まだ計測されたモデルがありません。",
+    "table.caption": "各モデルが動く最低の推論強度と、そのコスト",
+    "col.model": "モデル",
+    "col.host": "ホスト",
+    "col.from": "動く最低の推論強度",
+    "col.quality": "品質",
+    "col.tokens": "トークン",
+    "col.time": "時間",
+    "quality.draft": "draft {n}",
+    "quality.realize": "realize {n}",
+    "list.join": "、",
+    "state.reference": "参考",
+    "state.pending": "計測待ち",
+    "state.unmeasured": "未計測",
+    "works.none": "課題を完了した推論強度なし",
+    "efforts.label": "{model} で選べる推論強度",
+    "efforts.lowest": "動く最低",
+    "stopped.what": "課題を完了せず",
+    "stopped.step": "{step} で停止",
+    "notcallable": "呼び出せなかったモデル: {models}",
+    "charts.heading": "コストと品質",
+    "charts.hint": "点ひとつが、課題を完了した計測 1 回です。左上ほど良く、少ないコストで高い品質です。",
+    "chart.tokens": "トークンと品質",
+    "chart.time": "時間と品質",
+    "legend.on": "パレートフロンティア上: より安く、かつ品質も高い計測がない",
+    "legend.off": "フロンティア外",
+    "legend.beaten": "フロンティアに負けている範囲",
+    "frontier": "フロンティア上: {points}。",
+    "leftout": "数値が欠けているため表示していない計測: {n} 件。",
+    "chart.none": "まだチャートにできる計測がありません。",
+    "point.on": "フロンティア上",
+    "point.off": "フロンティア外",
+    "unreadable": "results.json を読めませんでした。",
+    "unreadable.folder": "フォルダから直接開いたページには、ブラウザーが隣のファイルを読ませません。",
+    "choose.hint": "ファイルを選ぶと結果を表示します。",
+    "choose": "results.json を選ぶ",
+    "malformed": "results.json はこのページが読める形ではありません。",
+    "malformed.json": "JSON ではありません。",
+    "malformed.rows": "`rows` のリストがありません。",
+    "time.h": "{n}時間",
+    "time.min": "{n}分",
+    "time.s": "{n}秒",
+    "time.join": ""
+  }
+}
+</script>
+
+<script>
+"use strict";
+
+var RESULTS_FILE = "results.json";
+var SVG_NS = "http://www.w3.org/2000/svg";
+var DASH = "—";
+var SEP = " · ";
+var QUALITY_TOP = 100;
+/* An axis leaves a tenth of its points' spread free at each end; SLACK forgives rounding at the ends. */
+var AXIS_AIR = 0.1, AXIS_TRIES = 24, AXIS_SLACK = 1e-9;
+/* Tick steps that read as round times: seconds, minutes, hours, a day. */
+var TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400];
+/* Chart measures in pixels; hit is the radius a pointer or a finger may land in. */
+var SIZE = {
+  height: 320, narrowest: 260, fallback: 480,
+  left: 48, right: 32, top: 30, bottom: 46,
+  xGap: 96, yGap: 50,
+  dot: 5, hit: 14, font: 12, labelGap: 6, lineGap: 3
+};
+
+var WORDS = JSON.parse(document.getElementById("words").textContent);
+var state = { lang: "en", status: "loading", results: null, problem: null };
+var plots = [];
+var drawing = false;
+
+/* ---------- words and numbers ---------- */
+
+function word(key, values) {
+  var table = WORDS[state.lang] || WORDS.en;
+  var text = table[key] === undefined ? WORDS.en[key] : table[key];
+  if (text === undefined) return key;
+  if (!values) return text;
+  return text.replace(/\{(\w+)\}/g, function (all, name) {
+    return values[name] === undefined ? all : String(values[name]);
+  });
+}
+
+/* Digits read the same in both languages. */
+function number(value) {
+  return value === null ? DASH : value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
+/* 1380 seconds reads "23 min 0 s"; on an axis, where round values repeat, "23 min". */
+function duration(seconds, onAxis) {
+  if (seconds === null) return DASH;
+  var total = Math.round(seconds);
+  var h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  var parts = [];
+  if (h) parts.push(word("time.h", { n: h }));
+  if (onAxis ? m : (h || m)) parts.push(word("time.min", { n: m }));
+  if (onAxis ? (s || !parts.length) : true) parts.push(word("time.s", { n: s }));
+  return parts.join(word("time.join"));
+}
+
+/* ---------- what the file holds ---------- */
+
+function textOf(value) {
+  if (typeof value === "string") return value.trim() === "" ? null : value;
+  return typeof value === "number" && isFinite(value) ? String(value) : null;
+}
+
+function numberOf(value) {
+  return typeof value === "number" && isFinite(value) ? value : null;
+}
+
+function listOf(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function completed(pair) {
+  return pair.result === "pass";
+}
+
+/* The file as the page shows it, or null when it has no list of rows. */
+function readResults(data) {
+  if (!isRecord(data) || !Array.isArray(data.rows)) return null;
+  return {
+    problem: textOf(data.problem),
+    generated: textOf(data.generated),
+    ddl: textOf(data.ddl),
+    notCallable: listOf(data.notCallable).map(textOf).filter(Boolean),
+    models: data.rows.filter(isRecord).map(readModel)
+  };
+}
+
+function readModel(row) {
+  var pairs = listOf(row.pairs).filter(isRecord).map(function (pair) {
+    return {
+      effort: textOf(pair.effort), result: textOf(pair.result), step: textOf(pair.step), reason: textOf(pair.reason),
+      draft: numberOf(pair.draft), realize: numberOf(pair.realize), quality: numberOf(pair.quality),
+      tokens: numberOf(pair.tokens), seconds: numberOf(pair.seconds)
+    };
+  });
+  var from = textOf(row.from);
+  var efforts = listOf(row.efforts).map(textOf).filter(Boolean);
+  /* An effort the file measures or names without listing it still gets its place. */
+  pairs.forEach(function (pair) {
+    if (pair.effort && efforts.indexOf(pair.effort) < 0) efforts.push(pair.effort);
+  });
+  if (from && efforts.indexOf(from) < 0) efforts.push(from);
+  var at = null;
+  pairs.forEach(function (pair) {
+    if (!at && from && pair.effort === from && completed(pair)) at = pair;
+  });
+  return { name: textOf(row.model), host: textOf(row.host), status: textOf(row.status), from: from, efforts: efforts, pairs: pairs, at: at };
+}
+
+/* The sentence the page opens with. */
+function answer(results) {
+  var working = results.models.filter(function (model) { return model.from; });
+  if (!working.length) return word("answer.none");
+  return working.map(function (model, at) {
+    return word(at ? "answer.next" : "answer.first", { model: model.name || DASH, effort: model.from });
+  }).join(word("answer.join")) + word("answer.end");
+}
+
+/* A state the page has words for is said in them; any other is shown as the file writes it. */
+function stateWord(status) {
+  if (!status || status === "measured") return "";
+  return WORDS.en["state." + status] === undefined ? status : word("state." + status);
+}
+
+/* The measurement of this effort that did not complete the task, when none of it did. */
+function stoppedAt(model, effort) {
+  var here = model.pairs.filter(function (pair) { return pair.effort === effort && pair.result; });
+  if (!here.length || here.some(completed)) return null;
+  return here[0];
+}
+
+function stoppedLine(effort, pair) {
+  var parts = [effort + ": " + (pair.result === "fail" ? word("stopped.what") : pair.result)];
+  if (pair.step) parts.push(word("stopped.step", { step: pair.step }));
+  if (pair.reason) parts.push(pair.reason);
+  return parts.join(SEP);
+}
+
+/* One point per measurement that completed the task. */
+function pointsOf(results) {
+  var all = [];
+  results.models.forEach(function (model) {
+    model.pairs.forEach(function (pair) {
+      if (completed(pair)) {
+        all.push({ name: (model.name || DASH) + SEP + (pair.effort || DASH), quality: pair.quality, tokens: pair.tokens, seconds: pair.seconds });
+      }
+    });
+  });
+  return all;
+}
+
+/* A point is on the frontier when no other is at least as cheap and at least as good, and better in one of the two. */
+function chartOf(all, cost) {
+  var shown = [];
+  all.forEach(function (point) {
+    if (point[cost] !== null && point.quality !== null) shown.push({ point: point, cost: point[cost], quality: point.quality, on: false });
+  });
+  shown.forEach(function (a) {
+    a.on = !shown.some(function (b) {
+      return b.cost <= a.cost && b.quality >= a.quality && (b.cost < a.cost || b.quality > a.quality);
+    });
+  });
+  shown.sort(function (a, b) { return a.cost - b.cost || a.quality - b.quality; });
+  return { cost: cost, shown: shown, frontier: shown.filter(function (entry) { return entry.on; }), leftOut: all.length - shown.length };
+}
+
+/* ---------- building the page ---------- */
+
+function add(node, children) {
+  if (children === null || children === undefined || children === false) return;
+  if (Array.isArray(children)) {
+    children.forEach(function (child) { add(node, child); });
+  } else {
+    node.appendChild(typeof children === "object" ? children : document.createTextNode(String(children)));
+  }
+}
+
+function setAll(node, attributes) {
+  Object.keys(attributes || {}).forEach(function (name) {
+    var value = attributes[name];
+    if (value !== null && value !== undefined && value !== false) node.setAttribute(name, value === true ? "" : String(value));
+  });
+}
+
+function el(name, attributes, children) {
+  var node = document.createElement(name);
+  setAll(node, attributes);
+  add(node, children);
+  return node;
+}
+
+function svg(name, attributes, children) {
+  var node = document.createElementNS(SVG_NS, name);
+  setAll(node, attributes);
+  add(node, children);
+  return node;
+}
+
+function clear(node) {
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+
+/* Words between backquotes are names of things in the file. */
+function withNames(text) {
+  return text.split("`").map(function (part, at) { return at % 2 ? el("code", null, part) : part; });
+}
+
+function measuredLine(results) {
+  var parts = [];
+  if (results.problem) parts.push(word("measured.task", { problem: results.problem }));
+  if (results.generated) parts.push(word("measured.date", { date: results.generated }));
+  if (results.ddl) parts.push(word("measured.ddl", { ddl: results.ddl }));
+  return parts.join(SEP);
+}
+
+function render() {
+  var main = document.getElementById("page");
+  var buttons = document.getElementById("switch").querySelectorAll("button");
+  document.documentElement.lang = state.lang;
+  document.title = word("title");
+  document.getElementById("title").textContent = word("title");
+  document.getElementById("switch").setAttribute("aria-label", word("language"));
+  Array.prototype.forEach.call(buttons, function (button) {
+    button.setAttribute("aria-pressed", String(button.getAttribute("data-lang") === state.lang));
+  });
+  document.getElementById("measured").textContent = state.status === "ready" ? measuredLine(state.results) : "";
+  plots = [];
+  clear(main);
+  if (state.status === "loading") add(main, el("p", { class: "quiet" }, word("loading")));
+  else if (state.status === "ready") add(main, readyView(state.results));
+  else add(main, noticeView());
+  drawAll();
+}
+
+function readyView(results) {
+  var parts = [];
+  if (results.models.length) {
+    parts.push(el("p", { class: "answer" }, answer(results)));
+    parts.push(tableView(results));
+  } else {
+    parts.push(el("p", { class: "answer" }, word("empty")));
+  }
+  if (results.notCallable.length) {
+    parts.push(el("p", { class: "quiet" }, word("notcallable", { models: results.notCallable.join(word("list.join")) })));
+  }
+  if (results.models.length) parts.push(chartsView(results));
+  return parts;
+}
+
+function tableView(results) {
+  var heads = ["col.model", "col.host", "col.from", "col.quality", "col.tokens", "col.time"].map(function (key, at) {
+    return el("th", { scope: "col", class: at > 3 ? "num" : null }, word(key));
+  });
+  var table = el("table", null, [
+    el("caption", { class: "sr" }, word("table.caption")),
+    el("thead", null, el("tr", null, heads)),
+    el("tbody", null, results.models.map(modelRow))
+  ]);
+  /* The table scrolls inside this frame on a narrow screen, so the frame can take the keyboard. */
+  return el("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": word("table.caption") }, table);
+}
+
+function modelRow(model) {
+  var at = model.at;
+  var said = stateWord(model.status);
+  var name = [model.name || DASH];
+  var from;
+  if (model.from) {
+    if (said) name.push(" ", el("span", { class: "quiet" }, "(" + said + ")"));
+    from = el("strong", null, model.from);
+  } else {
+    from = el("span", { class: "quiet" }, said || (model.status === "measured" ? word("works.none") : DASH));
+  }
+  var parts = [];
+  if (at && at.draft !== null) parts.push(word("quality.draft", { n: number(at.draft) }));
+  if (at && at.realize !== null) parts.push(word("quality.realize", { n: number(at.realize) }));
+  var quality = [at && at.quality !== null ? el("strong", null, number(at.quality)) : DASH];
+  if (parts.length) quality.push(" ", el("span", { class: "quiet" }, "(" + parts.join(word("list.join")) + ")"));
+  return el("tr", null, [
+    el("th", { scope: "row" }, name),
+    el("td", null, model.host || DASH),
+    el("td", null, [from, effortsView(model)]),
+    el("td", null, quality),
+    el("td", { class: "num" }, at ? number(at.tokens) : DASH),
+    el("td", { class: "num" }, at ? duration(at.seconds) : DASH)
+  ]);
+}
+
+function effortsView(model) {
+  if (!model.efforts.length) return null;
+  var notes = [];
+  var chips = model.efforts.map(function (effort) {
+    var lowest = effort === model.from;
+    var stopped = stoppedAt(model, effort);
+    if (stopped) notes.push(el("li", null, stoppedLine(effort, stopped)));
+    return el("li", { class: lowest ? "lowest" : stopped ? "stopped" : null }, [
+      effort,
+      lowest ? el("span", { class: "sr" }, " (" + word("efforts.lowest") + ")") : null
+    ]);
+  });
+  return [
+    el("ul", { class: "efforts", "aria-label": word("efforts.label", { model: model.name || DASH }) }, chips),
+    notes.length ? el("ul", { class: "notes" }, notes) : null
+  ];
+}
+
+function chartsView(results) {
+  var all = pointsOf(results);
+  var section = el("section", { "aria-labelledby": "charts-heading" }, el("h2", { id: "charts-heading" }, word("charts.heading")));
+  if (!all.length) {
+    add(section, el("p", { class: "quiet" }, word("chart.none")));
+    return section;
+  }
+  add(section, [
+    el("p", { class: "quiet" }, word("charts.hint")),
+    el("ul", { class: "legend" }, [
+      el("li", null, [
+        el("span", { class: "stroke", "aria-hidden": "true" }),
+        el("span", { class: "mark on", "aria-hidden": "true" }),
+        word("legend.on")
+      ]),
+      el("li", null, [el("span", { class: "mark", "aria-hidden": "true" }), word("legend.off")]),
+      el("li", null, [el("span", { class: "swatch", "aria-hidden": "true" }), word("legend.beaten")])
+    ]),
+    el("div", { class: "pair" }, [figureView(chartOf(all, "tokens")), figureView(chartOf(all, "seconds"))])
+  ]);
+  return section;
+}
+
+function figureView(chart) {
+  var title = word(chart.cost === "tokens" ? "chart.tokens" : "chart.time");
+  var figure = el("figure", null, el("figcaption", null, title));
+  if (chart.shown.length) {
+    var box = el("div", { class: "plot" });
+    var names = chart.frontier.map(function (entry) { return entry.point.name; });
+    add(figure, [box, el("p", null, word("frontier", { points: names.join(word("list.join")) }))]);
+    plots.push({ box: box, chart: chart, title: title });
+  } else {
+    add(figure, el("p", { class: "quiet" }, word("chart.none")));
+  }
+  if (chart.leftOut) add(figure, el("p", { class: "quiet" }, word("leftout", { n: chart.leftOut })));
+  return figure;
+}
+
+function noticeView() {
+  var lines = [];
+  if (state.status === "unreadable") {
+    lines.push(el("p", { class: "answer" }, word("unreadable")));
+    if (location.protocol === "file:") lines.push(el("p", null, word("unreadable.folder")));
+    lines.push(el("p", null, word("choose.hint")));
+  } else {
+    lines.push(el("p", { class: "answer" }, word("malformed")));
+    lines.push(el("p", null, withNames(word(state.problem === "json" ? "malformed.json" : "malformed.rows"))));
+  }
+  var button = el("button", { type: "button", class: "choose" }, word("choose"));
+  button.addEventListener("click", function () { document.getElementById("file").click(); });
+  lines.push(button);
+  return el("section", { class: "notice" }, lines);
+}
+
+/* ---------- drawing a chart ---------- */
+
+function niceStep(raw, steps) {
+  if (steps) {
+    for (var at = 0; at < steps.length; at++) if (steps[at] >= raw) return steps[at];
+    return steps[steps.length - 1] * Math.ceil(raw / steps[steps.length - 1]);
+  }
+  var power = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+  var part = raw / power;
+  return (part <= 1 ? 1 : part <= 2 ? 2 : part <= 5 ? 5 : 10) * power;
+}
+
+/* A range that holds every point with some air around it, and the round values inside it;
+   top keeps a scale from running past its end. */
+function axisFor(values, count, steps, top) {
+  var low = Math.min.apply(null, values), high = Math.max.apply(null, values);
+  var air = (high - low) * AXIS_AIR || Math.abs(high) * AXIS_AIR || 1;
+  var from = low - air, to = high + air;
+  if (low >= 0 && from < 0) from = 0;
+  if (top !== undefined && high <= top && to > top) to = top;
+  var ticks = [];
+  /* A range narrower than its round step would show one value or none: try finer steps until two fit. */
+  for (var parts = count; ticks.length < 2 && parts < count + AXIS_TRIES; parts++) {
+    var step = niceStep((to - from) / parts, steps);
+    ticks = [];
+    for (var at = Math.ceil(from / step - AXIS_SLACK); at * step <= to + step * AXIS_SLACK; at++) ticks.push(Number((at * step).toPrecision(12)));
+  }
+  return { from: from, to: to, ticks: ticks };
+}
+
+function scale(fromValue, toValue, fromPixel, toPixel) {
+  return function (value) {
+    return fromPixel + (value - fromValue) / (toValue - fromValue) * (toPixel - fromPixel);
+  };
+}
+
+/* Labels are placed before they are drawn, so their width is reckoned from their letters. */
+function widthOf(text) {
+  var em = 0;
+  for (var at = 0; at < text.length; at++) em += text.charCodeAt(at) > 0x2e7f ? 1 : 0.58;
+  return em * SIZE.font;
+}
+
+/* A side is w, e, n, s or a corner; a corner ending in 2 stands one line of text further from the point. */
+function boxBeside(item, side, width, height) {
+  var gap = SIZE.labelGap, further = side.indexOf("2") >= 0 ? height + 2 : 0, x, y;
+  if (side.indexOf("e") >= 0) x = item.x + gap + (side === "e" ? 2 : 0);
+  else if (side.indexOf("w") >= 0) x = item.x - gap - width - (side === "w" ? 2 : 0);
+  else x = item.x - width / 2;
+  if (side.indexOf("n") >= 0) y = item.y - gap - height - further - (side === "n" ? 2 : 0);
+  else if (side.indexOf("s") >= 0) y = item.y + gap + further + (side === "s" ? 2 : 0);
+  else y = item.y - height / 2;
+  return { x0: x, y0: y, x1: x + width, y1: y + height };
+}
+
+function shared(a, b) {
+  var wide = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+  var tall = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+  return wide > 0 && tall > 0 ? wide * tall : 0;
+}
+
+/* Where a name may stand, in the order tried. A frontier point's name stands beside it: to the left, where the
+   line never runs, then to the right, which only the last point of the line has free, then at a corner. */
+var SIDES_ON_LINE = ["w", "e", "nw", "ne", "sw", "se", "n", "s", "nw2", "ne2", "sw2", "se2"];
+var SIDES_OFF_LINE = ["se", "e", "s", "ne", "sw", "w", "n", "nw"];
+
+/* Each label takes the first side of its point where it covers nothing: no point, no other label, no stretch of
+   the frontier line. Frontier points choose first; with no side clear of the line, their name takes the side that
+   crosses it least. Where points crowd and a label would still cover a point or another label, it gives way:
+   the name shows with the point's details. */
+function placeLabels(items, area, line) {
+  var taken = items.map(function (item) {
+    return { x0: item.x - SIZE.labelGap, y0: item.y - SIZE.labelGap, x1: item.x + SIZE.labelGap, y1: item.y + SIZE.labelGap };
+  });
+  items.slice().sort(function (a, b) { return (b.on - a.on) || (a.x - b.x); }).forEach(function (item) {
+    var width = widthOf(item.text), height = SIZE.font + 2;
+    var least = Infinity;
+    (item.on ? SIDES_ON_LINE : SIDES_OFF_LINE).forEach(function (side) {
+      var box = boxBeside(item, side, width, height);
+      var covered = taken.reduce(function (sum, other) { return sum + shared(box, other); }, 0);
+      var outside = width * height - shared(box, area);
+      /* Less than a pixel is rounding, not a label over another or out of the chart. */
+      if (covered >= 1 || outside >= 1) return;
+      var crossed = line.reduce(function (sum, stretch) { return sum + shared(box, stretch); }, 0);
+      if (crossed < 1) crossed = 0;
+      if (crossed && !item.on) return;
+      if (crossed < least) { item.label = box; least = crossed; }
+    });
+    if (item.label) taken.push(item.label);
+  });
+}
+
+function describe(entry) {
+  return [
+    entry.point.name,
+    word("col.quality") + " " + number(entry.point.quality),
+    word("col.tokens") + " " + number(entry.point.tokens),
+    word("col.time") + " " + duration(entry.point.seconds),
+    word(entry.on ? "point.on" : "point.off")
+  ].join(word("list.join"));
+}
+
+function tipLine(key, value) {
+  return el("span", null, [el("b", null, value), " ", word(key)]);
+}
+
+/* The same details on a pointer, a finger and the keyboard. */
+function listen(group, tip, item) {
+  function show() {
+    clear(tip);
+    add(tip, [
+      el("b", null, item.text),
+      tipLine("col.quality", number(item.entry.point.quality)),
+      tipLine("col.tokens", number(item.entry.point.tokens)),
+      tipLine("col.time", duration(item.entry.point.seconds)),
+      el("span", { class: "quiet" }, word(item.entry.on ? "point.on" : "point.off"))
+    ]);
+    tip.hidden = false;
+    var left = item.x + SIZE.hit;
+    if (left + tip.offsetWidth > tip.parentNode.clientWidth) left = Math.max(0, item.x - SIZE.hit - tip.offsetWidth);
+    var top = item.y - SIZE.hit - tip.offsetHeight;
+    if (top < 0) top = item.y + SIZE.hit;
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+  }
+  function hide() { tip.hidden = true; }
+  group.addEventListener("pointerenter", show);
+  /* A finger leaves as soon as it lifts; what it asked for stays until it touches elsewhere. */
+  group.addEventListener("pointerleave", function (event) { if (event.pointerType !== "touch") hide(); });
+  group.addEventListener("focus", show);
+  group.addEventListener("blur", hide);
+  group.addEventListener("keydown", function (event) { if (event.key === "Escape") hide(); });
+}
+
+function draw(plot) {
+  var chart = plot.chart, box = plot.box;
+  var byTime = chart.cost === "seconds";
+  var width = Math.max(SIZE.narrowest, box.clientWidth || SIZE.fallback), height = SIZE.height;
+  var left = SIZE.left, right = width - SIZE.right, top = SIZE.top, bottom = height - SIZE.bottom;
+  var costs = chart.shown.map(function (entry) { return entry.cost; });
+  var qualities = chart.shown.map(function (entry) { return entry.quality; });
+  var across = axisFor(costs, Math.max(2, Math.floor((right - left) / SIZE.xGap)), byTime ? TIME_STEPS : null);
+  var up = axisFor(qualities, Math.max(2, Math.floor((bottom - top) / SIZE.yGap)), null, QUALITY_TOP);
+  var x = scale(across.from, across.to, left, right);
+  var y = scale(up.from, up.to, bottom, top);
+  var root = svg("svg", { viewBox: "0 0 " + width + " " + height, width: width, height: height, role: "group", "aria-label": plot.title });
+  var tip = el("div", { class: "tip", "aria-hidden": "true", hidden: true });
+
+  /* The shade: everything the frontier beats lies under its steps and to their right. */
+  var under = "M" + x(chart.frontier[0].cost) + " " + bottom + " V" + y(chart.frontier[0].quality);
+  chart.frontier.slice(1).forEach(function (entry) { under += " H" + x(entry.cost) + " V" + y(entry.quality); });
+  add(root, svg("path", { class: "beaten", d: under + " H" + right + " V" + bottom + " Z" }));
+
+  up.ticks.forEach(function (value) {
+    add(root, [
+      svg("line", { class: "grid", x1: left, x2: right, y1: y(value), y2: y(value) }),
+      svg("text", { class: "tick", x: left - 8, y: y(value) + 4, "text-anchor": "end" }, number(value))
+    ]);
+  });
+  across.ticks.forEach(function (value) {
+    add(root, [
+      svg("line", { class: "grid", x1: x(value), x2: x(value), y1: top, y2: bottom }),
+      svg("text", { class: "tick", x: x(value), y: bottom + 18, "text-anchor": "middle" }, byTime ? duration(value, true) : number(value))
+    ]);
+  });
+  add(root, [
+    svg("line", { class: "axis", x1: left, x2: left, y1: top, y2: bottom }),
+    svg("line", { class: "axis", x1: left, x2: right, y1: bottom, y2: bottom }),
+    svg("text", { class: "name", x: 0, y: 14 }, word("col.quality")),
+    svg("text", { class: "name", x: right, y: height - 6, "text-anchor": "end" }, word(byTime ? "col.time" : "col.tokens"))
+  ]);
+
+  /* The frontier as steps: for this cost, no measurement reached higher. Each stretch is kept for the labels to avoid. */
+  var stretches = [];
+  if (chart.frontier.length > 1) {
+    var path = "M" + x(chart.frontier[0].cost) + " " + y(chart.frontier[0].quality);
+    chart.frontier.slice(1).forEach(function (entry, at) {
+      var fromX = x(chart.frontier[at].cost), fromY = y(chart.frontier[at].quality);
+      var toX = x(entry.cost), toY = y(entry.quality);
+      path += " H" + toX + " V" + toY;
+      stretches.push({ x0: fromX, y0: fromY - SIZE.lineGap, x1: toX, y1: fromY + SIZE.lineGap });
+      stretches.push({ x0: toX - SIZE.lineGap, y0: toY, x1: toX + SIZE.lineGap, y1: fromY });
+    });
+    add(root, svg("path", { class: "line", d: path }));
+  }
+
+  var items = chart.shown.map(function (entry) {
+    return { entry: entry, text: entry.point.name, on: entry.on, x: x(entry.cost), y: y(entry.quality), label: null };
+  });
+  /* Labels keep clear of the scale on the left and of the values under the chart. */
+  placeLabels(items, { x0: left + SIZE.labelGap, y0: 0, x1: width, y1: bottom - SIZE.labelGap }, stretches);
+  items.forEach(function (item) {
+    var group = svg("g", { class: item.on ? "point on" : "point", tabindex: "0", role: "img", "aria-label": describe(item.entry) }, [
+      svg("circle", { class: "hit", cx: item.x, cy: item.y, r: SIZE.hit }),
+      svg("circle", { class: "halo", cx: item.x, cy: item.y, r: SIZE.dot + 4 }),
+      svg("circle", { class: "dot", cx: item.x, cy: item.y, r: item.on ? SIZE.dot : SIZE.dot - 1 }),
+      item.label ? svg("text", { class: "label", x: item.label.x0, y: item.label.y1 - 3 }, item.text) : null
+    ]);
+    listen(group, tip, item);
+    add(root, group);
+  });
+
+  clear(box);
+  add(box, [root, tip]);
+}
+
+function drawAll() {
+  plots.forEach(draw);
+}
+
+/* ---------- reading the file and the address ---------- */
+
+function take(text) {
+  var data;
+  try {
+    data = JSON.parse(text);
+  } catch (error) {
+    return refuse("json");
+  }
+  var results = readResults(data);
+  if (!results) return refuse("rows");
+  state.status = "ready";
+  state.results = results;
+  state.problem = null;
+  render();
+}
+
+function refuse(problem) {
+  state.status = "malformed";
+  state.results = null;
+  state.problem = problem;
+  render();
+}
+
+function unreadable() {
+  state.status = "unreadable";
+  state.results = null;
+  render();
+}
+
+/* The file is asked for again at every load, so what was added to it shows at once. */
+function load() {
+  if (typeof fetch !== "function") return unreadable();
+  fetch(RESULTS_FILE, { cache: "no-store" }).then(function (response) {
+    if (!response.ok) throw new Error(String(response.status));
+    return response.text();
+  }).then(take, unreadable);
+}
+
+function languageOfAddress() {
+  return location.hash === "#ja" ? "ja" : "en";
+}
+
+function speak(language) {
+  if (language === state.lang) return;
+  state.lang = language;
+  render();
+}
+
+document.getElementById("switch").addEventListener("click", function (event) {
+  var button = event.target && event.target.closest ? event.target.closest("button[data-lang]") : null;
+  if (!button) return;
+  var language = button.getAttribute("data-lang");
+  /* The address keeps the choice, so a link or a reload opens the page in it. */
+  if (location.hash !== "#" + language) location.hash = language;
+  speak(language);
+});
+
+document.getElementById("file").addEventListener("change", function (event) {
+  var input = event.target, file = input.files && input.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function () { take(String(reader.result)); };
+  reader.onerror = unreadable;
+  reader.readAsText(file);
+  input.value = "";
+});
+
+window.addEventListener("hashchange", function () { speak(languageOfAddress()); });
+
+window.addEventListener("resize", function () {
+  if (drawing) return;
+  drawing = true;
+  requestAnimationFrame(function () { drawing = false; drawAll(); });
+});
+
+/* A finger that touches anywhere but a point puts the details away. */
+document.addEventListener("pointerdown", function (event) {
+  if (event.target && event.target.closest && event.target.closest(".point")) return;
+  Array.prototype.forEach.call(document.querySelectorAll(".tip"), function (tip) { tip.hidden = true; });
+});
+
+state.lang = languageOfAddress();
+render();
+load();
+</script>
+</body>
+</html>

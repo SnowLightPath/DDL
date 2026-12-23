@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model results</title>
+<style>
+/* Material Design 3 tokens: the subset this page uses, with the names and values of experience/tokens.css. */
+:root {
+  color-scheme: light;
+  --md-sys-color-primary: #5050b0;
+  --md-sys-color-on-primary: #f4f1ff;
+  --md-sys-color-primary-container: #9696fb;
+  --md-sys-color-on-primary-container: #130a76;
+  --md-sys-color-tertiary: #0055c4;
+  --md-sys-color-error: #b41340;
+  --md-sys-color-on-error: #ffefef;
+  --md-sys-color-error-container: #f74b6d;
+  --md-sys-color-on-error-container: #510017;
+  --md-sys-color-background: #f2f7ff;
+  --md-sys-color-on-background: #292f36;
+  --md-sys-color-surface: #f2f7ff;
+  --md-sys-color-on-surface: #292f36;
+  --md-sys-color-surface-variant: #d4deea;
+  --md-sys-color-on-surface-variant: #565c64;
+  --md-sys-color-surface-container-low: #eaf1fb;
+  --md-sys-color-surface-container: #e1e9f3;
+  --md-sys-color-outline: #71777f;
+  --md-sys-color-outline-variant: #a7aeb6;
+  --md-ref-typeface-plain: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --md-sys-typescale-headline-medium-size: 1.75rem;
+  --md-sys-typescale-headline-medium-line-height: 2.25rem;
+  --md-sys-typescale-title-medium-size: 1rem;
+  --md-sys-typescale-title-medium-line-height: 1.5rem;
+  --md-sys-typescale-body-medium-size: 0.875rem;
+  --md-sys-typescale-body-medium-line-height: 1.25rem;
+  --md-sys-typescale-label-medium-size: 0.75rem;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-full: 9999px;
+  --md-sys-elevation-level1: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --md-sys-color-primary: #a5a5ff;
+    --md-sys-color-on-primary: #211d80;
+    --md-sys-color-primary-container: #9696fb;
+    --md-sys-color-on-primary-container: #130a76;
+    --md-sys-color-tertiary: #6e9bff;
+    --md-sys-color-error: #ff6e84;
+    --md-sys-color-on-error: #490013;
+    --md-sys-color-error-container: #a70138;
+    --md-sys-color-on-error-container: #ffb2b9;
+    --md-sys-color-background: #080f15;
+    --md-sys-color-on-background: #e8eef7;
+    --md-sys-color-surface: #080f15;
+    --md-sys-color-on-surface: #e8eef7;
+    --md-sys-color-surface-variant: #1d272f;
+    --md-sys-color-on-surface-variant: #a5acb4;
+    --md-sys-color-surface-container-low: #0d141b;
+    --md-sys-color-surface-container: #131a22;
+    --md-sys-color-outline: #70767e;
+    --md-sys-color-outline-variant: #424950;
+  }
+}
+
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 24px;
+  background: var(--md-sys-color-background);
+  color: var(--md-sys-color-on-background);
+  font-family: var(--md-ref-typeface-plain);
+  font-size: var(--md-sys-typescale-body-medium-size);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+}
+main, header.top { max-width: 1100px; margin: 0 auto; }
+header.top { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
+h1 { margin: 0; font-size: var(--md-sys-typescale-headline-medium-size); line-height: var(--md-sys-typescale-headline-medium-line-height); font-weight: 500; }
+h2 { margin: 28px 0 8px; font-size: var(--md-sys-typescale-title-medium-size); line-height: var(--md-sys-typescale-title-medium-line-height); font-weight: 700; }
+.meta, .hint, .note, .count { color: var(--md-sys-color-on-surface-variant); margin: 4px 0; }
+.lang { display: inline-flex; overflow: hidden; border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-full); }
+.lang button { font: inherit; font-size: var(--md-sys-typescale-label-medium-size); padding: 6px 14px; border: 0; background: transparent; color: var(--md-sys-color-on-surface); cursor: pointer; }
+.lang button[aria-pressed="true"] { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+.error { padding: 16px; border-radius: var(--md-sys-shape-corner-small); background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+.table-wrap { overflow-x: auto; border-radius: var(--md-sys-shape-corner-small); background: var(--md-sys-color-surface-container-low); }
+table { width: 100%; min-width: 760px; border-collapse: collapse; }
+th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+thead th button { padding: 0; border: 0; background: none; color: var(--md-sys-color-on-surface); font: inherit; font-weight: 700; cursor: pointer; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.ladder td { padding-top: 6px; background: var(--md-sys-color-surface-container); border-bottom: 2px solid var(--md-sys-color-outline-variant); }
+.efforts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; padding: 0; list-style: none; }
+.efforts li.from { color: var(--md-sys-color-primary); font-weight: 700; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 4px 0 12px; color: var(--md-sys-color-on-surface-variant); }
+.charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+figure { margin: 0; padding: 12px; border-radius: var(--md-sys-shape-corner-small); background: var(--md-sys-color-surface-container-low); box-shadow: var(--md-sys-elevation-level1); }
+figcaption { margin-bottom: 4px; font-weight: 700; }
+.chart { display: block; width: 100%; height: auto; }
+.grid { stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.axis { stroke: var(--md-sys-color-outline); stroke-width: 1; }
+.tick { fill: var(--md-sys-color-on-surface-variant); font-size: 11px; }
+.pt-label { fill: var(--md-sys-color-on-surface-variant); font-size: 11px; paint-order: stroke; stroke: var(--md-sys-color-surface-container-low); stroke-width: 3px; stroke-linejoin: round; }
+.pt-label.on { fill: var(--md-sys-color-on-surface); font-size: 13px; }
+.key-frontier { color: var(--md-sys-color-tertiary); font-weight: 700; }
+.axis-label { fill: var(--md-sys-color-on-surface); font-size: 12px; }
+.empty-text { fill: var(--md-sys-color-on-surface-variant); font-size: 14px; }
+.frontier-halo { fill: none; stroke: var(--md-sys-color-surface-container-low); stroke-width: 9px; stroke-linejoin: round; stroke-linecap: round; }
+.frontier-line { fill: none; stroke: var(--md-sys-color-tertiary); stroke-width: 4px; stroke-linejoin: round; stroke-linecap: round; }
+.pt circle, .pt path { stroke-width: 2; }
+.pt circle.on, .pt path.on { fill: var(--md-sys-color-tertiary); stroke: var(--md-sys-color-tertiary); }
+.pt circle.off, .pt path.off { fill: var(--md-sys-color-surface); stroke: var(--md-sys-color-outline); }
+.pt:focus { outline: none; }
+.pt:focus circle, .pt:focus path { stroke-width: 4; }
+.live { min-height: 1.4em; margin: 4px 0 0; color: var(--md-sys-color-on-surface); }
+.points { margin: 4px 0 0; padding-left: 18px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1 id="h1"></h1>
+    <p id="stamp" class="meta"></p>
+  </div>
+  <div class="lang" role="group" aria-label="Language / 言語">
+    <button type="button" data-lang="en" aria-pressed="true">English</button>
+    <button type="button" data-lang="ja" aria-pressed="false">日本語</button>
+  </div>
+</header>
+<noscript><p>This page needs JavaScript to read results.json. / このページは results.json を読むために JavaScript が必要です。</p></noscript>
+<main>
+  <p id="error" class="error" hidden></p>
+  <div id="content" hidden>
+    <section>
+      <h2 id="h-results"></h2>
+      <p id="sort-hint" class="hint"></p>
+      <div class="table-wrap">
+        <table>
+          <thead id="thead"></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <p id="not-callable" class="note" hidden></p>
+    </section>
+    <section>
+      <h2 id="h-charts"></h2>
+      <div id="legend" class="legend"></div>
+      <div class="charts">
+        <figure>
+          <figcaption id="title-tokens"></figcaption>
+          <div id="chart-tokens"></div>
+          <p id="count-tokens" class="count"></p>
+          <p id="live-tokens" class="live" aria-live="polite"></p>
+          <ul id="list-tokens" class="points"></ul>
+        </figure>
+        <figure>
+          <figcaption id="title-time"></figcaption>
+          <div id="chart-time"></div>
+          <p id="count-time" class="count"></p>
+          <p id="live-time" class="live" aria-live="polite"></p>
+          <ul id="list-time" class="points"></ul>
+        </figure>
+      </div>
+    </section>
+  </div>
+</main>
+<script type="application/json" id="strings">
+{
+  "en": {
+    "pageTitle": "Model results: the lowest reasoning effort that completes the task",
+    "heading": "Lowest reasoning effort that completes the task",
+    "measured": "Measured {generated} on DDL {ddl}",
+    "task": "Task: {problem}",
+    "resultsHeading": "Results",
+    "sortHint": "Click a column heading to sort. The default is the order in results.json.",
+    "colModel": "Model",
+    "colHost": "Host",
+    "colFrom": "Completes from",
+    "colTokens": "Tokens",
+    "colTime": "Time",
+    "colQuality": "Quality (draft / realize)",
+    "colCorrections": "Corrections",
+    "colRefusals": "Refusals",
+    "colStatus": "Status",
+    "completes": "completes",
+    "notRun": "not run",
+    "failedAt": "failed at {step}",
+    "failed": "failed",
+    "reasonSep": ": ",
+    "tokensWord": "tokens",
+    "timeMin": "{m} min",
+    "timeMinSec": "{m} min {s} s",
+    "chartsHeading": "Cost against quality",
+    "tokensChart": "Tokens against quality",
+    "timeChart": "Time against quality",
+    "axisTokens": "Tokens",
+    "axisTime": "Time (min)",
+    "axisQuality": "Quality",
+    "legendFrontier": "● Pareto frontier: no other run is both cheaper and of higher quality",
+    "legendOff": "○ Completed run, not on the frontier",
+    "legendRef": "◆ Reference model",
+    "frontierCount": "{n} of {m} completed runs are on the frontier",
+    "noCompleted": "No completed runs yet",
+    "detail": " (draft {draft}, realize {realize})",
+    "pointText": "{model} · {effort}: {tokens} tokens, quality {quality}{detail}, {where}",
+    "onFrontier": "on the frontier",
+    "notFrontier": "not on the frontier",
+    "empty": "No results yet.",
+    "notCallable": "Not callable, so not measured: {list}",
+    "loadError": "The results could not be loaded. Open this page where results.json sits beside it: on GitHub Pages, or from a local web server.",
+    "status": {
+      "measured": "measured",
+      "reference": "reference",
+      "pending": "pending",
+      "unmeasured": "unmeasured"
+    }
+  },
+  "ja": {
+    "pageTitle": "モデルの結果: タスクを完了する最も低い推論強度",
+    "heading": "タスクを完了する最も低い推論強度",
+    "measured": "測定日 {generated}、DDL {ddl}",
+    "task": "タスク: {problem}",
+    "resultsHeading": "結果",
+    "sortHint": "列見出しをクリックすると並べ替えます。初期の順序は results.json のとおりです。",
+    "colModel": "モデル",
+    "colHost": "ホスト",
+    "colFrom": "完了する最も低い推論強度",
+    "colTokens": "トークン数",
+    "colTime": "時間",
+    "colQuality": "品質（draft / realize）",
+    "colCorrections": "修正回数",
+    "colRefusals": "拒否回数",
+    "colStatus": "状態",
+    "completes": "完了",
+    "notRun": "未実行",
+    "failedAt": "{step} で失敗",
+    "failed": "失敗",
+    "reasonSep": "：",
+    "tokensWord": "トークン",
+    "timeMin": "{m}分",
+    "timeMinSec": "{m}分{s}秒",
+    "chartsHeading": "コストと品質",
+    "tokensChart": "トークン数と品質",
+    "timeChart": "時間と品質",
+    "axisTokens": "トークン数",
+    "axisTime": "時間（分）",
+    "axisQuality": "品質",
+    "legendFrontier": "● パレート・フロンティア: ほかのどの実行よりも安く、かつ品質が高い実行はありません",
+    "legendOff": "○ 完了した実行（フロンティア外）",
+    "legendRef": "◆ 参考モデル",
+    "frontierCount": "完了した {m} 件のうち {n} 件がフロンティア上にあります",
+    "noCompleted": "完了した実行はまだありません",
+    "detail": "（draft {draft}、realize {realize}）",
+    "pointText": "{model} · {effort}: {tokens} トークン、品質 {quality}{detail}、{where}",
+    "onFrontier": "フロンティア上",
+    "notFrontier": "フロンティア外",
+    "empty": "まだ結果はありません。",
+    "notCallable": "呼び出せないため測定していません: {list}",
+    "loadError": "結果を読み込めませんでした。results.json と同じ場所にあるこのページを、GitHub Pages またはローカルのウェブサーバーから開いてください。",
+    "status": {
+      "measured": "測定済み",
+      "reference": "参考値",
+      "pending": "測定待ち",
+      "unmeasured": "未測定"
+    }
+  }
+}
+</script>
+<script>
+(function () {
+  'use strict';
+
+  var STR = JSON.parse(document.getElementById('strings').textContent);
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var DATA = null;
+  var LOAD_FAILED = false;
+  var lang = location.hash === '#ja' ? 'ja' : 'en';
+  var sort = { key: null, dir: 1 };
+
+  function S() { return STR[lang]; }
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+  function fmt(text, vars) {
+    return String(text).replace(/\{(\w+)\}/g, function (all, k) {
+      return Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : all;
+    });
+  }
+  function num(n) { return Number(n).toLocaleString(lang === 'ja' ? 'ja-JP' : 'en-US'); }
+  function setText(id, text) { document.getElementById(id).textContent = text; }
+  function statusText(s) {
+    var map = S().status;
+    if (s !== undefined && s !== null && Object.prototype.hasOwnProperty.call(map, s)) return map[s];
+    return s ? String(s) : '—';
+  }
+  function el(tag, attrs, kids) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'text') node.textContent = attrs[k];
+      else node.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) {
+      node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    });
+    return node;
+  }
+  function svgEl(tag, attrs, text) {
+    var node = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // Rules on the data: a run is a row's pair; the lowest completing effort is the first passing pair in the row's own effort order.
+  function effortRank(row, effort) {
+    var list = row.efforts || [];
+    var i = list.indexOf(effort);
+    return i < 0 ? list.length : i;
+  }
+  function completion(row) {
+    var best = null;
+    (row.pairs || []).forEach(function (p) {
+      if (p.result !== 'pass') return;
+      var rank = effortRank(row, p.effort);
+      if (best === null || rank < best.rank) best = { rank: rank, pair: p };
+    });
+    return best;
+  }
+  function runPoints(rows) {
+    var out = [];
+    rows.forEach(function (row) {
+      (row.pairs || []).forEach(function (p) {
+        if (p.result !== 'pass' || !isNum(p.tokens) || !isNum(p.seconds) || !isNum(p.quality)) return;
+        out.push({
+          model: row.model, effort: p.effort, tokens: p.tokens, seconds: p.seconds,
+          quality: p.quality, draft: p.draft, realize: p.realize,
+          reference: row.status === 'reference'
+        });
+      });
+    });
+    return out;
+  }
+  // A run is on the frontier when no other run is at most as costly and at least as good, and better on one of the two.
+  function frontierFlags(pts, cost) {
+    return pts.map(function (p, i) {
+      return !pts.some(function (q, j) {
+        return j !== i && cost(q) <= cost(p) && q.quality >= p.quality &&
+               (cost(q) < cost(p) || q.quality > p.quality);
+      });
+    });
+  }
+
+  function niceMax(v) {
+    if (!(v > 0)) return 1;
+    var pow = Math.pow(10, Math.floor(Math.log(v) / Math.LN10));
+    var steps = [1, 2, 2.5, 5, 10];
+    for (var i = 0; i < steps.length; i++) {
+      if (steps[i] * pow >= v) return steps[i] * pow;
+    }
+    return 10 * pow;
+  }
+
+  function timeText(sec) {
+    var total = Math.round(sec);
+    var m = Math.floor(total / 60), s = total - m * 60;
+    return s ? fmt(S().timeMinSec, { m: m, s: s }) : fmt(S().timeMin, { m: m });
+  }
+  function qualityText(p) {
+    if (isNum(p.draft) && isNum(p.realize)) return p.quality + ' (' + p.draft + ' / ' + p.realize + ')';
+    return String(p.quality);
+  }
+  function pointText(p, where) {
+    var s = S();
+    var detail = isNum(p.draft) && isNum(p.realize) ? fmt(s.detail, { draft: p.draft, realize: p.realize }) : '';
+    return fmt(s.pointText, {
+      model: p.model, effort: p.effort, tokens: num(p.tokens), quality: p.quality, detail: detail, where: where
+    });
+  }
+  function effortState(row, effort) {
+    var p = (row.pairs || []).filter(function (q) { return q.effort === effort; })[0];
+    if (!p) return S().notRun;
+    if (p.result === 'pass') {
+      return S().completes + (isNum(p.tokens) ? ' · ' + num(p.tokens) + ' ' + S().tokensWord : '');
+    }
+    if (p.result === 'fail') {
+      var head = p.step ? fmt(S().failedAt, { step: p.step }) : S().failed;
+      return head + (p.reason ? S().reasonSep + p.reason : '');
+    }
+    return p.result ? String(p.result) : S().notRun;
+  }
+
+  // Columns: the sort key reads the same values the table shows.
+  var COLUMNS = [
+    { key: 'model', label: 'colModel', get: function (r) { return r.model; } },
+    { key: 'host', label: 'colHost', get: function (r) { return r.host; } },
+    { key: 'from', label: 'colFrom', get: function (r) { var c = completion(r); return c ? c.rank : null; } },
+    { key: 'tokens', label: 'colTokens', get: function (r) { var c = completion(r); return c && isNum(c.pair.tokens) ? c.pair.tokens : null; } },
+    { key: 'time', label: 'colTime', get: function (r) { var c = completion(r); return c && isNum(c.pair.seconds) ? c.pair.seconds : null; } },
+    { key: 'quality', label: 'colQuality', get: function (r) { var c = completion(r); return c && isNum(c.pair.quality) ? c.pair.quality : null; } },
+    { key: 'corrections', label: 'colCorrections', get: function (r) { var c = completion(r); return c && isNum(c.pair.corrections) ? c.pair.corrections : null; } },
+    { key: 'refused', label: 'colRefusals', get: function (r) { var c = completion(r); return c && isNum(c.pair.refused) ? c.pair.refused : null; } },
+    { key: 'status', label: 'colStatus', get: function (r) { return statusText(r.status); } }
+  ];
+
+  function sortedRows(rows) {
+    var order = rows.map(function (r, i) { return i; });
+    var col = COLUMNS.filter(function (c) { return c.key === sort.key; })[0];
+    if (col) {
+      order.sort(function (a, b) {
+        var va = col.get(rows[a]), vb = col.get(rows[b]);
+        var na = va === null || va === undefined || va === '';
+        var nb = vb === null || vb === undefined || vb === '';
+        if (na || nb) return na === nb ? a - b : (na ? 1 : -1);
+        var c = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb));
+        return c !== 0 ? c * sort.dir : a - b;
+      });
+    }
+    return order.map(function (i) { return rows[i]; });
+  }
+
+  function ladder(row, c) {
+    var list = el('ul', { 'class': 'efforts' });
+    if (!(row.pairs || []).length) {
+      list.appendChild(el('li', { text: statusText(row.status) }));
+      return list;
+    }
+    (row.efforts || []).forEach(function (effort) {
+      list.appendChild(el('li', c && c.pair.effort === effort ? { 'class': 'from' } : {}, [
+        el('strong', { text: String(effort) }), ' ' + effortState(row, effort)
+      ]));
+    });
+    return list;
+  }
+
+  function renderTable(rows) {
+    var thead = document.getElementById('thead');
+    var tbody = document.getElementById('tbody');
+    thead.textContent = '';
+    tbody.textContent = '';
+    var headRow = el('tr', {});
+    COLUMNS.forEach(function (col) {
+      var active = sort.key === col.key;
+      var arrow = active ? (sort.dir > 0 ? ' ▲' : ' ▼') : '';
+      var th = el('th', { scope: 'col' }, [
+        el('button', { type: 'button', 'data-key': col.key, text: S()[col.label] + arrow })
+      ]);
+      if (active) th.setAttribute('aria-sort', sort.dir > 0 ? 'ascending' : 'descending');
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    if (!rows.length) {
+      tbody.appendChild(el('tr', {}, [el('td', { colspan: String(COLUMNS.length), text: S().empty })]));
+      return;
+    }
+    sortedRows(rows).forEach(function (row) {
+      var c = completion(row);
+      var p = c ? c.pair : null;
+      tbody.appendChild(el('tr', {}, [
+        el('th', { scope: 'row', text: String(row.model) }),
+        el('td', { text: row.host ? String(row.host) : '—' }),
+        el('td', { text: c ? String(c.pair.effort) : '—' }),
+        el('td', { 'class': 'num', text: p && isNum(p.tokens) ? num(p.tokens) : '—' }),
+        el('td', { 'class': 'num', text: p && isNum(p.seconds) ? timeText(p.seconds) : '—' }),
+        el('td', { 'class': 'num', text: p && isNum(p.quality) ? qualityText(p) : '—' }),
+        el('td', { 'class': 'num', text: p && isNum(p.corrections) ? String(p.corrections) : '—' }),
+        el('td', { 'class': 'num', text: p && isNum(p.refused) ? String(p.refused) : '—' }),
+        el('td', { text: statusText(row.status) })
+      ]));
+      tbody.appendChild(el('tr', { 'class': 'ladder' }, [
+        el('td', { colspan: String(COLUMNS.length) }, [ladder(row, c)])
+      ]));
+    });
+  }
+
+  function renderNotes() {
+    var box = document.getElementById('not-callable');
+    var list = DATA.notCallable || [];
+    box.hidden = list.length === 0;
+    box.textContent = list.length ? fmt(S().notCallable, { list: list.join(', ') }) : '';
+  }
+
+  function drawChart(box, live, spec) {
+    var W = 720, H = 360, L = 64, R = 16, T = 20, B = 52;
+    var pts = spec.pts, flags = spec.flags;
+    box.textContent = '';
+    live.textContent = '';
+    var xmax = niceMax(pts.reduce(function (m, p) { return Math.max(m, spec.cost(p)); }, 0));
+    var ymax = Math.max(100, niceMax(pts.reduce(function (m, p) { return Math.max(m, p.quality); }, 0)));
+    function x(v) { return L + (v / xmax) * (W - L - R); }
+    function y(v) { return H - B - (v / ymax) * (H - T - B); }
+    var s = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': spec.title, 'class': 'chart' });
+    var i;
+    if (pts.length) {
+      for (i = 0; i <= 4; i++) {
+        var yv = (ymax * i) / 4;
+        s.appendChild(svgEl('line', { x1: L, x2: W - R, y1: y(yv), y2: y(yv), 'class': 'grid' }));
+        s.appendChild(svgEl('text', { x: L - 8, y: y(yv) + 4, 'text-anchor': 'end', 'class': 'tick' }, String(Math.round(yv))));
+      }
+      for (i = 0; i <= 5; i++) {
+        var xv = (xmax * i) / 5;
+        s.appendChild(svgEl('line', { x1: x(xv), x2: x(xv), y1: T, y2: H - B, 'class': 'grid' }));
+        s.appendChild(svgEl('text', { x: x(xv), y: H - B + 18, 'text-anchor': 'middle', 'class': 'tick' }, spec.tick(xv)));
+      }
+    }
+    s.appendChild(svgEl('line', { x1: L, x2: L, y1: T, y2: H - B, 'class': 'axis' }));
+    s.appendChild(svgEl('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, 'class': 'axis' }));
+    s.appendChild(svgEl('text', { x: (L + W - R) / 2, y: H - 10, 'text-anchor': 'middle', 'class': 'axis-label' }, spec.axis));
+    var mid = (T + H - B) / 2;
+    s.appendChild(svgEl('text', {
+      x: 16, y: mid, 'text-anchor': 'middle', transform: 'rotate(-90 16 ' + mid + ')', 'class': 'axis-label'
+    }, S().axisQuality));
+
+    var front = [];
+    pts.forEach(function (p, k) { if (flags[k]) front.push(p); });
+    front.sort(function (a, b) { return spec.cost(a) - spec.cost(b); });
+    if (front.length > 1) {
+      var route = front.map(function (p) { return x(spec.cost(p)) + ',' + y(p.quality); }).join(' ');
+      s.appendChild(svgEl('polyline', { points: route, 'class': 'frontier-halo' }));
+      s.appendChild(svgEl('polyline', { points: route, 'class': 'frontier-line' }));
+    }
+
+    pts.forEach(function (p, k) {
+      var cx = x(spec.cost(p)), cy = y(p.quality);
+      var line = pointText(p, flags[k] ? S().onFrontier : S().notFrontier);
+      var shape = p.reference
+        ? svgEl('path', { d: 'M' + cx + ' ' + (cy - 8) + ' L' + (cx + 8) + ' ' + cy + ' L' + cx + ' ' + (cy + 8) + ' L' + (cx - 8) + ' ' + cy + ' Z' })
+        : svgEl('circle', { cx: cx, cy: cy, r: 6 });
+      shape.setAttribute('class', flags[k] ? 'on' : 'off');
+      var g = svgEl('g', { tabindex: '0', role: 'img', 'aria-label': line, 'class': 'pt' });
+      g.appendChild(shape);
+      var label = svgEl('text', { x: cx + 10, y: cy - 10, 'class': flags[k] ? 'pt-label on' : 'pt-label' });
+      if (flags[k]) {
+        label.appendChild(svgEl('tspan', { 'font-weight': '700' }, p.model));
+        label.appendChild(svgEl('tspan', {}, ' · ' + p.effort));
+      } else {
+        label.textContent = p.model + ' · ' + p.effort;
+      }
+      g.appendChild(label);
+      var show = function () { live.textContent = line; };
+      var hide = function () { live.textContent = ''; };
+      g.addEventListener('mouseenter', show);
+      g.addEventListener('focus', show);
+      g.addEventListener('mouseleave', hide);
+      g.addEventListener('blur', hide);
+      s.appendChild(g);
+    });
+
+    if (!pts.length) {
+      s.appendChild(svgEl('text', {
+        x: (L + W - R) / 2, y: (T + H - B) / 2, 'text-anchor': 'middle', 'class': 'empty-text'
+      }, spec.empty));
+    }
+    box.appendChild(s);
+  }
+
+  function renderCount(id, flags, total) {
+    var on = flags.filter(Boolean).length;
+    setText(id, total ? fmt(S().frontierCount, { n: on, m: total }) : S().noCompleted);
+  }
+  function renderList(id, pts, flags) {
+    var ul = document.getElementById(id);
+    ul.textContent = '';
+    pts.forEach(function (p, k) {
+      ul.appendChild(el('li', { text: pointText(p, flags[k] ? S().onFrontier : S().notFrontier) }));
+    });
+  }
+
+  function renderCharts(pts) {
+    var s = S();
+    var costTokens = function (p) { return p.tokens; };
+    var costMinutes = function (p) { return p.seconds / 60; };
+    var tokFlags = frontierFlags(pts, costTokens);
+    var timeFlags = frontierFlags(pts, function (p) { return p.seconds; });
+    var empty = DATA.rows.length ? s.noCompleted : s.empty;
+    setText('title-tokens', s.tokensChart);
+    setText('title-time', s.timeChart);
+    drawChart(document.getElementById('chart-tokens'), document.getElementById('live-tokens'), {
+      title: s.tokensChart, pts: pts, cost: costTokens, flags: tokFlags,
+      axis: s.axisTokens, tick: function (v) { return num(Math.round(v)); }, empty: empty
+    });
+    drawChart(document.getElementById('chart-time'), document.getElementById('live-time'), {
+      title: s.timeChart, pts: pts, cost: costMinutes, flags: timeFlags,
+      axis: s.axisTime, tick: function (v) { return String(Math.round(v)); }, empty: empty
+    });
+    renderCount('count-tokens', tokFlags, pts.length);
+    renderCount('count-time', timeFlags, pts.length);
+    renderList('list-tokens', pts, tokFlags);
+    renderList('list-time', pts, timeFlags);
+  }
+
+  function applyStatic() {
+    var s = S();
+    document.documentElement.lang = lang;
+    document.title = s.pageTitle;
+    setText('h1', s.heading);
+    setText('h-results', s.resultsHeading);
+    setText('sort-hint', s.sortHint);
+    setText('h-charts', s.chartsHeading);
+    var legend = document.getElementById('legend');
+    legend.textContent = '';
+    [s.legendFrontier, s.legendOff, s.legendRef].forEach(function (t, i) {
+      legend.appendChild(el('span', i === 0 ? { 'class': 'key-frontier', text: t } : { text: t }));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.lang button'), function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === lang));
+    });
+  }
+
+  function render() {
+    if (!DATA) return;
+    applyStatic();
+    document.getElementById('error').hidden = true;
+    document.getElementById('content').hidden = false;
+    setText('stamp', fmt(S().measured, { generated: DATA.generated || '—', ddl: DATA.ddl || '—' }) + ' · ' +
+      fmt(S().task, { problem: DATA.problem || '—' }));
+    renderTable(DATA.rows);
+    renderNotes();
+    renderCharts(runPoints(DATA.rows));
+  }
+
+  function showError() {
+    LOAD_FAILED = true;
+    applyStatic();
+    document.getElementById('content').hidden = true;
+    var box = document.getElementById('error');
+    box.hidden = false;
+    box.textContent = S().loadError;
+  }
+
+  function setLang(next) {
+    lang = next === 'ja' ? 'ja' : 'en';
+    try {
+      history.replaceState(null, '', lang === 'ja' ? '#ja' : location.pathname + location.search);
+    } catch (e) {
+      // Some file pages refuse history changes; the language still switches.
+    }
+    applyStatic();
+    if (DATA) render();
+    else if (LOAD_FAILED) showError();
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.lang button'), function (b) {
+    b.addEventListener('click', function () { setLang(b.getAttribute('data-lang')); });
+  });
+  document.getElementById('thead').addEventListener('click', function (ev) {
+    var key = ev.target.getAttribute && ev.target.getAttribute('data-key');
+    if (!key) return;
+    if (sort.key === key) sort.dir = -sort.dir;
+    else { sort.key = key; sort.dir = 1; }
+    render();
+  });
+  window.addEventListener('hashchange', function () {
+    setLang(location.hash === '#ja' ? 'ja' : 'en');
+  });
+
+  applyStatic();
+  fetch('results.json', { cache: 'no-cache' })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function (d) {
+      if (!d || !Array.isArray(d.rows)) throw new Error('results.json has no rows array');
+      DATA = d;
+      render();
+    })
+    .catch(showError);
+})();
+</script>
+</body>
+</html>

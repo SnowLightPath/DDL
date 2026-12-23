@@ -15,7 +15,7 @@ class ReleaseOneConfirmationTest(unittest.TestCase):
         for n in (1, 2):
             head = project.commit_on("main", {"src/app.py": "print('app {}')\n".format(n)}, "Change {}".format(n))
         project.git("push", "-q", "origin", "main")
-        project.gh_answer("issue", "list", [{"number": 12, "closedAt": walk.now_stamp()},
+        project.gh_answer("issue", "closed", [{"number": 12, "closedAt": walk.now_stamp()},
                                             {"number": 3, "closedAt": "2020-01-01T00:00:00Z"}])
         code, out, err = project.gate("release", "--language", "ja")
         self.assertEqual((code, err), (0, ""))

@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Model results</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172b3a;
+      --muted: #526777;
+      --paper: #f4f7f8;
+      --panel: #fff;
+      --line: #d8e1e6;
+      --blue: #136b82;
+      --blue-soft: #e6f3f6;
+      --frontier: #7c3aed;
+      --green: #26734d;
+      --shadow: 0 14px 34px #19334112;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-synthesis: none;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); }
+    button, select { font: inherit; }
+    .wrap { width: min(1160px, calc(100% - 36px)); margin: 0 auto; }
+    .hero { padding: 34px 0 28px; background: #eaf2f4; border-bottom: 1px solid var(--line); }
+    .hero-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+    .eyebrow { color: var(--blue); font-size: .78rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 8px 0; font-size: clamp(2rem, 5vw, 3.2rem); letter-spacing: -.04em; line-height: 1.05; }
+    .intro { max-width: 690px; margin: 0; color: var(--muted); font-size: 1.04rem; line-height: 1.55; }
+    .language { display: flex; flex: 0 0 auto; gap: 5px; padding: 4px; border: 1px solid #c8d7de; border-radius: 999px; background: #fff; }
+    .language button { min-width: 48px; border: 0; border-radius: 999px; padding: 8px 12px; color: var(--muted); background: transparent; cursor: pointer; }
+    .language button[aria-pressed="true"] { color: #fff; background: var(--ink); }
+    main { padding: 28px 0 52px; }
+    .section-head { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin: 30px 0 14px; }
+    .section-head:first-child { margin-top: 0; }
+    h2 { margin: 0; font-size: 1.24rem; letter-spacing: -.015em; }
+    .subhead { margin: 5px 0 0; color: var(--muted); font-size: .92rem; }
+    .panel { border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: var(--shadow); }
+    .controls { display: grid; grid-template-columns: minmax(220px, 1.1fr) minmax(190px, .9fr); gap: 16px; padding: 18px; }
+    .field { display: grid; gap: 7px; color: var(--muted); font-size: .84rem; font-weight: 700; }
+    select { width: 100%; min-height: 46px; border: 1px solid #bccbd3; border-radius: 10px; padding: 9px 38px 9px 12px; color: var(--ink); background: #fff; }
+    select:focus-visible, button:focus-visible { outline: 3px solid #58a8ba; outline-offset: 2px; }
+    .detail { padding: 22px; }
+    .detail-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    .detail h3 { margin: 0; font-size: 1.25rem; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 5px 10px; color: var(--blue); background: var(--blue-soft); font-size: .78rem; font-weight: 750; }
+    .badge.status-pass { color: var(--green); background: #e9f5ed; }
+    .badge.status-warn { color: #8b5721; background: #fff2dc; }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+    .metric { min-height: 92px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: #fbfcfc; }
+    .metric-label { color: var(--muted); font-size: .8rem; font-weight: 700; }
+    .metric-value { margin-top: 8px; font-size: 1.32rem; font-weight: 760; font-variant-numeric: tabular-nums; }
+    .notice { margin: 14px 0 0; color: var(--muted); line-height: 1.5; }
+    .models { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .model-card { min-height: 145px; padding: 16px; border: 1px solid var(--line); border-radius: 15px; background: var(--panel); }
+    .model-card h3 { margin: 0 0 9px; font-size: 1rem; overflow-wrap: anywhere; }
+    .model-card p { margin: 8px 0 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+    .model-card .badges { min-height: 25px; }
+    .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .chart-panel { min-width: 0; padding: 16px; }
+    .chart-panel h3 { margin: 0; font-size: 1rem; }
+    .chart-panel p { margin: 5px 0 0; color: var(--muted); font-size: .84rem; }
+    svg.chart { display: block; width: 100%; height: auto; margin-top: 8px; overflow: visible; }
+    .grid-line { stroke: #e4eaed; stroke-width: 1; }
+    .axis-line { stroke: #879aa5; stroke-width: 1.2; }
+    .tick-label, .axis-label { fill: #526777; font-family: inherit; font-size: 11px; }
+    .frontier { fill: none; stroke: var(--frontier); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+    .point { fill: var(--blue); stroke: #fff; stroke-width: 2.5; }
+    .point.frontier-point { fill: var(--frontier); }
+    .frontier-label { fill: #5b21b6; font-size: 12px; font-weight: 760; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+    .empty, .load-error { padding: 18px; border: 1px solid #e7c99d; border-radius: 14px; color: #684920; background: #fff8eb; line-height: 1.5; }
+    .load-error { margin-top: 8px; }
+    [hidden] { display: none !important; }
+    footer { padding: 15px 0 28px; color: var(--muted); font-size: .82rem; }
+    @media (max-width: 800px) {
+      .models { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .charts { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .wrap { width: min(100% - 24px, 1160px); }
+      .hero { padding: 24px 0 22px; }
+      .hero-row { flex-direction: column-reverse; gap: 18px; }
+      .language { align-self: flex-end; }
+      .controls { grid-template-columns: 1fr; padding: 14px; }
+      .detail { padding: 17px; }
+      .metrics { grid-template-columns: 1fr; gap: 8px; }
+      .metric { min-height: auto; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+      .metric-value { margin: 0; text-align: right; }
+      .models { grid-template-columns: 1fr; }
+      .section-head { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap hero-row">
+      <div>
+        <div class="eyebrow" data-copy="eyebrow">Benchmark results</div>
+        <h1 data-copy="title">Model results</h1>
+        <p class="intro" data-copy="intro">Compare the lowest effort that completes the task with its quality, token use, and time.</p>
+      </div>
+      <nav class="language" aria-label="Language" data-copy-aria="languageAria">
+        <button type="button" data-language="en" aria-pressed="true">EN</button>
+        <button type="button" data-language="ja" aria-pressed="false">日本語</button>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <p id="loadStatus" class="notice" role="status" data-copy="loading">Loading results…</p>
+    <p id="loadError" class="load-error" role="alert" hidden></p>
+    <div id="pageContent" hidden>
+      <section aria-labelledby="chooseHeading">
+        <div class="section-head">
+          <div>
+            <h2 id="chooseHeading" data-copy="choose">Choose a model and effort</h2>
+            <p class="subhead" data-copy="chooseNote">Inspect a recorded run or see where no result is available.</p>
+          </div>
+        </div>
+        <div class="panel controls">
+          <label class="field"><span data-copy="model">Model</span><select id="modelSelect"></select></label>
+          <label class="field"><span data-copy="effort">Reasoning effort</span><select id="effortSelect"></select></label>
+        </div>
+        <article id="selectedResult" class="panel detail" aria-live="polite"></article>
+      </section>
+      <section aria-labelledby="modelsHeading">
+        <div class="section-head">
+          <div>
+            <h2 id="modelsHeading" data-copy="modelsHeading">Models</h2>
+            <p class="subhead" data-copy="modelsNote">The first successful effort and its cost for each model.</p>
+          </div>
+        </div>
+        <p id="emptyResults" class="empty" data-copy="empty" hidden></p>
+        <div id="modelCards" class="models"></div>
+      </section>
+      <section aria-labelledby="chartsHeading">
+        <div class="section-head">
+          <div>
+            <h2 id="chartsHeading" data-copy="chartsHeading">Cost and quality</h2>
+            <p class="subhead" data-copy="chartsNote">The frontier line stands out in color, with each model on it named beside its point.</p>
+          </div>
+        </div>
+        <div class="charts">
+          <article class="panel chart-panel">
+            <h3 data-copy="tokensChart">Tokens vs quality</h3>
+            <p data-copy="tokensNote">Lower token use is further left; higher quality is higher.</p>
+            <svg id="tokensChart" class="chart" viewBox="0 0 720 370" role="img"></svg>
+          </article>
+          <article class="panel chart-panel">
+            <h3 data-copy="timeChart">Time vs quality</h3>
+            <p data-copy="timeNote">Less time is further left; higher quality is higher.</p>
+            <svg id="timeChart" class="chart" viewBox="0 0 720 370" role="img"></svg>
+          </article>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="wrap" data-copy="footer">All values come from the benchmark results.</footer>
+  <script>
+    (() => {
+      const words = {
+        en: {
+          eyebrow: "Benchmark results", title: "Model results",
+          intro: "Compare the lowest effort that completes the task with its quality, token use, and time.",
+          loading: "Loading results…", loadError: "The page could not read results.json. Open it where the page and results are served together, then reload.", languageAria: "Language",
+          choose: "Choose a model and effort", chooseNote: "Inspect a recorded run or see where no result is available.",
+          model: "Model", effort: "Reasoning effort", modelsHeading: "Models",
+          modelsNote: "The first successful effort and its cost for each model.",
+          chartsHeading: "Cost and quality", chartsNote: "The frontier line stands out in color, with each model on it named beside its point.",
+          tokensChart: "Tokens vs quality", tokensNote: "Lower token use is further left; higher quality is higher.",
+          timeChart: "Time vs quality", timeNote: "Less time is further left; higher quality is higher.",
+          lowest: "Lowest passing effort", pass: "Pass", fail: "Did not pass", noRun: "No result recorded for this effort.",
+          noPass: "No passing result recorded", pending: "Pending", unmeasured: "Unmeasured", measured: "Measured",
+          reference: "Reference", unavailable: "Not callable", quality: "Quality", tokens: "Tokens", time: "Time",
+          notRecorded: "Not recorded", noChart: "No passing results with the values needed for this chart.",
+          empty: "No benchmark results are available yet.", emptySelection: "No model data is available.",
+          footer: "All values come from the benchmark results.", frontier: "Pareto frontier", frontierLabels: "frontier models are labeled", effortMissing: "No recorded run"
+        },
+        ja: {
+          eyebrow: "ベンチマーク結果", title: "モデル結果",
+          intro: "タスクを完了する最小の推論努力と、品質・トークン数・時間を比較できます。",
+          loading: "結果を読み込んでいます…", loadError: "results.json を読み込めませんでした。ページと結果データが一緒に配信される場所から開き、再読み込みしてください。", languageAria: "表示言語",
+          choose: "モデルと推論努力を選択", chooseNote: "記録された実行結果、または未記録の状態を確認できます。",
+          model: "モデル", effort: "推論努力", modelsHeading: "モデル一覧",
+          modelsNote: "各モデルで最初に成功した推論努力と、そのコストです。",
+          chartsHeading: "コストと品質", chartsNote: "frontier の線を色で強調し、線上の各点の横にモデル名を表示します。",
+          tokensChart: "トークン数と品質", tokensNote: "左ほどトークン数が少なく、上ほど品質が高くなります。",
+          timeChart: "時間と品質", timeNote: "左ほど時間が短く、上ほど品質が高くなります。",
+          lowest: "成功した最小の推論努力", pass: "成功", fail: "未完了", noRun: "この推論努力の実行結果はありません。",
+          noPass: "成功した結果はありません", pending: "保留中", unmeasured: "未測定", measured: "測定済み",
+          reference: "参照モデル", unavailable: "実行不可", quality: "品質", tokens: "トークン数", time: "時間",
+          notRecorded: "記録なし", noChart: "このグラフに必要な値がある成功結果はありません。",
+          empty: "ベンチマーク結果はまだありません。", emptySelection: "モデルデータがありません。",
+          footer: "表示値はすべてベンチマーク結果から読み込んでいます。", frontier: "Pareto frontier", frontierLabels: "frontier 上のモデル名を表示", effortMissing: "実行結果なし"
+        }
+      };
+      const state = { language: "en", data: null, selectedModel: "", selectedEffort: "" };
+      const $ = (selector) => document.querySelector(selector);
+      const svgNS = "http://www.w3.org/2000/svg";
+      const text = (key) => words[state.language][key] || words.en[key] || key;
+      const rows = () => state.data?.rows || [];
+      const notCallable = () => Array.isArray(state.data?.notCallable) ? state.data.notCallable : [];
+      const finite = (value) => typeof value === "number" && Number.isFinite(value);
+
+      function effortOrder(row, effort) {
+        const order = Array.isArray(row.efforts) ? row.efforts.indexOf(effort) : -1;
+        return order < 0 ? Number.MAX_SAFE_INTEGER : order;
+      }
+      function passingPair(row) {
+        const passes = (Array.isArray(row.pairs) ? row.pairs : []).filter((pair) => pair?.result === "pass");
+        if (row.from != null) {
+          const declared = passes.find((pair) => pair.effort === row.from);
+          if (declared) return declared;
+        }
+        return passes.sort((a, b) => effortOrder(row, a.effort) - effortOrder(row, b.effort))[0] || null;
+      }
+      function statusName(row) {
+        const status = String(row.status || "");
+        return words[state.language][status] || status || text("unmeasured");
+      }
+      function formatNumber(value) {
+        return finite(value) ? value.toLocaleString(state.language === "ja" ? "ja-JP" : "en-US") : text("notRecorded");
+      }
+      function formatTime(seconds, compact = false) {
+        if (!finite(seconds) || seconds < 0) return text("notRecorded");
+        const mins = Math.floor(seconds / 60);
+        const secs = Math.round(seconds % 60);
+        if (compact) {
+          const minutes = seconds / 60;
+          return state.language === "ja" ? `${Number(minutes.toFixed(1))}分` : `${Number(minutes.toFixed(1))}m`;
+        }
+        if (mins === 0) return state.language === "ja" ? `${secs}秒` : `${secs}s`;
+        if (secs === 0) return state.language === "ja" ? `${mins}分` : `${mins} min`;
+        return state.language === "ja" ? `${mins}分${secs}秒` : `${mins}m ${secs}s`;
+      }
+      function pairFor(row, effort) {
+        return (Array.isArray(row?.pairs) ? row.pairs : []).find((pair) => pair?.effort === effort) || null;
+      }
+      function statusBadge(label, kind = "") {
+        const span = document.createElement("span");
+        span.className = `badge ${kind}`.trim();
+        span.textContent = label;
+        return span;
+      }
+      function addMetric(container, label, value) {
+        const box = document.createElement("div");
+        box.className = "metric";
+        const name = document.createElement("div");
+        name.className = "metric-label";
+        name.textContent = label;
+        const data = document.createElement("div");
+        data.className = "metric-value";
+        data.textContent = value;
+        box.append(name, data);
+        container.append(box);
+      }
+      function appendOption(select, value, label) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        select.append(option);
+      }
+      function updateStaticText() {
+        document.documentElement.lang = state.language;
+        document.querySelectorAll("[data-copy]").forEach((node) => {
+          const key = node.getAttribute("data-copy");
+          if (words[state.language][key]) node.textContent = text(key);
+        });
+        document.querySelectorAll("[data-language]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.getAttribute("data-language") === state.language));
+        });
+        document.querySelectorAll("[data-copy-aria]").forEach((node) => {
+          node.setAttribute("aria-label", text(node.getAttribute("data-copy-aria")));
+        });
+        if (state.data) render();
+        else if (!$("#loadError").hidden) $("#loadError").textContent = text("loadError");
+      }
+      function renderModelCards() {
+        const list = $("#modelCards");
+        list.replaceChildren();
+        for (const row of rows()) {
+          const card = document.createElement("article");
+          card.className = "model-card";
+          const name = document.createElement("h3");
+          name.textContent = row.model || text("emptySelection");
+          const badges = document.createElement("div");
+          badges.className = "badges";
+          const first = passingPair(row);
+          badges.append(statusBadge(statusName(row), row.status === "pending" || row.status === "unmeasured" ? "status-warn" : ""));
+          if (first) badges.append(statusBadge(`${text("lowest")}: ${first.effort}`, "status-pass"));
+          const detail = document.createElement("p");
+          detail.textContent = first
+            ? `${text("quality")} ${formatNumber(first.quality)} · ${text("tokens")} ${formatNumber(first.tokens)} · ${text("time")} ${formatTime(first.seconds)}`
+            : text("noPass");
+          card.append(name, badges, detail);
+          list.append(card);
+        }
+        for (const model of notCallable()) {
+          if (rows().some((row) => row.model === model)) continue;
+          const card = document.createElement("article");
+          card.className = "model-card";
+          const name = document.createElement("h3");
+          name.textContent = model;
+          const badges = document.createElement("div");
+          badges.className = "badges";
+          badges.append(statusBadge(text("unavailable"), "status-warn"));
+          const detail = document.createElement("p");
+          detail.textContent = text("noPass");
+          card.append(name, badges, detail);
+          list.append(card);
+        }
+      }
+      function renderSelectors() {
+        const modelSelect = $("#modelSelect");
+        const effortSelect = $("#effortSelect");
+        modelSelect.replaceChildren();
+        for (const row of rows()) appendOption(modelSelect, row.model, row.model);
+        for (const model of notCallable()) {
+          if (!rows().some((row) => row.model === model)) appendOption(modelSelect, model, `${model} · ${text("unavailable")}`);
+        }
+        if (!modelSelect.options.length) {
+          modelSelect.disabled = true;
+          effortSelect.disabled = true;
+          effortSelect.replaceChildren();
+          return;
+        }
+        modelSelect.disabled = false;
+        const desired = rows().some((row) => row.model === state.selectedModel) || notCallable().includes(state.selectedModel)
+          ? state.selectedModel : (rows()[0]?.model || notCallable()[0] || "");
+        state.selectedModel = desired;
+        modelSelect.value = desired;
+        const selected = rows().find((row) => row.model === modelSelect.value);
+        effortSelect.replaceChildren();
+        if (!selected) {
+          effortSelect.disabled = true;
+          appendOption(effortSelect, "", text("unavailable"));
+          state.selectedEffort = "";
+          return;
+        }
+        effortSelect.disabled = !(Array.isArray(selected.efforts) && selected.efforts.length);
+        const efforts = Array.isArray(selected.efforts) ? selected.efforts : [];
+        for (const effort of efforts) appendOption(effortSelect, effort, effort);
+        if (!efforts.length) appendOption(effortSelect, "", text("effortMissing"));
+        const best = passingPair(selected)?.effort;
+        const desiredEffort = efforts.includes(state.selectedEffort) ? state.selectedEffort : (best || efforts[0] || "");
+        state.selectedEffort = desiredEffort;
+        effortSelect.value = desiredEffort;
+      }
+      function renderSelected() {
+        const target = $("#selectedResult");
+        target.replaceChildren();
+        const modelValue = $("#modelSelect").value;
+        const row = rows().find((entry) => entry.model === modelValue);
+        const top = document.createElement("div");
+        top.className = "detail-top";
+        const title = document.createElement("h3");
+        title.textContent = row?.model || modelValue.replace(/^unavailable:/, "");
+        const badges = document.createElement("div");
+        badges.className = "badges";
+        const lowest = row ? passingPair(row) : null;
+        badges.append(statusBadge(row ? statusName(row) : text("unavailable"), row?.status === "pending" || row?.status === "unmeasured" || !row ? "status-warn" : ""));
+        if (lowest) badges.append(statusBadge(`${text("lowest")}: ${lowest.effort}`, "status-pass"));
+        top.append(title, badges);
+        target.append(top);
+        if (!row) {
+          const note = document.createElement("p");
+          note.className = "notice";
+          note.textContent = text("noPass");
+          target.append(note);
+          return;
+        }
+        const pair = pairFor(row, $("#effortSelect").value);
+        if (!pair) {
+          const note = document.createElement("p");
+          note.className = "notice";
+          note.textContent = text("noRun");
+          target.append(note);
+        } else {
+          const result = document.createElement("div");
+          result.className = "badges";
+          result.append(statusBadge(pair.result === "pass" ? text("pass") : text("fail"), pair.result === "pass" ? "status-pass" : "status-warn"));
+          target.append(result);
+        }
+        const metrics = document.createElement("div");
+        metrics.className = "metrics";
+        addMetric(metrics, text("quality"), formatNumber(pair?.quality));
+        addMetric(metrics, text("tokens"), formatNumber(pair?.tokens));
+        addMetric(metrics, text("time"), formatTime(pair?.seconds));
+        target.append(metrics);
+      }
+      function svgNode(name, attributes = {}, value = "") {
+        const node = document.createElementNS(svgNS, name);
+        for (const [key, item] of Object.entries(attributes)) node.setAttribute(key, item);
+        if (value) node.textContent = value;
+        return node;
+      }
+      function chartPoints(metric) {
+        const points = [];
+        for (const row of rows()) {
+          for (const pair of Array.isArray(row.pairs) ? row.pairs : []) {
+            const cost = pair?.[metric];
+            if (pair?.result === "pass" && finite(pair.quality) && finite(cost) && cost >= 0) {
+              points.push({ model: row.model, effort: pair.effort, quality: pair.quality, cost });
+            }
+          }
+        }
+        return points;
+      }
+      function frontier(points) {
+        return points.filter((point) => !points.some((other) => other !== point &&
+          other.cost <= point.cost && other.quality >= point.quality &&
+          (other.cost < point.cost || other.quality > point.quality)))
+          .sort((a, b) => a.cost - b.cost || b.quality - a.quality);
+      }
+      function labelFrontierPoints(svg, edgePoints, points, x, y, edge) {
+        const placed = [];
+        const pointBoxes = points.map((point) => ({
+          point,
+          left: x(point.cost) - 9, right: x(point.cost) + 9,
+          top: y(point.quality) - 9, bottom: y(point.quality) + 9
+        }));
+        const minBaseline = edge.top + 12;
+        const maxBaseline = edge.bottom - 3;
+        const clampBaseline = (value) => Math.max(minBaseline, Math.min(maxBaseline, value));
+        for (const [index, point] of edgePoints.entries()) {
+          const name = String(point.model ?? "");
+          if (!name) continue;
+          const px = x(point.cost), py = y(point.quality);
+          const width = Array.from(name).reduce((total, character) => total + (character.codePointAt(0) > 0xff ? 12 : 7), 0);
+          const leftRoom = px - edge.left - 12, rightRoom = edge.right - px - 12;
+          const anchor = rightRoom >= width || rightRoom >= leftRoom ? "start" : "end";
+          const textX = anchor === "start" ? px + 11 : px - 11;
+          const left = anchor === "start" ? textX : textX - width;
+          const right = left + width;
+          const candidates = [];
+          for (let lane = 0; lane < edgePoints.length; lane++) {
+            candidates.push(py - 12 - lane * 14, py + 18 + lane * 14);
+          }
+          let baseline;
+          for (const candidate of candidates) {
+            const next = clampBaseline(candidate);
+            const box = { left, right, top: next - 12, bottom: next + 3 };
+            const labelOverlap = placed.some((other) => box.left < other.right && box.right > other.left &&
+              box.top < other.bottom && box.bottom > other.top);
+            const pointOverlap = pointBoxes.some((other) => other.point !== point && box.left < other.right &&
+              box.right > other.left && box.top < other.bottom && box.bottom > other.top);
+            if (!labelOverlap && !pointOverlap) {
+              baseline = next;
+              placed.push(box);
+              break;
+            }
+          }
+          if (baseline === undefined) {
+            baseline = clampBaseline(py + (index % 2 ? 18 : -12));
+            placed.push({ left, right, top: baseline - 12, bottom: baseline + 3 });
+          }
+          const label = svgNode("text", { x: textX.toFixed(1), y: baseline.toFixed(1), "text-anchor": anchor, class: "frontier-label" }, name);
+          label.append(svgNode("title", {}, `${name} · ${point.effort}`));
+          svg.append(label);
+        }
+      }
+      function axisCost(value, metric) {
+        return metric === "seconds" ? formatTime(value, true) : `${formatNumber(value)}`;
+      }
+      function renderChart(svg, metric, axisName) {
+        svg.replaceChildren();
+        const points = chartPoints(metric);
+        const edge = { left: 72, right: 690, top: 24, bottom: 300 };
+        const title = svgNode("title", {}, `${axisName} · ${text("quality")}`);
+        const desc = svgNode("desc", {}, `${text("frontier")}; ${text("frontierLabels")}`);
+        svg.append(title, desc);
+        if (!points.length) {
+          svg.setAttribute("aria-label", text("noChart"));
+          svg.append(svgNode("text", { x: 360, y: 164, "text-anchor": "middle", class: "tick-label" }, text("noChart")));
+          return;
+        }
+        const costs = points.map((point) => point.cost);
+        const scores = points.map((point) => point.quality);
+        let xMin = Math.min(...costs), xMax = Math.max(...costs);
+        let yMin = Math.min(...scores), yMax = Math.max(...scores);
+        const xPad = (xMax - xMin) * .12 || Math.max(Math.abs(xMax) * .1, 1);
+        const yPad = (yMax - yMin) * .16 || Math.max(Math.abs(yMax) * .1, 1);
+        xMin = Math.max(0, xMin - xPad); xMax += xPad;
+        yMin -= yPad; yMax += yPad;
+        const x = (value) => edge.left + (value - xMin) / (xMax - xMin) * (edge.right - edge.left);
+        const y = (value) => edge.bottom - (value - yMin) / (yMax - yMin) * (edge.bottom - edge.top);
+        for (let i = 0; i <= 4; i++) {
+          const fraction = i / 4;
+          const gy = edge.bottom - fraction * (edge.bottom - edge.top);
+          const gx = edge.left + fraction * (edge.right - edge.left);
+          const quality = yMin + fraction * (yMax - yMin);
+          const cost = xMin + fraction * (xMax - xMin);
+          svg.append(svgNode("line", { x1: edge.left, y1: gy, x2: edge.right, y2: gy, class: "grid-line" }));
+          svg.append(svgNode("text", { x: edge.left - 10, y: gy + 4, "text-anchor": "end", class: "tick-label" }, Number(quality.toFixed(1)).toString()));
+          svg.append(svgNode("line", { x1: gx, y1: edge.top, x2: gx, y2: edge.bottom, class: "grid-line" }));
+          svg.append(svgNode("text", { x: gx, y: edge.bottom + 20, "text-anchor": "middle", class: "tick-label" }, axisCost(cost, metric)));
+        }
+        svg.append(svgNode("line", { x1: edge.left, y1: edge.bottom, x2: edge.right, y2: edge.bottom, class: "axis-line" }));
+        svg.append(svgNode("line", { x1: edge.left, y1: edge.top, x2: edge.left, y2: edge.bottom, class: "axis-line" }));
+        svg.append(svgNode("text", { x: (edge.left + edge.right) / 2, y: 352, "text-anchor": "middle", class: "axis-label" }, axisName));
+        const yLabel = svgNode("text", { x: 18, y: (edge.top + edge.bottom) / 2, "text-anchor": "middle", class: "axis-label", transform: `rotate(-90 18 ${(edge.top + edge.bottom) / 2})` }, text("quality"));
+        svg.append(yLabel);
+        const edgePoints = frontier(points);
+        if (edgePoints.length > 1) {
+          const d = edgePoints.map((point, index) => `${index ? "L" : "M"}${x(point.cost).toFixed(1)},${y(point.quality).toFixed(1)}`).join(" ");
+          svg.append(svgNode("path", { d, class: "frontier" }));
+        }
+        const frontierSet = new Set(edgePoints);
+        for (const point of points) {
+          const circle = svgNode("circle", {
+            cx: x(point.cost).toFixed(1), cy: y(point.quality).toFixed(1), r: 7,
+            class: `point${frontierSet.has(point) ? " frontier-point" : ""}`
+          });
+          circle.append(svgNode("title", {}, `${point.model} · ${point.effort}: ${text("quality")} ${formatNumber(point.quality)}, ${axisName} ${axisCost(point.cost, metric)}`));
+          svg.append(circle);
+        }
+        labelFrontierPoints(svg, edgePoints, points, x, y, edge);
+        svg.setAttribute("aria-label", `${axisName} versus ${text("quality")}; ${points.length} passing results; ${text("frontier")}; ${text("frontierLabels")}`);
+      }
+      function render() {
+        updateStaticTextWithoutRender();
+        $("#loadStatus").hidden = true;
+        $("#loadError").hidden = true;
+        $("#pageContent").hidden = false;
+        const isEmpty = rows().length === 0;
+        $("#emptyResults").hidden = !isEmpty;
+        $("#emptyResults").textContent = text("empty");
+        renderSelectors();
+        renderSelected();
+        renderModelCards();
+        renderChart($("#tokensChart"), "tokens", text("tokens"));
+        renderChart($("#timeChart"), "seconds", text("time"));
+      }
+      function updateStaticTextWithoutRender() {
+        document.documentElement.lang = state.language;
+        document.querySelectorAll("[data-copy]").forEach((node) => {
+          const key = node.getAttribute("data-copy");
+          if (words[state.language][key]) node.textContent = text(key);
+        });
+        document.querySelectorAll("[data-language]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.getAttribute("data-language") === state.language));
+        });
+        document.querySelectorAll("[data-copy-aria]").forEach((node) => {
+          node.setAttribute("aria-label", text(node.getAttribute("data-copy-aria")));
+        });
+      }
+      function selectModel(value) {
+        state.selectedModel = value;
+        state.selectedEffort = "";
+        render();
+      }
+      function selectEffort(value) {
+        state.selectedEffort = value;
+        render();
+      }
+      document.querySelectorAll("[data-language]").forEach((button) => {
+        button.addEventListener("click", () => {
+          state.language = button.getAttribute("data-language") === "ja" ? "ja" : "en";
+          updateStaticText();
+        });
+      });
+      $("#modelSelect").addEventListener("change", (event) => selectModel(event.target.value));
+      $("#effortSelect").addEventListener("change", (event) => selectEffort(event.target.value));
+      fetch("results.json", { cache: "no-store" })
+        .then((response) => {
+          if (!response.ok) throw new Error("results unavailable");
+          return response.json();
+        })
+        .then((data) => {
+          if (!data || !Array.isArray(data.rows) || !data.rows.every((row) => row && typeof row.model === "string")) {
+            throw new Error("invalid results");
+          }
+          state.data = data;
+          render();
+        })
+        .catch(() => {
+          $("#loadStatus").hidden = true;
+          $("#loadError").textContent = text("loadError");
+          $("#loadError").hidden = false;
+        });
+    })();
+  </script>
+</body>
+</html>

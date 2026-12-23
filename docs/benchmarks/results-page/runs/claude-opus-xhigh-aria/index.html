@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The browser itself refuses any request but the one for results.json beside this page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>Model results</title>
+<style>
+/* Colours, type and shapes, with the names and values of experience/tokens.css. Only the frontier's orange is this
+   page's own: the line and the range it beats have to stand out from every other colour here. */
+:root {
+  color-scheme: light;
+  --md-sys-color-primary: #5050b0;
+  --md-sys-color-secondary-container: #b4d4fd;
+  --md-sys-color-on-secondary-container: #29496b;
+  --md-sys-color-error: #b41340;
+  --md-sys-color-surface: #f2f7ff;
+  --md-sys-color-on-surface: #292f36;
+  --md-sys-color-on-surface-variant: #565c64;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container: #e1e9f3;
+  --md-sys-color-outline: #71777f;
+  --md-sys-color-outline-variant: #a7aeb6;
+  --md-sys-color-inverse-surface: #080f15;
+  --md-ref-typeface-plain: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --md-sys-typescale-headline-large-size: 2rem;
+  --md-sys-typescale-headline-large-line-height: 2.5rem;
+  --md-sys-typescale-headline-small-size: 1.5rem;
+  --md-sys-typescale-headline-small-line-height: 2rem;
+  --md-sys-typescale-title-large-size: 1.375rem;
+  --md-sys-typescale-title-large-line-height: 1.75rem;
+  --md-sys-typescale-body-large-size: 1rem;
+  --md-sys-typescale-body-large-line-height: 1.5rem;
+  --md-sys-typescale-body-medium-size: 0.875rem;
+  --md-sys-typescale-body-medium-line-height: 1.25rem;
+  --md-sys-typescale-body-small-size: 0.75rem;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-full: 9999px;
+  --card: var(--md-sys-color-surface-container-lowest);
+  --frontier: #d9480f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --md-sys-color-primary: #a5a5ff;
+    --md-sys-color-secondary-container: #28496a;
+    --md-sys-color-on-secondary-container: #b3d3fb;
+    --md-sys-color-error: #ff6e84;
+    --md-sys-color-surface: #080f15;
+    --md-sys-color-on-surface: #e8eef7;
+    --md-sys-color-on-surface-variant: #a5acb4;
+    --md-sys-color-surface-container-lowest: #000000;
+    --md-sys-color-surface-container: #131a22;
+    --md-sys-color-outline: #70767e;
+    --md-sys-color-outline-variant: #424950;
+    --md-sys-color-inverse-surface: #f7f9ff;
+    --card: var(--md-sys-color-surface-container);
+    --frontier: #ff922b;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font: 400 var(--md-sys-typescale-body-large-size)/var(--md-sys-typescale-body-large-line-height) var(--md-ref-typeface-plain);
+}
+.page { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+h1 { font-size: var(--md-sys-typescale-headline-large-size); line-height: var(--md-sys-typescale-headline-large-line-height); font-weight: 500; text-wrap: balance; }
+h2 { font-size: var(--md-sys-typescale-headline-small-size); line-height: var(--md-sys-typescale-headline-small-line-height); font-weight: 500; margin: 48px 0 8px; text-wrap: balance; }
+h3 { font-size: var(--md-sys-typescale-body-large-size); font-weight: 500; }
+ul { list-style: none; }
+.quiet { color: var(--md-sys-color-on-surface-variant); }
+.small { font-size: var(--md-sys-typescale-body-medium-size); line-height: var(--md-sys-typescale-body-medium-line-height); }
+.card { background: var(--card); border-radius: var(--md-sys-shape-corner-large); padding: 20px; }
+:focus-visible { outline: 3px solid var(--md-sys-color-primary); outline-offset: 2px; }
+
+header { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: flex-start; justify-content: space-between; }
+header > div { flex: 1 1 28rem; }
+header p { margin-top: 8px; max-width: 44rem; }
+.button {
+  display: inline-flex; align-items: center; height: 40px; padding: 0 20px;
+  border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-full);
+  color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-body-medium-size); font-weight: 500;
+  text-decoration: none; cursor: pointer;
+}
+.button:hover { background: var(--md-sys-color-surface-container); }
+.button:focus-within { outline: 3px solid var(--md-sys-color-primary); outline-offset: 2px; }
+.button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+.picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; margin-top: 32px; }
+.picks strong { display: block; margin: 4px 0; font-size: var(--md-sys-typescale-title-large-size); line-height: var(--md-sys-typescale-title-large-line-height); font-weight: 500; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 12px 12px 4px; text-align: start; vertical-align: top; font-weight: 400; }
+thead th { padding-bottom: 8px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-medium-size); }
+tbody th { font-weight: 500; }
+.models > tbody { border-top: 1px solid var(--md-sys-color-outline-variant); }
+.number { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.more td { padding: 0 12px 12px; }
+.tag { color: var(--md-sys-color-on-surface-variant); font-weight: 400; white-space: nowrap; }
+.efforts { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; font-size: var(--md-sys-typescale-body-small-size); line-height: 1rem; }
+.efforts li { padding: 4px 10px; border-radius: var(--md-sys-shape-corner-small); border: 1px solid var(--md-sys-color-outline-variant); color: var(--md-sys-color-on-surface-variant); }
+.efforts b { font-weight: 500; }
+.efforts .completed { border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.efforts .failed { border-color: var(--md-sys-color-error); color: var(--md-sys-color-error); }
+summary { width: fit-content; cursor: pointer; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-body-medium-size); }
+.scores { width: auto; margin-top: 4px; font-size: var(--md-sys-typescale-body-medium-size); }
+.scores th, .scores td { padding: 4px 24px 4px 0; }
+.scores tbody th { font-weight: 400; color: var(--md-sys-color-on-surface-variant); }
+details p { margin-top: 8px; font-size: var(--md-sys-typescale-body-medium-size); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 12px 0 16px; font-size: var(--md-sys-typescale-body-medium-size); }
+.legend li { display: inline-flex; align-items: center; gap: 8px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; }
+.charts .card { min-width: 0; padding: 16px; }
+.charts p { margin-top: 8px; }
+.plot { position: relative; margin-top: 8px; }
+.plot svg, .legend svg { display: block; overflow: visible; }
+svg text { fill: var(--md-sys-color-on-surface-variant); font-size: 12px; }
+svg .name { fill: var(--md-sys-color-on-surface); font-weight: 500; }
+svg .over { stroke: var(--card); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }
+.grid { stroke: var(--md-sys-color-outline-variant); stroke-width: 1; opacity: 0.5; }
+.base { stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.leader { stroke: var(--md-sys-color-outline); stroke-width: 1; }
+.frontier { fill: none; stroke: var(--frontier); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.range { fill: var(--frontier); opacity: 0.13; }
+.point { cursor: pointer; outline: none; }
+.hit { fill: transparent; }
+.ring { fill: var(--card); }
+.mark { fill: var(--md-sys-color-primary); stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.beaten .mark { fill: var(--md-sys-color-outline); stroke: var(--md-sys-color-outline); }
+.reference .mark { fill: var(--card); }
+.point:hover .hit { fill: var(--md-sys-color-primary); fill-opacity: 0.12; }
+.point:focus-visible .hit { stroke: var(--md-sys-color-primary); stroke-width: 3; }
+.tip {
+  position: absolute; z-index: 1; max-width: 240px; padding: 8px 12px; pointer-events: none;
+  background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-surface);
+  border-radius: var(--md-sys-shape-corner-small); font-size: var(--md-sys-typescale-body-small-size); line-height: 1.125rem;
+}
+.tip b { display: block; font-weight: 500; font-size: var(--md-sys-typescale-body-medium-size); }
+.tip span { display: block; }
+.notice { margin-top: 32px; }
+.notice .button { margin-top: 16px; }
+footer { margin-top: 48px; }
+
+@media (max-width: 480px) {
+  h1 { font-size: 1.75rem; line-height: 2.25rem; }
+  .card { padding: 16px; }
+  .models { font-size: var(--md-sys-typescale-body-medium-size); }
+  .models > thead th, .models > tbody > tr > * { padding-left: 4px; padding-right: 4px; }
+  .models > thead th { font-size: var(--md-sys-typescale-body-small-size); }
+  .tag { display: block; }
+  .scores th, .scores td { padding-right: 16px; }
+}
+@media (forced-colors: active) {
+  .mark, .frontier { stroke: CanvasText; }
+  .tip { border: 1px solid CanvasText; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div>
+      <h1 id="heading">Which model works, and from which effort?</h1>
+      <p id="lead" class="quiet"></p>
+    </div>
+    <a id="switch" class="button" href="#ja" lang="ja">日本語</a>
+  </header>
+  <main id="results">
+    <noscript><p class="card notice">This page needs JavaScript to read results.json.<br><span lang="ja">results.jsonを読むために、JavaScriptが必要です。</span></p></noscript>
+  </main>
+</div>
+
+<script>
+const resultsPage = (() => {
+  "use strict";
+
+  const joined = (items, comma, last) =>
+    items.length < 2 ? items.join("") : items.slice(0, -1).join(comma) + last + items[items.length - 1];
+
+  const WORDS = {
+    en: {
+      title: "Model results",
+      heading: "Which model works, and from which effort?",
+      lead: "The lowest reasoning effort at which each model carried one small real task through DDL (Design-Doc Loop), and what that cost.",
+      other: { name: "日本語", lang: "ja" },
+      waiting: "Reading the results.",
+      problems: {
+        missing: "The results could not be loaded: results.json was not found beside this page.",
+        unsent: "The results could not be loaded: results.json did not arrive. Reload the page to try again.",
+        disk: "A page opened from a disk cannot read results.json by itself. Choose the file to see the results.",
+        damaged: why => `results.json could not be read: ${why}`,
+        noRows: "it has no list of models (rows).",
+        noName: number => `entry ${number} in its list of models has no name.`,
+      },
+      choose: "Choose results.json",
+      empty: "No model has been measured yet.",
+      best: { tokens: "fewest tokens", seconds: "least time", quality: "highest quality" },
+      bestOf: names => { const text = joined(names, ", ", " and "); return text[0].toUpperCase() + text.slice(1); },
+      run: run => `${run.model} at ${run.effort}`,
+      reference: "(reference)",
+      tokens: value => value.toLocaleString("en-US"),
+      tokensTick: value => value.toLocaleString("en-US", { notation: "compact" }),
+      time: (hours, minutes, seconds) =>
+        [hours && `${hours} h`, minutes && `${minutes} min`, seconds && `${seconds} s`].filter(Boolean).join(" ") || "0",
+      figures: { tokens: text => `${text} tokens`, seconds: text => text, quality: text => `quality ${text}` },
+      lacking: { tokens: "tokens not recorded", seconds: "time not recorded", quality: "quality not recorded" },
+      comma: ", ",
+      stop: ".",
+      space: " ",
+      table: "Each model's lowest effort, and its cost",
+      columns: { model: "Model", from: "Works from", tokens: "Tokens", seconds: "Time", quality: "Quality" },
+      from: effort => effort,
+      statuses: { pending: "Waiting to be measured", unmeasured: "Not measured", measured: "No result", reference: "No result" },
+      states: { completed: "completed", failed: "not completed", none: "no result" },
+      range: (first, last) => `${first} to ${last}`,
+      failedAt: efforts => `Did not complete at: ${efforts.join(", ")}`,
+      notCallable: models => `Could not be called: ${models.join(", ")}.`,
+      details: "Scores, corrections and refused actions",
+      effort: "Effort",
+      rows: { result: "Result", tokens: "Tokens", seconds: "Time", quality: "Quality", draft: "Experience score",
+              realize: "Build score", corrections: "Corrections", refused: "Refused actions" },
+      notRecorded: "Not recorded",
+      steps: { experience: "the experience", build: "the build", "first correction": "the first correction",
+               "second correction": "the second correction" },
+      stopped: (effort, step, reason) =>
+        `Did not complete at ${effort}. ${step ? `It stopped at ${step}. ` : ""}${reason || "No reason was recorded."}`,
+      charts: "Cost against quality",
+      chartsLead: "Higher and further left is better: more quality for less. The line is the Pareto frontier: for a run on it, no other run gives the same quality for less, or more quality for the same cost.",
+      chart: { tokens: "Quality against tokens", seconds: "Quality against time" },
+      legend: { line: "Pareto frontier", range: "Beaten range", on: "On the frontier", beaten: "Beaten by another run", reference: "Reference run" },
+      rangeNote: "Shaded: beaten by a run on the line",
+      onFrontier: "On the frontier",
+      frontierRuns: runs => `On the frontier: ${runs.join(", ")}.`,
+      beatenBy: other => `Beaten by ${other}`,
+      beatenRun: (run, other) => `${run} is beaten by ${other}.`,
+      leftOff: runs => `Not on this chart, because a number is not recorded: ${runs.join(", ")}.`,
+      noRun: "No run has completed the task yet.",
+      oneRun: "One run so far, so there is nothing to compare.",
+      dated: date => `Results of ${date}`,
+      version: version => `DDL ${version}`,
+      task: task => `Task: ${task}.`,
+      quality: "Quality is the mean of two scores: the experience written first, and the page then built.",
+    },
+    ja: {
+      title: "モデルの結果",
+      heading: "どのモデルが、どの強さから動くか",
+      lead: "DDL（Design-Doc Loop）で小さな実際の課題を最後までやり遂げた、モデルごとのいちばん低い推論の強さと、かかった費用です。",
+      other: { name: "English", lang: "en" },
+      waiting: "結果を読んでいます。",
+      problems: {
+        missing: "結果を読み込めませんでした。このページと同じ場所にresults.jsonがありません。",
+        unsent: "結果を読み込めませんでした。results.jsonが届きませんでした。ページを読み込み直してください。",
+        disk: "ディスクから開いたページは、results.jsonを自分では読めません。ファイルを選ぶと結果が出ます。",
+        damaged: why => `results.jsonを読めませんでした: ${why}`,
+        noRows: "モデルの一覧（rows）がありません。",
+        noName: number => `モデルの一覧の${number}番目に名前がありません。`,
+      },
+      choose: "results.jsonを選ぶ",
+      empty: "まだどのモデルも測っていません。",
+      best: { tokens: "トークン最少", seconds: "時間最短", quality: "品質最高" },
+      bestOf: names => names.join("・"),
+      run: run => `${run.model}（${run.effort}）`,
+      reference: "（参考値）",
+      tokens: value => value < 10000 ? value.toLocaleString("ja-JP")
+        : `${(value / 10000).toLocaleString("ja-JP", { maximumFractionDigits: 1 })}万`,
+      tokensTick: value => value.toLocaleString("ja-JP", { notation: "compact" }),
+      time: (hours, minutes, seconds) =>
+        [hours && `${hours}時間`, minutes && `${minutes}分`, seconds && `${seconds}秒`].filter(Boolean).join("") || "0",
+      figures: { tokens: text => `${text}トークン`, seconds: text => text, quality: text => `品質${text}` },
+      lacking: { tokens: "トークンは記録なし", seconds: "時間は記録なし", quality: "品質は記録なし" },
+      comma: "、",
+      stop: "。",
+      space: "",
+      table: "モデルごとのいちばん低い強さと費用",
+      columns: { model: "モデル", from: "動く強さ", tokens: "トークン", seconds: "時間", quality: "品質" },
+      from: effort => `${effort}から`,
+      statuses: { pending: "測定待ち", unmeasured: "測っていません", measured: "結果なし", reference: "結果なし" },
+      states: { completed: "完了", failed: "完了せず", none: "結果なし" },
+      range: (first, last) => `${first}〜${last}`,
+      failedAt: efforts => `完了しなかった強さ: ${efforts.join("、")}`,
+      notCallable: models => `呼び出せなかったモデル: ${models.join("、")}`,
+      details: "点数、直し、断られた操作",
+      effort: "強さ",
+      rows: { result: "結果", tokens: "トークン", seconds: "時間", quality: "品質", draft: "体験の点数",
+              realize: "実装の点数", corrections: "直しの回数", refused: "断られた操作" },
+      notRecorded: "記録なし",
+      steps: { experience: "体験を書くところ", build: "作るところ", "first correction": "1つ目の直し",
+               "second correction": "2つ目の直し" },
+      stopped: (effort, step, reason) =>
+        `${effort}では完了しませんでした。${step ? `止まった所: ${step}。` : ""}${reason || "理由の記録はありません。"}`,
+      charts: "費用と品質",
+      chartsLead: "左上ほど、少ない費用で高い品質です。線はパレートフロンティアです。線の上の実行には、同じ品質をより安く出す実行も、同じ費用でより高い品質を出す実行もありません。",
+      chart: { tokens: "トークンと品質", seconds: "時間と品質" },
+      legend: { line: "パレートフロンティア", range: "負ける範囲", on: "フロンティア上", beaten: "ほかの実行に負ける", reference: "参考値" },
+      rangeNote: "色の中は、線の上のどれかに負ける",
+      onFrontier: "フロンティア上",
+      frontierRuns: runs => `フロンティア上: ${runs.join("、")}`,
+      beatenBy: other => `${other}に負ける`,
+      beatenRun: (run, other) => `${run}は${other}に負けます。`,
+      leftOff: runs => `記録のない数字があるため、この図にない実行: ${runs.join("、")}`,
+      noRun: "課題を完了した実行は、まだありません。",
+      oneRun: "実行はまだ1つなので、比べる相手がありません。",
+      dated: date => `${date}の結果`,
+      version: version => `DDL ${version}`,
+      task: task => `課題: ${task}。`,
+      quality: "品質は2つの点数の平均です。先に書いた体験の点数と、そのあとに作ったページの点数です。",
+    },
+  };
+  const COSTS = ["tokens", "seconds"];
+
+  // Names and reasons in the file are data: html`` turns every value it is given into plain text, except markup
+  // that html`` itself made.
+  class Markup {
+    constructor(text) { this.text = text; }
+    toString() { return this.text; }
+  }
+  const plain = value => String(value).replace(/[&<>"']/g, sign => `&#${sign.charCodeAt(0)};`);
+  const put = value => value instanceof Markup ? value.text
+    : Array.isArray(value) ? value.map(put).join("")
+    : value === null || value === undefined || value === false ? "" : plain(value);
+  const html = (parts, ...values) => new Markup(parts.reduce((text, part, at) => text + put(values[at - 1]) + part));
+
+  const isNumber = Number.isFinite;
+  const list = value => Array.isArray(value) ? value : [];
+  const known = (words, name) => Object.hasOwn(words, name) ? words[name] : name;
+
+  /* Reading the file */
+
+  async function load(protocol, get) {
+    if (protocol === "file:") return { problem: "disk" };
+    let answer;
+    try {
+      answer = await get("results.json");
+      if (answer.status === 404) return { problem: "missing" };
+      if (!answer.ok) return { problem: "unsent" };
+      return read(await answer.text());
+    } catch {
+      return { problem: "unsent" };
+    }
+  }
+
+  function read(text) {
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (error) {
+      return { problem: "damaged", why: error.message };
+    }
+    if (!data || !Array.isArray(data.rows)) return { problem: "damaged", lacks: "rows" };
+    const nameless = data.rows.findIndex(row => !row || !row.model);
+    return nameless < 0 ? { data } : { problem: "damaged", lacks: "name", entry: nameless + 1 };
+  }
+
+  /* What the results say */
+
+  function study(data) {
+    const models = data.rows.map(row => {
+      const recorded = new Map(list(row.pairs).map(pair => [pair.effort, pair]));
+      // The file lists a model's efforts from the lowest up; one it forgot to list goes last.
+      const efforts = [...new Set([...list(row.efforts), ...recorded.keys(), ...(row.from ? [row.from] : [])])];
+      const runs = efforts.map(effort => {
+        const run = { ...recorded.get(effort), model: row.model, effort, reference: row.status === "reference" };
+        const result = run.result ?? "unmeasured";
+        run.state = { pass: "completed", fail: "failed", unmeasured: "none", pending: "none" }[result] || result;
+        return run;
+      });
+      // A starting effort the file names without a recorded run still counts; its cost then reads as not recorded.
+      const start = runs.find(run => run.state === "completed" || (run.effort === row.from && run.state === "none"));
+      return { model: row.model, status: row.status, reference: row.status === "reference", runs, start };
+    });
+    const cost = model => isNumber(model.start.tokens) ? model.start.tokens : Infinity;
+    const working = models.filter(model => model.start).sort((a, b) => cost(a) === cost(b) ? 0 : cost(a) - cost(b));
+    return {
+      models: [...working, ...models.filter(model => !model.start)],
+      completed: models.flatMap(model => model.runs.filter(run => run.state === "completed")),
+    };
+  }
+
+  function best(runs) {
+    const found = new Map();
+    const order = {
+      tokens: (a, b) => a.tokens - b.tokens || b.quality - a.quality,
+      seconds: (a, b) => a.seconds - b.seconds || b.quality - a.quality,
+      quality: (a, b) => b.quality - a.quality || a.tokens - b.tokens,
+    };
+    for (const name of Object.keys(order)) {
+      const [first] = runs.filter(run => isNumber(run[name])).sort(order[name]);
+      if (first) found.set(first, [...(found.get(first) || []), name]);
+    }
+    return [...found];
+  }
+
+  function compare(runs, cost) {
+    const shown = runs.filter(run => isNumber(run[cost]) && isNumber(run.quality));
+    const beats = (a, b) => a[cost] <= b[cost] && a.quality >= b.quality && (a[cost] < b[cost] || a.quality > b.quality);
+    const points = shown.map(run => {
+      const [winner] = shown.filter(other => beats(other, run))
+        .sort((a, b) => b.quality - a.quality || a[cost] - b[cost]);
+      return { run, beatenBy: winner || null };
+    });
+    return {
+      points,
+      frontier: points.filter(point => !point.beatenBy)
+        .sort((a, b) => a.run[cost] - b.run[cost] || a.run.quality - b.run.quality),
+      leftOff: runs.filter(run => !shown.includes(run)),
+    };
+  }
+
+  /* Words for numbers */
+
+  function duration(words, value) {
+    if (Math.round(value) < 60) return words.time(0, 0, Math.round(value));
+    const minutes = Math.round(value / 60);
+    return words.time(Math.floor(minutes / 60), minutes % 60, 0);
+  }
+
+  function amount(words, name, value) {
+    if (!isNumber(value)) return words.notRecorded;
+    return name === "tokens" ? words.tokens(value) : name === "seconds" ? duration(words, value) : String(value);
+  }
+
+  const figures = (words, run) => ["tokens", "seconds", "quality"].map(name =>
+    isNumber(run[name]) ? words.figures[name](amount(words, name, run[name])) : words.lacking[name]).join(words.comma);
+
+  /* The page */
+
+  function show(state, language) {
+    const words = WORDS[language];
+    return { title: words.title, heading: words.heading, lead: words.lead, other: words.other,
+             body: String(state.data ? results(state.data, words) : notice(state, words)) };
+  }
+
+  function notice(state, words) {
+    if (!state.problem) return html`<p class="card notice" role="status">${words.waiting}</p>`;
+    const { damaged, noRows, noName } = words.problems;
+    const text = state.problem !== "damaged" ? words.problems[state.problem]
+      : damaged(state.lacks === "rows" ? noRows : state.lacks === "name" ? noName(state.entry) : state.why);
+    return html`<div class="card notice" role="alert"><p>${text}</p>${state.problem === "disk" && html`
+      <label class="button">${words.choose}<input type="file" accept=".json,application/json"></label>`}</div>`;
+  }
+
+  function results(data, words) {
+    const { models, completed } = study(data);
+    const origin = [data.generated && words.dated(data.generated), data.ddl && words.version(data.ddl)].filter(Boolean);
+    const refused = list(data.notCallable);
+    return html`
+      ${models.length === 0 && html`<p class="card notice" role="status">${words.empty}</p>`}
+      ${completed.length > 0 && html`<section class="picks">${best(completed).map(([run, names]) => html`
+        <div class="card">
+          <h2 class="small quiet" style="margin: 0; font-weight: 400">${words.bestOf(names.map(name => words.best[name]))}</h2>
+          <strong>${words.run(run)}${run.reference && html`${words.space}<span class="tag">${words.reference}</span>`}</strong>
+          <p>${figures(words, run)}</p>
+        </div>`)}</section>`}
+      ${models.length > 0 && html`<section>
+        <h2>${words.table}</h2>
+        <div class="card scroll"><table class="models">
+          <thead><tr>
+            <th scope="col">${words.columns.model}</th><th scope="col">${words.columns.from}</th>
+            ${["tokens", "seconds", "quality"].map(name => html`<th scope="col" class="number">${words.columns[name]}</th>`)}
+          </tr></thead>
+          ${models.map(model => modelRows(model, words))}
+        </table></div>
+      </section>`}
+      ${refused.length > 0 && html`<p class="small quiet" style="margin-top: 12px">${words.notCallable(refused)}</p>`}
+      ${models.length > 0 && html`<section>
+        <h2>${words.charts}</h2>
+        ${completed.length === 0 ? html`<p class="card">${words.noRun}</p>` : charts(completed, words)}
+      </section>`}
+      <footer class="small quiet"><p>${origin.length > 0 && origin.join(words.comma) + words.stop + words.space}${
+        data.problem && words.task(data.problem) + words.space}${words.quality}</p></footer>`;
+  }
+
+  function modelRows(model, words) {
+    const { start, runs } = model;
+    const failed = runs.filter(run => run.state === "failed");
+    const tried = runs.filter(run => run.state !== "none");
+    return html`<tbody>
+      <tr>
+        <th scope="row">${model.model}${model.reference && html`${words.space}<span class="tag">${words.reference}</span>`}</th>
+        ${start ? html`<td>${words.from(start.effort)}</td>${["tokens", "seconds", "quality"].map(name =>
+            html`<td class="number">${amount(words, name, start[name])}</td>`)}`
+          : html`<td colspan="4">${failed.length ? words.failedAt(failed.map(run => run.effort))
+            : known(words.statuses, model.status ?? "unmeasured")}</td>`}
+      </tr>
+      <tr class="more"><td colspan="5">
+        <ul class="efforts">${stretches(runs).map(({ state, first, last }) => html`<li class="${
+          Object.hasOwn(words.states, state) && state}"><b>${first === last ? first : words.range(first, last)}</b> ${
+          known(words.states, state)}</li>`)}</ul>
+        ${tried.length > 0 && html`<details data-model="${model.model}">
+          <summary>${words.details}</summary>
+          <div class="scroll"><table class="scores">
+            <thead><tr><th scope="col">${words.effort}</th>${tried.map(run =>
+              html`<th scope="col" class="number">${run.effort}</th>`)}</tr></thead>
+            <tbody>${Object.entries(words.rows).map(([name, label]) => html`<tr><th scope="row">${label}</th>${tried.map(run =>
+              html`<td class="number">${name === "result" ? known(words.states, run.state) : amount(words, name, run[name])}</td>`)}</tr>`)}</tbody>
+          </table></div>
+          ${failed.map(run => html`<p>${words.stopped(run.effort, run.step && known(words.steps, run.step), run.reason)}</p>`)}
+        </details>`}
+      </td></tr>
+    </tbody>`;
+  }
+
+  // Neighbouring efforts in the same state read as one stretch: "high to ultra no result".
+  function stretches(runs) {
+    const found = [];
+    for (const { state, effort } of runs) {
+      const last = found[found.length - 1];
+      if (last && last.state === state) last.last = effort;
+      else found.push({ state, first: effort, last: effort });
+    }
+    return found;
+  }
+
+  function charts(completed, words) {
+    const compared = COSTS.map(cost => ({ cost, ...compare(completed, cost) }));
+    const some = test => compared.some(({ points }) => points.some(test));
+    const key = (name, look) => html`<li><svg width="24" height="16" aria-hidden="true">${look}</svg>${words.legend[name]}</li>`;
+    return html`
+      <p class="quiet">${words.chartsLead}</p>
+      <ul class="legend">
+        ${compared.some(({ frontier }) => frontier.length > 1) && key("line", html`<path class="frontier" d="M2 8H22"/>`)}
+        ${compared.some(({ points }) => points.length > 1) && key("range", html`<rect class="range" x="2" y="1" width="20" height="14" rx="3"/>`)}
+        ${some(point => !point.beatenBy && !point.run.reference) && key("on", html`<circle class="mark" cx="12" cy="8" r="5"/>`)}
+        ${some(point => point.beatenBy) && key("beaten", html`<g class="beaten"><circle class="mark" cx="12" cy="8" r="4"/></g>`)}
+        ${some(point => point.run.reference) && key("reference", html`<g class="reference"><circle class="mark" cx="12" cy="8" r="5"/></g>`)}
+      </ul>
+      <div class="charts">${compared.map(({ cost, points, frontier, leftOff }) => html`
+        <div class="card">
+          <h3>${words.chart[cost]}</h3>
+          ${points.length > 0 && html`<div class="plot" data-cost="${cost}"></div>`}
+          ${completed.length === 1 && html`<p class="small">${words.oneRun}</p>`}
+          ${completed.length > 1 && frontier.length > 0 && html`<p class="small">${
+            words.frontierRuns(frontier.map(point => words.run(point.run)))}</p>`}
+          ${points.filter(point => point.beatenBy).map(point => html`<p class="small quiet">${
+            words.beatenRun(words.run(point.run), words.run(point.beatenBy))}</p>`)}
+          ${leftOff.length > 0 && html`<p class="small quiet">${words.leftOff(leftOff.map(words.run))}</p>`}
+        </div>`)}</div>`;
+  }
+
+  /* The charts */
+
+  const POWERS = Array.from({ length: 12 }, (_, power) => [1, 2, 5].map(first => first * 10 ** power)).flat();
+  const STEPS = { tokens: POWERS, quality: POWERS, seconds: [60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 86400] };
+  const EDGE = { left: 32, right: 32, top: 60, bottom: 44 };
+  const LABEL_HEIGHT = 30;
+  // Wider than the letters really are, so a name never touches what stands beside it.
+  const labelWidth = run => Math.max(String(run.model).length, String(run.effort).length) * 7.2;
+
+  function scale(name, low, high, parts) {
+    const steps = STEPS[name], wanted = (high - low) / parts, longest = steps[steps.length - 1];
+    const step = steps.find(size => size >= wanted) || longest * Math.ceil(wanted / longest);
+    const first = Math.floor(low / step) * step, last = Math.max(Math.ceil(high / step) * step, first + step);
+    const ticks = [];
+    for (let tick = first; tick <= last; tick += step) ticks.push(tick);
+    return { first, last, ticks };
+  }
+
+  function layout(state, cost, language, width) {
+    const words = WORDS[language];
+    const { points, frontier } = compare(study(state.data).completed, cost);
+    const costs = points.map(point => point.run[cost]), qualities = points.map(point => point.run.quality);
+    const low = Math.min(...qualities), high = Math.max(...qualities);
+    const across = scale(cost, 0, Math.max(...costs), 4);
+    // A little air under the lowest run keeps its mark off the axis.
+    const up = scale("quality", Math.max(0, low - Math.max(1, (high - low) / 10)), high, 5);
+    // More runs make a taller chart: every name needs room, and about two thirds of the plot stays free.
+    const names = points.reduce((sum, point) => sum + (labelWidth(point.run) + 8) * (LABEL_HEIGHT + 8), 0);
+    const height = Math.round(Math.max(320, EDGE.top + EDGE.bottom + 3 * names / (width - EDGE.left - EDGE.right)));
+    const floor = height - EDGE.bottom;
+    const x = value => EDGE.left + (value - across.first) / (across.last - across.first) * (width - EDGE.left - EDGE.right);
+    const y = value => floor - (value - up.first) / (up.last - up.first) * (floor - EDGE.top);
+    const placed = points.map((point, number) => ({ ...point, number, x: x(point.run[cost]), y: y(point.run.quality) }));
+    const line = frontier.map(point => placed.find(other => other.run === point.run));
+    const shade = points.length > 1 ? range(line, width - EDGE.right, floor) : [];
+    const note = shade.length ? rangeNote(words.rangeNote, placed, line, width - EDGE.right, floor) : null;
+    return { words, across, up, height, floor, x, y, placed, line, shade, note, labels: labels(placed, line, note, width, floor) };
+  }
+
+  // The frontier is drawn in steps: across at the quality one run reaches, then up where the next one starts.
+  const corners = line => line.slice(1).flatMap((point, at) => [
+    { from: line[at], to: { x: point.x, y: line[at].y } },
+    { from: { x: point.x, y: line[at].y }, to: point },
+  ]);
+
+  // Everything below and to the right of the line: whatever stands there costs no less than a run on the line and is
+  // no better.
+  const range = (line, right, floor) => [
+    { x: line[0].x, y: floor }, line[0], ...corners(line).map(({ to }) => ({ x: to.x, y: to.y })),
+    { x: right, y: line[line.length - 1].y }, { x: right, y: floor },
+  ].map(({ x, y }) => ({ x, y }));
+
+  // What the range means, in its lower right corner; left to the key above the charts when a run or the line is there.
+  function rangeNote(text, placed, line, right, floor) {
+    const wide = [...text].reduce((sum, letter) => sum + (letter > "\u00ff" ? 12 : 6.4), 0);
+    const note = { text, x: right - 6 - wide, y: floor - 22, width: wide, height: 16 };
+    const busy = [...placed.map(aroundPoint), ...corners(line).map(alongLine)].some(part => shared(note, part) > 0);
+    return busy ? null : note;
+  }
+
+  const aroundPoint = point => ({ x: point.x - 8, y: point.y - 8, width: 16, height: 16 });
+  const alongLine = ({ from, to }) => ({ x: Math.min(from.x, to.x) - 1, y: Math.min(from.y, to.y) - 1,
+    width: Math.abs(to.x - from.x) + 2, height: Math.abs(to.y - from.y) + 2 });
+  const shared = (a, b) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
+    * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+
+  // Where a name may stand around its point, best first. On the frontier that is beside the point: to its left, which
+  // the line never crosses, or to its right where the line ends.
+  const AROUND = [[-1, -1], [1, -1], [1, 1], [-1, 1], [1, 0], [-1, 0], [0, -1], [0, 1], [-0.5, -1], [0.5, -1], [0.5, 1],
+    [-0.5, 1], [1, -0.5], [1, 0.5], [-1, 0.5], [-1, -0.5]];
+  const BESIDE = [[-1, 0], [1, 0], [-1, -0.5], ...AROUND];
+
+  // Each name takes the nearest place that covers no other name or point, and crosses a line only when that keeps it
+  // close. Away from its point, a thin connector leads back to it.
+  function labels(placed, line, note, width, floor) {
+    const solid = [...placed.map(aroundPoint), ...(note ? [note] : [])];
+    const thin = corners(line).map(alongLine);
+    const covered = (part, others) => others.reduce((sum, other) => sum + shared(part, other), 0);
+    const within = (value, low, high) => Math.max(low, Math.min(value, high));
+    return [...placed].sort((a, b) => Boolean(a.beatenBy) - Boolean(b.beatenBy)).map(point => {
+      const wide = labelWidth(point.run);
+      let chosen = null;
+      for (let away = 0; away <= 360 && !(chosen && chosen.cost <= away); away += 12) {
+        for (const [across, down] of point.beatenBy ? AROUND : BESIDE) {
+          const label = { point, side: across < 0 ? -1 : 1, width: wide, height: LABEL_HEIGHT,
+            x: point.x + across * (wide / 2 + (down ? 8 : 12) + away) - wide / 2,
+            y: point.y + down * (LABEL_HEIGHT / 2 + 9 + away) - LABEL_HEIGHT / 2 };
+          if (Math.abs(down) === 1) label.x = within(label.x, EDGE.left + 2, width - 2 - wide);
+          if (label.x < EDGE.left + 2 || label.x + wide > width - 2 || label.y < 18 || label.y + LABEL_HEIGHT > floor) continue;
+          label.connector = away ? dots(point, { x: within(point.x, label.x, label.x + wide),
+                                                 y: within(point.y, label.y, label.y + LABEL_HEIGHT) }) : [];
+          const hidden = [label, ...label.connector].reduce((sum, part) => sum + covered(part, solid), 0);
+          // Covering a name or a point, however little, is worse than any distance.
+          label.cost = away + covered(label, thin) + (hidden && 10000 + hidden);
+          if (!chosen || label.cost < chosen.cost) chosen = label;
+        }
+      }
+      solid.push(chosen);
+      thin.push(...chosen.connector);
+      return chosen;
+    });
+  }
+
+  // A connector as small squares, from outside its own mark to just short of the name.
+  function dots(from, to) {
+    const length = Math.hypot(to.x - from.x, to.y - from.y), found = [];
+    for (let at = 14; at < length - 2; at += 4) {
+      found.push({ x: from.x + (to.x - from.x) * at / length - 1, y: from.y + (to.y - from.y) * at / length - 1, width: 2, height: 2 });
+    }
+    return found;
+  }
+
+  function standing(point, words) {
+    return point.beatenBy ? words.beatenBy(words.run(point.beatenBy)) : words.onFrontier;
+  }
+
+  function draw(state, cost, language, width) {
+    const { words, across, up, height, floor, x, y, placed, line, shade, note, labels: names } = layout(state, cost, language, width);
+    const at = value => Math.round(value * 10) / 10;
+    const tick = value => cost === "tokens" ? words.tokensTick(value) : duration(words, value);
+    return String(html`<svg width="${width}" height="${height}" role="group" aria-label="${words.chart[cost]}">
+      <g aria-hidden="true">
+        ${shade.length > 0 && html`<path class="range" d="M${shade.map(corner => `${at(corner.x)} ${at(corner.y)}`).join("L")}Z"/>`}
+        <text x="0" y="12">${words.columns.quality}</text>
+        ${up.ticks.map(value => html`<line class="${value === up.first ? "base" : "grid"}" x1="${EDGE.left}" x2="${
+          width - EDGE.right}" y1="${at(y(value))}" y2="${at(y(value))}"/><text x="${EDGE.left - 8}" y="${
+          at(y(value)) + 4}" text-anchor="end">${value}</text>`)}
+        ${across.ticks.map(value => html`<text x="${at(x(value))}" y="${floor + 18}" text-anchor="middle">${tick(value)}</text>`)}
+        <text x="${width - EDGE.right}" y="${floor + 38}" text-anchor="end">${words.columns[cost]}</text>
+        ${line.length > 1 && html`<path class="frontier" d="M${at(line[0].x)} ${at(line[0].y)}${corners(line).map(({ to }) =>
+          `L${at(to.x)} ${at(to.y)}`)}"/>`}
+        ${note && html`<text class="over" x="${at(note.x + note.width)}" y="${at(note.y + 12)}" text-anchor="end">${note.text}</text>`}
+        ${names.filter(({ connector }) => connector.length).map(({ point, connector }) => {
+          const last = connector[connector.length - 1];
+          return html`<line class="leader" x1="${at(point.x)}" y1="${at(point.y)}" x2="${at(last.x + 1)}" y2="${at(last.y + 1)}"/>`;
+        })}
+        ${names.map(({ point, side, x: left, y: top, width: wide }) => {
+          const edge = at(side < 0 ? left + wide : left), anchor = side < 0 ? "end" : "start";
+          return html`<text class="name over" x="${edge}" y="${at(top + 11)}" text-anchor="${anchor}">${point.run.model}</text>
+            <text class="over" x="${edge}" y="${at(top + 25)}" text-anchor="${anchor}">${point.run.effort}</text>`;
+        })}
+      </g>
+      ${placed.map(point => html`<g class="point${point.beatenBy && " beaten"}${point.run.reference && " reference"}" data-point="${
+        point.number}" tabindex="0" role="img" aria-label="${[words.run(point.run) + (point.run.reference ? words.space + words.reference : ""),
+          figures(words, point.run), standing(point, words)].join(words.stop + words.space)}">
+        <circle class="hit" cx="${at(point.x)}" cy="${at(point.y)}" r="16"/>
+        <circle class="ring" cx="${at(point.x)}" cy="${at(point.y)}" r="8"/>
+        <circle class="mark" cx="${at(point.x)}" cy="${at(point.y)}" r="${point.beatenBy ? 4 : 5}"/>
+      </g>`)}
+    </svg><div class="tip" hidden></div>`);
+  }
+
+  function tip(state, cost, language, number) {
+    const words = WORDS[language];
+    const point = compare(study(state.data).completed, cost).points[number];
+    return String(html`<b>${words.run(point.run)}${point.run.reference && words.space + words.reference}</b>
+      <span>${figures(words, point.run)}</span><span>${standing(point, words)}</span>`);
+  }
+
+  /* In the browser */
+
+  function start() {
+    const part = id => document.getElementById(id), body = part("results");
+    const language = () => location.hash === "#ja" ? "ja" : "en";
+    let state = {}, drawnAt = 0;
+
+    function drawCharts() {
+      drawnAt = body.clientWidth;
+      for (const plot of body.querySelectorAll(".plot")) {
+        plot.innerHTML = draw(state, plot.dataset.cost, language(), Math.max(240, plot.clientWidth));
+      }
+    }
+    function render() {
+      const page = show(state, language());
+      const open = new Set([...body.querySelectorAll("details[open]")].map(details => details.dataset.model));
+      document.documentElement.lang = language();
+      document.title = page.title;
+      part("heading").textContent = page.heading;
+      part("lead").textContent = page.lead;
+      Object.assign(part("switch"), { textContent: page.other.name, lang: page.other.lang, href: `#${page.other.lang}` });
+      body.innerHTML = page.body;
+      for (const details of body.querySelectorAll("details")) details.open = open.has(details.dataset.model);
+      drawCharts();
+    }
+    function hideTips() {
+      for (const box of body.querySelectorAll(".tip")) box.hidden = true;
+    }
+    function showTip(point) {
+      hideTips();
+      const plot = point.closest(".plot"), box = plot.querySelector(".tip"), mark = point.querySelector(".mark");
+      const x = Number(mark.getAttribute("cx")), y = Number(mark.getAttribute("cy"));
+      box.innerHTML = tip(state, plot.dataset.cost, language(), Number(point.dataset.point));
+      box.hidden = false;
+      box.style.left = `${Math.max(0, Math.min(x - box.offsetWidth / 2, plot.clientWidth - box.offsetWidth))}px`;
+      box.style.top = `${y - box.offsetHeight - 16 < 0 ? y + 16 : y - box.offsetHeight - 16}px`;
+    }
+    const pointOf = event => event.target.closest(".point");
+
+    body.addEventListener("pointerover", event => pointOf(event) && showTip(pointOf(event)));
+    // A finger leaves the point as soon as it lifts; only a mouse moving away closes the numbers.
+    body.addEventListener("pointerout", event => event.pointerType === "mouse" && pointOf(event) && hideTips());
+    body.addEventListener("focusin", event => pointOf(event) && showTip(pointOf(event)));
+    body.addEventListener("focusout", hideTips);
+    document.addEventListener("click", event => pointOf(event) ? showTip(pointOf(event)) : hideTips());
+    document.addEventListener("keydown", event => event.key === "Escape" && hideTips());
+    body.addEventListener("change", async event => {
+      const [file] = event.target.files || [];
+      if (!file) return;
+      state = read(await file.text());
+      render();
+    });
+    window.addEventListener("hashchange", render);
+    new ResizeObserver(() => state.data && body.clientWidth !== drawnAt && drawCharts()).observe(body);
+
+    render();
+    // Ask the server each time, so results added since the last visit appear.
+    load(location.protocol, name => fetch(name, { cache: "no-cache" })).then(found => { state = found; render(); });
+  }
+
+  return { load, read, study, compare, show, layout, draw, tip, start };
+})();
+
+if (typeof document !== "undefined") resultsPage.start();
+</script>
+</body>
+</html>

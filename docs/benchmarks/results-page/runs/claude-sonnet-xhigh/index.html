@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model results</title>
+<style>
+/* Colour and type values, copied from experience/tokens.css because this page loads no other file.
+   The orange of the frontier is this page's own, to stand out from that blue.
+   Only this block writes a colour or a type value. */
+:root {
+  color-scheme: light dark;
+  --md-sys-color-primary: #5050b0;
+  --md-sys-color-surface: #f2f7ff;
+  --md-sys-color-on-surface: #292f36;
+  --md-sys-color-on-surface-variant: #565c64;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container: #e1e9f3;
+  --md-sys-color-outline: #71777f;
+  --md-sys-color-outline-variant: #a7aeb6;
+  --md-sys-color-error: #b41340;
+  --page-color-frontier: #e8590c;
+  --md-ref-typeface-plain: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --md-sys-typescale-headline-small-size: 1.5rem;
+  --md-sys-typescale-headline-small-line-height: 2rem;
+  --md-sys-typescale-title-medium-size: 1rem;
+  --md-sys-typescale-title-medium-line-height: 1.5rem;
+  --md-sys-typescale-title-medium-weight: 500;
+  --md-sys-typescale-body-medium-size: 0.875rem;
+  --md-sys-typescale-body-medium-line-height: 1.25rem;
+  --md-sys-typescale-label-medium-size: 0.75rem;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-full: 9999px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --md-sys-color-primary: #a5a5ff;
+    --md-sys-color-surface: #080f15;
+    --md-sys-color-on-surface: #e8eef7;
+    --md-sys-color-on-surface-variant: #a5acb4;
+    --md-sys-color-surface-container-lowest: #000000;
+    --md-sys-color-surface-container: #131a22;
+    --md-sys-color-outline: #70767e;
+    --md-sys-color-outline-variant: #424950;
+    --md-sys-color-error: #ff6e84;
+    --page-color-frontier: #ff922b;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-ref-typeface-plain);
+  font-size: var(--md-sys-typescale-body-medium-size);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+}
+.page { max-width: 960px; margin: 0 auto; padding: 16px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+h1 { font-size: var(--md-sys-typescale-headline-small-size); line-height: var(--md-sys-typescale-headline-small-line-height); margin: 8px 0; }
+h2, h3 { font-size: var(--md-sys-typescale-title-medium-size); line-height: var(--md-sys-typescale-title-medium-line-height); font-weight: var(--md-sys-typescale-title-medium-weight); }
+h2 { margin: 32px 0 4px; }
+h3 { margin: 0 0 8px; }
+p { margin: 4px 0 8px; }
+.quiet { color: var(--md-sys-color-on-surface-variant); }
+button { font: inherit; color: inherit; cursor: pointer; }
+.pill {
+  background: transparent;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-full);
+  padding: 8px 16px;
+  white-space: nowrap;
+}
+:focus-visible { outline: 3px solid var(--md-sys-color-primary); outline-offset: 2px; }
+.scroll { overflow-x: auto; background: var(--md-sys-color-surface-container-lowest); border-radius: var(--md-sys-shape-corner-medium); }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--md-sys-color-outline-variant); vertical-align: top; }
+th { font-size: var(--md-sys-typescale-label-medium-size); color: var(--md-sys-color-on-surface-variant); }
+tbody th { font-size: inherit; color: inherit; }
+.number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.open-row { background: none; border: 0; padding: 0; font-weight: var(--md-sys-typescale-title-medium-weight); white-space: nowrap; }
+.open-row::before { content: "\25B8"; display: inline-block; width: 1.2em; }
+.open-row[aria-expanded="true"]::before { content: "\25BE"; }
+.tag {
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-full);
+  font-size: var(--md-sys-typescale-label-medium-size);
+  white-space: nowrap;
+}
+.detail > td { background: var(--md-sys-color-surface-container); padding: 4px 12px 12px; }
+.failed { color: var(--md-sys-color-error); }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
+figure { margin: 0; padding: 12px; background: var(--md-sys-color-surface-container-lowest); border-radius: var(--md-sys-shape-corner-medium); }
+svg { display: block; width: 100%; height: auto; }
+.grid { stroke: var(--md-sys-color-outline-variant); stroke-width: 1; opacity: 0.6; }
+.tick, .axis-name { fill: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-label-medium-size); }
+.name { fill: var(--md-sys-color-on-surface); font-size: var(--md-sys-typescale-label-medium-size); }
+.frontier-line { fill: none; stroke: var(--page-color-frontier); stroke-width: 3; }
+.hit { fill: transparent; }
+.mark { fill: var(--md-sys-color-outline); opacity: 0.8; }
+.front .mark { fill: var(--page-color-frontier); opacity: 1; stroke: var(--md-sys-color-surface-container-lowest); stroke-width: 2; }
+.reference .mark { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-outline); stroke-width: 2.5; }
+.front.reference .mark { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--page-color-frontier); }
+.point:focus-visible { outline: none; }
+.point:focus-visible .mark { stroke: var(--md-sys-color-on-surface); stroke-width: 3; opacity: 1; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { width: 16px; height: 16px; }
+#tip {
+  position: absolute;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: var(--md-sys-shape-corner-small);
+  background: var(--md-sys-color-on-surface);
+  color: var(--md-sys-color-surface);
+  white-space: pre-line;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1 id="title">Model results</h1>
+    <button id="language" class="pill" type="button" lang="ja">日本語</button>
+  </header>
+  <noscript>
+    <p>This page needs JavaScript. The figures are in <a href="results.json">results.json</a>.</p>
+    <p lang="ja">このページには JavaScript が必要です。数値は <a href="results.json">results.json</a> にあります。</p>
+  </noscript>
+  <p id="purpose"></p>
+
+  <section id="chooser" aria-live="polite" hidden>
+    <p id="message"></p>
+    <button id="choose" class="pill" type="button">Choose results.json</button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+  </section>
+
+  <main id="content" hidden>
+    <p id="measured" class="quiet"></p>
+
+    <h2 id="models-heading"></h2>
+    <p id="models-hint" class="quiet"></p>
+    <div id="models" class="scroll"></div>
+    <p id="not-callable" class="quiet"></p>
+
+    <h2 id="charts-heading"></h2>
+    <p id="charts-hint" class="quiet"></p>
+    <div id="charts" class="charts">
+      <figure><h3 id="tokens-title"></h3><div id="tokens-chart"></div></figure>
+      <figure><h3 id="time-title"></h3><div id="time-chart"></div></figure>
+    </div>
+    <p id="legend" class="legend"></p>
+  </main>
+  <div id="tip" role="tooltip" hidden></div>
+</div>
+
+<script>
+"use strict";
+
+const WORDS = {
+  en: {
+    other: "日本語", otherLang: "ja",
+    title: "Model results",
+    purpose: "Which models, and from which reasoning effort, complete a small real task.",
+    reading: "Reading results.json…",
+    unreadable: "This page could not read results.json next to it. A browser blocks that when the page is opened straight from disk, and the file may be missing. Choose the file to see the results.",
+    choose: "Choose results.json",
+    notJSON: "That file is not valid JSON.",
+    noRows: "That file has no list of models (\"rows\").",
+    noModel: "Row {0} of that file has no model name.",
+    notList: "Row {0} of that file: \"{1}\" is not a list.",
+    notCallableNotList: "That file's \"notCallable\" is not a list.",
+    noEffort: "Row {0} of that file: result {1} has no effort.",
+    task: "Task", date: "Results of", version: "DDL version",
+    modelsHeading: "Which model, from which effort",
+    modelsHint: "Open a model to see every effort it offers.",
+    model: "Model", host: "Host", from: "Works from", tokens: "Tokens", time: "Time", quality: "Quality",
+    reference: "reference", pending: "pending", unmeasured: "not measured", didNotComplete: "did not complete",
+    noResult: "no result", noModels: "No models yet.",
+    effort: "Effort", outcome: "Outcome", draft: "Draft", realize: "Realize", corrections: "Corrections",
+    completed: "completed", failed: "failed", stoppedAt: "stopped at {0}",
+    notCallable: "Could not be called: {0}",
+    chartsHeading: "Quality against cost",
+    chartsHint: "Higher and further left is better. A run is on the Pareto frontier when no other run is at least as good on both and better on one.",
+    tokensTitle: "Quality against tokens", timeTitle: "Quality against time",
+    tokensAxis: "Tokens", timeAxis: "Time (minutes)", qualityAxis: "Quality",
+    nothing: "Nothing to plot yet: there is no completed run.",
+    onFrontier: "On the frontier", beaten: "Beaten by another run", referenceRun: "Reference run (hollow)",
+    tipTokens: "{0} tokens", tipQuality: "quality {0}",
+    seconds: "{0} s", minutes: "{0} min", hours: "{0} h", hoursMinutes: "{0} h {1} min"
+  },
+  ja: {
+    other: "English", otherLang: "en",
+    title: "モデル別の結果",
+    purpose: "小さな実タスクを、どのモデルがどの推論レベルから完了できるか。",
+    reading: "results.json を読み込んでいます…",
+    unreadable: "このページは隣の results.json を読み込めませんでした。ディスクから直接開くとブラウザーが読み込みを止めます。ファイルがない場合もあります。ファイルを選ぶと結果を表示します。",
+    choose: "results.json を選ぶ",
+    notJSON: "このファイルは JSON として読めません。",
+    noRows: "このファイルにはモデルの一覧（rows）がありません。",
+    noModel: "このファイルの {0} 行目にモデル名がありません。",
+    notList: "このファイルの {0} 行目の「{1}」が一覧になっていません。",
+    notCallableNotList: "このファイルの「notCallable」が一覧になっていません。",
+    noEffort: "このファイルの {0} 行目、{1} 件目の結果に推論レベルがありません。",
+    task: "課題", date: "結果の日付", version: "DDL バージョン",
+    modelsHeading: "どのモデルが、どの推論レベルから",
+    modelsHint: "モデル名を開くと、そのモデルのすべての推論レベルが見られます。",
+    model: "モデル", host: "実行環境", from: "完了できる最低レベル", tokens: "トークン", time: "時間", quality: "品質",
+    reference: "参考", pending: "測定待ち", unmeasured: "未測定", didNotComplete: "完了せず",
+    noResult: "結果なし", noModels: "モデルはまだありません。",
+    effort: "推論レベル", outcome: "結果", draft: "Draft", realize: "Realize", corrections: "修正回数",
+    completed: "完了", failed: "失敗", stoppedAt: "{0} で停止",
+    notCallable: "呼び出せなかったモデル: {0}",
+    chartsHeading: "コストと品質",
+    chartsHint: "上にあって左にあるほど良い結果です。両方で同じ以上、かつ片方で上回る実行がほかにない点が、パレートフロンティア上の点です。",
+    tokensTitle: "トークン数と品質", timeTitle: "時間と品質",
+    tokensAxis: "トークン数", timeAxis: "時間（分）", qualityAxis: "品質",
+    nothing: "まだ描けるものがありません。完了した実行がありません。",
+    onFrontier: "フロンティア上", beaten: "ほかの実行に劣る", referenceRun: "参考の実行（白抜き）",
+    tipTokens: "{0} トークン", tipQuality: "品質 {0}",
+    seconds: "{0}秒", minutes: "{0}分", hours: "{0}時間", hoursMinutes: "{0}時間{1}分"
+  }
+};
+
+const $ = (id) => document.getElementById(id);
+const DASH = "—";
+
+let language = location.hash === "#ja" ? "ja" : "en";
+let results = null;
+let message = ["reading"];
+const opened = new Set();
+
+const say = (key, ...values) => WORDS[language][key].replace(/\{(\d)\}/g, (_, n) => values[n]);
+const escapeText = (value) => String(value).replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c]);
+const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const shown = (value) => (value === undefined || value === null || value === "" ? DASH : escapeText(value));
+
+function tokenText(n) {
+  if (!isNumber(n)) return DASH;
+  if (n >= 999500) return +(n / 1e6).toFixed(1) + "M";
+  return n >= 1000 ? Math.round(n / 1000) + "k" : String(n);
+}
+
+function timeText(seconds) {
+  if (!isNumber(seconds)) return DASH;
+  if (seconds < 60) return say("seconds", Math.round(seconds));
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return say("minutes", minutes);
+  const hours = Math.floor(minutes / 60);
+  return minutes % 60 ? say("hoursMinutes", hours, minutes % 60) : say("hours", hours);
+}
+
+const scoreText = (n) => (isNumber(n) ? String(+n.toFixed(1)) : DASH);
+
+/* What is wrong with a parsed file, as [message key, values]; null when it can be shown. */
+function problemIn(data) {
+  if (!isObject(data) || !Array.isArray(data.rows)) return ["noRows"];
+  if (data.notCallable != null && !Array.isArray(data.notCallable)) return ["notCallableNotList"];
+  for (const [i, row] of data.rows.entries()) {
+    if (!isObject(row) || typeof row.model !== "string" || !row.model) return ["noModel", i + 1];
+    for (const key of ["efforts", "pairs"]) {
+      if (row[key] != null && !Array.isArray(row[key])) return ["notList", i + 1, key];
+    }
+    for (const [j, run] of (row.pairs || []).entries()) {
+      if (!isObject(run) || typeof run.effort !== "string") return ["noEffort", i + 1, j + 1];
+    }
+  }
+  return null;
+}
+
+const runsOf = (row) => row.pairs || [];
+/* Every effort the model offers, lowest first, including one that only a result names. */
+const effortsOf = (row) => [...new Set([...(row.efforts || []), ...runsOf(row).map((run) => run.effort)])];
+
+/* The lowest effort that completes the task: the file's "from", else the lowest completed result. */
+function fromOf(row) {
+  if (row.from) return row.from;
+  return effortsOf(row).find((effort) => runsOf(row).some((run) => run.effort === effort && run.result === "pass")) || null;
+}
+
+function runAtFrom(row) {
+  const from = fromOf(row);
+  const at = runsOf(row).filter((run) => run.effort === from);
+  return at.find((run) => run.result === "pass") || at[0] || {};
+}
+
+/* Models that complete the task first, fewest tokens first; the others keep the file's order. */
+function ordered(rows) {
+  const cost = (row) => (isNumber(runAtFrom(row).tokens) ? runAtFrom(row).tokens : Number.MAX_VALUE);
+  const working = rows.filter((row) => fromOf(row)).sort((a, b) => cost(a) - cost(b));
+  return [...working, ...rows.filter((row) => !fromOf(row))];
+}
+
+function whyNoEffort(row) {
+  if (row.status === "pending") return say("pending");
+  if (row.status === "unmeasured") return say("unmeasured");
+  return runsOf(row).some((run) => run.result === "fail") ? say("didNotComplete") : say("noResult");
+}
+
+function statusTag(row) {
+  if (row.status === "reference") return "<span class=\"tag\">" + say("reference") + "</span>";
+  const known = ["measured", "pending", "unmeasured"];
+  return row.status && !known.includes(row.status) ? "<span class=\"tag\">" + escapeText(row.status) + "</span>" : "";
+}
+
+function outcomeCell(run) {
+  if (run.result === "pass") return say("completed");
+  if (run.result !== "fail") return shown(run.result);
+  const parts = [say("failed")];
+  if (run.step !== undefined && run.step !== null && run.step !== "") parts.push(say("stoppedAt", escapeText(run.step)));
+  if (run.reason) parts.push(escapeText(run.reason));
+  return "<span class=\"failed\">" + parts.join(" · ") + "</span>";
+}
+
+const headings = (keys, numbers) => "<thead><tr>" + keys.map((key) =>
+  "<th scope=\"col\"" + (numbers.includes(key) ? " class=\"number\"" : "") + ">" + say(key) + "</th>").join("") + "</tr></thead>";
+const numberCell = (text) => "<td class=\"number\">" + text + "</td>";
+
+function effortTable(row) {
+  const numbers = ["tokens", "time", "quality", "draft", "realize", "corrections"];
+  const lines = effortsOf(row).flatMap((effort) => {
+    const runs = runsOf(row).filter((run) => run.effort === effort);
+    if (!runs.length) {
+      return ["<tr><th scope=\"row\">" + escapeText(effort) + "</th><td class=\"quiet\">" + say("noResult") + "</td>" +
+        numberCell(DASH).repeat(numbers.length) + "</tr>"];
+    }
+    return runs.map((run) => "<tr><th scope=\"row\">" + escapeText(effort) + "</th><td>" + outcomeCell(run) + "</td>" +
+      [tokenText(run.tokens), timeText(run.seconds), scoreText(run.quality), scoreText(run.draft),
+        scoreText(run.realize), scoreText(run.corrections)].map(numberCell).join("") + "</tr>");
+  });
+  return "<div class=\"scroll\"><table>" + headings(["effort", "outcome", ...numbers], numbers) +
+    "<tbody>" + lines.join("") + "</tbody></table></div>";
+}
+
+function modelTable(rows) {
+  if (!rows.length) return "<p>" + say("noModels") + "</p>";
+  const body = ordered(rows).map((row) => {
+    const at = rows.indexOf(row);
+    const open = opened.has(at);
+    const from = fromOf(row);
+    const run = from ? runAtFrom(row) : {};
+    return "<tr><th scope=\"row\"><button type=\"button\" class=\"open-row\" data-row=\"" + at + "\" aria-expanded=\"" +
+      open + "\">" + escapeText(row.model) + "</button>" + statusTag(row) + "</th><td>" + shown(row.host) + "</td>" +
+      "<td>" + (from ? escapeText(from) : "<span class=\"quiet\">" + whyNoEffort(row) + "</span>") + "</td>" +
+      numberCell(tokenText(run.tokens)) + numberCell(timeText(run.seconds)) + numberCell(scoreText(run.quality)) +
+      "</tr><tr class=\"detail\"" + (open ? "" : " hidden") + "><td colspan=\"6\">" + effortTable(row) + "</td></tr>";
+  });
+  return "<table>" + headings(["model", "host", "from", "tokens", "time", "quality"], ["tokens", "time", "quality"]) +
+    "<tbody>" + body.join("") + "</tbody></table>";
+}
+
+/* One point per completed run that has both numbers; runs that fall on the same spot share a point. */
+function pointsFor(rows, field) {
+  const spots = new Map();
+  for (const row of rows) {
+    for (const run of runsOf(row)) {
+      if (run.result !== "pass" || !isNumber(run[field]) || !isNumber(run.quality)) continue;
+      const key = run[field] + " " + run.quality;
+      if (!spots.has(key)) spots.set(key, { cost: run[field], quality: run.quality, runs: [] });
+      spots.get(key).runs.push({ row, run });
+    }
+  }
+  const points = [...spots.values()].sort((a, b) => a.cost - b.cost || a.quality - b.quality);
+  for (const point of points) {
+    point.front = !points.some((other) => other.cost <= point.cost && other.quality >= point.quality &&
+      (other.cost < point.cost || other.quality > point.quality));
+    point.reference = point.runs.every(({ row }) => row.status === "reference");
+  }
+  return points;
+}
+
+const WIDTH = 400, HEIGHT = 300, LEFT = 40, RIGHT = 12, TOP = 12, BOTTOM = 40;
+
+function roundStep(span) {
+  const power = 10 ** Math.floor(Math.log10(span / 4));
+  const factor = span / 4 / power;
+  return (factor <= 1 ? 1 : factor <= 2 ? 2 : factor <= 5 ? 5 : 10) * power;
+}
+
+function ticks(low, high) {
+  const step = roundStep(high - low);
+  const marks = [];
+  for (let n = Math.ceil(low / step); n * step <= high + step / 1e6; n++) marks.push(+(n * step).toPrecision(12));
+  return marks;
+}
+
+/* Names each frontier point beside it: level with the point where there is room, the left side first
+   because the step line never passes there at the point's own height; else a little higher or lower.
+   A name covers no point, other name or part of the line. Runs that share a point get a line each. */
+function placeNames(points) {
+  const front = points.filter((point) => point.front);
+  const taken = points.map((p) => ({ x1: p.x - 7, x2: p.x + 7, y1: p.y - 7, y2: p.y + 7 }));
+  for (let i = 1; i < front.length; i++) {
+    const from = front[i - 1], to = front[i];
+    taken.push({ x1: from.x, x2: to.x, y1: from.y - 1.5, y2: from.y + 1.5 },
+      { x1: to.x - 1.5, x2: to.x + 1.5, y1: to.y, y2: from.y });
+  }
+  const names = [];
+  for (const p of front) {
+    const lines = p.runs.map(({ row, run }) => row.model + " · " + run.effort);
+    const width = Math.max(...lines.map((line) => line.length)) * 6.4;
+    const half = (lines.length - 1) * 7;
+    const places = [0, -14, 14, -28, 28].flatMap((shift) => [
+      { x: p.x - 10, y: p.y + 4 + shift, anchor: "end", x1: p.x - 10 - width },
+      { x: p.x + 10, y: p.y + 4 + shift, anchor: "start", x1: p.x + 10 }
+    ]).concat(
+      { x: p.x, y: p.y - 11 - half, anchor: "middle", x1: p.x - width / 2 },
+      { x: p.x, y: p.y + 21 + half, anchor: "middle", x1: p.x - width / 2 });
+    const fits = places.map((place) => ({ ...place, x2: place.x1 + width,
+      y1: place.y - half - 10, y2: place.y + half + 3 }))
+      .find((box) => box.x1 >= LEFT && box.x2 <= WIDTH && box.y1 >= 0 && box.y2 <= HEIGHT - BOTTOM &&
+        !taken.some((other) => box.x1 < other.x2 && box.x2 > other.x1 && box.y1 < other.y2 && box.y2 > other.y1));
+    if (!fits) continue;
+    taken.push(fits);
+    lines.forEach((line, i) => names.push("<text class=\"name\" x=\"" + fits.x.toFixed(1) + "\" y=\"" +
+      (fits.y - half + i * 14).toFixed(1) + "\" text-anchor=\"" + fits.anchor + "\">" + escapeText(line) + "</text>"));
+  }
+  return names.join("");
+}
+
+function chart(rows, field, unit, axisName) {
+  const points = pointsFor(rows, field);
+  if (!points.length) return "<p class=\"quiet\">" + say("nothing") + "</p>";
+
+  /* Cost starts at zero so that distances compare; quality spans only what was measured. */
+  const costHigh = Math.max(...points.map((p) => p.cost / unit)) * 1.08 || 1;
+  const qualities = points.map((p) => p.quality);
+  let low = Math.floor((Math.min(...qualities) - 4) / 5) * 5;
+  let high = Math.ceil((Math.max(...qualities) + 4) / 5) * 5;
+  if (Math.min(...qualities) >= 0) low = Math.max(low, 0);
+  if (Math.max(...qualities) <= 100) high = Math.min(high, 100);
+  if (high <= low) high = low + 10;
+
+  const x = (cost) => LEFT + (cost / unit / costHigh) * (WIDTH - LEFT - RIGHT);
+  const y = (quality) => TOP + ((high - quality) / (high - low)) * (HEIGHT - TOP - BOTTOM);
+  for (const p of points) { p.x = x(p.cost); p.y = y(p.quality); }
+
+  const across = ticks(0, costHigh).map((mark) => {
+    const px = x(mark * unit).toFixed(1);
+    return "<line class=\"grid\" x1=\"" + px + "\" x2=\"" + px + "\" y1=\"" + TOP + "\" y2=\"" + (HEIGHT - BOTTOM) + "\"/>" +
+      "<text class=\"tick\" x=\"" + px + "\" y=\"" + (HEIGHT - BOTTOM + 16) + "\" text-anchor=\"middle\">" +
+      (field === "tokens" ? tokenText(mark) : mark) + "</text>";
+  }).join("");
+  const up = ticks(low, high).map((mark) => {
+    const py = y(mark).toFixed(1);
+    return "<line class=\"grid\" x1=\"" + LEFT + "\" x2=\"" + (WIDTH - RIGHT) + "\" y1=\"" + py + "\" y2=\"" + py + "\"/>" +
+      "<text class=\"tick\" x=\"" + (LEFT - 6) + "\" y=\"" + (+py + 4) + "\" text-anchor=\"end\">" + mark + "</text>";
+  }).join("");
+
+  /* A step line: between two frontier points, more cost buys nothing better than the cheaper one. */
+  const line = points.filter((p) => p.front).map((p, i) => (i ? "H" + p.x.toFixed(1) + "V" + p.y.toFixed(1)
+    : "M" + p.x.toFixed(1) + " " + p.y.toFixed(1))).join("");
+
+  const marks = points.map((p) => {
+    const tip = p.runs.map(({ row, run }) => row.model + " · " + run.effort +
+      (row.status === "reference" ? " (" + say("reference") + ")" : "") + "\n" +
+      [say("tipTokens", tokenText(run.tokens)), timeText(run.seconds), say("tipQuality", scoreText(run.quality))].join(", "))
+      .concat(p.front ? [say("onFrontier")] : [say("beaten")]).join("\n");
+    return "<g class=\"point" + (p.front ? " front" : "") + (p.reference ? " reference" : "") + "\" tabindex=\"0\" role=\"img\"" +
+      " aria-label=\"" + escapeText(tip) + "\" data-tip=\"" + escapeText(tip) + "\" data-cost=\"" + p.cost +
+      "\" data-quality=\"" + p.quality + "\">" +
+      "<circle class=\"hit\" cx=\"" + p.x.toFixed(1) + "\" cy=\"" + p.y.toFixed(1) + "\" r=\"14\"/>" +
+      "<circle class=\"mark\" cx=\"" + p.x.toFixed(1) + "\" cy=\"" + p.y.toFixed(1) + "\" r=\"6\"/></g>";
+  }).join("");
+
+  return "<svg viewBox=\"0 0 " + WIDTH + " " + HEIGHT + "\" role=\"group\" aria-label=\"" + escapeText(axisName) + "\">" +
+    across + up +
+    "<text class=\"axis-name\" x=\"" + (WIDTH - RIGHT) + "\" y=\"" + (HEIGHT - 6) + "\" text-anchor=\"end\">" + axisName + " →</text>" +
+    "<text class=\"axis-name\" x=\"4\" y=\"" + (HEIGHT - 6) + "\">↑ " + say("qualityAxis") + "</text>" +
+    "<path class=\"frontier-line\" d=\"" + line + "\"/>" + marks + placeNames(points) + "</svg>";
+}
+
+function legend() {
+  const key = (classes, label) => "<span><svg viewBox=\"0 0 16 16\" aria-hidden=\"true\"><g class=\"" + classes +
+    "\"><circle class=\"mark\" cx=\"8\" cy=\"8\" r=\"6\"/></g></svg>" + label + "</span>";
+  return key("front", say("onFrontier")) + key("", say("beaten")) + key("front reference", say("referenceRun"));
+}
+
+function render() {
+  document.documentElement.lang = language;
+  document.title = say("title");
+  $("title").textContent = say("title");
+  $("purpose").textContent = say("purpose");
+  $("language").textContent = say("other");
+  $("language").setAttribute("lang", say("otherLang"));
+  $("choose").textContent = say("choose");
+  $("tip").hidden = true;
+
+  $("content").hidden = !results;
+  $("chooser").hidden = !!results;
+  if (!results) {
+    $("message").textContent = say(...message);
+    $("choose").hidden = message[0] === "reading";
+    return;
+  }
+
+  $("measured").textContent = [["task", results.problem], ["date", results.generated], ["version", results.ddl]]
+    .map(([key, value]) => say(key) + ": " + (value || DASH)).join(" · ");
+  $("models-heading").textContent = say("modelsHeading");
+  $("models-hint").textContent = say("modelsHint");
+  $("models").innerHTML = modelTable(results.rows);
+  const uncalled = results.notCallable || [];
+  $("not-callable").textContent = uncalled.length ? say("notCallable", uncalled.join(", ")) : "";
+  $("charts-heading").textContent = say("chartsHeading");
+  $("charts-hint").textContent = say("chartsHint");
+  $("tokens-title").textContent = say("tokensTitle");
+  $("time-title").textContent = say("timeTitle");
+  $("tokens-chart").innerHTML = chart(results.rows, "tokens", 1, say("tokensAxis"));
+  $("time-chart").innerHTML = chart(results.rows, "seconds", 60, say("timeAxis"));
+  $("legend").innerHTML = legend();
+}
+
+function refuse(...why) {
+  results = null;
+  message = why;
+  render();
+}
+
+function show(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (error) {
+    refuse("notJSON");
+    return;
+  }
+  const problem = problemIn(data);
+  if (problem) {
+    refuse(...problem);
+    return;
+  }
+  results = data;
+  opened.clear();
+  render();
+}
+
+async function load() {
+  let text;
+  try {
+    const reply = await fetch("results.json", { cache: "no-store" });
+    if (!reply.ok) throw new Error(reply.status);
+    text = await reply.text();
+  } catch (error) {
+    refuse("unreadable");
+    return;
+  }
+  show(text);
+}
+
+$("language").addEventListener("click", () => {
+  language = language === "en" ? "ja" : "en";
+  render();
+});
+$("choose").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  const text = await file.text();
+  $("file").value = "";
+  show(text);
+});
+
+$("models").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-row]");
+  if (!button) return;
+  const at = Number(button.getAttribute("data-row"));
+  const open = !opened.has(at);
+  if (open) opened.add(at); else opened.delete(at);
+  button.setAttribute("aria-expanded", String(open));
+  button.closest("tr").nextElementSibling.hidden = !open;
+});
+
+function showTip(event) {
+  const point = event.target.closest(".point");
+  if (!point) return;
+  const tip = $("tip");
+  tip.textContent = point.getAttribute("data-tip");
+  tip.hidden = false;
+  const box = point.getBoundingClientRect();
+  /* Placed on the document, so it stays with its point while the page scrolls to the focused point. */
+  const left = Math.min(box.left, document.documentElement.clientWidth - tip.offsetWidth - 8);
+  tip.style.left = Math.max(8, left) + scrollX + "px";
+  tip.style.top = (box.top > tip.offsetHeight + 8 ? box.top - tip.offsetHeight - 4 : box.bottom + 4) + scrollY + "px";
+}
+const hideTip = () => { $("tip").hidden = true; };
+for (const [shows, hides] of [["pointerover", "pointerout"], ["focusin", "focusout"]]) {
+  $("charts").addEventListener(shows, showTip);
+  $("charts").addEventListener(hides, hideTip);
+}
+addEventListener("keydown", (event) => { if (event.key === "Escape") hideTip(); });
+
+render();
+load();
+</script>
+</body>
+</html>

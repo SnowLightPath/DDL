@@ -690,7 +690,7 @@ PINS = {
             "Cards unasked, Queued to Building: what was just said, then defects, then small features.",
             "**Fix:** Record, not reproduce: a failing test from the Field record, then the fix. Cards are the "
             "units of Parallel work. A version takes 10–20 minutes, its longest Card's; a Card not fitting moves "
-            "to the next version at once, reason and estimate on it.",
+            "to the next version, reason on it, any estimate from records.",
             Nested("**Fix:**",
                    "Choose: stop before building only to change a Binding Decision or an existing Experience "
                    "sentence, or for the irreversible: label it Choose, queue its question holding that Card alone "
@@ -706,7 +706,7 @@ PINS = {
                    "record shows them, then count as the human's, a Ruling first. Each fix enters a version only "
                    "past its own Impact review."),
             "**Solved:** Past the Turn gate and its Impact review, a version's Cards close unasked; silence answers "
-            "for now. Said again, the same Card reopens (`again`), a Sentinel catching it first, label Try. A "
+            "for now. Said again, the same Card reopens (`again`), a Sentinel catching it first, its fix pitched. A "
             "Verdict, when something bothers: OK closes, NG takes a word. At each version's start and Card close, "
             "write "
             "on the Card from the newest Field record, counted as the diagnosis was, whether the symptom returned "
@@ -737,10 +737,10 @@ PINS = {
         ),
         "Formats": (
             "Turn mandate: preparation `turn: true` (Approval Formats); from the contract the gate builds its paths, "
-            "classes `build`, `test`, `check`, `snapshot`, `commit`, `card`, `deliver`, `rollback`, days × 1440 "
-            "minutes, 3 fix attempts. The lead may edit a notebook file it covers, never `## Turn`.",
+            "classes `build`, `test`, `check`, `snapshot`, `commit`, `card`, `deliver`, `rollback`, days, 3 fix "
+            "attempts. The lead may edit a notebook file it covers, never `## Turn`.",
             "Classes (Run Formats): `card`: `gh issue create|comment|edit|close|reopen|view|list`, `gh label "
-            "create|edit|list`, with `--repo <the contract's>`, a body by `--body-file <root path>` or `--body`, no "
+            "create|edit|list`, `--repo <the contract's>`, a body by `--body-file <root|temp path>` or `--body`, no "
             "`GH_REPO`, `GH_HOST` or `gh api`, the lead's own conversation only; `deliver`, `rollback`: the "
             "contract's command, whitespace collapsed. Other `gh` stays an exit.",
         ),
@@ -817,7 +817,8 @@ PINS = {
             "| Session start | The `AGENTS.md` chain (global, then the project root down to the working "
             "directory) is read once per run before any work; memories are injected when `memories.use_memories` "
             "is on. In a DDL project whose root has no `AGENTS.md` the SessionStart hook says so, and the gate's "
-            "`status` and doctor name the missing file (`Instruction file: none for codex (AGENTS.md); …`). |",
+            "`status` and doctor name the missing file (`Instruction file: none for codex (AGENTS.md); …`). In Sonata "
+            "it names the Sonata sheet once. |",
             '| Saved output | `python3 "$HOME/.codex/hooks/ddl_gate.py" keep [--run <N-id>] [--item <id>] '
             "[--language en|ja] [--cwd <dir>] -- <command>…`, or the project copy (Adapter paths); `validate "
             "[V<n>…] [--all]` takes them too. Options only before the first `--` (`--cwd`: run in "
@@ -831,22 +832,22 @@ PINS = {
     },
     "hosts/codex/approval.md": {
         "Mapping": (
-            "| Receipt | Async `accepted: true` is a receipt, not an answer: give no final message after it and "
-            "hold the turn with `sleep` (`duration_ms`, at most 12 hours a call, again when one runs out) until "
-            "the reply arrives in the same turn. |",
-            "| Timeout | Turn completion can clear the question (Observed): a screen without `sleep` cannot "
-            "collect approval (`interface unavailable`). |",
+            "| Receipt | Async `accepted: true` is a receipt, not an answer: give no final message after it; wait "
+            "with `sleep` (`duration_ms`) until the reply arrives in the same turn (Timeout). |",
+            "| Timeout | Turn completion clears the question (Observed): the Stop hook holds the turn while an asked "
+            "question waits, for a set time, then says it closed; at the next prompt, answer, then offer it again "
+            "in one line. |",
             "| Human input boundary | An `item_completed` `UserMessage`: the reply, in the held turn or recognized "
             "by `UserPromptSubmit` after a turn's end, or a mid-turn message (Observed). Not one, so the wait "
             "stays: a prompt whose payload names a child agent (`agent_id`; ledger rule `agent`), a Card comment "
             "`gh` returns, and a turn that `codex exec` or its `resume` started (trigger `exec`, Observed; rule "
-            "`exec`), where a reply envelope is never an answer. An unknown trigger is the human's. |",
+            "`exec`), whose reply ends saying a question waits. An unknown trigger is the human's. |",
         ),
     },
     "hosts/codex/git-review.md": {
         "Mapping": (
             "| `nativeRequest` | Unchanged as the `request_user_input_async` arguments (`title` with the five "
-            "lines, option labels; no descriptions or selection mode); after the receipt hold the turn "
+            "lines, option labels; no descriptions or selection mode); after the receipt wait "
             "(Approval's Receipt row) for the `UserMessage` reply, which the hook matches by call ID, question "
             "and selected action; an unreadable or unsupported reply denies even under `never`, "
             "`bypassPermissions` or `dontAsk`. |",
@@ -1027,6 +1028,17 @@ ADAPTER_PINS = {
         ),
     },
     "hosts/codex/guidance.md": {
+        "Protocol": ("In Aria and Sonata these lines win over a skill's words, in every phase:",
+                     "- **What they lack:** a Scopes table, a Close stage, a worker, a Card, a Turn, a snapshot."
+                     " Skip a step that needs one, and when a skill says to read an operation those files lack, "
+                     "do not open it. The whole folder is the one scope. A missing `design.md` is normal: `$draf"
+                     "t` makes it at the save.",
+                     "- **Questions:** only the save, the plan, and the last one (`OK` or `Say more`); in Aria, where you wr"
+                     "ite it, it names what was built and what each answer does (OK ends the work; Say more: you fix wha"
+                     "t they say). Never ask"
+                     " them to approve a scope or a file list apart from the plan, or why they named a technolog"
+                     "y (record it in their words as their preference). Write the empty, failure and boundary ca"
+                     "ses yourself; they correct them at the save."),
         "Behavior": (TURN_PIN,),
         "Constraints": NEVER_PINS,
     },
@@ -1044,17 +1056,17 @@ ADAPTER_PINS = {
 # that is the adversarial verifier's to see.
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
     ("validate", "validate", None, 47680),
-    ("draft", "draft", None, 118313),  # was 117639: field notes
-    ("realize-plan", "realize", 1, 101996),  # was 101760: field notes
-    ("realize-close", "realize", None, 117454),  # was 115412: field notes
-    ("reflect", "reflect", None, 61813),  # was 61526: field notes
-    ("commit", "commit", None, 89999),  # was 87907: field notes
-    ("docs", "docs", None, 47784),  # was 47497: field notes
-    ("refactoring", "refactoring", None, 59150),  # was 58863: field notes
-    ("resonate", "resonate", None, 47690),  # was 47403: field notes
-    ("turn", "turn", None, 74269),  # was 73495: field notes
-    ("watch", "watch", None, 59875),  # was 58987: field notes
-    ("ddl", "ddl", None, 63550),  # was 61441: field notes
+    ("draft", "draft", None, 118666),  # was 118454: Codex says what Aria and Sonata read
+    ("realize-plan", "realize", 1, 102277),  # was 102154: Codex says what Aria and Sonata read
+    ("realize-close", "realize", None, 117842),  # was 117719: Codex says what Aria and Sonata read
+    ("reflect", "reflect", None, 61822),  # was 61813: Codex says what Aria and Sonata read
+    ("commit", "commit", None, 90387),  # was 90264: Codex says what Aria and Sonata read
+    ("docs", "docs", None, 47793),  # was 47784: Codex says what Aria and Sonata read
+    ("refactoring", "refactoring", None, 59159),  # was 59150: Codex says what Aria and Sonata read
+    ("resonate", "resonate", None, 47699),  # was 47690: Codex says what Aria and Sonata read
+    ("turn", "turn", None, 74572),  # was 74452: Codex says what Aria and Sonata read
+    ("watch", "watch", None, 59889),  # was 59875: Codex says what Aria and Sonata read
+    ("ddl", "ddl", None, 63758),  # was 63550: Codex says what Aria and Sonata read
 )
 # What Aria reads (tools/build.py: ARIA), beside the ddl command: a copy of the protocol made of whole parts of the
 # full one, named by the full file each comes from. Aria's instruction file is the host's template, also beside the
@@ -1071,8 +1083,18 @@ ARIA_LINES = (("→ DDL-PROTOCOL", "→ DDL-ARIA", HOST_NAMES),
               ("@../.ddl/outline/design.md", "@../design.md", ("claude",)),
               ("when the hooks are not trusted, read", "since no hook injects it here, at the start read", ("codex",)))
 ARIA_ROUTES = (  # (route, command, limit)
-    ("aria-draft", "draft", 38809),  # was 39385: field notes
-    ("aria-realize", "realize", 46354),  # was 46920: field notes
+    ("aria-draft", "draft", 38973),  # was 38809: Codex says what Aria and Sonata read
+    ("aria-realize", "realize", 46451),  # was 46354: Codex says what Aria and Sonata read
+)
+# The Sonata sheet (tools/build.py: SONATA), beside the ddl command of the hosts that have one: a project running as
+# Sonata there reads it with Aria's copy in place of the protocol and its operations. A Sonata day is the copy, the
+# sheet and the commands of the day, its limit the measured value, so a byte added there fails: about two fifths of
+# the full routes of those commands (the entry, the operations they read and the commands: 152,323 bytes over 11
+# files when the sheet came).
+SONATA = "sonata.md"
+SONATA_HOSTS = ("codex",)
+SONATA_ROUTES = (  # (route, the commands of the day, limit)
+    ("sonata-day", ("draft", "realize"), 62510),  # was 62016: Codex says what Aria and Sonata read
 )
 LINK_TEXT = re.compile(r"\[([^\]]+)\]\([^)\s]*\)")  # an inline link, its text as group 1
 # What an operation read outside every command reads, by the same measure: the instruction file's Turn line has a
@@ -1080,7 +1102,7 @@ LINK_TEXT = re.compile(r"\[([^\]]+)\]\([^)\s]*\)")  # an inline link, its text a
 # names by a Reading map title, a citation in brackets or a word of a sentence alike (operation_names, outside the
 # fences, in the generated file with the host's implementation folded in): what its lead may need before a step.
 OPERATION_ROUTES = (  # (route, operation, limit)
-    ("turn", "turn", 122684),  # was 120185: field notes
+    ("turn", "turn", 122957),  # was 122900: Codex's turn says which escalated calls get the hook's allow
 )
 # A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
 # one line. The words in the title's place are a read when they are a Reading map title, an error when they only
@@ -1092,7 +1114,7 @@ READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
                      r"|\bno [\w'-]+(?: to)?) $")
-EXECUTION_LIMIT = 122684  # the entry and every operation a command run can read; was 120185: field notes
+EXECUTION_LIMIT = 122957  # the entry and every operation a command run can read; was 122900: Codex's escalated calls
 FILE_LIMITS = {  # a generated file's own limit, the host's implementation folded in
     "run.md": 14735,
     "turn.md": 24003,  # was 23540: field notes
@@ -2691,7 +2713,8 @@ def check_aria(host, tree):
     Every line of a copy, its links reduced to their text, is a line of the full generated file it comes from, so the
     copy holds no sentence, table row, fence line or heading of its own; its links resolve inside the copy. The ddl
     command writes each change of ARIA_LINES, whose old text the template holds; an old and a new path both name a
-    generated file. Then the ARIA_ROUTES budgets."""
+    generated file. Then the ARIA_ROUTES budgets, and on a host of SONATA_HOSTS the Sonata sheet beside them and the
+    SONATA_ROUTES budgets."""
     errors = []
     err = lambda message: errors.append(f"aria: dist {host}: {message}")  # noqa: E731
     skill = f"{DIST_SKILLS[host]}/{DDL}/"
@@ -2699,6 +2722,8 @@ def check_aria(host, tree):
     expected = {"SKILL.md", "guidance.md", *(f"{ARIA_DIR}/{name}" for name in ARIA_FILES)}
     if host == "codex":
         expected.add("agents/openai.yaml")
+    if host in SONATA_HOSTS:
+        expected.add(SONATA)
     found = {key[len(skill):] for key in tree if key.startswith(skill)}
     for name in sorted(found - expected):
         err(f"{skill}{name}: not a file the ddl command ships"
@@ -2733,6 +2758,12 @@ def check_aria(host, tree):
         total = size + len(tree.get(key, b""))
         if total > limit:
             err(f"budget: {route}: {total} bytes exceeds {limit} ({' + '.join([*ARIA_FILES, f'{name}/SKILL.md'])})")
+    for route, names, limit in SONATA_ROUTES if host in SONATA_HOSTS else ():
+        keys = [skill + SONATA, *(f"{DIST_SKILLS[host]}/{name}/SKILL.md" for name in names)]
+        total = size + sum(len(tree.get(key, b"")) for key in keys)
+        if total > limit:
+            err(f"budget: {route}: {total} bytes exceeds {limit} "
+                f"({' + '.join([*ARIA_FILES, SONATA, *(f'{name}/SKILL.md' for name in names)])})")
     return errors
 
 

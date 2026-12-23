@@ -4,14 +4,14 @@
 The gate's code is `ddl_gate_core.py` beside this file (symbolic links resolved) and its Run subcommands
 are `ddl_run.py`; the core's docstring documents the events, the subcommands and the decisions. This file
 takes the same arguments: `<event> --runtime claude|codex` for the hook events, and the subcommands status,
-cards, prepare-report, prepare-git-review and the Run words (SUBCOMMANDS below: report, run-start, run-item, snapshot,
-context, keep, clock and the rest). `--cwd DIR` before a subcommand (`ddl_gate.py --cwd DIR turn open`) runs it as if
-started in DIR, so that one call alone works for another project.
+cards, prepare-report, prepare-git-review, show, record and the Run words (SUBCOMMANDS below: report, run-start,
+run-item, snapshot, context, keep, clock and the rest). `--cwd DIR` before a subcommand (`ddl_gate.py --cwd DIR turn
+open`) runs it as if started in DIR, so that one call alone works for another project.
 
 It exists for start-up time: Python compiles a script's source on every start but loads an imported
 module's compiled bytecode. The launcher keeps bytecode in the private cache `<state dir>/pycache` (the
-state dir is $DDL_GATE_STATE_DIR, else $TMPDIR/ddl-gate, else /tmp/ddl-gate) while that is a directory of
-this user that nobody else may enter and this user may write, in a state directory of this user that nobody
+state dir is $DDL_GATE_STATE_DIR, else `ddl-gate` in $TMPDIR (on Windows then $TEMP, $TMP), else /tmp/ddl-gate) while
+that is a directory of this user that nobody else may enter and this user may write, in a state directory of this user that nobody
 else may write; the gate creates it when it acts in a DDL project. While the cache is in use, every module the
 gate imports from a source file keeps its bytecode there, and a cached file that cannot be loaded (spoiled or
 cut short) is passed over: the module's source is compiled instead, so the cache's content can slow a call but
@@ -35,18 +35,23 @@ MINIMUM = (3, 11)  # the oldest Python the gate runs under
 PLACES = ("/opt/homebrew/bin", "/usr/local/bin", "/Library/Frameworks/Python.framework/Versions/Current/bin")
 AGAIN = "DDL_GATE_NEWER_PYTHON"  # set while the gate starts again under a newer Python, so that it never loops
 TROUBLES_BYTES = 64 * 1024  # past this, a gate that cannot load notes no more lines (note_trouble)
-# The words the core answers as subcommands (status, cards, the preparations, and ddl_gate_core.RUN_WORDS). They are
-# named here because a missing core cannot name them; tools/test_ddl_run.py pins them to the core's. Any other
-# first argument, a hook event or not, fails open when the core is missing: a hook must never deny by accident.
-SUBCOMMANDS = ("status", "cards", "prepare-report", "prepare-git-review", "report", "run-start", "run-item",
-               "snapshot", "resources", "measure", "remote", "service", "runner", "table", "restore", "mail",
+# The words the core answers as subcommands (status, cards, the preparations, show and record, and
+# ddl_gate_core.RUN_WORDS). They are named here because a missing core cannot name them; tools/test_ddl_run.py pins
+# them to the core's. Any other first argument, a hook event or not, fails open when the core is missing: a hook must
+# never deny by accident.
+SUBCOMMANDS = ("status", "cards", "prepare-report", "prepare-git-review", "show", "record", "report", "run-start",
+               "run-item", "snapshot", "resources", "measure", "remote", "service", "runner", "table", "restore", "mail",
                "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief", "queue", "validate",
-               "clock", "note")
+               "clock", "note", "run-leave", "remarks")
+
+
+WINDOWS = os.name == "nt"
 
 
 def cache_path():
     """`<state dir>/pycache`, with the state directory found as ddl_gate_core.state_base finds it."""
-    base = os.environ.get("DDL_GATE_STATE_DIR") or os.path.join(os.environ.get("TMPDIR") or "/tmp", "ddl-gate")
+    folder = os.environ.get("TMPDIR") or WINDOWS and (os.environ.get("TEMP") or os.environ.get("TMP")) or "/tmp"
+    base = os.environ.get("DDL_GATE_STATE_DIR") or os.path.join(folder, "ddl-gate")
     return os.path.join(os.path.abspath(base), CACHE)
 
 
@@ -198,6 +203,10 @@ def main(argv):
         line = too_old()
         return fail_open(argv, line + ".", line + "; the call was allowed (fail-open).")
     os.environ.pop(AGAIN, None)  # what the gate starts sees the caller's environment
+    if WINDOWS:  # a pipe there takes the machine's own character set, and the hosts write and read UTF-8
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8")
     try:
         core = load_core()
     except Exception as exc:  # fail-open: a gate whose code is missing or broken must never deny by accident

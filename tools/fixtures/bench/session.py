@@ -42,11 +42,54 @@ def hook_record(directory, payload):
         (directory / "rollout").write_text(str(rollout))
 
 
+def answer_resumes(directory, words, payload):
+    """True for the start of a resumed session whose only new input is the person's answer to a question, the last
+    turn of the owner's record. The walk carries each next input by resuming the session; in a live conversation the
+    answer begins a turn of the same session and nothing resumes, so the gate is not told of a resume there (a resume
+    would end what was asked before it, the review just answered too)."""
+    if "session-start" not in words or payload.get("source") != "resume":
+        return False
+    try:
+        lines = (directory / "owner.jsonl").read_text(encoding="utf-8").splitlines()
+        started, said = (json.loads(line)["payload"] for line in lines[-2:])
+        trigger = (started.get("turn_attribution") or {}).get("turn_trigger")
+        return started.get("type") == "task_started" and trigger == "send_user_message_async_question" and \
+            said.get("type") == "item_completed" and said.get("turn_id") == started.get("turn_id")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def person_lets(payload):
+    """True for a call Codex asks the person about that a person lets run: one `gh` or `git` command alone, which in a
+    real conversation needs the network or the project's Git. In the copy both are its own (the stand-in gh, a local
+    GitHub), and `codex exec` has nobody to ask."""
+    given = payload.get("tool_input")
+    command = (given.get("command") or given.get("cmd")) if isinstance(given, dict) else None
+    if isinstance(command, list):
+        command = command[-1] if command else None
+    if not isinstance(command, str) or "\n" in command or "`" in command or "$" in command:
+        return False
+    try:
+        words = list(shlex.shlex(command.strip(), posix=True, punctuation_chars=True))
+    except ValueError:
+        return False
+    return bool(words) and words[0] in ("gh", "git") and not any(set(word) <= set(";&|<>()") for word in words)
+
+
 def hook():
     directory = pathlib.Path(__file__).resolve().parent.parent
     payload = json.load(sys.stdin)
     hook_record(directory, payload)
-    result = subprocess.run([sys.executable, "-I", *sys.argv[1:]], input=json.dumps(payload), text=True)
+    if answer_resumes(directory, sys.argv[1:], payload):
+        sys.exit(0)
+    asks = "permission-request" in sys.argv[1:]
+    result = subprocess.run([sys.executable, "-I", *sys.argv[1:]], input=json.dumps(payload), text=True,
+                            stdout=subprocess.PIPE if asks else None)
+    if asks:  # what the gate leaves to the host, the host asks the person
+        said = result.stdout.strip() or (json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}) if person_lets(payload) else "")
+        if said:
+            print(said)
     sys.exit(result.returncode)
 
 
@@ -57,22 +100,27 @@ class Owner:
         self.gate = project.root / ".codex/hooks/ddl_gate.py"
         self.session = None
         self.turn = None
+        self.reply = None  # the last answer given to a question, as the host hands it to the model
 
     def append(self, rows):
         with self.record.open("a", encoding="utf-8") as stream:
             for row in rows:
                 stream.write(json.dumps(row) + "\n")
 
-    def speak(self, text):
-        rows = message(text)
-        self.append(rows)
-        if self.session:
-            self.call("user-prompt-submit", "UserPromptSubmit", prompt=text, turn_id=rows[0]["payload"]["turn_id"])
+    def keep(self):
+        """The owner's record as it stands, under what the host writes from here on (hook_record)."""
         folder = self.copy.tmp
         path = folder / "rollout"
         offset = pathlib.Path(path.read_text()).stat().st_size if path.exists() else 0
         (folder / "offset").write_text(str(offset))
         (folder / "owner.jsonl").write_bytes(self.record.read_bytes())
+
+    def speak(self, text):
+        rows = message(text)
+        self.append(rows)
+        if self.session:
+            self.call("user-prompt-submit", "UserPromptSubmit", prompt=text, turn_id=rows[0]["payload"]["turn_id"])
+        self.keep()
 
     def run(self, *words, data=None):
         proc = subprocess.run([sys.executable, "-I", str(self.gate), *words], cwd=self.copy.root,
@@ -91,27 +139,51 @@ class Owner:
             raise ValueError(hook.get("permissionDecisionReason") or "The gate refused the call.")
         return hook
 
-    def answer(self, report, prefix="R-"):
-        """Choose the first answer of a prepared report's question (`prefix` "G-": a Git review's) as the owner does."""
+    def answer(self, report, prefix="R-", option=0):
+        """Choose an answer of a prepared report's question, the first unless `option` names another by its place
+        (`prefix` "G-": a Git review's, whose first is OK), as the owner does. The answer is the owner's last input
+        until the next is said, and `reply` holds it as the host hands it to the model."""
         ident = prefix + report["id"]
         request = report["nativeRequest"]
         question = request["questions"][0]
-        label = question["options"][0]
+        label = question["options"][option]
         name, call = "request_user_input_async", "choice-" + report["id"]
         self.call("pre-tool-use", "PreToolUse", tool_name=name, tool_input=request, tool_use_id=call)
         self.append([entry("response_item", type="function_call", name=name, call_id=call,
                            arguments=json.dumps(request))])
-        reply = json.dumps([{"questionItemId": json.dumps([name, call, 0]),
-                             "question": question["title"], "answer": label}])
+        self.said(name, call, question["title"], label)
+        self.call("pre-tool-use", "PreToolUse", tool_name="exec_command", tool_input={"cmd": "git status"})
+        if not any(e.get("kind") == "answered" and e.get("id") == ident and e.get("choice") == option
+                   for e in self.copy.ledger()):
+            raise ValueError("The gate did not record the answer.")
+        self.keep()
+        return ident
+
+    def choose(self, name, call, request, option):
+        """Choose an answer of a question the model asked with the host's own question tool (`name`, its call ID
+        `call` and its arguments `request`), the one at place `option`, as the owner clicks it: the question and the
+        answer enter the owner's record as the host writes them, and `reply` holds the answer as the host hands it to
+        the model. The gate prepared no report for such a question, so none is asked of it."""
+        question = request["questions"][0]
+        label = question["options"][option]
+        label = label.get("label") if isinstance(label, dict) else label
+        title = next((question[key] for key in ("title", "question", "header") if isinstance(question.get(key), str)),
+                     "")
+        self.append([entry("response_item", type="function_call", name=name, call_id=call,
+                           arguments=json.dumps(request))])
+        self.said(name, call, title, label)
+        self.keep()
+        return label
+
+    def said(self, name, call, title, label):
+        """The owner's answer `label` to the question `title` of the call `call` of the question tool `name`, as the
+        host writes a click into the conversation and hands it to the model (`reply`)."""
+        reply = json.dumps([{"questionItemId": json.dumps([name, call, 0]), "question": title, "answer": label}])
         text = "<send_user_message_question_reply>" + reply + "</send_user_message_question_reply>"
         rows = message(text, "send_user_message_async_question")
         self.append(rows)
         self.call("user-prompt-submit", "UserPromptSubmit", prompt=text, turn_id=rows[0]["payload"]["turn_id"])
-        self.call("pre-tool-use", "PreToolUse", tool_name="exec_command", tool_input={"cmd": "git status"})
-        if not any(e.get("kind") == "answered" and e.get("id") == ident and e.get("choice") == 0
-                   for e in self.copy.ledger()):
-            raise ValueError("The gate did not record the answer.")
-        return ident
+        self.reply = text
 
     def merge(self, pull):
         words = ["pr", "merge", str(pull["number"]), "--repo", self.copy.github,
@@ -124,17 +196,9 @@ class Owner:
             raise ValueError("The gate did not allow this merge.")
         self.copy.gh(*words)
 
-    def commit(self, review):
-        """The one commit an answered Git review holds, run as the lead runs it once the owner says OK: only when the
-        gate allows exactly that call."""
-        words = ["git", "commit", "--cleanup=verbatim", "-m", review["operations"][0]["message"]]
-        call = dict(tool_name="exec_command", tool_input={"cmd": shlex.join(words)},
-                    tool_use_id="commit-" + review["id"])
-        self.call("pre-tool-use", "PreToolUse", **call)
-        permission = self.call("permission-request", "PermissionRequest", **call)
-        if permission.get("decision", {}).get("behavior") != "allow":
-            raise ValueError("The gate did not allow this commit.")
-        self.copy.git(*words[1:])
+    def ready_for_turn(self):
+        """Whether this conversation has no work of its own left open, so that a Turn can open here."""
+        return self.run("turn", "open").get("state") == "ask"
 
     def open_turn(self):
         self.speak("$turn")

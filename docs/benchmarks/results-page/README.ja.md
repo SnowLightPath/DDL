@@ -1,49 +1,29 @@
-# モデル結果
+# モデルが作ったページ
 
-動作するモデル: Codex gpt-6-luna (Aria) は xhigh から、gpt-6.3-astra は xhigh から、Claude Opus 5.5 は xhigh から。
+どのモデルにも、結果のページを作る同じ課題を渡しました。どれも作られたままで、表示が壊れていても載せています。
 
-- Aria: 下限 gpt-6-luna xhigh は保たれています
-- Sonata: 下限 gpt-6.1-terra xhigh は保たれていません（ステップ 3 で止まった: This step took longer than its time limit.）
-- Symphony: 下限 gpt-6.3-astra xhigh は保たれています
+| モデル | Aria | Sonata | Symphony |
+| --- | --- | --- | --- |
+| Claude Fable 5.2 | **動く** | **動く** | **動く** |
+| Claude Opus 5.6 | **動く** | **動く** | **動く** |
+| Claude Sonnet 5.6 | **動く** | **動く** | **動く** |
+| Claude Haiku 5.5 | 意図から外れる | **動く** | 動かない |
+| OpenAI gpt-6.3-astra | 意図から外れる | **動く** | **動く** |
+| OpenAI gpt-6.2-sol | **動く** | **動く** | **動く** |
+| OpenAI gpt-6.1-terra | **動く** | **動く** | **動く** |
+| OpenAI gpt-6-luna | 意図から外れる | **動く** | 動かない |
 
-```mermaid
-quadrantChart
-    x-axis Fewer tokens (log) --> More tokens (log)
-    y-axis Lower quality --> Higher quality
-    luna_aria_xhigh: [0.854, 0.800]
-    astra_xhigh: [1.000, 0.800]
-    opus_xhigh: [0.000, 0.920]
-```
+- Claude Fable 5.2: [Aria](runs/claude-fable-xhigh-aria/index.html)（[画面](runs/claude-fable-xhigh-aria/screen.png)）、[Sonata](runs/claude-fable-xhigh-sonata/index.html)（[画面](runs/claude-fable-xhigh-sonata/screen.png)）、[Symphony](runs/claude-fable-xhigh/index.html)（[画面](runs/claude-fable-xhigh/screen.png)）
+- Claude Opus 5.6: [Aria](runs/claude-opus-xhigh-aria/index.html)（[画面](runs/claude-opus-xhigh-aria/screen.png)）、[Sonata](runs/claude-opus-xhigh-sonata/index.html)（[画面](runs/claude-opus-xhigh-sonata/screen.png)）、[Symphony](runs/claude-opus-xhigh/index.html)（[画面](runs/claude-opus-xhigh/screen.png)）
+- Claude Sonnet 5.6: [Aria](runs/claude-sonnet-xhigh-aria/index.html)（[画面](runs/claude-sonnet-xhigh-aria/screen.png)）、[Sonata](runs/claude-sonnet-xhigh-sonata/index.html)（[画面](runs/claude-sonnet-xhigh-sonata/screen.png)）、[Symphony](runs/claude-sonnet-xhigh/index.html)（[画面](runs/claude-sonnet-xhigh/screen.png)）
+- Claude Haiku 5.5: [Aria](runs/claude-haiku-xhigh-aria/index.html)（[画面](runs/claude-haiku-xhigh-aria/screen.png)）、[Sonata](runs/claude-haiku-xhigh-sonata/index.html)（[画面](runs/claude-haiku-xhigh-sonata/screen.png)）、[Symphony](runs/claude-haiku-xhigh/index.html)（[画面](runs/claude-haiku-xhigh/screen.png)）
+- OpenAI gpt-6.3-astra: [Aria](runs/codex-gpt-6.3-astra-xhigh-aria/index.html)（[画面](runs/codex-gpt-6.3-astra-xhigh-aria/screen.png)）、[Sonata](runs/codex-gpt-6.3-astra-xhigh-sonata/index.html)（[画面](runs/codex-gpt-6.3-astra-xhigh-sonata/screen.png)）、[Symphony](runs/codex-gpt-6.3-astra-xhigh/index.html)（[画面](runs/codex-gpt-6.3-astra-xhigh/screen.png)）
+- OpenAI gpt-6.2-sol: [Aria](runs/codex-gpt-6.2-sol-xhigh-aria/index.html)（[画面](runs/codex-gpt-6.2-sol-xhigh-aria/screen.png)）、[Sonata](runs/codex-gpt-6.2-sol-xhigh-sonata/index.html)（[画面](runs/codex-gpt-6.2-sol-xhigh-sonata/screen.png)）、[Symphony](runs/codex-gpt-6.2-sol-xhigh/index.html)（[画面](runs/codex-gpt-6.2-sol-xhigh/screen.png)）
+- OpenAI gpt-6.1-terra: [Aria](runs/codex-gpt-6.1-terra-xhigh-aria/index.html)（[画面](runs/codex-gpt-6.1-terra-xhigh-aria/screen.png)）、[Sonata](runs/codex-gpt-6.1-terra-xhigh-sonata/index.html)（[画面](runs/codex-gpt-6.1-terra-xhigh-sonata/screen.png)）、[Symphony](runs/codex-gpt-6.1-terra-xhigh/index.html)（[画面](runs/codex-gpt-6.1-terra-xhigh/screen.png)）
+- OpenAI gpt-6-luna: [Aria](runs/codex-gpt-6-luna-xhigh-aria/index.html)（[画面](runs/codex-gpt-6-luna-xhigh-aria/screen.png)）、[Sonata](runs/codex-gpt-6-luna-xhigh-sonata/index.html)（[画面](runs/codex-gpt-6-luna-xhigh-sonata/screen.png)）、[Symphony](runs/codex-gpt-6-luna-xhigh/index.html)（[画面](runs/codex-gpt-6-luna-xhigh/screen.png)）
 
-| Model | Lowest working effort | Quality | Tokens | Time | Corrections | Principal lines | Stops working at | Run |
-| --- | --- | ---: | ---: | --- | ---: | ---: | --- | --- |
-| gpt-6-luna | — | — | — | not measured | — | — | xhigh | — |
-| Codex gpt-6-luna (Aria) | xhigh | 80 | 5031340 | 12 min | 0 | 4 | not measured below | [run](runs/codex-gpt-6-luna-xhigh-aria/) |
-| gpt-6.2-sol | — | — | — | not measured | — | — | xhigh | [run](runs/codex-gpt-6.2-sol-xhigh/) |
-| gpt-6.3-astra | xhigh | 80 | 7827200 | 13 min | 0 | 0 | not measured below | [run](runs/codex-gpt-6.3-astra-xhigh/) |
-| Codex gpt-6.3-astra (Aria) | — | — | — | not measured | — | — | not observed | [run](runs/codex-gpt-6.3-astra-xhigh-aria/) |
-| Codex gpt-6.3-astra (Sonata) | — | — | — | not measured | — | — | not observed | [run](runs/codex-gpt-6.3-astra-xhigh-sonata/) |
-| gpt-6.1-terra | — | — | — | not measured | — | — | high | [run](runs/codex-gpt-6.1-terra-high/) |
-| Codex gpt-6.1-terra (Sonata) | — | — | — | not measured | — | — | xhigh | [run](runs/codex-gpt-6.1-terra-xhigh-sonata/) |
-| haiku | — | — | — | not measured | — | — | not observed | — |
-| sonnet | — | — | — | not measured | — | — | not observed | — |
-| Claude Opus 5.5 | xhigh | 92 | 380000 | 45 min | 3 | — | not measured below | — |
+[モデルの表と理由](../../ja/model-table.md)
 
-† 採点したモデルを分ける前の記録で、トークンと時間にその分が入っていることがあります。図では名前に _withgrader が付きます。
-
-## モデルが作ったページ
-
-どれも作られたままで、表示が壊れていても載せています。
-
-- Codex gpt-6-luna (Aria) xhigh（通った）: [ページ](runs/codex-gpt-6-luna-xhigh-aria/index.html)
-- gpt-6.1-terra high（ステップ 5 で止まった）: [ページ](runs/codex-gpt-6.1-terra-high/index.html)
-- Codex gpt-6.1-terra (Sonata) xhigh（ステップ 3 で止まった）: [ページ](runs/codex-gpt-6.1-terra-xhigh-sonata/index.html)
-- gpt-6.2-sol xhigh（ステップ 3 で止まった）: [ページ](runs/codex-gpt-6.2-sol-xhigh/index.html)
-- gpt-6.3-astra xhigh（通った）: [ページ](runs/codex-gpt-6.3-astra-xhigh/index.html)
-- Codex gpt-6.3-astra (Aria) xhigh（ステップ 3 で止まった）: [ページ](runs/codex-gpt-6.3-astra-xhigh-aria/index.html)
-- Codex gpt-6.3-astra (Sonata) xhigh（ステップ 5 で止まった）: [ページ](runs/codex-gpt-6.3-astra-xhigh-sonata/index.html)
-
-[結果ページ](index.html)
+[結果のページ](index.html)
 
 [English](README.md)
-

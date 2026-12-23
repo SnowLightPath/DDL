@@ -24,14 +24,15 @@ Read when a `+++STOP` fires or a command reaches a design.md human gate (Operand
 Run these steps in order:
 
 1. **Present.** Prepare the complete report into its file (Formats; none: Exceptions), then emit `+++DDL_REPORT` on its own line and a short report:
-   - Lead with the decision, the recommended action and why, and what the selection authorizes or changes; material downsides, open questions and blockers stay beside it, inventories, commands, output and rationale go into the file.
-   - Plain prose in Reader's words, only what helps decide; invent no technology choice or status field to fill a template.
+   - Lead with the decision, the recommended action and why, and what the selection authorizes or changes; material downsides, open questions and blockers stay beside it, the rest goes into the file.
+   - Plain prose in Reader's words, only what helps decide; invent nothing to fill a template.
    - Batch approval is the default: stable IDs, a brief shared purpose, a numbered list of recommended actions with their material effects; incompatible alternatives become separate complete plans or the unresolved part stays pending; never bundle contradictory actions into approve all.
    - Name every design.md human gate whose evidence is ready, with the evidence, and every detection that needs a STOP here; one submission passes them all. Never postpone a prerequisite gate to bundle it with a later one whose evidence is not ready.
 2. **Ask.** Ask the prepared question unchanged, once for the whole current review set, by an available, permitted native choice with its actions (Formats); its five lines alone suffice to decide:
    - Free text is optional, a typed selection or ID list never required.
-   - Open item selection only on request, in the interface's schema: a native checklist, multi-select or grouped form submitted once where supported, else complete compatible subsets as native choices; never a serial question per proposal.
-   - Re-prepare materially changed proposals, keeping unaffected item IDs and still-valid approval.
+   - Open item selection only on request, as a native checklist, multi-select or grouped form submitted once where supported, else as complete compatible subsets; never a serial question per proposal.
+   - A sample or screen judged by looking: open it for the person, name it in the decision line, ask it alone and first; no other answer approves it.
+   - Re-prepare materially changed proposals, keeping unaffected IDs and valid approval.
    - Queue independent decisions arising together (`queue: true`) and ask them 2–4 per native call where allowed (only queued ones batch) when the human is back or no unheld work is left (notify once).
 3. **Wait and resume.** Make the native question the final tool interaction while waiting, except a wait the implementation names and the work the entry's Pending STOP lets go on:
    - Synchronous: wait for the actual human answer. Asynchronous: keep the question answerable: as the implementation says, hold the turn open or end it once the request is accepted; a host-required final message holds only the same report and the pending status.
@@ -44,7 +45,7 @@ Run these steps in order:
 
 ## Formats
 
-- `+++DDL_REPORT` on its own line (entry Instruction set), then in order: `Decision:`, `Recommendation:`, `Consequence:`, `Review detail:`, `Choices:`; `Outcome:` replaces `Decision:` in an informational report. Prose in the user's language, the question's too; a table only for a real comparison.
+- `+++DDL_REPORT` on its own line (entry Instruction set), then in order: `Decision:`, `Recommendation:`, `Consequence:`, `Review detail:`, `Choices:`; `Outcome:` replaces `Decision:` in an informational report. The user's language, in the question too; tables only to compare.
 - Preparation (the gate's `prepare-report`): input JSON `language`, `decision`, `recommendation` (with its reason), `consequence`, `detail` (the whole report), optional `options` (2–4 of `label`, `description`), `holds` (`run`, 1–16 `items`: their and dependents' files, Cards and work trees held until answered), `queue: true` (`replaces: <R-id>` re-asks a stale open one unchanged; `status` lists them) and, with both, `provisional` (a `snapshot` ref), `kind` (`plan`, `gate`, `confirm`, `decision`, `draft`, `turn`), `gate: true`, `turn: true` (a Turn mandate, no `grant`: Turn) and `pr` (the pitched pull request's `number` and `head`; `pitch` `build` or `proposal`, which may take `grant`; optional `project`, another project's root for a pitch decided in the brief, with no `grant`: a proposal's mandate is asked in its own project; no `options`: the gate sets Merge (a proposal: Go), Revise, Pass, Hold, `マージ` (`進める`) `修正` `見送り` `保留`, recording the decision bound to both, a proposal's Go with its `grant` as a plan's); output `reportId` (`R-<id>`, 16 hex digits), `report` (the absolute `<state dir>/reports/<id>/report.md`), `question`, `nativeRequest`.
 - The question: five `<label>: <value>` lines, one short sentence each: the three inputs, the ID, the report path; labels `Decision` `Recommendation` `Consequence` `ID` `Full report`, in Japanese `決めること` `推奨` `影響` `確認 ID` `全文`. Name a list of over three items by range (`R1–R12`), spelled out in the file; a detection, a ready gate or a material downside keeps a word on the consequence line. A mandate or `confirm` appends lines (Run), a mandate's then `Promote` (`上げる候補`): up to 3 kinds approved first at least 3 times running, never overturned, with `Promotion candidates` and `Demotion candidates` (`下げる候補`) in the file, like `report --kinds`. Only a local commit (class `commit`), an each-run `confirm` or a provisional gate can be one, never an exit; the plan's approval decides; the lead records a promoted kind in Binding Decisions.
 - The three actions: `approve all` — apply every displayed compatible recommendation with its stated resolution and pass the gates named in the report; `subset` — select a subset or request changes, rebuild the report and return to the STOP; `hold` — apply nothing; the work stays unapproved.
@@ -57,15 +58,14 @@ A decision report at a STOP; its prepared question offers the three actions:
 
 ```
 +++DDL_REPORT
-Decision: apply three documentation fixes, or hold.
-Recommendation: approve all; R1–R3 are independent and restore names in use.
+Decision: apply two documentation fixes, or hold.
+Recommendation: approve all; R1 and R2 are independent and restore names in use.
   R1 README.md — install version 0.7.0, not 0.6.0
   R2 docs/en/extended.md — link to the renamed close.md
-  R3 docs/ja/extended.md — the same link, Japanese
-Consequence: R1–R3 enter the working tree, uncommitted; gate S2 (human: the
-three screen states) is ready and passes with approve all.
-Review detail: the diffs and S2 screenshots, in the report file.
-Choices: approve all (R1–R3, pass S2) / subset or changes / hold
+Consequence: R1 and R2 enter the working tree, uncommitted; gate S2 (human: the
+version to name) is ready and passes with approve all.
+Review detail: the diffs, in the report file.
+Choices: approve all (R1, R2, pass S2) / subset or changes / hold
 ```
 
 ## Exceptions

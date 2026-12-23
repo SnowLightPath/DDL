@@ -9,6 +9,10 @@ Exactly one merge form is allowed: `gh pr merge <N> --repo <R> --match-head-comm
 | `gh pr merge` or `gh api` in any wrapped form (`command`, `env`, `sh -c`, a path, `xargs`, `find -exec`, an upper-case name) | refused | the wrapped-form tests beside `TurnPullRequestTest` in tools/test_ddl_gate.py |
 | the one merge form above, literal and alone, after the answer Merge or with the verification record | allowed | the merge tests in `TurnPullRequestTest` |
 | that merge form with another option, without `--match-head-commit`, or with `--squash` or `--rebase` | refused | the other-form merge tests in `TurnPullRequestTest` |
+| `gh pr view 12 --repo <another repository>`, `gh issue list --repo <another repository>`, also in a loop, a pipe or a substitution, from the lead or a child agent | the host decides, as without a mandate: it only reads | `test_a_read_of_another_repository_is_no_call_of_the_mandate_and_the_host_decides_it` in `TurnCardTest` |
+| the same with `-R`, an address, two repositories or a word the shell builds; any write there; `gh issue view 3 --repo <DDL's public repository>` | refused | the same test and `test_a_card_call_of_another_shape_is_refused` |
+| `gh issue list --repo <the Card repository> …; for f in a b; do tail -5 /tmp/$f.txt; done`: a read of Cards in literal words beside reads that take nothing from it and give it nothing | judged as the `gh` read alone | `test_a_read_of_cards_beside_reads_that_have_nothing_to_do_with_it_is_judged_alone` in `TurnCardTest` |
+| the same with a part that writes, a word the shell builds in the `gh` call, or a `gh` in the other parts | refused | the same test |
 | a plain `gh pr create|edit|close|view|list --repo <the ## GitHub repository>` | judged as before | the allow tests in `TurnPullRequestTest` |
 | a command whose later plain words read `gh api` or `gh pr merge` (for example `git add gh api` with files named so) | may be refused; not a regression | none: write it so those words are quoted or not separate words |
 

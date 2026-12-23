@@ -67,7 +67,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
 4. Show the technology found in Phase 1 and any decision found only in automatic memory as premises; either becomes a Binding Decision only when the user gives a reason. When no technology was fixed or delegated, invent no technology comparison or Unbound item merely because building needs one
 5. When the user delegates a choice, present 2–3 options with trade-offs and list them as Unbound (Notebook) until the user picks one or approves the choice in the `/realize` plan
 6. Do NOT implement yet: experience, decisions, outlook only
-7. Iterate until it feels right
+7. Iterate until it feels right; ask a sample before the draft (Approval step 2)
 
 +++DETECT:
   D1: Vague Experience — Draft lacks concrete input/output examples
@@ -90,7 +90,7 @@ For D7, present options (change the Binding Decision, change the Experience, or 
 
 +++STOP: always
 
-With a private `## GitHub` outside Sonata, everything is built before anything is asked: the save is the proposal pitch, inside the `/draft` mandate (Run Formats). Make the Card (Queued) or take `#<n>`; in its work tree (Turn) on `card/<n>-<slug>`, cut from main or from an unmerged proposal's branch it builds on (2 levels at most; retargeted to main or rebuilt before that branch goes: Close step 5), save as Phase 4 step 1 says, commit the notebook and its history alone, push, open a draft pull request (body: its Close Formats first line, the Card, the Experience sentences, Binding Decision changes, Direction and the mandate asked: paths, classes with `commit`, `pr` and `card`, expiry) and label the Card Try; then prepare its question: `pr` with `pitch: proposal` and that mandate as `grant` (Approval Formats). Queue it for the morning brief; ask now only when the user already said so; never ask the user when to ask. Nothing to build (wording, a reason): opened ready, one build pitch.
+With a private `## GitHub` outside Sonata, everything is built before anything is asked: the save is the proposal pitch, inside the `/draft` mandate (Run Formats). Make the Card (Queued) or take `#<n>`; in its work tree (Turn) on `card/<n>-<slug>`, cut from main or from an unmerged proposal's branch it builds on (2 levels at most; retargeted to main or rebuilt before that branch goes: Close step 5), save as Phase 4 step 1 says, commit the notebook and its history alone, push, open a draft pull request (body: its Close Formats first line, the Card, the Experience sentences, Binding Decision changes, Direction and the mandate asked: paths, classes with `commit`, `pr` and `card`, expiry) and label the Card Choose; prepare its question: `pr` with `pitch: proposal` and that mandate as `grant` (Approval Formats). Queue it for the morning brief; ask now only when the user already said so; never ask the user when to ask. Nothing to build (wording, a reason): opened ready, one build pitch.
 
 Otherwise, following Approval, prepare the draft's report, emit `+++DDL_REPORT` and the report, and ask its prepared question for the decision to save it.
 
@@ -98,7 +98,7 @@ Otherwise, following Approval, prepare the draft's report, emit `+++DDL_REPORT` 
 Decision: save this draft to `design.md`, revise it, or leave it unsaved; for a proposal pitch, Go, Revise, Pass or Hold.
 Recommendation: the proposed experience and why it answers the user's request; keep unresolved conflicts visible.
 Consequence: saving records the approved design in `design.md` and this approval in the history (Notebook); it does not authorize implementation and opens no Turn (`/turn` opens it). A proposal's Go approves building it inside the mandate asked.
-Review detail: the concrete Experience examples and states; each Binding Decision with reason and source; any Direction, Acceptance Gates, `## Turn`, `## GitHub`, Unbound items, and detections. Include only the sections the draft uses.
+Review detail: the concrete Experience examples and states; each Binding Decision with reason and source; any Direction, Acceptance Gates, `## Turn`, `## GitHub`, Unbound items, and detections.
 Choices: request one approval for the complete displayed draft through Approval: save all recommended sections, select or revise the draft, or leave it unsaved; never ask again per section or state.
 
 ### Phase 4: EXECUTE

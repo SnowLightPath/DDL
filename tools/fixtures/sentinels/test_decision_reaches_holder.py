@@ -25,7 +25,7 @@ class DecisionReachesHolderTest(unittest.TestCase):
         project.principal_answers(out, "マージ")
         told = project.hook("user-prompt-submit", None, holding, session_id="building", prompt="続けて")[1]
         self.assertRegex(told or "", r"Decided: the Principal answered Merge to #13 at \d\d:\d\d, in Claude\. Carry "
-                                     r"it out\.")
+                                     r"it out\. Its Cards wait for no answer now: label them Building until it is in\.")
         found = project.hook("pre-tool-use", MERGE.format(head), holding, session_id="building")
         self.assertEqual(found[0], "allow", found)
         elsewhere = project.transcript(walk.said("マージして"))

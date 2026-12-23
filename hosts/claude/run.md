@@ -13,7 +13,7 @@ Read with the Run operation before a plan names a mandate; it names the gate's g
 | Event record | Hook events append to `.ddl/events.jsonl`, SessionEnd's as `session-end`. |
 | Waiting | A background shell's PostToolUse asks for an hourly `CronCreate` prompt, deleted when the work ends. |
 | Answer time | From a transcript: the `timestamp` of the question's tool-call entry and of its answer's (`toolUseResult.answers`); from the ledger, the hook's clock at the question's PreToolUse call and that answer `timestamp`. One carrying `afkTimeoutMs` counts as a timeout (approval). |
-| Subcommands | By the Snapshot row's gate path (another project: `--cwd <absolute dir>` after it) and clause (Host): `report --run <N-id>` (or `--session <id>`, or `--runtime claude --transcript <file>`), `context (--run <N-id> | --session <id> | --runtime claude|codex --transcript <file>) [--over <bytes>]` and `context --startup --runtime claude|codex [--cwd <dir>]`, `run-start` (JSON on stdin), `run-item <N-id> <item> <status>` and `run-join <N-id> --peer <name> --runtime claude|codex [--lead]`. |
+| Subcommands | By the Snapshot row's gate path (another project: `--cwd <absolute dir>` after it) and clause (Host): `report --run <N-id>` (or `--session <id>`, or `--runtime claude --transcript <file>`), `context (--run <N-id> | --session <id> | --runtime claude|codex --transcript <file>) [--over <bytes>]` and `context --startup --runtime claude|codex [--cwd <dir>]`, `run-start` (JSON on stdin), `run-item <N-id> <item> <status>`, `run-join <N-id> --peer <name> --runtime claude|codex [--lead]` and `run-leave <N-id>`. |
 
 ## Observed
 

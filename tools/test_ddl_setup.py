@@ -501,6 +501,23 @@ class SetupTest(unittest.TestCase):
             self.assertEqual(after[f"{hook}/RELEASE"], b"v7\n")
             self.assertEqual(after[f"{hook}/field_notes.json"], (ROOT / "tools/field_notes.json").read_bytes())
 
+    def test_an_install_without_a_release_tag_removes_ddls_own_release_link_and_no_other(self):
+        """Installed from a clone with a tag, then from one without: the old link would name the old release."""
+        self.install()
+        link = self.home / ".claude/hooks/RELEASE"
+        source = ddl_setup.RUNTIMES["claude"]["links"]["hooks/RELEASE"]
+        exists = pathlib.Path.exists
+        for target, kept in (("/an older clone/" + source, False), (str(self.home / "mine"), True)):
+            with self.subTest(target=target):
+                if os.path.lexists(link):
+                    link.unlink()
+                link.symlink_to(target)
+                with mock.patch.object(pathlib.Path, "exists", lambda path, **said: path != ddl_setup.ROOT / source
+                                       and exists(path, **said)):
+                    result, out = self.in_home(ddl_setup.main, ["install", "--claude"])
+                self.assertFalse(result, out)
+                self.assertEqual(os.path.lexists(link), kept, out)
+
     def test_doctor_ending_not_ok_prints_a_field_note_link_that_holds_no_path(self):
         self.install()
         (self.home / ".claude/hooks/ddl_run.py").unlink()

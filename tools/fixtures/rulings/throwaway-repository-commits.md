@@ -1,0 +1,27 @@
+# Ruling: a commit skips its confirmation only where every Git write of the call stays in the throwaway repository
+
+A worker makes a small repository in a scratch folder and commits there; it belongs to no project, so the gate asks nothing. The gate can go wrong in two ways. It can ask about a commit that touches no project: that costs one question. Or it can take a call that writes in the project, or in a repository whose submodule a release moves, for a throwaway one: then a change goes in that nobody confirmed. So where the call's text and the repository do not show that every Git write stays inside, the commit keeps its confirmation, and the plain forms go on without one. The same reading of `cd` decides what the gate advises: on Codex a `cd` does not carry to the next call, so a `cd` is never advised as a call of its own before a commit.
+
+### a-throwaway-commit-stays-in-its-repository-whole
+- en: In every case where a call's `git add`, its `cd`, or the repository's index leaves it uncertain that each Git write of the call stays inside the throwaway repository, the commit keeps its Git review.
+- when: a commit in a repository outside every DDL project, without a remote, in one call with: a `git add` that runs in another directory than the commit names (`git add <file> && git -C <dir> commit`, or `--git-dir`); a `cd` that leaves a symbolic link by `..`, where the shell and the file system name two places; a submodule's pin anywhere in the whole index, wherever the commit runs; a nested repository at or below a path the `git add` names; Claude or Codex alike
+- except: `git -C <dir> init`, `add` or `commit` alone, and `cd <dir> && git add <file>… && git commit -m <message>` with none of these: no question, as before
+- then: refused with the Git review's text, as a commit of the project is; inside a grant the same two forms (`git add` and commit in two directories, `cd` out of a link) are refused for their form
+- tolerable: a `git add` and a commit that name the same place in two spellings pass; a repository's own hook is not read. `git add .` before the commit in the same call keeps its Git review, as before: the gate reads an add that names its files
+
+### a-cd-before-a-commit-is-advised-in-the-same-call
+- en: In every case where a commit inside a grant is refused because its `cd` is not followed by `&&` or does not write its directory out, the refusal gives the one call that passes on both hosts.
+- when: `cd <dir>; git commit …`, `cd - && git commit …`, `cd ~/x && git commit …`, or a `cd` out of a symbolic link by `..`, inside a grant with `commit`; Claude or Codex alike
+- except: any other part that left the form (each keeps its own sentence)
+- then: refused, `Here `cd <dir>` is no `cd <dir> &&` with the directory's path written out: send the `cd` and the commit in one call, `cd <dir> && git commit -m <message>`.`
+
+| Case | Behaviour | Fixed by |
+|---|---|---|
+| `git add design.md && git -C /tmp/probe commit -m init` in the project | keeps its Git review | `test_a_call_whose_git_writes_may_leave_the_scratch_repository_keeps_its_review` in `ScratchRepositoryCommitTest`, tools/test_ddl_gate.py |
+| `cd link && cd .. && git commit -m x`, `link` leading into a throwaway repository | keeps its Git review | the same test |
+| a commit from `part/` of a repository that pins a submodule at `other/pin`, with no `.gitmodules` | keeps its Git review | the same test |
+| `git add deep && git commit -m x`, a repository nested at `deep/inner` | keeps its Git review | the same test |
+| `git -C /tmp/probe init`, `git -C /tmp/probe add .`, `cd /tmp/probe && git add part && git commit -m x` | must go on without a question | the same test |
+| `cd tools; git commit -m x` inside a grant | refused, with `cd <dir> && git commit -m <message>` as one call | `test_a_commit_after_reads_or_a_git_add_of_files_passes_and_another_form_is_refused_for_its_form` in `CommitGrantTest` |
+
+A fix acts only on what the call may write outside the throwaway repository and on the refusal's sentence: it never asks about a plain commit in a repository no project owns, and never lets a commit pass that was refused before.

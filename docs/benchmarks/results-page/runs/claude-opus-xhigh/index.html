@@ -1,0 +1,919 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The browser itself refuses any request but the one for the results beside this page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'">
+<link rel="icon" href="data:,">
+<title>Which model works, and from which effort</title>
+<style>
+/* Colours and type: the values of experience/tokens.css, copied so that the page stays one file.
+   The frontier alone has a colour of its own, used nowhere else, so that its line stands out. */
+:root {
+  color-scheme: light;
+  --typeface: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --primary: #5050b0;
+  --on-primary: #f4f1ff;
+  --surface: #f2f7ff;
+  --surface-card: #ffffff;
+  --surface-container: #e1e9f3;
+  --on-surface: #292f36;
+  --on-surface-variant: #565c64;
+  --outline: #71777f;
+  --outline-variant: #a7aeb6;
+  --error: #b41340;
+  --frontier: #e8590c;
+  --inverse-surface: #080f15;
+  --inverse-text: #f2f7ff;
+  --corner-small: 8px;
+  --corner-large: 16px;
+  --corner-full: 9999px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --primary: #a5a5ff;
+    --on-primary: #211d80;
+    --surface: #080f15;
+    --surface-card: #131a22;
+    --surface-container: #1d272f;
+    --on-surface: #e8eef7;
+    --on-surface-variant: #a5acb4;
+    --outline: #70767e;
+    --outline-variant: #424950;
+    --error: #ff6e84;
+    --frontier: #ff922b;
+    --inverse-surface: #f7f9ff;
+    --inverse-text: #292f36;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--on-surface);
+  font: 400 1rem/1.5 var(--typeface);
+}
+:lang(ja) { word-break: auto-phrase; }
+.page { max-width: 1120px; margin: 0 auto; padding: 24px 24px 64px; }
+.top { display: flex; justify-content: flex-end; }
+.switch {
+  display: inline-flex;
+  border: 1px solid var(--outline);
+  border-radius: var(--corner-full);
+  overflow: hidden;
+}
+.switch button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--on-surface);
+  font: 500 0.875rem/1.25rem var(--typeface);
+  cursor: pointer;
+}
+.switch button + button { border-left: 1px solid var(--outline); }
+.switch button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+.switch button:focus-visible { outline-offset: -4px; outline-color: currentColor; }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+h1 { margin: 16px 0 8px; font: 500 2rem/2.5rem var(--typeface); }
+h2 { margin: 48px 0 16px; font: 500 1.5rem/2rem var(--typeface); }
+h3 { margin: 0 0 8px; font: 500 1rem/1.5rem var(--typeface); }
+p { margin: 0 0 8px; }
+.answer { max-width: 60ch; font-size: 1.375rem; line-height: 2rem; }
+.small { color: var(--on-surface-variant); font-size: 0.875rem; line-height: 1.25rem; }
+.card { background: var(--surface-card); border-radius: var(--corner-large); padding: 16px; }
+.trouble { margin-top: 24px; max-width: 72ch; }
+.trouble button {
+  min-height: 40px;
+  margin-top: 8px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: var(--corner-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 500 0.875rem/1.25rem var(--typeface);
+  cursor: pointer;
+}
+.trouble .detail { color: var(--error); overflow-wrap: anywhere; }
+
+table { width: 100%; border-collapse: collapse; font-size: 0.875rem; line-height: 1.25rem; }
+th { text-align: left; font-weight: 500; }
+thead th { color: var(--on-surface-variant); vertical-align: bottom; }
+th, td { padding: 12px 8px; border-bottom: 1px solid var(--outline-variant); vertical-align: top; }
+tbody tr:last-child > * { border-bottom: 0; }
+.number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.strong { font-weight: 700; }
+.line { display: block; }
+
+figure { margin: 0; min-width: 0; }
+.chart-top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.chart-top h3 { margin: 0; }
+.plot { position: relative; }
+.plot svg { display: block; width: 100%; overflow: visible; }
+.grid { stroke: var(--outline-variant); stroke-width: 1; opacity: 0.6; }
+.tick, .axis { fill: var(--on-surface-variant); font: 400 12px var(--typeface); }
+.name { fill: var(--on-surface-variant); font: 500 12px var(--typeface); stroke: var(--surface-card); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }
+.best .name { fill: var(--on-surface); font-weight: 700; }
+.frontier { fill: none; stroke: var(--frontier); stroke-width: 3; stroke-linejoin: round; }
+.leader { stroke: var(--outline); stroke-width: 1; }
+.mark { fill: var(--surface-card); stroke: var(--outline); stroke-width: 2; }
+.best .mark { fill: var(--frontier); stroke: var(--surface-card); paint-order: stroke; }
+.reach { fill: transparent; stroke: none; }
+.point { cursor: default; outline: none; }
+.point:hover .reach, .point:focus .reach { stroke: var(--primary); stroke-width: 2; }
+.tip {
+  position: absolute;
+  z-index: 1;
+  width: max-content;
+  max-width: 240px;
+  padding: 8px 12px;
+  border-radius: var(--corner-small);
+  background: var(--inverse-surface);
+  color: var(--inverse-text);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  pointer-events: none;
+}
+
+/* On a phone each row becomes a card of its own, every value beside its heading. */
+@media (max-width: 720px) {
+  .page { padding: 16px 16px 48px; }
+  h1 { font-size: 1.75rem; line-height: 2.25rem; }
+  .answer { font-size: 1.125rem; line-height: 1.75rem; }
+  table, tbody, tr, th, td { display: block; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  tbody tr { padding: 12px 0; border-bottom: 1px solid var(--outline-variant); }
+  tbody tr:last-child { border-bottom: 0; }
+  tbody th, tbody td { padding: 2px 0; border: 0; }
+  tbody th { font-size: 1rem; line-height: 1.5rem; }
+  tbody td { display: grid; grid-template-columns: 9em 1fr; gap: 8px; text-align: left; white-space: normal; }
+  .number { text-align: left; white-space: normal; }
+  tbody td::before { content: attr(data-heading); color: var(--on-surface-variant); }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top">
+    <div class="switch" role="group" aria-label="Language / 言語">
+      <button type="button" lang="en" data-language="en" aria-pressed="true">English</button>
+      <button type="button" lang="ja" data-language="ja" aria-pressed="false">日本語</button>
+    </div>
+  </div>
+  <main>
+    <h1 data-words="title">Which model works, and from which effort</h1>
+    <p class="answer" id="answer" hidden></p>
+    <p class="small" id="about" hidden></p>
+    <noscript><p>This page needs JavaScript to read results.json. / このページが results.json を読むには JavaScript が必要です。</p></noscript>
+    <p id="loading" data-words="loading" hidden></p>
+
+    <section class="card trouble" id="trouble" role="alert" hidden>
+      <p id="trouble-words"></p>
+      <p class="detail" id="trouble-detail" hidden></p>
+      <button type="button" id="choose" data-words="choose"></button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </section>
+
+    <section id="models" aria-labelledby="models-title" hidden>
+      <h2 id="models-title" data-words="modelsTitle"></h2>
+      <div class="card" id="models-table"></div>
+      <p class="small" id="not-callable"></p>
+    </section>
+
+    <section id="worth" aria-labelledby="worth-title" hidden>
+      <h2 id="worth-title" data-words="worthTitle"></h2>
+      <p id="nothing" data-words="nothing"></p>
+      <div id="comparison">
+        <p class="small" data-words="mark"></p>
+        <figure class="card">
+          <div class="chart-top">
+            <h3 id="chart-title" data-words="chart"></h3>
+            <div class="switch" role="group" aria-labelledby="chart-title">
+              <button type="button" data-cost="tokens" data-words="tokens" aria-pressed="true"></button>
+              <button type="button" data-cost="seconds" data-words="time" aria-pressed="false"></button>
+            </div>
+          </div>
+          <div class="plot" id="plot"></div>
+          <div id="chart-notes" aria-live="polite"></div>
+        </figure>
+      </div>
+    </section>
+
+    <section id="runs" aria-labelledby="runs-title" hidden>
+      <h2 id="runs-title" data-words="runsTitle"></h2>
+      <div class="card" id="runs-table"></div>
+    </section>
+  </main>
+</div>
+
+<script id="reading">
+"use strict";
+// What the results say, in words and positions. Nothing here touches the page itself.
+
+const LANGUAGES = {
+  en: {
+    title: "Which model works, and from which effort",
+    loading: "Reading the results…",
+    choose: "Choose results.json",
+    disk: "Opened from disk, this page cannot read results.json by itself. Choose the file to see the results.",
+    missing: "The results could not be read. This page needs results.json in the same folder.",
+    invalid: "This file does not hold results the page can read.",
+    notJson: (detail) => `It is not valid JSON: ${detail}`,
+    noRows: () => "It has no list called “rows”.",
+    noModel: (number) => `Entry ${number} in “rows” has no model name.`,
+    badRuns: (number) => `Entry ${number} in “rows” has runs the page cannot read.`,
+
+    generated: (date) => `Results of ${date}`,
+    task: (task) => `Task: ${task}`,
+    onlyAnswer: (name) => `So far only ${name} has completed the task.`,
+    fewestAndShortest: (names) => `Fewest tokens and shortest time: ${names}.`,
+    fewest: (names) => `Fewest tokens: ${names}.`,
+    shortest: (names) => `Shortest time: ${names}.`,
+    highest: (names) => `Highest quality: ${names}.`,
+    named: (model, effort) => `${model} at ${effort}`,
+    sentences: " ",
+    comma: ", ",
+    bracket: (text) => ` (${text})`,
+
+    modelsTitle: "What each model costs",
+    model: "Model", host: "Runs in", from: "Works from", tokens: "Tokens", time: "Time", quality: "Quality",
+    lower: "Lower efforts",
+    status: { reference: "reference", pending: "Result pending", unmeasured: "Not measured" },
+    noEffort: "No effort completed it",
+    noRuns: "No run recorded",
+    noLower: "none",
+    notRun: "not run",
+    completed: "completed",
+    stoppedAt: (step) => `stopped at ${step}`,
+    notCompleted: "did not complete",
+    efforts: (efforts, outcome) => `${efforts}: ${outcome}`,
+    notCallable: (models) => `Could not be called, so not measured: ${models}.`,
+
+    worthTitle: "Which results are worth their cost",
+    nothing: "No model has completed the task yet, so there is nothing to compare.",
+    mark: "★ On the Pareto frontier: no other result gives at least this quality for less, or more quality at this cost.",
+    chart: "Cost against quality",
+    chartTitle: { tokens: "Tokens against quality", seconds: "Time against quality" },
+    costAxis: { tokens: "Tokens, fewer is better", seconds: "Time in minutes, shorter is better" },
+    qualityAxis: "Quality, higher is better",
+    allOnFrontier: (count) => `All ${count} results are on the frontier: each step up in quality costs more.`,
+    allEqual: (count) => `All ${count} results are on the frontier.`,
+    someOnFrontier: (some, count) => `${some} of ${count} results ${some === 1 ? "is" : "are"} on the frontier.`,
+    onlyOne: "Only one result so far.",
+    onlyOnePlaced: "Only one result has the numbers this chart needs.",
+    noneToPlace: "No result has the numbers this chart needs.",
+    leftOut: {
+      tokens: (count) => `${count} completed ${count === 1 ? "run has" : "runs have"} no tokens recorded and ${count === 1 ? "is" : "are"} not in this chart.`,
+      seconds: (count) => `${count} completed ${count === 1 ? "run has" : "runs have"} no time recorded and ${count === 1 ? "is" : "are"} not in this chart.`,
+      quality: (count) => `${count} completed ${count === 1 ? "run has" : "runs have"} no quality recorded and ${count === 1 ? "is" : "are"} not in this chart.`,
+    },
+    onFrontier: "On the Pareto frontier",
+
+    runsTitle: "Every run",
+    effort: "Effort", result: "Result", frontier: "On the frontier for",
+    frontierOf: { tokens: "tokens", seconds: "time" },
+    minutes: (number) => `${number} min`,
+    underAMinute: (number) => `${number} s`,
+  },
+  ja: {
+    title: "どのモデルが、どの推論の強さから使えるか",
+    loading: "結果を読んでいます…",
+    choose: "results.json を選ぶ",
+    disk: "ディスクから開いたこのページは、results.json を自分では読めません。ファイルを選ぶと結果が表示されます。",
+    missing: "結果を読めませんでした。このページには、同じフォルダーにある results.json が必要です。",
+    invalid: "このファイルには、このページで読める結果が入っていません。",
+    notJson: (detail) => `JSON として読めません: ${detail}`,
+    noRows: () => "「rows」という一覧がありません。",
+    noModel: (number) => `「rows」の ${number} 番目にモデルの名前がありません。`,
+    badRuns: (number) => `「rows」の ${number} 番目に、読めない実行があります。`,
+
+    generated: (date) => `${date} の結果`,
+    task: (task) => `課題: ${task}`,
+    onlyAnswer: (name) => `課題を完了したのは、まだ ${name} だけです。`,
+    fewestAndShortest: (names) => `トークンが最も少なく、時間も最も短いのは ${names}。`,
+    fewest: (names) => `トークンが最も少ないのは ${names}。`,
+    shortest: (names) => `時間が最も短いのは ${names}。`,
+    highest: (names) => `品質が最も高いのは ${names}。`,
+    named: (model, effort) => `${model} の ${effort}`,
+    sentences: "",
+    comma: "、",
+    bracket: (text) => `（${text}）`,
+
+    modelsTitle: "モデルごとのコスト",
+    model: "モデル", host: "動かす環境", from: "使える最低の強さ", tokens: "トークン", time: "時間", quality: "品質",
+    lower: "それより低い強さ",
+    status: { reference: "基準", pending: "結果待ち", unmeasured: "未計測" },
+    noEffort: "完了した強さなし",
+    noRuns: "実行の記録なし",
+    noLower: "なし",
+    notRun: "試していない",
+    completed: "完了",
+    stoppedAt: (step) => `${step} で止まった`,
+    notCompleted: "完了しなかった",
+    efforts: (efforts, outcome) => `${efforts}: ${outcome}`,
+    notCallable: (models) => `呼び出せなかったため未計測: ${models}`,
+
+    worthTitle: "コストに見合う結果はどれか",
+    nothing: "課題を完了したモデルがまだないので、比べるものがありません。",
+    mark: "★ パレートフロンティア上: 同じかそれ以上の品質をもっと少ないコストで出した結果も、同じコストでもっと高い品質を出した結果も、ほかにありません。",
+    chart: "コストと品質",
+    chartTitle: { tokens: "トークンと品質", seconds: "時間と品質" },
+    costAxis: { tokens: "トークン（少ないほどよい）", seconds: "時間（分、短いほどよい）" },
+    qualityAxis: "品質（高いほどよい）",
+    allOnFrontier: (count) => `${count} 件すべてがフロンティア上にあります。品質を上げるほど、コストも増えます。`,
+    allEqual: (count) => `${count} 件すべてがフロンティア上にあります。`,
+    someOnFrontier: (some, count) => `${count} 件のうち ${some} 件がフロンティア上にあります。`,
+    onlyOne: "結果はまだ 1 件だけです。",
+    onlyOnePlaced: "このグラフに必要な数字のそろった結果は 1 件だけです。",
+    noneToPlace: "このグラフに必要な数字のそろった結果がありません。",
+    leftOut: {
+      tokens: (count) => `完了した実行のうち ${count} 件は、トークンの記録がないので、このグラフに入っていません。`,
+      seconds: (count) => `完了した実行のうち ${count} 件は、時間の記録がないので、このグラフに入っていません。`,
+      quality: (count) => `完了した実行のうち ${count} 件は、品質の記録がないので、このグラフに入っていません。`,
+    },
+    onFrontier: "パレートフロンティア上",
+
+    runsTitle: "すべての実行",
+    effort: "推論の強さ", result: "結果", frontier: "どのコストでフロンティア上か",
+    frontierOf: { tokens: "トークン", seconds: "時間" },
+    minutes: (number) => `${number} 分`,
+    underAMinute: (number) => `${number} 秒`,
+  },
+};
+const COSTS = ["tokens", "seconds"];
+const NOTHING = "–";
+const LINE = 14; // the height of one line of a name in a chart
+
+// The file's text as results, or what is wrong with it.
+function readResults(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (error) {
+    return { state: "invalid", fault: "notJson", about: error.message };
+  }
+  if (!data || !Array.isArray(data.rows)) return { state: "invalid", fault: "noRows" };
+  for (const [index, row] of data.rows.entries()) {
+    if (!row || typeof row.model !== "string" || !row.model) {
+      return { state: "invalid", fault: "noModel", about: index + 1 };
+    }
+    const runs = row.pairs ?? [];
+    if (!Array.isArray(runs) || runs.some((run) => !run || typeof run.effort !== "string")) {
+      return { state: "invalid", fault: "badRuns", about: index + 1 };
+    }
+  }
+  return { state: "results", data };
+}
+
+function runsOf(row) {
+  const number = (value) => (Number.isFinite(value) ? value : null);
+  return (row.pairs ?? []).map((run) => ({
+    model: row.model,
+    effort: run.effort,
+    completed: run.result === "pass",
+    result: run.result,
+    step: run.step,
+    reason: run.reason,
+    tokens: number(run.tokens),
+    seconds: number(run.seconds),
+    quality: number(run.quality),
+  }));
+}
+
+// The results no other result beats: none gives at least the same quality for less, or more quality at the same cost.
+function frontier(results, cost) {
+  return results.filter((one) => !results.some((other) =>
+    other[cost] <= one[cost] && other.quality >= one.quality &&
+    (other[cost] < one[cost] || other.quality > one.quality)));
+}
+
+function figures(language) {
+  const words = LANGUAGES[language];
+  const grouped = (value) => value.toLocaleString(language, { maximumFractionDigits: 1 });
+  return {
+    tokens: (value) => (value === null ? NOTHING : grouped(value)),
+    quality: (value) => (value === null ? NOTHING : grouped(value)),
+    seconds: (value) => {
+      if (value === null) return NOTHING;
+      return value < 60 ? words.underAMinute(Math.round(value)) : words.minutes(grouped(Math.round(value / 60)));
+    },
+  };
+}
+
+function outcome(run, words) {
+  if (run.completed) return words.completed;
+  let text = String(run.result ?? words.notCompleted);
+  if (run.result === "fail") text = run.step ? words.stoppedAt(run.step) : words.notCompleted;
+  return text + (run.reason ? words.bracket(run.reason) : "");
+}
+
+// Each effort on a line of its own; efforts side by side that were never run share one line.
+function outcomes(efforts, runs, words) {
+  const lines = [];
+  let waiting = [];
+  const flush = () => {
+    if (waiting.length) lines.push(words.efforts(waiting.join(words.comma), words.notRun));
+    waiting = [];
+  };
+  for (const effort of efforts) {
+    const tried = runs.filter((run) => run.effort === effort);
+    if (!tried.length) waiting.push(effort);
+    else {
+      flush();
+      for (const run of tried) lines.push(words.efforts(effort, outcome(run, words)));
+    }
+  }
+  flush();
+  return lines;
+}
+
+// One row per model: those that completed the task first, fewest tokens first, then the rest in the file's order.
+function modelRows(data, language) {
+  const words = LANGUAGES[language];
+  const show = figures(language);
+  const rows = data.rows.map((row) => {
+    const runs = runsOf(row);
+    const efforts = Array.isArray(row.efforts) ? row.efforts : runs.map((run) => run.effort);
+    const passed = runs.filter((run) => run.completed);
+    const rank = (effort) => (efforts.includes(effort) ? efforts.indexOf(effort) : efforts.length);
+    const lowest = [...passed].sort((one, other) => rank(one.effort) - rank(other.effort))[0];
+    const from = lowest?.effort ?? row.from ?? null;
+    const run = passed.find((one) => one.effort === from) ?? { tokens: null, seconds: null, quality: null };
+    const status = row.status === "measured" ? "" : words.status[row.status] ?? row.status ?? "";
+    let lower;
+    let works = from;
+    if (from === null) {
+      const measured = row.status === "measured" || row.status === "reference" || !row.status;
+      works = !measured ? status : runs.length ? words.noEffort : words.noRuns;
+      lower = outcomes([...new Set(runs.map((one) => one.effort))], runs, words);
+    } else if (!efforts.includes(from)) lower = [];
+    else lower = outcomes(efforts.slice(0, efforts.indexOf(from)), runs, words);
+    if (!lower.length) lower = [from !== null && efforts[0] === from ? words.noLower : NOTHING];
+    return {
+      model: row.model,
+      tag: status && works !== status ? words.bracket(status) : "",
+      host: row.host ?? NOTHING,
+      from: works,
+      completed: from !== null,
+      cost: run.tokens ?? Infinity,
+      tokens: show.tokens(run.tokens),
+      time: show.seconds(run.seconds),
+      quality: show.quality(run.quality),
+      lower,
+    };
+  });
+  const byCost = (one, other) => (one.cost === other.cost ? 0 : one.cost - other.cost);
+  return [...rows.filter((row) => row.completed).sort(byCost), ...rows.filter((row) => !row.completed)];
+}
+
+// The first sentence of the page: which result is cheapest, and which is best.
+function answer(data, language) {
+  const words = LANGUAGES[language];
+  const done = data.rows.flatMap(runsOf).filter((run) => run.completed);
+  const named = (runs) => runs.map((run) => words.named(run.model, run.effort)).join(words.comma);
+  if (!done.length) return "";
+  if (done.length === 1) return words.onlyAnswer(named(done));
+  const best = (key, pick) => {
+    if (done.some((run) => run[key] === null)) return ""; // a run without the number might be the best one
+    const edge = pick(...done.map((run) => run[key]));
+    return named(done.filter((run) => run[key] === edge));
+  };
+  const tokens = best("tokens", Math.min);
+  const time = best("seconds", Math.min);
+  const quality = best("quality", Math.max);
+  const sentences = tokens && tokens === time ? [words.fewestAndShortest(tokens)]
+    : [tokens && words.fewest(tokens), time && words.shortest(time)];
+  return [...sentences, quality && words.highest(quality)].filter(Boolean).join(words.sentences);
+}
+
+function about(data, language) {
+  const words = LANGUAGES[language];
+  return [data.generated && words.generated(data.generated), data.problem && words.task(data.problem),
+    data.ddl && `DDL ${data.ddl}`].filter(Boolean).join(" · ");
+}
+
+// What the chart shows for one cost: its points, which of them are on the frontier, and the sentences under it.
+function chart(data, cost, language) {
+  const words = LANGUAGES[language];
+  const done = data.rows.flatMap(runsOf).filter((run) => run.completed);
+  const points = done.filter((run) => run[cost] !== null && run.quality !== null);
+  const best = frontier(points, cost);
+  const notes = [];
+  if (!points.length) notes.push(words.noneToPlace);
+  else if (points.length === 1) notes.push(done.length === 1 ? words.onlyOne : words.onlyOnePlaced);
+  else if (best.length < points.length) notes.push(words.someOnFrontier(best.length, points.length));
+  else notes.push((new Set(best.map((run) => run.quality)).size > 1 ? words.allOnFrontier : words.allEqual)(points.length));
+  const without = done.filter((run) => run[cost] === null).length;
+  const unrated = done.filter((run) => run[cost] !== null && run.quality === null).length;
+  if (without) notes.push(words.leftOut[cost](without));
+  if (unrated) notes.push(words.leftOut.quality(unrated));
+  return { points, best, notes };
+}
+
+function runRows(data, language) {
+  const words = LANGUAGES[language];
+  const show = figures(language);
+  const on = (run, cost) => chart(data, cost, language).best
+    .some((one) => one.model === run.model && one.effort === run.effort && one[cost] === run[cost] && one.quality === run.quality);
+  return data.rows.flatMap(runsOf).map((run) => ({
+    model: run.model,
+    effort: run.effort,
+    result: outcome(run, words),
+    tokens: show.tokens(run.tokens),
+    time: show.seconds(run.seconds),
+    quality: show.quality(run.quality),
+    frontier: (run.completed && COSTS.filter((cost) => on(run, cost)).map((cost) => words.frontierOf[cost])
+      .join(words.comma)) || NOTHING,
+  }));
+}
+
+// Round marks around the values, with air on both sides.
+function axis(values, room) {
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = high - low || Math.abs(high) * 0.2 || 1;
+  const rough = (span * 1.3) / Math.max(room, 2);
+  const unit = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].find((size) => size * unit >= rough) * unit;
+  const first = Math.max(low < 0 ? -Infinity : 0, Math.floor((low - span * 0.15) / step));
+  const last = Math.ceil((high + span * 0.15) / step);
+  return Array.from({ length: last - first + 1 }, (_, index) => Number(((first + index) * step).toPrecision(12)));
+}
+
+// The marks in words, with as many digits as it takes to tell them apart.
+function axisWords(values, language) {
+  const written = (digits) => values.map((value) =>
+    value.toLocaleString(language, { notation: "compact", maximumSignificantDigits: digits }));
+  let digits = 3;
+  while (digits < 12 && new Set(written(digits)).size < values.length) digits += 1;
+  return written(digits);
+}
+
+// Where everything in a chart of this size goes. Each name takes the free place nearest its point; those on the
+// frontier choose first and stay beside their point, level with it or just above or below the line, on two lines
+// where one is too wide.
+function layOut({ points, best }, cost, width, height, widthOf) {
+  const box = { left: 44, right: width - 24, top: 28, bottom: height - 52 };
+  const unit = cost === "seconds" ? 60 : 1; // time is read in minutes
+  const across = axis(points.map((run) => run[cost] / unit), (box.right - box.left) / 72);
+  const up = axis(points.map((run) => run.quality), (box.bottom - box.top) / 48);
+  const place = (value, marks, from, to) =>
+    from + ((value - marks[0]) / (marks[marks.length - 1] - marks[0])) * (to - from);
+  const x = (value) => place(value, across, box.left, box.right);
+  const y = (value) => place(value, up, box.bottom, box.top);
+  const placed = points.map((run) => ({ run, best: best.includes(run), x: x(run[cost] / unit), y: y(run.quality) }));
+
+  const stairs = placed.filter((point) => point.best).sort((one, other) => one.x - other.x || other.y - one.y);
+  const steps = stairs.slice(1).flatMap((point, index) => [
+    { x1: stairs[index].x, y1: stairs[index].y, x2: point.x, y2: stairs[index].y },
+    { x1: point.x, y1: stairs[index].y, x2: point.x, y2: point.y },
+  ]);
+
+  const names = [];
+  const taken = placed.map((point) => ({ x: point.x - 10, y: point.y - 10, width: 20, height: 20 }));
+  const shared = (one, other) =>
+    Math.max(0, Math.min(one.x + one.width, other.x + other.width) - Math.max(one.x, other.x)) *
+    Math.max(0, Math.min(one.y + one.height, other.y + other.height) - Math.max(one.y, other.y));
+  // A name away from its point has a line to it. That line should not run through another point, whose name it would
+  // seem, nor over another name.
+  const nearest = (point, spot) => ({
+    x: Math.min(Math.max(point.x, spot.x), spot.x + spot.width),
+    y: Math.min(Math.max(point.y, spot.y), spot.y + spot.height),
+  });
+  const overNames = (point, end) => names.filter((other) => shared(other, {
+    x: Math.min(point.x, end.x), y: Math.min(point.y, end.y),
+    width: Math.abs(end.x - point.x) + 1, height: Math.abs(end.y - point.y) + 1,
+  }) > 0).length;
+  const struck = (point, end) => placed.filter((other) => {
+    if (other === point) return false;
+    const [dx, dy] = [end.x - point.x, end.y - point.y];
+    const along = Math.min(1, Math.max(0, ((other.x - point.x) * dx + (other.y - point.y) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(point.x + along * dx - other.x, point.y + along * dy - other.y) < 12;
+  }).length;
+  const reach = (point, spot) => Math.hypot(nearest(point, spot).x - point.x, nearest(point, spot).y - point.y);
+  for (const point of [...placed].sort((one, other) => other.best - one.best)) {
+    const { model, effort } = point.run;
+    const whole = `${model} · ${effort}`;
+    let chosen = null;
+    for (const lines of [[whole], [model, effort]]) {
+      const wide = Math.max(...lines.map((line) => widthOf(line, point.best)));
+      const tall = 2 + LINE * lines.length;
+      for (let away = 14; away <= 94 && !(chosen?.cost <= away); away += 8) {
+        const beside = [-tall / 2, -tall - 4, 4].flatMap((dy) =>
+          [away, -away - wide].map((dx) => [point.x + dx, point.y + dy]));
+        const overUnder = [-away - tall, away].flatMap((dy) =>
+          [-wide / 2, 0, -wide].map((dx) => [point.x + dx, point.y + dy]));
+        for (const [index, [left, top]] of [...beside, ...overUnder].entries()) {
+          const spot = { x: left, y: top, width: wide, height: tall };
+          const outside = Math.max(0, box.left + 4 - left) + Math.max(0, left + wide - width + 2) +
+            Math.max(0, box.top - 8 - top) + Math.max(0, top + tall - box.bottom);
+          const strayed = point.best && index >= beside.length ? 100 : 0;
+          let cost = outside * 1000 + strayed + (lines.length - 1) * 50 + away;
+          if (chosen && cost >= chosen.cost) continue; // already worse than the place found, whatever else it covers
+          cost += taken.reduce((sum, other) => sum + shared(spot, other), 0) * 100;
+          if (chosen && cost >= chosen.cost) continue;
+          cost += steps.filter((step) => shared(spot, {
+            x: Math.min(step.x1, step.x2) - 1, y: Math.min(step.y1, step.y2) - 1,
+            width: Math.abs(step.x2 - step.x1) + 2, height: Math.abs(step.y2 - step.y1) + 2,
+          }) > 0).length * 40;
+          const own = reach(point, spot);
+          if (placed.some((other) => reach(other, spot) < own)) cost += 80; // it would seem the other point's name
+          if (away > 14) {
+            const end = nearest(point, spot);
+            cost += struck(point, end) * 120 + overNames(point, end) * 60;
+          }
+          if (!chosen || cost < chosen.cost) chosen = { ...spot, lines, cost, away };
+        }
+      }
+    }
+    taken.push(chosen);
+    names.push(chosen);
+    const { x, y, width: wide, height: tall, lines } = chosen;
+    point.name = { text: whole, lines, x, y, width: wide, height: tall };
+    if (chosen.away > 14) point.leader = nearest(point, chosen);
+  }
+  return {
+    box, steps, points: placed,
+    across: across.map((value) => ({ value, x: x(value) })),
+    up: up.map((value) => ({ value, y: y(value) })),
+  };
+}
+</script>
+
+<script>
+"use strict";
+// Shows what the results say.
+const byId = (id) => document.getElementById(id);
+const pen = document.createElement("canvas").getContext("2d");
+let language = new URLSearchParams(location.search).get("lang") === "ja" ? "ja" : "en";
+let cost = "tokens"; // what the chart shows along the bottom
+let shown = { state: "loading" };
+
+function element(name, { text, ...attributes } = {}, ...children) {
+  const made = document.createElement(name);
+  for (const [key, value] of Object.entries(attributes)) made.setAttribute(key, value);
+  if (text !== undefined) made.textContent = text;
+  made.append(...children);
+  return made;
+}
+
+// The roles say again what the elements are, because the phone layout takes a table's own meaning away.
+function table(columns, rows, title) {
+  const heading = columns.map(({ key, words, number }) =>
+    element("th", { scope: "col", role: "columnheader", class: number ? "number" : "", "data-key": key, text: words }));
+  const body = rows.map((row) => element("tr", { role: "row" }, ...columns.map(({ key, words, number, strong }, index) => {
+    const lines = [row[key]].flat().map((text) => element("span", { class: "line", text }));
+    const kind = [number && "number", strong && "strong"].filter(Boolean).join(" ");
+    return index
+      ? element("td", { role: "cell", class: kind, "data-heading": words }, element("span", {}, ...lines))
+      : element("th", { role: "rowheader", scope: "row", class: kind }, ...lines);
+  })));
+  return element("table", { role: "table", "aria-label": title },
+    element("thead", { role: "rowgroup" }, element("tr", { role: "row" }, ...heading)),
+    element("tbody", { role: "rowgroup" }, ...body));
+}
+
+function drawChart() {
+  if (shown.state !== "results" || byId("comparison").hidden) return;
+  const words = LANGUAGES[language];
+  const show = figures(language);
+  const content = chart(shown.data, cost, language);
+  const plot = byId("plot");
+  plot.replaceChildren();
+  byId("chart-notes").replaceChildren(...content.notes.map((text) => element("p", { class: "small", text })));
+  if (!content.points.length) return;
+
+  const width = Math.max(plot.clientWidth, 240);
+  const height = width < 600 ? 360 : 440;
+  const typeface = getComputedStyle(document.body).fontFamily;
+  const drawing = layOut(content, cost, width, height, (text, best) => {
+    pen.font = `${best ? 700 : 500} 12px ${typeface}`;
+    return pen.measureText(text).width;
+  });
+  plot.innerHTML = "<svg></svg>";
+  const svg = plot.firstChild;
+  const draw = (parent, name, attributes, text) => {
+    const made = document.createElementNS(svg.namespaceURI, name);
+    for (const [key, value] of Object.entries(attributes)) made.setAttribute(key, value);
+    if (text !== undefined) made.textContent = text;
+    return parent.appendChild(made);
+  };
+  const { box } = drawing;
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("height", height);
+  svg.setAttribute("role", "group");
+  svg.setAttribute("aria-label", words.chartTitle[cost]);
+
+  const scale = draw(svg, "g", { "aria-hidden": "true" });
+  const upWords = axisWords(drawing.up.map((mark) => mark.value), language);
+  const acrossWords = axisWords(drawing.across.map((mark) => mark.value), language);
+  for (const [index, { y }] of drawing.up.entries()) {
+    draw(scale, "line", { class: "grid", x1: box.left, x2: box.right, y1: y, y2: y });
+    draw(scale, "text", { class: "tick", x: box.left - 8, y: y + 4, "text-anchor": "end" }, upWords[index]);
+  }
+  for (const [index, { x }] of drawing.across.entries()) {
+    draw(scale, "line", { class: "grid", x1: x, x2: x, y1: box.top, y2: box.bottom });
+    draw(scale, "text", { class: "tick", x, y: box.bottom + 18, "text-anchor": "middle" }, acrossWords[index]);
+  }
+  draw(scale, "text", { class: "axis", x: 0, y: 12 }, words.qualityAxis);
+  draw(scale, "text", { class: "axis", x: box.right, y: height - 8, "text-anchor": "end" }, words.costAxis[cost]);
+  if (drawing.steps.length) {
+    const path = drawing.steps.map((step, index) => `${index ? "" : `M${step.x1} ${step.y1}`}L${step.x2} ${step.y2}`).join("");
+    draw(scale, "path", { class: "frontier", d: path });
+  }
+
+  for (const { x, y, leader } of drawing.points) {
+    if (leader) draw(scale, "line", { class: "leader", x1: x, y1: y, x2: leader.x, y2: leader.y });
+  }
+
+  const tip = element("div", { class: "tip", "aria-hidden": "true", hidden: "" });
+  plot.append(tip);
+  for (const point of drawing.points) {
+    const { run, x, y, name } = point;
+    const lines = [words.named(run.model, run.effort), `${words.tokens}: ${show.tokens(run.tokens)}`,
+      `${words.time}: ${show.seconds(run.seconds)}`, `${words.quality}: ${show.quality(run.quality)}`,
+      ...(point.best ? [`★ ${words.onFrontier}`] : [])];
+    const group = draw(svg, "g", { class: point.best ? "point best" : "point", tabindex: "0", role: "img",
+      "aria-label": lines.join(words.comma).replace("★ ", "") });
+    draw(group, "circle", { class: "reach", cx: x, cy: y, r: 16 });
+    if (point.best) draw(group, "path", { class: "mark", d: star(x, y) });
+    else draw(group, "circle", { class: "mark", cx: x, cy: y, r: 5.5 });
+    const before = name.x + name.width <= x; // a name left of its point ends at the point
+    for (const [index, line] of name.lines.entries()) {
+      draw(group, "text", { class: "name", x: before ? name.x + name.width : name.x, y: name.y + 12 + index * LINE,
+        "text-anchor": before ? "end" : "start" }, line);
+    }
+
+    const open = () => {
+      tip.replaceChildren(...lines.map((text, index) => element("div", { class: index ? "" : "strong", text })));
+      tip.hidden = false;
+      tip.style.left = `${Math.min(Math.max(0, x - tip.offsetWidth / 2), Math.max(0, width - tip.offsetWidth))}px`;
+      tip.style.top = `${y > tip.offsetHeight + 20 ? y - tip.offsetHeight - 20 : y + 20}px`;
+    };
+    const close = () => { tip.hidden = true; };
+    group.addEventListener("pointerenter", open);
+    group.addEventListener("focus", open);
+    group.addEventListener("click", open);
+    group.addEventListener("blur", close);
+    // A finger lifted from a point leaves it at once; its numbers stay until the next tap elsewhere.
+    group.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") close(); });
+    group.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
+  }
+}
+
+function star(x, y) {
+  const corners = Array.from({ length: 10 }, (_, index) => {
+    const reach = index % 2 ? 4.5 : 10;
+    const turn = (index * Math.PI) / 5;
+    return `${(x + reach * Math.sin(turn)).toFixed(2)} ${(y - reach * Math.cos(turn)).toFixed(2)}`;
+  });
+  return `M${corners.join("L")}Z`;
+}
+
+function write(id, text) {
+  byId(id).textContent = text;
+  byId(id).hidden = !text;
+}
+
+function show() {
+  const words = LANGUAGES[language];
+  document.documentElement.lang = language;
+  document.title = words.title;
+  for (const place of document.querySelectorAll("[data-words]")) place.textContent = words[place.dataset.words];
+  for (const button of document.querySelectorAll("[data-language]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.language === language));
+  }
+
+  const ready = shown.state === "results";
+  const trouble = !ready && shown.state !== "loading";
+  byId("loading").hidden = shown.state !== "loading";
+  byId("trouble").hidden = !trouble;
+  if (trouble) {
+    write("trouble-words", words[shown.state]);
+    write("trouble-detail", shown.fault ? words[shown.fault](shown.about) : "");
+  }
+  for (const id of ["models", "worth", "runs"]) byId(id).hidden = !ready;
+  write("answer", ready ? answer(shown.data, language) : "");
+  write("about", ready ? about(shown.data, language) : "");
+  if (!ready) return;
+
+  const { data } = shown;
+  const rows = modelRows(data, language).map((row) => ({ ...row, model: row.model + row.tag }));
+  byId("models").hidden = !rows.length;
+  byId("models-table").replaceChildren(table([
+    { key: "model", words: words.model, strong: true },
+    { key: "host", words: words.host },
+    { key: "from", words: words.from, strong: true },
+    { key: "tokens", words: words.tokens, number: true },
+    { key: "time", words: words.time, number: true },
+    { key: "quality", words: words.quality, number: true },
+    { key: "lower", words: words.lower },
+  ], rows, words.modelsTitle));
+  const absent = Array.isArray(data.notCallable) ? data.notCallable : [];
+  write("not-callable", absent.length ? words.notCallable(absent.join(words.comma)) : "");
+
+  const runs = runRows(data, language);
+  byId("runs").hidden = !runs.length;
+  byId("runs-table").replaceChildren(table([
+    { key: "model", words: words.model, strong: true },
+    { key: "effort", words: words.effort },
+    { key: "result", words: words.result },
+    { key: "tokens", words: words.tokens, number: true },
+    { key: "time", words: words.time, number: true },
+    { key: "quality", words: words.quality, number: true },
+    { key: "frontier", words: words.frontier },
+  ], runs, words.runsTitle));
+
+  const some = data.rows.flatMap(runsOf).some((run) => run.completed);
+  byId("nothing").hidden = some;
+  byId("comparison").hidden = !some;
+  drawChart();
+}
+
+async function load() {
+  let text;
+  try {
+    const reply = await fetch("results.json", { cache: "no-cache" });
+    if (!reply.ok) throw new Error(`HTTP ${reply.status}`);
+    text = await reply.text();
+  } catch {
+    shown = { state: location.protocol === "file:" ? "disk" : "missing" };
+    show();
+    return;
+  }
+  shown = readResults(text);
+  show();
+}
+
+for (const button of document.querySelectorAll("[data-language]")) {
+  button.addEventListener("click", () => {
+    language = button.dataset.language;
+    const address = new URL(location.href);
+    if (language === "en") address.searchParams.delete("lang");
+    else address.searchParams.set("lang", language);
+    try {
+      history.replaceState(null, "", address);
+    } catch {
+      // Some browsers keep the address of a page opened from disk as it is; the words change all the same.
+    }
+    show();
+  });
+}
+for (const button of document.querySelectorAll("button[data-cost]")) {
+  button.addEventListener("click", () => {
+    cost = button.dataset.cost;
+    for (const other of document.querySelectorAll("button[data-cost]")) other.setAttribute("aria-pressed", String(other === button));
+    drawChart();
+  });
+}
+byId("choose").addEventListener("click", () => byId("file").click());
+byId("file").addEventListener("change", async (event) => {
+  const [file] = event.target.files;
+  if (!file) return;
+  shown = readResults(await file.text());
+  event.target.value = "";
+  show();
+});
+let wide = 0;
+new ResizeObserver(([entry]) => {
+  const now = Math.round(entry.contentRect.width);
+  if (now === wide) return;
+  wide = now;
+  drawChart();
+}).observe(document.querySelector(".page"));
+show();
+load();
+</script>
+</body>
+</html>

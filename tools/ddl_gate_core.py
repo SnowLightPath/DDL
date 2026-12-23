@@ -30,6 +30,8 @@ Usage (the same command serves Claude Code and Codex CLI; the hook payload JSON 
   python3 tools/ddl_gate.py session-start      --runtime claude|codex
   python3 tools/ddl_gate.py prepare-report     --runtime claude|codex
   python3 tools/ddl_gate.py prepare-git-review --runtime claude|codex
+  python3 tools/ddl_gate.py show -m <message> [--language en|ja]     (Codex in Sonata: check, then the Git review)
+  python3 tools/ddl_gate.py record G-<id>                         (Codex in Sonata: the commit after its OK)
   python3 tools/ddl_gate.py status [--cwd DIR]
   python3 tools/ddl_gate.py cards [--check] [--language en|ja]
   python3 tools/ddl_gate.py run-start                              (JSON on stdin)
@@ -62,8 +64,8 @@ call as that project's (called_project), as it reads any call whose working dire
 targets all lie in another DDL project. A subcommand's own `--cwd` after its word (status, context, keep, validate)
 is its own, as before.
 run-start, run-item, report, snapshot, resources, measure, remote, service, context, keep, turn, conversations,
-release, watch, brief, queue, validate, clock and note (RUN_WORDS) live in tools/ddl_run.py beside this file, which `main`
-imports for those words only (`ddl_run.py <word> …` runs them too, alike); no hook event imports it. The resource table
+release, watch, brief, queue, validate, clock, note and run-leave (RUN_WORDS) live in tools/ddl_run.py beside this
+file, which `main` imports for those words only (`ddl_run.py <word> …` runs them too, alike); no hook event imports it. The resource table
 they read is this module's (read_resource_table, below).
 
 prepare-report reads JSON {language, decision, recommendation, consequence, detail, options?,
@@ -94,7 +96,8 @@ reviewId. Neither creates approval; invalid input prints `DDL STOP: …` / `DDL 
 stderr and exits 2.
 
 Grant, ledger and counts (no decision reads a ledger line; an active grant answers, see Decisions): a report
-may carry a `grant` {paths, commands, machines, handover, budget {minutes, fixAttempts}, expires}.
+may carry a `grant` {paths, commands, machines, handover, budget {fixAttempts, minutes?, basis?}, expires}; minutes
+need their `basis`, the measured times they add up from, and both are shown.
 When the user's resource table exists ($XDG_CONFIG_HOME/ddl/resources.toml, else ~/.config/ddl/resources.toml),
 each machine is a declared compute resource, `handover` names data kinds (code, personal, business) and each
 machine takes every kind handed over; an invalid table refuses a grant that names machines; without a table the
@@ -182,7 +185,7 @@ Decisions (JSON on stdout; the exit status is always 0):
                       armed, answered and proved on its own; while a question holds items (every
                       pending question names `holds`), a call an active grant allows as an edit, test
                       or check, no exit and no question, naming no owner file of a held item or of one
-                      depending on it (resolved: links, NFC, case; in every work tree) and nothing in
+                      depending on it (resolved: links, NFC, case; in the tree it is built in) and nothing in
                       their Cards' work trees, is allowed as if no STOP were pending, in a Turn also a
                       commit, Card call, Delivery or gate call (TURN_HELD_KINDS) that changes no held
                       Card or its pull request (held_card_call), and a command naming
@@ -211,7 +214,8 @@ Decisions (JSON on stdout; the exit status is always 0):
                       a write of `.ddl/events.jsonl`, `.ddl/runs/*/run.json` or `.ddl/outline/**` -> "deny";
                       a Watch's `gh issue create|comment|edit` whose title or body carries a watched project's
                       name, repository, path or a copied line of its conversations, that the gate cannot read
-                      literally or finish checking, and its `gh api` call that names issues (watch_guard) -> "deny";
+                      literally or finish checking, its `gh api` call that names issues, and its `gh issue
+                      edit` that changes a Card's role label (watch_guard) -> "deny";
                       OPEN with an active grant (recorded, before its expiry): a read; from a working
                       directory inside the root, an edit inside its paths or granted command classes
                       in their allow-listed forms with literal arguments -> "allow"
@@ -271,7 +275,9 @@ Decisions (JSON on stdout; the exit status is always 0):
                       else nothing (Codex asks it before its own confirmation; no tool_use_id)
   stop                writes the marker file when the turn ended with a report; prints nothing
                       (it also records an approved grant the tool path has not seen yet, and keeps the
-                      notebook's outline file current, as user-prompt-submit and session-start do)
+                      notebook's outline file current, as user-prompt-submit and session-start do); on Codex,
+                      while a question asked in the ending turn waits, "block" with a reason that has the model
+                      sleep, for HOLD_MINUTES at most, then one systemMessage that it closed (question_hold)
   user-prompt-submit  first decides whose prompt it is. The human's records the answers the record already
                       holds and then removes the marker (a human spoke). Any other is no human: it keeps
                       the marker, the epoch and the asked questions, is logged as `prompt` with its rule and
@@ -293,7 +299,9 @@ Decisions (JSON on stdout; the exit status is always 0):
                       codex_prompt_rule); any other Codex prompt is the human's; prints nothing, but to a
                       conversation that runs older DDL rules than those installed, once a day (clock_day)
                       and when the rules changed between the two: additionalContext asking it to say the line
-                      of older_rules (how far behind, what changed, and Restart: with what to type)
+                      of older_rules (how far behind, what changed, and Restart: with what to type); on Codex,
+                      a human prompt that is no question's reply, after a held question closed without its
+                      answer: additionalContext to answer first, then offer the question again (reask_context)
   session-start       compact/resume while CLOSED -> additionalContext with a notice (naming the
                       pending ID and report when known);
                       every start puts the project into the morning brief's list of this machine's
@@ -302,7 +310,8 @@ Decisions (JSON on stdout; the exit status is always 0):
                       (host_file_missing) is told so at every start, after that notice and before the
                       notebook (HOST_FILE_NOTICE, at most 420 bytes: the missing file and the marker's
                       place, that the DDL commands are its skills and the protocol is read first, that a
-                      +++STOP waits for the human's answer, and to tell the user);
+                      +++STOP waits for the human's answer, and to tell the user); codex in a project that
+                      runs as Sonata then hears where it reads and how it closes the work (SONATA_START);
                       codex also gets the notebook injected in the form the line of its own instruction
                       file (AGENTS.md) asks for (start_notebook): its outline (notebook_outline) under
                       OUTLINE_HEADER for a line that names the outline file, for no line and for no
@@ -372,7 +381,7 @@ an instruction. A marker file `<state dir>/<session_id>.pending` carries the sig
 turns and for runtimes whose record is unreadable, and `<state dir>/<session_id>.warned` makes
 the unreadable-record warning appear once per session; `<state dir>/<session_id>.asked` lists the
 prepared questions that await their answers, so a call with nothing asked costs one stat. The state
-dir is $DDL_GATE_STATE_DIR, else $TMPDIR/ddl-gate, else /tmp/ddl-gate. Wire all four events, or
+dir is $DDL_GATE_STATE_DIR, else `ddl-gate` in $TMPDIR (on Windows then $TEMP, $TMP), else /tmp/ddl-gate. Wire all four events, or
 the marker is never cleared.
 
 The general STOP gate fails open on internal errors. Recognized Git commit/push review failures
@@ -393,6 +402,10 @@ from __future__ import annotations
 import json
 import os
 import sys
+
+WINDOWS = os.name == "nt"
+NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)  # Windows has no such flag
+LOCK_BYTE = 1 << 30  # where take_lock locks a byte on a system without flock: past any content of a locked file
 
 
 class _Lazy:
@@ -503,6 +516,7 @@ TURNS_TAIL = 256
 TURNS_BLOCK = 1 << 20
 ASSIGNMENT = _Pattern("ASSIGNMENT", r"[A-Za-z_][A-Za-z0-9_]*=")
 REDIRECT = _Pattern("REDIRECT", r">>?")
+REDIR_START = _Pattern("REDIR_START", r"(?<!\S)(?:\d*|&)[<>]")  # where a simple command's redirects begin (beside)
 # A whole token that is a harmless redirect (`2>&1`, `2>/dev/null`, `<in`) or a bare operator (`>`, `2>>`, `<`).
 REDIR_TOKEN = _Pattern("REDIR_TOKEN", r"(\d*|&)>>?(&\d+|/dev/null)?$|\d*<\S*$")
 
@@ -510,6 +524,10 @@ GIT_REVIEW_REASON = ("DDL Git review: this commit or push needs a submitted nati
                      "contents, message, and destination. Prepare a Git review with ddl_gate.py "
                      "prepare-git-review, ask its prepared question unchanged, and wait for the actual answer. ")
 REVIEW_ALLOW_REASON = "DDL: matches Git review {}"
+# An approved commit or push refused for what stands beside it alone (review_beside): the answer holds.
+REVIEW_BESIDE = ("DDL Git review: leave {} out and send `{}` alone: the answer given still approves exactly that call, so "
+                 "ask nothing again. A reviewed Git call runs with nothing before or after it; send what else is "
+                 "needed as calls of their own.")
 GIT_PROTECTED = {"commit", "push", "commit-tree", "send-pack"}
 # Leave headroom beneath the adapters' ten-second hook timeout. A timed-out runtime hook may fail open.
 GIT_REVIEW_BUDGET_SECONDS = 4
@@ -524,6 +542,7 @@ MAIL_EVENTS = {"pre-tool-use": "PreToolUse", "post-tool-use": "PostToolUse", "us
                "session-start": "SessionStart"}
 LEAD_ONLY = ("DDL Run {0}: only the lead {1} asks the human, records and sends; send it to the lead: "
              "ddl_gate.py mail send --run {0} --to lead --as {2} --text \"<what you need>\"")
+LEAVE_HINT = "; for work of its own that the person gave this conversation, leave the Run: ddl_gate.py run-leave {0}"
 RUN_ID = _Pattern("RUN_ID", r"N-[0-9a-f]{12}")
 PEERS_LOCK_SECONDS = 1  # the longest a hook waits for a Run's lock; then it delivers with a later call
 MAIL_SKIP_BYTES = 4 * 1024 * 1024  # how far one call passes over a line longer than a read
@@ -538,6 +557,15 @@ DEFAULT_PORTS = {"ssh": 22, "git+ssh": 22, "ssh+git": 22, "https": 443, "http": 
 COMMIT_HOOKS = ("pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "reference-transaction",
                 "post-index-change", "pre-auto-gc", "post-rewrite")  # hooks a commit may run
 MERGE_HOOKS = COMMIT_HOOKS + ("pre-merge-commit", "post-merge")  # and those a merge or a fetch may run besides
+# The hooks Git LFS writes by itself, back again whenever it runs, and their whole text (git-lfs 3.8): each only calls
+# `git lfs <hook>`, which after a commit, a merge or a checkout sets the write bits of lockable files and changes nothing
+# a commit holds, and before a push sends the files its pointers name. One byte else and it is a hook like any other.
+LFS_HOOKS = ("post-checkout", "post-commit", "post-merge", "pre-push")
+LFS_HOOK_TEXT = (
+    "#!/bin/sh\ncommand -v git-lfs >/dev/null 2>&1 || {{ printf >&2 \"\\n%s\\n\\n\" \"This repository is configured for "
+    "Git LFS but 'git-lfs' was not found on your path. If you no longer wish to use Git LFS, remove this hook by "
+    "deleting the '{0}' file in the hooks directory (set by 'core.hookspath'; usually '.git/hooks').\"; exit 2; }}\n"
+    "git lfs {0} \"$@\"\n")
 PIN_STEP_ALLOW = "DDL: a step of the pin in Git review {}"
 _git_review_deadline = None
 
@@ -603,8 +631,10 @@ REPORT_OPTIONAL_KEYS = ("holds", "queue", "provisional", "replaces")
 # `## GitHub` names, for a grant with `pr` (or a plan's `card`): the approved grant's record keeps it (proved_grant),
 # while the grant the report hashes stays as it was given. `pr` {repo, number, head, pitch?} is the pull request a
 # report pitches to the person (pull_presentation): its four answers are the gate's, and each is recorded
-# (proved_answer).
-REPORT_MARK_KEYS = ("kind", "gate", "promote", "commitHooks", "secondHooks", "root", "visibility", "github", "pr")
+# (proved_answer). `brings` are the numbers of the other open pull requests a build pitch's branch holds, which its
+# merge would bring in too (pitch_brings): the question names them.
+REPORT_MARK_KEYS = ("kind", "gate", "promote", "commitHooks", "secondHooks", "root", "visibility", "github", "pr",
+                    "brings", "remarks")
 HOLD_ITEMS = (1, 16)  # items one question may hold
 RUN_ID_SOURCE, ITEM_ID_SOURCE = r"N-[0-9a-f]{12}", r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}"  # as tools/ddl_run.py reads them
 SNAPSHOT_REFS = "refs/ddl/snapshots/"
@@ -707,6 +737,19 @@ SLEEP_TOOLS = ("sleep", "clocksleep")
 SLEEP_MS = 12 * 60 * 60 * 1000  # the longest one `sleep` takes: `duration_ms` is a whole number from 1 to this
 
 
+# What a shell call that does more than read is told while a decision is pending (stop_refusal), on each host: the
+# reads that pass instead (Claude's Read tool, which the roles list, or the commands reads_while_waiting accepts),
+# so that a refused read is not tried again in shape after shape.
+NOT_READ_ONLY = {
+    "claude": (" Shell segment is not read-only: `{}`. Read files with the Read tool, or with shell commands that only "
+               "read (`grep -rn <word> <path> | head`, `sed -n 'N,Mp' <file>`, `git status|diff|log|show`; pipes, "
+               "globs and loops are fine); a write, a `$(…)` or any other program waits: do not retry a refused read "
+               "in another shape."),
+    "codex": (" Shell segment is not read-only: `{}`. Use shell commands that only read (`rg <word> <path> | head`, "
+              "`sed -n 'N,Mp' <file>`, `git status|diff|log|show`; pipes, globs and loops are fine); a write, a "
+              "`$(…)` or any other program waits: do not retry a refused read in another shape.")}
+
+
 def pending_text(runtime, text):
     """`text`, one of the texts that tell a host what to do while a decision is pending or queued, in that host's
     wording: Codex's own where it has one (CODEX_TEXTS, CODEX_QUEUED), else the text itself, which is Claude's."""
@@ -742,7 +785,9 @@ GRANT_LISTS = {"paths": (1, 32), "commands": (0, 9), "machines": (0, 8), "handov
 # (the mandate /watch asks: a Watch reads and raises Cards, and writes no file), may name no path. Its empty paths
 # cover no edit anywhere (edit_grant); every other grant names 1 to 32.
 CARD_ONLY = {"commands": ["card"], "machines": [], "handover": []}
-GRANT_BUDGET = {"minutes": (1, 10080), "fixAttempts": (0, 10)}
+GRANT_BUDGET = {"minutes": (1, 10080), "fixAttempts": (0, 10)}  # `minutes` may be left out; given, it needs `basis`
+BUDGET_BASIS = ("grant.budget: leave the minutes out, or give in `basis` the measured times they add up from, on one "
+                "line (such as `walk 33 + 20 min, review 6 min`).")
 GRANT_NAME_LIMIT = 80  # characters of one machine or handed-over entry
 # The question's extra line, then the three lines of the block in report.md.
 GRANT_LABELS = {"ja": ("委任", "範囲", "予算", "期限"), "en": ("Mandate", "Scope", "Budget", "Expiry")}
@@ -788,9 +833,12 @@ GITHUB_REASONS = {"none": "the notebook has no ## GitHub section", "problem": "t
 # Why a preparation refuses `commit` in a project that runs as Sonata: there the commit comes from the person's OK on
 # the Git review that shows it, never from a mandate.
 SONATA_COMMIT_REFUSED = "grant takes no commit in Sonata: the commit comes from the person's OK on the Git review."
-# The six roles of a Card's one label (state and who moves next): the Turn contract's Labels names them, else
-# their own names are the labels (card_roles); `cards` counts yours, the lead's and the watched (CARDS_GROUPS).
-TURN_ROLES = ("Queued", "Building", "Try", "Choose", "Field", "Away")
+# The five roles of a Card's one label (state and who moves next): the Turn contract's Labels names them, else
+# their own names are the labels (card_roles); `cards` counts yours, the lead's and the watched (CARDS_GROUPS). Choose
+# alone waits for the person's answer. A role folded into another (RETIRED_ROLES) still reads as that one, on a Card
+# and as a key of Labels, and no Card is given its own name any more (retired_labels).
+TURN_ROLES = ("Queued", "Building", "Choose", "Field", "Away")
+RETIRED_ROLES = {"Try": "Choose"}
 TURN_DAYS, GH_SECONDS = 7, 8
 TURN_ITEM = _Pattern("TURN_ITEM", r"-[ \t]+([^:`]+?):[ \t]*(.*?)[ \t]*")
 REPO_NAME = _Pattern("REPO_NAME", r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9._-]+")
@@ -853,17 +901,31 @@ NOT_COMPUTE = "DDL grant: `{}` is not a compute resource in the resource table; 
 CARD_LEAD = "DDL grant: only the Run's lead conversation operates a Card (grant {}); a worker puts the need on its `Needs` line"
 TURN_LEAD = "DDL grant: only the Run's lead conversation runs the {} of grant {}; a worker puts the need on its `Needs` line"
 # Said instead of a lead-only refusal (CARD_LEAD, PR_LEAD, MAIN_LEAD) to the conversation that asked the plan's grant
-# covering the call's repository and leads none of its Runs (lead_refusal): when that grant has one Run with no lead,
-# no refusal, for the call makes the asker its lead (take_lead; the allow says so: LEAD_TAKEN); else the commands that
-# make it the lead, each runnable as written (LEAD_JOIN: run-start, or a run-join of each of its Runs by the name
-# lead_peer gives), or, when another conversation leads that Run already, that it does and how to ask it: join as a
-# peer, then mail the lead (LEAD_OTHER; mail send takes a sender that joined).
+# covering the call's repository and leads none of its Runs (lead_refusal): when no Run of that grant has started yet
+# and no started Run of a grant it asked covers the call, no refusal, for the asker is the only conversation that can
+# lead it (take_lead), and when it has one Run with no lead, none either, for the call makes the asker its lead
+# (take_lead; the allow says so: LEAD_TAKEN); else the commands that make it the lead, each runnable as written
+# (LEAD_JOIN: run-start, or a run-join of each of its Runs by the name lead_peer gives), or, when another conversation
+# leads that Run already, that it does and how to ask it: mail the lead (LEAD_OTHER), which needs no membership.
+# A started Run comes before a grant that started none (lead_asked).
 LEAD_JOIN = ("DDL grant: this conversation asked grant {} and does not lead its Run yet, and only the Run's lead does "
              "this; to lead it, run {}")
 LEAD_JOIN_RUN = "`ddl_gate.py run-join {} --peer {} --runtime {} --lead`"
 LEAD_JOIN_START = ("`ddl_gate.py run-start` from its report, then make this call again: the gate makes this "
                    "conversation the lead of the one Run it started")
 LEAD_TAKEN = "; this conversation now leads Run {} of that grant, as the peer {}"
+# Said once, as context of the hook at which the gate records the approval of a plan's mandate (note_answer, run_first),
+# to the conversation that asked it, so that it starts the plan's Run before its lead-only calls: when the mandate has
+# `pr` or `card` for its `## GitHub` repository, is no Turn's and no Watch's (card alone, no path), and no Run has
+# started from its report. The gate starts no Run itself, since a Run's items come from the approved plan, which only
+# its lead writes; a call the asker makes before run-start passes as the only possible lead's (take_lead). The
+# run-start it names carries the gate's `--cwd` with the report's own project root (quoted), so that, run as written
+# from any project, it starts the Run where the report was prepared.
+RUN_FIRST = ("DDL grant {0} is recorded, and no Run of it has started; once one starts, only its lead makes the "
+             "grant's Card and pull request calls (pushes and bringing main in too). Start the plan's Run before the "
+             "first of them: `ddl_gate.py --cwd {2} run-start --runtime {1}` with {{\"report\": \"{0}\", \"items\": "
+             "[the approved plan's items]}} on stdin. Then the first such call makes this conversation the Run's lead "
+             "(or the `join` that run-start prints does at once).")
 # A Run whose lead's conversation is gone (lead_ended: its latest ledger line is its SESSION_END, which Claude writes at
 # /clear, exit or a closed window; for a Codex lead, whose host writes no end (ENDING_HOSTS), also no line of its own in
 # the last LIVE_SECONDS, which LEAD_PASSES says as 30 minutes; a silent Claude lead may be running a long job, so it
@@ -886,11 +948,37 @@ LEAD_PASSES = (" A Run's lead passes to another conversation only once the lead'
                "that runs the same command for one of the Run's Cards (`/realize #<n>` or `/draft #<n>`, or a call in "
                "that Card's work tree) takes it over at its first Card, pull request, commit or run-join call, with no "
                "new plan.")
+# Said after LEAD_PASSES by a refused `run-join … --lead` (lead_lacks): the condition of the takeover that is missing.
+LEAD_LACKS = {
+    "live": (" Not taken over here: the earlier lead {0} is still live: its conversation has not ended (in Codex, it "
+             "wrote a line in the last 30 minutes). Once it has, make this call again."),
+    "cards": (" Not taken over here: the Run names no Card the gate can tell: its items carry no `card`, and no holder "
+              "line, no commit on a `card/<n>-…` branch and no approved pull request of its lead is on record. Prepare "
+              "a plan that carries its unfinished items on (`run-start` with `takeover`)."),
+    "other": (" Not taken over here: the Run's Cards are {0}, and this conversation names {1}. Type `/realize #{2}`, "
+              "then make this call again."),
+    "mandate": (" Not taken over here: the Run's mandate has expired. Prepare a plan that carries its unfinished items "
+                "on (`run-start` with `takeover`).")}
 RESTART_COMMANDS = ("realize", "draft")  # the typed commands whose `#<n>` names the Card a new conversation resumes
 LEAD_OTHER = ("DDL grant: Run {0} of grant {1}, which this conversation asked, is led by {2} in another conversation, "
-              "and only the Run's lead does this; to ask that lead, join the Run as a peer, `ddl_gate.py run-join {0} "
-              "--peer <name> --runtime {3}`, then send it the need, `ddl_gate.py mail send --run {0} --to lead --as "
-              "<name> --text \"<what you need>\"`; or wait for that lead." + LEAD_PASSES)
+              "and only the Run's lead does this; to ask that lead, send it the need, `ddl_gate.py mail send --run {0} "
+              "--to lead --as <name> --text \"<what you need>\"`; or wait for that lead." + LEAD_PASSES)
+# Said to the asker while the gate cannot tell who leads (grant_reach): a Run that cannot be read may be the grant's
+# own, led by another conversation, and a started Run's lead may still be joining. Neither is passed by a guess.
+LEAD_UNREAD = ("DDL grant: {0} could not be read, so whether a Run of grant {1} has started, and who leads it, is not "
+               "known; no Card or pull request call and no push passes under that grant until it can be. Make {0} "
+               "readable again (`ls -ld` it for its permissions; a run.json holds one JSON object with its Run's id), "
+               "then make this call again.")
+# Before LEAD_JOINING, when the ledger says that this conversation's own run-join of that Run ran with something
+# beside it (unread_join's `join-unread` line): waiting would not help, and the words to leave out are named first.
+LEAD_BESIDE = ("DDL grant: leave {0} out of your `run-join` of Run {1}: it ran beside the gate's call, so this "
+               "conversation is not bound as the Run's lead, and only the lead does this under grant {2}. Send the "
+               "run-join once more alone, with the `bind` value its result printed: `python3 {3} run-join {1} --peer "
+               "{4} --runtime {5} --lead --bind <bind>`; then make this call again.")
+LEAD_JOINING = ("DDL grant: Run {0} of grant {1}, which this conversation asked, has started, and who leads it is not "
+                "known yet: its lead is still joining, or its peers.json could not be read. Only the Run's lead does "
+                "this. Wait a moment and make this call again; if it stays so, the lead runs its `ddl_gate.py run-join "
+                "{0} … --lead` again.")
 # A read (view, list) takes every option gh gives it to shape what it prints (CARD_READ); of those, CARD_FLAGS take
 # no value. `gh issue edit` names several issues only to change their labels (CARD_SEVERAL), as gh allows.
 CARD_READ = {"--json", "--jq", "-q", "--template", "-t", "--web", "-w"}
@@ -910,39 +998,74 @@ CARD_SEVERAL = {"--repo", "--add-label", "--remove-label"}
 CARD_FORM = ("DDL grant: `{}` is no Card call of grant {}: `gh issue` create, comment, edit, close, reopen, view or list, "
              "or `gh label` create, edit or list, with literal words and nothing before `gh` but `command`, `exec`, "
              "`time` or `sh -c`, `--repo {}`, no environment assignment, no redirection to a file, and a body in "
-             "`--body` or a `--body-file` inside the root")
+             "`--body` or a `--body-file` in the temporary directory or inside the project")
+# A read (view, list) refused for its shape: what a read is, and nothing about a body it has none of.
+CARD_READ_FORM = ("DDL grant: `{}` is no Card call of grant {}: a read of Cards is literal words with `--repo {}` and no "
+                  "redirection to a file. Send one `gh issue view <number>` for each, or one `gh issue list` with "
+                  "`--json number,title,body`; a loop passes when it goes over written-out numbers (`for n in 11 12; "
+                  "do …`), only reads, and names its variable alone, as the number. Another repository's are read by "
+                  "`--repo <owner>/<repo>`, written out")
+PR_READ_FORM = ("DDL grant: `{}` is no pull request call of grant {}: a read of pull requests is literal words with "
+                "`--repo {}` and no redirection to a file. Send one `gh pr view <number>` for each, or one `gh pr list`; "
+                "a loop passes when it goes over written-out numbers (`for n in 11 12; do …`), only reads, and names "
+                "its variable alone, as the number. Another repository's are read by `--repo <owner>/<repo>`, "
+                "written out")
 # A body file inside the root in a place no grant covers (`.ddl/`, an adapter's or a Git directory, an instruction file,
 # the notebook): card_call and pr_call name it as such, and what works instead.
 BODY_FILE_PROTECTED = ("DDL grant: `--body-file {}` is refused under grant {}: the file lies in a place only the gate "
                        "or the person writes (`.ddl/`, an adapter's or a Git directory, an instruction file, the "
-                       "notebook), which no body is read from. Write the body to a file elsewhere inside the project "
-                       "and name that one, or give the text with `--body`.")
+                       "notebook), which no body is read from. Write the body to a file in your scratch or temporary "
+                       "directory (below `/tmp` or `$TMPDIR`) and name that one, or give the text with `--body`.")
 # A Card is made with its role label alone (card_call): `gh issue create` carries `--label` or `-l` naming one
 # role (card_roles: a role's name, or the one the Turn contract's Labels gives it) and no other label.
 CARD_LABEL = ("DDL grant: `{}` is refused under grant {}: a Card is made with one label, its role ({}, or the names "
               "the Turn contract's Labels gives them), and no other")
+CARD_RETIRED = ("DDL grant: `{}` is refused under grant {}: the label {} is no role any more; a Card that waits for the "
+                "person's answer takes {}, and one the lead still moves (a Merge answered and not in yet, too) takes {}. "
+                "Send it again with that label")
 CARD_LABEL_OPTIONS = ("--label", "-l")
 # The gate's `cards` (project_cards): the open Cards of the notebook's Card place by role, then one line per drift: an
 # open Card with no label, with one that names no role, with more than one label of any kind, or one a merged pull
-# request closes (its closingIssuesReferences, or its `card/<issue>-` branch) unless the Card was reopened since: a
-# symptom said again reopens its Card. It only reads gh (CARDS_CALLS, within GH_SECONDS each). A role counts as yours,
+# request says it closes (its closingIssuesReferences; a `card/<issue>-` branch alone does so only while the Card is
+# still Building, so a Card left open on purpose after its pull request, moved on to Choose, is no drift) unless the Card was reopened since: a symptom said again reopens it. It only reads gh (CARDS_CALLS, within GH_SECONDS each). A role counts as yours,
 # the lead's or the watched by whose move it is (card_turn; the lead's when a Turn's lead takes it unasked too).
 CARDS_GROUPS = {"person": "person", "takes": "lead", "lead": "lead", "watched": "watched"}
 CARDS_CALLS = (("issue", "list", "--state", "open", "--limit", "200", "--json", "number,title,labels,stateReason"),
                ("pr", "list", "--state", "merged", "--limit", "100", "--json",
                 "number,headRefName,closingIssuesReferences"))
+# It then names, as drift too, an open Card labelled as waiting for an answer that was given (CARDS_OPEN), one with a
+# label that is no role any more, and the closed Cards that still carry a role label (CARDS_CLOSED), with the calls
+# that take it off: a pull request's merge closes its Cards and leaves their labels.
+CARDS_CLOSED = ("--limit", "200", "--json", "number,labels")
+CARDS_OPEN = ("pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,headRefOid,body")
 CARDS_COUNT = {"en": "Cards {} (yours {} · lead's {} · watched {})",
                "ja": "Card {} 枚（あなたの番 {} · lead の番 {} · 見張り {}）"}
 CARDS_DRIFT = {"en": {"none": "#{} no label", "other": "#{} label {} names no role", "many": "#{} {} labels: {}",
-                      "merged": "#{} open, pull request #{} merged"},
+                      "merged": "#{} open, pull request #{} merged",
+                      "retired": "#{} label {} is no role any more: {} now",
+                      "answered": "#{} waits for no answer: pull request #{} was answered {}; label it {}",
+                      "parked": "#{} is {}, and item {} of Run {} is still open: set it dropped (run-item {} {} "
+                                "dropped), or label the Card {}",
+                      "closed": "closed Cards with a role label: {}; take it off with {}",
+                      "unread": "closed Cards' labels were not read: {}"},
                "ja": {"none": "#{} ラベルが無い", "other": "#{} ラベル {} は役割を言わない",
-                      "many": "#{} ラベルが {} つ（{}）", "merged": "#{} 開いたまま。PR #{} はマージ済み"}}
+                      "many": "#{} ラベルが {} つ（{}）", "merged": "#{} 開いたまま。PR #{} はマージ済み",
+                      "retired": "#{} ラベル {} はもう使わない。いまは {}",
+                      "answered": "#{} は答えを待っていない。PR #{} の答えは{}。{} にする",
+                      "parked": "#{0} は {1} なのに、Run {3} の項目 {2} が開いたまま。項目を下ろす（run-item {4} {5} dropped）か、"
+                                "Card を {6} にする",
+                      "closed": "閉じた Card に役割のラベルが残る: {}。{} で外す",
+                      "unread": "閉じた Card のラベルを読めませんでした（{}）"}}
+# Said to the conversation whose merge or close closed Cards that still carry a role label (labels_off).
+LABELS_OFF = "Next: {} closed and still carry a role label, which reads as someone's move. Take it off: {}"
 # Said after the count line when gh listed as many as CARDS_CALLS asks for: the list may be cut there.
 CARDS_CUT = {"en": {"issues": "the first {} open Cards were read; more may be open, not counted",
                     "pulls": "the latest {} merged pull requests were read; an older one that closes an open Card is "
                              "not seen"},
              "ja": {"issues": "開いた Card は {} 枚まで読みました。それより多いかもしれず、数えていません",
                     "pulls": "マージ済みの PR は新しい {} 件まで読みました。それより古い PR が閉じる Card は見ていません"}}
+# Said after them when `cards` set items of the Turn's Run done whose Card is closed (settle_closed).
+CARDS_SETTLED = {"en": "Turn items of closed Cards set to done: {}", "ja": "閉じた Card の Turn の項目 {} 件を済みにしました"}
 CARDS_JOIN = {"en": ", ", "ja": "、"}
 CARDS_NUMBERS = ("no", "one", "two", "three", "four", "five", "six")
 CARDS_USAGE = "usage: ddl_gate.py cards [--check] [--language en|ja]"
@@ -1013,7 +1136,10 @@ PR_LEAD = ("DDL grant: only the Run's lead conversation opens, edits or pushes a
 PR_FORM = ("DDL grant: `{}` is no pull request call of grant {}: `gh pr` create (with `--head card/<issue>-<slug>`), "
            "edit, ready, close, view or list, with literal words and nothing before `gh` but `command`, `exec`, `time` "
            "or `sh -c`, `--repo {}`, no environment assignment, no redirection to a file, and a body in `--body` or a "
-           "`--body-file` inside the root; `--delete-branch` only for a pull request whose branch is a `card/` branch")
+           "`--body-file` in the temporary directory or inside the project; `--delete-branch` only for a pull request whose branch is a `card/` branch")
+PR_NOT_ON_MAIN = ("DDL: the merge of {0} is refused: GitHub shows it built on {1}, so it would go into that branch, not "
+                  "into {2}, and still read as merged. Move it first, as a call of its own: gh pr edit {3} --repo {4} "
+                  "--base {2}. Then send the same merge again: an answer Merge stands.")
 PR_MERGE_FORM = "gh pr merge <N> --repo <owner>/<repo> --match-head-commit <40 hex> --merge [--delete-branch]"
 PR_MERGE = ("DDL grant: `{}` is refused under grant {}: a pull request is merged only as `" + PR_MERGE_FORM + "`, "
             "literal and alone, from the conversation that asked the person, once they answered Merge to that head "
@@ -1023,7 +1149,10 @@ PR_UNANSWERED = ("DDL grant: `{}` is refused under grant {}: no answer {} to {} 
                  "the pull request as it is now and ask")
 PR_UNREAD = "DDL grant: `{}` is refused under grant {}: whether it changes the notebook is not known ({})"
 PR_RETARGET = ("DDL grant: `{}` is refused under grant {}: a pull request moves only back onto the default branch "
-               "of {} ({}); to build on another pull request, open it so (gh pr create --base <card branch>)")
+               "of {} ({}); to build on another pull request, open it so (gh pr create --base <card branch>); one "
+               "already open stays on that branch: write in its body which pull requests go in first (gh pr edit "
+               "<N> --repo <owner>/<repo> --body '…'), and the morning brief and its Merge question put them first "
+               "and name them, from the commits its branch holds")
 PR_STACK = "DDL grant: `{}` is refused under grant {}: {}"
 PR_STACKED = ("DDL: `{}` is refused: {} built on {}: retarget {} to {} first ({}){}; a branch an open pull request "
               "targets is never deleted")
@@ -1113,13 +1242,33 @@ PROPOSAL_ANSWERS = {
            {"label": "保留", "description": "このまま置く。言われるまで、もう聞かない"}]}
 PITCHES = {"build": (PR_ACTIONS, PR_ANSWERS), "proposal": (PROPOSAL_ACTIONS, PROPOSAL_ANSWERS)}
 PR_LINE = {"ja": ("PR", "{} #{}（版 {}）"), "en": ("Pull request", "{} #{} at {}")}
+# The question's line when the pitched branch holds other open pull requests (the mark `brings`).
+BRINGS_LINE = {"ja": ("一緒に入る PR", "{}（このブランチが中身を含む。先にそちらを決める）"),
+               "en": ("Merges with it", "{} (this branch holds their commits; decide those first)")}
+BRINGS_UNREAD = "whether #{} holds other open pull requests, which its merge would bring in too, is not known: {}"
+# What reviewers left on the lines of a pull request on GitHub (pull_remarks), and the question's line when some of it
+# is not marked resolved there (the mark `remarks`: how many, and the lead's one line on what they came to). gh's own
+# `pr view` shows no line comment, so the gate reads them, and only reads, by GitHub's GraphQL.
+REMARKS_MOST = 100
+REMARKS_QUERY = ("query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){"
+                 "pullRequest(number:$number){reviewThreads(first:100){totalCount nodes{isResolved isOutdated path line "
+                 "originalLine comments(first:20){totalCount nodes{author{login} createdAt body}}}}}}}")
+REMARKS_LINE = {"ja": ("GitHub の行の指摘", "解決の印が無いもの {} 件（{}）"),
+                "en": ("Remarks on its lines on GitHub", "{} not marked resolved ({})")}
+REMARKS_OWED = ("#{0} of {1} has {2} on its lines that GitHub does not show resolved: read them (`{3}remarks {0}`), judge "
+                "each as an Impact review's finding, and say in one line in pr.remarks what they came to (fixed, no "
+                "defect, left and why); the question then carries the count and that line.")
+REMARKS_UNREAD = ("whether reviewers left remarks on the lines of #{} on GitHub is not known: {}; say so in the "
+                  "question's consequence")
+STACK_COMMITS = 2000  # the newest commits read for which branch holds another's head (heads_inside)
 PR_ANSWER_DAYS, PR_FILES = 7, 100
 PR_HEAD = _Pattern("PR_HEAD", r"[0-9a-f]{40}")
-PR_VIEW_FIELDS = "number,headRefOid,headRefName,files,state"
+PR_VIEW_FIELDS = "number,headRefOid,headRefName,files,state,baseRefName,baseRefOid"
 # A pitch asked without `holds` holds the items of the Cards its pull request closes (pitch_holds): the Card its
 # `card/<n>-` branch names and those its body's `Closes #<n>` lines name, as gh tells them now (within GH_SECONDS).
 PITCH_CARD_FIELDS = "headRefName,body"
 PITCH_CARDS_FILE = "pitch-cards.json"  # gh's answer, kept beside the report so that gh is asked once per pitch
+CARDS_CLOSES = _Pattern("CARDS_CLOSES", r"(?im)^\s*closes\s+([\w.-]+/[\w.-]+)?#([1-9][0-9]{0,8})\b")
 PITCH_CLOSES = _Pattern("PITCH_CLOSES", r"(?im)^\s*closes\s+#([1-9][0-9]{0,8})\b")
 # A pull request the person merged or closed on its GitHub page is decided there (pitch_decided): its pitch is refused
 # at preparation with the line the lead says, so a web merge before the question withdraws the question.
@@ -1138,12 +1287,9 @@ PITCH_PAGE = _Pattern("PITCH_PAGE", r"https://(?i:github\.com)/([A-Za-z0-9_.-]+/
 # view and list for it, each while the branch changes nothing else against the default branch (draft_branch), and a
 # list naming no branch, which only reads; and, once the person answered Pass to the pull request's head, its close
 # and the deletion of its branch, as Pass says. Every other `gh pr` call and `gh api` is refused under it
-# (DRAFT_REFUSED), and every other commit or push keeps its Git review. The calls that send a body of their own
-# (DRAFT_BODY_CALLS) may read it from a file in the conversation's temporary directory (Place.temporary), where a
-# conversation writes what it sends, besides one inside the root (body_place).
+# (DRAFT_REFUSED), and every other commit or push keeps its Git review.
 DRAFT_HOURS, DRAFT_ID = 24, "/draft"
 DRAFT_VERBS = ("create", "edit", "view", "list", "close")
-DRAFT_BODY_CALLS = {("pr", "create"), ("issue", "create"), ("issue", "comment")}
 DRAFT_CLAUDE = _Pattern("DRAFT_CLAUDE", r"(?:<command-message>[^<>]*</command-message>\s*)?"
                                         r"<command-name>/([^<>\s]+)</command-name>")
 DRAFT_CODEX = _Pattern("DRAFT_CODEX", r"\$([A-Za-z][A-Za-z0-9_:-]*)(?=\s|$)")
@@ -1199,7 +1345,7 @@ MARKER_DROPPED = ("DDL grant: this edit would take this work tree out of DDL's g
 LEDGER_REASON = "DDL gate: only the gate writes the ledger ({}); use the gate's subcommands"
 # The variables that place the gate's state directory and its grant store: a peer's command that names one and may
 # write, or sets one, is refused (gate_dirs_hit).
-GATE_DIR_VARIABLES = ("TMPDIR", "DDL_GATE_STATE_DIR", "DDL_GATE_GRANT_DIR", "XDG_STATE_HOME")
+GATE_DIR_VARIABLES = ("TMPDIR", *(("TEMP", "TMP") if WINDOWS else ()), "DDL_GATE_STATE_DIR", "DDL_GATE_GRANT_DIR", "XDG_STATE_HOME")
 # A message option's value quoted with no expansion in it (`--body '…'`, `-m "…"`): text the program gets, which
 # names nothing the gate's directories are (gate_dirs_hit reads the command without it).
 MESSAGE_VALUE = _Pattern("MESSAGE_VALUE", r"""(?<!\S)(--body|--title|--message|--comment|-b|-t|-m)(=|[ \t]+)"""
@@ -1211,7 +1357,7 @@ LEDGER_SCRIPT_HINT = (". A command that only reads them passes (ls, cat, grep, w
 # A write whose target the gate cannot read, and which could land in the ledger or the gate's own files (ledger_guard).
 UNPLACED_REASON = ("DDL gate: the gate cannot read where this command writes{}, so it could be the ledger, which only "
                    "the gate writes. Name each file it writes by a literal path (a variable counts when the same "
-                   "command first sets it to one), and run it again.")
+                   "command first sets it to one, once and outside any loop or test), and run it again.")
 # What a `$`, a backtick or a backslash the shell takes as a plain character stands for while a command's words are
 # read (quoted_literally): a character no command holds, so that it reads as literal and an expansion stays one.
 LITERAL_MARKS = {"$": "\ue000", "`": "\ue001", "\\": "\ue002"}
@@ -1253,13 +1399,44 @@ PEER_KEEP_CWD = (" This call is chained to `cd`: give {0} the directory instead,
 PEER_CWD_REST = {"keep": "-- <command>", "validate": "[<check ID>…]"}
 PEER_UNREAD = (" This command names the gate's files where they may run: in code a program takes from `-c`, `-e`, "
                "`-m`, its input or a here-document, or in a word the shell builds, so the gate cannot tell whether "
-               "it runs them. To read or change a file, use the reading or editing tools; to run the gate, call it "
-               "alone in literal words.")
+               "it runs them. Python that only reads and changes files passes, also written to a `.py` file and run "
+               "in one call{}. To read or change a file another way, use the reading or editing tools; to run the "
+               "gate, call it alone in literal words.")
+PEER_CODE = "; this one does not pass, for {}"  # what code_acts names of the Python the call carries
+# Python the gate reads as only reading, computing and changing files (code_acts): the modules it may import, the
+# names of a module's or an object's that start a program or load code, and the built-in names that run a text.
+CODE_MODULES = frozenset(("__future__", "ast", "base64", "collections", "copy", "csv", "dataclasses", "datetime",
+                          "difflib", "enum", "fnmatch", "functools", "glob", "hashlib", "html", "io", "itertools", "json",
+                          "math", "os", "pathlib", "random", "re", "shlex", "shutil", "statistics", "string", "sys",
+                          "tempfile", "textwrap", "time", "tokenize", "tomllib", "typing", "unicodedata"))
+CODE_ACTS = _Pattern("CODE_ACTS", r"system|popen\w*|_?exec[lv]\w*|_?spawn\w*|posix_spawn\w*|fork\w*|startfile|modules|"
+                                  r"builtins|importlib|subprocess|runpy|sys|os|__(?!name__|file__|doc__|init__|post_init__|"
+                                  r"str__|repr__|eq__|hash__|lt__|len__|iter__|enter__|exit__)\w+")
+CODE_ENVIRONMENT = {"environ", "environb", "getenv", "getenvb", "expandvars", "putenv", "unsetenv"}  # reads or sets a variable
+CODE_RUNS = frozenset(("exec", "eval", "compile", "getattr", "globals", "locals", "vars", "breakpoint", "__import__",
+                       "__builtins__", "__loader__", "__spec__"))
+# A path in such code that only the gate writes: the ledger's but for the work trees in it, the state's, the store's.
+CODE_KEPT = _Pattern("CODE_KEPT", r"(?:\S*/)?(?:\.ddl(?!/trees/)(?:/\S*)?|ddl-gate(?:/\S*)?)")
+# What such code does to a file but read it (code_only_reads): the methods that write, move or remove one, whoever has
+# them; the modules that do; and what of `os` only reads.
+CODE_WRITES = frozenset(("write_text", "write_bytes", "unlink", "rename", "rmdir", "mkdir", "touch", "chmod", "lchmod",
+                         "symlink_to", "hardlink_to", "link_to", "copy_into", "move", "move_into", "truncate", "FileIO"))
+CODE_WRITERS = frozenset(("shutil", "tempfile"))
+CODE_OS_READS = frozenset(("path", "listdir", "scandir", "walk", "stat", "lstat", "getcwd", "sep", "linesep", "fspath",
+                           "fsdecode", "fsencode", "curdir", "pardir", "extsep", "PathLike", "name"))
+CODE_READ_MODE = _Pattern("CODE_READ_MODE", r"[rbt]{0,2}")
+# Modules that `python3 -m` runs over files it reads and never runs; and a stand-in for the code of a call's
+# here-document that code_acts read: the script that Python runs there.
+CODE_CHECKERS = frozenset(("py_compile", "compileall", "pyflakes", "tabnanny", "tokenize", "ast", "json.tool"))
+CODE_STAND_IN = "/ddl-read/code.py"
 SSH_OPTION = _Pattern("SSH_OPTION", r"BatchMode=yes|ConnectTimeout=\d+")
 # A remote command is literal words only: nothing a shell on either side would read as quoting or syntax.
 SSH_SYNTAX = _Pattern("SSH_SYNTAX", r"['\"\\$`<>]")
 GATE_WORDS = ("status", "cards", "report", "run-start", "run-item", "prepare-report", "prepare-git-review",
-              "resources", "context", "turn", "conversations", "release", "watch", "brief", "clock")  # need no class
+              "resources", "context", "turn", "conversations", "release", "watch", "brief", "clock",
+              "remarks")  # need no class
+# Those that only read GitHub for the conversation, which on Codex they reach outside its sandbox alone (sandbox_exit).
+GATE_READS = frozenset(("cards", "brief", "remarks"))
 # The gate's subcommands that reach the resource they name (class remote-run), the words of the command `remote`
 # runs there (literal: nothing a remote shell reads as syntax), and the values of their options.
 RESOURCE_WORDS = ("remote", "measure", "service")
@@ -1327,6 +1504,7 @@ METHOD_FLAGS = {"-X", "--request", "--method"}
 # Writers a shell command may aim at a ledger file: every operand, or the last one (the destination).
 LEDGER_WRITERS = {"rm": 0, "unlink": 0, "truncate": 0, "touch": 0, "tee": 0, "chmod": 0, "chown": 0, "shred": 0,
                   "mv": 0, "cp": -1, "install": -1, "ln": -1}
+LOOP_PLACES = 200  # the most places a write target with loops' words in it is read as (each_word)
 GLOB_PLACES = 4096  # the most matches of a glob in a write target the gate reads (glob_places); more: not placed
 PROJECT_KEY_LENGTH = 16  # hex digits of the SHA-256 of the resolved ledger root
 LEDGER = ".ddl"  # at the root of the main work tree; it ignores itself
@@ -1338,10 +1516,12 @@ ARMED_LIMIT = 8  # prepared questions one session keeps waiting for their answer
 # The subcommands tools/ddl_run.py holds (see run_module); tools/test_ddl_run.py pins them to its WORDS.
 RUN_WORDS = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner", "table",
              "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief",
-             "queue", "validate", "clock", "note")
+             "queue", "validate", "clock", "note", "run-leave", "remarks")
+# The two calls a Codex conversation makes in a project that runs as Sonata (show_command, record_command).
+SONATA_WORDS = ("show", "record")
 # `--cwd DIR` before one of these words runs it in DIR (launcher_cwd): a call alone for another project.
 LAUNCHER_CWD = "--cwd"
-LAUNCHER_WORDS = ("status", "cards", "prepare-report", "prepare-git-review") + RUN_WORDS
+LAUNCHER_WORDS = ("status", "cards", "prepare-report", "prepare-git-review") + SONATA_WORDS + RUN_WORDS
 # The key a payload made in another DDL project (called_project) keeps its first working directory under.
 CALLED_FROM = "ddlCalledFrom"
 CACHE ="pycache"  # the launcher's bytecode cache under the state directory (ddl_gate.py reads the same name)
@@ -1477,7 +1657,7 @@ def mandate_git_command(command, cwd, adds=None):
         if words[:1] == ["cd"]:
             if end != "&&" or len(words) != 2 or words[1].startswith(("-", "~")):
                 break
-            cwd, moved = os.path.join(cwd, words[1]), True
+            cwd, moved = cd_directory(cwd, words[1]), True
         elif words[:2] == ["git", "add"]:
             paths = words[3:] if words[2:3] == ["--"] else words[2:]
             if adds is None or end != "&&" or not paths or not all(MANDATE_ADD.fullmatch(path) for path in paths):
@@ -1497,6 +1677,8 @@ def mandate_git_command(command, cwd, adds=None):
             raw, masked = raw[:start] + raw[end:], masked[:start] + masked[end:]
         command = raw.strip()
     here, kind, args, ctx = git_review_command(command, cwd)
+    if adds and (ctx or here != pathlib.Path(cwd).resolve()):
+        raise ValueError("the `git add` runs in another directory than the commit names; send them as two calls.")
     kept, i = [], 0
     while i < len(args):
         if kind == "commit" and args[i] in ("-m", "-F"):
@@ -1504,6 +1686,16 @@ def mandate_git_command(command, cwd, adds=None):
             continue
         kept, i = kept + ([] if args[i] in QUIET_FLAGS else [args[i]]), i + 1
     return here, kind, kept, ctx
+
+
+def cd_directory(cwd, to):
+    """The directory a shell in `cwd` is in after `cd <to>`. The shell drops a `..` against the path as typed, so a
+    `cd` back out of a symbolic link returns to where the link lies; ValueError where that and the file system's own
+    `..` name two places, since the directory the call's shell started from may be spelled either way."""
+    joined = os.path.join(cwd, to)
+    if os.path.realpath(joined) != os.path.realpath(os.path.normpath(joined)):
+        raise ValueError("this `cd` leaves a symbolic link by `..`; name the directory by its full path.")
+    return joined
 
 
 def ambient_git_override():
@@ -1626,8 +1818,14 @@ def git_tree_fingerprint(cwd, commit=None, ctx=None, pin=None):
     when `accept` is None (a preparation, before the pushed commit exists) or when accept(its commit) is true."""
     cwd = git_repo(cwd, ctx)
     args = ("ls-tree", "--full-tree", "-r", "-z", commit) if commit else ("ls-files", "--full-name", "--stage", "-z")
+    return listing_fingerprint(git_read(cwd, *args, ctx=ctx), commit, pin)
+
+
+def listing_fingerprint(listing, commit=None, pin=None):
+    """git_tree_fingerprint's hash of a listing Git printed: `ls-tree -r -z` of a commit (`commit`), else `ls-files
+    --stage -z` of an index."""
     rows = []
-    for row in git_read(cwd, *args, ctx=ctx).split(b"\0"):
+    for row in listing.split(b"\0"):
         if not row:
             continue
         metadata, path = row.split(b"\t", 1)
@@ -1688,13 +1886,9 @@ def repo_name(op):
     return os.path.basename(op["repo"])
 
 
-def commit_snapshot(cwd, args, ctx=None, pin=None, accept=None):
-    """The reviewed commit. In a second Git directory (`ctx`) every read uses that pair, and the repository is
-    the Git directory's real path: one review may hold a commit there and one in the work tree's own `.git`.
-
-    `pin` {submodule, from}: a superproject commit whose submodule gitlink is the commit push operation `from`
-    sends; its staged changes are shown without that gitlink, which reads as "pinned:<from>" (at a preparation,
-    and at the commit when `accept`, the review's own account of what that push sends, accepts it)."""
+def ordinary_commit(cwd, ctx=None):
+    """(the work tree's top, its Git directory, its branch) where an ordinary commit can be reviewed: no merge, rebase,
+    cherry-pick or revert under way, UTF-8 messages, and a named branch; ValueError otherwise."""
     top = git_repo(cwd, ctx)
     git_dir = pathlib.Path(git_text(cwd, "rev-parse", "--absolute-git-dir", ctx=ctx))
     if any((git_dir / name).exists() for name in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")):
@@ -1705,6 +1899,17 @@ def commit_snapshot(cwd, args, ctx=None, pin=None, accept=None):
     branch = git_text(cwd, "symbolic-ref", "--quiet", "HEAD", optional=True, ctx=ctx)
     if not branch:
         raise ValueError("review commits on a named branch; detached HEAD is not supported.")
+    return top, git_dir, branch
+
+
+def commit_snapshot(cwd, args, ctx=None, pin=None, accept=None):
+    """The reviewed commit. In a second Git directory (`ctx`) every read uses that pair, and the repository is
+    the Git directory's real path: one review may hold a commit there and one in the work tree's own `.git`.
+
+    `pin` {submodule, from}: a superproject commit whose submodule gitlink is the commit push operation `from`
+    sends; its staged changes are shown without that gitlink, which reads as "pinned:<from>" (at a preparation,
+    and at the commit when `accept`, the review's own account of what that push sends, accepts it)."""
+    top, git_dir, branch = ordinary_commit(cwd, ctx)
     raw_args = ("diff", "--cached", "--no-relative", "--raw", "--no-ext-diff", "--no-textconv", "--no-renames")
     if git_read(top, *raw_args, "--ita-visible-in-index", ctx=ctx) != \
             git_read(top, *raw_args, "--ita-invisible-in-index", ctx=ctx):
@@ -2878,6 +3083,8 @@ def git_question_values(record):
         decision = opened(decision)
     recommendation = ("この内容で実行する。内容・メッセージ・プッシュ先は全文と差分のとおり" if ja else
                       "Execute it; contents, message and destination are as in the report and diff")
+    if len(commits) == 1 and "checks" in commits[0]:  # show's commit: its checks passed just before it was shown
+        recommendation = shown_reason(commits[0]["checks"], ja)
     if pushes:
         consequence = ("{} が新しいコミットに進む。取り消すには revert が要る".format(target_text) if ja else
                        ("{} advance to the new commits; undoing them needs a revert" if len(targets) > 1 else
@@ -2889,6 +3096,8 @@ def git_question_values(record):
                         "{} gets a new commit (nothing is pushed)").format(sep.join(branches)))
     if opens:
         consequence += "。{} の PR が開く".format(opens) if ja else "; the pull request of {} opens".format(opens)
+    consequence += "".join(("。" if ja else "; ") + skips_phrase(op["skips"], ja) for op in commits if op.get("skips"))
+    consequence += "".join(since_phrase(op["since"], ja) for op in commits if op.get("since"))
     if tags:  # a release: its tag first, then what else the review sends and records
         sha, names = tags[0]["commit"][:SHORT_SHA_LENGTH], sep.join(op["name"] for op in tags)
         remotes, rest = sep.join(unique(where(op, op["remote"]) for op in tagged)), bool(pushes or commits)
@@ -2921,6 +3130,11 @@ RELEASE_OPTIONS = {"ja": ("リリースする", "見直す", "保留"), "en": ("
 # A Git review in a project that runs as Sonata asks two answers, the approving one first: OK records exactly what
 # was shown, and Say more records nothing and hears what to change.
 SONATA_OPTIONS = {"ja": ("OK", "もっと言う"), "en": ("OK", "Say more")}
+# What each of the two does. Claude Code shows it beside the option; Codex shows an option's name alone, so there it
+# stands in the question, under its five lines.
+SONATA_DESCRIPTIONS = {"ja": ("表示した変更とメッセージのまま、Gitに記録します。", "記録せずに、直してほしいことを言います。"),
+                       "en": ("Commit exactly the displayed changes and message.",
+                              "Commit nothing; say what to change.")}
 # A Field note's Git review: send it, add the person's words and show it again, or send nothing. The question shows
 # the note whole after its five lines, its title under NOTE_TITLE_LABEL.
 NOTE_CHOICES = {"ja": ("送る（推奨）", "言葉を足す", "送らない"), "en": ("Send (Recommended)", "Add words", "Don't send")}
@@ -2942,7 +3156,7 @@ def review_question(record):
     """The five-line Git question (title) and its option labels, generated from the review record. A review that tags
     is a release's: its choices are the release's own (RELEASE_OPTIONS), the first of which approves it, and each issue
     reply it holds follows its five lines whole. A review in
-    Sonata offers SONATA_OPTIONS. A Field note's question shows the note whole after its five lines, its title first,
+    Sonata offers SONATA_OPTIONS, and on Codex says what each does. A Field note's question shows the note whole after its five lines, its title first,
     and offers NOTE_CHOICES."""
     report = review_directory() / record["id"] / "report.md"
     title = question_text(record["language"], git_question_values(record) + ["G-" + record["id"], str(report)])
@@ -2961,7 +3175,11 @@ def review_question(record):
         return {"title": title, "options": ["返信して閉じる（推奨）", "内容を見直す", "保留する"] if record["language"] == "ja"
                 else ["Reply and close (Recommended)", "Revise this review", "Hold"]}
     if sonata_review(record):
-        return {"title": title, "options": list(SONATA_OPTIONS["ja" if record["language"] == "ja" else "en"])}
+        language = "ja" if record["language"] == "ja" else "en"
+        options = list(SONATA_OPTIONS[language])
+        if record["runtime"] == "codex" and counts[0] and not counts[1]:
+            title += "\n\n" + "\n".join(map("{}: {}".format, options, SONATA_DESCRIPTIONS[language]))
+        return {"title": title, "options": options}
     if record["language"] == "ja":
         action = "この内容で記録・プッシュする" if all(counts[:2]) else ("この内容を記録する" if counts[0] else "この内容をプッシュする")
         return {"title": title, "options": [action + "（推奨）", "内容を見直す", "保留する"]}
@@ -2981,9 +3199,7 @@ def native_git_request(record):
     if sonata_review(record):  # two answers: OK runs exactly what was shown, Say more runs nothing
         ja = record["language"] == "ja"
         if kinds == {"commit"}:
-            descriptions = (["表示した変更とメッセージのまま、Gitに記録します。", "記録せずに、直してほしいことを言います。"]
-                            if ja else ["Commit exactly the displayed changes and message.",
-                                        "Commit nothing; say what to change."])
+            descriptions = list(SONATA_DESCRIPTIONS["ja" if ja else "en"])
         else:
             descriptions = [descriptions[0], "実行せずに、直してほしいことを言います。" if ja else
                             "Run nothing; say what to change."]
@@ -3045,6 +3261,10 @@ def review_report(record, directory):
             lines += [labels["branch"] + ": " + op["branch"], labels["base"] + ": " + (op["head"] or labels["initial"]),
                       "", labels["message"] + ":", "", *["> " + line for line in op["message"].splitlines()], "", labels["files"] + ":", ""]
             lines += ["- {} {}".format(status, json.dumps(path, ensure_ascii=False)) for status, path in op["files"]]
+            if op.get("skips"):
+                said = skips_phrase(op["skips"], ja)
+                lines += ["", said[:1].upper() + said[1:] + ("。" if ja else ".")]
+            lines += since_lines(op.get("since"), ja)
             if op.get("pin"):
                 lines += ["", labels["pin"].format(json.dumps(op["pin"]["submodule"], ensure_ascii=False), op["pin"]["from"])]
             lines += ["", "[" + labels["diff"] + "](<" + str(directory / (str(i) + ".patch")) + ">)", ""]
@@ -3098,8 +3318,10 @@ def review_report(record, directory):
     return "\n".join(lines)
 
 
-def prepare_git_review(runtime, data):
-    """Prepare immutable review detail, never an approval. Input is JSON on stdin.
+def prepare_git_review(runtime, data, change=None):
+    """Prepare immutable review detail, never an approval. Input is JSON on stdin. `change` (operation, patch) is a
+    commit the gate made of the work tree itself (show_command, work_tree_change): the review holds it alone, and
+    `data` gives only its language.
 
     An operation whose command is `gh pr create` opens the pull request of a branch an earlier push of the same
     review sends (pull_create_operation); `gh issue close` with its reply closes an issue of any repository, in a
@@ -3134,12 +3356,18 @@ def prepare_git_review(runtime, data):
                              if name.startswith("G-") and replaces in marker["ids"]), None)
             if original is None:
                 raise ValueError("replaces names an open queued Git review of this project, by its review ID.")
-    requests = data.get("operations")
-    if not isinstance(requests, list) or not requests or len(requests) > 20:
+    requests = data.get("operations") if change is None else [change]
+    if not isinstance(requests, list) or not requests or len(requests) > 20 \
+            or change is not None and (queue or "operations" in data):
         raise ValueError("prepare between one and twenty ready operations in one review.")
 
     operations, patches, commits = [], [], []
     for request in requests:
+        if change is not None:  # made already, from the work tree as it is
+            commits.append(change[0])
+            operations.append(change[0])
+            patches.append(change[1])
+            continue
         if isinstance(request, dict) and isinstance(request.get("command"), str) \
                 and request["command"].split()[:1] == ["gh"]:
             if queue:
@@ -3214,7 +3442,8 @@ def prepare_git_review(runtime, data):
         record["runs"] = "sonata"  # hashed into the ID like queue: a review outside Sonata keeps its shape
     if queue:  # hashed into the ID, as a report's optional keys: a review without them keeps its shape
         active = {r["id"] for r in active_grants(project_decision(root)) if r["grant"].get("turn")}
-        runs = [name for name, run in project_runs(root) if run.get("report") in active and isinstance(run.get("turn"), dict)]
+        runs = [name for name, run in project_runs(root) if run.get("report") in active
+                and isinstance(run.get("turn"), dict) and not run["turn"].get("renewedBy")]
         if len(runs) != 1:
             raise ValueError("a queued push needs one active Turn Run to identify its lead.")
         record.update(queue=True, projectKey=store_key, root=root, run=runs[0], **({"replaces": replaces} if replaces else {}))
@@ -3466,29 +3695,229 @@ def issue_review(runtime, payload, form):
     """(review-state, what) of a plain `gh issue close` with its reply (its number and options `form`) against the Git
     review the principal approved: absent without an approved review or without an issue reply in it; matches
     ({ident}) when it is one of its replies exactly: the same repository, number, close reason and reply; differs
-    ({ident, reason}: the refusal's text) otherwise. A Field note's call ({note: note_form's reading}) is
-    note_review's."""
+    ({ident, reason}: the refusal's text) otherwise, also for a reply that ran already under that review
+    (issue_closed) and for one on DDL's public repository without an approved review. A Field note's call ({note:
+    note_form's reading}) is note_review's; one that public_write_refused refuses ({refused: why}) differs."""
     if isinstance(form, dict):
-        return note_review(runtime, payload, form["note"])
+        if "refused" in form:
+            return "differs", {"ident": None, "reason": form["refused"]}
+        found = note_review(runtime, payload, form["note"])
+        return public_unreviewed(runtime, payload) if found[0] == "absent" else found
     global _git_review_deadline
+    number, options = form
+    public = options["--repo"].casefold() == NOTE_REPOSITORY.casefold()
     _git_review_deadline = time.monotonic() + GIT_REVIEW_BUDGET_SECONDS
     try:
         try:
             record = approved_git_review(runtime, payload)
         except Exception:
-            return "absent", None
+            return public_unreviewed(runtime, payload) if public else ("absent", None)
     finally:
         _git_review_deadline = None
     replies = [op for op in record["operations"] if op["kind"] == "issue"]
     if not replies:
-        return "absent", None
-    number, options = form
+        return public_unreviewed(runtime, payload) if public else ("absent", None)
     ident = "G-" + record["id"]
+    if [ident, options["--repo"], number] in closed_replies(payload.get("session_id")):
+        return "differs", {"ident": ident, "reason": ISSUE_REVIEW_REASON.format(
+            ident, "its reply closed this issue already, and one approval closes an issue once; another reply needs a "
+                   "Git review of its own.")}
     if not any((options["--repo"], number, options["--reason"], options["--comment"])
                == (op["github"], op["number"], op["reason"], op["comment"]) for op in replies):
         return "differs", {"ident": ident, "reason": ISSUE_REVIEW_REASON.format(
             ident, "its repository, number, close reason or reply is not the reviewed one.")}
     return "matches", {"ident": ident}
+
+
+CLOSED_REPLIES = ".closed"  # a session's state file: [[review ID, repository, number]] of the reviewed replies that ran
+
+
+def closed_replies(session):
+    """The reviewed issue replies the conversation ran already, [[review ID, repository, number]]; [] without any."""
+    try:
+        with open(os.path.join(state_base(), state_name(session) + CLOSED_REPLIES), encoding="utf-8") as fh:
+            kept = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    return kept if isinstance(kept, list) else []
+
+
+def issue_closed(runtime, payload):
+    """After a reviewed `gh issue close` ran and gh said it closed the issue, keep it (closed_replies), so that the same
+    approval closes that issue once. A call that failed, or whose answer does not say so, keeps nothing: it may be
+    sent again. It never raises."""
+    try:
+        form = issue_close_form(shell_command(payload.get("tool_input")))
+        if form is None or payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()):
+            return
+        number, repo = form[0], form[1]["--repo"]
+        texts, codes = response_parts(payload.get("tool_response"))
+        said = re.compile(r"(?i)\bClosed issue {}#{}\b".format(re.escape(repo), number))
+        if any(codes) or not any(said.search(text) for text in texts):
+            return
+        state, found = issue_review(runtime, payload, form)
+        if state == "matches":
+            session = payload.get("session_id")
+            write_whole(str(session_file(session, CLOSED_REPLIES)), json.dumps(
+                closed_replies(session) + [[found["ident"], repo, number]]))  # all of them: one approval may hold many
+    except Exception:
+        pass
+
+
+# A write on DDL's public repository that no approved Git review holds: what was refused, and the calls that reach the
+# person's confirmation. The receipt label (receipt_label_form) is no such write, and a read never is.
+PUBLIC_WRITE_REASON = (
+    "DDL Git review: {what} writes on DDL's public repository {repo} without the person's confirmation. Prepare one "
+    "of these with `ddl_gate.py prepare-git-review`, ask its question, and once the person approves send that exact "
+    "call alone: `gh issue create --repo {repo} --title <title> --body <text>`, `gh issue comment <number> --repo "
+    "{repo} --body <count line>`, or `gh issue close <number> --repo {repo} --reason <completed or 'not planned'> "
+    "--comment <text>`. Any other change to an issue there is the person's own, made on github.com.")
+PUBLIC_WATCH_REASON = (
+    "DDL Watch: {what} is refused: on DDL's public repository {repo} a Watch writes one thing, the receipt label of an "
+    "issue it took in: `gh issue edit <n> --repo {repo} --add-label {label}`. Leave the rest to the project's Turn or "
+    "to the person.")
+# The verbs of gh's groups that write nothing on the repository they name; any other verb of these groups may write.
+PUBLIC_READS = {"issue": ("list", "ls", "view", "status"),
+                "pr": ("list", "ls", "view", "diff", "checks", "status", "checkout", "co"),
+                "release": ("list", "ls", "view", "download", "verify", "verify-asset"), "label": ("list", "ls"),
+                "repo": ("list", "ls", "view", "clone", "fork", "set-default"),
+                "run": ("list", "ls", "view", "watch", "download"), "workflow": ("list", "ls", "view"),
+                "secret": ("list", "ls"), "variable": ("list", "ls", "get"), "cache": ("list", "ls")}
+PUBLIC_TEXTS = ("--body", "-b", "--title", "-t", "--comment", "-c", "--notes", "-n", "--body-file", "-F")
+# The other options of `gh api` that take a value, which may stand before the path.
+API_VALUES = ("-H", "--header", "-f", "--raw-field", "--field", "--input", "-q", "--jq", "--template", "-p",
+              "--preview", "--cache", "--hostname")
+
+
+def public_reason(runtime, payload, text):
+    """The refusal of the call `text` that writes an issue on DDL's public repository unconfirmed: under a mandate with
+    the class card the mandate's own words (RECEIPT_ONLY), else the way to the confirmation (PUBLIC_WRITE_REASON)."""
+    try:
+        cards = [record["id"] for record in active_grants(session_project(payload), payload, runtime)
+                 if "card" in record["grant"]["commands"]]
+    except Exception:
+        cards = []
+    if cards:
+        return RECEIPT_ONLY.format(shown(text, 80), ", ".join(cards), NOTE_REPOSITORY, NOTE_REPOSITORY, NOTE_LABEL)
+    return PUBLIC_WRITE_REASON.format(what="`{}`".format(shown(text, 80)), repo=NOTE_REPOSITORY)
+
+
+def public_unreviewed(runtime, payload):
+    """issue_review's answer for a call in a form a review holds, on DDL's public repository, that none does."""
+    return "differs", {"ident": None, "reason": public_reason(runtime, payload,
+                                                              shell_command(payload.get("tool_input")))}
+
+
+def public_write(words, moved=False):
+    """The gh group (`issue`, `pr`, `release`, …) a gh call (its words from gh on) writes on DDL's public repository,
+    else None: the repository named by `--repo` or `-R` in any spelling, by an address of it, as `gh repo`'s own
+    target, by a `gh api` path, or with `moved` by GH_REPO before a call that names none; never a name that stands in
+    a text the call carries."""
+    name = NOTE_REPOSITORY.casefold()
+    plain = lambda text: re.sub(r"^(?:https?://)?(?:www\.)?github\.com/", "", text.casefold())
+    options, targets, i = {}, [], 1
+    while i < len(words):
+        word = words[i]
+        i += 1
+        option, equal, value = word.partition("=")
+        if word.startswith("-R") and len(word) > 2:
+            option, equal, value = "-R", "=", word[2:].lstrip("=")
+        elif word.startswith("-X") and len(word) > 2:
+            option, equal, value = "-X", "=", word[2:].lstrip("=")
+        if option in ("--repo", "-R", "--method", "-X") + PUBLIC_TEXTS \
+                or targets[:1] == ["api"] and option in API_VALUES:
+            if not equal and i < len(words):
+                value, i = words[i], i + 1
+            options[option] = value
+        elif word.startswith("-"):
+            options[option] = value
+        else:
+            targets.append(word)
+    group, verb = (targets + ["", ""])[:2]
+    if {"--help", "-h", "--web"} & set(options):  # the page opens and the person writes there
+        return None
+    if group == "api":
+        path = next((found for found in (re.match(r"(?:https://api\.github\.com)?/?repos/" + re.escape(name)
+                                                  + r"(?:/([a-z]*)|$)", word.casefold()) for word in targets[1:2])
+                     if found), None)
+        method = options.get("--method") or options.get("-X")
+        carries = any(option in ("-f", "-F", "--field", "--raw-field", "--input") or re.match(r"-[fF]\w", option)
+                      for option in options)
+        writes = method.upper() not in ("GET", "HEAD") if method else carries
+        return None if path is None or not writes else "issue" if path[1] == "issues" else "api"
+    if group not in PUBLIC_READS or not verb or verb in PUBLIC_READS[group]:
+        return None
+    named = options.get("--repo") or options.get("-R")
+    if named is not None:
+        ours = plain(named).removesuffix(".git") == name
+    else:
+        address = re.compile(re.escape(name) + r"(?:/.*)?")
+        ours = moved or any(address.fullmatch(plain(word)) and (group == "repo" or "github.com" in word.casefold())
+                            for word in targets[2:3])
+    return group if ours else None
+
+
+def moves_repository(text, lasting=False, depth=0):
+    """True when shell text sets GH_REPO to DDL's public repository for a gh call: by an assignment in front of the
+    call (behind `env` or another wrapper too), or by one of its own or an `export`, which also holds for the calls
+    after it (`lasting`: those alone). Read where the shell assigns it, in a shell's `-c` string, `eval` and a
+    substitution too; never in an argument. Text that cannot be followed counts when it holds such an assignment."""
+    named = re.compile(r"(?i)GH_REPO=[\"']?(?:https://)?(?:github\.com/)?" + re.escape(NOTE_REPOSITORY) + r"(?![\w./-])")
+    if not named.search(re.sub(r"[\\'\"]", "", text)):
+        return False
+    try:
+        commands, inner = shell_commands(text) if depth <= COMMAND_DEPTH else (None, None)
+    except Unread:
+        commands = None
+    if commands is None:
+        return True
+    for words, _, _ in commands:
+        while words and words[0][0] in SHELL_WORDS:
+            words = words[1:]
+        at = next((i for i, word in enumerate(words) if not ASSIGNMENT.match(word[0])), len(words))
+        names = [os.path.basename(word[1]).lower() for word in words]
+        call = next((i for i, name in enumerate(names) if i >= at and name == "gh"), len(words))
+        head = names[at] if at < len(words) else None
+        sets = head is None or head in ("export", "declare", "typeset", "readonly")
+        inside = not lasting and any(GH_WORD.search(word[1]) for word in words)
+        reach = call if head in WRAPPERS or head in RUNNERS else len(words) if sets else at
+        if (sets or inside) and any(named.match(word[1]) for word in words[:reach] if ASSIGNMENT.match(word[0])):
+            return True
+        if head and (set(names[at:call]) & (set(SHELLS) | {"eval"}) or "-S" in [word[1] for word in words[at:call]]) \
+                and not (lasting and head != "eval") \
+                and any(moves_repository(word[1], lasting, depth + 1) for word in words[at + 1:]):
+            return True
+    return not lasting and any(moves_repository(part, False, depth + 1) for part, _ in inner)
+
+
+def public_write_refused(runtime, payload, command):
+    """Why a shell command that writes on DDL's public repository (public_write) is refused, else None: an issue
+    written there in any form but the ones a Git review holds (note_form, issue_close_form, read before this) and the
+    receipt label (receipt_label_form); and from the conversation of an open Watch that leads no Turn, any other write
+    there. A read, and a call that names another repository, is none; neither is a repository only the work tree's
+    remote or a GraphQL ID names, which the command does not show."""
+    if not isinstance(command, str) or not GH_WORD.search(command) \
+            or NOTE_REPOSITORY.casefold() not in command.casefold():
+        return None
+    try:
+        parts = split_segments(command) if literal_shell(command) else None
+        calls = gh_calls(command, parts)[0]
+    except Exception:
+        return None
+    raws = parts[0] if parts else []
+    for text, words, _ in calls:
+        read = text if text in raws else command  # a call `keep` runs, or a command read whole: any setting in it
+        earlier = raws[:raws.index(text)] if text in raws else []
+        group = public_write(words, moves_repository(read) or any(moves_repository(raw, True) for raw in earlier))
+        if group is None or receipt_label_form(words):
+            continue
+        if group == "issue":
+            return public_reason(runtime, payload, text.strip())
+        if open_watches(runtime, payload.get("session_id"), ledger_root(session_project(payload))) \
+                and not turn_lead_here(runtime, payload):
+            return PUBLIC_WATCH_REASON.format(what="`{}`".format(shown(text.strip(), 80)), repo=NOTE_REPOSITORY,
+                                              label=NOTE_LABEL)
+    return None
 
 
 def note_form(command):
@@ -3609,6 +4038,10 @@ def note_review(runtime, payload, form):
     if (verb, number, options.get("--title"), options["--body"]) != (op["verb"], op["number"], op["title"], op["body"]):
         return "differs", {"ident": ident, "reason": NOTE_REVIEW_REASON.format(
             ident, "its text, issue or kind is not the reviewed one.")}
+    root = ledger_root(project_decision(op["cwd"]))
+    if note_opted_out(op["cwd"]) or root and note_opted_out(root):  # turned off after the approval
+        return "differs", {"ident": ident, "reason": NOTE_REVIEW_REASON.format(
+            ident, "the project's instruction file says `→ DDL-NOTE: off` now, so nothing is sent from it.")}
     if note_day()["sent"]:
         return "differs", {"ident": ident, "reason": NOTE_REVIEW_REASON.format(
             ident, "a note or a count line went today already, and one goes a day.")}
@@ -3621,7 +4054,7 @@ def note_passed(payload, sent):
     number, url, at, kind, release} in `note/sent.jsonl`, whose number and address note_after fills in once gh names
     the new issue. It never raises."""
     try:
-        note_day_write(sent=note_day()["sent"] + 1)
+        note_day_write(lambda day: {"sent": day["sent"] + 1})
         at = utc_stamp()
         private_directory(note_store())
         append_line(os.path.join(note_store(), NOTE_SENT), {
@@ -3894,9 +4327,14 @@ def validated_grant(grant, now):
     for key, check in (("paths", path), ("commands", command), ("machines", name), ("handover", name)):
         grant_entries(grant, key, check, 0 if key == "paths" and card_only(grant) else None)
     budget = grant["budget"]
-    if not isinstance(budget, dict) or set(budget) != set(GRANT_BUDGET):
-        raise ValueError("grant.budget must be exactly {}.".format(" and ".join(GRANT_BUDGET)))
+    if not isinstance(budget, dict) or set(budget) - {"minutes", "basis"} != {"fixAttempts"}:
+        raise ValueError("grant.budget is fixAttempts and, when measured, minutes with their basis.")
+    if "basis" in budget and ("minutes" not in budget or not one_line(budget["basis"])
+                              or not budget["basis"].isprintable()):
+        raise ValueError(BUDGET_BASIS)
     for key, (low, high) in GRANT_BUDGET.items():
+        if key not in budget:
+            continue  # the minutes, left out
         if type(budget[key]) is not int or not low <= budget[key] <= high:  # `type is`: True and False are not counts
             raise ValueError("grant.budget.{} must be an integer from {} to {}.".format(key, low, high))
     expires = iso_seconds(grant["expires"])
@@ -3915,6 +4353,12 @@ def validated_grant(grant, now):
         if expires > now + TURN_DAYS * 86400:
             raise ValueError("a Turn grant ends within {} days.".format(TURN_DAYS))
     return grant
+
+
+def needs_basis(grant):
+    """Refuses minutes without their basis, at preparation alone: a grant recorded before the basis was asked holds."""
+    if "minutes" in grant["budget"] and "basis" not in grant["budget"]:
+        raise ValueError(BUDGET_BASIS)
 
 
 def validated_confirm(confirm, stored=False):
@@ -3981,6 +4425,16 @@ def confirm_block(language, confirm):
     return "\n\n".join(parts)
 
 
+def budget_minutes(language, budget, basis=None):
+    """The budget's minutes with their basis in brackets (`basis` in its place when given: one cut to fit), as a list
+    of one part; empty without minutes, and no brackets for a grant recorded before the basis was asked."""
+    if "minutes" not in budget:
+        return []
+    ja, basis = is_japanese(language), budget.get("basis") if basis is None else basis
+    text = "{} 分".format(budget["minutes"]) if ja else counted(budget["minutes"], "minute")
+    return [text + ("（{}）" if ja else " ({})").format(basis) if basis else text]
+
+
 def grant_line(language, grant, hooks=False, second=(), place=None, github=None, words=None):
     """The value of the question's generated grant line: sizes, command classes, budget and the expiry date; with
     `hooks` (the record's commitHooks), the note that its commit goes to a Git review, right after the classes, and
@@ -3992,7 +4446,8 @@ def grant_line(language, grant, hooks=False, second=(), place=None, github=None,
     Paths, machines and handed-over data are counted here and spelled out in the report's grant block. A Turn grant
     spells its paths, names its plain classes, its Card repository and its `## GitHub` one when it has it
     (TURN_LINE), and leaves the budget to the block: the human approves where the Turn may edit and where its Cards
-    and pull requests go. `words` (PREVIOUS_WORDS) builds it in the words of an older report."""
+    and pull requests go. A basis too long for the line is cut, so that the expiry after it stays (fit_subject); the
+    block holds it whole. `words` (PREVIOUS_WORDS) builds it in the words of an older report."""
     budget, day = grant["budget"], grant["expires"][:10]
     paths, commands, machines, handover = (grant[key] for key in GRANT_KEYS[:4])
     lang = "ja" if is_japanese(language) else "en"
@@ -4013,14 +4468,16 @@ def grant_line(language, grant, hooks=False, second=(), place=None, github=None,
                  "命令 " + "・".join(commands) if commands else "命令なし", *hooked,
                  "マシン {} 台".format(len(machines)) if machines else "マシンなし"]
         parts += ["引き継ぎ {} 件".format(len(handover))] if handover else []
-        parts += ["{} 分".format(budget["minutes"]), "直し {} 回".format(budget["fixAttempts"]), "期限 " + day]
-        return fit_line(where + "、".join(parts))
+        last = ["直し {} 回".format(budget["fixAttempts"]), "期限 " + day]
+        make = lambda basis: where + "、".join(parts + budget_minutes(language, budget, basis) + last)
+        return fit_subject(make, budget["basis"]) if "basis" in budget else fit_line(make(None))
     parts = ["edit " + counted(len(paths), "scope") if paths else "no edits",
              "commands " + ", ".join(commands) if commands else "no commands",
              *hooked, counted(len(machines), "machine") if machines else "no machines"]
     parts += ["{} handed over".format(len(handover))] if handover else []
-    parts += [counted(budget["minutes"], "minute"), counted(budget["fixAttempts"], "fix attempt"), "expires " + day]
-    return fit_line(where + "; ".join(parts))
+    last = [counted(budget["fixAttempts"], "fix attempt"), "expires " + day]
+    make = lambda basis: where + "; ".join(parts + budget_minutes(language, budget, basis) + last)
+    return fit_subject(make, budget["basis"]) if "basis" in budget else fit_line(make(None))
 
 
 def grant_block(language, grant, visibility=None, github=None, words=None, expiry=None):
@@ -4039,13 +4496,13 @@ def grant_block(language, grant, visibility=None, github=None, words=None, expir
     comma, none = ("、", "なし") if ja else (", ", "none")
     paths, commands, machines, handover = ((sep.join(grant[key]) if grant[key] else none)
                                            for key, sep in zip(GRANT_KEYS[:4], (comma, "・" if ja else ", ", comma, comma)))
-    minutes, fixes = grant["budget"]["minutes"], grant["budget"]["fixAttempts"]
+    minutes, fixes = budget_minutes(language, grant["budget"]), grant["budget"]["fixAttempts"]
     if ja:
         lines = ["{}: {}。命令 {}。マシン {}。引き継ぎ {}".format(scope, paths, commands, machines, handover),
-                 "{}: {} 分。失敗した{}ごとの直し {} 回".format(budget, minutes, check, fixes)]
+                 "{}: {}".format(budget, "。".join(minutes + ["失敗した{}ごとの直し {} 回".format(check, fixes)]))]
     else:
         lines = ["{}: {}; commands {}; machines {}; handed over {}".format(scope, paths, commands, machines, handover),
-                 "{}: {}; {} per failing check".format(budget, counted(minutes, "minute"), counted(fixes, "fix attempt"))]
+                 "{}: {} per failing check".format(budget, "; ".join(minutes + [counted(fixes, "fix attempt")]))]
     if expiry is None:
         seconds = iso_seconds(grant["expires"])
         expiry = grant["expires"] if seconds is None else clock_shown(seconds, "ja" if ja else "en")
@@ -4061,8 +4518,9 @@ def grant_block(language, grant, visibility=None, github=None, words=None, expir
 
 def report_question(record, path, words=None):
     """The question and the host's native request for a prepared decision report: five lines, then one generated
-    from the grant when the report carries one, one from its confirmations when it carries them, and one naming the
-    pull request and head it pitches (`pr`). The first five keep their positions. `words` (PREVIOUS_WORDS) builds
+    from the grant when the report carries one, one from its confirmations when it carries them, one naming the
+    pull request and head it pitches (`pr`), and one naming the open pull requests that would come in with it
+    (`brings`). The first five keep their positions. `words` (PREVIOUS_WORDS) builds
     them in the words of an older report."""
     values = [record[key] for key in REPORT_LINE_KEYS] + ["R-" + record["id"], str(path)]
     question = question_text(record["language"], values)
@@ -4082,6 +4540,12 @@ def report_question(record, path, words=None):
         label, value = PR_LINE["ja" if is_japanese(record["language"]) else "en"]
         pull = record["pr"]
         question += "\n" + label + ": " + value.format(pull["repo"], pull["number"], pull["head"][:SHORT_SHA_LENGTH])
+    if record.get("brings"):  # what else its merge would bring in
+        label, value = BRINGS_LINE["ja" if is_japanese(record["language"]) else "en"]
+        question += "\n" + label + ": " + value.format(" ".join("#{}".format(n) for n in record["brings"]))
+    if record.get("remarks"):  # what reviewers left on its lines, and what the lead made of it
+        label, value = REMARKS_LINE["ja" if is_japanese(record["language"]) else "en"]
+        question += "\n" + label + ": " + value.format(record["remarks"]["open"], record["remarks"]["said"])
     if record["runtime"] == "codex":
         return question, {"questions": [{"title": question, "options": [o["label"] for o in record["options"]]}]}
     return question, {"questions": [{"question": question, "header": "DDL", "multiSelect": record["multiSelect"],
@@ -4679,11 +5143,10 @@ def queued_review_current(record, approval=False):
 
 def advance_review(key, marker, current, *, replacement=None, approved=False):
     """Replace or settle the current review atomically so a concurrent answer cannot undo its replacement."""
-    import fcntl
     directory = os.path.join(grant_store(), key, "queued")
-    lock = os.open(directory, os.O_RDONLY)
+    lock = open_lock(directory)
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        take_lock(lock)
         path = os.path.join(directory, marker["id"] + ".json")
         try:
             with open(path, encoding="utf-8") as fh:
@@ -5030,6 +5493,7 @@ def prepare_report(runtime, data):
         grant, visibility, github = turn_grant(created)
     if grant is not None:
         validated_grant(grant, created)
+        needs_basis(grant)
         if multi:
             raise ValueError("a report with a grant takes one answer: its first option approves, so multiSelect is false.")
         if project is None:
@@ -5066,8 +5530,16 @@ def prepare_report(runtime, data):
         marks["visibility"] = visibility
     if github:
         marks["github"] = github
+    unread = unseen = None
     if pull:
         marks["pr"] = pull
+        left, unseen = pitch_remarks(pull, data["pr"].get("remarks"))
+        if left:
+            marks["remarks"] = left
+        if pull.get("pitch", "build") == "build":
+            brings, unread = pitch_brings(pull, pull.get("project") or ledger)
+            if brings:
+                marks["brings"] = brings
     options = PITCHES[pull.get("pitch", "build")][1]["ja" if is_japanese(language) else "en"] if pull else \
         report_options(language, data.get("options"),
                        project is not None and project_decision(os.getcwd()).get("runs") == "sonata")
@@ -5126,7 +5598,119 @@ def prepare_report(runtime, data):
                     "pull": pull["number"] if pull and not pull.get("project") else None}
         write_marker(project, body)
     return {"reportId": "R-" + record["id"], "report": str(directory / "report.md"), "question": question,
-            "nativeRequest": request, **({"holds": held} if held else {})}
+            "nativeRequest": request, **({"holds": held} if held else {}),
+            **({"note": " · ".join(said.format(pull["number"], why) for said, why in (
+                (BRINGS_UNREAD, unread), (REMARKS_UNREAD, unseen)) if why)} if unread or unseen else {})}
+
+
+def pulls_inside(root, pulls):
+    """{number: [numbers]} for the open pull requests `pulls` ({number, headRefOid} as gh gives them): the others whose
+    head its own branch holds, so that merging it brings them in too, the lowest of the stack first (heads_inside)."""
+    return heads_inside(root, {pull["number"]: pull["headRefOid"] for pull in pulls if type(pull.get("number")) is int
+                               and isinstance(pull.get("headRefOid"), str) and PR_HEAD.fullmatch(pull["headRefOid"])})
+
+
+def heads_inside(root, heads, main=None):
+    """{number: [numbers]} for the commits `heads` ({number: full hash}), without those that hold none: the others
+    whose commit is among its own ancestors, the lowest of a stack first. One reading of local Git at `root` tells it,
+    from the newest STACK_COMMITS commits (those `main` holds left out): a commit never fetched or made here tells
+    nothing, and two numbers at one commit hold neither the other."""
+    if len(set(heads.values())) < 2:
+        return {}
+    try:
+        said = git_text(root, "rev-list", "--parents", "--ignore-missing", "--max-count={}".format(STACK_COMMITS),
+                        *sorted(set(heads.values())), *(["^" + main] if main else []), "--", optional=True)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        said = None
+    parents, found = {row[0]: row[1:] for row in map(str.split, (said or "").splitlines()) if row}, {}
+    for number, head in heads.items():
+        seen, rest = set(), [head]
+        while rest:
+            fresh = [parent for parent in parents.get(rest.pop(), ()) if parent not in seen]
+            seen.update(fresh)
+            rest += fresh
+        found[number] = [other for other, below in heads.items() if below != head and below in seen]
+    return {number: sorted(inside, key=lambda other: (len(found[other]), other)) for number, inside in found.items()
+            if inside}
+
+
+def heads_in_main(root, repo, heads):
+    """Those of the commits `heads` (full hashes) that the fetched default branch of `repo` (repo_main) holds, as the
+    local Git at `root` tells: a pull request at one of them has nothing left to bring in. A commit or a branch never
+    fetched here tells nothing."""
+    try:
+        tip = repo_main(root, repo) if root and heads else None
+        return {head for head in heads if tip and git_read(root, "merge-base", "--is-ancestor", head, tip,
+                                                           optional=True) is not None}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return set()
+
+
+def pitch_brings(pull, root):
+    """(numbers, None) of the other open pull requests that merging the pitched one (`pull`, pull_presentation's mark)
+    would bring in too, the lowest first (pulls_inside, at the head pitched, in the project at `root`), but those main
+    holds already (heads_in_main): none for one
+    GitHub already shows built on a card branch, which goes in only after that one. ([], why) when gh cannot list
+    the open pull requests, or others are open and the pitched head was never fetched here: the lead then checks."""
+    listed = gh_list(("pr", "list", "--repo", pull["repo"], "--state", "open", "--limit", "200", "--json",
+                      "number,headRefOid,baseRefName"))
+    if isinstance(listed, str):
+        return [], listed
+    own = next((entry for entry in listed if entry.get("number") == pull["number"]), {})
+    if isinstance(own.get("baseRefName"), str) and PR_BRANCH.fullmatch(own["baseRefName"]):
+        return [], None
+    try:
+        here = git_read(root, "cat-file", "-e", pull["head"] + "^{commit}", optional=True) is not None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        here = False
+    if not here and len(listed) > 1:
+        return [], "its head is not in the Git repository here; run `git fetch` there and prepare the pitch again"
+    others = [entry for entry in listed if entry.get("number") != pull["number"]]
+    entered = heads_in_main(root, pull["repo"], [entry["headRefOid"] for entry in others if isinstance(
+        entry.get("headRefOid"), str) and PR_HEAD.fullmatch(entry["headRefOid"])])
+    others = [entry for entry in others if entry.get("headRefOid") not in entered]
+    return pulls_inside(root, others + [{"number": pull["number"], "headRefOid": pull["head"]}]).get(
+        pull["number"], []), None
+
+
+def pull_remarks(repo, number, seconds=GH_SECONDS):
+    """What reviewers left on the lines of pull request `number` of `repo`, as GitHub shows it now (REMARKS_QUERY, a
+    read), or why that is not known (a line): {total: how many threads there are, threads: those read, at most
+    REMARKS_MOST, each {resolved, outdated, path, line, more: comments not read, comments: [{author, at, body}]}}."""
+    owner, name = repo.split("/", 1)
+    data = gh_list(("api", "graphql", "-f", "owner=" + owner, "-f", "name=" + name, "-F", "number={}".format(number),
+                    "-f", "query=" + REMARKS_QUERY), dict, seconds)
+    if isinstance(data, str):
+        return data
+    try:
+        threads, found = data["data"]["repository"]["pullRequest"]["reviewThreads"], []
+        for node in threads["nodes"]:
+            said = [{"author": str((entry.get("author") or {}).get("login") or "?"), "at": entry.get("createdAt"),
+                     "body": str(entry.get("body") or "")} for entry in node["comments"]["nodes"]]
+            found.append({"resolved": node["isResolved"] is True, "outdated": node.get("isOutdated") is True,
+                          "path": str(node.get("path") or "?"), "line": node.get("line") or node.get("originalLine"),
+                          "comments": said, "more": max(0, int(node["comments"]["totalCount"]) - len(said))})
+        return {"total": int(threads["totalCount"]), "threads": found}
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return "gh api graphql printed no review threads"
+
+
+def pitch_remarks(pull, said):
+    """(the mark `remarks` {open, said}, None) of a pitch when reviewers left remarks on the lines of the pull request
+    `pull` (pull_presentation's mark) that GitHub does not show resolved: how many (threads past REMARKS_MOST count as
+    open), and `said`, the lead's one line on what they came to, without which the pitch is refused (REMARKS_OWED): the
+    person must not answer without knowing that something was left unread. (None, None) when none is open, and (None,
+    why) when GitHub does not tell."""
+    found = pull_remarks(pull["repo"], pull["number"])
+    if isinstance(found, str):
+        return None, found
+    left = sum(not thread["resolved"] for thread in found["threads"]) + max(0, found["total"] - len(found["threads"]))
+    if not left:
+        return None, None
+    if said is None:
+        where = "--cwd {} ".format(shlex.quote(pull["project"])) if pull.get("project") else ""  # that project's, not ours
+        raise ValueError(REMARKS_OWED.format(pull["number"], pull["repo"], counted(left, "remark"), where))
+    return {"open": left, "said": said}, None
 
 
 def pull_presentation(data, project):
@@ -5146,13 +5730,16 @@ def pull_presentation(data, project):
     asked in its own project. The answer is recorded in that project, for its conversations (proved_answer). A pull
     request gh reports merged or closed is refused with the line the lead says (pitch_decided)."""
     pull = data["pr"]
-    if not isinstance(pull, dict) or not {"number", "head"} <= set(pull) <= {"number", "head", "pitch", "project"} \
+    if not isinstance(pull, dict) or not {"number", "head"} <= set(pull) <= {"number", "head", "pitch", "project",
+                                                                             "remarks"} \
             or type(pull["number"]) is not int or pull["number"] < 1 or not isinstance(pull["head"], str) \
             or not PR_HEAD.fullmatch(pull["head"]) or pull.get("pitch", "build") not in PITCHES \
-            or "project" in pull and not (isinstance(pull["project"], str) and pull["project"].strip()):
-        raise ValueError("pr is {number, head} with an optional pitch and project: the pull request's number, its head "
-                         "commit as 40 lowercase hexadecimal digits, build (the default) or proposal, and the "
-                         "directory of the DDL project whose pull request it is, when that is not this one.")
+            or "project" in pull and not (isinstance(pull["project"], str) and pull["project"].strip()) \
+            or "remarks" in pull and not (one_line(pull["remarks"]) and len(pull["remarks"]) <= EVENT_TEXT_LIMIT):
+        raise ValueError("pr is {number, head} with an optional pitch, project and remarks: the pull request's number, "
+                         "its head commit as 40 lowercase hexadecimal digits, build (the default) or proposal, the "
+                         "directory of the DDL project whose pull request it is, when that is not this one, and one "
+                         "line (at most 200 characters) on what the remarks reviewers left on its lines came to.")
     pitch = pull.get("pitch", "build")
     keys = ("turn", "confirm", "provisional", "options") + (("grant",) if pitch == "build" else ())
     clash = [key for key in keys if data.get(key) is not None]
@@ -5235,7 +5822,8 @@ def turn_grant(now):
                          "line's form).".format(", ".join(problems)))
     named = {}  # a label read as two roles would count its Cards as the later role only (card_roles)
     for role, name in (contract.get("Labels") or {}).items():
-        if name.casefold() in named:
+        role = RETIRED_ROLES.get(role, role)
+        if named.get(name.casefold(), (role,))[0] != role:
             raise ValueError("the Turn contract's Labels give {} and {} the same label {}; each role needs a label of "
                              "its own.".format(named[name.casefold()][0], role, named[name.casefold()][1]))
         named[name.casefold()] = role, name
@@ -5255,7 +5843,7 @@ def turn_grant(now):
     expires = datetime.datetime.fromtimestamp(now + days * 86400).astimezone().replace(microsecond=0)
     commands = [name for name in TURN_CLASSES if name != "pr" or github]
     return {"paths": contract["Mandate"]["paths"], "commands": commands, "machines": [], "handover": [],
-            "budget": {"minutes": min(days * 1440, GRANT_BUDGET["minutes"][1]), "fixAttempts": 3},
+            "budget": {"fixAttempts": 3},  # no minutes: the expiry says how long it lasts
             "expires": expires.isoformat(), "turn": turn}, visibility, github
 
 
@@ -5883,11 +6471,11 @@ def pin_call(runtime, payload):
 
 # A commit inside a grant with `commit` that the gate refuses for its shell form alone (commit_form): instead of the
 # Git review's text, what the gate reads and the two calls that pass.
-COMMIT_FORM = ("DDL Git review: this commit is refused for its form, not for what it stages: inside grant {} the gate "
-               "reads a commit as `git commit -m <message>` or `git commit -F <file>` (with `--cleanup=verbatim` or "
-               "`-q`), after nothing but commands that only read, `cd <dir> &&` or `git add <file>… &&`, and before "
-               "nothing but `2>&1` or a pipe into a reader such as `| tail`. {}")
-# COMMIT_FORM's last sentence (commit_fault): the part of the command that left those forms, by its own words, and
+COMMIT_FORM = ("DDL Git review: {1} This commit is refused for its form, not for what it stages: inside grant {0} the "
+               "gate reads a commit as `git commit -m <message>` or `git commit -F <file>` (with `--cleanup=verbatim` "
+               "or `-q`), after nothing but commands that only read, `cd <dir> &&` or `git add <file>… &&`, and before "
+               "nothing but `2>&1` or a pipe into a reader such as `| tail`.")
+# COMMIT_FORM's first sentence (commit_fault): the part of the command that left those forms, by its own words, and
 # what to send instead; the two calls that always pass when the reading cannot tell which part it was.
 COMMIT_FAULT = {
     "after": "Here `{}` runs after the commit: send the commit without it, and it as a call of its own.",
@@ -5896,7 +6484,8 @@ COMMIT_FAULT = {
     "between": "Here `{}` stands between the add and the commit: the commit comes right after `git add <file>… &&`.",
     "add": "Here `{}` names no file by itself: name each file to add (`git add <file>… &&`), or send the add as a call "
            "of its own.",
-    "cd": "Here `{}` is no `cd <dir> &&`: send it as a call of its own, then the commit.",
+    "cd": "Here `{}` is no `cd <dir> &&` with the directory's path written out: send the `cd` and the commit in one "
+          "call, `cd <dir> && git commit -m <message>`.",
     "literal": "Here the command is not literal words (a here-document, a variable, or a quote the gate cannot read): "
                "send the commit as plain words.",
     "options": "Here the commit's own words `{}` are not a plain commit: send `git commit -m <message>` alone.",
@@ -5905,7 +6494,7 @@ COMMIT_FAULT = {
 
 
 def commit_fault(command, cwd):
-    """COMMIT_FORM's last sentence for the shell command `command` run in `cwd`: the first part, read as
+    """COMMIT_FORM's first sentence for the shell command `command` run in `cwd`: the first part, read as
     mandate_git_command reads it, that leaves the forms a mandate reads (COMMIT_FAULT): a command after the commit
     other than a pipe into readers, one before it that may write, a chain other than `&&` (or `;` after reads), a `cd`
     not followed by `&&`, a `git add` naming no literal file or a directory, a command that is not literal words, or
@@ -5927,7 +6516,10 @@ def commit_fault(command, cwd):
             if said[:1] == ["cd"]:
                 if end != "&&" or len(said) != 2 or said[1].startswith(("-", "~")):
                     return COMMIT_FAULT["cd"].format(text)
-                cwd, moved = os.path.join(cwd, said[1]), True
+                try:
+                    cwd, moved = cd_directory(cwd, said[1]), True
+                except ValueError:
+                    return COMMIT_FAULT["cd"].format(text)
             elif said[:2] == ["git", "add"]:
                 paths = said[3:] if said[2:3] == ["--"] else said[2:]
                 if not paths or not all(MANDATE_ADD.fullmatch(path) for path in paths) \
@@ -6008,13 +6600,36 @@ def push_fault(command):
         return ""
 # A protected file the grant names, staged in a work tree other than the one the call runs in (commit_allow).
 OWN_TREE_HINT = (" Inside the grant the notebook, its history and the other protected files commit only from their own "
-                 "work tree, and this call runs in another one: run `cd {}` as its own call, then "
-                 "`git commit -m <message>` as its own call.")
+                 "work tree, and this call runs in another one: {}.")
+OWN_TREE_STEPS = {"claude": "run `cd {}` as its own call, then `git commit -m <message>` as its own call",
+                  "codex": "send `git commit -m <message>` alone in a call with `\"workdir\": {}` (a `cd` does not last to "
+                           "the next call)"}
+
+
+def own_tree_steps(runtime, tree):
+    """How a conversation of `runtime` sends a commit from the work tree `tree` (OWN_TREE_STEPS): the path as a word of
+    the shell on Claude, as a JSON string on Codex, whose call names its directory."""
+    return OWN_TREE_STEPS["codex"].format(json.dumps(tree, ensure_ascii=False)) if runtime == "codex" else \
+        OWN_TREE_STEPS["claude"].format(shlex.quote(tree))
+
+
 # The staged paths no path glob of an active grant with `commit` covers (commit_allow), the first UNCOVERED_SHOWN of
 # them by name.
 UNCOVERED_HINT = (" Staged outside the mandate's paths: {}. Unstage them to commit inside the mandate, or prepare a "
                   "Git review to commit them as they are.")
 UNCOVERED_SHOWN = 5
+# The commit that would end a merge of something else than the mandate ends (commit_call's answer MERGING).
+MERGING = "merging"
+MERGING_HINT = (" This commit ends a merge, and the mandate ends only a merge of the default branch's tip or, with "
+                "`commit` among its classes, of a `card/` branch of this repository: run `git merge --abort`, then merge one of those by its name, such as "
+                "`git merge --no-edit <remote>/<default branch>`.")
+# A Turn mandate made before the notebook's contract asked for what it asks now (turn_outgrown): said beside the Git
+# review that refuses a Card's branch or pull request it holds no `pr` for, and in `status`.
+OUTGROWN_HINT = (" This conversation's Turn mandate {} holds no `pr`: it was approved before ## GitHub named {}. Type "
+                 "/turn: it asks the mandate once for the contract as it is now, and carries the open Cards over.")
+OUTGROWN_LINE = {"pr": "Turn mandate {}: made before ## GitHub named {}, it holds no `pr`; /turn asks it again",
+                 "contract": "Turn mandate {}: made for the ## Turn as it was before; /turn asks it again"}
+HOOKED_HINT = " The mandate does not cover this commit because of a hook it may run: {}."
 
 
 def uncovered_hint(uncovered):
@@ -6096,21 +6711,30 @@ def draft_push(runtime, payload, project, remote, branch):
 
 
 def git_review_guard(runtime, payload, note=None, project=None):
-    """None for a call that is no recognized commit or push; else a deny, or the allow for exactly the reviewed
-    operation the human approved (`note` then gets `allowed`: the operation's kind and the review ID). A plain
+    """None for a call that is no recognized commit or push, and for a commit in a repository outside every DDL
+    project that has no remote and holds no submodule (outside_commit); else a deny, or the allow for exactly the
+    reviewed operation the human approved (`note` then gets `allowed`: the operation's kind and the review ID). A plain
     `gh pr create` is a reviewed operation only where an approved review holds one (pull_create_guard), and so are
     `gh issue close` with its reply (issue_close_guard) and `git tag <name> <commit>` (tag_snapshot). The decision is
-    GIT_REVIEW_TABLE over what exit_kind and review_state read."""
+    GIT_REVIEW_TABLE over what exit_kind and review_state read. On Codex the gate's `record` of a Git review that
+    `show` prepared is that review's commit, allowed after the person's OK to it (shown_record)."""
+    if runtime == "codex":
+        shown = shown_record(runtime, payload, note)
+        if shown is not None:
+            return shown
     return table_decision(Facts(runtime, payload, project, note, readers=GIT_REVIEW_READERS), GIT_REVIEW_TABLE,
                           GIT_REVIEW_DECISIONS)
 
 
-def exit_kind(payload):
+def exit_kind(payload, runtime=None):
     """(exit-kind, the call) of a shell call as the Git review reads it: pull-request for a plain `gh pr create`
-    (pull_create_form), issue-reply for a plain `gh issue close` with its reply (issue_close_form) and for a Field
-    note on DDL's public repository (note_form), git-write for a
+    (pull_create_form), issue-reply for a plain `gh issue close` with its reply (issue_close_form), for a Field
+    note on DDL's public repository (note_form) and for a write there in a form no review holds
+    (public_write_refused), git-write for a
     visible Git write (visible_git_write: a commit, a push and their low-level forms), tag for a command with none of
-    these that names `tag`; other, no Git exit, otherwise. The call: {command, form}, the options or the reply read."""
+    these that names `tag`; other, no Git exit, otherwise, and for a Git write that is one commit in a repository
+    outside every DDL project that has no remote and holds no submodule (outside_commit): no project's exit, as
+    outside a DDL project. The call: {command, form}, the options or the reply read."""
     command = shell_command(payload.get("tool_input"))
     form = pull_create_form(command)
     if form is not None:
@@ -6121,11 +6745,107 @@ def exit_kind(payload):
     note = note_form(command)
     if note is not None:  # a Field note: an issue reply its own review holds, as a reply that closes an issue is
         return "issue-reply", {"command": command, "form": {"note": note}}
+    refused = public_write_refused(runtime, payload, command)
+    if refused is not None:  # it writes on DDL's public repository in a form no review holds
+        return "issue-reply", {"command": command, "form": {"refused": refused}}
     if visible_git_write(command):
+        if outside_commit(payload, command):
+            return "other", None
         return "git-write", {"command": command, "form": None}
     if isinstance(command, str) and re.search(r"(?<![\w-])tag(?![\w-])", command):
         return "tag", {"command": command, "form": None}
     return "other", None
+
+
+def outside_commit(payload, command):
+    """True for a commit in a throwaway local repository outside every DDL project, such as the one a worker makes in
+    a scratch folder: it is no project commit, and no Git review is asked of it, as none is outside a DDL project. The
+    command is read as a mandate reads a commit (mandate_git_command: the call's working directory, `git -C`, a leading
+    `cd <dir> &&`, `git add <file>… &&` right before it, `--git-dir` with `--work-tree`), nothing wider, a relative
+    directory taken from the call's working directory; the repository's work tree top, its Git directory, their
+    common one and the directory the commit runs in, when that lies below the top, each lie outside the calling
+    project (owned_place): a DDL project that is a folder below its repository's top keeps its commits. The repository
+    has no remote (`git remote` prints nothing) and holds no submodule (no `.gitmodules` at its top, no gitlink in its
+    whole index, no nested repository below a path the `git add` names): a clone, or a personal environment whose pin a release moves, keeps its review even when it is kept on this
+    machine alone. False for any other command, a push among them, and whenever any of it cannot be read."""
+    try:
+        adds = []
+        here, kind, _, ctx = mandate_git_command(command, call_cwd(payload), adds)
+        project = session_project(payload)
+        if kind != "commit" or not project.get("ddl"):
+            return False
+        found = git_text(str(here), "rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir", ctx=ctx)
+        places = [os.path.realpath(os.path.join(str(here), place)) for place in (found.split("\n") if found else [])]
+        if len(places) != 3:
+            return False
+        start = os.path.realpath(str(here))
+        if within(start, places[0]):  # from the commit's own directory: a marker between it and the top counts
+            places.append(start)
+        roots = [project_root(project), ledger_root(project)]
+        roots += [git_common_directory(root) for root in roots if root]
+        if any(owned_place(place, roots) for place in places) \
+                or os.path.lexists(os.path.join(places[0], ".gitmodules")):  # it names a submodule
+            return False
+        if git_text(str(here), "remote", ctx=ctx) != "":  # local only: no remote is configured
+            return False
+        # And no gitlink, a submodule's pin: in the whole index, read from the top, nor a nested repository the
+        # `git add` before the commit is about to stage as one (`ls-files --others` ends its name with a slash).
+        staged = git_read(places[0], "ls-files", "--stage", "-z", ctx=ctx)
+        adding = git_read(str(here), "ls-files", "--others", "-z", "--", *adds, ctx=ctx) if adds else b""
+        return not any(entry.startswith(b"160000 ") for entry in staged.split(b"\0")) \
+            and not any(entry.endswith(b"/") for entry in adding.split(b"\0"))
+    except Exception:
+        return False
+
+
+def within(path, top):
+    """True when `path` is the directory `top` or lies below it, compared as the file system knows them, however
+    either is spelled; False when `top` cannot be read."""
+    try:
+        mark = os.stat(top)
+    except OSError:
+        return False
+    here = os.path.normpath(os.path.abspath(path))
+    while True:
+        try:
+            found = os.stat(here)
+            if (found.st_dev, found.st_ino) == (mark.st_dev, mark.st_ino):
+                return True
+        except OSError:
+            pass
+        parent = os.path.dirname(here)
+        if parent == here:
+            return False
+        here = parent
+
+
+def owned_place(path, roots):
+    """True when `path` or a directory above it, up to the file system's root, is one of `roots` (the calling
+    project's work tree, main work tree and their Git directories, compared as the file system knows them, however
+    they are spelled) or holds an instruction file with the DDL marker: a repository inside the project, nested in it
+    or below its ledger, or inside another DDL project. $HOME's own instruction files are not read, as
+    project_decision reads none there."""
+    home, marks = os.path.normpath(os.path.expanduser("~")), set()
+    for root in roots:
+        try:
+            found = os.stat(root)
+        except (OSError, TypeError, ValueError):
+            continue
+        marks.add((found.st_dev, found.st_ino))
+    here = os.path.normpath(os.path.abspath(path))
+    while True:
+        try:
+            found = os.stat(here)
+            if (found.st_dev, found.st_ino) in marks:
+                return True
+        except OSError:
+            pass
+        if here != home and any(marker_line(os.path.join(here, name)) is not None for name in INSTRUCTION_FILES):
+            return True
+        parent = os.path.dirname(here)
+        if parent == here:
+            return False
+        here = parent
 
 
 def review_failure(exc, step):
@@ -6151,9 +6871,10 @@ def review_state(runtime, payload, project, call, tagging):
     review's files changed since; unreadable when the review or the Git state could not be read or checked in time. A
     commit an active grant with `commit` refuses for its form alone says so instead of the review's text
     (commit_form), and so does a push of a Card's branch a grant with `pr` or the /draft mandate would let through
-    as a call of its own (push_form)."""
+    as a call of its own (push_form); an approved call refused for what stands beside it names that first
+    (review_beside)."""
     global _git_review_deadline
-    command, step = call["command"], "call"
+    command, step, record = call["command"], "call", None
     _git_review_deadline = time.monotonic() + GIT_REVIEW_BUDGET_SECONDS
     try:
         inputs = payload.get("tool_input", {})
@@ -6200,10 +6921,31 @@ def review_state(runtime, payload, project, call, tagging):
         # branch a mandate refuses for its form alone says so instead (commit_form, push_form).
         return review_failure(exc, step), {"reason": commit_form(runtime, payload, project, command)
                                            or push_form(runtime, payload, project, command)
+                                           or step == "state" and review_beside(record, command, cwd)
                                            or GIT_REVIEW_REASON + str(exc)}
     finally:
         _git_review_deadline = None
     return "matches", {"record": record, "current": current}
+
+
+def review_beside(record, command, cwd):
+    """REVIEW_BESIDE for the shell command `command`, refused though the approved Git review `record` holds the Git
+    write in it: what stands beside that call, and the call to send alone. "" when the call alone would not run as
+    reviewed either, or cannot be read."""
+    try:
+        def writes(words):  # a commit, a push or a tag, whatever options of git's own come before the verb
+            index = git_command(words[1:])[0] if words[0] == "git" else None
+            return index is not None and words[1 + index:2 + index][:1] in (["commit"], ["push"], ["tag"])
+        found = beside(command, writes)
+        if not found:
+            return ""
+        commits = [op for op in record["operations"] if op["kind"] == "commit"]
+        alone, _ = snapshot_operation({"command": found[0], "cwd": cwd}, commits, record)
+        if alone not in record["operations"] and not any(same_push(alone, op) for op in record["operations"]):
+            return ""
+        return REVIEW_BESIDE.format(found[1], shown(found[0], 200))
+    except Exception:
+        return ""
 
 
 # --- conversation records -------------------------------------------------------------------
@@ -6674,9 +7416,55 @@ def record_state_codex(path, turn_id=None) -> bool | None:
 
 # --- marker files -----------------------------------------------------------------------------
 
+def temporary_folder() -> str:
+    """The user's folder for temporary files: $TMPDIR; on Windows, which sets none, $TEMP or $TMP; else /tmp."""
+    return os.environ.get("TMPDIR") or WINDOWS and (os.environ.get("TEMP") or os.environ.get("TMP")) or "/tmp"
+
+
+def open_lock(directory):
+    """An open descriptor whose lock (take_lock) stands for `directory`: the directory itself, or on Windows, which opens
+    none, the empty file `.lock` in it."""
+    if WINDOWS:
+        return os.open(os.path.join(directory, ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    return os.open(directory, os.O_RDONLY)
+
+
+def take_lock(fd, wait=True):
+    """Lock the open file `fd` for this process alone until it is closed, after any other holder; without `wait`,
+    BlockingIOError while another holds it. Where the system has no flock (Windows), the lock is one byte far past any
+    content, since no other process may read or write a locked byte there."""
+    try:
+        import fcntl
+    except ImportError:
+        import msvcrt
+    else:
+        return fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+    import errno
+    import time
+    at = os.lseek(fd, 0, os.SEEK_CUR)
+    while True:
+        os.lseek(fd, LOCK_BYTE, os.SEEK_SET)
+        try:
+            return msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError:
+            if not wait:
+                raise BlockingIOError(errno.EAGAIN, "another process holds the lock") from None
+        finally:
+            os.lseek(fd, at, os.SEEK_SET)
+        time.sleep(0.02)
+
+
+def needs_groups(what):
+    """ValueError where the system has no process groups (Windows): `what` starts other hosts and stops each with
+    everything it started."""
+    if not hasattr(os, "killpg"):
+        raise ValueError("{} stops what it starts by process group, which Windows does not have; run it on macOS, Linux "
+                         "or in WSL.".format(what))
+
+
 def state_base() -> str:
     """The state directory's absolute path; nothing is created."""
-    base = os.environ.get("DDL_GATE_STATE_DIR") or os.path.join(os.environ.get("TMPDIR") or "/tmp", "ddl-gate")
+    base = os.environ.get("DDL_GATE_STATE_DIR") or os.path.join(temporary_folder(), "ddl-gate")
     return os.path.abspath(base)  # the question's last line names report.md by its absolute path
 
 
@@ -6986,6 +7774,13 @@ def project_status(argv) -> int:
             for record in grant_records(key):
                 setting = setting or clock_setting()
                 say("Mandate: " + grant_summary(record, "en", setting))
+            for run, data in project_runs(ledger_root(decision)):  # the lasting Turn's mandate, older than the contract
+                if isinstance(data.get("turn"), dict) and time.time() < (turn_expiry(ledger_root(decision), data) or 0):
+                    ident = data.get("grant") or data.get("report")
+                    why = turn_outgrown(decision, read_grant(grant_file(key, ident), ident)["grant"])
+                    if why:
+                        say(OUTGROWN_LINE[why].format(ident, github_section(
+                            notebook_file_text(decision, project_root(decision)))[0]))
             markers = sorted(open_markers(key).values(), key=lambda record: str(record.get("createdAt")))
             for label, wanted in (("Provisional", True), ("Queued", None)):  # open questions, oldest first
                 for record in markers:
@@ -7015,11 +7810,19 @@ def project_cards(argv) -> int:
     one, and the merged pull requests in the `## GitHub` repository, else the Card one: first the count line (CARDS_COUNT; a Card's role is that of its one label, card_roles), then one line per drift
     (CARDS_DRIFT): a Card with no label, with one that names no role, or with more than one label of any kind, which
     counts in none of the roles, and an open Card a merged pull request closes (its closingIssuesReferences in the Card
-    repository, one that names none lying in the pull request's own, or its `card/<issue>-` branch) unless the Card was
-    reopened since (its stateReason REOPENED). Right after the count line, a line for each list gh gave as long as its
+    repository, by its name or address, one that tells neither lying in the pull request's own; or, while the Card is
+    still labelled Building, its `card/<issue>-` branch) unless the Card was reopened (its stateReason REOPENED); a
+    label that is no role any more (retired_labels), a Card labelled Field with an open item in the Turn's Run
+    (parked_items), a Card labelled Choose whose open pull request the person answered
+    at its head (cards_answered), and the closed Cards that still carry a role label (labels_off), with the calls that
+    take it off. Right after the count line, a line for each list gh gave as long as its
     limit (CARDS_CUT): there may be more, and that is no drift. Exit 2
     with one line on stderr outside a DDL project, without a Card place, or when gh is missing, fails, takes longer
-    than GH_SECONDS or prints no list; else 0, and with `--check` 1 when it printed a drift line. Nothing is written."""
+    than GH_SECONDS or prints no list; else 0, and with `--check` 1 when it printed a drift line. On GitHub nothing is
+    written. In the ledger, the open items of the Turn's Run whose Card is closed become done (settle_closed): first
+    those it shows closed, without the network, then, unless the list of open Cards is cut, those of each Card it still
+    names (open_item_cards, read before gh is asked) that is not in that list, which gets a `closed` line, but one
+    reopened or taken up while gh was read (taken_since); CARDS_SETTLED says how many, which is no drift."""
     check, language, rest = False, "en", list(argv)
     while rest:
         arg = rest.pop(0)
@@ -7044,6 +7847,11 @@ def project_cards(argv) -> int:
         print("DDL cards: the notebook names no Card place (no {} {} line, no ## Turn Card line)".format(
             GITHUB_HEADING, GITHUB_KEY), file=sys.stderr)
         return 2
+    root = ledger_root(decision)
+    try:
+        settled, seen, named = settle_closed(root), len(ledger_rows(root, LIVE_MARKS)), open_item_cards(root, repo)
+    except Exception:
+        settled, seen, named = 0, 0, set()  # a ledger that cannot be read settles nothing
     read = []
     for call, place in zip(CARDS_CALLS, (repo, github or repo)):
         found = gh_list(call[:2] + ("--repo", place) + call[2:])
@@ -7055,20 +7863,37 @@ def project_cards(argv) -> int:
     cut = [CARDS_CUT[language][kind].format(call[call.index("--limit") + 1])
            for kind, call, got in zip(("issues", "pulls"), CARDS_CALLS, (issues, pulls))
            if len(got) >= int(call[call.index("--limit") + 1])]  # gh stopped at its limit: there may be more
-    closed = {}  # an open Card's number: the newest merged pull request that closes it
+    gone = named - {issue["number"] for issue in issues} \
+        if len(issues) < int(CARDS_CALLS[0][CARDS_CALLS[0].index("--limit") + 1]) else set()
+    try:
+        gone -= taken_since(root, seen) if gone else set()  # the list is older than what these lines tell
+        for card in sorted(gone):
+            ledger_event(root, None, None, "closed", card=card, repo=repo)
+        settled += settle_closed(root) if gone else 0
+    except Exception:
+        pass
+    # an open Card's number: the newest merged pull request that says it closes the Card. The branch's name alone
+    # closes nothing: a pull request built on `card/<n>-` that does not say it closes Card n leaves it open on purpose
+    # by itself; but a Card still Building though its own branch merged is one whose pull request forgot to say so.
+    closed, branches = {}, {}
     for pull in pulls:
-        refs, head = pull.get("closingIssuesReferences"), pull.get("headRefName")
-        numbers = [ref.get("number") for ref in refs if isinstance(ref, dict)
-                   and same_repository(ref, repo, github or repo)] if isinstance(refs, list) else []
-        branch = re.match(r"card/([1-9][0-9]*)-", head) if isinstance(head, str) else None
-        for number in numbers + ([int(branch[1])] if branch else []):
+        branch, refs = re.match(r"card/([1-9][0-9]{0,8})-", str(pull.get("headRefName"))), pull.get(
+            "closingIssuesReferences")
+        if branch:
+            branches.setdefault(int(branch[1]), pull["number"])
+        for number in [ref.get("number") for ref in refs if isinstance(ref, dict)
+                       and same_repository(ref, repo, github or repo)] if isinstance(refs, list) else []:
             closed.setdefault(number, pull["number"])
     roles, drift, join = card_roles(text), CARDS_DRIFT[language], CARDS_JOIN[language]
+    retired, waits = retired_labels(text), {issue["number"] for issue in issues if any(
+        roles.get(name.casefold()) == "Choose" for name in card_labels(issue))}
     counts, lines = {"person": 0, "lead": 0, "watched": 0}, []  # yours, the lead's, the watched
     for issue in issues:
         number, names = issue["number"], card_labels(issue)
         if len(names) == 1 and names[0].casefold() in roles:
             counts[CARDS_GROUPS[card_turn(roles[names[0].casefold()])]] += 1
+            if names[0].casefold() in retired:
+                lines.append(drift["retired"].format(number, shown(names[0], 40), retired[names[0].casefold()]))
         elif not names:
             lines.append(drift["none"].format(number))
         elif len(names) == 1:
@@ -7077,12 +7902,58 @@ def project_cards(argv) -> int:
             many = CARDS_NUMBERS[len(names)] if language == "en" and len(names) < len(CARDS_NUMBERS) else len(names)
             lines.append(drift["many"].format(number, many, join.join(shown(name, 40) for name in names)))
         # a Card reopened after its pull request closed it is a symptom said again, which stays open to be fixed
-        if number in closed and issue.get("stateReason") != "REOPENED":
-            lines.append(drift["merged"].format(number, closed[number]))
+        building = {roles.get(name.casefold()) for name in names} - {None} == {"Building"}
+        merged = closed.get(number) or (branches.get(number) if building else None)
+        if merged and issue.get("stateReason") != "REOPENED":
+            lines.append(drift["merged"].format(number, merged))
+    for number, pull, answer in cards_answered(decision, github, repo, waits, language) if github and waits else ():
+        lines.append(drift["answered"].format(number, pull, answer, role_label(text, "Building")))
+    for number, run, item in parked_items(root, repo, {issue["number"] for issue in issues if any(
+            roles.get(name.casefold()) == "Field" for name in card_labels(issue))}):
+        lines.append(drift["parked"].format(number, role_label(text, "Field"), item, run, run, item,
+                                            role_label(text, "Building")))
+    left, unread = labels_off(repo, text)
+    lines += [drift["closed"].format(join.join("#{}".format(number) for number in numbers), call)
+              for numbers, call in left]
+    cut += [drift["unread"].format(unread)] if unread else []
     print(CARDS_COUNT[language].format(len(issues), *counts.values()))
-    for line in cut + lines:
+    for line in cut + ([CARDS_SETTLED[language].format(settled)] if settled else []) + lines:
         print(line)
     return 1 if check and lines else 0
+
+
+def parked_items(root, repo, cards):
+    """[(Card, Run, item)] of the open items of a Turn's Run at `root` whose Card of `repo` is one of `cards`, those
+    labelled Field: no one moves such a Card until something happens, and its item would go on being held and built."""
+    places = card_places(root)
+    return sorted((item["card"], run, item.get("id")) for run, data in project_runs(root)
+                  if cards and isinstance(data.get("turn"), dict)
+                  and card_place(data["turn"].get("repo"), places) == card_place(repo, places)
+                  for item in data.get("items") or () if isinstance(item, dict) and item.get("card") in cards
+                  and isinstance(item.get("id"), str) and item.get("status") not in ("done", "dropped"))
+
+
+def cards_answered(decision, repo, place, waits, language):
+    """[(Card, pull request, answer)] of the Cards `waits` of the repository `place` whose open pull request of `repo`
+    the person answered Merge, Go or Revise at its head (pull_answer, of any conversation): the lead moves next. The
+    pull request is a Card's by its `card/<n>-` branch or a `Closes` line of its body that names it in `place`: `#<n>`
+    alone is an issue of the pull request's own repository. [] when gh cannot list them."""
+    pulls, found = gh_list(CARDS_OPEN[:2] + ("--repo", repo) + CARDS_OPEN[2:]), []
+    for pull in [] if isinstance(pulls, str) else pulls:
+        number, head, branch = pull.get("number"), pull.get("headRefOid"), pull.get("headRefName")
+        cards = {int(card) for named, card in CARDS_CLOSES.findall(str(pull.get("body") or ""))
+                 if (named or repo).casefold() == place.casefold()}
+        own = re.match(r"card/([1-9][0-9]{0,8})-", str(branch))
+        cards = (cards | ({int(own[1])} if own else set())) & waits
+        if not cards or type(number) is not int or not isinstance(head, str) or not PR_HEAD.fullmatch(head):
+            continue
+        answer = pull_answer(decision, None, None, repo, head, number, anyone=True)
+        for actions, answers in PITCHES.values():
+            if answer and answer["action"] in ("merge", "go", "fix") and answer["action"] in actions:
+                label = answers[language][actions.index(answer["action"])]["label"]
+                found += [(card, number, label) for card in sorted(cards)]
+                break
+    return sorted(found)
 
 
 def card_labels(issue):
@@ -7095,9 +7966,13 @@ def card_labels(issue):
 
 def same_repository(ref, repo, own=None):
     """True unless the issue reference `ref` of gh's JSON names its repository and that is not `repo`. A reference
-    that names none lies in `own` when it is given (the repository of the pull request it came from)."""
+    that names none is read by its address (`url`), else lies in `own` when it is given (the repository of the pull
+    request it came from)."""
     where = ref.get("repository")
     if not isinstance(where, dict):
+        address = ISSUE_URL.match(str(ref.get("url")))
+        if address:
+            return address[1].casefold() == repo.casefold()
         return own is None or own.casefold() == repo.casefold()
     owner = where.get("owner")
     name = "{}/{}".format(owner.get("login") if isinstance(owner, dict) else owner, where.get("name"))
@@ -7259,7 +8134,7 @@ def ledger_event(root, runtime, session, kind, ts=None, nulls=(), **fields):
         path = os.path.join(ledger_directory(root), "events.jsonl")
         if os.path.islink(path):
             return  # a link would lead the line outside the ledger
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | NOFOLLOW
                      | getattr(os, "O_NONBLOCK", 0), 0o644)
         try:
             status = os.fstat(fd)
@@ -7309,7 +8184,8 @@ def ledger_rows(root, marks=None, since=None):
 # a line of its own after it (the conversation resumed) makes it live again (latest_calls). A Card is held by the
 # conversation that posted the latest holder line on it (`gh issue comment <n> … --body "Owner: Stage · Claude
 # \"undo\""`, or `持ち主: …`: HOLDER_LINE), which the gate records as an `owner` ledger line {card, repo, work, line}
-# (holder_guard), or that made it with a body beginning with one (`gh issue create`: created_holder_line). While its holder is live, no other conversation relabels, closes or reopens that Card, posts a
+# (holder_guard), or that made it with a body beginning with one (`gh issue create`: created_holder_line); a Card is told
+# by its repository and number (card_owners). While its holder is live, no other conversation relabels, closes or reopens that Card, posts a
 # holder line on it, or opens, edits, readies or closes the pull request of its `card/<n>-` branch; once the holder is
 # idle or closed, the next holder line takes the Card over. Reading a Card and adding a plain line to it stay open to
 # every conversation.
@@ -7321,7 +8197,8 @@ HOST_NAMES = {"claude": "Claude", "codex": "Codex"}  # a live conversation whose
 LIVE_LINE = "Live conversations: {}"  # SessionStart's line, the words `conversations` prints (tools/ddl_run.py)
 LIVE_MOST = 3  # conversations a live line names; the others it counts (`+2`, `ほか 2`)
 LIVE_MARKS = ('"kind":"owner"', '"kind":"reopen"', '"kind":"watch"', '"kind":"watch-closed"', '"kind":"session-start"',
-              '"id":"' + DRAFT_ID + '"')
+              '"id":"' + DRAFT_ID + '"', '"kind":"closed"', '"kind":"turn"', '"kind":"card"', '"kind":"again"',
+              '"status":"running"')  # from closed on: what card_history reads
 HOLDER_LINE = _Pattern("HOLDER_LINE", r"[ \t]*(?:持ち主[ \t]*[:：]|Owner:)[ \t]*(\S.*?)[ \t]*")
 HOLDER_VERBS = {"issue": ("edit", "close", "reopen", "comment"), "pr": ("create", "edit", "ready", "close")}
 HOLDER_FLAGS = {"--draft", "-d", "--delete-branch", "--undo", "--web", "-w", "--fill", "-f", "--fill-first",
@@ -7363,10 +8240,16 @@ def live_conversations(root, events, now, caller=None):
     expired, and a typed /watch only while no other conversation's Watch is open: a project has one of each, and a
     refused one names no work by it; else Draft for a session the /draft mandate allowed a call, Watch for one whose
     Watch is open (its `watch` line, neither closed by a later `watch-closed` line nor past its expiry), else None.
-    `cards` are the Cards it holds, in number order: each whose latest `owner` line it wrote, and each Card of its
+    `cards` are the project's Cards it holds (card_places: another repository's are not named), in number order: each whose latest `owner` line it wrote, and each Card of its
     Runs' unfinished items that no later holder line gave to another; a Card another conversation reopened after
-    that is no one's until a holder line (holder_guard reads it so)."""
-    last, records, drafts, watches, owners, lines = latest_calls(events), {}, set(), {}, {}, {}
+    that is no one's until a holder line (holder_guard reads it so). A Card that closed since is not named, nor one
+    whose item is a leftover (left_behind)."""
+    last, records, drafts, watches = latest_calls(events), {}, set(), {}
+    places = card_places(root) if any(event.get("kind") in ("owner", "closed", "reopen") for event in events) else ("",)
+    history = card_history(events, places)
+    owned = card_owners(events, places)
+    owners = {card: held and held[0] for card, held in own_cards(owned, places).items()}
+    first = {card: held and held[0] for card, held in own_cards(owned, places[:1]).items()}  # an item's Card is there
     for event in events:
         key = (event.get("host"), event.get("session"))
         if not isinstance(key[1], str) or not key[1] or not isinstance(key[0], (str, type(None))):
@@ -7374,11 +8257,6 @@ def live_conversations(root, events, now, caller=None):
         kind = event.get("kind")
         if kind == "session-start" and isinstance(event.get("transcript"), str):
             records[key] = event["transcript"]
-        elif kind == "owner" and type(event.get("card")) is int:
-            owners[event["card"]], lines[event["card"]] = key, event
-        elif kind == "reopen" and type(event.get("card")) is int and owners.get(event["card"]) != key \
-                and reopens_held(event, lines.get(event["card"])):
-            owners[event["card"]] = None  # reopened by another conversation: no one's until a holder line
         elif kind == "watch":
             watches[key] = iso_seconds(event.get("expires"))
         elif kind == "watch-closed":
@@ -7410,7 +8288,8 @@ def live_conversations(root, events, now, caller=None):
             entry = led.setdefault(key, {"kind": "Stage", "cards": set()})
             if turn:
                 entry["kind"] = "Turn"
-            entry["cards"].update(item["card"] for item in unfinished if type(item.get("card")) is int)
+            entry["cards"].update(item["card"] for item in unfinished if type(item.get("card")) is int
+                                  and not left_behind(history, name, run, item, key))
     # One Turn and one Watch per project: the live lead of an unexpired Turn Run, and each Watch still open.
     turn_leads = {key for key, entry in led.items()
                   if entry["kind"] == "Turn" and now - last.get(key, float("-inf")) < LIVE_SECONDS}
@@ -7426,8 +8305,9 @@ def live_conversations(root, events, now, caller=None):
         watching = key in open_watches
         kind = led[key]["kind"] if key in led else \
             typed or ("Draft" if key in drafts else "Watch" if watching else None)
-        cards = {card for card in led.get(key, {}).get("cards", ()) if owners.get(card, key) == key}
-        cards.update(card for card, owner in owners.items() if owner == key)
+        # a Card reopened since is no one's by its lines, and its lead's again once the item is taken up (left_behind)
+        cards = {card for card in led.get(key, {}).get("cards", ()) if first.get(card) in (None, key)}
+        cards.update(card for card, owner in owners.items() if owner == key and not closed_since(history, card))
         found.append((LIVE_KINDS.index(kind) if kind in LIVE_KINDS else len(LIVE_KINDS), -moment,
                       {"host": key[0], "session": key[1], "kind": kind, "cards": sorted(cards)}))
     return [entry for _, _, entry in sorted(found, key=lambda row: row[:2])]
@@ -7543,7 +8423,7 @@ def card_operation(words, cwd, edits=False):
 
 def created_holder_line(runtime, payload):
     """After a shell call's one `gh issue create` printed the new issue's address (its response naming no exit code but
-    0) with a body beginning with a holder line (holder_detail), in a DDL project: the `owner` ledger line {card, repo,
+    0, and no other issue's address of the repository the call names) with a body beginning with a holder line (holder_detail), in a DDL project: the `owner` ledger line {card, repo,
     work, line} of this conversation that a holder line posted on the Card writes (holder_guard), so that the
     conversation that makes a Card holds it from the start. It never raises."""
     try:
@@ -7560,15 +8440,24 @@ def created_holder_line(runtime, payload):
         parts = split_segments(command) if literal_shell(command) else None
         calls = [words for _, words, _ in gh_calls(command, parts)[0] if words[1:3] == ["issue", "create"]]
         texts, codes = response_parts(payload.get("tool_response"))
-        made = [match for text in texts for match in ISSUE_URL.finditer(text)]
-        if len(calls) != 1 or any(codes) or not made:
+        if len(calls) != 1 or any(codes):
             return
-        detail = holder_detail(gh_options(calls[0])[0], call_cwd(payload))
-        if detail:
-            ledger_event(root, runtime, session, "owner", card=int(made[-1][2]), repo=made[-1][1], work=detail[0],
+        made, detail = made_card(calls[0], texts), holder_detail(gh_options(calls[0])[0], call_cwd(payload))
+        if detail and made:
+            ledger_event(root, runtime, session, "owner", card=int(made[2]), repo=made[1], work=detail[0],
                          line=detail[1])
     except Exception:
         pass
+
+
+def made_card(words, texts):
+    """The ISSUE_URL match of the Card a `gh issue create` (its `words`) made, from what the shell call printed
+    (`texts`): the one issue address there of the repository the call names (of any, when it names none); None when
+    there is none, or another command's Card is printed beside it, for then which one was made is not told."""
+    wanted = card_place((gh_options(words)[0].get("--repo") or [None])[-1], ("",))
+    made = {(match[1].casefold(), match[2]): match for text in texts for match in ISSUE_URL.finditer(text)
+            if wanted in ("", match[1].casefold())}
+    return next(iter(made.values())) if len(made) == 1 else None
 
 
 def pull_card(project, repo, number):
@@ -7586,13 +8475,220 @@ def pull_card(project, repo, number):
     return int(found[1]) if found else None
 
 
-def reopens_held(reopen, owner):
-    """Whether the ledger's `reopen` line frees the Card the `owner` line held: unless the two name different
-    repositories (a name without case, as GitHub reads it; a line that names none differs from no other)."""
-    if not isinstance(owner, dict):
-        return False
-    one, other = reopen.get("repo"), owner.get("repo")
-    return not (isinstance(one, str) and one and isinstance(other, str) and other and one.lower() != other.lower())
+def card_places(root):
+    """The repositories whose issue numbers name the Cards of the project at `root`, casefolded: the Turn contract's
+    Card repository, then the `## GitHub` one where it is another; ("",) when the notebook names neither or cannot be
+    read, and then a line that names no repository is told from no other."""
+    try:
+        project = project_decision(root)
+        text = notebook_file_text(project, project_root(project))
+        card, github = (turn_contract(text)[0] or {}).get("Card"), github_section(text)[0]
+    except Exception:
+        return ("",)
+    return tuple(unique(repo.casefold() for repo in (card, github)
+                        if isinstance(repo, str) and REPO_NAME.fullmatch(repo))) or ("",)
+
+
+def card_place(repo, places):
+    """The repository a call or a ledger line names (`repo`), casefolded and without its host, else the project's own
+    Card repository (`places`, card_places')."""
+    return "/".join(repo.casefold().split("/")[-2:]) if isinstance(repo, str) and repo else places[0]
+
+
+def card_at(held, place, card):
+    """The key of `held` ({(repository, Card): …}) that names Card `card` of the repository `place`, or None: where
+    either names no repository (card_places' ""), the number alone tells."""
+    if (place, card) in held:
+        return place, card
+    return next((key for key in held if key[1] == card and not (key[0] and place)), None)
+
+
+def card_owners(rows, places):
+    """{(repository, Card): (conversation (host, session), its `owner` line)} from the ledger events `rows`: who posted
+    the latest holder line of each Card, or None for a Card another conversation reopened since, which is no one's. A
+    Card is told by its repository and its number: a Card of another repository with the same number is another one. A
+    line that cannot be read holds nothing."""
+    found = {}
+    for event in rows:
+        try:
+            kind, card, key = event.get("kind"), event.get("card"), (event.get("host"), event.get("session"))
+            if kind not in ("owner", "reopen") or type(card) is not int or not isinstance(key[1], str) or not key[1] \
+                    or not isinstance(key[0], (str, type(None))):
+                continue
+            place = card_place(event.get("repo"), places)
+            at = card_at(found, place, card)
+            if kind == "owner":
+                found.pop(at, None)
+                found[place, card] = (key, event)
+            elif at and found[at] and found[at][0] != key:
+                found[at] = None
+        except Exception:
+            continue
+    return found
+
+
+def card_history(rows, places):
+    """What the ledger events `rows` tell of the closing and reopening of the project's own Cards (those of its first
+    repository, `places`: card_places), each moment as (its line's place in `rows`, seconds): {closed: {Card: the
+    latest `closed` line}, reopened: {Card: {conversation: its latest `reopen` line}}, owned: {Card: the latest holder
+    line}, begun: {(Run, item): the place of the latest line that takes the item up: made from its Card (`card`), begun
+    (`turn`), said again (`again`) or set running}}."""
+    found = {"closed": {}, "reopened": {}, "owned": {}, "begun": {}}
+    for at, event in enumerate(rows):
+        kind, card, moment = event.get("kind"), event.get("card"), (at, iso_seconds(event.get("ts")) or 0)
+        if kind in ("closed", "reopen", "owner"):
+            if type(card) is not int or places[0] and card_place(event.get("repo"), places) != places[0]:
+                continue
+            if kind == "reopen":
+                found["reopened"].setdefault(card, {})[str(event.get("host")), str(event.get("session"))] = moment
+            else:
+                found["closed" if kind == "closed" else "owned"][card] = moment
+        elif kind in ("card", "again", "turn") or kind == "item" and event.get("status") == "running":
+            items = event.get("items") if kind == "turn" else [event.get("item")]
+            for item in items if isinstance(items, list) else ():
+                found["begun"][str(event.get("run")), str(item)] = at
+    return found
+
+
+def closed_since(history, card):
+    """True when Card `card` closed after its latest holder line and was not reopened since, by card_history's
+    `history`."""
+    closed = history["closed"].get(card)
+    return closed is not None and closed > max([history["owned"].get(card, (-1, 0)),
+                                                *history["reopened"].get(card, {}).values()])
+
+
+def left_behind(history, run, data, item, lead=None):
+    """True when the `item` of Run `run` (run.json `data`) is left from before its Card closed, or was reopened by
+    another conversation than the Run's `lead` (host, session): that came after the Run's start, and the item was not
+    taken up again since (card_history's `history`)."""
+    card = item.get("card")
+    moments = [moment for by, moment in history["reopened"].get(card, {}).items() if by != lead] + \
+        [moment for moment in (history["closed"].get(card),) if moment]
+    begun, started = history["begun"].get((run, str(item.get("id"))), -1), iso_seconds(data.get("startedAt")) or 0
+    return any(at > begun and seconds >= started for at, seconds in moments)
+
+
+def settle_closed(root):
+    """Set `done` each open item of a Turn's Run at `root` whose Card the ledger shows closed (a `closed` line) and
+    neither reopened nor taken up again since, as `run-item` does, with its `item` event (tools/ddl_run.py's set_item);
+    how many. Without the network. An item that cannot be written stays as it is, for the next call."""
+    places, settled, history = card_places(root), 0, None
+    for run, data in project_runs(root):
+        turn, items = data.get("turn"), data.get("items")
+        if not isinstance(turn, dict) or not isinstance(items, list) \
+                or places[0] and card_place(turn.get("repo"), places) != places[0]:
+            continue
+        for item in items:
+            if not isinstance(item, dict) or type(item.get("card")) is not int \
+                    or item.get("status") in ("done", "dropped"):
+                continue
+            history = history or card_history(ledger_rows(root, LIVE_MARKS), places)
+            closed = history["closed"].get(item["card"])
+            if closed is None or closed < max(history["reopened"].get(item["card"], {}).values(), default=closed) \
+                    or not left_behind(dict(history, reopened={}), run, data, item):
+                continue
+            try:
+                settled += run_module().set_item(root, run, item.get("id"), "done", card=item["card"],
+                                                 closed=True) is not None
+            except Exception:
+                continue
+    return settled
+
+
+def open_item_cards(root, repo):
+    """The Cards of `repo` that an open item of a Turn's Run at `root` or a holder line in the ledger still names,
+    those the ledger shows closed aside: what `cards` compares with GitHub's open Cards."""
+    places = card_places(root)
+    if places[0] and card_place(repo, places) != places[0]:
+        return set()
+    history = card_history(ledger_rows(root, LIVE_MARKS), places)
+    cards = {card for card in history["owned"] if not closed_since(history, card)}
+    for run, data in project_runs(root):
+        if isinstance(data.get("turn"), dict) and card_place(data["turn"].get("repo"), places) == places[0]:
+            cards.update(item["card"] for item in data.get("items") or () if isinstance(item, dict)
+                         and type(item.get("card")) is int and item.get("status") not in ("done", "dropped"))
+    return cards
+
+
+def taken_since(root, seen):
+    """The project's own Cards that a ledger line after the first `seen` of those LIVE_MARKS names reopens, holds or
+    takes up in a Run (card_history)."""
+    history = card_history(ledger_rows(root, LIVE_MARKS)[seen:], card_places(root))
+    return set(history["reopened"]) | set(history["owned"]) | {
+        item.get("card") for run, data in project_runs(root) for item in data.get("items") or ()
+        if isinstance(item, dict) and (run, str(item.get("id"))) in history["begun"]}
+
+
+def card_closed(runtime, payload):
+    """After a shell call of a DDL project that closed Cards, a `closed` ledger line {card, repo} of this conversation
+    for each one of the project's own repository, and the Turn's items of them done (settle_closed): a `gh issue close`
+    whose answer says so, or that ran alone and ended with the exit code 0 the answer names, and a `gh pr merge` that
+    did not fail, for the Cards merged_cards names. A close whose end the answer does not tell (interrupted, its output
+    sent elsewhere) settles nothing: the gate's `cards` asks GitHub. Its result is the lines for this conversation's
+    context: LABELS_OFF with the calls that take their role labels off (labels_off), when they still carry one; none
+    for a worker, and [] otherwise. It never raises."""
+    try:
+        command, session = shell_command(payload.get("tool_input")), payload.get("session_id")
+        if payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()) or not isinstance(command, str) \
+                or not GH_WORD.search(command) or not re.search(r"(?<![\w-])(?:close|merge)(?![\w-])", command):
+            return []
+        project = session_project(payload)
+        root = ledger_root(project) if project.get("ddl") else None
+        texts, codes = response_parts(payload.get("tool_response"))
+        if not root or any(codes) or isinstance(payload.get("error"), str):
+            return []
+        parts, closed, places = split_segments(command) if literal_shell(command) else None, [], card_places(root)
+        for _, words, _ in gh_calls(command, parts)[0]:
+            if words[1:3] == ["issue", "close"]:
+                for card, _, repo, _ in card_operation(words, call_cwd(payload)):
+                    said = re.compile(r"(?i)\bissue {}#{}\b".format(re.escape(repo) if repo else r"\S*", card))
+                    if parts and len(parts[0]) == 1 and codes or any(said.search(line) and "closed" in line.casefold()
+                                                                     for text in texts for line in text.splitlines()):
+                        closed.append((card, repo))
+            elif words[1:3] == ["pr", "merge"]:
+                closed += [(card, places[0] or None) for card in merged_cards(root, words, places)]
+        closed = [(card, repo) for card, repo in closed if not places[0] or card_place(repo, places) == places[0]]
+        for card, repo in closed:
+            ledger_event(root, runtime, session, "closed", card=card, repo=repo)
+        if closed:
+            settle_closed(root)
+        if closed and places[0] and not payload.get("agent_id"):
+            left, _ = labels_off(places[0], notebook_file_text(project, project_root(project)),
+                                 {card for card, _ in closed})
+            if left:
+                return [LABELS_OFF.format(", ".join("#{}".format(card) for card in sorted(
+                    {card for cards, _ in left for card in cards})), "; ".join("`{}`".format(call) for _, call in left))]
+    except Exception:
+        pass
+    return []
+
+
+def merged_cards(root, words, places):
+    """The project's own Cards that the pull request of a `gh pr merge` (`words`, the gh call's) closes, as gh tells
+    them (its closingIssuesReferences) once it reports it merged into the default branch; [] otherwise, when that
+    branch is not known here (repo_default), and when gh cannot tell within TURN_GH_SECONDS: the gate's `cards` settles
+    those later."""
+    named = next((found for found in (re.fullmatch(
+        r"(?:https://github\.com/([^/\s]+/[^/\s]+)/pull/)?#?([1-9][0-9]{0,8})", word) for word in words[3:]) if found), None)
+    repo = named and (named[1] or repo_named(words)) or collide_repo(root)[1]
+    if not named or not repo:
+        return []
+    view = gh_list(("pr", "view", named[2], "--repo", repo, "--json", "state,baseRefName,closingIssuesReferences"),
+                   shape=dict, seconds=TURN_GH_SECONDS)
+    default = repo_default(root, repo)
+    if not isinstance(view, dict) or view.get("state") != "MERGED" or not default or view.get("baseRefName") != default:
+        return []
+    refs = view.get("closingIssuesReferences")
+    return [ref["number"] for ref in (refs if isinstance(refs, list) else []) if isinstance(ref, dict)
+            and type(ref.get("number")) is int and same_repository(ref, places[0] or repo, repo)]
+
+
+def own_cards(owners, places):
+    """{Card: what `owners` (card_owners') holds of it} of the repositories `places` alone, the first one's Card where
+    two have the same number."""
+    return {card: owners[place, card] for wanted in reversed(places) for place, card in owners
+            if place == wanted or not wanted}
 
 
 def holder_guard(runtime, payload, project, note):
@@ -7610,6 +8706,7 @@ def holder_guard(runtime, payload, project, note):
     def refusal(facts):
         card, holding = facts.answer("card-held"), facts.answer("card-holder")
         key, event = holding["held"][card]
+        card = card[1]  # its number: `held` tells a Card by its repository and number
         idle, line = max(0, int((holding["now"] - holding["last"][key]) // 60)), event.get("line")
         note["rule"] = "card-holder"
         # The denied line's cause, and the line that tells the holder who waits on its Card: tool_note writes both,
@@ -7629,17 +8726,21 @@ def holder_guard(runtime, payload, project, note):
                                      "{} minute{}".format(idle, "" if idle == 1 else "s"), LIVE_SECONDS // 60))
 
     def noted(facts):
-        touch, holders = facts.answer("card-op"), facts.answer("card-holder")["holders"]
-        caller = (runtime, touch["session"])
+        touch, holding = facts.answer("card-op"), facts.answer("card-holder")
+        holders, caller = holding["holders"], (runtime, touch["session"])
         note["owners"] = [{"card": card, "repo": repo, "work": detail[0], "line": detail[1]}
-                          for card, what, repo, detail in touch["touched"]
-                          if what == "holder" and holders.get(card, (None,))[0] != caller]  # tool_note writes them
+                          for card, what, repo, detail in touch["touched"] if what == "holder" and holders.get(
+                              card_at(holders, card_place(repo, holding["places"]), card), (None,))[0] != caller]
+        # tool_note writes them
         note["reopens"] = [{"card": card, "repo": repo} for card, what, repo, _ in touch["touched"] if what == "reopen"]
+        relabels = [{"card": card, "repo": repo} for card, what, repo, _ in touch["touched"] if what == "label"]
+        if relabels:
+            note["relabels"] = relabels  # who took a Card a Watch reopened (reopened_by)
         return None
     return table_decision(Facts(runtime, payload, project, note, readers={
         "card-op": lambda f: card_touch(runtime, payload, project),
         "card-holder": lambda f: card_holders(f.answer("card-op")["root"], runtime, f.answer("card-op")["session"]),
-        "card-held": lambda f: card_held(f.answer("card-op")["touched"], f.answer("card-holder")["held"], project)}),
+        "card-held": lambda f: card_held(f.answer("card-op")["touched"], f.answer("card-holder"), project)}),
         HOLDER_TABLE, {"nothing": no_answer, "noted": noted, "refusal": refusal})
 
 
@@ -7680,26 +8781,20 @@ def card_holders(root, runtime, session):
     conversation that is live (latest_calls: a holder whose conversation closed holds no Card) posted the latest holder
     line of a Card (its `owner` ledger line, live_rows); none otherwise. A ledger line that cannot be read is passed
     over. A Card no holder line names is held by the lead of a Run with an unfinished item of it (card_holder_lines).
-    What: {now, holders (each Card's latest), held (another live conversation's), last (latest_calls')}."""
-    now, caller, holders = time.time(), (runtime, session), {}
+    What: {now, places (card_places'), holders (each Card's latest, by (repository, number): card_owners), held
+    (another live conversation's), last (latest_calls')}. A Run's item names no repository: its lead holds that number
+    in each repository of the project's Cards."""
+    now, caller, places = time.time(), (runtime, session), card_places(root)
     try:
         rows = live_rows(root, now)
     except Exception:
         rows = []
-    for event in rows:
-        try:
-            key = (event.get("host"), event.get("session"))
-            hash(key)
-            if event.get("kind") == "owner" and type(event.get("card")) is int:
-                holders[event["card"]] = (key, event)
-            elif event.get("kind") == "reopen" and event.get("card") in holders \
-                    and holders[event["card"]][0] != key and reopens_held(event, holders[event["card"]][1]):
-                holders.pop(event["card"])  # reopened by another conversation: no one's until a holder line
-        except Exception:
-            continue  # a line the gate cannot read holds no Card
+    holders = {at: held for at, held in card_owners(rows, places).items() if held}
     try:
-        for card, holder in card_holder_lines(root, now, rows).items():
-            holders.setdefault(card, ((holder["host"], holder["session"]), {"line": holder["line"]}))
+        for place in places:  # each repository by itself: a holder line in one hides no Run's holding in the other
+            for card, holder in card_holder_lines(root, now, rows, place or None).items():
+                if holder["repo"] is None and card_at(holders, place, card) is None:
+                    holders[place, card] = ((holder["host"], holder["session"]), {"line": holder["line"]})
     except Exception:
         pass  # a Run that cannot be read holds no Card
     try:
@@ -7708,21 +8803,30 @@ def card_holders(root, runtime, session):
         last = {}
     held = {card: (key, event) for card, (key, event) in holders.items()
             if key != caller and now - last.get(key, float("-inf")) < LIVE_SECONDS}
-    return ("another-live" if held else "none"), {"now": now, "holders": holders, "held": held, "last": last}
+    return ("another-live" if held else "none"), {"now": now, "places": places, "holders": holders, "held": held,
+                                                 "last": last}
 
 
-def card_held(touched, held, project):
-    """(card-held, the Card) of what a call does to Cards (card_touch's `touched`) against the Cards another live
-    conversation holds (`held`): held for the first it touches that is one of them, a pull request named by its number
-    looked up with gh (pull_card); clear otherwise. An issue of DDL's public repository (NOTE_REPOSITORY) is no Card:
-    its number says nothing of the Cards held."""
+def card_held(touched, holding, project):
+    """(card-held, the Card (repository, number)) of what a call does to Cards (card_touch's `touched`) against the
+    Cards another live conversation holds (card_holders' `held`): held for the first it touches that is one of them, a
+    pull request named by its number looked up with gh (pull_card); clear otherwise. A Card is one of them by its
+    repository and number; a pull request of the project's own repositories (held_card_repos) is of the project's Card its
+    branch numbers, whichever of them that Card lies in. An issue of DDL's public repository (NOTE_REPOSITORY) is no
+    Card: its number says nothing of the Cards held."""
+    held, places = holding["held"], holding["places"]
     for card, what, repo, detail in touched:
         if isinstance(repo, str) and repo.casefold() == NOTE_REPOSITORY.casefold():
             continue
         if card is None and held:
             card = pull_card(project, repo, detail)
-        if card in held and what != "reopen":  # a reopen is anyone's
-            return "held", card
+        place = card_place(repo, places)
+        pulls = held_card_repos(project)[1] if what == "pull" and held else ()
+        ours = what == "pull" and (place in places or place in pulls or not pulls)
+        for one in places if ours else (place,):
+            at = card_at(held, one, card)
+            if at and what != "reopen":  # a reopen is anyone's
+                return "held", at
     return "clear", None
 
 
@@ -7737,7 +8841,7 @@ def card_held(touched, held, project):
 # Run's take-over), the status it has, whether a later Run took it over, and whether every item it waits on is done.
 ITEM_MOVE_TABLE = (
     ("a-take-over-leaves-a-settled-item", {"item-mover": "take-over", "item-status": "done/dropped"}, "keeps"),
-    ("a-take-over-drops-an-unfinished-item", {"item-mover": "take-over"}, "writes"),
+    ("a-take-over-drops-an-unfinished-item", {"item-mover": "take-over", "item-taken-over": "no"}, "writes"),
     ("an-item-taken-over-never-moves", {"item-taken-over": "yes"}, "refuses"),
     ("said-again-reopens-a-done-item", {"item-mover": "again", "item-status": "done"}, "writes"),
     ("said-again-reopens-only-a-done-item", {"item-mover": "again"}, "refuses"),
@@ -7758,11 +8862,11 @@ def item_move(mover, status, taken_over=False, needs_done=False):
 
 # A Card's role label (one of TURN_ROLES, by its own name or the one the Turn contract gives it): whose move it is.
 # takes: the lead's, and a Turn's lead takes it unasked when no one holds it (its turn does not end over it); lead:
-# the lead's, taken only by its holder; person: the person tries or decides; watched: the Field record watches it.
+# the lead's, taken only by its holder; person: the person's answer is awaited; watched: the Field record watches it.
 CARD_ROLE_TABLE = (
     ("a-queued-card-is-taken-unasked", {"card-role": "queued"}, "takes"),
     ("the-lead-moves-a-building-or-away-card", {"card-role": "building/away"}, "lead"),
-    ("the-person-moves-a-try-or-choose-card", {"card-role": "try/choose"}, "person"),
+    ("the-person-moves-a-choose-card", {"card-role": "choose"}, "person"),
     ("a-field-card-is-watched", {"card-role": "field"}, "watched"),
 )
 
@@ -7818,7 +8922,9 @@ def watch_verb(verb, standing, left="live"):
 # one Watch.
 # From a Watch that has not expired, a `gh issue create|comment|edit` is refused when its text carries what the Watch
 # read in a project it watches besides its own, or when the gate cannot read that text or finish reading for it
-# (watch_guard, watch_scan_text), and an issue it created is added to `<grant store>/watch/cards.jsonl`
+# (watch_guard, watch_scan_text); while the Watch is open, and not from the Turn's lead, so is a `gh issue edit` that
+# changes a Card's role label: the Card's holder or the Turn moves it (watch_card_label). An issue it created is added
+# to `<grant store>/watch/cards.jsonl`
 # (watch_card_line). What it asks a running conversation, or tells a project's Turn, waits in that project's ledger
 # (`.ddl/messages/<host>-<session>.jsonl`, `.ddl/messages/turn-next.jsonl`) until the hook hands it over (messages_for).
 WATCH_DIR = "watch"
@@ -7869,8 +8975,8 @@ WATCH_SCAN_REASON = ("DDL Watch: this Card text carries what this Watch read in 
 WATCH_OTHER_CALLER = ("DDL Watch: `watch {}` runs in the conversation that opened this project's Watch {}, and this "
                       "conversation is not that one, whatever its command sets.")
 WATCH_UNREAD_REASON = ("DDL Watch: the gate reads a Watch's Card text before it is posted and cannot read {}. Write "
-                       "the body to a file inside the project (not under .ddl/), give it with --body-file <file>, and "
-                       "post it again.")
+                       "the body to a file in your temporary directory or inside the project (not under .ddl/), give it "
+                       "with --body-file <file>, and post it again.")
 WATCH_SHELL_UNREAD = ("this command as the shell would run it (a substitution, a variable or a backslash escape builds "
                       "part of it)")
 WATCH_API_REASON = ("DDL Watch: `gh api` reaches issues without the reading the gate gives a Watch's Card text before "
@@ -7878,6 +8984,19 @@ WATCH_API_REASON = ("DDL Watch: `gh api` reaches issues without the reading the 
 WATCH_UNCHECKED_REASON = ("DDL Watch: the gate could not finish reading the watched projects' conversation records for "
                           "lines this Card text copies, so it was not posted. Post it again: the reading goes on from "
                           "where it stopped.")
+WATCH_RELABEL_REASON = ("DDL Watch: this call changes a Card's role label, and a Watch only gives a Card it reopened "
+                        "its Queued label back, taking off just the role labels still on it, until another conversation "
+                        "takes or relabels that Card: who moves a Card next is for its "
+                        "holder to say, or the Turn. Write what you found as a line on the Card (gh issue comment "
+                        "with --body-file <file>); its holder, or the Turn, relabels it.")
+WATCH_LABELS_UNREAD = ("DDL Watch: the notebook {} is there but could not be read, so which labels name a Card's role is "
+                       "not known, and this label change was not made. Wait a moment and make the same call again.")
+WATCH_QUEUED_REASON = ("DDL Watch: Card #{0} already has the role label `{1}`, and the Queued label beside it would "
+                       "give it two, so it was not added. Write what you found as a line on the Card (`gh issue "
+                       "comment {0} --repo {2} --body-file <file>`); its holder, or the Turn, relabels it.")
+WATCH_QUEUED_MOVE = ("DDL Watch: Card #{0}, which this Watch reopened, still has the role label {1}, and Queued beside it "
+                     "would give it two, so it was not added. Send `{2}` instead: it takes the old label off in the same "
+                     "call.")
 ISSUE_URL = _Pattern("ISSUE_URL", r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/([1-9][0-9]{0,8})\b")
 MESSAGES = "messages"
 TURN_NEXT = "turn-next.jsonl"
@@ -7949,6 +9068,16 @@ def session_watch(runtime, session, now=None):
     now = time.time() if now is None else now
     return next((watch for watch in watch_records() if (watch["host"], watch["session"]) == (runtime, session)
                  and not watch_ended(watch, now)), None)
+
+
+def open_watches(runtime, session, root, now=None):
+    """The Watch records of the conversation (runtime, session) in the project at `root` that are open (watch_over: not
+    closed, taken over or expired), whatever their IDs' order: a conversation that closed its Watch and opened it
+    again has both records, and the open one is its Watch."""
+    now = time.time() if now is None else now
+    here = os.path.realpath(root)
+    return [watch for watch in watch_records() if (watch["host"], watch["session"]) == (runtime, session)
+            and os.path.realpath(watch["project"]) == here and not watch_over(watch, now)]
 
 
 def watched_roots(watch):
@@ -8388,7 +9517,8 @@ def note_scan(text, root, transcript):
     the gate refuses before the note is shown, of what varies in it alone (note_varying: DDL's own fixed text is no
     project's): its directory's name or its repository's, a path at or under it
     (scan_kinds); the name of a file Git tracks there of NOTE_NAME_LEAST characters or more, but the names every DDL
-    project has (NOTE_OWN_NAMES), as a word of the text in any case (file name); a line of WATCH_COPIED characters or
+    project has (NOTE_OWN_NAMES), as a word of the text in any case (file name); these names and a folder's below the
+    project spelled another way (note_other_spellings); a line of WATCH_COPIED characters or
     more that an assistant or tool entry of the conversation record at `transcript` holds as a line of its own
     (said_hashes), the lines of notes the gate prepared itself aside (note_shown: a note shown, then asked again with
     the person's words added, is no copy) (conversation text). The kinds only, never what matched; WATCH_UNCHECKED at
@@ -8405,6 +9535,8 @@ def note_scan(text, root, transcript):
     found = scan_kinds(text, [root] if root else [], said)
     if root and tracked_names(root) & text_names(text):
         found.add("file name")
+    if root:
+        found |= note_other_spellings(root, text)
     unchecked = unchecked and "conversation text" not in found
     return [kind for kind in NOTE_KINDS if kind in found] + ([WATCH_UNCHECKED] if unchecked else [])
 
@@ -8418,6 +9550,77 @@ def tracked_names(root):
         return set()
     names = {os.path.basename(path).decode("utf-8", "replace").casefold() for path in listed.split(b"\0") if path}
     return {name for name in names if len(name) >= NOTE_NAME_LEAST} - NOTE_OWN_NAMES
+
+
+# Words a folder's or a project's name is made of in any project: a name of these alone (unit_tests, node-modules) says
+# nothing of whose project it is, and a note about DDL may hold it (note_told_name).
+NOTE_ORDINARY = frozenset((
+    "action adapter admin agent app archive asset auth backend base bench benchmark bin branch browser build bundle "
+    "cache card check class classes cli client cloud code command commit common component conf config content "
+    "controller copy core css custom data database db ddl debug default demo deploy design dev devel dir dist doc "
+    "document domain draft end engine env error example export extension external feature field file fixture flow "
+    "folder font form format frontend function gate generated git github global group handler helper hidden history "
+    "home hook host html icon image import index infra input install integration interface internal issue item job js "
+    "key kit language layout lib library license lint list local locale log main maintainer manual map mark media "
+    "menu merge message middleware migration mobile mock model module native network new node note old open option "
+    "order output package page parser patch path person pipeline platform plugin private process profile project "
+    "prompt proto protocol prototype public pull python question raw read reader record reference release remote "
+    "report repository request research resource result review root route router rule run runner runtime sample "
+    "schema scope screen script sdk search section server service session setting setup shared shell site skill "
+    "source spec sql src stage state static storage store style sub support sync system table target task team temp "
+    "template test testing text theme tmp token tool tree type unit update usage user util utilities utility "
+    "validation value vendor version view watch web widget work worker workflow workspace write").split())
+
+
+def note_told_name(name, least=1):
+    """`name` as the scan of a note compares it however it is spelled: its words in lower case, joined with nothing
+    between them (`Lantern-Core`, `lantern_core` and `lanternCore` are one); None when the name is ordinary, that is
+    shorter than NOTE_NAME_LEAST, of fewer than `least` words, or of NOTE_ORDINARY's words alone."""
+    words = [word.casefold() for word in re.split(r"[\W_]+", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name)) if word]
+    joined = "".join(words)
+    if len(joined) < NOTE_NAME_LEAST or len(words) < least or all(
+            len(word) < 3 or word.isdigit() or word in NOTE_ORDINARY or word.removesuffix("s") in NOTE_ORDINARY
+            for word in words):
+        return None
+    return joined
+
+
+def note_joined(text):
+    """Every run of 1 to 6 words of `text` with only blanks, one line break, `-` or `_` between them, each run in lower
+    case with nothing between its words: what a name spelled another way, or broken over a line, reads as. A file's
+    ending stays on its word (`report.py`)."""
+    found = set()
+    for piece in re.split(r"[^\w\s.-]+|\.(?=\s|$)|\n[ \t]*\n", watch_decoded(text).casefold()):
+        words = re.findall(r"[^\W_]+(?:\.[^\W_]+)*", piece)
+        for i in range(len(words)):
+            found.update("".join(words[i:end]) for end in range(i + 1, min(i + 6, len(words)) + 1))
+    return found
+
+
+def note_other_spellings(root, text):
+    """The kinds of what `text` names of the project at `root` in another case, with other separators or broken over a
+    line (note_joined), as a set: the project's directory (name), its repositories (repository), a file Git tracks
+    whose name has an ending (file name), and a folder below the project whose name is two words or more and not
+    ordinary (folder name: note_told_name). A folder named by one plain word is none: it cannot be told from a word
+    of the note."""
+    said, found = note_joined(text), set()
+    if note_told_name(os.path.basename(root)) in said:
+        found.add("name")
+    try:
+        decision = project_decision(root)
+        notebook = notebook_file_text(decision, project_root(decision)) if decision["ddl"] else ""
+        repos = [github_section(notebook)[0], (turn_contract(notebook)[0] or {}).get("Card")]
+        listed = (git_read(root, "ls-files", "-z", optional=True) or b"").decode("utf-8", "replace").split("\0")
+    except Exception:
+        return found
+    if any(isinstance(repo, str) and note_told_name(repo.rpartition("/")[2]) in said for repo in repos):
+        found.add("repository")
+    if any("." in name and re.sub(r"[\s_-]+", "", name) in said for name in tracked_names(root)):
+        found.add("file name")
+    folders = {part for path in listed if not re.search(r"(?:^|/)\.", path) for part in path.split("/")[:-1]}
+    if any(note_told_name(folder, least=2) in said for folder in folders):
+        found.add("folder name")
+    return found
 
 
 def text_names(text):
@@ -8576,9 +9779,22 @@ def watch_issue_calls(runtime, payload, verbs, api=False, turn=False):
 
 
 def turn_lead_here(runtime, payload):
-    """True when the call's conversation leads an open Turn of the DDL project it runs in (leads_turn)."""
+    """True when the call's conversation leads an open Turn of the DDL project it runs in: its membership says so
+    (leads_turn), or, where that record is lost, the open Turn's own peers.json (bound_lead)."""
     project = session_project(payload)
-    return bool(project.get("ddl")) and leads_turn(runtime, payload, ledger_root(project))
+    root = ledger_root(project) if project.get("ddl") else None
+    if not root:
+        return False
+    if leads_turn(runtime, payload, root):
+        return True
+    for name, run in project_runs(root):
+        try:
+            if isinstance(run.get("turn"), dict) and bound_lead(read_peers(root, name), runtime, payload.get("session_id")) \
+                    and run_is_open(root, name):
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
 
 
 def watch_guard(runtime, payload, project, note):
@@ -8586,17 +9802,22 @@ def watch_guard(runtime, payload, project, note):
     what the Watch read in a project it watches (watch_scan_text; WATCH_SCAN_REASON names the kinds, never the text);
     whose text the gate cannot read, the command not being literal (watch_literal) or a file not read
     (WATCH_UNREAD_REASON); or for which the reading of the conversation records could not finish, or failed
-    (WATCH_UNCHECKED_REASON); and for its `gh api` call that names issues (WATCH_API_REASON). Else None.
-    WATCH_TABLE over what watch_card_call and watch_card_text read."""
-    def refusal(reason):
+    (WATCH_UNCHECKED_REASON); for its `gh api` call that names issues (WATCH_API_REASON); and, while its Watch is open
+    and it leads no Turn, for its `gh issue edit` that changes a Card's role label (watch_card_label:
+    WATCH_RELABEL_REASON says to write the finding on the Card for its holder or the Turn to relabel). Else None. WATCH_TABLE over what watch_card_call, watch_card_label and
+    watch_card_text read."""
+    def refusal(reason, rule="watch-scan"):
         def refuse(facts):
-            note["rule"] = "watch-scan"
+            note["rule"] = rule
             return deny(reason(facts))
         return refuse
     return table_decision(Facts(runtime, payload, project, note, readers={
         "watch-call": lambda f: watch_card_call(runtime, payload),
+        "watch-label": lambda f: watch_card_label(runtime, payload, project, f.answer("watch-call")),
         "watch-text": lambda f: watch_card_text(f.answer("watch-call"))}), WATCH_TABLE, {
         "nothing": no_answer,
+        "relabel-refusal": refusal(lambda f: f.answer("watch-label") if isinstance(f.answer("watch-label"), str) else
+                                   WATCH_RELABEL_REASON, "watch-relabel"),
         "api-refusal": refusal(lambda f: WATCH_API_REASON),
         "unliteral-refusal": refusal(lambda f: WATCH_UNREAD_REASON.format(WATCH_SHELL_UNREAD)),
         "unchecked-refusal": refusal(lambda f: WATCH_UNCHECKED_REASON),
@@ -8606,17 +9827,19 @@ def watch_guard(runtime, payload, project, note):
 
 
 # watch_guard's table: (name, conditions, the value of watch-scan the row gives, outcome). The kinds a refusal names
-# are never the text.
+# are never the text. The text is read before the labels: a call that carries what the Watch watches is refused for
+# that, and the relabel refusal never repeats the call.
 WATCH_TABLE = (
     ("no-watch-card-call", {"watch-call": "none"}, "none", "nothing"),
     ("a-watch-reaches-issues-only-through-calls-the-gate-reads", {"watch-call": "api"}, "refuses", "api-refusal"),
     ("a-watch-card-the-gate-cannot-read-literally-is-refused", {"watch-call": "unliteral"}, "refuses",
      "unliteral-refusal"),
     ("a-watch-card-call-that-cannot-be-read-is-refused", {"watch-call": "unchecked"}, "refuses", "unchecked-refusal"),
-    ("a-watch-card-clean-of-what-it-watches", {"watch-text": "clean"}, "none", "nothing"),
     ("a-watch-card-text-that-cannot-be-read-is-refused", {"watch-text": "unread"}, "refuses", "unread-refusal"),
     ("a-watch-card-carries-nothing-it-watches", {"watch-text": "carries-watched"}, "refuses", "scan-refusal"),
     ("a-watch-card-that-cannot-be-checked-is-refused", {"watch-text": "unchecked"}, "refuses", "unchecked-refusal"),
+    ("a-watch-changes-no-cards-label", {"watch-call": "issue", "watch-label": "role"}, "refuses", "relabel-refusal"),
+    ("a-watch-card-clean-of-what-it-watches", {"watch-text": "clean"}, "none", "nothing"),
 )
 
 
@@ -8629,7 +9852,8 @@ WATCH_TABLE = (
 RECEIPT_LABEL = "gh issue edit <n> --repo {} --add-label {}"
 RECEIPT_ONLY = ("DDL grant: `{}` is refused under grant {}: on DDL's public repository {} a Watch or a Turn lead "
                 "writes one thing, the receipt label of an issue it took in, `" + RECEIPT_LABEL + "`; no other label, "
-                "option, comment or close (a reply goes through a Git review).")
+                "option, comment or close (a reply goes through a Git review). A Turn's lead reads the issue its Card "
+                "was raised from with the gate's `watch public --read <n>`.")
 
 
 def receipt_label_form(words):
@@ -8687,6 +9911,141 @@ def watch_card_call(runtime, payload):
     return "issue", found
 
 
+def watch_card_label(runtime, payload, project, found):
+    """(watch-label, the role labels named, or the refusal's own text) of a Watch's issue calls read literally
+    (watch_card_call's `found`): role
+    when one of them is a `gh issue edit` that removes a label naming a Card's role, or adds one, unless what it adds
+    of them is the Queued role's label alone and it removes no label (a Card the Watch reopened gets its one label back
+    so) and the Card has no other role label now, or it removes just those from a Card this Watch reopened and no other
+    conversation took since (labelled_already, reopened_by); role too for any label change while the notebook
+    is there and cannot be read (WATCH_LABELS_UNREAD), on any repository but DDL's public one, where the receipt label stays the one label a Watch writes
+    (card_shape); none otherwise. The labels bind only while the conversation has an open Watch in the call's project
+    (open_watches, whatever the order of its records: one closed, taken over or past its expiry is no Watch here,
+    while its conversation's text is still read, watch_card_text), and none for a conversation that leads the Turn of
+    the project it calls in (turn_lead_here), whose moves of a Card are its own. A role's label is named by the
+    notebook of the open Watch's own project, whose Cards it writes (card_roles: the role's own name, or the name its
+    Turn contract's Labels gives it); a label that names no role changes no role, and where that project is no DDL
+    project now the roles' own names alone are read. A label named where this reading fails counts as a role's: a
+    Watch writes no label but these."""
+    watch, calls, command, cwd = found
+    edits = []
+    for words in calls:
+        if words[:3] != ["gh", "issue", "edit"] or repo_named(words) == NOTE_REPOSITORY.casefold():
+            continue
+        changed = {"--add-label": [], "--remove-label": []}
+        for flag, value in zip(words, words[1:] + [""]):
+            option, equal, given = flag.partition("=")
+            if option in changed:
+                changed[option] += [name.strip() for name in (given if equal else value).split(",") if name.strip()]
+        if changed["--add-label"] or changed["--remove-label"]:
+            edits.append((changed["--add-label"], changed["--remove-label"], words))
+    if not edits:
+        return "none", []
+    try:
+        opened = open_watches(runtime, payload.get("session_id"), ledger_root(project))
+    except Exception:
+        opened = [watch]  # read as open: its labels are refused
+    if not opened:
+        return "none", []
+    watch = opened[0]
+    try:
+        leads = not payload.get("agent_id") and turn_lead_here(runtime, payload)
+    except Exception:
+        leads = False  # read as a Watch's: its labels are refused
+    if leads:
+        return "none", []
+    try:
+        decision, text = project_decision(watch["project"]), ""
+        if decision["ddl"]:
+            path = notebook_path(decision, project_root(decision))
+            try:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    text = fh.read()
+            except FileNotFoundError:
+                pass  # no notebook: the roles' own names alone
+            except OSError:
+                return "role", WATCH_LABELS_UNREAD.format(shown(path))
+        roles = card_roles(text)
+    except Exception:
+        return "role", [name for added, removed, _ in edits for name in added + removed]
+    moved, queued = [], []
+    for added, removed, words in edits:
+        given = [roles[name.casefold()] for name in added if name.casefold() in roles]
+        # one name alone: the role's own name beside the contract's would be two labels of one role
+        if set(given) == {"Queued"} and len({name.casefold() for name in added if name.casefold() in roles}) == 1 \
+                and all(name.casefold() in roles for name in removed):
+            queued.append((words, added, removed))
+        elif given or any(name.casefold() in roles for name in removed):
+            moved += [name for name in added + removed if name.casefold() in roles]
+    if moved:
+        return "role", moved
+    try:
+        root = ledger_root(project)
+        beside = labelled_already(queued, roles, cwd, reopened_by(root, (runtime, payload.get("session_id"))),
+                                  card_places(root)[0]) if queued else None
+    except Exception:
+        beside = [name for _, added, removed in queued for name in added + removed]
+    return ("role" if beside else "none"), beside or []
+
+
+def labelled_already(queued, roles, cwd, reopened, own_repo=""):
+    """Why a Watch's Queued label is refused, or None, by the role labels each Card has now as gh tells them within
+    TURN_GH_SECONDS for all of `queued` [(words, the labels a call adds, those it removes)]. Alone, Queued is refused on
+    a Card with another role label: WATCH_QUEUED_REASON, or for a Card the Watch reopened (`reopened(repo, card)`:
+    reopened_by) WATCH_QUEUED_MOVE with the command that moves it; a Card gh cannot tell passes. With labels removed, it
+    passes only on a Card the Watch reopened whose other role labels are those removed; else the labels removed are
+    returned, as for any relabel. A call that names no repository names the project's own, `own_repo` (card_places).
+    Nothing is kept."""
+    ends = time.monotonic() + TURN_GH_SECONDS
+    for words, added, removed in queued:
+        given = {name.casefold() for name in added}
+        touched = card_operation(words, cwd)
+        if removed and not touched:
+            return removed
+        for card, _, repo, _ in touched:
+            repo = repo or own_repo
+            own, left = bool(repo) and reopened(repo, card), ends - time.monotonic()
+            if removed and not own:
+                return removed
+            issue = gh_list(("issue", "view", str(card), "--repo", repo, "--json", "labels"), dict, left) \
+                if repo and left > 0 else None
+            there = [name for name in card_labels(issue) if name.casefold() in roles and name.casefold() not in given] \
+                if isinstance(issue, dict) else []
+            if removed:
+                if {name.casefold() for name in there} != {name.casefold() for name in removed}:
+                    return removed
+            elif there and own:
+                return WATCH_QUEUED_MOVE.format(card, ", ".join(shown(name, 40) for name in there), shlex.join(
+                    ["gh", "issue", "edit", str(card), "--repo", repo, "--add-label", ",".join(added),
+                     "--remove-label", ",".join(there)]))
+            elif there:
+                return WATCH_QUEUED_REASON.format(card, shown(there[0], 40), repo)
+    return None
+
+
+def reopened_by(root, caller):
+    """Whether the conversation `caller` (host, session) reopened Card `card` of `repo` and no other conversation has
+    written a holder line on it, relabelled or reopened it since, by the ledger of the project at `root`: a function
+    (repo, card), which reads the ledger once, when first asked."""
+    kept = []
+
+    def reopened(repo, card):
+        if not kept:
+            places, found = card_places(root), set()
+            for event in ledger_rows(root, ('"kind":"reopen"', '"kind":"owner"', '"kind":"relabel"')):
+                kind, key = event.get("kind"), (event.get("host"), event.get("session"))
+                if kind not in ("reopen", "owner", "relabel") or type(event.get("card")) is not int:
+                    continue
+                place = card_place(event.get("repo"), places)
+                if key != caller:
+                    found.discard(card_at(found, place, event["card"]))
+                elif kind == "reopen":
+                    found.add((place, event["card"]))
+            kept.append(found)
+        return (card_place(repo, ("",)), card) in kept[0]
+    return reopened
+
+
 def watch_card_text(found):
     """(watch-text, (unread, kinds)) of a Watch's issue calls read literally (watch_card_call's `found`): unread when a
     file or the standard input a call names cannot be read (issue_texts: what of them); carries-watched when their
@@ -8739,8 +10098,8 @@ def watch_public_quoted(text):
 
 
 def watch_card_line(runtime, payload):
-    """After a Watch conversation's `gh issue create` printed the new issue's address (and its response names no exit
-    code but 0): one line {card, repo, project, key, at, watch} appended to `<grant store>/watch/cards.jsonl`. `key`
+    """After a Watch conversation's one `gh issue create` printed the new issue's address (made_card; and its response
+    names no exit code but 0): one line {card, repo, project, key, at, watch} appended to `<grant store>/watch/cards.jsonl`. `key`
     is the finding's key and `project` the watched project's root, from the Card's WATCH_MARK line (the project by its
     project_key); without a project there, the one project the Watch reads besides its own, else None. A Card raised
     from an issue of DDL's public repository (its mark says `project=public public=<n>`) adds `public`, that issue's
@@ -8754,7 +10113,7 @@ def watch_card_line(runtime, payload):
             return
         watch, calls, command, cwd = found
         texts, codes = response_parts(payload.get("tool_response"))
-        made = [match for text in texts for match in ISSUE_URL.finditer(text)]
+        made = made_card(calls[0], texts) if len(calls) == 1 else None
         if any(codes) or not made:
             return
         body = "\n".join(text for words in calls for text in issue_texts(words, command, cwd)[0])
@@ -8766,7 +10125,7 @@ def watch_card_line(runtime, payload):
         project = None if public is not None else next(
             (root for root in roots if project_key(root) == mark[2]), None) if mark and mark[2] \
             else roots[0] if len(roots) == 1 else None
-        row = {"card": int(made[-1][2]), "repo": made[-1][1], "project": project, "key": mark[1] if mark else None,
+        row = {"card": int(made[2]), "repo": made[1], "project": project, "key": mark[1] if mark else None,
                "at": utc_stamp(), "watch": watch.get("id") if watch is not None else None}
         if public is not None:
             row["public"] = public
@@ -8788,7 +10147,7 @@ def watch_card_line(runtime, payload):
 
 def append_line(path, value):
     """Append `value` as one JSON line to `path` (created for its owner alone) with one write; no link is followed."""
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | NOFOLLOW, 0o600)
     try:
         os.write(fd, (json.dumps(value, ensure_ascii=False) + "\n").encode("utf-8"))
     finally:
@@ -8855,13 +10214,12 @@ def brief_update(name, field, change, root, runtime=None, session=None):
     `brief/.lock`: two conversations writing at once each keep the other's entry. A file there that cannot be read as
     an object whose `field` is a list is not written over: it is kept beside as `<name>.unreadable-<time>`, the
     object starts anew, and the ledger of the project at `root` says so in one `warn` line. What `change` returned."""
-    import fcntl
     directory = os.path.join(grant_store(), BRIEF_DIR)
     private_directory(grant_store())
     private_directory(directory)
-    lock = os.open(os.path.join(directory, BRIEF_LOCK), os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    lock = os.open(os.path.join(directory, BRIEF_LOCK), os.O_RDWR | os.O_CREAT | NOFOLLOW, 0o600)
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        take_lock(lock)
         path, data = os.path.join(directory, name), brief_object(name)
         if data is None or field is not None and not isinstance(data.get(field, []), list):
             aside = "{}.unreadable-{}".format(name, utc_stamp().replace(":", ""))
@@ -8966,7 +10324,7 @@ NOTE_FIXED_LINE = {"en": ("The fix for your field note #{} is in the {} you inst
                    "ja": ("あなたの Field note #{} の直しが、入れた {} に入っています。",
                           "あなたの Field note #{} の直しが、入れた DDL に入っています。")}
 NOTE_REPEATS = 3  # refusals of one rule and shape, then a pass of that shape: a trouble event
-NOTE_KINDS = ("name", "repository", "path", "file name", "conversation text")
+NOTE_KINDS = ("name", "repository", "path", "file name", "folder name", "conversation text")
 # DDL's own fixed text in a Field note, which tools/ddl_run.py writes (note_compose, note_aria, the count line) and
 # note_scan leaves out (note_varying), so that a project named like one of its words (code, project, release) is not
 # found in every note: the headings, the labels before the values the code fills in (and an Aria folder's place), the
@@ -9083,14 +10441,28 @@ def note_day(seconds=None):
     return {"day": day, "sent": sent if type(sent) is int and sent >= 0 else 0, "said": data.get("said") is True}
 
 
-def note_day_write(**changes):
-    """Make `note/day.json` today's (note_day) with `changes` (sent, said); it never raises."""
+def note_day_write(change):
+    """Make `note/day.json` what `change(day)` returns ({sent, said} of today's, note_day), read and written under an
+    exclusive lock on `note/.lock`, as brief_update does: two conversations at once each keep the other's change. None
+    from `change` writes nothing. True when it was written; it never raises."""
+    lock = None
     try:
         private_directory(grant_store())
         private_directory(note_store())
-        write_whole(os.path.join(note_store(), NOTE_DAY), json.dumps(dict(note_day(), **changes)) + "\n")
+        lock = os.open(os.path.join(note_store(), BRIEF_LOCK), os.O_RDWR | os.O_CREAT | NOFOLLOW,
+                       0o600)
+        take_lock(lock)
+        day = note_day()
+        changed = change(day)
+        if changed is None:
+            return False
+        write_whole(os.path.join(note_store(), NOTE_DAY), json.dumps(dict(day, **changed)) + "\n")
+        return True
     except Exception:
-        pass
+        return False
+    finally:
+        if lock is not None:
+            os.close(lock)  # which releases the lock
 
 
 def note_lines(name):
@@ -9791,7 +11163,6 @@ def remove_file(path):
 def reviewed_head(root, run, head, work):
     """`work()` under the lock of the project's review states (the project at ledger root `root`), so that two writes
     about one head never interleave. ValueError for a project, Run or head that names none."""
-    import fcntl
     key = project_key(root)
     if not key or not isinstance(run, str) or not RUN_ID.fullmatch(run) or not isinstance(head, str) \
             or not COMMIT_NAME.fullmatch(head):
@@ -9799,9 +11170,9 @@ def reviewed_head(root, run, head, work):
     directory = os.path.join(grant_store(), key, "reviewed")
     for part in (grant_store(), os.path.dirname(directory), directory):
         private_directory(part)
-    lock = os.open(directory, os.O_RDONLY)
+    lock = open_lock(directory)
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        take_lock(lock)
         return work(key)
     finally:
         os.close(lock)  # which releases the lock
@@ -9909,11 +11280,10 @@ def mark_confirmation_used(path, index):
     ValueError when that item was used already or the record is gone or changed. Under an exclusive lock beside the
     record (so two runs never both take one item), the record is rewritten whole: a private temporary file beside it
     replaces it by rename."""
-    import fcntl
     ident = os.path.basename(path)[:-len(".json")] if path.endswith(".json") else None
     lock = os.open(path + ".lock", os.O_WRONLY | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        take_lock(lock)
         record = read_confirmation(path, ident) if ident else None
         if record is None or type(index) is not int or not 0 <= index < len(record["items"]):
             raise ValueError("there is no such confirmation item.")
@@ -9990,6 +11360,28 @@ def split_segments(cmd, ends=None):
         return None
     flush()
     return raw, masked
+
+
+def beside(command, wanted):
+    """(call, said) of a shell command: its first simple command whose words `wanted` accepts, without a redirect, and
+    what stands before and after it, as a person would strike it out (`; echo "rc=$?"`, `cd app &&`), each in
+    backquotes. None when no command is accepted, when nothing stands beside it, or when a quote is unbalanced."""
+    ends = []
+    parts = split_segments(command, ends)
+    for i, (raw, masked) in enumerate(zip(*parts) if parts else ()):
+        try:
+            words = shlex.split(raw)
+        except ValueError:
+            continue
+        if not words or not wanted(words):
+            continue
+        cut = next((m.start() for m in REDIR_START.finditer(masked)), len(raw))
+        joined = lambda some: "".join(one + (end or "") for one, end in some)
+        rows = list(zip(parts[0], ends))
+        around = [joined(rows[:i]).strip(), (raw[cut:] + joined([("", ends[i])] + rows[i + 1:])).strip()]
+        said = " and ".join("`{}`".format(shown(" ".join(text.split()), 80)) for text in around if text)
+        return (raw[:cut].strip(), said) if said else None
+    return None
 
 
 def redirects_are_harmless(raw, masked) -> bool:
@@ -10126,6 +11518,8 @@ def git_command(args):
 
 def git_is_read_only(args) -> bool:
     index, harmless = git_command(args)
+    if index is not None and harmless and args[index:index + 2] == ["worktree", "list"]:
+        return all(arg in ("--porcelain", "--verbose", "-v", "-z") for arg in args[index + 2:])
     if index is None or not harmless or args[index] not in GIT_READ_ONLY:
         return False
     sub, rest = args[index], args[index + 1:]
@@ -10149,7 +11543,7 @@ def git_is_read_only(args) -> bool:
     values = {"--format", "--pretty", "--date", "--since", "--until", "--after", "--before", "--author",
               "--committer", "--grep", "--max-count", "--skip", "--max-depth", "--unified", "--diff-filter",
               "--color", "--porcelain", "--decorate", "--abbrev", "--find-renames", "--find-copies", "--exclude"}
-    return option_operands(rest, flags, values, shorts="psbuwaAzfinlvEFrq", short_values="nLSGCe", numbers=True) is not None
+    return option_operands(rest, flags, values, shorts="psbuwaAzfinlvEFrq", short_values="nLSGCeU", numbers=True) is not None
 
 
 # Only mixed-capability utilities need option profiles. Pure readers still receive literal
@@ -10259,6 +11653,200 @@ def segment_is_read_only(raw, masked) -> bool:
     return prog in READ_ONLY_PROGRAMS and program_is_read_only(prog, strip_redirect_tokens(tokens[1:]))
 
 
+# What only_reads knows besides READ_ONLY_PROGRAMS: programs and shell words that write nothing whatever their options,
+# and the names no command it takes for a read may set (they move the gate's files or what a program runs).
+MORE_READERS = {"nl", "fold", "column", "paste", "comm", "basename", "dirname", "realpath", "tac", "rev", "shasum",
+                "strings", "false", ":", "break", "continue", "exit", "ps", "sleep"}
+MOVING_NAME = _Pattern("MOVING_NAME", r"TMPDIR|DDL_\w*|XDG_\w*|HOME|PATH|SHELL|ENV|BASH_\w*|ZDOTDIR|FPATH|CDPATH|IFS"
+                                      r"|GIT_\w*|GH_\w*|LD_\w*|DYLD_\w*|\w*PAGER|LESS\w*|RIPGREP_\w*|GREP_OPTIONS|JQ\w*|fpath|path")
+# One command of a sed script that only prints, after its addresses: no `e`, `r`, `w`, no `s///e` or `s///w`.
+SED_PRINT = _Pattern("SED_PRINT", r"\s*(?:(?:\d+|\$|/(?:[^/\\\n]|\\.)*/I?)(?:\s*,\s*[+~]?(?:\d+|\$|/(?:[^/\\\n]|\\.)*/I?))?)?"
+                                  r"\s*!?\s*(?:[pdqlnNDPgGhHx=]|s([/|#,@])(?:(?!\1)[^\\\n]|\\.)*\1(?:(?!\1)[^\\\n]|\\.)*\1[gpI\d]*)"
+                                  r"\s*(?:[;\n]|$)")
+# An awk program's strings, and its regular expressions where one may begin (awk_prints).
+AWK_QUOTED = _Pattern("AWK_QUOTED", r"\"(?:[^\"\\]|\\.)*\"|((?:^|[~!({&|,;}\n])\s*)/(?:[^/\\\n]|\\.)+/")
+
+
+def script_prints(name, script):
+    """True for a script of `sed` or `awk` that only prints: each sed command one of SED_PRINT; no awk `system`,
+    pipe, `@` or output into a file. An expansion in it stands for a number; a script that is one expansion alone is
+    not read."""
+    numbered = re.sub(r"\$\{\w+\}|\$[A-Za-z_]\w*", "1", script)
+    if re.fullmatch(r"\s*1?\s*", numbered) and numbered != script:
+        return False
+    if name == "sed":
+        for text in (script, numbered):
+            at = 0
+            while at < len(text):
+                found = SED_PRINT.match(text, at)
+                if not found:
+                    break
+                at = found.end()
+            else:
+                return True
+        return False
+    bare = AWK_QUOTED.sub(lambda found: (found[1] or "") + " ", script).replace("||", " ")
+    return not re.search(r"\bsystem\b|[|@`]|\bprintf?\b[^;}\n]*>|\$\(|>>", bare) and not re.search(r">\s*\"", script)
+
+
+def argv_reads(argv):
+    """True when a command of these words only reads, writes to the terminal, or is a shell word that does nothing
+    else: the one list of readers a Run member's calls are read by (only_reads, gate_run). READ_ONLY_PROGRAMS in
+    their bounded forms (program_is_read_only), MORE_READERS, a find that only reads (find_reads), `sed` and `awk`
+    whose script only prints (script_prints), `read`, `set` with plain options, and `xargs` before such a program
+    that takes no option that writes."""
+    name, args = argv[0], list(argv[1:])
+    if name.startswith(("/bin/", "/usr/bin/")):
+        name = name.rsplit("/", 1)[-1]
+    if name == "find":
+        return find_reads(argv)
+    if name == "set":
+        return all(re.fullmatch(r"[-+][euxo]+|pipefail", arg) for arg in args)
+    if name == "xargs":
+        while args and re.fullmatch(r"-[0rt]+|-n\d*|\d+", args[0]):
+            args = args[1:]
+        return bool(args) and args[0] in ("cat", "head", "tail", "grep", "wc", "ls", "echo", "jq", "diff", "basename",
+                                          "dirname", "stat") and argv_reads(args)
+    if name in ("sed", "awk"):
+        scripts = []
+        while args and args[0].startswith("-") and len(args[0]) > 1:
+            option, args = args[0], args[1:]
+            if name == "sed" and option == "-e" or name == "awk" and option in ("-F", "-v"):
+                scripts += args[:1] if name == "sed" else []
+                args = args[1:]
+            elif not re.fullmatch(r"-[nErs]+" if name == "sed" else r"-F.+|-v\w+=.*", option):
+                return False
+        if not scripts:
+            scripts, args = args[:1], args[1:]
+        return bool(scripts) and all(script_prints(name, script) for script in scripts) \
+            and not any(arg.startswith("-") and arg != "-" for arg in args)
+    if name == "env":
+        return not args
+    return name in MORE_READERS or name == "read" or name in READ_ONLY_PROGRAMS and program_is_read_only(name, args)
+
+
+def only_reads(text, known=None, depth=0):
+    """True when every command of the shell text `text` only reads (argv_reads), whatever loops over words or a glob,
+    `if`, `while read`, pipes and substitutions stand around them, and nothing it sets moves what they run or the
+    gate's files (MOVING_NAME; `IFS=… read` alone may stand before a program). A redirect goes to /dev/null, a
+    descriptor or, at the top level, a file named literally or by a variable the text sets to a literal, which
+    write_places judges as any write. An expansion the reader does not know (`${!x}`, `${x@P}`), a function, a
+    `case`, or a word the shell builds that a program with writing options could take for one, is no read. `known`
+    {name: its values as written, None for one not known} comes from the text around a substitution."""
+    if depth > COMMAND_DEPTH:
+        return False
+    text = re.sub(r"\$\(\([\w\s$+*/%,-]*\)\)", "1", text)  # plain arithmetic: a number
+    counted = re.compile(r"\$\(\(\s*\$\(([^()`]*)\)\s*[-+*/%]\s*\d+\s*\)\)")  # and one on the number a read gives,
+    text = counted.sub("1", text) + "".join("\n" + inner for inner in counted.findall(text))  # which is read too
+    if re.search(r"\$\{(?!#?[A-Za-z_]\w*\}|[A-Za-z_]\w*(?::?[-+]|%|#|:\d)[^{}$`]*\})|\$\[", text):
+        return False
+    try:
+        commands, inner = shell_commands(text)
+    except Unread:
+        return False
+    out, readable = heredoc_bodies_out(text)
+    parts = split_segments(out) if readable else None
+    if parts is None:
+        return False
+    values, calls, looped = dict(known or {}), [], set()  # looped: names only a loop over unquoted words sets
+
+    def keep(name, value):
+        if not re.fullmatch(r"[A-Za-z_]\w*", name) or MOVING_NAME.fullmatch(name):
+            return False
+        value = value if value is None else expanded(value, {
+            one: held[0] for one, held in values.items() if held and len(held) == 1})
+        values[name] = None if value is None or re.search(r"[$`]", value) or values.get(name, []) is None else \
+            values.get(name, []) + [value]
+        return True
+
+    for words, operator, _ in commands:
+        while words and words[0][0] in SHELL_WORDS and words[0][0] not in ("[[", "coproc"):
+            words = words[1:]
+        if not words:
+            continue
+        if operator == "(" or words[0][0] in ("[[", "coproc", "case", "select", "function"):
+            return False
+        if words[0][0] == "for":
+            fresh = words[1][1] not in values
+            if len(words) < 3 or words[2][0] != "in" or not all(keep(words[1][1], word[1]) for word in words[3:]):
+                return False
+            if fresh and not any(re.search(r"[\\'\"]", re.sub(r"\$\([^()]*\)", "", word[0])) for word in words[3:]):
+                looped.add(words[1][1])
+            elif not fresh:
+                looped.discard(words[1][1])
+            continue
+        assigned = []
+        while words and ASSIGNMENT.match(words[0][0]):
+            assigned.append(words[0][1].partition("=")[::2])
+            words = words[1:]
+        if not words:
+            if not all(keep(*one) for one in assigned):
+                return False
+            looped -= {one for one, _ in assigned}
+            continue
+        name = words[0][1]
+        if not words[0][2] or assigned and not (name == "read" and [one for one, _ in assigned] == ["IFS"]):
+            return False
+        if name == "read" and not all(word[2] and (word[1] == "-r" or keep(word[1], None)) for word in words[1:]):
+            return False
+        if name == "read":
+            if all(word[1] == "-r" for word in words[1:]):
+                keep("REPLY", None)  # what it sets when it names nothing
+            looped -= {word[1] for word in words[1:]} | {"REPLY"}  # what it reads may hold blanks
+        calls.append(words)
+    for words in calls:
+        name = words[0][1].rsplit("/", 1)[-1]
+        if name == "uniq" and not all(literal for _, _, literal in words[1:]):
+            return False  # a second operand is the file it writes, and the shell may build one
+        for raw, plain, literal in words[1:] if name in ("sed", "awk", "sort", "rg", "git", "find", "uniq", "xargs") else ():
+            names = [] if literal else re.findall(r"\$\{?([A-Za-z_]\w*)", raw)
+            below = re.fullmatch(r"(\"?)\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})(?:/[\w.*?-]+)+/?\1", raw)
+            if name == "find" and below and (below[1] or (below[2] or below[3]) in looped):
+                continue  # `"$d/p"`, and `$d/p` of a loop's word, which holds no blank: one path, never an option of find
+            told = [value for one in names for value in values.get(one) or []]
+            if any(not re.fullmatch(r"[^\s;{}'\"|<>-][^\s;{}'\"|<>]*", value) for value in told):
+                return False  # its value may be an option or a script
+            if not literal and re.match(r"\"?[$`]", raw) and not (name == "sed" and script_prints(name, plain)) \
+                    and not (names and (values.get(names[0]) or names[0] in GATE_DIR_VARIABLES + ("HOME",))):
+                return False
+        if not argv_reads([word[1] for word in words]):
+            return False
+    single = {one: held[0] for one, held in values.items() if held and len(held) == 1}
+    for raw, masked in zip(*parts):
+        if network_redirect(raw, masked):
+            return False
+        if redirects_are_harmless(raw, masked):
+            continue
+        targets = [expanded(target, single) for target in redirect_targets(raw, masked) if target != "/dev/null"]
+        if depth or not targets or re.search(r">&(?!\d)|>\(", masked) or any(
+                re.search(r"[$`*?\[~]", target) for target in targets):
+            return False
+    return all(only_reads(part, values, depth + 1) for part, _ in inner)
+
+
+def reads_while_waiting(cmd) -> tuple[bool, str]:
+    """(True, "") when a shell command may run while a question waits: it only reads, as shell_is_read_only or, with
+    its pipes, globs, variables, loops and `sed` ranges, as only_reads has it, and it neither runs a substitution
+    (`$(…)`, backticks, `<(…)`) nor redirects into a file; else (False, the first segment that alone would not pass,
+    or the whole command when each would)."""
+    if not isinstance(cmd, str):
+        return shell_is_read_only(cmd)
+
+    def passes(text):
+        if shell_is_read_only(text)[0]:
+            return True
+        try:  # one level down, only_reads takes no redirect into a file
+            return not shell_commands(text)[1] and only_reads(text, depth=1)
+        except Unread:
+            return False
+
+    if passes(cmd):
+        return True, ""
+    parts = split_segments(cmd)
+    return False, next((raw.strip() for raw in (parts[0] if parts else ()) if raw.strip() and not passes(raw)),
+                       cmd.strip())
+
+
 def shell_command(tool_input) -> str | None:
     """The command text of a shell tool call, or None when the input carries none.
 
@@ -10299,7 +11887,7 @@ def is_mutating(runtime, tool_name, tool_input) -> tuple[bool, str]:
         cmd = shell_command(tool_input)
         if cmd is None:
             return True, ""
-        ok, segment = shell_is_read_only(cmd)
+        ok, segment = reads_while_waiting(cmd)
         return (not ok), segment
     return True, ""
 
@@ -10557,35 +12145,39 @@ def turn_lead(root, run, runtime, payload, verb=None):
 
 def grant_reach(root, runtime, session, records, asked=None, claim=None, took=None):
     """Roles belong to host/session pairs. The asker stays a member when a bound Run lead takes over. A Watch needs no
-    Run: the conversation whose Watch here is open (watch_over: not closed, taken over or expired) leads the mandate
+    Run: the conversation whose Watch here is open (open_watches: not closed, taken over or expired) leads the mandate
     it asked for that Watch (its record's `mandate`), when that grant is card alone with no path (card_only), so its
     Card calls pass and nothing else does. `asked`, when given, gets for each plan's grant (no Turn's or Watch's) that
     the asker reaches only as a member, leading none of its Runs, for take_lead and lead_refusal: {"run", "lead"} when
     another conversation is the bound lead of one of them, else {"runs", "root"}: the IDs of those that name no lead
     (none when it started none) and `root`. A grant one of whose Runs has peers that cannot be read, or a lead not
-    bound yet, gets nothing. With `claim` (active_grants' call that may take a Run over: a function that gives the
+    bound yet, gets {"joining": that Run}, and one that started none while a Run cannot be read (unread_run), which may
+    be its own, {"unread": the path}: neither lets the asker lead. With `claim` (active_grants' call that may take a Run over: a function that gives the
     Cards the caller names as its own work, asked at most once), a plan's Run whose lead's conversation is gone (ended,
     or on Codex idle: lead_ended) passes to the caller first (take_ended), and `took` gets {run, peer, from} for that
     grant."""
     if runtime not in ("claude", "codex") or not isinstance(session, str) or not session:
         return {}
-    caller, claimed = (runtime, session), []
+    caller, claimed, told = (runtime, session), [], []
 
     def claims():
         if not claimed:
             claimed.append(claim())
         return claimed[0]
+
+    def recorded():  # the ledger is read once for every Run, and only when a Run's items carry no Card
+        if not told:
+            told.append(recorded_cards(root))
+        return told[0]
     reach = {record["id"]: "member" for record in records if (record.get("host"), record.get("session")) == caller}
     watched = [record["id"] for record in records if record["id"] in reach and card_only(record.get("grant"))
                and record["grant"].get("paths") == []]
     if watched:
-        now, here = time.time(), os.path.realpath(root)
-        mandates = {watch.get("mandate") for watch in watch_records() if (watch["host"], watch["session"]) == caller
-                    and os.path.realpath(watch["project"]) == here and not watch_over(watch, now)}
+        mandates = {watch.get("mandate") for watch in open_watches(runtime, session, root)}
         reach.update((ident, "lead") for ident in watched if ident in mandates)
     wanted = {record["id"] for record in records}
     turns = {record["id"] for record in records if record.get("grant", {}).get("turn")}
-    askers, unknown, others, runs = set(reach), set(), {}, {}
+    askers, unknown, others, runs = set(reach), {}, {}, {}
     for name, data in project_runs(root) if wanted else ():
         report = data.get("report")
         if not isinstance(report, str) or report not in wanted:
@@ -10596,10 +12188,10 @@ def grant_reach(root, runtime, session, records, asked=None, claim=None, took=No
             runs.setdefault(report, []).append(name)  # started, and no conversation joined it yet
             continue
         except (OSError, ValueError, AttributeError):
-            unknown.add(report)
+            unknown[report] = name
             continue
-        taken = take_ended(root, name, data, peers, caller, claims) if claim is not None and report not in turns \
-            else None
+        taken = take_ended(root, name, data, peers, caller, claims, recorded) \
+            if claim is not None and report not in turns else None
         if taken is not None:
             peers = taken[0]
             if took is not None:
@@ -10612,7 +12204,7 @@ def grant_reach(root, runtime, session, records, asked=None, claim=None, took=No
                 and (entry.get("runtime"), entry.get("session")) != caller:
             others.setdefault(report, []).append((name, lead))
         else:
-            unknown.add(report)
+            unknown[report] = name
         if bound_lead(peers, runtime, session) and (report not in turns or isinstance(data.get("turn"), dict)):
             reach[report] = "lead"
         elif any(isinstance(entry, dict) and not entry.get("bind") and (entry.get("runtime"), entry.get("session")) == caller
@@ -10620,12 +12212,39 @@ def grant_reach(root, runtime, session, records, asked=None, claim=None, took=No
             reach.setdefault(report, "member")
     if asked is not None:
         # A Turn's Run is opened with its lead named (turn open); a Watch's mandate needs no Run.
-        for ident in askers - turns - unknown - set(watched):
+        for ident in askers - turns - set(watched):
             if reach.get(ident) == "member":
                 led = sorted(others.get(ident, []))
-                asked[ident] = {"run": led[0][0], "lead": led[0][1]} if led else {"runs": sorted(runs.get(ident, [])),
-                                                                                  "root": root}
+                unread = unread_run(root) if ident not in unknown and not led and ident not in runs else None
+                asked[ident] = {"joining": unknown[ident]} if ident in unknown else {"unread": unread} if unread else \
+                    {"run": led[0][0], "lead": led[0][1]} if led else {"runs": sorted(runs.get(ident, [])), "root": root}
     return reach
+
+
+def unread_run(root):
+    """The path under the ledger of the project at `root` that keeps the gate from telling every Run that started: the
+    `runs` directory, or a `run.json` that is there and holds no Run it can read; None when each can be read. A Run's
+    directory without a run.json is one being made, and no ledger yet is no Run."""
+    runs = os.path.join(root, LEDGER, "runs")
+    try:
+        names = sorted(name for name in os.listdir(runs) if RUN_ID.fullmatch(name))
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return runs
+    for name in names:
+        path = run_paths(root, name)[1]
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+            if isinstance(data, dict) and data.get("id") == name:
+                continue
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            pass
+        return path
+    return None
 
 
 def relative_parts(path, root):
@@ -10674,7 +12293,10 @@ class Place:
     @property
     def temporary(self):
         if self._temporary is False:
-            self._temporary = unique(os.path.realpath(path) for path in (os.environ.get("TMPDIR"), "/tmp") if path)
+            # A TMPDIR set to the home directory, or to one that holds it, is no place for temporary files alone: what
+            # lies there is the person's, and none of it is read or written as temporary.
+            named, home = os.path.realpath(temporary_folder()), os.path.realpath(os.path.expanduser("~"))
+            self._temporary = unique(([] if inside(home, [named]) else [named]) + [os.path.realpath("/tmp")])
         return self._temporary
 
     def fold(self, name):
@@ -11024,7 +12646,7 @@ def write_landing(runtime, payload, project):
     hit = protected_hit([place for place in places if not unread_place(place)], roots)
     if hit:
         return "ledger", ("ledger", LEDGER_REASON.format(shown(hit)))
-    rule, reason = written_unread(places, readable, roots)
+    rule, reason = written_unread(places, readable, roots, payload)
     return ("unplaced", (rule, reason)) if reason else ("elsewhere", None)
 
 
@@ -11052,13 +12674,43 @@ def unread_reach(places, roots):
     return None
 
 
-def written_unread(places, readable, roots):
+def written_unread(places, readable, roots, payload):
     """(rule, reason) for a write the gate cannot place that could reach what only it writes (unread_reach, or a
-    command it cannot read at all), else (None, None)."""
+    command it cannot read at all), else (None, None). The reason names the word and why it is not read
+    (unread_why)."""
     target = unread_reach(places, roots)
     if target is None and readable:
         return None, None
-    return "write-unread", UNPLACED_REASON.format(" (`{}`)".format(shown(target, 80)) if target else "")
+    return "write-unread", UNPLACED_REASON.format(" (`{}`: {})".format(shown(target, 80), unread_why(
+        target, shell_command(payload.get("tool_input")) or "")) if target else "")
+
+
+def unread_why(target, command):
+    """Why the write target `target` of the shell text `command` cannot be read, for its refusal: the first variable
+    left in it, and how the command sets it."""
+    if re.search(r"\$\(|`", target):
+        return "it holds a substitution, which the gate does not run"
+    text = heredoc_bodies_out(command)[0]
+    for name in re.findall(r"\$\{?([A-Za-z_]\w*)", target)[:1]:
+        values = re.findall(r"(?<![\w$-])" + name + r"\+?=(\S*)", text)
+        if re.search(r"\b(?:for|select)\s+" + name + r"\b", text):
+            return "`{}` is a loop's variable, read only when the loop's words are written out and nothing else sets it".format(
+                name)
+        if not values:
+            return "`{}` is not set in this command".format(name)
+        if len(values) > 1:
+            return "`{}` is set more than once".format(name)
+        if re.search(r"\$\(|`", values[0]):
+            return "`{}` is set from a substitution".format(name)
+        ends, told = [], []
+        parts = split_segments(text.replace(">|", "> "), ends)
+        if parts and variable_settings(text, parts, ends, told) is None and told:
+            return "`{}` is set, but `{}` beside it may set it again: {}".format(name, shown(told[0], 60), (
+                "name that program by a plain word, or by a variable set once, on its own, to one"
+                if "$" in told[0][:2] and told[0] != "${" else "write the path out"))
+        return ("`{}` is set where the gate cannot follow it: to no literal path, in a loop, a test or a subshell, "
+                "or after `&&` in another list".format(name))
+    return "the shell builds a part of it, or of a `cd` before it"
 
 
 def write_places(runtime, payload):
@@ -11115,7 +12767,9 @@ def text_places(text, cwd):
     literal directory before it (unread_place: that directory, None, the target as written) that ledger_guard
     weighs; with the glob in the last part, its pattern in its directory. One whose rest may climb out (climbs), or
     whose matches are too many to read, has no directory. Nor has a target that cannot be read whole, whatever its
-    literal start, nor any target after a cd the gate could not follow: the rest is unread and may climb anywhere."""
+    literal start, nor a relative one after a cd the gate could not follow: the rest is unread and may climb anywhere. A
+    writer behind the shell's own words (`do rm x`, `{ rm x; }`: behind_shell_words) is read where its target is plain;
+    one built from a loop's variable is none."""
     ends = []
     parts = split_segments(text.replace(">|", "> "), ends)
     if parts is None:
@@ -11123,16 +12777,27 @@ def text_places(text, cwd):
     here, stack, lost, places, readable = os.path.realpath(cwd), [], False, [], True
     literal = lambda word: bool(word) and not re.search(r"[$`\\]|^~[^/]", word)
     path_of = lambda word: os.path.join(here, os.path.expanduser(word.translate(UNMARKED)))
-    known, plain = {}, not may_reassign(text, parts[0])
+    astray = lambda word: lost and not os.path.isabs(path_of(word) if word.startswith("~") else word)
+    known, nested, lent = {}, 0, set()  # lent: the names an assignment after `&&` sets, for the rest of its list
+    looped, loops = {}, {}  # looped: a loop's name -> the literal words it takes (loop_words); loops: how many set it
+    settings = variable_settings(text, parts, ends)
     for at, (raw, masked) in enumerate(zip(*parts)):
-        try:
-            words = [word.strip("(){}") for word in shlex.split(quoted_literally(raw))]
-        except ValueError:
-            words = None
-        words = [word for word in words or [] if word]
-        plain = plain and not re.search(r"[(){}]", masked) and not set(words[:1]) & set(SHELL_WORDS + SHELL_HEADS)
-        if plain and (at == 0 or ends[at - 1] in (";", "\n")) and ends[at] not in ("|", "&"):
-            literal_values(words, text, known)
+        words = segment_words(raw)
+        before, nested = nested, shell_nesting(masked, nested)
+        name, taken = loop_words(raw)
+        if name:
+            loops[name] = loops.get(name, 0) + (taken is not None)
+            looped[name] = looped.get(name, []) + (taken or [])
+        if at and ends[at - 1] not in ("&&", "|") and not before:  # inside a loop or a group the list goes on
+            for name in lent:
+                known.pop(name, None)
+            lent = set()
+        if settings and before == nested == 0 and stands_alone(at, masked, ends):
+            held = set(known)
+            literal_values(words, text, known, settings)
+            lent |= set(known) - held if at and ends[at - 1] == "&&" else set()
+        if words and words[0].startswith("$"):  # `X=cd; $X ..` goes there too
+            words = expanded(words[0], known).split() + words[1:]
         if words[:1] in (["cd"], ["pushd"], ["popd"]):
             if words[0] == "popd":
                 here = stack.pop() if stack else here
@@ -11146,15 +12811,20 @@ def text_places(text, cwd):
                 stack.append(here)
             here = os.path.realpath(path_of(target))
             continue
-        targets = shell_write_targets(raw) if words or raw.strip() else []
-        if words[:1] == ["find"] and any(flag in words for flag in ("-delete", "-exec", "-execdir")) \
-                and not find_reads(words):
-            targets += [word for word in words[1:] if not word.startswith(("-", "!"))][:1]
+        targets = (shell_write_targets(raw) if words or raw.strip() else []) + find_targets(words)
+        inner = behind_shell_words(raw, masked)
+        if inner != raw:  # in a loop, a test or a group: only what the text names plainly
+            named = [one for target in shell_write_targets(inner) + find_targets(segment_words(inner))
+                     for one in each_word(expanded(target, known), looped, loops, settings)]
+            targets += [target for target in named if target not in targets and literal(expanded(target, known))
+                        and not astray(expanded(target, known)) and not (
+                            re.search(r"[*?\[]", target) and climbs(target))]
         if words is None or (not words and raw.strip()):
             readable = readable and not targets
             continue
-        for target in [expanded(target, known) for target in targets if target]:  # `sed -i ''`: a suffix, no file
-            if lost or not literal(target):  # what the rest holds is unread: it may climb out with `..`
+        for target in [one for target in targets if target  # `sed -i ''`: a suffix, no file
+                       for one in each_word(expanded(target, known), looped, loops, settings)]:
+            if astray(target) or not literal(target):  # what the rest holds is unread: it may climb out with `..`
                 places.append((None, None, target.translate(UNMARKED)))
                 continue
             path = path_of(target)
@@ -11173,6 +12843,57 @@ def text_places(text, cwd):
                 continue
             places.append(os.path.realpath(path))
     return places, readable
+
+
+def loop_words(raw):
+    """(name, words) of a segment that opens a `for` loop: the words it goes over when each stands written out (no
+    expansion, glob, brace or `~`), else None for them; (None, None) for any other segment."""
+    found = re.match(r"\s*(?:(?:then|do|else|!|time|\{|\()\s*)*for\s+([A-Za-z_]\w*)(?:\s+in\b(.*))?$", raw, re.S)
+    if not found:
+        return None, None
+    if found[2] is None or re.search(r"[$`\\*?\[{~]", found[2]):
+        return found[1], None
+    try:
+        return found[1], shlex.split(found[2]) or None
+    except ValueError:
+        return found[1], None
+
+
+def each_word(target, looped, loops, settings):
+    """`target` once with each word of the loops whose variables it holds (loop_words), at most LOOP_PLACES; [target]
+    when one of them is no loop's, or anything but loops over words written out sets it (`settings`' counts:
+    variable_settings), or arithmetic stands in the text, which may set it unseen."""
+    names = set(re.findall(r"\$\{?([A-Za-z_]\w*)", target))
+    if not names or not settings or settings["bare"] or not all(
+            looped.get(name) and settings["counts"].get(name) == loops.get(name) for name in names):
+        return [target]
+    found = [target]
+    for name in sorted(names):
+        found = [expanded(one, {name: word}) for one in found for word in dict.fromkeys(looped[name])]
+        if len(found) > LOOP_PLACES:
+            return [target]
+    return found
+
+
+def behind_shell_words(raw, masked):
+    """The command of a segment of split_segments behind the shell's own words that may stand before it (`do`, `then`,
+    `{`, `(`, `!`, `time` and the like), and without a parenthesis that closes a subshell opened before it; `raw` as it
+    stands when there is none."""
+    found = re.match(r"\s*(?:(?:if|then|elif|else|while|until|do|time|!|\{)\s+|\(\s*)+", masked)
+    start, kept, depth = found.end() if found else 0, [], 0
+    for char, shape in zip(raw[start:], masked[start:]):
+        depth += (shape == "(") - (shape == ")")
+        kept.append(" " if depth < 0 else char)
+        depth = max(depth, 0)
+    return "".join(kept)
+
+
+def find_targets(words):
+    """Where the words of a `find` that does not only read (find_reads) begin to look, as a write's target; [] for any
+    other command."""
+    if words[:1] != ["find"] or not {"-delete", "-exec", "-execdir"}.intersection(words) or find_reads(words):
+        return []
+    return [word for word in words[1:] if not word.startswith(("-", "!"))][:1]
 
 
 def find_reads(words):
@@ -11223,10 +12944,11 @@ def glob_places(path):
 
 
 def expanded(word, known):
-    """`word` with each `$NAME` and `${NAME}` of a variable `known` names replaced by its value."""
+    """`word` with each `$NAME` and `${NAME}` of a variable `known` names replaced by its value; not before `:` and a
+    letter, by which zsh takes a part of the value (`$f:h`, its directory)."""
     if not known or "$" not in word:
         return word
-    return re.sub(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))",
+    return re.sub(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))(?!:[A-Za-z])",
                   lambda found: known.get(found[1] or found[2], found[0]), word)
 
 
@@ -11250,28 +12972,196 @@ def may_reassign(text, segments):
                         re.sub(r"[\\'\"(){}]", " ", segment)) for segment in segments)
 
 
-def literal_values(words, text, known):
-    """Read into `known` the variables a command of nothing but assignments sets (`NAME=value`), the shell's words
-    of a command that runs where text_places found it: at the top level of `text`, unconditionally, and with
-    nothing in `text` that may set a variable unseen (may_reassign). A value counts when it is a literal path (no
-    expansion but of a variable `known` already holds, no glob, no `~`, not empty) and its name stands nowhere else
-    in `text` but as `$NAME` or `${NAME}`: a second assignment, a loop's or a read's name, `${NAME:=…}` or an
-    `unset` make it one the gate does not read."""
-    assigns = words
+def shell_nesting(masked, nested):
+    """How many loops, conditionals, groups and subshells are open after a segment (split_segments' masked one), with
+    `nested` open before it; None, and so from there on, where the count cannot follow (a `case`, whose patterns
+    close parentheses none opened)."""
+    if nested is None:
+        return None
+    text = re.sub(r"[\w.-]+\s*\(\s*\)", " ", re.sub(r"\$\{\w+\}", "", masked))  # `name() {` opens a group
+    nested += text.count("(") - text.count(")")
+    for word in text.split():
+        word = word.strip("()")
+        if word == "case":
+            return None
+        if word in ("if", "while", "until", "for", "select", "{"):
+            nested += 1
+            if word in ("for", "select"):
+                break
+        elif word in ("fi", "done", "esac", "}"):
+            nested -= 1
+        elif word not in ("then", "do", "else", "elif", "!", "time", ""):
+            break
+    return nested if nested >= 0 else None
+
+
+# The shell's own commands that set the variable a word names, and those that may set any, unseen (variable_settings).
+NAME_SETTERS = {"read", "declare", "typeset", "local", "export", "readonly", "mapfile", "readarray", "getopts", "let",
+                "vared", "zparseopts", "unset", "integer", "float"}
+ANY_SETTERS = {"eval", "source", ".", "trap", "alias", "enable", "autoload", "zmodload"}
+# A word that makes a variable's value no plain program: one of those, or one before which another command may stand.
+NO_PROGRAM = NAME_SETTERS | ANY_SETTERS | {"printf", "print", "command", "builtin", "exec", "noglob", "nocorrect", "-p",
+                                           "function", "coproc", "cd", "pushd", "popd"}
+
+
+def names_program(value):
+    """True when a command word that is a variable of this value runs a program and no builtin that may set a variable:
+    its first word is a path, or it is plain words, none of NO_PROGRAM."""
+    words = value.split()
+    if not words or re.search(r"\$\(|`", value):
+        return False
+    if "/" in re.sub(r"\$\{[^}]*\}|\$\w+", "", words[0]):
+        return True
+    return not re.search(r"[$\\*?\[{~<>]", value) and not NO_PROGRAM.intersection(words)
+
+
+def unsure_program(names, counts, parts, ends):
+    """The first of `names`, variables that stand as command words in a shell text (its segments `parts` and what ended
+    them, `ends`: split_segments), that may hold no plain program there, or None. One is sure once a command of nothing
+    but assignments, outside any loop, test or subshell, set it to one (names_program), this once by `counts`; after
+    `&&`, for the rest of that list. A word of it anywhere before is unsure: an empty variable makes the next word the
+    command."""
+    sure, lent, nested = set(), set(), 0
+    for at, (raw, masked) in enumerate(zip(*parts)):
+        before, nested = nested, shell_nesting(masked, nested)
+        if at and ends[at - 1] not in ("&&", "|") and not before:  # inside a loop or a group the list goes on
+            sure, lent = sure - lent, set()
+        for name in sorted(names - sure):
+            if counts.get(name) != 1 or re.search(r"\$\{?" + name + r"(?!\w)", raw):
+                return name
+        if before == nested == 0 and stands_alone(at, masked, ends):
+            words = segment_words(raw)
+            words = words[1:] if words[:1] == ["export"] else words
+            if words and all(ASSIGNMENT.match(word) for word in words):
+                given = {word.partition("=")[0] for word in words if names_program(word.partition("=")[2])} & names
+                sure, lent = sure | given, lent | (given if at and ends[at - 1] == "&&" else set())
+    return None
+
+
+def segment_words(raw):
+    """The shell's words of one raw segment of split_segments, its groups' parentheses and braces off; [] when they
+    cannot be read."""
+    try:
+        words = [word.strip("()" if "${" in word else "(){}") for word in shlex.split(quoted_literally(raw))]
+    except ValueError:
+        return []
+    return [word for word in words if word]
+
+
+def stands_alone(at, masked, ends):
+    """True when the segment `at` of split_segments (its `masked` text, what ended each, `ends`) is a command the shell
+    runs itself, after what stands before it: no part of a pipe, no background job, no parenthesis, not after `||`."""
+    return not re.search(r"[()]", masked) and (at == 0 or ends[at - 1] in (";", "\n", "&&", "&")) \
+        and ends[at] not in ("|", "&")
+
+
+def variable_settings(text, parts, ends, told=None):
+    """What literal_values asks of the shell text `text` (its bodies out; `parts` and `ends`: split_segments'): None
+    when something in it may set a variable the text does not name (`told`, a list, then gets that command's word as
+    written); else {counts, bare}. `bare` True: a name counts
+    only when it stands nowhere else in the text. That holds for a text without any word that may set a variable
+    (may_reassign, which errs toward trusting nothing), as it always did. Any other text is read by its commands
+    (shell_commands), and `counts` says how often they set each name: assignments, a loop's or a read's name, the
+    builtins of NAME_SETTERS, `${NAME:=…}`. A substitution runs in a subshell and sets nothing here. None there for a
+    command of ANY_SETTERS, a function's definition by the word `function` (the body of `name() {` is read as the
+    commands it holds), a command word the shell builds (a path is a program, no
+    builtin, and so is a variable set once to a program before it: unsure_program), and a name it builds."""
+    trusted = not may_reassign(text, parts[0])
+    counts, programs = {}, set()
+
+    def unseen(word):
+        if told is not None:
+            told.append(word)
+        return False
+
+    def add(word):
+        found = re.match(r"[A-Za-z_]\w*", word)
+        if found:
+            counts[found[0]] = counts.get(found[0], 0) + 1
+
+    def follow():
+        plain = HERE_OTHER.sub(" ", HERE_DOCUMENT.sub(" ", text))
+        if re.search(r"\$\{[\s|]|\$\{[!(][^}]*=", plain):  # `${ …;}` runs here, `${!N:=…}` sets what N names
+            return unseen("${")
+        for name, other in re.findall(r"\{([A-Za-z_]\w*)\}[<>]|\$\{([A-Za-z_]\w*):?=", plain):
+            add(name or other)
+        for words, operator, _ in shell_commands(plain)[0]:
+            while words and words[0][0] in SHELL_WORDS and words[0][0] not in ("[[", "coproc"):
+                words = words[1:]
+            if words and words[0][0] in ("for", "select"):
+                add(words[1][1] if len(words) > 1 else "")
+                continue
+            if not words or words[0][0] in ("case", "[["):
+                continue
+            while words and re.match(r"[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=", words[0][0]):
+                add(words[0][0])
+                words = words[1:]
+            while words and words[0][1] in ("command", "builtin", "exec", "noglob", "nocorrect", "-p"):
+                words = words[1:]
+            if not words:
+                continue
+            raw, name, literal = words[0]
+            if operator == "(" and literal and len(words) == 1 and name not in ANY_SETTERS:
+                continue  # `name() { …; }`: what its body sets is read here like any other command
+            if operator == "(" or name in ANY_SETTERS or name in ("function", "coproc"):
+                return unseen(name)
+            if not literal:
+                held = re.fullmatch(r"(\"?)\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})\1", raw)
+                if held:
+                    programs.add(held[2] or held[3])
+                elif operator != ")" and ("/" not in raw or re.search(r"\$\(|`", raw)):
+                    return unseen(raw)
+                continue
+            if name in ("printf", "print"):
+                at = next((i for i, word in enumerate(words) if word[1].startswith("-v")), None)
+                words = words[:1] + ([] if at is None else words[at + 1:at + 2] if words[at][1] == "-v" else [
+                    (words[at][0], words[at][1][2:], words[at][2])])
+            elif name not in NAME_SETTERS:
+                continue
+            elif any(re.match(r"-\w*n", word[1]) for word in words[1:]) and name in ("declare", "typeset", "local"):
+                return unseen(name)  # a name that stands for another one
+            for raw, plainly, literal in words[1:]:
+                if not literal and not ASSIGNMENT.match(raw):
+                    return unseen(name)
+                if name not in ("export", "readonly") or ASSIGNMENT.match(raw):  # `export NAME` alone sets nothing
+                    add(plainly)
+        unsure = unsure_program(programs, counts, parts, ends)
+        return True if unsure is None else unseen("$" + unsure)
+    try:
+        followed = follow()
+    except Unread:
+        followed = False
+    if not followed and not trusted:
+        return None
+    return {"counts": counts if followed else {}, "bare": not followed or re.search(r"\(\(|\$\[", text) is not None}
+
+
+def literal_values(words, text, known, settings):
+    """Read into `known` the variables a command of nothing but assignments sets (`NAME=value`, behind `export` too),
+    the shell's words of a command that runs where text_places found it: at the top level of `text`, unconditionally
+    or for the rest of its `&&` list, and with nothing in `text` that may set a variable unseen (`settings`,
+    variable_settings). A value counts when it is a literal path (no expansion but of a variable `known` already
+    holds, no glob, no `~`, not empty), the shell does not set the name itself, and the text sets it this once: by
+    `settings`' counts or, beside arithmetic or in a text not followed, because the name stands nowhere else in
+    `text` but as `$NAME` or `${NAME}`. A second assignment, a loop's or a read's name, `${NAME:=…}` or an `unset`
+    make it one the gate does not read."""
+    assigns = words[1:] if words[:1] == ["export"] else words
     if not assigns or not all(ASSIGNMENT.match(word) for word in assigns):
         return
     for word in assigns:
         name, _, value = word.partition("=")
         value = expanded(value, known)
         once = len(re.findall(r"(?<![\w$])(?<!\$\{)" + name + r"(?!\w)", text)) == 1 \
-            and not re.search(r"\$\{[#!]?" + name + r"[^}\w]", text)
+            and not re.search(r"\$\{[#!]?" + name + r"[^}\w]", text) or \
+            not settings["bare"] and settings["counts"].get(name) == 1
+        once = once and name not in ("PWD", "OLDPWD", "REPLY", "MAPFILE", "OPTARG", "OPTIND", "RANDOM", "SECONDS")
         if once and value and not re.search(r"[$`\\*?\[]|^~", value):
             known[name] = value
         else:
             known.pop(name, None)
 
 
-def heredoc_bodies_out(command, quoted=False, alone=False):
+def heredoc_bodies_out(command, quoted=False, alone=False, seen=None):
     """(command, readable): the command without its here-documents' bodies, which are data, not commands (a command
     substitution in an unquoted body is read no more than one anywhere else). With `quoted`, without the bodies of
     the quoted ones only: an unquoted body, which the shell expands, stays as it stands. Only an operator the shell
@@ -11282,12 +13172,14 @@ def heredoc_bodies_out(command, quoted=False, alone=False):
     ends inside a quote or in an escaped newline (the body begins after a later line).
     With `alone` every line is read alone, as the gate read them before it carried the quote state: an operator
     on its own line has a body, whatever the lines before left open and whatever follows its delimiter, and the
-    answer is always readable. write_places reads that text beside the other, so nothing it placed is lost."""
+    answer is always readable. write_places reads that text beside the other, so nothing it placed is lost.
+    `seen`, a list, takes each body placed: (its operator's line, the operator's match, the body's first line, the line
+    after its delimiter), counted in the command's own lines."""
     if "<<" not in command:
         return command, True
     lines, out, i, quote, readable = command.split("\n"), [], 0, None, True
     while i < len(lines):
-        line = lines[i]
+        line, at = lines[i], i
         out.append(line)
         i += 1
         found = [one for one in HERE_DOCUMENT.finditer(line) if here_operator(line, one.start())
@@ -11303,6 +13195,8 @@ def heredoc_bodies_out(command, quoted=False, alone=False):
             if quoted and not one[2]:
                 out += lines[body:i + 1]
             i += 1  # the delimiter's own line
+            if seen is not None:
+                seen.append((at, one, body, i))
     return "\n".join(out), readable
 
 
@@ -11905,7 +13799,7 @@ def turn_contract(text):
             pairs = [pair.strip().partition("=") for pair in value.split(",")]
             roles = {role.strip(): name.strip() for role, _, name in pairs}
             return roles if all(equal and name.strip() for _, equal, name in pairs) and len(roles) == len(pairs) \
-                and set(roles) <= set(TURN_ROLES) else None
+                and set(roles) <= set(TURN_ROLES) | set(RETIRED_ROLES) else None
         if key == "Release":
             return value if RELEASE_FORM.fullmatch(value) else None
         return value or None
@@ -12623,7 +14517,7 @@ def segment_class(tokens, is_gate):
                 found = option_words(rest[1:], (set(), {"--run": "", "--item": "", "--git-dir": "dir",
                                                          "--work-tree": "dir"}), operands=False)
                 return found and (("snapshot",), [], found[2], False, [])
-            return ("gate", [], [], False, []) if word in GATE_WORDS else None
+            return ("gate", [word], [], False, []) if word in GATE_WORDS else None
         name = script.rsplit("/", 1)[-1]
         kind = ("build" if name == "build.py" else "check" if name.startswith("check_") and name.endswith(".py")
                 else "test" if name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
@@ -12849,8 +14743,14 @@ def keep_directory(name, cwd):
     linked = bool(common) and os.path.basename(common) == ".git" and os.path.realpath(os.path.dirname(common)) == root
     if root and (inside(path, [root]) or linked):
         return path, None
+    # A copy taken out of the repository (an earlier version exported to a scratch folder) is refused: the refusal
+    # says how to run that version with its output kept, as a linked work tree under the ledger.
     return None, ("`--cwd {}` is neither the project's root or a directory inside it nor a linked work tree of its "
-                  "repository; nothing was run.".format(name))
+                  "repository; nothing was run. To run an earlier version, check it out as one: "
+                  "`git worktree add --detach .ddl/trees/<name> <commit>`, give `--cwd .ddl/trees/<name>` the same "
+                  "way, and `git worktree remove .ddl/trees/<name>` after. Keep results outside that tree, or look "
+                  "there with `git status --ignored` before you remove it: Git stops for changed or untracked files "
+                  "left in it, but deletes the files it ignores without stopping.".format(name))
 
 
 def kept_elsewhere(command, cwd):
@@ -13319,6 +15219,19 @@ def gh_kind(words):
     return {"pr": "pr", "issue": "card", "label": "card"}.get(verb)
 
 
+def reads_elsewhere(words, records):
+    """True for the words of a gh call that only reads issues, labels or pull requests (gh_reads) of a repository it
+    names by one literal `--repo` that is neither a repository of the grants `records` (card_repository,
+    `## GitHub`) nor, for its issues, DDL's public one, whose issues are read by `watch public` alone. Such a call is
+    no Card or pull request call of theirs: the host decides it, as it does without a mandate."""
+    repo = repo_named(words)
+    if not repo or not REPO_NAME.fullmatch(repo) or not gh_reads(words) or gh_kind(words) not in ("pr", "card"):
+        return False
+    own = {str(name).casefold() for record in records for name in (card_repository(record), record["grant"].get("github"))
+           if name}
+    return repo not in own and not (gh_kind(words) == "card" and repo == NOTE_REPOSITORY.casefold())
+
+
 def gh_plain(tokens, depth=0):
     """The words of the gh call a segment runs unchanged, from `gh` on, else None: `gh …` itself, behind `command`,
     `exec` or `time` alone (GH_PLAIN, without an option), or as the one literal command, with no separator and no
@@ -13392,8 +15305,9 @@ def gh_refusal(command, parts, pulls, cards, child, grants):
     Then a `gh pr` call (pulls) or a `gh issue` or `gh label` call (cards) anywhere but as a segment of its own that
     gh_plain reads, the only place where shell_grant judges its shape: behind any other wrapper or runner, in keep, in
     a substitution, in words that are not literal (pr_call or card_call with `plain` False: their lead's and shape's
-    reasons). So no call of these classes is left to the host, whose own rules may allow it. `parts` is the literal
-    reading of the command's segments, or None."""
+    reasons). So no call of these classes is left to the host, whose own rules may allow it, but a read of another
+    repository (reads_elsewhere), which is none of theirs. `parts` is the literal reading of the command's segments, or
+    None."""
     names = ", ".join(record["id"] for record in grants)
     calls, built = gh_calls(command, parts)
     rule = "grant-pr" if pulls else "grant-card"
@@ -13409,7 +15323,8 @@ def gh_refusal(command, parts, pulls, cards, child, grants):
             return rule, GH_ALIAS.format(shown(" ".join(words[:3]), 80), names)
     for text, words, plain in calls:
         kind = gh_kind(words)
-        if not plain and (kind == "pr" and pulls or kind == "card" and cards):
+        if not plain and (kind == "pr" and pulls or kind == "card" and cards) and not reads_elsewhere(
+                words, pulls + cards):
             call, records = (pr_call, pulls) if kind == "pr" else (card_call, cards)
             return "grant-" + kind, call(words, records, child, None, None, plain=False, text=text)[1]
     return None
@@ -13458,8 +15373,8 @@ def card_call(words, cards, child, resolved, place, plain=True, text=None):
     a runner's worker or another member is refused
     here when peer_guard has not refused it first), `--repo <owner>/<repo>` naming a grant's repository
     (card_repository: a Turn's Card repository, a plan's `## GitHub` one),
-    no `-R`, and a body file only as `--body-file <path>` inside the root and not protected, or for a create or a
-    comment under the /draft mandate in the temporary directory (body_place) (`-F`, `--recover` and stdin are
+    no `-R`, and a body file only as `--body-file <path>` inside the root and not protected, or in the temporary
+    directory (body_place) (`-F`, `--recover` and stdin are
     refused: they would carry what the call does not show). `gh issue create` carries one label, in
     `--label` or `-l` (comma-separated values too), a role the notebook names now (card_roles; else CARD_LABEL), so
     that every Card is made with its state and who moves next, and nothing else. `gh api` reaches the same issues by another
@@ -13531,9 +15446,11 @@ def card_shape(words, cards, resolved, place, plain, text, names):
     shown_repo = " | ".join(repos)
 
     def refuse(what):
+        if gh_reads(words) and words[1:2] == ["issue"]:
+            return None, CARD_READ_FORM.format(shown(what, 80), names, shown_repo)
         return None, CARD_FORM.format(shown(what, 80), names, shown_repo)
     if not plain or words[0] != "gh":
-        return None, refuse(text or " ".join(words[:3]))[1] + expanded_hint(text)
+        return None, refuse(text or " ".join(words[:3]))[1] + ("" if gh_reads(words) else expanded_hint(text))
     if repo_named(words) == NOTE_REPOSITORY.casefold():  # DDL's public repository: the receipt label alone
         receipts = receipt_grants(cards) if receipt_label_form(words) else []
         return (receipts[0]["id"], None) if receipts else (None, RECEIPT_ONLY.format(
@@ -13561,12 +15478,11 @@ def card_shape(words, cards, resolved, place, plain, text, names):
             return refuse(word)
         if option == "--repo":
             named.append(value)
-        if option in CARD_LABEL_OPTIONS:
+        if option in CARD_LABEL_OPTIONS or option == "--add-label":
             labels += [name.strip() for name in value.split(",")]
         if option == "--body-file" and protected_body(value, resolved, place):
             return None, BODY_FILE_PROTECTED.format(shown(value, 80), names)
-        if option == "--body-file" and any(not body_place(path, place, cards, (group, verb))
-                                           for path in resolved(value)):
+        if option == "--body-file" and any(not body_place(path, place) for path in resolved(value)):
             return refuse("--body-file " + value)
     if len(named) != 1 or named[0] not in repos:
         return refuse("--repo " + (" ".join(named) or "(none)"))
@@ -13575,6 +15491,12 @@ def card_shape(words, cards, resolved, place, plain, text, names):
     if len(targets) != int(needs_target) and not several or group == "issue" and not all(
             re.fullmatch(r"[1-9][0-9]*", target) for target in targets):
         return refuse(" ".join(targets) or "(missing target)")
+    text_of = notebook_file_text(place.project, place.root) if labels and group == "issue" and verb != "list" else ""
+    gone = retired_labels(text_of, named=False)
+    retired = next((name for name in labels if name.casefold() in gone), None) if verb != "list" else None
+    if retired:
+        return None, CARD_RETIRED.format(shown(text or " ".join(words), 80), names, retired, gone[retired.casefold()],
+                                         role_label(text_of, "Building"))
     if (group, verb) == ("issue", "create"):
         roles = card_roles(notebook_file_text(place.project, place.root))
         if len(labels) != 1 or labels[0].casefold() not in roles:
@@ -13587,7 +15509,8 @@ def lead_refusal(reason, covering, child):
     the repository the call names, when take_lead made it no lead: when it is no child agent and asked one of them as
     a plan's grant leading none of its Runs (grant_reach's `asked`), LEAD_JOIN for one whose Runs name no lead, with a
     run-join of each of them by the name lead_peer gives, or `run-start` when it started none; else LEAD_OTHER for one
-    whose Run another conversation leads; else `reason`."""
+    whose Run another conversation leads; else LEAD_UNREAD or LEAD_JOINING for one whose Run or lead is not known;
+    else `reason`."""
     facts = Facts(None, None, None, None, readers={"lead-asked": lambda f: lead_asked(covering, child)})
     said = table_row(facts, LEAD_REFUSAL_TABLE)[2]
     asked = facts.answer("lead-asked")
@@ -13599,7 +15522,25 @@ def lead_refusal(reason, covering, child):
     if said == "other-lead":
         state = asked[0]["asked"]
         return LEAD_OTHER.format(state["run"], asked[0]["id"], state["lead"], asked[0].get("host"))
+    for record in () if child else covering:  # who leads its Run is not known
+        state = record.get("asked") or {}
+        if "unread" in state:
+            return LEAD_UNREAD.format(state["unread"], record["id"])
+        if "joining" in state:
+            return joined_beside(record, state["joining"]) or LEAD_JOINING.format(state["joining"], record["id"])
     return reason
+
+
+def joined_beside(record, run):
+    """LEAD_BESIDE when the latest run-join of `run` as its lead by the conversation that asked the grant `record` ran
+    with something beside it (unread_join's `join-unread` ledger line); else None."""
+    rows = [event for event in ledger_rows(record.get("root"), ('"rule":"join-unread"',))
+            if event.get("rule") == "join-unread" and event.get("run") == run and event.get("lead") is True
+            and (event.get("host"), event.get("session")) == (record.get("host"), record.get("session"))]
+    if not rows or not isinstance(rows[-1].get("beside"), str) or record.get("host") not in RUNTIMES:
+        return None
+    return LEAD_BESIDE.format(rows[-1]["beside"], run, record["id"], dict(zip(RUNTIMES, GATE_SPELLED))[
+        record["host"]], rows[-1].get("peer"), record["host"])
 
 
 # lead_refusal's table: (name, conditions, what the refusal says).
@@ -13611,12 +15552,18 @@ LEAD_REFUSAL_TABLE = (
 
 
 def lead_asked(covering, child):
-    """(lead-asked, the records) of the grants `covering` toward a caller take_lead made no lead: join when it is no
-    child agent and asked a plan's grant whose Runs name no lead (grant_reach's `asked` with `runs`: those records);
-    other-lead when it asked one whose Run another conversation leads (those it asked); none otherwise."""
+    """(lead-asked, the records) of the grants `covering` toward a caller take_lead made no lead, a started Run first:
+    join when it is no child agent and asked a plan's grant whose started Runs name no lead (grant_reach's `asked` with
+    `runs`: those records); else other-lead when it asked one whose Run another conversation leads (those records);
+    else join when it asked one that started no Run (`runs` empty: those records) and none whose Run or lead is not
+    known (`unread`, `joining`); none otherwise."""
     asked = [] if child else [record for record in covering if "asked" in record]
-    joins = [record for record in asked if "runs" in record["asked"]]
-    return ("join" if joins else "other-lead" if asked else "none"), joins or asked
+    unknown = any("unread" in record["asked"] or "joining" in record["asked"] for record in asked)
+    joins = [record for record in asked if record["asked"].get("runs")]
+    others = [record for record in asked if "run" in record["asked"]]
+    waiting = [record for record in asked if record["asked"].get("runs") == [] and not unknown]
+    return ("join", joins) if joins else ("other-lead", others) if others else \
+        ("join", waiting) if waiting else ("none", asked)
 
 
 def lead_peer(runtime, session):
@@ -13632,13 +15579,23 @@ def take_lead(covering, child):
     (grant_reach's `asked`: `runs` and `root`), that record, after the conversation became that Run's lead as
     `run-join … --lead` makes one (join_change, by the name lead_peer gives, bound at once; a peer of that Run already
     keeps its name), with its member index and the `run-join` ledger line as a joined and bound lead has them. The
-    record then has reach lead and `took` {run, peer}, which the allow says (lead_said). Nothing is taken, and lead_refusal
-    says why, when a lead came first, the conversation is a peer of another open Run of that project, or anything
-    fails."""
+    record then has reach lead and `took` {run, peer}, which the allow says (lead_said). Only when no grant of
+    `covering` it asked has a started Run (`runs` not empty, another conversation's lead, one still joining, or a Run
+    that cannot be read and may be one: `joining`, `unread`), for the first plan's grant
+    it asked from whose report no Run has started yet (`runs` empty), that record with reach lead and nothing written:
+    until a Run starts, the asker is the only conversation that can lead it, so its call passes as the lead's, and the
+    first such call after run-start makes it the Run's lead. A started Run thus comes before a grant that started none.
+    Nothing is taken, and lead_refusal says why, when a lead came first, the conversation is a peer of another open Run
+    of that project, or anything fails."""
     if child:
         return []
+    waiting, started = [], False
     for record in covering:
         state = record.get("asked") or {}
+        if state.get("runs") == [] and state.get("root"):
+            waiting.append(record)  # its call passes under it only when no started Run covers the call
+            continue
+        started = started or bool(state)
         if len(state.get("runs") or ()) != 1 or not state.get("root"):
             continue
         root, run, runtime, session = state["root"], state["runs"][0], record.get("host"), record.get("session")
@@ -13653,7 +15610,8 @@ def take_lead(covering, child):
             if mine:
                 peers["lead"] = mine[0]
             else:
-                join_change(run, lead_peer(runtime, session), runtime, True, None, session=session)(peers)
+                join_change(run, lead_peer(runtime, session), runtime, True, None, session=session,
+                            since=mail_end(root, run))(peers)
             return True, peers["lead"]
         try:
             if runtime not in RUNTIMES or not isinstance(session, str) or not session \
@@ -13672,6 +15630,11 @@ def take_lead(covering, child):
         record.pop("asked", None)
         record.update(reach="lead", took={"run": run, "peer": peer})
         return [record]
+    for record in () if started else waiting:
+        if record.get("host") in RUNTIMES and isinstance(record.get("session"), str) and record["session"]:
+            record.pop("asked", None)
+            record.update(reach="lead")
+            return [record]
     return []
 
 
@@ -13709,7 +15672,8 @@ def lead_records(records):
 def taken_lead(covering, child):
     """(lead-taken, the records) of take_lead: took when the call made its conversation the lead of the one Run, naming
     no lead, of a plan's grant of `covering` it asked (that record; take_lead writes the Run's peers.json, the member
-    index and the ledger line); none otherwise, and for a child agent."""
+    index and the ledger line), or when it asked a plan's grant of `covering` from whose report no Run has started yet
+    (that record; nothing is written); none otherwise, and for a child agent."""
     taken = take_lead(covering, child)
     return ("took" if taken else "none"), taken
 
@@ -13820,19 +15784,122 @@ def lead_ended(root, peers):
     return name if last is None or time.time() - last >= LIVE_SECONDS else None
 
 
-def take_ended(root, run, data, peers, caller, claims):
+def run_cards(root, run, data, recorded=None):
+    """The Cards of the plan's Run `run` (run.json `data`): its items' `card` numbers; for a Run whose items carry none,
+    what the gate has on record of it, read without the network: the Cards its leads worked on (recorded_cards, or what
+    `recorded()` read of it already) and those of the pull request its mandate was approved on (approved_cards)."""
+    items = data.get("items") if isinstance(data.get("items"), list) else []
+    cards = {item["card"] for item in items if isinstance(item, dict) and type(item.get("card")) is int}
+    if cards:
+        return cards
+    return (recorded() if recorded else recorded_cards(root)).get(run, set()) | approved_cards(root, data)
+
+
+def recorded_cards(root):
+    """{Run: the Cards its leads worked on} by the ledger of the project at `root`: each Card of the project's own
+    repository (card_places) one of them wrote a holder line on, as a Stage or naming no work, or committed on a
+    `card/<n>-…` branch of. A Run's leads are its lead now and those its `lead-takeover` lines name, one that left the
+    Run since among them, and never a conversation that took such a name after that line. A conversation's
+    Card is of the Run, of those it is a bound peer of, that started last before its latest such line, or of its first
+    Run when that line came before it. {} when nothing can be read."""
+    try:
+        places, starts, peers, leads, latest = card_places(root), {}, {}, {}, {}
+        for run, data in project_runs(root):
+            try:
+                peers[run] = read_peers(root, run)
+            except (OSError, ValueError):
+                continue
+            leads[run] = [(peers[run].get("lead"), None)]
+            peers[run] =list(peers[run]["peers"].items()) + [(one["name"], one) for one in left_peers(peers[run])]
+            for _, entry in peers[run]:
+                if isinstance(entry, dict) and not entry.get("bind") and not entry.get("runner") and entry.get("session"):
+                    starts.setdefault((entry.get("runtime"), entry["session"]), []).append(
+                        (iso_seconds(data.get("startedAt")) or 0, run))
+        for event in ledger_rows(root, ('"kind":"owner"', '"kind":"commit"', '"kind":"lead-takeover"')):
+            kind, card, key = event.get("kind"), None, (event.get("host"), event.get("session"))
+            if kind == "lead-takeover" and event.get("run") in leads:
+                leads[event["run"]] += [(name, str(event.get("ts"))) for name in (event.get("from"), event.get("to"))
+                                        if isinstance(name, str)]
+            elif kind == "owner" and event.get("work") in ("Stage", None) \
+                    and card_place(event.get("repo"), places) == places[0]:
+                card = event.get("card")
+            elif kind == "commit" and event.get("repo") == ".git":  # this project's repository, no second one
+                branch = CARD_BRANCH.fullmatch(str(event.get("branch")))
+                card = int(branch[1]) if branch else None
+            if type(card) is int and key in starts:
+                latest[key, card] = iso_seconds(event.get("ts")) or 0
+        found = {}
+        for (key, card), moment in latest.items():
+            mine = sorted(starts[key])
+            run = ([name for start, name in mine if start <= moment] or [mine[0][1]])[-1]
+            if any(isinstance(entry, dict) and (entry.get("runtime"), entry.get("session")) == key and any(
+                    name == lead and (until is None or str(entry.get("joinedAt") or "") <= until)
+                    for lead, until in leads[run]) for name, entry in peers[run]):
+                found.setdefault(run, set()).add(card)
+        return found
+    except Exception:
+        return {}
+
+
+def approved_cards(root, data):
+    """The Cards of the pull request the mandate of a Run (run.json `data`) was approved on (its grant record's `pr`, a
+    proposal's Go), in the project's `## GitHub` repository: its `card/<n>-` branch as the gate last listed it
+    (pull_request_card), and the `Closes #<n>` lines kept beside its report (pitch_cards). No gh runs; an empty set
+    when nothing is on record."""
+    cards, ident = set(), data.get("grant") or data.get("report")
+    try:
+        pull = (read_grant(grant_file(project_key(root), ident), ident) or {}).get("pr")
+        if not isinstance(pull, dict) or str(pull.get("repo")).casefold() != str(collide_repo(root)[1]).casefold():
+            return cards
+        cards.add(pull_request_card(root, pull.get("number"), pull.get("head")))
+        with open(os.path.join(state_base(), "reports", ident.partition("-")[2], PITCH_CARDS_FILE),
+                  encoding="utf-8") as fh:
+            cards.update(json.load(fh)["cards"])
+    except Exception:
+        pass  # what was read stands
+    return {card for card in cards if type(card) is int}
+
+
+def lead_lacks(root, run, runtime, session):
+    """What keeps the conversation (runtime, session) from taking over the plan's Run `run`, whose lead a refused
+    `run-join … --lead` met (LEAD_LACKS: the lead is live, no Card is known, the Cards the caller names are others, the
+    mandate expired); "" for a Turn's Run, for its own lead, and when it cannot be told. What the caller names is read
+    as restart_cards reads it, from the record its latest `session-start` line names and the working directory."""
+    try:
+        data, peers = dict(project_runs(root))[run], read_peers(root, run)
+        lead = peers["peers"].get(peers.get("lead"))
+        if isinstance(data.get("turn"), dict) or bound_lead(peers, runtime, session) or not isinstance(lead, dict) \
+                or lead.get("bind") or not lead.get("session"):
+            return ""
+        if lead_ended(root, peers) is None:
+            return LEAD_LACKS["live"].format(peers["lead"])
+        cards = sorted(run_cards(root, run, data))
+        if not cards:
+            return LEAD_LACKS["cards"]
+        record = next((event["transcript"] for event in reversed(ledger_rows(root, ('"kind":"session-start"',)))
+                       if session and (event.get("host"), event.get("session")) == (runtime, session)
+                       and isinstance(event.get("transcript"), str)), None)
+        named = sorted(restart_cards(root, runtime, {"cwd": os.getcwd(), "transcript_path": record},
+                                     project_decision(os.getcwd())))
+        if not set(named) & set(cards):
+            return LEAD_LACKS["other"].format(*(", ".join("#{}".format(card) for card in some) or "none of them"
+                                                for some in (cards, named)), cards[0])
+        return "" if time.time() < (turn_expiry(root, data) or 0) else LEAD_LACKS["mandate"]
+    except Exception:
+        return ""
+
+
+def take_ended(root, run, data, peers, caller, claims, recorded=None):
     """(peers.json, {run, peer, from}) of Run `run` (run.json `data`, its peers `peers` as read) once the conversation
     `caller` (host, session) took it over, else None: when the Run's lead is another conversation, which is gone
-    (lead_ended), one of the Run's Cards (its items' `card`) is one the caller names as its own work (`claims()`:
-    restart_cards), and the caller is no runner's worker (runner_member) and a peer of no other open Run
+    (lead_ended), one of the Run's Cards (run_cards, with `recorded`) is one the caller names as its own work
+    (`claims()`: restart_cards), and the caller is no runner's worker (runner_member) and a peer of no other open Run
     (open_elsewhere). Under the Run's lock, and only while that gone lead still leads it, the caller's own bound peer
     of the Run, else a new one by the name lead_peer gives, bound at once and reading the Run's mail from where the old
     lead stopped, becomes the lead; the old lead stays a peer. Its member index and a `lead-takeover` ledger line
     {run, from, to} follow, as `turn open` writes one (tools/ddl_run.py's take_turn). Any failure takes nothing."""
     runtime, session = caller
-    items = data.get("items") if isinstance(data.get("items"), list) else []
-    cards = {item.get("card") for item in items if isinstance(item, dict) and type(item.get("card")) is int}
-    if bound_lead(peers, runtime, session) or not cards & claims():
+    if bound_lead(peers, runtime, session) or not claims() or not run_cards(root, run, data, recorded) & claims():
         return None
     was = lead_ended(root, peers)
     old = peers["peers"].get(was) if was else None
@@ -13912,17 +15979,15 @@ def protected_body(value, resolved, place):
     return False
 
 
-def body_place(path, place, records, call):
+def body_place(path, place):
     """True when a resolved `--body-file` path is a file a body is read from: inside the root and not protected
-    (Place.usable), or, for a call (group, verb) of DRAFT_BODY_CALLS under the /draft mandate alone (`records`, the
-    grants the call answers to), outside the root in the conversation's temporary directory (Place.temporary).
-    A file anywhere else, a protected one and no file at all are refused alike."""
+    (Place.usable), or outside the root in the conversation's temporary directory (Place.temporary), where a
+    conversation writes what it sends. A file anywhere else, a protected one and no file at all are refused alike."""
     if path is None or not os.path.isfile(path):
         return False
     if place.locate(path)[1] is not None:
         return place.usable(path)
-    return call in DRAFT_BODY_CALLS and bool(records) and all(record["id"] == DRAFT_ID for record in records) and \
-        inside(path, place.temporary)
+    return inside(path, place.temporary)
 
 
 def notebook_file_text(project, root):
@@ -13937,10 +16002,50 @@ def notebook_file_text(project, root):
 def card_roles(text):
     """The Card labels of the notebook `text`, each casefolded (GitHub compares label names without case) to its
     role: each role's own name, and the name the Turn contract's Labels gives it (turn_contract); without that key,
-    or without a `## Turn`, the role names alone (a plan's grant)."""
+    or without a `## Turn`, the role names alone (a plan's grant). A role folded into another reads as that one."""
     roles = {role.casefold(): role for role in TURN_ROLES}
-    roles.update((name.casefold(), role) for role, name in ((turn_contract(text)[0] or {}).get("Labels") or {}).items())
+    roles.update((old.casefold(), role) for old, role in RETIRED_ROLES.items())
+    named = (turn_contract(text)[0] or {}).get("Labels") or {}
+    for role, name in sorted(named.items(), key=lambda pair: pair[0] not in RETIRED_ROLES):
+        roles[name.casefold()] = RETIRED_ROLES.get(role, role)
     return roles
+
+
+def role_label(text, role):
+    """The label the notebook `text` gives the Card role `role`: the Turn contract's Labels, else the role's name."""
+    return ((turn_contract(text)[0] or {}).get("Labels") or {}).get(role, role)
+
+
+def retired_labels(text, named=True):
+    """The labels, casefolded, that the notebook `text` reads as a role folded into another (RETIRED_ROLES): that role's
+    own name and, with `named`, the one the Turn contract's Labels still gives it; without, that own name only while
+    the contract gives it none. {label: the label of the role it is now}; a label the contract gives a role that is
+    still one is none."""
+    given = (turn_contract(text)[0] or {}).get("Labels") or {}
+    current = {name.casefold() for role, name in given.items() if role not in RETIRED_ROLES}
+    return {name.casefold(): given.get(role, role) for old, role in RETIRED_ROLES.items()
+            for name in ((old, given.get(old)) if named else (old,) if old not in given else ())
+            if name and name.casefold() not in current}
+
+
+def labels_off(repo, text, cards=None):
+    """([(Card numbers, call)], None) of the closed Cards of `repo` that still carry a role's label (card_roles of the
+    notebook `text`): each label's Cards and the `gh issue edit` that takes it off; those of `cards` alone when given,
+    which GitHub may not show closed yet. ([], why) when gh cannot list them. A label that names no role stays."""
+    state = "closed" if cards is None else "all"
+    found = gh_list(("issue", "list", "--repo", repo, "--state", state) + CARDS_CLOSED,
+                    seconds=GH_SECONDS if cards is None else TURN_GH_SECONDS)
+    if isinstance(found, str):
+        return [], found
+    roles, kept = card_roles(text), {}
+    for issue in found:
+        number = issue.get("number")
+        if type(number) is int and number > 0 and (cards is None or number in cards):
+            for name in card_labels(issue):
+                if name.casefold() in roles:
+                    kept.setdefault(name, []).append(number)
+    return [(sorted(numbers), shlex.join(["gh", "issue", "edit", *map(str, sorted(numbers)), "--repo", repo,
+                                          "--remove-label", name])) for name, numbers in sorted(kept.items())], None
 
 
 def note_retarget(note, words):
@@ -13971,7 +16076,7 @@ def pr_call(words, pulls, child, resolved, place, plain=True, text=None, caller=
     no child agent, as gh_plain reads it (else,
     with `plain` False, refused, shown as `text`), a verb of PR_OPTIONS with only its options (PR_FLAGS without a
     value), `--repo` once, naming a grant's grant.github, and a body file only inside the root and not protected, or
-    for a create under the /draft mandate in the temporary directory (body_place).
+    in the temporary directory (body_place).
     `gh pr create` names its branch as `--head card/<issue>-<slug>` (PR_BRANCH) and no target; edit, ready and close
     take one target, view at most one, list none, each a number or a `card/` branch; `--base` once at most. An edit
     with `--base` moves the pull request onto the repository's default branch alone (repo_default); a create with
@@ -14015,12 +16120,14 @@ def pr_shape(words, pulls, resolved, place, plain, text, caller, passed, names):
     shown_repo = " | ".join(repos)
 
     def refuse(what):
+        if gh_reads(words):
+            return None, PR_READ_FORM.format(shown(what, 80), names, shown_repo)
         return None, PR_FORM.format(shown(what, 80), names, shown_repo)
 
     def pull(word):
         return re.fullmatch(r"[1-9][0-9]*", word) or PR_BRANCH.fullmatch(word)
     if not plain or words[0] != "gh":
-        return None, refuse(text or " ".join(words[:3]))[1] + expanded_hint(text)
+        return None, refuse(text or " ".join(words[:3]))[1] + ("" if gh_reads(words) else expanded_hint(text))
     if len(words) < 3 or words[2] not in PR_OPTIONS:
         return refuse(" ".join(words[:3]))
     verb = words[2]
@@ -14050,8 +16157,7 @@ def pr_shape(words, pulls, resolved, place, plain, text, caller, passed, names):
             bases.append(value)
         if option == "--body-file" and protected_body(value, resolved, place):
             return None, BODY_FILE_PROTECTED.format(shown(value, 80), names)
-        if option == "--body-file" and any(not body_place(path, place, pulls, ("pr", verb))
-                                           for path in resolved(value)):
+        if option == "--body-file" and any(not body_place(path, place) for path in resolved(value)):
             return refuse("--body-file " + value)
     if len(named) != 1 or named[0] not in repos:
         return refuse("--repo " + (" ".join(named) or "(none)"))
@@ -14092,15 +16198,22 @@ def pull_close(text, repo, target, delete, place, caller, names, passed=False):
     """Why closing the pull request `target` (a number or its `card/` branch) of `repo` is refused, or None when it
     may close inside the grants `names`: gh must report it now (pull_view); `--delete-branch` (`delete`) deletes its
     branch, which must be a `card/` one that no other open pull request targets (built_on, asked last); and when it
-    changes the notebook (changes_notebook), or always with
+    changes the notebook (changes_notebook; a renamed file under its old name too, old_names), or always with
     `passed`, the person's latest answer to it at its current head, for `caller` (runtime, session), must be Delete
-    (pull_answer). `text` is the call."""
+    (pull_answer). Without `passed`, one whose head the fetched default branch holds (heads_in_main) changes nothing
+    any more, whatever files gh lists against the branch it is built on: it came in with one above it, and closing it
+    drops nothing. `text` is the call."""
     view = pull_view(repo, target)
     if isinstance(view, str):
         return PR_UNREAD.format(shown(text, 80), names, view)
     if delete and not PR_BRANCH.fullmatch(view["headRefName"]):
         return PR_FORM.format(shown("--delete-branch with " + view["headRefName"], 80), names, repo)
-    if passed or changes_notebook(view["files"], place):
+    entered = not passed and bool(heads_in_main(ledger_root(place.project), repo, [view["headRefOid"]]))
+    changed = passed or not entered and changes_notebook(view["files"], place)
+    gone = [] if changed or entered else old_names(view, repo, place.project)
+    if gone is None:
+        return PR_UNREAD.format(shown(text, 80), names, OLD_NAMES_UNREAD)
+    if changed or changes_notebook(gone, place):
         number, head = view["number"], view["headRefOid"]
         answer = pull_answer(place.project, caller[0], caller[1], repo, head, number) if caller else None
         if not answer or answer["action"] != "delete":
@@ -14112,8 +16225,10 @@ def pull_close(text, repo, target, delete, place, caller, names, passed=False):
 
 def pull_view(repo, target):
     """What `gh pr view <target> --repo <repo> --json number,headRefOid,headRefName,files,state` reports now, as
-    {number, headRefOid, headRefName, files (their paths), state}, or why it is not known: gh missing, failing, taking
-    longer than GH_SECONDS, or printing something else (another pull request than the number asked for too)."""
+    {number, headRefOid, headRefName, files (their paths), renames (False when gh gives every file's kind of change and
+    none is a rename, so that the paths are all the names it touches), state}, or why it is not known: gh missing,
+    failing, taking longer than GH_SECONDS, or printing something else (another pull request than the number asked for
+    too)."""
     try:
         proc = subprocess.run(["gh", "pr", "view", target, "--repo", repo, "--json", PR_VIEW_FIELDS],
                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=GH_SECONDS)
@@ -14127,7 +16242,9 @@ def pull_view(repo, target):
     try:
         data = json.loads(proc.stdout)
         view = {"number": data["number"], "headRefOid": data["headRefOid"], "headRefName": data["headRefName"],
-                "files": [entry["path"] for entry in data["files"]], "state": data["state"]}
+                "files": [entry["path"] for entry in data["files"]], "state": data["state"],
+                "base": (data.get("baseRefName"), data.get("baseRefOid")),
+                "renames": any(entry.get("changeType") in (None, "", "RENAMED") for entry in data["files"])}
     except (ValueError, TypeError, KeyError, AttributeError):
         return "gh pr view printed no pull request"
     if type(view["number"]) is not int or view["number"] < 1 or not isinstance(view["headRefOid"], str) \
@@ -14136,6 +16253,32 @@ def pull_view(repo, target):
             or target.isdigit() and view["number"] != int(target):
         return "gh pr view printed no pull request"
     return view
+
+
+OLD_NAMES_UNREAD = ("GitHub lists a renamed file under its new name alone, and the old names cannot be read here: run "
+                    "`git fetch`, then send the same call again")
+
+
+def old_names(view, repo, project):
+    """The names the pull request gh shows (`view`, pull_view) takes away, which gh leaves out for a renamed file:
+    [] when it renames none, else the files gone between its merge base with the fetched default branch of `repo`
+    (repo_main) and its head, and for one built on another branch those gone since that branch's commit gh names too
+    (a file the lower one added), read from local Git; None when any of it cannot be read."""
+    if not view.get("renames"):
+        return []
+    root = ledger_root(project)
+    tips, (branch, commit) = [repo_main(root, repo) if root else None], view.get("base") or (None, None)
+    if tips[0] and branch and branch != repo_default(root, repo):
+        tips.append(commit if isinstance(commit, str) and PR_HEAD.fullmatch(commit) else None)
+    gone = []
+    for tip in tips:
+        base = git_text(root, "merge-base", tip, view["headRefOid"], optional=True) if tip else None
+        data = git_read(root, "diff", "--no-ext-diff", "--no-textconv", "--no-relative", "--name-only", "-z",
+                        "--no-renames", "--diff-filter=D", base, view["headRefOid"], optional=True) if base else None
+        if data is None:
+            return None
+        gone += [name.decode("utf-8", "surrogateescape") for name in data.split(b"\0") if name]
+    return unique(gone)
 
 
 def open_pulls(repo, side, branch):
@@ -14450,16 +16593,21 @@ def answer_head(answer, repo, number, head):
 
 
 def merge_stacked(text, repo, number, delete, project):
-    """(stacked, why) of the one merge form `text` of pull request `number` of `repo`: no for a merge that keeps its
-    branch; for one that deletes it (`--delete-branch`), whether another open pull request targets that branch, as gh
-    names it (pull_view, stacked_on), unreadable when gh cannot show the pull request."""
-    if not delete:
-        return "no", None
-    view = pull_view(repo, str(number))
+    """(stacked, why) of the one merge form `text` of pull request `number` of `repo`: yes while GitHub still shows it
+    built on another branch than the default one (PR_NOT_ON_MAIN: its merge would go into that branch, and GitHub would
+    show it merged); else no for a merge that keeps its branch, and for one that deletes it (`--delete-branch`), whether
+    another open pull request targets that branch, as gh names it (stacked_on), unreadable when gh cannot show the pull
+    request. Where the default branch is not known here, a Card's branch is taken for another one; a merge that keeps its
+    branch passes when gh cannot show the pull request: then GitHub answers it."""
+    view, default = pull_view(repo, str(number)), repo_default(ledger_root(project), repo)
     if isinstance(view, str):
-        return "unreadable", PR_STACK_UNREAD.format(shown(text, 80), "the branch of {} #{}".format(repo, number), view)
-    return stacked_on(text, repo, view["headRefName"], repo_default(ledger_root(project), repo),
-                      "merge without --delete-branch")
+        return ("unreadable", PR_STACK_UNREAD.format(shown(text, 80), "the branch of {} #{}".format(repo, number), view)) \
+            if delete else ("no", None)
+    base = view["base"][0]
+    if isinstance(base, str) and (base != default if default else PR_BRANCH.fullmatch(base)):
+        return "yes", PR_NOT_ON_MAIN.format("{} #{}".format(repo, number), shown(base, 80), default or "main", number, repo)
+    return stacked_on(text, repo, view["headRefName"], default, "merge without --delete-branch") if delete \
+        else ("no", None)
 
 
 def carried_answer(project, runtime, session, repo, head, number):
@@ -14709,7 +16857,7 @@ def unasked_merge(payload, project, pulls, number, repo, head, runtime=None):
         "cleared": lambda f: merge_cleared(project, head),
         "other-answer": lambda f: merge_other_answer(project, repo, head, number),
         "pr-head": lambda f: merge_view(repo, number, head),
-        "notebook-changed": lambda f: view_notebook(view(f)["view"], project),
+        "notebook-changed": lambda f: view_notebook(view(f)["view"], project, repo),
         "rules-changed": lambda f: merge_rules(project, repo, head, view(f)["view"]),
         "said": lambda f: merge_said(project, f.answer("merge-turn")["grants"], runtime, payload,
                                      view(f)["view"]["headRefName"])}), UNASKED_TABLE, {
@@ -14722,6 +16870,7 @@ def unasked_merge(payload, project, pulls, number, repo, head, runtime=None):
         "moved": lambda f: MERGE_UNSEEN["moved"].format(view(f)["view"]["headRefOid"][:SHORT_SHA_LENGTH]),
         "notebook": lambda f: MERGE_UNSEEN["instruction"].format(f.answer("notebook-changed")["instruction"])
         if isinstance(f.answer("notebook-changed"), dict) and f.answer("notebook-changed").get("instruction")
+        else MERGE_UNSEEN["unread"].format(OLD_NAMES_UNREAD) if f["notebook-changed"] == "unreadable"
         else MERGE_UNSEEN["notebook"].format(PR_FILES),
         "rules": lambda f: MERGE_UNSEEN["rules"].format(", ".join(f.answer("rules-changed")["names"]))
         if f["rules-changed"] == "yes" else MERGE_UNSEEN["rules unread"].format(f.answer("rules-changed")["reason"]),
@@ -14767,14 +16916,22 @@ def merge_view(repo, number, head):
     return ("same" if view["headRefOid"] == head else "moved"), {"view": view, "reason": None}
 
 
-def view_notebook(view, project):
-    """(notebook-changed, what) of a pull request as gh reports it (`view`): yes when its files hold a notebook file, or
-    so many that gh may leave one out (changes_notebook); yes too when they hold an instruction file
+def view_notebook(view, project, repo):
+    """(notebook-changed, what) of a pull request of `repo` as gh reports it (`view`): yes when its files hold a
+    notebook file, or so many that gh may leave one out (changes_notebook); yes too when they hold an instruction file
     (changed_instruction), which no merge unasked lets in either: then {instruction: that file}, whose own reason the
-    hold says (MERGE_UNSEEN); no otherwise."""
-    if changes_notebook(view["files"], Place(project, project_root(project))):
+    hold says (MERGE_UNSEEN). A renamed file counts under its old name too (old_names): unreadable when nothing gh
+    lists holds it and the old names cannot be read; no otherwise."""
+    place = Place(project, project_root(project))
+    if changes_notebook(view["files"], place):
         return "yes", None
     found = changed_instruction(view["files"])
+    gone = old_names(view, repo, project) if found is None else []
+    if gone is None:
+        return "unreadable", None
+    if changes_notebook(gone, place):
+        return "yes", None
+    found = found or changed_instruction(gone)
     return ("no", None) if found is None else ("yes", {"instruction": found})
 
 
@@ -14825,9 +16982,12 @@ def merge_rules(project, repo, head, view):
     """(rules-changed, what) of the pull request gh shows (`view`) that a merge unasked would merge at `head`: yes
     when its own change (from its merge base with the fetched default branch of `repo`, repo_main) changes or removes a
     rule of RULES_FILE (statement_changes: {names}), unreadable when that cannot be read ({reason}), no otherwise,
-    reading nothing when the file is not among the files gh lists and they are fewer than PR_FILES."""
+    reading nothing when the file is not among the files gh lists, nor renamed (old_names), and they are fewer than
+    PR_FILES."""
     if RULES_FILE not in view["files"] and len(view["files"]) < PR_FILES:
-        return "no", None
+        gone = old_names(view, repo, project)
+        if gone is not None and RULES_FILE not in gone:
+            return "no", None
     root = ledger_root(project)
     tip = repo_main(root, repo)
     base = git_text(root, "merge-base", tip, head, optional=True) if tip else None
@@ -15229,6 +17389,117 @@ KEEP_TABLE = (
 )
 
 
+# A loop's first segment (view_loops): its variable and its literal words.
+LOOP_HEAD = _Pattern("LOOP_HEAD", r"for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in((?:\s+[A-Za-z0-9_][A-Za-z0-9_.,:+-]*)+)")
+
+
+def view_loops(command):
+    """`command` with each loop over literal words that only views Cards or pull requests written out as its calls, one
+    after another, which the rest of the reading judges as it judges any calls; `command` as it stands when a loop in
+    it is another one, or when what comes out is not literal (literal_shell). Such a loop is `for <name> in <words>;
+    do …; done`, at most 100 words, and each command of its body reads (loop_read), a `gh` read among them."""
+    ends = []
+    parts = split_segments(command, ends) if re.search(r"\bfor\s", command) else None
+    if not parts:
+        return command
+    raws, out, k = parts[0], [], 0
+    while k < len(raws):
+        if raws[k].split()[:1] != ["for"]:
+            out.append(raws[k] + (ends[k] or ""))
+            k += 1
+            continue
+        head = LOOP_HEAD.fullmatch(raws[k].strip())
+        first = next((j for j in range(k + 1, len(raws)) if raws[j].strip()), None)
+        last = next((j for j in range(k + 1, len(raws)) if raws[j].split()[:1] == ["done"]), None)
+        if not head or ends[k] not in (";", "\n") or first is None or last is None or first >= last \
+                or raws[first].split()[0] != "do" or MOVING_NAME.fullmatch(head[1]) or len(head[2].split()) > 100 \
+                or not redirects_are_harmless(raws[last], parts[1][last]) \
+                or strip_redirect_tokens(raws[last].split()) != ["done"]:
+            return command
+        body = [(raws[first].replace("do", "", 1), ends[first])] + list(zip(raws, ends))[first + 1:last]
+        for value in head[2].split():
+            read = [loop_read(raw, head[1], value) for raw, _ in body]
+            if None in read or not any(found[1] for found in read):
+                return command
+            out += [text + end for (text, _), (_, end) in zip(read, body)]
+        out.append(ends[last] or "")
+        k = last + 1
+    text = "".join(out)
+    return text if literal_shell(text) else command
+
+
+def gh_apart(command):
+    """`command` without what stands beside its `gh` reads, when each is a pipeline of its own, in literal words, at no
+    loop, test or group (`gh issue|pr|label view|list …`, piped into nothing but readers), and all the rest only reads
+    and names no gh (only_reads): it takes nothing from them and gives them nothing, so each would pass or be refused
+    as it is alone. `command` as it stands otherwise."""
+    ends = []
+    parts = split_segments(command, ends) if GH_WORD.search(command) else None
+    if not parts:
+        return command
+    calls, rest, nested, k = [], [], 0, 0
+    while k < len(ends):
+        last = k
+        while ends[last] == "|" and last + 1 < len(ends):
+            last += 1
+        raws, masks, before = parts[0][k:last + 1], parts[1][k:last + 1], nested
+        for masked in masks:
+            nested = shell_nesting(masked, nested)
+        try:
+            call = gh_plain(strip_redirect_tokens(shlex.split(raws[0]))) if literal_shell(raws[0]) else None
+        except ValueError:
+            call = None
+        if call and before == nested == 0 and gh_reads(call) and call[1:2] in (["issue"], ["pr"], ["label"]) \
+                and redirects_are_harmless(raws[0], masks[0]) and not network_redirect(raws[0], masks[0]) \
+                and all(literal_shell(raw) and segment_is_read_only(raw, masked) for raw, masked in zip(raws[1:], masks[1:])):
+            calls.append("|".join(raws))
+            rest.append(" : " + (ends[last] or ""))
+        else:
+            rest.append("|".join(raws) + (ends[last] or ""))
+        k = last + 1
+    others = "".join(rest)
+    return "; ".join(calls) if calls and not GH_WORD.search(others) and only_reads(others) else command
+
+
+def loop_read(raw, name, value):
+    """(the text of a loop's body segment `raw` with its variable `name` read as `value`, whether it is a `gh` read), or
+    None when it does anything but read: a `view` or `list` of `gh issue`, `gh pr` or `gh label` as gh_plain reads
+    it, where the variable is a whole word and a number, or a command that only reads (segment_is_read_only) but
+    `cd`; its redirects only to /dev/null or a descriptor."""
+    out, quote, i = [], None, 0
+    variable = re.compile(r"\$(?:\{" + name + r"\}|" + name + r"(?![A-Za-z0-9_]))")
+    while i < len(raw):
+        found = variable.match(raw, i) if quote != "'" else None
+        if found:
+            out.append(value)
+            i = found.end()
+            continue
+        step = 2 if raw[i] == "\\" and quote != "'" else 1
+        if step == 1 and raw[i] in "'\"" and quote in (None, raw[i]):
+            quote = None if quote else raw[i]
+        out.append(raw[i:i + step])
+        i += step
+    text = "".join(out)
+    parts = split_segments(text) if literal_shell(text) else None
+    if not parts or len(parts[0]) != 1 or not redirects_are_harmless(text, parts[1][0]) \
+            or network_redirect(text, parts[1][0]):
+        return None
+    try:
+        words, written = strip_redirect_tokens(shlex.split(text)), shlex.split(raw)
+    except ValueError:
+        return None
+    call = gh_plain(words)
+    if call:
+        whole = all(variable.fullmatch(word) and value.isdigit() for word in written if variable.search(word))
+        return (text, True) if whole and call[1:2] in (["issue"], ["pr"], ["label"]) and gh_reads(call) else None
+    return (text, False) if words[:1] != ["cd"] and segment_is_read_only(text, parts[1][0]) else None
+
+
+def gh_reads(words):
+    """True for the words of a `gh` call (from `gh` on) whose verb only reads: `view` and `list`."""
+    return words[2:3] in (["view"], ["list"])
+
+
 def command_grant(command, cwd, place, grants, note, held=False, child=False, caller=None):
     """shell_grant's answer to a command it runs where it is written (`keep --cwd` read already): the Turn's
     Delivery and Rollback, a read, a Validation command by its text, the gh calls the grants judge wherever they
@@ -15236,13 +17507,14 @@ def command_grant(command, cwd, place, grants, note, held=False, child=False, ca
     working_place, validation_text, command_parts and gh_refused read."""
     cards = [record for record in grants if "card" in record["grant"]["commands"] and card_repository(record)]
     pulls = [record for record in grants if "pr" in record["grant"]["commands"] and record["grant"].get("github")]
+    written = gh_apart(view_loops(command)) if pulls or cards else command  # gh calls and segments are read from it
     return table_decision(Facts(None, None, None, note, {"beside-hold": ("yes" if held else "no", None)}, readers={
         "turn-command": lambda f: turn_call(command, grants, child, cwd, held),
         "read-only": lambda f: whole_read(command),
         "cwd": lambda f: working_place(cwd, place),
         "validation-text": lambda f: validation_text(command, place, cwd, grants, held),
-        "command-form": lambda f: command_parts(command),
-        "gh-refusal": lambda f: gh_refused(command, f.answer("command-form")["parts"], cards, pulls, child, grants)}),
+        "command-form": lambda f: command_parts(written),
+        "gh-refusal": lambda f: gh_refused(written,f.answer("command-form")["parts"], cards, pulls, child, grants)}),
         COMMAND_TABLE, {
         "nothing": no_answer,
         "turn-refusal": lambda f: refused(note, "grant-turn", grants, f.answer("turn-command")[2]),
@@ -15364,6 +17636,10 @@ def segments_grant(found, form, cwd, place, grants, note, held, child, caller, c
         return refused(note, "grant-class", grants, OUTSIDE_CLASS.format(segment.answer("class-granted")["kind"],
                                                                           names)),
 
+    def gate_word(segment):  # which of its words: sandbox_exit lets those that read GitHub out
+        note.setdefault("gateWords", []).extend((segment.answer("command-class")["form"][1] or [None])[:1])
+        name_kinds(["gate"], [grants[0]["id"]])
+
     def classes(segment):
         form_notes(segment)
         name_kinds(classes_of(segment), segment.answer("class-granted")["hits"])
@@ -15379,7 +17655,7 @@ def segments_grant(found, form, cwd, place, grants, note, held, child, caller, c
         "remote-exit-refusal": lambda segment: (refused(note, "ssh-exit", grants,
                                                         EXIT_BEHIND_SSH.format(segment.answer("remote-reach"))),),
         "remote": lambda segment: name_kinds(["remote-run"], [segment.answer("remote-reach")]),
-        "gate": lambda segment: name_kinds(["gate"], [grants[0]["id"]])}
+        "gate": gate_word}
     for k, (raw_segment, masked) in enumerate(zip(*parts)):
         segment = Facts(None, None, None, note, readers={
             "segment-cwd": lambda f: ("moved" if state["cwds"] != [cwd] or prior["segments-moved"] == "moved" else
@@ -15586,8 +17862,8 @@ def gh_refused(command, parts, cards, pulls, child, grants):
 def segment_form(raw, masked, cards, pulls):
     """(segment-form, (words, gh words)) of one segment of a literal command: blank for an empty one; unparsable for
     one whose words cannot be split; card or pr for a Card or pull request call as gh_plain reads it, under a grant
-    with that class (`cards`, `pulls`); redirect for one with a redirect that may write or send, or no words; plain
-    otherwise."""
+    with that class (`cards`, `pulls`), but a read of another repository (reads_elsewhere); redirect for one with a
+    redirect that may write or send, or no words; plain otherwise."""
     if not raw.strip():
         return "blank", None
     try:
@@ -15596,7 +17872,7 @@ def segment_form(raw, masked, cards, pulls):
         return "unparsable", None
     words = gh_plain(tokens) if pulls or cards else None
     kind = gh_kind(words) if words else None
-    if kind == "pr" and pulls or kind == "card" and cards:
+    if (kind == "pr" and pulls or kind == "card" and cards) and not reads_elsewhere(words, pulls + cards):
         return kind, (tokens, words)
     if not redirects_are_harmless(raw, masked) or network_redirect(raw, masked) or not tokens:
         return "redirect", (tokens, words)
@@ -15817,7 +18093,9 @@ MANDATE_TABLE = (
 
 def grant_decision(runtime, payload, project, note, held=False):
     """The active grants' answer to a call while no STOP is pending (or beside a held question, `held`): an allow,
-    a deny, or None (the host's). MANDATE_TABLE over what mandate_call and mandate_grants read."""
+    a deny, or None (the host's). MANDATE_TABLE over what mandate_call and mandate_grants read; where it says nothing
+    and no question holds anything, the allow of a Git step a commit or push needs that asks to leave Codex's sandbox
+    (sandbox_git_step)."""
     def edit(facts):
         paths, deletes = facts.answer("mandate-call")["edit"]
         return edit_grant(paths, deletes, call_cwd(payload), Place(project, project_root(project)),
@@ -15827,10 +18105,11 @@ def grant_decision(runtime, payload, project, note, held=False):
         return shell_grant(facts.answer("mandate-call")["command"], call_cwd(payload),
                            Place(project, project_root(project)), facts.answer("grant"), note, held,
                            ChildCall(payload), (runtime, payload.get("session_id")))
-    return table_decision(Facts(runtime, payload, project, note, readers={
+    decided = table_decision(Facts(runtime, payload, project, note, readers={
         "mandate-call": lambda f: mandate_call(runtime, payload),
         "grant": lambda f: mandate_grants(project, payload, runtime)}), MANDATE_TABLE,
         {"nothing": no_answer, "edit": edit, "command": command})
+    return sandbox_git_step(runtime, payload, project, note) if decided is None and not held else decided
 
 
 def mandate_call(runtime, payload):
@@ -15871,11 +18150,15 @@ def pending_scan(runtime, payload):
     """Combine record and marker into (state, pending). Codex: its record format is unstable, so a marker
     is trusted even over an OPEN record. Claude: the record is authoritative whenever it is readable. On both, a
     record that waits only on the pitch of a pull request the principal answered since it was prepared, in this or
-    another conversation (pitch_answered), is open: the answer belongs to the pull request and reaches its holder."""
+    another conversation (pitch_answered), is open: the answer belongs to the pull request and reaches its holder. A
+    marker over a record that shows no wait, or none that can be read, holds nothing once the pitches it names are
+    answered (marked_pitch_answered)."""
     state, pending = record_scan(runtime, payload)
     if state is True and pitch_answered(runtime, payload):
         return False, None
     marker = marker_path(payload.get("session_id")).exists()
+    if marker and state is not True and marked_pitch_answered(runtime, payload):
+        marker = False
     if runtime == "codex":
         state = True if (state is True or marker) else state
     else:
@@ -15885,36 +18168,120 @@ def pending_scan(runtime, payload):
 
 def pitch_answered(runtime, payload):
     """True when all that keeps the record waiting since the principal's last input is the pitch of pull requests the
-    principal answered after it was prepared (answered_pitch): every prepared ID and every asked question's ID is such
-    a pitch, and every line-initial +++DDL_REPORT comes after such a pitch's preparation, queued or not (the Approval
-    operation prepares, then reports). Anything else keeps the wait: another report or Git review, an ID not prepared
-    here, a +++DDL_REPORT that no such preparation comes before, one after a queued preparation of anything else, and a
-    record that cannot be read."""
-    path = payload.get("transcript_path")
-    if not isinstance(path, str) or not path:
-        return False
-    stats, memo, found, reported = {"lines": 0, "parsed": 0}, {}, False, False  # walking back: `reported` is later
+    principal answered after it was prepared (answered_pitch): pitch_waits names them and nothing else. A record that
+    cannot be read keeps the wait."""
+    memo = {}
+    return bool(pitch_waits(runtime, payload, lambda ident: answered_pitch(runtime, payload, ident, memo)))
+
+
+def pitch_waits(runtime, payload, ours, said=None):
+    """The IDs of the pitches that are all the record waits on since the principal's last input, `ours(ident)` true
+    of each; empty when anything else keeps it waiting. Every prepared ID and every asked question's ID is such a
+    pitch, and every line-initial +++DDL_REPORT is such a pitch's own (without_own): after its preparation, queued or
+    not (the Approval operation prepares, then reports), or, where the record does not show the preparation of a
+    pitch asked or named by its ID, anywhere. Anything else keeps the wait: another report or Git review, an ID not
+    prepared here, a report before the preparation or besides the pitch's own, one after a queued preparation of
+    anything else. At a turn's end `said` holds the reports of its last message, which the record may not hold yet;
+    a record that cannot be read is then judged by them and the questions the session asked (armed_questions), and
+    without `said` it names nothing."""
+    path, stats = payload.get("transcript_path"), {"lines": 0, "parsed": 0}
+    found, seen, later = set(), set(), list(said or [])  # walking back: `later` are the reports after, last first
     try:
-        for asked, prepared, text in record_signals(runtime, path, stats):
-            if asked and not all(ident and answered_pitch(runtime, payload, ident, memo) for ident in asked):
-                return False
-            found, reported = found or bool(asked), reported or text
-            if prepared and answered_pitch(runtime, payload, prepared, memo):
-                found, reported = True, False  # the reports after it are its own
-            elif prepared and (reported or not queued_preparation(prepared)):
-                return False
+        for asked, prepared, reports in record_signals(runtime, path, stats) if isinstance(path, str) and path else ():
+            if asked and not all(ident and ours(ident) for ident in asked):
+                return set()
+            found.update(asked)
+            later += reports
+            if prepared and ours(prepared):
+                found.add(prepared)
+                seen.add(prepared)
+                later = without_own(runtime, prepared, later)
+            elif prepared and (later or not queued_preparation(prepared)):
+                return set()
+        unread = not stats["parsed"]
     except OSError:
-        return False
-    return found and not reported and not (stats["lines"] and not stats["parsed"])
+        unread = True
+    named = set(found)
+    if unread:
+        if not said:
+            return set()
+        found, seen, later = set(), set(), list(said)
+        named = {tuple(entry["id"].split("-")) for entry in armed_questions(payload.get("session_id"))}
+    for ident in sorted((named | {("R", hexid) for report in later for hexid in REPORT_NAMED.findall(report)}) - seen):
+        rest = without_own(runtime, ident, later) if later and ours(ident) else later
+        if len(rest) < len(later):
+            found.add(ident)
+            later = rest
+    return set() if later else found
+
+
+REPORT_NAMED = _Pattern("REPORT_NAMED", r"(?:\bR-|/reports/)([0-9a-f]{16})(?![0-9a-f])")  # an ID, a report file's path
+# The same with a Git review's: every decision a report names.
+REPORT_IDS = _Pattern("REPORT_IDS", r"(?:\b[RG]-|/(?:reports|git-reviews)/)([0-9a-f]{16})(?![0-9a-f])")
+
+
+def without_own(runtime, ident, reports):
+    """`reports` (the texts of +++DDL_REPORT, last first) without the pitch `ident`'s own: the first one that names
+    its ID and no other report's or Git review's (REPORT_IDS) or, naming no ID, its pull request (`#31`, or its
+    address), however often the record repeats it. A second, different report is another decision's, whatever it
+    names, and so is one that names another ID beside the pitch's: that decision may still be open."""
+    try:
+        pull = load_report(ident[1], runtime)["pr"]
+        repo = re.escape(pull["repo"])
+        number = re.compile(r"(?i)(?:(?<![A-Za-z0-9_.-])|{0})#{1}(?!\d)|{0}/pull/{1}(?!\d)".format(repo, pull["number"]))
+    except Exception:
+        return reports
+    own = [report for report in reports
+           if (set(REPORT_IDS.findall(report)) == {ident[1]} if REPORT_IDS.search(report) else number.search(report))]
+    return [report for report in reports if report != own[-1]] if own else reports
+
+
+def report_texts(text):
+    """The text of each line-initial +++DDL_REPORT of a message, last first, its blanks as single spaces."""
+    return [" ".join(part.split()) for part in REPORT.split(text)[:0:-1]] if isinstance(text, str) else []
+
+
+def waited_pitches(runtime, payload):
+    """The IDs (`R-<hex>`) a turn's end writes into the session's marker: the pitches that are all it waits on
+    (pitch_waits, answered or not), none when anything else is waited on or that cannot be told. Where the record
+    shows no wait or cannot be read, a marker that already stands for something else keeps standing for it, and one
+    that names pitches keeps their IDs too."""
+    try:
+        marker = marked_pitches(payload)
+        found = pitch_waits(runtime, payload, lambda ident: ident[0] == "R" and isinstance(
+            load_report(ident[1], runtime).get("pr"), dict), report_texts(payload.get("last_assistant_message")))
+        if found and marker is not None and record_scan(runtime, payload)[0] is not True:
+            found = found | marker if marker else set()
+        return sorted("-".join(ident) for ident in found)
+    except Exception:
+        return []
+
+
+def marked_pitches(payload):
+    """The pitches the session's marker names (waited_pitches), as a set of (kind, hex): empty for a marker that names
+    none, None without a marker."""
+    try:
+        words = marker_path(payload.get("session_id")).read_text().split()[1:]
+    except OSError:
+        return None
+    return {tuple(word.split("-")) for word in words if PREPARED_ID.fullmatch(word)}
+
+
+def marked_pitch_answered(runtime, payload):
+    """True when the session's marker names the pitches it waits on (waited_pitches), the principal answered each
+    since it was prepared (answered_pitch), and no other question the session asked still awaits its answer."""
+    marked, memo = marked_pitches(payload), {}
+    return bool(marked) and all(answered_pitch(runtime, payload, ident, memo) for ident in marked) \
+        and {tuple(entry["id"].split("-")) for entry in armed_questions(payload.get("session_id"))} <= marked
 
 
 def record_signals(runtime, path, stats):
-    """(the IDs its questions ask, the ID its preparation output names, whether it reports) of each entry of the
-    record, from the last back to the principal's last input, as scan_claude and scan_codex walk it, a queued
-    preparation named too. IDs are (kind, hex), None for a question without an ID line; a call that asks no question
-    with an ID line asks none."""
+    """(the IDs its questions ask, the ID its preparation output names, its reports' texts: report_texts) of each
+    entry of the record, from the last back to the principal's last input, as scan_claude and scan_codex walk it, a
+    queued preparation named too. IDs are (kind, hex), None for a question without an ID line; a call that asks no
+    question with an ID line asks none."""
     for entry, exec_turn in record_rows(runtime, path, stats):
-        asked, prepared, text = [], None, False
+        asked, prepared, text = [], None, []
         if runtime == "claude":
             if entry.get("isSidechain"):
                 continue
@@ -15924,7 +18291,7 @@ def record_signals(runtime, path, stats):
                 for block in entry_blocks(entry):
                     if block.get("type") == "tool_use" and block.get("name") in QUESTION_TOOLS["claude"]:
                         asked += [question_id(line) for line in question_texts("claude", block.get("input"))]
-                text = has_report(claude_text(entry))
+                text = report_texts(claude_text(entry))
             elif entry.get("type") == "user":
                 result = entry.get("toolUseResult")
                 prepared = prepared_output(result.get("stdout")) if isinstance(result, dict) else None
@@ -15947,9 +18314,9 @@ def record_signals(runtime, path, stats):
             elif kind == "response_item" and ptype in ("function_call_output", "custom_tool_call_output"):
                 prepared = prepared_output(item.get("output"))
             elif kind == "response_item" and ptype == "message" and item.get("role") == "assistant":
-                text = has_report(codex_text(item))
+                text = report_texts(codex_text(item))
             elif kind == "event_msg" and ptype == "agent_message":
-                text = has_report(item.get("message"))
+                text = report_texts(item.get("message"))
         yield (asked if any(asked) else []), prepared, text
 
 
@@ -16046,8 +18413,9 @@ def pending_signals(runtime, path):
 def held_scope(runtime, payload, project):
     """{"ids", "globs", "cards"} while every question that keeps the STOP pending names the items it holds: the pending
     IDs, and the owner globs (`files` of the Run's run.json) and Cards (`card`) of those items and of every item that
-    depends on one; an item without files holds no path but its Card's work tree (card_trees). A pitch without
-    `holds` holds its own Cards' items (pitch_holds). `push` is true when any is a queued Git review, asked and
+    depends on one, each item's files held only in the work tree where it is built (held_files); an item without
+    files holds no path but its Card's work tree (card_trees), and one without a Card either holds no path. A pitch
+    without `holds` holds its own Cards' items (pitch_holds). `push` is true when any is a queued Git review, asked and
     waiting. An item hold alongside it contributes its owner globs while the Exit gate keeps other in-grant work open.
     None for a total stop (a question without `holds` that is no such pitch, any other Git review, a +++DDL_REPORT, a
     STOP only the marker shows)."""
@@ -16072,10 +18440,9 @@ def held_scope(runtime, payload, project):
                 held.setdefault(holds["run"], set()).update(holds["items"])
         globs, cards = set(), set()
         for run_id, names in held.items():
-            items = run_record(root, run_id)
-            for name in held_closure(items, names):
-                globs.update(items.get(name, {}).get("files", []))
-                cards.add(items.get(name, {}).get("card"))
+            more, named = held_files(root, run_record(root, run_id), names)
+            globs.update(more)
+            cards.update(named)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return None
     return {"ids": ["-".join(ident) for ident in sorted(signals)], "globs": sorted(globs),
@@ -16331,20 +18698,59 @@ def tree_call(runtime, payload, project):
     """(payload, project) of a call whose project is not the Card work tree below the ledger (card_tree) it works in,
     as if it ran at that tree's top: the shell's working directory it names lies in that tree, every edit target is
     an absolute path in it, or the command's first segment is `cd <absolute dir>` or `git -C <absolute dir> …` into
-    it (a worker whose working directory the host keeps at the main tree). The grant paths and the held files are
-    then read from that tree. Otherwise as given."""
+    it, or every program it runs is a script of that tree named by its absolute path (script_tree): a worker whose
+    working directory the host keeps at the main tree, or at another Card's, a held one among them. The grant paths
+    are then read from that tree; a held file stays held only in the work tree where its item is built (held_files).
+    Otherwise as given."""
     root = ledger_root(project)
     if not root:
         return payload, project
     named, paths = call_places(runtime, payload)
     tops = {card_tree(os.path.realpath(path), root) if os.path.isabs(path) else None for path in paths}
     top = tops.pop() if len(tops) == 1 else None
+    if payload.get("tool_name") in SHELL_TOOLS.get(runtime, set()):
+        own = script_tree(shell_command(payload.get("tool_input")), call_cwd(payload), root)
+        if own and named:  # the directory the call names is not where its script works
+            payload = dict(payload, tool_input={key: value for key, value in tool_inputs(payload).items()
+                                                if key not in ("workdir", "cwd")})
+        top, named = own or top, named and not own
     if top is None or relative_parts(project_root(project), top) is not None:
         return payload, project
     moved = project_decision(top)
     if not moved.get("ddl") or ledger_root(moved) != root:
         return payload, project
     return payload if named else dict(payload, cwd=top), moved
+
+
+def script_tree(command, cwd, root):
+    """The top of the Card work tree below the ledger (card_tree) whose scripts are all that a shell command runs
+    besides reads, each a Python script named by its absolute path, or None. Its other words name nothing in the
+    working directory `cwd`: options, absolute paths, the value of `-k`, and as the script's first word a plain word
+    that is no file there (`source`). Any other relative word may be a file of `cwd`, and a `cd` moves the rest."""
+    parts = split_segments(command) if isinstance(command, str) and literal_shell(command) else None
+    tops = set()
+    for raw, masked in zip(*parts) if parts else ():
+        try:
+            words = strip_redirect_tokens(shlex.split(raw))
+        except ValueError:
+            return None
+        if words[:1] == ["cd"]:
+            return None
+        if not words or segment_is_read_only(raw, masked):
+            continue
+        at = script_index(words) if PYTHON.fullmatch(words[0]) else None
+        if not at or not os.path.isabs(words[at]) or not redirects_are_harmless(raw, masked):
+            return None
+        args = words[at + 1:]
+        for i, word in enumerate(args):
+            plain = re.fullmatch(r"-{1,2}[A-Za-z][A-Za-z-]*", word) or os.path.isabs(word) \
+                or i and args[i - 1] == "-k" and re.fullmatch(r"[\w.-]+", word) \
+                or not i and re.fullmatch(r"[\w-]+|[A-Z]\w*\.test_\w+", word) \
+                and not os.path.lexists(os.path.join(cwd, word))
+            if not plain:
+                return None
+        tops.add(card_tree(os.path.realpath(words[at]), root))
+    return tops.pop() if len(tops) == 1 else None
 
 
 def comparable(path, place):
@@ -16357,10 +18763,12 @@ def owner_specs(root, globs, place):
     """(paths, patterns) of owner globs, resolved for comparing: each literal path, lexical and through its links;
     each glob's literal directory prefix, both ways, with the rest of the glob; and each existing match, resolved.
     A leading `./` and a trailing `/` are dropped; all in comparable form. Third, the (device, inode) of every
-    existing owner file (the files of an owner directory included), so that a hard link to one is held too."""
+    existing owner file (the files of an owner directory included, but none of the Card work trees below the ledger),
+    so that a hard link to one is held too. Fourth, `root`: the globs hold files in that work tree alone, never in a
+    Card work tree below its ledger (held_target)."""
     import glob as globbing
     import unicodedata
-    paths, patterns = set(), set()
+    paths, patterns, trees = set(), set(), os.path.realpath(os.path.join(root, LEDGER, "trees"))
     for raw in globs:
         text = unicodedata.normalize("NFC", str(raw))
         while text.startswith("./"):
@@ -16371,15 +18779,17 @@ def owner_specs(root, globs, place):
         lexical = os.path.normpath(os.path.join(root, *segments[:cut]))
         bases = {lexical, os.path.realpath(lexical)}
         if cut == len(segments):
-            paths.update(bases)
+            paths.update(() if card_tree(lexical, root) else bases)
             continue
         rest = "/".join(segments[cut:])
         patterns.update((base, rest) for base in bases)
         for match in globbing.glob(os.path.join(globbing.escape(root), *segments), recursive=True)[:OWNER_MATCHES]:
-            paths.add(os.path.realpath(match))
+            if not card_tree(os.path.normpath(match), root):  # another Card's own file is no owner file
+                paths.add(os.path.realpath(match))
     inodes, counted = set(), 0
     for path in sorted(paths):
-        for top, _, files in os.walk(path) if os.path.isdir(path) else [(os.path.dirname(path), [], [os.path.basename(path)])]:
+        for top, dirs, files in os.walk(path) if os.path.isdir(path) else [(os.path.dirname(path), [], [os.path.basename(path)])]:
+            dirs[:] = [name for name in dirs if os.path.join(top, name) != trees]
             for name in files:
                 counted += 1
                 if counted > OWNER_MATCHES:
@@ -16390,19 +18800,22 @@ def owner_specs(root, globs, place):
                     continue
                 inodes.add((info.st_dev, info.st_ino))
     return ({comparable(path, place) for path in paths},
-            {(comparable(base, place), comparable(rest, place)) for base, rest in patterns}, inodes)
+            {(comparable(base, place), comparable(rest, place)) for base, rest in patterns}, inodes, root)
 
 
 def held_target(path, specs, place, contains=True):
     """True when the resolved `path` is a held owner path, lies under one, matches a held glob below its prefix, or
-    (`contains`: an operand that is a directory) holds one of them."""
-    target, (paths, patterns, inodes) = comparable(path, place), specs
+    (`contains`: an operand that is a directory) holds one of them; never for a path in a Card work tree below the
+    ledger of the specs' work tree (card_tree), whose files only a hold of its own Card holds (held_owners)."""
+    target, (paths, patterns, inodes, root) = comparable(path, place), specs
     try:
         info = os.stat(path)
         if (info.st_dev, info.st_ino) in inodes:
             return True  # a hard link to an owner file
     except OSError:
         pass
+    if card_tree(os.path.realpath(path), root):
+        return False
     for owner in paths:
         if target == owner or target.startswith(owner + os.sep) or contains and owner.startswith(target + os.sep):
             return True
@@ -16416,17 +18829,71 @@ def held_target(path, specs, place, contains=True):
     return False
 
 
+def held_path(path, specs, trees, place, note):
+    """True when the resolved `path` is held by its name (held_target, or in a held Card's work tree `trees`:
+    in_trees), or is the same file on disk as a held one under another name (a hard link: `note` then keeps it as
+    `linked`, which the refusal says: said_linked)."""
+    if held_target(path, (specs[0], specs[1], set(), specs[3]), place) or in_trees(path, trees, place):
+        return True
+    if held_target(path, specs, place) or linked_below(path, trees):
+        note["linked"] = os.path.relpath(path, place.root) if inside(path, [place.root]) else path
+        return True
+    return False
+
+
+def linked_below(path, trees):
+    """True when the file `path` is the same file on disk (device and inode) as one below a work tree top of `trees`.
+    Only a regular file with more than one name is looked for, so any other costs one stat."""
+    import stat
+    try:
+        info = os.stat(path)
+    except OSError:
+        return False
+    if info.st_nlink < 2 or not stat.S_ISREG(info.st_mode):
+        return False
+    waiting = list(trees)
+    while waiting:
+        try:
+            with os.scandir(waiting.pop()) as entries:
+                for entry in entries:
+                    if entry.is_dir(follow_symlinks=False):
+                        waiting.append(entry.path)
+                    elif entry.inode() == info.st_ino and os.path.samestat(os.lstat(entry.path), info):
+                        return True
+        except OSError:
+            continue  # a directory that cannot be read, or an entry gone since
+    return False
+
+
+def said_linked(reason, linked):
+    """The refusal `reason` with the file `linked` named as the same file on disk as a held one, when there is one."""
+    return "{}. {} is the same file on disk as a held one".format(reason.rstrip("."), linked) if linked else reason
+
+
+def held_files(root, items, names):
+    """(owner globs, Cards) of the held items `names` of a Run's `items` and of every item depending on one
+    (held_closure). An item's files are held only in the work tree where it is built: an item whose Card has a work
+    tree below the ledger (card_trees) is built there, and that whole tree is held already, so its files are held in
+    no other work tree; the globs are those of the items without one, held in the main work tree (`root`) alone and
+    matching no path in a Card work tree below the ledger, whatever the glob (owner_specs, held_target)."""
+    closure = held_closure(items, names)
+    cards = {items.get(name, {}).get("card") for name in closure}
+    built = {tree_card(top) for top in card_trees(root, cards)}
+    globs = {glob for name in closure if items.get(name, {}).get("card") not in built
+             for glob in items.get(name, {}).get("files", [])}
+    return globs, {card for card in cards if type(card) is int}
+
+
 def held_owners(root, key, scope):
     """(owner globs, Card work trees, Cards) a call beside a hold must stay clear of: the held items' (and their
-    dependents') files, their Cards' work trees (card_trees) and their Cards, and those of every queued question that
-    holds items and is not answered yet (a provisional one goes ahead instead)."""
+    dependents') files in the main work tree (held_files), their Cards' work trees (card_trees) and their Cards, and
+    those of every queued question that holds items and is not answered yet (a provisional one goes ahead instead)."""
     globs, cards = set(scope["globs"]), set(scope.get("cards", []))
     for record in open_markers(key).values():
         if record.get("holds") and not record.get("provisional"):
-            items = run_record(root, record["holds"]["run"])
-            for name in held_closure(items, record["holds"]["items"]):
-                globs.update(items.get(name, {}).get("files", []))
-                cards.add(items.get(name, {}).get("card"))
+            more, named = held_files(root, run_record(root, record["holds"]["run"]), record["holds"]["items"])
+            globs.update(more)
+            cards.update(named)
     cards = {card for card in cards if type(card) is int}
     return sorted(globs), card_trees(root, cards), cards
 
@@ -16539,15 +19006,15 @@ def item_allow(runtime, payload, project, note, scope):
                                                      ", ".join(scope["ids"])))
     return table_decision(Facts(runtime, payload, project, note, readers={
         "held-mandate": lambda f: held_item_work(runtime, payload, project),
-        "held-path": lambda f: (held_item_paths(project, scope, f.answer("held-mandate")["scratch"]), None)}),
+        "held-path": lambda f: (held_item_paths(project, scope, f.answer("held-mandate")["scratch"], note), None)}),
         ITEM_TABLE, {"nothing": no_answer, "allow": allow})
 
 
 def held_item_work(runtime, payload, project):
     """(held-mandate, {allowed, scratch}) of a call beside a hold: allows when an active grant allows it
     (grant_decision, asked as for a held call) as an edit, a test or a check (HELD_KINDS) that names what it touches,
-    and it is no Git write, no exit and no write of what only the gate writes (ledger_guard); none otherwise.
-    `allowed` is what the grant noted, `scratch` everything it noted (the paths touched, the working directories)."""
+    and it is no Git write, no exit and no write of what only the gate writes (ledger_guard); none otherwise. A shell
+    call no class names is asked of tree_work too, for work in a Card's own tree. `allowed` is what the grant noted, `scratch` everything it noted (the paths touched, the working directories)."""
     shell = payload.get("tool_name") in SHELL_TOOLS.get(runtime, set())
     if shell:
         command = shell_command(payload.get("tool_input"))
@@ -16557,6 +19024,9 @@ def held_item_work(runtime, payload, project):
         return "none", None
     scratch = {}
     answer = grant_decision(runtime, payload, project, scratch, held=True)
+    if answer is None and shell:
+        scratch = {}
+        answer = tree_work(runtime, payload, project, scratch)
     allowed = scratch.get("allowed") or {}
     if verdict(answer) != "allow" or not set(str(allowed.get("kind")).split(",")) <= HELD_KINDS \
             or scratch.get("untouched") or shell and not scratch.get("named") or not scratch.get("touched"):
@@ -16564,16 +19034,86 @@ def held_item_work(runtime, payload, project):
     return "allows", {"allowed": allowed, "scratch": scratch}
 
 
-def held_item_paths(project, scope, scratch):
+def tree_work(runtime, payload, project, note):
+    """The allow, beside a hold, for a command in a Card's work tree below the ledger (`project`: tree_call's) that no
+    class names and that only edits files there in place as the mandate's globs let an edit tool do (edit_grant), or
+    prints that tree's own gate rules (`validate --rules`, under the class check); else None. Literal words: a first
+    `cd <dir> &&`, reads, `sed -i` with a script that only changes text (in_place_files: no `w` or `e`), and
+    `python3 <tree>/…/ddl_gate.py validate --rules`. `note` gets the files as an edit's (touched, named, cwds)."""
+    grants, root = mandate_grants(project, payload, runtime)[1], ledger_root(project)
+    top, cwd, command = os.path.realpath(project_root(project)), call_cwd(payload), shell_command(payload.get("tool_input"))
+    ends = []
+    parts = split_segments(command, ends) if literal_shell(command) else None
+    if not grants or not parts or not ordinary_shell(payload) or card_tree(top, root) != top:
+        return None
+    files, gates = [], []
+    for k, (raw, masked) in enumerate(zip(*parts)):
+        words = shlex.split(raw)
+        if words[:1] == ["cd"]:
+            if k or len(words) != 2 or ends[k] != "&&":
+                return None
+            cwd = os.path.realpath(os.path.join(cwd, words[1]))
+            continue
+        if not words or segment_is_read_only(raw, masked):
+            if not k and words[:2] == ["git", "-C"]:
+                return None  # tree_call read that tree from it, and the rest runs where the shell stands
+            continue
+        if not redirects_are_harmless(raw, masked) or network_redirect(raw, masked):
+            return None
+        words = strip_redirect_tokens(words)
+        script = os.path.realpath(os.path.join(cwd, words[1])) if len(words) > 1 else ""
+        if PYTHON.fullmatch(words[0]) and words[2:] == ["validate", "--rules"] \
+                and os.path.basename(script) == GATE_FILES[0] and card_tree(script, root) == top:
+            gates.append(script)
+            continue
+        edited = in_place_files(words)
+        if not edited:
+            return None
+        files += [os.path.join(cwd, name) for name in edited]
+    check = granting(grants, "check")
+    if gates and not check:
+        return None
+    answer = edit_grant(files, [], cwd, Place(project, project_root(project)), grants, note) if files else \
+        allowed(note, [check], ["check"]) if gates else None
+    note.setdefault("touched", []).extend(gates)
+    note.update(named=len(files) + len(gates), cwds=[cwd])
+    return answer
+
+
+def in_place_files(words):
+    """The files `sed -i` with these words edits, when it does nothing else: `-i` (then BSD's empty suffix or none),
+    `-E`, `-n`, `-r`, scripts that only change text (script_prints) and files named literally; else None."""
+    if words[:1] != ["sed"]:
+        return None
+    args, scripts, operands, in_place = words[1:], [], [], False
+    while args:
+        word = args.pop(0)
+        if word == "-i":
+            in_place = True
+            if args[:1] == [""]:
+                args.pop(0)
+        elif word == "-e" and args:
+            scripts.append(args.pop(0))
+        elif word.startswith("-") and word not in ("-E", "-n", "-r"):
+            return None
+        elif not word.startswith("-"):
+            operands.append(word)
+    if not scripts:
+        scripts, operands = operands[:1], operands[1:]
+    return operands if in_place and operands and all(script_prints("sed", script) for script in scripts) \
+        and not any(re.search(r"[*?\[~]", name) for name in operands) else None
+
+
+def held_item_paths(project, scope, scratch, note):
     """held-path of item work beside the hold `scope`: held when the project's top, a path the grant noted as touched
-    or a working directory it noted (`scratch`) is a held owner path (owner_specs, held_target) or lies in a held
-    Card's work tree (held_owners); clear otherwise."""
+    or a working directory it noted (`scratch`) is a held owner path in the main work tree (owner_specs, held_target)
+    or lies in a held Card's work tree (held_owners); clear otherwise, the same path in another work tree too."""
     root = ledger_root(project)
     place = Place(project, project_root(project))
     globs, trees, _ = held_owners(root, project_key(root), scope)
-    specs = owner_specs(place.root, globs, place)
+    specs = owner_specs(root, globs, place)
     if in_trees(place.root, trees, place) \
-            or any(held_target(path, specs, place) or in_trees(path, trees, place) for path in scratch["touched"]) \
+            or any(held_path(path, specs, trees, place, note) for path in scratch["touched"]) \
             or any(held_target(cwd, specs, place, contains=False) or in_trees(cwd, trees, place)
                    for cwd in scratch.get("cwds", [])):
         return "held"
@@ -16597,8 +19137,8 @@ def exit_gate_allow(runtime, payload, project, note, scope, git_review, allowed=
     return table_decision(Facts(runtime, payload, project, note, readers={
         "open-answer": lambda f: as_allowed(open_answer(runtime, payload, project, scratch, False, git_review)),
         "held-kind": lambda f: held_kind(note, scratch, git_review, allowed),
-        "held-path": lambda f: (held_open_paths(runtime, payload, project, scope, f.answer("held-kind"), scratch),
-                                None)}), OPEN_WORK_TABLE, {"nothing": no_answer, "allow": allow})
+        "held-path": lambda f: (held_open_paths(runtime, payload, project, scope, f.answer("held-kind"), scratch,
+                                                 note), None)}), OPEN_WORK_TABLE, {"nothing": no_answer, "allow": allow})
 
 
 def as_allowed(answer):
@@ -16615,19 +19155,19 @@ def held_kind(note, scratch, git_review, allowed):
     return ("none" if not kinds <= allowed or scratch.get("pushed") else "allows"), kinds
 
 
-def held_open_paths(runtime, payload, project, scope, kinds, scratch):
+def held_open_paths(runtime, payload, project, scope, kinds, scratch, note):
     """held-path of what an OPEN record allows beside the hold `scope`: held when a Card or pull request call changes
     a held Card (held_card_call), or, for anything but a read, the project's top, a working directory or a path it
-    touches (the grant's noted paths, else what the command names: shell_touches) is a held owner path or lies in a
-    held Card's work tree; a command whose paths cannot be read, and a commit that notes none, are held too. Clear
-    otherwise."""
+    touches (the grant's noted paths, else what the command names: shell_touches) is a held owner path in the main
+    work tree or lies in a held Card's work tree; a command whose paths cannot be read, and a commit that notes none,
+    are held too. Clear otherwise."""
     root = ledger_root(project)
     globs, trees, cards = held_owners(root, project_key(root), scope)
     if cards and kinds & {"card", "pr"} and held_card_call(payload, project, cards):
         return "held"
     if (globs or trees) and kinds != {"read"}:
         place = Place(project, project_root(project))
-        specs = owner_specs(place.root, globs, place)
+        specs = owner_specs(root, globs, place)
         paths = scratch.get("touched")
         cwd = call_cwd(payload)
         directories = [cwd]
@@ -16639,7 +19179,7 @@ def held_open_paths(runtime, payload, project, scope, kinds, scratch):
             paths = [path for _, path in targets]
         if in_trees(place.root, trees, place) or any(
                 held_target(d, specs, place, contains=False) or in_trees(d, trees, place) for d in directories) or any(
-                held_target(path, specs, place) or in_trees(path, trees, place) for path in paths):
+                held_path(path, specs, trees, place, note) for path in paths):
             return "held"
     return "clear"
 
@@ -16658,7 +19198,7 @@ def held_git_allow(runtime, payload, project, note, scope):
         return permission("allow", HELD_ALLOW.format(hit, "commit", ", ".join(scope["ids"])))
     return table_decision(Facts(runtime, payload, project, note, readers={
         "held-staging": lambda f: held_staging(runtime, payload, project),
-        "held-path": lambda f: (held_staging_paths(project, scope, f.answer("held-staging")), None)}),
+        "held-path": lambda f: (held_staging_paths(project, scope, f.answer("held-staging"), note), None)}),
         STAGING_TABLE, {"nothing": no_answer, "allow": allow})
 
 
@@ -16703,16 +19243,15 @@ def held_staging(runtime, payload, project):
     return "allows", {"hit": hit, "root": root, "top": top, "paths": paths}
 
 
-def held_staging_paths(project, scope, found):
+def held_staging_paths(project, scope, found, note):
     """held-path of staging or a merge beside the hold `scope` (`found`: held_staging's): held when its Card work
-    tree is a held Card's, or a path it stages or brings is a held owner path or lies in a held Card's work tree;
-    clear otherwise."""
+    tree is a held Card's, or a path it stages or brings is a held owner path in the main work tree or lies in a held
+    Card's work tree; clear otherwise."""
     root, top, paths = found["root"], found["top"], found["paths"]
     place = Place(project, project_root(project))
     globs, trees, _ = held_owners(root, project_key(root), scope)
-    specs = owner_specs(top, globs, place)
-    if in_trees(top, trees, place) or any(held_target(path, specs, place) or in_trees(path, trees, place)
-                                          for path in paths):
+    specs = owner_specs(root, globs, place)
+    if in_trees(top, trees, place) or any(held_path(path, specs, trees, place, note) for path in paths):
         return "held"
     return "clear"
 
@@ -17093,6 +19632,8 @@ def note_answer(runtime, payload, root, armed, close):
                              toolUseId=close["toolUseId"], choice=choice, label=label, timeout=False)
             ledger_event(body["root"], runtime, session, done, id=ident, toolUseId=close["toolUseId"],
                          action=body.get("action"))
+            if flag == "grant":
+                run_first(session, body)
             if flag == "pr":
                 try:
                     note_decision(ident, body["root"], "pitch", body["action"], stamp, runtime, session)
@@ -17102,6 +19643,35 @@ def note_answer(runtime, payload, root, armed, close):
                     tell_decided(body, runtime, session)
                 except Exception:
                     pass  # the holder is not told at once; the answer stands and counts for its merge
+
+
+# The RUN_FIRST lines this hook's recording of an approval gave (run_first), which with_mail adds to the context of
+# its answer: {session: [lines]}. hook_answer empties it before each event, so a line never reaches a later hook.
+_run_first = {}
+
+
+def run_first(session, body):
+    """Keep RUN_FIRST for the conversation `session` that asked the grant whose record `body` (store_grant's) was just
+    written, when the grant has `pr` or `card` for its `## GitHub` repository, is no Turn's and no Watch's (card alone,
+    no path: card_only), and no Run of the report's project started from it (project_runs). It never raises."""
+    try:
+        given = body["grant"]
+        if given.get("turn") or not given.get("github") or not {"pr", "card"} & set(given.get("commands") or ()) \
+                or card_only(given) and given.get("paths") == []:
+            return
+        if any(data.get("report") == body["id"] for _, data in project_runs(body["root"])):
+            return
+        _run_first.setdefault(session, []).append(RUN_FIRST.format(body["id"], body["host"],
+                                                                   shlex.quote(body["root"])))
+    except Exception:
+        pass  # the refusal still says how to start the Run
+
+
+def run_first_for(runtime, payload):
+    """The RUN_FIRST lines run_first kept in this hook for the calling conversation, once; none for a child agent's
+    call, which leads no Run."""
+    lines = _run_first.pop(payload.get("session_id"), None)
+    return "\n\n".join(lines) if lines and not payload.get("agent_id") else None
 
 
 def warn_reason(exc):
@@ -17182,6 +19752,8 @@ def tool_note(runtime, payload, project, decision, note):
         ledger_event(ledger_root(project), runtime, session, "owner", **owner)
     for reopened in note.get("reopens") or () if passes else ():  # a Card the call reopens (holder_guard)
         ledger_event(ledger_root(project), runtime, session, "reopen", **reopened)
+    for relabelled in note.get("relabels") or () if passes else ():  # a Card the call relabels (holder_guard)
+        ledger_event(ledger_root(project), runtime, session, "relabel", **relabelled)
     asked = note.get("asked") if passes else None
     # Look for the answers while the record is OPEN, and when a new question joins the asked ones. A call
     # that is denied or asked does not wait for that reading: the next call that passes looks.
@@ -17244,17 +19816,171 @@ def escalated(payload):
         inputs.get("additional_permissions") not in (None, False, "", {}, [])
 
 
-def tool_decision(runtime, payload, project, note):
+def asks_more_than_leaving(payload):
+    """True when a call that asks to run outside the sandbox (escalated) asks for more than that: a
+    `sandbox_permissions` other than `require_escalated`, `with_escalated_permissions`, a non-empty
+    `additional_permissions`, or Claude's `dangerouslyDisableSandbox`."""
+    inputs = tool_inputs(payload)
+    return inputs.get("sandbox_permissions") not in (None, "use_default", "require_escalated") or \
+        inputs.get("with_escalated_permissions") not in (None, False) or \
+        inputs.get("additional_permissions") not in (None, False, "", {}, []) or \
+        inputs.get("dangerouslyDisableSandbox") not in (None, False)
+
+
+def tool_decision(runtime, payload, project, note, lets_out=None):
     """The decision on one tool call, in PreToolUse's shape; Codex's PermissionRequest reads the same answer.
     `note` collects what the ledger records about it (state, rule, id, asked, allowed).
 
     A pending STOP decides as it always did and nothing is allowed under it. No exception path allows, and a
-    call that asks to leave the sandbox is never allowed: the host decides it."""
-    decision = decide_call(runtime, payload, project, note)
-    if verdict(decision) == "allow" and escalated(payload):
+    call that asks to leave the sandbox is never allowed: the host decides it, unless `lets_out` (Codex's
+    confirmation step: sandbox_exit) says the table's allow may go out of the sandbox."""
+    facts = Facts(runtime, payload, project, note)
+    decision = decide_call(runtime, payload, project, note, facts)
+    if verdict(decision) == "allow" and escalated(payload) and not (lets_out and lets_out(facts)):
         note.pop("allowed", None)
         return None
     return decision
+
+
+# The classes of a call a mandate allows that may leave the sandbox on Codex's confirmation step (sandbox_exit): a check
+# (keep and validate name the classes of what they run), and a Card or pull request call (gh_call), which needs the
+# network the sandbox keeps from it.
+SANDBOX_CLASSES = frozenset(KEEP_CLASSES + GITHUB_COMMANDS)
+
+
+def sandbox_exit(facts):
+    """Whether Codex's confirmation step lets the table's allow of a call that asks to leave the sandbox stand: the call
+    asks for nothing more (asks_more_than_leaving), and the allow is one the same call inside the sandbox gets as the
+    gate's `record` of a Git review after the person's OK to it (the Git review's allow of kind `record`), a commit or a
+    Card push a mandate allows (commit-mandate, card-push), a commit or push of the proposal a typed `/draft` allows
+    (draft-exit; never the deletion of its branch, which draft_git marks), a Card or pull request call of that proposal
+    (draft-mandate), a check or a Card or pull request call a mandate allows (every class it names is one of
+    SANDBOX_CLASSES; `gh pr merge` is none: the person's answer to it lets it through, not the mandate) with the gate's
+    own words that only read GitHub (GATE_READS), or a Git step a commit or push needs that a mandate allows only here (its `step`:
+    sandbox_git_step). It reads only what the table read already."""
+    if asks_more_than_leaving(facts.payload):
+        return False
+    read, given = facts.values, facts.note.get("allowed") if isinstance(facts.note, dict) else None
+    kinds = given.get("kind") if isinstance(given, dict) else None
+    kinds = set(kinds.split(",")) if isinstance(kinds, str) and kinds else set()
+    if read.get("review") == "matched":
+        return kinds == {"record"}
+    if "allows" in (read.get("commit-mandate"), read.get("card-push")):
+        return True
+    if read.get("draft-exit") == "allows":
+        return not (isinstance(given, dict) and given.get("deletes"))
+    if read.get("draft-mandate") == "allows":
+        return True
+    if read.get("mandate") == "allows" and isinstance(given, dict) and given.get("step"):
+        return True
+    if "gate" in kinds and all(word in GATE_READS for word in facts.note.get("gateWords") or [None]):
+        kinds = kinds - {"gate"} | {"check"}  # it reads, as a check does
+    return read.get("mandate") == "allows" and bool(kinds) and kinds <= SANDBOX_CLASSES
+
+
+# A Git step the gate reads for sandbox_git_step: plain words alone, nothing the shell expands, quotes or redirects.
+GIT_STEP_WORDS = _Pattern("GIT_STEP_WORDS", r"git(?:[ \t]+[A-Za-z0-9_./:@+,-]+)+")
+# Where a fetch may go: a network URL, never a local path or a remote helper (`<transport>::<address>`).
+GIT_STEP_URL = _Pattern("GIT_STEP_URL",
+                        r"(?:https|ssh)://[^\s:]+(?::[0-9]+)?/\S+|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^:\s]\S*")
+# What Git under way would carry into a merge besides the commit it names.
+MERGE_UNDER_WAY = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
+
+
+def sandbox_git_step(runtime, payload, project, note):
+    """On Codex, the allow of a local Git write a commit or push needs (git_step) in a call whose only request is to
+    leave the sandbox (`sandbox_permissions` alone: Codex asks it only at its confirmation step), under an active grant
+    with `commit` or `pr` that reaches the call, or the /draft mandate of the conversation (draft_mandate); `note` gets `allowed` with the grant's class as its kind and the Git
+    verb as its `step`, which sandbox_exit lets out of the sandbox. None for every other call, inside the sandbox, on
+    Claude, without such a grant and when anything fails: then the host decides as before."""
+    if runtime != "codex" or payload.get("tool_name") not in SHELL_TOOLS["codex"] or \
+            tool_inputs(payload).get("sandbox_permissions") != "require_escalated" or asks_more_than_leaving(payload):
+        return None
+    try:
+        grants = active_grants(project, payload, runtime)
+        kind = "commit" if granting(grants, "commit") else "pr"
+        hit = granting(grants, kind)
+        step = git_step(payload, project) if ordinary_shell(payload) else None
+        if step and not hit and draft_mandate(runtime, payload, project):
+            kind, hit = "commit", DRAFT_ID
+    except Exception:
+        return None
+    if step is None or not hit:
+        return None
+    note["allowed"] = {"kind": kind, "id": hit, "grants": None, "step": step}
+    return permission("allow", DRAFT_ALLOW.format(kind) if hit == DRAFT_ID else GRANT_ALLOW.format(hit, kind))
+
+
+def git_step(payload, project):
+    """The Git verb of a shell call that is one local Git write a commit or push needs in this project's repository
+    (its main work tree or a linked one), or None. The command is `git [-C <dir>] <verb> …` in plain words alone
+    (GIT_STEP_WORDS), with no setting from the environment (ambient_git_override), where no hook may run
+    (commit_hooks) and no merge driver is configured: `add` of paths inside the work tree or of all (HELD_ADD_FLAGS,
+    no pathspec magic); a new branch by `switch -c <new> [<start>]`, `checkout -b <new> [<start>]` or `branch <new>
+    [<start>]`, no other option and so no force; a Card work tree by `worktree add [-b <new>] <path> <start>`, the path
+    directly below `.ddl/trees/` of the main work tree; `fetch <remote> [<branch>]` from a configured remote, no mirror
+    or remote helper, by a network URL (GIT_STEP_URL), whose fetch writes only below `refs/remotes/<remote>/`; `merge`
+    (HELD_MERGE_FLAGS) of main or of a remote's default branch, as the ref resolves, with nothing under way."""
+    command, cwd = shell_command(payload.get("tool_input")), call_cwd(payload)
+    if not isinstance(command, str) or not GIT_STEP_WORDS.fullmatch(command.strip()) or ambient_git_override():
+        return None
+    words = command.split()
+    if words[1] == "-C" and len(words) > 3:
+        cwd, words = os.path.join(cwd, words[2]), ["git"] + words[3:]
+    verb, args = words[1], words[2:]
+    flags, operands = [arg for arg in args if arg.startswith("-")], [arg for arg in args if not arg.startswith("-")]
+    here = os.path.realpath(cwd)
+    if verb not in ("add", "switch", "checkout", "branch", "worktree", "fetch", "merge") \
+            or git_text(here, "rev-parse", "--is-inside-git-dir", optional=True) != "false":
+        return None
+    top, root = os.path.realpath(git_repo(here)), ledger_root(project)
+    common = git_common_directory(top)
+    if not common or os.path.basename(common) != ".git" or os.path.realpath(os.path.dirname(common)) != root \
+            or commit_hooks(here, top, None, MERGE_HOOKS) \
+            or git_read(here, "config", "--get-regexp", r"^merge\..*\.driver$", optional=True):
+        return None
+    remotes = (git_text(here, "remote", optional=True) or "").splitlines()
+    if verb == "add":
+        whole = bool({"-A", "--all", "-u", "--update"} & set(flags))
+        inside = all(not arg.startswith(":") and relative_parts(os.path.realpath(os.path.join(here, arg)), top)
+                     is not None for arg in operands)
+        return "add" if set(flags) <= HELD_ADD_FLAGS and (operands or whole) and inside else None
+    if verb in ("switch", "checkout", "branch"):
+        made = {"switch": ["-c"], "checkout": ["-b"], "branch": []}[verb]
+        rest = args[len(made):]
+        return verb if args[:len(made)] == made and 1 <= len(rest) <= 2 and not any(
+            arg.startswith("-") for arg in rest) else None
+    if verb == "worktree":
+        rest = args[1:]
+        if rest[:1] == ["-b"] and len(rest) > 1 and not rest[1].startswith("-"):
+            rest = rest[2:]
+        if args[:1] != ["add"] or len(rest) != 2 or any(arg.startswith("-") for arg in rest):
+            return None
+        fold = str.casefold if folds_case(root) else str
+        place = relative_parts(fold(os.path.realpath(os.path.join(here, rest[0]))),
+                               fold(os.path.realpath(os.path.join(root, CARD_TREES))))
+        return "worktree" if place is not None and len(place) == 1 else None
+    if verb == "fetch":
+        remote = operands[0] if not flags and 1 <= len(operands) <= 2 else None
+        if remote not in remotes or len(operands) == 2 and re.search(r"[:+^]", operands[1]) \
+                or not GIT_STEP_URL.fullmatch(git_text(here, "ls-remote", "--get-url", remote, optional=True) or ""):
+            return None
+        for key in ("mirror", "vcs"):
+            if git_read(here, "config", "--get-all", "remote.{}.{}".format(remote, key), optional=True) is not None:
+                return None
+        for spec in (git_text(here, "config", "--get-all", "remote.{}.fetch".format(remote), optional=True)
+                     or "").splitlines():
+            _, colon, destination = spec.lstrip("+").partition(":")
+            if not spec.startswith("^") and not (colon and destination.startswith("refs/remotes/{}/".format(remote))):
+                return None
+        return "fetch"
+    if not set(flags) <= HELD_MERGE_FLAGS or len(operands) != 1:
+        return None
+    named = git_text(here, "rev-parse", "--symbolic-full-name", operands[0], optional=True)
+    defaults = {"refs/heads/main"} | {"refs/heads/" + remote_default(here, name) for name in remotes} \
+        | {"refs/remotes/{}/{}".format(name, remote_default(here, name)) for name in remotes}
+    meta = pathlib.Path(git_text(here, "rev-parse", "--absolute-git-dir"))
+    return "merge" if named in defaults and not any((meta / name).exists() for name in MERGE_UNDER_WAY) else None
 
 
 def plain_commit(args, cwd):
@@ -17282,13 +20008,31 @@ def plain_commit(args, cwd):
 
 
 def commit_hooks(here, top, ctx=None, hooks=COMMIT_HOOKS):
-    """True when a commit at `here` may run a hook, or that cannot be known: an executable file other than a
+    """True when a commit at `here` may run a hook, or that cannot be known (hook_found)."""
+    return hook_found(here, top, ctx, hooks) is not None
+
+
+def lfs_hook(path):
+    """True for a hook file whose whole text is the one Git LFS writes for its name (LFS_HOOKS, LFS_HOOK_TEXT)."""
+    name = os.path.basename(path)
+    if name not in LFS_HOOKS:
+        return False
+    text = LFS_HOOK_TEXT.format(name).encode("utf-8")
+    try:
+        return small_file(path, len(text)) == text
+    except (OSError, ValueError):
+        return False
+
+
+def hook_found(here, top, ctx=None, hooks=COMMIT_HOOKS):
+    """What a commit at `here` may run as a hook, as the refusal names it, or None: an executable file other than a
     `.sample` in the effective hooks directory (core.hooksPath from any scope, relative to the work tree's top, or the
     repository's own), each hook of `hooks` (those a commit runs, or a merge: MERGE_HOOKS) looked up by name as Git
     does (X_OK on its path), any `hook.<name>.command` or `hook.<name>.event` entry in the config (any scope), and any
-    error other than "does not exist" on the way."""
+    error other than "does not exist" on the way. The hooks Git LFS writes itself (lfs_hook) in the repository's own
+    directory are none, as long as no core.hooksPath is set."""
     if git_read(here, "config", "--get-regexp", r"^hook\..*\.(command|event)$", optional=True, ctx=ctx):
-        return True
+        return "a `hook.*` entry of the Git configuration"
     places = {os.path.join(here, git_text(here, "rev-parse", "--git-path", "hooks", ctx=ctx))}
     configured = git_text(here, "config", "--get", "core.hooksPath", optional=True, ctx=ctx)
     if configured:
@@ -17300,8 +20044,8 @@ def commit_hooks(here, top, ctx=None, hooks=COMMIT_HOOKS):
         except FileNotFoundError:
             names = set()
         except OSError:
-            return True  # unreadable: it may hold a hook
-        for name in names | set(hooks):
+            return "`{}`, which cannot be read".format(place)  # it may hold a hook
+        for name in sorted(names | set(hooks)):
             if name.endswith(".sample"):
                 continue
             path = os.path.join(place, name)
@@ -17310,10 +20054,11 @@ def commit_hooks(here, top, ctx=None, hooks=COMMIT_HOOKS):
             except FileNotFoundError:
                 continue
             except OSError:
-                return True
-            if not (mode & 0o170000) == 0o040000 and os.access(path, os.X_OK):  # not a directory (S_ISDIR)
-                return True
-    return False
+                return "`{}`, which cannot be read".format(path)
+            if not (mode & 0o170000) == 0o040000 and os.access(path, os.X_OK) \
+                    and (configured or not lfs_hook(path)):  # not a directory (S_ISDIR)
+                return "`{}`".format(path)
+    return None
 
 
 def grant_commit(runtime, payload, project, note):
@@ -17396,8 +20141,12 @@ def pull_push_allow(runtime, payload, project, note, grants=None):
 
 def shell_call(payload):
     """shell-call of a shell call: plain when it runs through a standard shell (ordinary_shell) and asks for nothing
-    outside the sandbox (escalated), as a mandate's classes read one; other otherwise."""
-    return "other" if escalated(payload) or not ordinary_shell(payload) else "plain"
+    outside the sandbox (escalated), as a mandate's classes read one; other otherwise. A call that asks only to leave
+    the sandbox by Codex's `sandbox_permissions` (not asks_more_than_leaving) reads plain too: Codex's confirmation
+    step lets the commit or push a mandate allows out (sandbox_exit), and the decision keeps every other such allow
+    inside (tool_decision). Claude's `dangerouslyDisableSandbox` asks more, so its call stays other."""
+    return "other" if escalated(payload) and asks_more_than_leaving(payload) or not ordinary_shell(payload) \
+        else "plain"
 
 
 def exit_grants(runtime, payload, project, classes, github=False):
@@ -17537,6 +20286,21 @@ def merged_default(here, meta):
         if git_text(here, "rev-parse", "--verify", "--quiet", tip + "^{commit}", optional=True) == lines[0]:
             return lines[0]
     return None
+
+
+def merged_card(here, meta):
+    """The commit a merge under way at `here` merges (merged_default's reading of MERGE_HEAD) when it is the tip of a
+    `card/<issue>-<slug>` branch of this repository or of one of its remotes as fetched; else None."""
+    try:
+        lines = small_file(os.path.join(str(meta), "MERGE_HEAD"), 4096).decode("ascii").split()
+    except (OSError, ValueError):
+        return None
+    if len(lines) != 1 or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", lines[0]):
+        return None
+    names = git_text(here, "for-each-ref", "--points-at", lines[0], "--format=%(refname)", "refs/heads", "refs/remotes",
+                     optional=True) or ""
+    return lines[0] if any(PR_BRANCH.fullmatch(re.sub(r"^refs/(?:heads|remotes/[^/]+)/", "", name))
+                           for name in names.splitlines()) else None
 
 
 # --- the /draft mandate (DRAFT_HOURS) ------------------------------------------------------------
@@ -17726,10 +20490,12 @@ def draft_git(runtime, payload, project, note):
                                    project, call["args"][0])
 
     def allow(facts):
+        if runtime == "codex" and facts["draft-form"] == "delete":  # sandbox_exit keeps it in the sandbox
+            looked["allowed"] = dict(looked["allowed"], deletes=True)
         note.update(looked)
         return permission("allow", DRAFT_ALLOW.format(looked["allowed"]["kind"]))
     try:
-        return table_decision(Facts(runtime, payload, project, note, readers={
+        answer = table_decision(Facts(runtime, payload, project, note, readers={
             "shell": call_shell,
             "draft-form": lambda f: draft_exit_form(payload),
             "typed-draft": lambda f: draft_reach(runtime, payload, project),
@@ -17737,6 +20503,9 @@ def draft_git(runtime, payload, project, note):
             "draft-push": lambda f: as_allowed(pull_push_allow(runtime, payload, project, looked,
                                                                [f.answer("typed-draft")])),
             "branch-changes": changes}), DRAFT_EXIT_TABLE, {"nothing": no_answer, "allow": allow})
+        if answer is None and looked.get("ownTree"):
+            note["ownTree"] = looked["ownTree"]  # the refusal says to commit it from the Card's own work tree
+        return answer
     except Exception:
         return None
 
@@ -17846,9 +20615,10 @@ DRAFT_KINDS = {"card": "card", "pr": "pr", "close": "pr"}  # the kind a /draft a
 def draft_request(payload):
     """(draft-request, the call) of a shell command as the /draft mandate reads it: card for a Card call alone in its
     command as gh_plain reads it; pr for a pull request call of create, edit, view or list (DRAFT_VERBS), close for its
-    close; other for `gh pr merge`, `gh api` and every other pull request verb; none for a call outside the sandbox or
-    through another shell, a child agent's, and anything else. The call: {raw, masked, words}."""
-    if escalated(payload) or not ordinary_shell(payload) or payload.get("agent_id"):
+    close; other for `gh pr merge`, `gh api` and every other pull request verb; none for a call through another shell or
+    one that asks for more than to leave Codex's sandbox (shell_call; sandbox_exit lets that one out), a child agent's,
+    and anything else. The call: {raw, masked, words}."""
+    if shell_call(payload) != "plain" or payload.get("agent_id"):
         return "none", None
     command = shell_command(payload.get("tool_input"))
     parts = split_segments(command) if isinstance(command, str) and literal_shell(command) else None
@@ -17987,11 +20757,10 @@ def queue_contract(project):
 
 def queue_body(given, payload, project, root):
     """(queue-body, the file) of a `queue` call's `--body-file` (`given`, its options), read from the call's working
-    directory: inside when it names a file inside the root and not in a protected place, as a Card call's body file
-    must; other otherwise."""
+    directory: inside when a Card call's body may be read from it (body_place); other otherwise."""
     place = Place(project, root)
     body = os.path.realpath(os.path.join(call_cwd(payload), given["--body-file"]))
-    return ("inside" if place.usable(body) and os.path.isfile(body) else "other"), body
+    return ("inside" if body_place(body, place) else "other"), body
 
 
 def main_intake(runtime, payload, project, note):
@@ -18125,7 +20894,8 @@ def commit_allow(runtime, payload, project, note, grants=None):
     is checked with what is staged already. `grants` are the active ones unless
     given (the /draft mandate's: draft_git). The commit that ends a merge stopped by a conflict is such a commit too,
     with the active grants (`commit`, or `pr`, which brings main in), on a `card/<issue>-<slug>` branch of this
-    repository, when what it merges is the tip of the default branch (merged_default), and also as
+    repository, when what it merges is the tip of the default branch (merged_default) or, with `commit`, of another
+    Card branch (merged_card: then every staged path lies in the grant), and also as
     `git commit --no-edit` (the message Git prepared, MERGE_MSG); every path staged against HEAD is checked alike,
     but one staged with exactly the merged commit's content for that path came from main unchanged and passes, and
     the look after it (look_after_commit) reads that merge commit against HEAD as it was and against what it merged.
@@ -18143,6 +20913,11 @@ def commit_allow(runtime, payload, project, note, grants=None):
             note["uncovered"] = found["uncovered"]  # the refusal names them (open_answer)
         return None
 
+    def nothing(facts):
+        if facts.answers.get("commit-form") == MERGING:
+            note["merging"] = True  # the refusal says so (review_refusal_with_hint)
+        return None
+
     def allow(facts):  # `pr` alone ends a merge of main: its grant is the one the commit is inside
         hit = granting(granted(facts), "commit") or (None if drafted else granting(granted(facts), "pr"))
         commit_noted(note, hit, facts.answer("commit-form"), facts.answer("staged"))
@@ -18150,7 +20925,7 @@ def commit_allow(runtime, payload, project, note, grants=None):
 
     def hooks(facts):  # a hook could stage, change or add to what the commit holds after this look
         call = facts.answer("commit-form")
-        return exit_hooks(str(call["here"]), call["top"], call["ctx"]), None
+        return exit_hooks(str(call["here"]), call["top"], call["ctx"], note=note), None
     return table_decision(Facts(runtime, payload, project, note, {
         "grant": ("reaches" if granting(grants, "commit") else "none", {"grants": grants, "hits": grants})}
         if drafted else None, {
@@ -18160,7 +20935,7 @@ def commit_allow(runtime, payload, project, note, grants=None):
         "commit-form": lambda f: commit_call(project, payload, drafted, granting(granted(f), "commit")),
         "commit-hook": hooks,
         "staged": lambda f: staged_paths(project, f.answer("commit-form"), granted(f))}), COMMIT_TABLE, {
-        "nothing": no_answer, "outside": outside, "allow": allow})
+        "nothing": nothing, "outside": outside, "allow": allow})
 
 
 def commit_noted(note, hit, call, found):
@@ -18182,10 +20957,11 @@ def commit_call(project, payload, drafted, hit):
     `-F <file>` with a message (plain_commit; after a `git add <file>… &&`, mandate_git_command) on a branch of this
     project's repository (its main or a linked work tree) or of its second Git directory (inside the root, not bare,
     its work tree the root, ignored by the main one), with no cherry-pick, revert or rebase under way, under a grant
-    with `commit` (`hit`); and for the commit that ends a merge of the default branch's tip into a Card branch of this
-    repository (merged_default), also as `git commit --no-edit` (the message Git prepared, MERGE_MSG), never under the
+    with `commit` (`hit`); and for the commit that ends a merge into a Card branch of this repository, of the default
+    branch's tip (merged_default) or, with `commit`, of another Card branch's (merged_card; a merge of anything else
+    answers MERGING, which the refusal names), also as `git commit --no-edit` (the message Git prepared, MERGE_MSG), never under the
     /draft mandate (`drafted`). other for anything else. The commit: {here, ctx, adds, message, root, main, top,
-    git_dir, second, branch, merged}."""
+    git_dir, second, branch, merged, brought (what is merged is the default branch's)}."""
     command, cwd, adds = shell_command(payload.get("tool_input")), call_cwd(payload), []
     here, kind, args, ctx = mandate_git_command(command, cwd, adds)
     if kind != "commit" or adds and ctx:
@@ -18211,12 +20987,15 @@ def commit_call(project, payload, drafted, hit):
     branch = git_text(str(here), "symbolic-ref", "--quiet", "HEAD", optional=True, ctx=ctx)
     if not branch:
         return "other", None
-    merged = None
+    merged, brought = None, False
     if (git_meta / "MERGE_HEAD").exists():
-        merged = None if drafted or ctx or not PR_BRANCH.fullmatch(branch.removeprefix("refs/heads/")) \
-            else merged_default(str(here), git_meta)
+        ours = not drafted and not ctx and PR_BRANCH.fullmatch(branch.removeprefix("refs/heads/"))
+        merged = merged_default(str(here), git_meta) if ours else None
+        brought = merged is not None  # what main brought unchanged passes wherever it lies; a Card's branch no more
+        if merged is None and ours and hit:
+            merged = merged_card(str(here), git_meta)
         if merged is None:
-            return "other", None
+            return "other", MERGING if ours else None
     elif not hit or message is None:
         return "other", None  # `pr` and `--no-edit` end a merge of main, nothing else
     if message is None:  # --no-edit: the message Git prepared, its comment lines out as Git's default cleanup takes them
@@ -18228,13 +21007,16 @@ def commit_call(project, payload, drafted, hit):
         if not message.strip() or "\0" in message:
             return "other", None
     return "plain", {"here": here, "ctx": ctx, "adds": adds, "message": message, "root": root, "main": main,
-                     "top": top, "git_dir": git_dir, "second": second, "branch": branch, "merged": merged}
+                     "top": top, "git_dir": git_dir, "second": second, "branch": branch, "merged": merged, "brought": brought}
 
 
-def exit_hooks(here, top, ctx=None, hooks=COMMIT_HOOKS):
+def exit_hooks(here, top, ctx=None, hooks=COMMIT_HOOKS, note=None):
     """commit-hook at `here`: present when a commit there, or a merge (MERGE_HOOKS), may run a hook, or that cannot be
-    known (commit_hooks); none otherwise."""
-    return "present" if commit_hooks(here, top, ctx, hooks) else "none"
+    known (hook_found), which `note` then holds as `hooked` for the refusal to name (open_answer); none otherwise."""
+    found = hook_found(here, top, ctx, hooks)
+    if found and note is not None:
+        note["hooked"] = found
+    return "present" if found else "none"
 
 
 def staged_paths(project, call, grants):
@@ -18246,7 +21028,8 @@ def staged_paths(project, call, grants):
     outside otherwise: nothing staged, a directory or a path outside the work tree added, a path that cannot be placed;
     a protected file a grant names, staged in another work tree (`own`: that tree, which the refusal names); the staged
     paths no glob covers, each with whether it is protected (`uncovered`, which the refusal names)."""
-    top, here, ctx, adds, merged = call["top"], call["here"], call["ctx"], call["adds"], call["merged"]
+    top, here, ctx, adds = call["top"], call["here"], call["ctx"], call["adds"]
+    merged = call["merged"] if call["brought"] else None
     outside = {"own": None, "uncovered": []}
     staged = [name.decode("utf-8", "surrogateescape") for name in git_read(
         top, "diff", "--cached", "--no-relative", "--name-only", "-z", "--no-renames", ctx=ctx).split(b"\0") if name]
@@ -18654,8 +21437,9 @@ def held_markers(root):
 def queued_touch(runtime, payload, project, held):
     """(queued-path, {ident, what}) of a call beside the queued questions `held` (queued_holds): held when the shell
     command changes one of their items' Cards or pull requests (held_card_call), or a target the call names is one of
-    their owner files, in the main tree or a Card work tree below the ledger, or lies in one of their Cards' work
-    trees (card_trees), naming the first such question and what it holds; clear otherwise, a command that only reads
+    their owner files in the main work tree (held_files: an item built in its Card's work tree holds its files there
+    alone), or lies in one of their Cards' work trees (card_trees), naming the first such question and what it
+    holds; clear otherwise, the same path in another work tree too, and a command that only reads
     or serves files among them (what a command names: its words and option values, its redirect targets). An answer
     the record already holds settles its question before the questions are read (observe_answers)."""
     edit, shell, root, markers = held["edit"], held["shell"], held["root"], held["markers"]
@@ -18666,6 +21450,13 @@ def queued_touch(runtime, payload, project, held):
         command = shell_command(payload.get("tool_input"))
         if not isinstance(command, str) or queued_reads_only(command):
             return "clear", None
+        # Only the work tree it names: read from where the conversation stands, any word would be a held tree's file.
+        first, own = call_places(runtime, payload)[1], script_tree(command, cwd, root)
+        rest = after_cd(command) if len(first) == 1 and os.path.isabs(first[0]) else None
+        if own:
+            cwd = own
+        elif rest and card_tree(os.path.realpath(first[0]), root) and os.path.isdir(first[0]):
+            cwd, command = os.path.realpath(first[0]), rest
         targets = shell_touches(command, cwd) or []
     if os.path.exists(asked_marker(payload.get("session_id"))):
         try:  # its answer removes the question's marker (settle_provisional)
@@ -18674,20 +21465,16 @@ def queued_touch(runtime, payload, project, held):
             pass  # the markers stay as the store holds them
         markers = held_markers(root)
     for ident, record in sorted(markers.items()):
-        items = run_record(root, record["holds"]["run"])
-        names = held_closure(items, record["holds"]["items"])
-        globs = [glob for name in names for glob in items.get(name, {}).get("files", [])]
-        cards = {items.get(name, {}).get("card") for name in names} - {None}
-        trees, specs = card_trees(root, cards), {}
+        globs, cards = held_files(root, run_record(root, record["holds"]["run"]), record["holds"]["items"])
+        trees, specs = card_trees(root, cards), owner_specs(root, globs, place)
         card = held_card_call(payload, project, cards, unknown=False) if shell and cards else None
         if card:
             return "held", {"ident": ident, "what": "Card #{}".format(card), "record": record}
         for given, target in targets:
-            top = card_tree(target, root) or place.root  # a held file is held in every work tree
-            if top not in specs:
-                specs[top] = owner_specs(top, globs, place)
-            if held_target(target, specs[top], place) or in_trees(target, trees, place):
-                return "held", {"ident": ident, "what": given, "record": record}
+            linked = {}
+            if held_path(target, specs, trees, place, linked):
+                return "held", {"ident": ident, "what": given, "record": record,
+                                "linked": given if linked else None}
     return "clear", None
 
 
@@ -18788,14 +21575,15 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
     ("writes", ("yes", "no"), "whether the call may change something", "is_mutating", "composition"),
     ("preparation", ("yes", "no"), "the call is the gate's own preparation of a report or a Git review",
      "gate_preparation", "composition"),
-    ("pitch-page", ("yes", "no"), "the call only opens the pages of pull requests a waiting question pitches",
+    ("pitch-page", ("yes", "no"), "the call only opens the pages of pull requests a waiting question pitches, or "
+     "local page files (a page, document or image) to look at beside it",
      "pitch_pages", "composition"),
     ("held", ("stays", "goes-on"),
      "beside questions that each hold items, the call is mandate work clear of the held files and Cards",
      "held_answer", "composition"),
     ("keep-exit", ("no", "yes"), "the gate's `keep` wraps an exit", "kept_exit", "composition"),
-    ("watch-scan", ("none", "refuses"), "a Watch's Card carries what it watches, or cannot be checked",
-     "watch_guard", "composition"),
+    ("watch-scan", ("none", "refuses"), "a Watch's Card carries what it watches, or cannot be checked, or the Watch "
+     "changes a Card's role label", "watch_guard", "composition"),
     ("commit-mandate", ("none", "allows"), "a plain commit inside a mandate with `commit`", "grant_commit",
      "composition"),
     ("card-push", ("none", "allows", "refuses"), "a push of a Card branch inside a mandate with `pr`", "pull_push",
@@ -18858,7 +21646,8 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
     # role and grant are the run's and the mandates' axes, read here for the Git exits.
     ("exit-kind", ("other", "git-write", "tag", "pull-request", "issue-reply"),
      "the shell call as the Git review reads it: a visible Git write, a command naming `tag`, a plain `gh pr create`, "
-     "a plain `gh issue close` with its reply or a Field note, or no Git exit", "exit_kind", "exit"),
+     "a plain `gh issue close` with its reply or a Field note, or no Git exit (a commit in a repository outside "
+     "every DDL project that has no remote and holds no submodule among them)", "exit_kind", "exit"),
     ("review-state", ("matches", "differs", "absent", "unreadable"),
      "the call against the Git review the principal approved", "review_state, pull_review, issue_review", "exit"),
     ("push-shape", ("plain", "other"), "on Codex, a push in a form its own confirmation cannot read", "push_shape",
@@ -18880,7 +21669,8 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
      "or (a pull request) an instruction file", "branch_change, view_notebook", "exit"),
     ("answer", ("merge", "pass", "other", "none"), "the person's latest answer to that head, or a Merge to an earlier "
      "head that carries to it", "branch_answer, merge_answer", "exit"),
-    ("stacked", ("yes", "no", "unreadable"), "another open pull request is built on the branch a call deletes",
+    ("stacked", ("yes", "no", "unreadable"), "another open pull request is built on the branch a call deletes, or the "
+     "one a merge names is built on another branch than the default one",
      "branch_stacked, merge_stacked", "exit"),
     ("merge-form", ("other", "canonical"), "the one merge form, alone and literal", "merge_call", "exit"),
     ("answer-head", ("current", "moved"), "a Merge answered elsewhere against the pull request gh shows now",
@@ -19003,6 +21793,8 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
     ("lands", ("none", "ledger", "unplaced", "elsewhere"), "where a call's writes land", "write_landing", "protect"),
     ("watch-call", ("none", "api", "unliteral", "unchecked", "issue"), "a Watch conversation's issue or `gh api` "
      "call", "watch_card_call", "protect"),
+    ("watch-label", ("none", "role"), "those issue calls change a Card's role label (Queued's alone given back "
+     "aside) while the Watch is open, from a conversation that leads no Turn", "watch_card_label", "protect"),
     ("watch-text", ("clean", "carries-watched", "unread", "unchecked"), "those issue calls' text against the watched "
      "projects", "watch_card_text", "protect"),
     ("resource-owner", ("none", "another"), "the gate's `remote` or `service` whose mandate is another "
@@ -19158,13 +21950,14 @@ class Facts:
 
 def stop_refusal(facts):
     """The STOP: the refusal naming the waiting question's ID and report (or the plain refusal when the record names
-    none), and the shell segment that is not read-only."""
+    none), and the shell segment that is not read-only, with the reads that pass on the host (NOT_READ_ONLY)."""
     _, pending = facts.answer("record")
     _, segment = facts.answer("writes")
     facts.note.update(rule="stop", id=pending["id"] if pending else None)
     reason = pending_text(facts.runtime, WAITING_REASON).format(pending["id"], pending["report"]) if pending \
         else pending_text(facts.runtime, DENY_REASON)
-    return deny(reason + (" Shell segment is not read-only: `{}`.".format(segment) if segment else ""))
+    told = NOT_READ_ONLY["codex" if facts.runtime == "codex" else "claude"]
+    return deny(said_linked(reason + (told.format(segment) if segment else ""), facts.note.get("linked")))
 
 
 def keep_refusal(facts):
@@ -19180,17 +21973,43 @@ def review_refusal(facts):
     return facts.answer("review")
 
 
+def outgrown_hint(facts):
+    """OUTGROWN_HINT for a push of a `card/` branch or a `gh pr` call by a conversation whose Turn mandate holds no
+    `pr` though the notebook's `## GitHub` names a repository now (turn_outgrown); "" for any other call."""
+    command = shell_command(facts.payload.get("tool_input"))
+    if not isinstance(command, str) or not re.search(r"\bgit\b.*\bpush\b.*\bcard/[1-9]|\bgh\s+pr\s", command):
+        return ""
+    try:
+        for record in active_grants(facts.project, facts.payload, facts.runtime):
+            if record["grant"].get("turn") and turn_outgrown(facts.project, record["grant"]) == "pr":
+                return OUTGROWN_HINT.format(record["id"], github_section(
+                    notebook_file_text(facts.project, project_root(facts.project)))[0])
+    except Exception:
+        pass
+    return ""
+
+
 def review_refusal_with_hint(facts):
     """The Git review's refusal; for a protected file a grant names, staged in another work tree (commit_allow), with
-    the hint to commit from its own work tree, or else with the staged paths no glob of the grant covers."""
+    the hint to commit from its own work tree, or else with the staged paths no glob of the grant covers, or with the
+    hook that keeps the commit out of the mandate, or with the mandate that is older than the contract
+    (outgrown_hint)."""
     git_review = facts.answer("review")
     facts.note["rule"] = "git-review"
+    hint = outgrown_hint(facts)
+    if hint:
+        return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] + hint)
     if facts.note.get("ownTree"):
         return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] +
-                    OWN_TREE_HINT.format(shlex.quote(facts.note.pop("ownTree"))))
+                    OWN_TREE_HINT.format(own_tree_steps(facts.runtime, facts.note.pop("ownTree"))))
+    if facts.note.pop("merging", False):
+        return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] + MERGING_HINT)
     if facts.note.get("uncovered"):
         return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] +
                     uncovered_hint(facts.note.pop("uncovered")))
+    if facts.note.get("hooked"):
+        return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] +
+                    HOOKED_HINT.format(facts.note.pop("hooked")))
     return git_review
 
 
@@ -19393,10 +22212,12 @@ def queued_refusal(facts):
     if isinstance(record.get("session"), str) and record["session"] and \
             (record.get("host"), record["session"]) != (facts.runtime, facts.payload.get("session_id")):
         try:
-            return deny(held_by(facts.runtime, facts.payload, facts.project, facts.note, record, found["what"]))
+            return deny(said_linked(held_by(facts.runtime, facts.payload, facts.project, facts.note, record,
+                                            found["what"]), found.get("linked")))
         except Exception:
             pass  # who holds it cannot be told: the refusal names the question, as before
-    return deny(pending_text(facts.runtime, QUEUED_HOLD).format(found["ident"], found["what"]))
+    return deny(said_linked(pending_text(facts.runtime, QUEUED_HOLD).format(found["ident"], found["what"]),
+                            found.get("linked")))
 
 
 QUEUED_READERS = {
@@ -19518,7 +22339,7 @@ def held_review_refusal(facts):
 
 GIT_REVIEW_READERS = {
     "shell": call_shell,
-    "exit-kind": lambda f: exit_kind(f.payload),
+    "exit-kind": lambda f: exit_kind(f.payload, f.runtime),
     "pull-request-answer": lambda f: as_review(pull_create_guard(f.runtime, f.payload, f.answer("exit-kind")["form"],
                                                                  f.note if f.note is not None else {})),
     "issue-reply-answer": lambda f: as_review(issue_close_guard(f.runtime, f.payload, f.answer("exit-kind")["form"],
@@ -19699,27 +22520,56 @@ def table_decision(facts, rows=GATE_TABLE, decisions=TABLE_DECISIONS):
     return built(facts) if built is not None else facts.answer(outcome)
 
 
-def decide_call(runtime, payload, project, note):
-    """tool_decision's answer before the sandbox check: the gate's table over what the guards read about the call."""
-    return table_decision(Facts(runtime, payload, project, note))
+def decide_call(runtime, payload, project, note, facts=None):
+    """tool_decision's answer before the sandbox check: the gate's table over what the guards read about the call
+    (`facts`, when given, holds the readings, which the caller then sees)."""
+    return table_decision(facts if facts is not None else Facts(runtime, payload, project, note))
+
+
+PAGE_FILES = (".html", ".htm", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")  # opened to be looked at
+
+
+def page_file(word, cwd):
+    """True when `word` names an existing regular file, read from `cwd`, that `open` shows to be looked at (a page,
+    a document or an image: PAGE_FILES, in any letter case), never an option, a URL, a folder (an app bundle is one)
+    or a file that would run something when opened."""
+    if not word or word.startswith("-") or "://" in word or any(char in word for char in "<>|&;$`*?[]{}()!~\\"):
+        return False  # a shell sign in the name may be a redirect or an expansion the shell acts on: it waits
+    path = os.path.realpath(os.path.join(cwd, word))
+    return os.path.isfile(path) and path.lower().endswith(PAGE_FILES)
+
+
+def page_shell(payload):
+    """True when a call that opens a page names no shell of its own or a usual one: sh, bash, zsh or dash
+    (ordinary_shell), or fish, by its bare name or from a system or Homebrew directory (SHELL_HOMES). Another program
+    named as the shell could do something else with the same words before the person answers."""
+    inputs = tool_inputs(payload)
+    shell = inputs.get("shell")
+    if shell is not None and not standard_shell(shell) and not (isinstance(shell, str) and (
+            shell == "fish" or os.path.basename(shell) == "fish" and os.path.dirname(shell) in SHELL_HOMES)):
+        return False
+    return ordinary_shell({"tool_input": {key: value for key, value in inputs.items() if key != "shell"}})
 
 
 def pitch_pages(runtime, payload):
     """True for a shell call that only opens the pages of the pull requests pitched by the questions that keep the
     STOP pending: one literal `open` (no option) of one or more URLs, each `https://github.com/<repo>/pull/<n>` or that
     with `/files` (PITCH_PAGE), of a prepared report's `pr` (the repository in any letter case), so that the person
-    sees each pull request beside its question and may answer there or on the page. Anything else, or anything
-    unreadable, is False and waits for the answer as before."""
+    sees each pull request beside its question and may answer there or on the page; or of one or more local page
+    files (page_file), a plan's page or a figure the person decides on beside the question; and through no named
+    shell or a usual one (page_shell). Anything else, or anything unreadable, is False and waits for the answer as
+    before."""
     try:
         path = payload.get("transcript_path")
         command = shell_command(payload.get("tool_input")) \
-            if payload.get("tool_name") in SHELL_TOOLS.get(runtime, set()) else None
+            if payload.get("tool_name") in SHELL_TOOLS.get(runtime, set()) and page_shell(payload) else None
         segments = shell_words(command) if isinstance(command, str) and isinstance(path, str) and path else None
         if not segments or len(segments) != 1 or segments[0][:1] != ["open"] or len(segments[0]) < 2:
             return False
         pages = [PITCH_PAGE.fullmatch(word) for word in segments[0][1:]]
-        if not all(pages):
-            return False
+        if not all(pages):  # else a page the person decides on, beside the question: each a local page file
+            cwd = call_cwd(payload)  # where the call runs: a Codex call's own working directory too
+            return all(page_file(word, cwd) for word in segments[0][1:])
         pitched = set()
         for kind, hexid in pending_signals(runtime, path) or ():
             pull = load_report(hexid, runtime).get("pr") if kind == "R" else None
@@ -19805,7 +22655,8 @@ def run_paths(root, run):
 
 def run_is_open(root, run):
     """A Stage stays open while it has unfinished items. A Turn stays open until its grant expires, regardless of
-    open Cards. If its lease is unreadable, keep the restrictions on its peers' questions and exits."""
+    open Cards, or a later Turn renewed it (turn.renewedBy: its lead joins that one). If its lease is unreadable, keep
+    the restrictions on its peers' questions and exits."""
     try:
         with open(run_paths(root, run)[1], encoding="utf-8") as fh:
             data = json.load(fh)
@@ -19814,13 +22665,31 @@ def run_is_open(root, run):
         return False
     if isinstance(data.get("turn"), dict):
         expires = turn_expiry(root, data)
-        return expires is None or time.time() < expires
+        return not data["turn"].get("renewedBy") and (expires is None or time.time() < expires)
     return isinstance(items, list) and any(not isinstance(item, dict) or item.get("status") not in ("done", "dropped")
                                            for item in items)
 
 
+def turn_outgrown(project, grant):
+    """Why the Turn mandate `grant` (a grant record's `grant`) is no longer the one the notebook's contract asks for:
+    pr when `## GitHub` names a repository now that it holds no `pr` for, or another one; contract when `## Turn` is
+    not the text it was approved for; None when neither, or when the notebook holds no valid contract to ask from."""
+    text = notebook_file_text(project, project_root(project))
+    contract, problems, digest = turn_contract(text)
+    if contract is None or problems or not isinstance(grant.get("turn"), dict):
+        return None
+    github = github_section(text)[0]
+    if github and ("pr" not in (grant.get("commands") or ())
+                   or str(grant.get("github") or "").casefold() != github.casefold()):
+        return "pr"
+    return "contract" if grant["turn"].get("contract") != digest else None
+
+
 def turn_expiry(root, data):
-    """Read the lease from its grant each time, even while a Card is still open."""
+    """Read the lease from its grant each time, even while a Card is still open. None for a Turn a later one renewed
+    (run.json's turn.renewedBy): its Cards went on there."""
+    if isinstance(data.get("turn"), dict) and data["turn"].get("renewedBy"):
+        return None
     try:
         ident = data.get("grant") or data.get("report")
         return iso_seconds(read_grant(grant_file(project_key(root), ident), ident)["grant"]["expires"])
@@ -19841,13 +22710,12 @@ def update_peers(root, run, change, wait=PEERS_LOCK_SECONDS, new=False):
     at most `wait` seconds (TimeoutError after), and write it whole when the change returns a true `written`:
     (written, result) of the change. With `new`, a Run that no conversation joined yet (no peers.json) starts with
     no peers, as ddl_run.py reads it."""
-    import fcntl
-    lock = os.open(os.path.dirname(run_paths(root, run)[0]), os.O_RDONLY)
+    lock = open_lock(os.path.dirname(run_paths(root, run)[0]))
     try:
         deadline = time.monotonic() + wait
         while True:
             try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                take_lock(lock, wait=False)
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
@@ -19867,11 +22735,21 @@ def update_peers(root, run, change, wait=PEERS_LOCK_SECONDS, new=False):
         os.close(lock)
 
 
-def join_change(run, name, runtime, lead, digest, given=None, session=None):
+def mail_end(root, run):
+    """Where the Run's mail (`.ddl/mail/<run>.jsonl`) ends now, in bytes; 0 with none."""
+    try:
+        return os.path.getsize(os.path.join(root, LEDGER, "mail", run + ".jsonl"))
+    except OSError:
+        return 0
+
+
+def join_change(run, name, runtime, lead, digest, given=None, session=None, since=0, by=None):
     """run-join's change to the peers {lead, peers} of Run `run` (tools/ddl_run.py's join_command; take_lead's join):
     `name` joins as a `runtime` peer held for the session that binds by the nonce whose SHA-256 is `digest`, or bound
     at once to `session`, which the gate knows; with `lead` as the Run's one lead; with `given`, the SHA-256 of a nonce
-    given as `--bind`, a peer that joined is cleared for its session to bind again. The change returns the Run's lead;
+    given as `--bind`, a peer that joined is cleared for its session to bind again. A name whose member left
+    (leave_change) reads mail on from where it stood when the same conversation (`by`, its session) joins again, and
+    from `since`, the mail's end now, for any other: mail to the member before it is not its own. The change returns the Run's lead;
     it raises ValueError for a name another runtime holds, a second lead, or a peer that joined already without its
     unspent nonce; a second lead's refusal, and the lead's own name's, say what passes the lead (LEAD_PASSES)."""
     def change(data):
@@ -19883,7 +22761,10 @@ def join_change(run, name, runtime, lead, digest, given=None, session=None):
         if known is None:
             if given is not None:
                 raise ValueError("{} has not joined Run {}; --bind re-binds a peer that joined.".format(name, run))
-            data["peers"][name] = {"runtime": runtime, "session": session, "cursor": 0, "joinedAt": utc_stamp(),
+            before = next((one for one in reversed(left_peers(data)) if one["name"] == name), None)
+            cursor = 0 if before is None else since if (before.get("runtime"), before.get("session")) != (
+                runtime, session or by) else before.get("cursor") or 0
+            data["peers"][name] = {"runtime": runtime, "session": session, "cursor": cursor, "joinedAt": utc_stamp(),
                                    "bind": None if session else digest}
         elif given is None or known.get("bind") != given:
             raise ValueError("{} joined Run {} already; only its bind nonce re-binds it (run-join … --bind <nonce>), "
@@ -19897,13 +22778,94 @@ def join_change(run, name, runtime, lead, digest, given=None, session=None):
     return change
 
 
+LEAVE_LEAD = ("Run {0} is led by this conversation, and its lead does not leave it: finish or drop its items "
+              "(`ddl_gate.py run-item {0} <item> done|dropped`).")
+
+
+def leave_change(run, runtime, session):
+    """The change to the peers of Run `run` that ends the membership of the conversation (runtime, session): its entry
+    goes to `left` ({name, runtime, session, cursor, joinedAt}, left_peers), by which its member index is stale (left_run), its
+    mail is read on when it joins again (join_change) and what it did as the Run's lead before stays known
+    (recorded_cards). The change returns its name;
+    it raises ValueError for the Run's lead (LEAVE_LEAD), a runner's worker, and a conversation that is no bound peer."""
+    def change(data):
+        name = next((name for name, entry in data["peers"].items() if isinstance(entry, dict)
+                     and (entry.get("runtime"), entry.get("session")) == (runtime, session)), None)
+        if name is None:
+            raise ValueError("this conversation is no member of Run {}; there is nothing to leave.".format(run))
+        if data.get("lead") == name:
+            raise ValueError(LEAVE_LEAD.format(run) + LEAD_PASSES)
+        if data["peers"][name].get("runner"):
+            raise ValueError("{} is a runner's worker of Run {}: it ends with its item.".format(name, run))
+        entry = data["peers"].pop(name)
+        data["left"] = [one for one in left_peers(data)
+                        if (one["name"], one.get("runtime"), one.get("session")) != (name, runtime, session)] + [
+                            {"name": name, "runtime": runtime, "session": session, "cursor": entry.get("cursor"),
+                             "joinedAt": entry.get("joinedAt")}]
+        return name
+    return change
+
+
+def left_peers(peers):
+    """The members that left the Run of peers.json `peers` (leave_change), each {name, runtime, session, cursor,
+    joinedAt}."""
+    left = peers.get("left")
+    return [one for one in (left if isinstance(left, list) else ()) if isinstance(one, dict)
+            and isinstance(one.get("name"), str)]
+
+
+def left_run(entry, session):
+    """True when the session left the Run its membership `entry` names (leave_change) and did not join it again."""
+    try:
+        peers = read_peers(entry["root"], entry["run"])
+        return any(one.get("session") == session for one in left_peers(peers)) and not any(
+            isinstance(one, dict) and one.get("session") == session for one in peers["peers"].values())
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+LEFT_SAY = ("DDL: say this in one line, in the person's language: this conversation left Run {0}, where it was the "
+            "member {1}, because /{2} was typed here; it does work of its own now, and mail to that Run's lead needs no "
+            "membership.")
+LEAVING_COMMANDS = ("realize", "draft", "turn", "watch")
+
+
+def leave_typed(runtime, payload, project):
+    """At a command of LEAVING_COMMANDS the person typed (prompt_command) in a conversation that is a member of an open
+    Run of this project another conversation leads: its membership ends (leave_change), a `run-leave` ledger line says
+    so, and LEFT_SAY tells it. Not while it holds the Card of an unfinished item of that Run (its holder line:
+    card_holders). None when nothing ended, and when anything cannot be read."""
+    command, session = prompt_command(runtime, payload.get("prompt")), payload.get("session_id")
+    if command not in LEAVING_COMMANDS or payload.get("agent_id"):
+        return None
+    root = ledger_root(project)
+    member = next((entry for entry in session_members(payload)
+                   if entry["root"] and os.path.realpath(entry["root"]) == os.path.realpath(root)), None)
+    if member is None:
+        return None
+    run, peers = member["run"], read_peers(root, member["run"])
+    if not peers.get("lead") or bound_lead(peers, runtime, session):
+        return None
+    with open(run_paths(root, run)[1], encoding="utf-8") as fh:
+        items = json.load(fh)["items"]
+    own = card_places(root)[0]  # an item is of the first repository: the same number elsewhere is another Card
+    mine = {card for (place, card), (key, _) in card_holders(root, runtime, session)[1]["holders"].items()
+            if key == (runtime, session) and place == own}
+    if any(item.get("card") in mine and item.get("status") not in ("done", "dropped") for item in items):
+        return None
+    peer = update_peers(root, run, lambda data: (True, leave_change(run, runtime, session)(data)))[1]
+    session_members(payload)  # drops the stale entry of its index
+    ledger_event(root, runtime, session, "run-leave", run=run, peer=peer, command=command)
+    return LEFT_SAY.format(run, peer, command)
+
+
 def open_elsewhere(session, root, run):
     """The open Run of the project at `root`, other than `run`, whose peer the session's member index names, else
-    None: one session is a peer of one open Run of a project. A Run of another project is no bar (one conversation
-    leads the Turns of two projects)."""
+    None: one session is a peer of one open Run of a project, a Run it left aside. A Run of another project is no bar
+    (one conversation leads the Turns of two projects)."""
     for entry in member_entries(session) or []:
         if os.path.realpath(entry["root"]) == os.path.realpath(root) and entry["run"] != run \
-                and run_is_open(entry["root"], entry["run"]):
+                and run_is_open(entry["root"], entry["run"]) and not left_run(entry, session):
             return entry["run"]
     return None
 
@@ -20072,8 +23034,9 @@ def bind_session(runtime, payload):
     return None
 
 
-JOIN_UNREAD = ("this session is not bound as {0}: the hook reads a run-join only as the gate's call alone, nothing "
+JOIN_UNREAD = ("{7}this session is not bound as {0}: the hook reads a run-join only as the gate's call alone, nothing "
                "before or after it. Bind it with: python3 {1}{6} run-join {2} --peer {0} --runtime {3}{4} --bind {5}")
+JOIN_BESIDE = "leave {} out: "  # JOIN_UNREAD's first words, when what stood beside the call can be told (beside)
 
 
 def unread_join(runtime, payload):
@@ -20081,7 +23044,8 @@ def unread_join(runtime, payload):
     this host and its bind nonce, and no exit code in the response is other than 0) in a form run_join_call does not
     read, behind `cd … &&` say: the session was not bound, and the line (JOIN_UNREAD) gives the call that binds it
     with that nonce; for a call made in another project (called_project), the gate's `--cwd` names that project in it.
-    None for any other call."""
+    What stood beside the call is named first and kept in a `join-unread` ledger line, which a later refusal reads
+    (joined_beside). None for any other call."""
     command = shell_command(payload.get("tool_input"))
     if not isinstance(command, str) or "run-join" not in command or GATE_FILES[0] not in command:
         return None
@@ -20105,9 +23069,14 @@ def unread_join(runtime, payload):
                 return None
             moved = " {} {}".format(LAUNCHER_CWD, shlex.quote(ledger_root(project))) if payload.get(CALLED_FROM) \
                 else ""
+            found = beside(command, lambda words: "run-join" in words[1:4])
+            if found:
+                ledger_event(ledger_root(project), runtime, payload.get("session_id"), "warn", rule="join-unread",
+                             run=run, peer=peer, lead=printed.get("lead") == peer, beside=found[1])
             return mail_output(MAIL_EVENTS["post-tool-use"], "DDL Run {}: {}".format(run, JOIN_UNREAD.format(
                 peer, dict(zip(RUNTIMES, GATE_SPELLED))[runtime], run, runtime,
-                " --lead" if printed.get("lead") == peer else "", nonce, moved)))
+                " --lead" if printed.get("lead") == peer else "", nonce, moved,
+                JOIN_BESIDE.format(found[1]) if found else "")))
     return None
 
 
@@ -20131,14 +23100,15 @@ def session_member(payload):
 def session_members(payload):
     """Every membership {root, run, peer} of the event's session (member_entries), one per project; [] for a session
     that is no peer (one stat), [{root: None, run: None, peer: None}] for an index that cannot be read: a peer held as
-    one. An entry whose Run is gone or closed is stale (member_live), and the gate drops it from the index."""
+    one. An entry whose Run is gone or closed is stale (member_live), and so is one of a Run the session left
+    (left_run): the gate drops it from the index."""
     session = payload.get("session_id")
     if not isinstance(session, str) or not session or not os.path.exists(member_index(session)):
         return []
     entries = member_entries(session)
     if entries is None:
         return [{"root": None, "run": None, "peer": None}]  # a peer whose record cannot be read: held as one
-    live = [entry for entry in entries if member_live(entry)]
+    live = [entry for entry in entries if member_live(entry) and not left_run(entry, session)]
     if len(live) != len(entries):
         try:  # its Run is gone or closed: the entry is stale, and the gate drops it
             write_members(session, live)
@@ -20170,11 +23140,13 @@ def runner_member(root, runtime, session):
 
 def with_mail(runtime, event, payload, result):
     """`result` with the session's mail (mail_for), what a Watch asks or tells it and what the gate tells it of the
-    Cards side by side (messages_for, after side_by_side looked) and its clock line (clock_for) added as
-    additionalContext, or as it was. It never raises."""
+    Cards side by side (messages_for, after side_by_side looked), the run-start of a mandate whose approval this hook
+    recorded (run_first_for) and its clock line (clock_for) added as additionalContext, or as it was. It never
+    raises."""
     texts = []
     side_by_side(runtime, event, payload)
-    for reader in (mail_for, messages_for, lambda runtime, payload: clock_for(runtime, payload, event)):
+    for reader in (mail_for, messages_for, run_first_for,
+                   lambda runtime, payload: clock_for(runtime, payload, event)):
         try:
             text = reader(runtime, payload)
         except Exception:
@@ -20379,14 +23351,13 @@ def messages_for(runtime, payload):
         files.remove(turn)
     if not files:
         return None
-    import fcntl
     setting, now = clock_setting(), time.time()
-    lock, lines, used, counts, gate = os.open(box, os.O_RDONLY), [], len(NOTICE_HEADER) + 1, {}, False
+    lock, lines, used, counts, gate = open_lock(box), [], len(NOTICE_HEADER) + 1, {}, False
     try:
         deadline = time.monotonic() + PEERS_LOCK_SECONDS
         while True:
             try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                take_lock(lock, wait=False)
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
@@ -20438,7 +23409,8 @@ def messages_for(runtime, payload):
 # against main and against the other open Cards' branches, before any pull request: the files it changes since it
 # left main, whether two Cards change the same file (the notebook only where both change lines under one `###`
 # heading, or the same lines; its history never, being only added to), whether Git would conflict merging them now,
-# and what main changed since the gate last looked. What the conversation that holds a Card (card_holder_lines) needs
+# and what main changed since the gate last looked. A branch that holds another open Card's commits (cut from it, or
+# brought in) is read by what it adds to that one, and the two are no overlap: the one goes in after the other. What the conversation that holds a Card (card_holder_lines) needs
 # to know reaches it at its next boundary as one line in its own message file (notice, messages_for): an overlap with
 # another Card, at first and at each change of its state; main moving under files it changes; the principal's answer
 # to its pull request given in another conversation; a plain line another conversation added to its Card. A merge
@@ -20471,6 +23443,7 @@ HOLDER_NOTICES = {
     "refused": "Not merged: GitHub refused #{} ({}).", "stands": "The Principal's Merge answer stands.",
     "retry": "Bring main in, check, and merge again.",
     "decided": "Decided: the Principal answered {} to #{} at {}, in {}. Carry it out.",
+    "moving": "Its Cards wait for no answer now: label them {} until it is {}.",
     "chose": "Decided: the Principal chose {} on Choose #{} for #{} and #{}. Carry it out.",
     "card": "Card #{}, from {}: {}"}
 
@@ -20488,7 +23461,7 @@ def append_message(root, conversation, message):
     if os.path.islink(directory) or not os.path.isdir(directory):
         raise OSError("{} is no directory of the ledger's own".format(os.path.join(LEDGER, MESSAGES)))
     path = os.path.join(directory, TURN_NEXT) if conversation is None else message_file(root, *conversation)
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | NOFOLLOW, 0o600)
     try:
         os.write(fd, (json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8"))
     finally:
@@ -20501,47 +23474,43 @@ def notice(root, host, session, kind, text):
     append_message(root, (host, session), {"at": utc_stamp(), "from": "gate", "kind": kind, "text": text})
 
 
-def card_holder_lines(root, now, rows=None):
+def card_holder_lines(root, now, rows=None, repo=None):
     """{card: {host, session, line, repo}} of the project at `root`, live or not (a stopped holder's lines wait in its
     box): the conversation that posted the latest holder line of each Card (its `owner` ledger line, with the line's
     text and repository), unless another conversation reopened the Card after it (no one's then); else the lead of a
-    Run with an unfinished item of that Card (a Turn Run while its mandate lasts), the line its work and host (`Stage
-    · Claude`). `rows` are live_rows' when the caller read them already. A line that cannot be read holds nothing."""
-    rows = live_rows(root, now) if rows is None else rows
-    holders, owners = {}, {}
-    for event in rows:
-        try:
-            host, session, card = event.get("host"), event.get("session"), event.get("card")
-            if host not in RUNTIMES or not isinstance(session, str) or not session or type(card) is not int:
-                continue
-            if event.get("kind") == "owner":
-                line = event.get("line")
-                holders[card] = {"host": host, "session": session, "repo": event.get("repo"),
-                                 "line": line if isinstance(line, str) and line else HOST_NAMES[host]}
-                owners[card] = event
-            elif event.get("kind") == "reopen" and holders.get(card) \
-                    and (holders[card]["host"], holders[card]["session"]) != (host, session) \
-                    and reopens_held(event, owners.get(card)):
-                holders[card] = None  # reopened by another conversation: no one's until a holder line
-        except Exception:
-            continue
-    for name, run in project_runs(root):
+    Run with an unfinished item of that Card (a Turn Run while its mandate lasts) that is no leftover of a Card closed
+    or reopened since (left_behind), the line its work and host (`Stage · Claude`), `repo` None. `rows` are live_rows' when the caller read them already. The Cards are the project's own
+    (card_places), or those of the repository `repo` alone. A line that cannot be read holds nothing."""
+    rows, places = live_rows(root, now) if rows is None else rows, card_places(root)
+    wanted = places if repo is None or places == ("",) else (card_place(repo, places),)
+    holders, history = {}, card_history(rows, places)
+    for card, held in own_cards(card_owners(rows, places), wanted).items():
+        if held and held[0][0] in RUNTIMES:
+            line = held[1].get("line")
+            holders[card] = {"host": held[0][0], "session": held[0][1], "repo": card_place(held[1].get("repo"), places),
+                             "line": line if isinstance(line, str) and line else HOST_NAMES[held[0][0]]}
+
+    def held_here(card):  # an item is of the first repository: a line in the other one, same number, holds another Card
+        return holders.get(card) and (not wanted[0] or holders[card]["repo"] in (None, wanted[0]))
+    for name, run in project_runs(root) if wanted[0] in places else ():
         try:
             items = run.get("items") if isinstance(run.get("items"), list) else []
-            cards = [item["card"] for item in items if isinstance(item, dict) and type(item.get("card")) is int
-                     and item.get("status") not in ("done", "dropped") and not holders.get(item["card"])]
-            # a Card reopened by another conversation is no one's until someone takes it, and a Run still working on
-            # it is that someone
+            open_items = [item for item in items if isinstance(item, dict) and type(item.get("card")) is int
+                          and item.get("status") not in ("done", "dropped") and not held_here(item["card"])]
+            # a Card reopened by another conversation is no one's until someone takes it, and a Run that takes its
+            # item up again is that someone
             turn = isinstance(run.get("turn"), dict)
-            if not cards or turn and not now < (turn_expiry(root, run) or 0):
+            if not open_items or turn and not now < (turn_expiry(root, run) or 0):
                 continue
             peers = read_peers(root, name)
             lead = peers["peers"].get(peers.get("lead"))
             if not isinstance(lead, dict) or lead.get("runtime") not in RUNTIMES \
                     or not isinstance(lead.get("session"), str) or not lead["session"]:
                 continue
-            for card in cards:
-                if not holders.get(card):
+            for item in open_items:
+                card = item["card"]
+                if not held_here(card) and not left_behind(history, name, run, item,
+                                                             (lead["runtime"], lead["session"])):
                     holders[card] = {"host": lead["runtime"], "session": lead["session"], "repo": None,
                                      "line": "{} · {}".format("Turn" if turn else "Stage", HOST_NAMES[lead["runtime"]])}
         except Exception:
@@ -20585,20 +23554,21 @@ def card_refs(root):
 
 def card_branches(root, refs, main):
     """{card: (branch, ref, head)} of the Cards whose branch main does not hold yet: per Card the first local branch
-    `card/<n>-…`, else origin's. None when Git cannot tell which main holds."""
-    found = {}
-    for ref in sorted(refs):  # refs/heads/ before refs/remotes/
-        named = CARD_REF.fullmatch(ref)
-        if named and int(named[2]) not in found:
-            found[int(named[2])] = (named[1], ref, refs[ref])
+    `card/<n>-…` that main does not hold, else origin's (an earlier branch of the Card, merged before, hides none).
+    None when Git cannot tell which main holds."""
+    found = {ref: CARD_REF.fullmatch(ref) for ref in sorted(refs)}  # refs/heads/ before refs/remotes/
+    found = {ref: named for ref, named in found.items() if named}
     if not found:
         return found
-    held = git_text(root, "for-each-ref", "--format=%(refname)", "--merged", main,
-                    *[ref for _, ref, _ in found.values()], optional=True)
+    held = git_text(root, "for-each-ref", "--format=%(refname)", "--merged", main, *found, optional=True)
     if held is None:
         return None
-    merged = set(held.splitlines())
-    return {card: entry for card, entry in found.items() if entry[1] not in merged}
+    merged, cards = set(held.splitlines()), {}
+    for ref, named in found.items():
+        # A branch origin still holds after it went in, as the one of an earlier pull request, stays merged there too.
+        if ref not in merged and "refs/heads/" + named[1] not in merged:
+            cards.setdefault(int(named[2]), (named[1], ref, refs[ref]))
+    return cards
 
 
 def notebook_pair(root):
@@ -20703,10 +23673,11 @@ def network_git(root, args, seconds):
         out, _ = proc.communicate(timeout=seconds)
     except subprocess.TimeoutExpired:
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
+            os.killpg(proc.pid, signal.SIGKILL) if hasattr(os, "killpg") else proc.kill()
         except OSError:
             pass
         proc.wait()
+        proc.stdout.close()  # a stopped call leaves no open pipe behind, which would warn on the hook's error stream
         return None
     return out.decode("utf-8", "replace") if proc.returncode == 0 else None
 
@@ -20766,13 +23737,30 @@ def listed_pulls(pulls):
             for pull in pulls if type(pull.get("number")) is int and isinstance(pull.get("headRefName"), str)]
 
 
+def change_since(root, since, head, read):
+    """What `head` changes against every commit of `since`, `read(base, head)` of each merge base taken together as a
+    set: what a branch adds, without what the branches it holds or main brought with them. None when Git cannot read
+    one of them."""
+    kept = None
+    for commit in since:
+        base = git_text(root, "merge-base", commit, head, optional=True)
+        found = read(base, head) if base else None
+        if found is None:
+            return None
+        kept = set(found) if kept is None else kept & set(found)
+    return kept
+
+
 def collide_model(root, now, refresh=False, state=None, read=None, pairs=True):
     """The Cards side by side in the project at `root`: {main, github (ok | unreachable), cards {n: {branch, head, base,
-    files, scenes, tree, holder {host, session, line} | None, pr {number, draft, state, answered} | None}}, pairs
+    inside (the open Cards whose head it holds, the lowest first: heads_inside), since (the commits its change is read
+    against: main, and the uppermost of those, else the head of the Card branch its pull request targets), files,
+    scenes, tree, holder {host, session, line} | None, pr {number, draft, state, answered} | None}}, pairs
     [{cards [a, b], files, conflict (True, False, None when Git cannot tell), key}]}, or None when Git cannot read
     them. Open Cards (card_branches) are read against main (origin's default branch, else the local one); the files of
     each since it left main are kept per head in `state` (collide_state, loaded when not given) with the notebook's
-    scenes, and Git's merge of two heads per pair. A pair is two Cards that change a file in common (shared_files);
+    scenes, and Git's merge of two heads per pair. A pair is two Cards that change a file in common (shared_files)
+    and hold neither the other;
     its `key` changes when its conflict, either pull request's state, an answer Merge to it, the files they share or
     either holder does. With `refresh` GitHub is looked at first (collide_look); else its pull requests are those
     last seen. `read` is card_refs' when the caller read it already. Without `pairs` no pair is read."""
@@ -20795,35 +23783,40 @@ def collide_model(root, now, refresh=False, state=None, read=None, pairs=True):
     holders = card_holder_lines(root, now) if cards else {}
     pulls = {pull["headRefName"]: pull for pull in state["gh"]["pulls"] if isinstance(pull, dict)}
     heads = {branch: head for branch, _, head in cards.values()}
+    inside = heads_inside(root, {card: head for card, (_, _, head) in cards.items()}, main) if main else {}
+    for card, (branch, _, head) in cards.items():  # just cut from another Card's branch, nothing added: it holds that one
+        same = [other for other, (named, _, at) in cards.items() if at == head and named in pulls]
+        if same and branch not in pulls:
+            inside[card] = inside.get(card, []) + same[:1]
     for card, (branch, ref, head) in sorted(cards.items()):
         pull = pulls.get(branch)
-        # A pull request stacked on another Card's branch changes only what it adds to that branch: it is read from
-        # that branch's head, and kept apart from the same head read from main.
-        since = heads.get((pull or {}).get("baseRefName")) or main
-        kept = head if since == main else "{}@{}".format(head, since)
-        files, base = state["files"].get(kept), None
+        # A branch stacked on another Card's changes only what it adds to that one, whatever GitHub shows as its base:
+        # it is read against that head too, and kept apart from the same head read against main alone.
+        below = inside.get(card, [])
+        tops = {cards[low][2] for low in below if not any(low in inside.get(other, ()) for other in below)}
+        since = [main] + (sorted(tops) or [heads[name] for name in [(pull or {}).get("baseRefName")] if name in heads])
+        kept = "@".join([head, "+".join(since[1:])]) if since[1:] else head
+        files = state["files"].get(kept)
         if not isinstance(files, list):
-            base = git_text(root, "merge-base", since, head, optional=True)
-            files = changed_files(root, base, head) if base else None
+            files = change_since(root, since, head, lambda base, tip: changed_files(root, base, tip))
             if files is not None:
-                state["files"][kept] = files
+                files = state["files"][kept] = sorted(files)
         scenes = state["scenes"].get(kept)
         if files is not None and not isinstance(scenes, dict):
             scenes, whole = {}, True
             for path in files:
                 if path.casefold() == notebook:
-                    base = base or git_text(root, "merge-base", since, head, optional=True)
-                    found = notebook_scenes(root, base, head, path) if base else None
+                    found = change_since(root, since, head, lambda base, tip: notebook_scenes(root, base, tip, path))
                     whole = whole and found is not None
-                    scenes[path] = found or []  # not read: it meets no other change in this look
+                    scenes[path] = sorted(found or [])  # not read: it meets no other change in this look
             if whole:
                 state["scenes"][kept] = scenes
         files, scenes = files or [], scenes if isinstance(scenes, dict) else {}  # not read: no overlap in this look
         trees = card_trees(root, {card})
         model["cards"][card] = {
-            "branch": branch, "head": head, "base": (pull or {}).get("baseRefName") or default, "since": since,
-            "files": files,
-            "scenes": scenes, "tree": os.path.relpath(trees[0], root).replace(os.sep, "/") if trees else None,
+            "branch": branch, "head": head, "base": (pull or {}).get("baseRefName") or default, "inside": below,
+            "since": since, "files": files, "scenes": scenes,
+            "tree": os.path.relpath(trees[0], root).replace(os.sep, "/") if trees else None,
             "holder": {key: holders[card][key] for key in ("host", "session", "line")} if card in holders else None,
             "pr": {"number": pull["number"], "draft": pull["isDraft"], "state": "OPEN", "answered": None}
             if pull else None}
@@ -20840,7 +23833,7 @@ def collide_model(root, now, refresh=False, state=None, read=None, pairs=True):
         for other in numbers[i + 1:]:
             a, b = model["cards"][one], model["cards"][other]
             files = shared_files(a, b, notebook, history)
-            if not files:
+            if not files or one in b["inside"] or other in a["inside"]:
                 continue
             heads = "{}|{}".format(*sorted((a["head"], b["head"])))
             if heads not in state["merge"]:
@@ -20981,15 +23974,14 @@ def collide_refresh(root, now, merged=False):
     gate process at a time (`.ddl/collide.lock`, not waited for: the other one looks). What it read and told is kept
     in `.ddl/collide.json`. With the look at GitHub, and every COLLIDE_NETWORK seconds where no Card branch is, what
     outlived its holder goes (tidy_up)."""
-    import fcntl
     read = card_refs(root)
     branches = read is not None and any(CARD_REF.fullmatch(ref) for ref in read[0])
     if read is None or not branches and not open_markers(project_key(root)):
         return
-    lock = os.open(os.path.join(ledger_directory(root), COLLIDE_LOCK), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    lock = os.open(os.path.join(ledger_directory(root), COLLIDE_LOCK), os.O_RDWR | os.O_CREAT | NOFOLLOW, 0o600)
     try:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            take_lock(lock, wait=False)
         except OSError:
             return  # another gate process is looking
         state = collide_state(root)
@@ -21154,13 +24146,12 @@ def marker_mine(record, runtime, session, root):
 def withdrawn_told(root):
     """How many questions the sweeps withdrew that no turn's end has told yet (collide.json's withdrawn), taken under
     the look's lock, not waited for (0 then: a later turn's end tells): the count goes back to 0."""
-    import fcntl
     if not root or not os.path.isfile(os.path.join(root, LEDGER, COLLIDE_FILE)):
         return 0
-    lock = os.open(os.path.join(ledger_directory(root), COLLIDE_LOCK), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    lock = os.open(os.path.join(ledger_directory(root), COLLIDE_LOCK), os.O_RDWR | os.O_CREAT | NOFOLLOW, 0o600)
     try:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            take_lock(lock, wait=False)
         except OSError:
             return 0
         state = collide_state(root)
@@ -21262,7 +24253,8 @@ def side_by_side(runtime, event, payload):
 # --- one merge order: overlapping pull requests enter main one at a time ----------------------------------------------
 # The pull requests entering main (open, with the person's answer Merge, unexpired, to their head or one it holds, or
 # a fix another model's review cleared at its head in a Turn, which changes no notebook file) that change one file
-# enter it in one order, the same for every conversation: a stacked one's lower first, then the answered ones by the
+# enter it in one order, the same for every conversation: a stacked one's lower first (by its base or by the commits
+# its branch holds, whether or not both change a file), then the answered ones by the
 # time of the answer (a batch in the question's order, as recorded), then the cleared fixes by the time the review
 # cleared them. The Watch alone may set another order for some of them (`.ddl/order.json`, read here, written by its
 # own verb), which wins except that it never puts an answered pull request after an unanswered one. A merge in the one
@@ -21293,8 +24285,8 @@ def merge_order(project, form, answer=None, cleared=None):
             return "none", None
         notebook, history = notebook_pair(root)
         mine = next(entry for entry in model["cards"].values() if entry["pr"] and entry["pr"]["number"] == number)
-        if not any(entry is not mine and shared_files(mine, entry, notebook, history)
-                   for entry in model["cards"].values()):
+        if not mine["inside"] and not any(entry is not mine and shared_files(mine, entry, notebook, history)
+                                          for entry in model["cards"].values()):
             return "none", None
         pulls = gh_list(("pr", "list", "--repo", repo, "--state", "open", "--json", PULL_FIELDS),
                         seconds=COLLIDE_SECONDS)
@@ -21391,7 +24383,8 @@ def entering_pulls(project, root, model, repo, forced=None):
                 root, tip, said["head"], entry["head"]) is None):
             entering[number] = (entering_status(said), card)
         elif not (said and said["head"] == entry["head"]) and not any(
-                path.casefold() in (notebook, history) for path in entry["files"]):
+                path.casefold() in (notebook, history) for held in [card] + entry["inside"]
+                for path in model["cards"][held]["files"]):
             record = verification(project, entry["head"])
             if record and turn_cleared(root, record):
                 entering[number] = (("cleared", str(record["recordedAt"]), "", ""), card)
@@ -21400,17 +24393,21 @@ def entering_pulls(project, root, model, repo, forced=None):
 
 def merge_orders(project, root, model, repo, forced=None, entering=None):
     """The orders of the entering pull requests (entering_pulls, with `forced`; `entering` when the caller read them
-    already) of the side-by-side `model` that change a file in common (shared_files): [{files, pulls}], one per order,
+    already) of the side-by-side `model` that change a file in common (shared_files), or one of which holds the other
+    (then the files the lower one changes): [{files, pulls}], one per order,
     with the files that share it. The Watch's order (watch_orders) applies as ORDER_TEXT's header says."""
     entering = entering_pulls(project, root, model, repo, forced) if entering is None else entering
     notebook, history = notebook_pair(root)
     branches = {entry["branch"]: entry["pr"]["number"] for entry in model["cards"].values() if entry["pr"]}
-    lower = {number: branches.get(model["cards"][card]["base"]) for number, (_, card) in entering.items()}
+    entered = {card: number for number, (_, card) in entering.items()}
+    lower = {number: next((entered[low] for low in reversed(model["cards"][card]["inside"]) if low in entered),
+                          branches.get(model["cards"][card]["base"])) for number, (_, card) in entering.items()}
     groups, numbers = {}, sorted(entering)
     for i, one in enumerate(numbers):
         for other in numbers[i + 1:]:
             a, b = (model["cards"][entering[number][1]] for number in (one, other))
-            for path in shared_files(a, b, notebook, history):
+            held = a if entering[one][1] in b["inside"] else b if entering[other][1] in a["inside"] else None
+            for path in held["files"] if held else shared_files(a, b, notebook, history):
                 groups.setdefault(path, set()).update((one, other))
     orders, overrides = {}, watch_orders(root)
     for path, pulls in sorted(groups.items()):
@@ -21548,7 +24545,8 @@ def holds_pull(project, runtime, session, number, head, memo):
 def tell_decided(body, runtime, session):
     """After the person's answer to a pitched pull request was recorded (`body`, proved_answer's) in the conversation
     (runtime, session): the holder of that pull request's Card, when it is another conversation, is told the answer
-    (HOLDER_NOTICES decided), which counts for its own merge too (pull_answer)."""
+    (HOLDER_NOTICES decided), which counts for its own merge too (pull_answer), and that a Card whose pull request goes
+    on (Merge, Go, Revise) is the lead's again (moving)."""
     root, now = body["root"], time.time()
     card = pull_request_card(root, body["number"], body["head"])
     holder = card_holder_lines(root, now).get(card) if card else None
@@ -21557,9 +24555,15 @@ def tell_decided(body, runtime, session):
     labels = dict(zip(PR_ACTIONS, (option["label"] for option in PR_ANSWERS["en"])))
     labels.update(zip(PROPOSAL_ACTIONS, (option["label"] for option in PROPOSAL_ANSWERS["en"])))
     asked = body.get("askedIn") if isinstance(body.get("askedIn"), str) else root
-    notice(root, holder["host"], holder["session"], "decided", HOLDER_NOTICES["decided"].format(
+    said = HOLDER_NOTICES["decided"].format(
         labels.get(body["action"], body["action"]), body["number"],
-        clock_hour(iso_seconds(body.get("answeredAt")) or now), conversation_name(asked, runtime, session, now)))
+        clock_hour(iso_seconds(body.get("answeredAt")) or now), conversation_name(asked, runtime, session, now))
+    until = {"merge": "in", "go": "pitched", "fix": "pitched again"}.get(body["action"])
+    if until:  # a Card labelled Choose after its answer reads as the person's move still
+        decision = project_decision(root)
+        said += " " + HOLDER_NOTICES["moving"].format(
+            role_label(notebook_file_text(decision, project_root(decision)), "Building"), until)
+    notice(root, holder["host"], holder["session"], "decided", said)
 
 
 def tell_chosen(root, text, label):
@@ -21696,6 +24700,47 @@ def tell_after_call(runtime, payload):
     return told
 
 
+def gh_repository(command, cwd):
+    """The `<owner>/<repo>` the first gh call of `command`, run in `cwd`, acts on when it names none itself: GH_REPO of
+    the environment, else the remote gh takes in the work tree the call runs in (after `cd <dir> &&`): the one `gh
+    repo set-default` marked, else upstream, github, origin or the one there is. None when that cannot be told:
+    GH_REPO set in the command, a `cd` in another form, a remote that is no GitHub address."""
+    if "GH_REPO" in command:
+        return None
+    if os.environ.get("GH_REPO"):
+        return os.environ["GH_REPO"]
+    ends = []
+    parts = split_segments(command, ends) if literal_shell(command) else None
+    if not parts:
+        return None
+    try:
+        for raw, end in zip(parts[0], ends):
+            words = shlex.split(raw)
+            if GH_WORD.search(raw):
+                break
+            if words[:1] in (["pushd"], ["popd"]) or words[:1] == ["cd"] and (
+                    end != "&&" or len(words) != 2 or words[1].startswith(("-", "~"))):
+                return None
+            cwd = cd_directory(cwd, words[1]) if words[:1] == ["cd"] else cwd
+        listed = git_text(cwd, "config", "--get-regexp", r"^remote\..*\.(url|gh-resolved)$", optional=True) or ""
+    except Exception:
+        return None
+    urls, marked = {}, None
+    for line in listed.splitlines():
+        key, _, value = line.partition(" ")
+        name, _, field = key[len("remote."):].rpartition(".")
+        if field == "url":
+            urls.setdefault(name, value)
+        elif value != "base":
+            return value
+        else:
+            marked = name
+    name = marked or next((name for name in ("upstream", "github", "origin") if name in urls),
+                          next(iter(urls)) if len(urls) == 1 else None)
+    found = GITHUB_URL.fullmatch(urls.get(name) or "")
+    return found[1] if found else None
+
+
 def readied_next(runtime, payload, project, root, words):
     """tell_after_call's step after a `gh pr ready` that succeeded (`words`, the gh call's): when the project runs as
     Symphony, its notebook's `## GitHub` names the repository the call readied a pull request of by number (`--repo`,
@@ -21719,7 +24764,10 @@ def readied_next(runtime, payload, project, root, words):
     if not found or project.get("runs") in DECISION_RUNS:
         return []
     repo, named = collide_repo(root)[1], found[1] or named
-    if not repo or isinstance(named, str) and named.casefold() != repo.casefold() or repo_visibility(repo) != "PRIVATE":
+    if not named:  # gh reads GH_REPO, else the work tree's
+        named = gh_repository(shell_command(payload.get("tool_input")), call_cwd(payload))
+    if not repo or not isinstance(named, str) or named.casefold() != repo.casefold() \
+            or repo_visibility(repo) != "PRIVATE":
         return []
     number = int(found[2])
     ledger_event(root, runtime, payload.get("session_id"), READIED_KIND, number=number, repo=repo)
@@ -21759,10 +24807,10 @@ def tell_card_line(root, runtime, session, card, repo, line):
     other repository than its holder line did)."""
     now = time.time()
     rows = live_rows(root, now)
-    holder = card_holder_lines(root, now, rows).get(card)
+    holder = card_holder_lines(root, now, rows, repo).get(card)
     if not holder or (holder["host"], holder["session"]) == (runtime, session):
         return
-    if isinstance(repo, str) and isinstance(holder.get("repo"), str) and repo.casefold() != holder["repo"].casefold():
+    if repo and holder["repo"] and card_place(repo, ("",)) != holder["repo"]:
         return
     notice(root, holder["host"], holder["session"], "card-line", HOLDER_NOTICES["card"].format(
         card, conversation_name(root, runtime, session, now, rows), shown(line, NOTICE_COMMENT)))
@@ -21873,17 +24921,182 @@ def gate_call(words):
     return any(os.path.basename(word) in GATE_FILES for word in words)
 
 
+def code_only_reads(nodes):
+    """Whether Python code, whose syntax nodes are `nodes`, writes no file by any way its modules (CODE_MODULES) give:
+    `open`, as a call alone, in a mode written out that only reads (CODE_READ_MODE), and a path's `open` alike; no
+    method that writes, moves or removes a file (CODE_WRITES), no `replace` of a path (one operand, where a text's
+    takes two) and no `copy` with an operand; nothing of the modules in CODE_WRITERS, and of `os`, by its own name,
+    only what reads (CODE_OS_READS). Without a file open for writing, `write` and `dump` reach the terminal alone."""
+    import ast
+    def reads(mode):
+        return isinstance(mode, ast.Constant) and isinstance(mode.value, str) and bool(CODE_READ_MODE.fullmatch(mode.value))
+    called = {id(node.func): node for node in nodes if isinstance(node, ast.Call)}
+    for node in nodes:
+        name = node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else None
+        call = called.get(id(node))
+        if name == "open":
+            if call is None or any(isinstance(word, ast.Starred) for word in call.args) \
+                    or any(word.arg is None or word.arg == "opener" for word in call.keywords):
+                return False
+            at = 0 if isinstance(node, ast.Attribute) else 1
+            modes = call.args[at:at + 1] + [word.value for word in call.keywords if word.arg == "mode"]
+            if not all(map(reads, modes)):
+                return False
+        elif isinstance(node, ast.Attribute):
+            operands = len(call.args) + len(call.keywords) if call else 0
+            if name in CODE_WRITES or name == "replace" and operands < 2 or name == "copy" and (operands or not call) \
+                    or isinstance(node.value, ast.Name) and node.value.id == "os" and name not in CODE_OS_READS:
+                return False
+        elif isinstance(node, ast.Import):
+            if any(alias.name.partition(".")[0] in CODE_WRITERS or alias.asname and alias.name.partition(".")[0] == "os"
+                   for alias in node.names):
+                return False
+        elif isinstance(node, ast.ImportFrom):
+            module = (node.module or "").partition(".")[0]
+            if module in CODE_WRITERS or any(alias.name in CODE_WRITES | {"open", "copy", "replace"} or module == "os" and (
+                    node.module == "os" and alias.name not in CODE_OS_READS) for alias in node.names):
+                return False
+    # `os` handed on as a value could write by another name
+    reached = {id(node.value) for node in nodes if isinstance(node, ast.Attribute)}
+    return not any(isinstance(node, ast.Name) and node.id == "os" and id(node) not in reached for node in nodes)
+
+
+def code_acts(code):
+    """Why the Python text `code` may do more than read, compute and change files, as the refusal names it: the line
+    and the name of an import outside CODE_MODULES, of an attribute that starts a program or loads code (CODE_ACTS), of
+    a built-in that runs a text (CODE_RUNS), or, unless the code writes no file at all (code_only_reads), of a path only
+    the gate writes (CODE_KEPT); or that it is no Python this gate parses. None when it holds none: such code starts no
+    program and loads no file of the gate, whatever files it names."""
+    import ast
+    try:
+        nodes = list(ast.walk(ast.parse(code)))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return "it is no Python the gate can read"
+    reads = code_only_reads(nodes)
+    for node in nodes:
+        names = [alias.name for alias in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else []
+        if isinstance(node, ast.ImportFrom):
+            wrong = node.module if node.level or (node.module or "").partition(".")[0] not in CODE_MODULES else next(
+                (name for name in names if CODE_ACTS.fullmatch(name) or name == "*"), None)
+        elif isinstance(node, ast.Import):
+            wrong = next((name for name in names if name.partition(".")[0] not in CODE_MODULES), None)
+        elif isinstance(node, ast.Attribute):
+            wrong = node.attr if CODE_ACTS.fullmatch(node.attr) else None
+        elif isinstance(node, ast.Constant):
+            wrong = node.value if isinstance(node.value, str) and not reads and CODE_KEPT.fullmatch(node.value) else None
+        else:
+            wrong = node.id if isinstance(node, ast.Name) and node.id in CODE_RUNS else None
+        if wrong is not None or isinstance(node, ast.ImportFrom) and node.level:
+            return "`{}` on line {} of its code".format(shown(wrong or ".", 40), node.lineno)
+    return None
+
+
+def code_places(code, places):
+    """Why the Python text `code`, which code_acts passed, may reach what the gate's variables place: it reads the
+    environment (CODE_ENVIRONMENT, as an attribute, a name or an import), or names one of `places` in a string of its
+    own while it may write a file (code_only_reads). None when it does neither: a variable's name in it is then text it
+    writes or compares."""
+    import ast
+    nodes = list(ast.walk(ast.parse(code)))
+    places = () if code_only_reads(nodes) else places
+    for node in nodes:
+        names = [node.attr] if isinstance(node, ast.Attribute) else [node.id] if isinstance(node, ast.Name) else \
+            [alias.name for alias in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else []
+        text = node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else ""
+        wrong = next((name for name in names if name in CODE_ENVIRONMENT), None) or next(
+            (place for place in places if place in text), None)
+        if wrong:
+            return "`{}` on line {} of its code".format(shown(wrong, 40), node.lineno)
+    return None
+
+
+def edit_code_out(command, acts=code_acts):
+    """(text, why): the command without the Python it carries in here-documents that only reads and changes files
+    (code_acts, or what the caller asks of it: `acts`, why it does more), given to Python there (CODE_STAND_IN stands for it) or written by `cat` to a `.py` file that no other
+    program of the command takes; and why the first of the others stayed, or None. A body the shell expands, one of two
+    on a line, and one another program takes stay as they stood."""
+    seen, written, why = [], set(), None
+    lines = command.split("\n")
+    if "<<" not in command or not heredoc_bodies_out(command, seen=seen)[1]:
+        return command, why
+    for at, one, body, after in reversed(seen):
+        line, code = lines[at], [text.lstrip("\t") if one[1] else text for text in lines[body:after - 1]]
+        if sum(1 for other in seen if other[0] == at) > 1 or "\\" in line or not one[2] and re.search(
+                r"[$`\\]", "\n".join(code)):
+            continue
+        head = re.split(r"&&|\|\||[;|&(]", line[:one.start()])[-1]
+        tail = re.match(r"[^;|&)]*", line[one.end():])[0]
+        run = re.fullmatch(r"(\s*(?:(?:then|do|else|time|\{|!)\s+)*)(python3?(?:\.\d+)?(?:\s+-[IBu]+)*)(\s+-(?=\s|$))?"
+                           r"((?:\s+[\w./:=@%+,$\"{}-]+)*\s*)", head)
+        kept = re.fullmatch(r"\s*(?:(?:then|do|else|\{)\s+)*cat\s*(?:>>?\s*(\"?)([^\s\"'<>]+\.py)\1\s*)?", head)
+        target = kept[2] if kept and kept[2] else None
+        if kept and not target:
+            target = (re.fullmatch(r"\s*>>?\s*(\"?)([^\s\"'<>]+\.py)\1\s*", tail) or (None, None, None))[2]
+        if not target and not (run and (run[3] or not run[4].strip() and not re.sub(r"\d?>&?\s*\S+", "", tail).strip())):
+            continue
+        does = acts("\n".join(code))
+        if does:
+            why = does
+            continue
+        if target:
+            written.add(os.path.basename(target))
+            lines[at] = line[:one.start()] + line[one.end():]
+        else:
+            lines[at] = "{}{}{} {}{}{}".format(line[:one.start() - len(head)], run[1], run[2], CODE_STAND_IN, run[4],
+                                               line[one.end():])
+        del lines[body:after]
+    text, argvs = "\n".join(lines), []
+
+    def takes(argv):  # another program than Python runs the script the command wrote, or may
+        name = os.path.basename(argv[0])
+        return not re.fullmatch(r"python(?:3(?:\.\d+)?)?", name) and name not in DATA_PROGRAMS and not argv_reads(argv) \
+            and (name in ("awk", "sed") or any(one in word for one in written for word in argv))
+    if written and (built_command(text, reject_call=lambda argv: argvs.append(argv)) or any(map(takes, argvs))):
+        return command, why
+    return text, why
+
+
+def runs_unseen(argv, command):
+    """True when the words of one command may run code the gate does not see: an interpreter's code from `-e`, its
+    input, or `-c`, except Python's `-c` with code that only reads and changes files (code_acts); Python's `-m` with a
+    word that names the gate's files, but for a module that only checks the files it is given (CODE_CHECKERS); a script
+    whose own name the shell builds, or whose directory comes from a variable `command` sets to more than one plain
+    path or to a gate file. `[` alone is the test."""
+    at = script_index(argv)
+    if at is None:
+        python = PYTHON.fullmatch(os.path.basename(argv[0])) or os.path.basename(argv[0]) == "python"
+        rest = [word for word in argv[1:] if not PYTHON_FLAGS.fullmatch(word)]
+        if python and rest[:1] == ["-c"] and len(rest) > 1:
+            return bool(re.search(r"[$`]", rest[1])) or code_acts(rest[1]) is not None
+        if python and rest[:1] == ["-m"] and len(rest) > 1 and re.fullmatch(r"[A-Za-z_][\w.]*", rest[1]):
+            return rest[1] not in CODE_CHECKERS and any(GATE_NAMED.search(word) for word in rest[1:])
+        return True
+    folder, _, name = argv[at].rpartition("/")
+    if argv[at] != "[" and re.search(r"[$`*?\[]", name) or re.search(r"[`*?\[]|\$[({]?[^A-Za-z_{]", folder) \
+            or "$" in folder and GATE_NAMED.search(argv[at]):
+        return True
+    for variable in re.findall(r"\$\{?([A-Za-z_]\w*)", folder):
+        for value in re.findall(r"(?<![\w$]){}=(\"[^\"]*\"|'[^']*'|[^\s;&|]*)".format(variable), command):
+            if GATE_NAMED.search(value) or re.search(r"\s|\$\(|`", value):
+                return True
+    return False
+
+
 def gate_run(command):
     """How `command`, which names the gate's files, runs one of them, read where its words stand as the shell runs
     them (built_command: past reserved words, assignments and wrappers, into a shell's `-c`, `eval` and
     substitutions). "chained" when a command of it runs a gate file as its program or as the script an interpreter
     runs (script_index) and it holds more commands than that one; "alone" when that call is all of it; "unread" when
     the reading cannot tell: a command word or a script word the shell builds, code an interpreter takes from `-c`,
-    `-e`, `-m` or its input, or a here-document's body that names the gate's files while a program outside
+    `-e`, `-m` or its input (runs_unseen), or a here-document's body that names the gate's files while a program outside
     DATA_PROGRAMS takes part (it may run the body, or the file the body was written to). None when no command runs
-    one: the files are another program's operands (a search, a read, a test's script) or a body only programs of
-    DATA_PROGRAMS take."""
-    argvs = []
+    one: the files are another program's operands (a search, a read, a test's script), a body only programs of
+    DATA_PROGRAMS and known readers (argv_reads) take, so that writing a script runs nothing, Python that only reads
+    and changes files, given to Python there or written to a `.py` file that nothing but Python runs (edit_code_out),
+    or every command of the text only reads (only_reads)."""
+    if only_reads(command):
+        return None
+    argvs, command = [], edit_code_out(command)[0]
     try:
         if built_command(command, reject_call=lambda argv: argvs.append(argv)):
             return "unread"
@@ -21895,13 +25108,12 @@ def gate_run(command):
     runs, unseen = False, not placed
     for argv in argvs:
         at = script_index(argv)
-        if at is None:
-            unseen = True  # an interpreter's code from `-c`, `-e`, `-m` or its input
-        elif os.path.basename(argv[at]) in GATE_FILES:
+        if at is not None and os.path.basename(argv[at]) in GATE_FILES:
             runs = True
-        elif re.search(r"[$`*?\[]", argv[at]):
-            unseen = True  # a script the shell builds may be one of them
-    if named(command) > named(text) and any(os.path.basename(argv[0]) not in DATA_PROGRAMS for argv in argvs):
+        elif runs_unseen(argv, command):
+            unseen = True
+    if named(command) > named(text) and any(os.path.basename(argv[0]) not in DATA_PROGRAMS and not argv_reads(argv)
+                                            for argv in argvs):
         unseen = True
     if runs:
         return "chained" if len(commands) > 1 or len(argvs) > 1 else "alone"
@@ -22043,16 +25255,21 @@ def gate_dirs_hit(runtime, payload, member):
     """For a peer anywhere, (rule, reason) for a write that reaches the gate's state directory or the grant store
     (with the membership index), or a parent of either (write_places, following each literal cd), or any shell
     command that names either path or the variables that place them (GATE_DIR_VARIABLES) and may write
-    (writes_nothing: an assignment of one of them in front of a command among it): rule `ledger`, and the refusal
-    says what passes (LEDGER_SCRIPT_HINT); or for one the gate cannot place that could reach them (written_unread,
-    rule `write-unread`). A quoted message value (MESSAGE_VALUE: a pull request's or a Card's body, a commit
+    (writes_nothing: an assignment of one of them in front of a command among it), unless the commands that name them
+    only read and the rest stand apart (reads_apart): rule `ledger`, and the refusal says what passes
+    (LEDGER_SCRIPT_HINT); or for one the gate cannot place that could reach them (written_unread,
+    rule `write-unread`). Python the command carries in a here-document that only reads and changes files, reads no
+    environment and names neither path (code_acts, code_places) names nothing here either: a variable's name there is
+    text of the files it changes. A quoted message value (MESSAGE_VALUE: a pull request's or a Card's body, a commit
     message) is text another program gets, and names nothing here. None otherwise."""
     if payload.get("tool_name") in SHELL_TOOLS.get(runtime, set()):
         command = shell_command(payload.get("tool_input"))
         places = {os.path.realpath(state_base()), os.path.realpath(grant_store()), state_base(), grant_store()}
-        text = MESSAGE_VALUE.sub(r"\1\2''", command) if isinstance(command, str) else None
-        if isinstance(text, str) and (re.search(r"\b(?:{})\b".format("|".join(GATE_DIR_VARIABLES)), text)
-                                      or any(place in text for place in places)) and not writes_nothing(text):
+        text = MESSAGE_VALUE.sub(r"\1\2''", edit_code_out(command, lambda code: code_acts(code) or code_places(
+            code, places))[0]) if isinstance(command, str) else None
+        named = re.compile(r"\b(?:{})\b|{}".format("|".join(GATE_DIR_VARIABLES), "|".join(
+            re.escape(place) for place in sorted(places, key=len, reverse=True))))
+        if isinstance(text, str) and named.search(text) and not writes_nothing(text) and not reads_apart(text, named):
             return "ledger", LEDGER_REASON.format("the gate's state or its grant store") + LEDGER_SCRIPT_HINT
     found = write_places(runtime, payload)
     if found is None:
@@ -22060,7 +25277,7 @@ def gate_dirs_hit(runtime, payload, member):
     hit = protected_hit([place for place in found[0] if not unread_place(place)], [])
     if hit:
         return "ledger", LEDGER_REASON.format(shown(hit))
-    rule, reason = written_unread(found[0], found[1], [])
+    rule, reason = written_unread(found[0], found[1], [], payload)
     return (rule, reason) if reason else None
 
 
@@ -22069,7 +25286,10 @@ def writes_nothing(text):
     listing, a count, `echo` or `printf`, a redirect only to /dev/null or another descriptor), a `$NAME` or `${NAME}`
     read as the word it stands for, or is a `find` that only reads (find_reads). Anything else may write: a program
     of its own (`python3 -c`), a substitution, an assignment in front of a command (`TMPDIR=… x`, `env TMPDIR=… x`,
-    `keep -- env TMPDIR=… x`)."""
+    `keep -- env TMPDIR=… x`). So is a text of nothing but known readers, whatever loops, tests, globs and
+    substitutions stand around them (only_reads)."""
+    if only_reads(text):
+        return True
     plain = re.sub(r"\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)", "/ddl-variable", text)
     plain = re.sub(r"(?<!\S)\{\}(?!\S)", "'{}'", plain)  # find's operand, literal in every shell
     parts = split_segments(plain) if literal_shell(plain) else None
@@ -22086,6 +25306,29 @@ def writes_nothing(text):
                 or not find_reads(strip_redirect_tokens(words)):
             return False
     return True
+
+
+def reads_apart(text, named):
+    """True when the shell text is commands (each a whole pipeline) that would each pass sent alone: those that name a
+    place of the pattern `named` only read (only_reads), and every other one is a plain command that takes nothing
+    from them: no variable, substitution, group, loop or test in it, and no `cd` but as the first command. A place
+    named in a here-document's body is no read."""
+    out, readable = heredoc_bodies_out(text, quoted=True)
+    ends = []
+    parts = split_segments(out, ends) if readable and len(named.findall(text)) == len(named.findall(out)) else None
+    chunks, piped = [], False
+    for raw, end in zip(parts[0], ends) if parts else ():
+        chunks, piped = chunks[:-1] + [chunks[-1] + " | " + raw] if piped else chunks + [raw], end in ("|", "|&")
+    chunks = [chunk for chunk in chunks if chunk.strip()]
+    for k, chunk in enumerate(chunks):
+        words = re.findall(r"[^\s;|&(){}'\"]+", chunk)
+        moves = {"cd", "pushd", "popd"} & set(words)
+        if not moves and only_reads(chunk):
+            continue
+        if not words or named.search(chunk) or re.search(r"[$`(){}]", chunk) \
+                or words[0] in SHELL_WORDS + SHELL_HEADS or moves and k:
+            return False
+    return bool(chunks)
 
 
 def turn_record_call(command, runtime, payload):
@@ -22365,7 +25608,9 @@ def peer_guard(runtime, payload, project, note):
     def lead_only(facts):
         found = member(facts)[0]
         note.update(rule="lead-only", id=found["run"])
-        return deny(LEAD_ONLY.format(found["run"], facts.answer("run-lead"), found["peer"]))
+        leaves = facts["membership"] == "peer" and not payload.get("agent_id")  # a runner's worker does not
+        return deny(LEAD_ONLY.format(found["run"], facts.answer("run-lead"), found["peer"]) +
+                    (LEAVE_HINT.format(found["run"]) if leaves else ""))
     return table_decision(Facts(runtime, payload, project, note, readers={
         "turn-event": lambda f: as_refusal(turn_event_guard(command, runtime, payload, note)),
         "watch-event": lambda f: as_refusal(watch_call_guard(command, runtime, payload, note)),
@@ -22460,6 +25705,9 @@ def peer_gate_words(command, member, payload):
             moved = cd_before_keep(text) if run == "chained" else None
             told = PEER_KEEP_CWD.format(moved[0], shlex.quote(moved[1]), PEER_CWD_REST[moved[0]]) if moved else \
                 {"chained": PEER_ALONE, "unread": PEER_UNREAD}.get(run, "")
+            if run == "unread":
+                why = edit_code_out(command)[1]
+                told = told.format(PEER_CODE.format(why) if why else "")
             return "unliteral", {"segments": None, "told": told, "command": command}
         segments = [whole] if whole is not None else shell_words(own_gate_spelled(text)) or []
     return "read", {"segments": segments, "told": None, "command": command}
@@ -22495,7 +25743,8 @@ def peer_call_kind(runtime, payload, shell, command):
     question or ExitPlanMode; outward for an MCP, connector or outward tool, and a shell command that leaves the
     machine; git-write, preparation and worker-start for a shell command that writes Git, prepares a report or a Git
     review, or starts a worker (`claude -p`, `codex exec`, the runner), read in that order; unread for a shell command
-    the gate cannot read, and when reading fails; other for any other call."""
+    the gate cannot read, and when reading fails; other for any other call, a command that only reads first
+    (writes_nothing)."""
     tool = payload.get("tool_name")
     try:
         if tool in QUESTION_TOOLS.get(runtime, set()) or tool == "ExitPlanMode":
@@ -22506,6 +25755,9 @@ def peer_call_kind(runtime, payload, shell, command):
             return "other", None
         if not isinstance(command, str):
             return "unread", None
+        if writes_nothing(command):
+            return "other", None  # a search or a listing, whatever words it looks for
+        command = edit_code_out(command)[0]  # Python that only reads and changes files records and sends nothing
         if visible_git_write(command):
             return "git-write", None
         if prepares(command):
@@ -22560,7 +25812,9 @@ def handle_post_tool_use(runtime, payload):
     """After a commit the gate allowed inside a grant: compare the paths of every commit made since the look (from the
     HEAD then to the HEAD now) with the grant, since a hook or anything else may have changed them. Each commit that
     leaves it writes a `warn` line (rule `commit-outside-grant`) and a mark the next push review shows on it; more
-    than one commit writes a `warn` line (rule `commits-after-grant`). A Card a Watch created, or a Turn lead raised
+    than one commit writes a `warn` line (rule `commits-after-grant`). A Card the call closed leaves a `closed` line, and
+    its items in the Turn's Run are done; one that keeps a role label is named with the call that takes it off
+    (card_closed). A Card a Watch created, or a Turn lead raised
     from a public issue, goes into the Watch record (watch_card_line), and one made with a holder line to its maker
     (created_holder_line). A merge GitHub refused is told to this conversation, and a plain line added to another's Card
     to its holder (tell_after_call); a pull request marked ready gets its next step (READIED_NEXT). Main brought into a
@@ -22573,9 +25827,11 @@ def handle_post_tool_use(runtime, payload):
         pass
     look_after_commit(runtime, payload)
     note_after(runtime, payload)
+    issue_closed(runtime, payload)
+    lines = card_closed(runtime, payload)
     watch_card_line(runtime, payload)
     created_holder_line(runtime, payload)
-    for line in tell_after_call(runtime, payload):
+    for line in lines + tell_after_call(runtime, payload):
         joined = with_context(joined, MAIL_EVENTS["post-tool-use"], line)
     note_main_intake(runtime, payload)
     try:
@@ -22593,8 +25849,8 @@ def handle_post_tool_use(runtime, payload):
 # the background: its lead waits in `wait_agent`, whose timeout ends each wait.
 WAIT_WAKE = ("DDL: this shell runs in the background. If it may run past 30 minutes, set an hourly wake in this "
              "conversation before your turn ends (CronCreate, recurring, an off-minute); at each wake say unasked, in "
-             "a line or two, how it goes (done, failed, tokens, time left), and CronDelete it when the work ends "
-             "(Run step 4).")
+             "a line or two, how it goes (done, failed, tokens, and time left only when it adds up from recorded "
+             "times you name), and CronDelete it when the work ends (Run step 4).")
 
 
 def put_in_background(runtime, payload):
@@ -22776,10 +26032,12 @@ def confirmed_project(payload):
 
 
 def confirmed_decision(runtime, payload, project, note):
-    """(decision, None) of a call Codex is about to confirm: allow when the decision allows it (tool_decision), other
-    for any other answer, failed when deciding fails."""
+    """(decision, None) of a call Codex is about to confirm: allow when the decision allows it (tool_decision; on Codex
+    a call that asks to leave the sandbox keeps the allow sandbox_exit lets out), other for any other answer, failed
+    when deciding fails."""
     try:
-        return ("allow" if verdict(tool_decision(runtime, payload, project, note)) == "allow" else "other"), None
+        decided = tool_decision(runtime, payload, project, note, sandbox_exit if runtime == "codex" else None)
+        return ("allow" if verdict(decided) == "allow" else "other"), None
     except Exception:
         return "failed", None
 
@@ -22789,7 +26047,7 @@ def handle_stop(runtime, payload):
     if not project["ddl"]:
         return None
     clock_stopped(payload)
-    refresh_outline(project)  # the notebook may have changed in this turn
+    refresh_outline(runtime, project)  # the notebook may have changed in this turn
     # The last message is the cheap signal; the record catches a report emitted earlier in the same turn,
     # including one that is recorded only as a prepared question or the preparation output.
     pending = None
@@ -22798,7 +26056,9 @@ def handle_stop(runtime, payload):
         state, pending = record_scan(runtime, payload)
         closed = state is True
     if closed:
-        marker_path(payload.get("session_id")).write_text(str(time.time()))
+        # with the pitches that are all it waits on, so that their answers end it though the record cannot be read
+        marker_path(payload.get("session_id")).write_text(
+            " ".join([str(time.time()), *waited_pitches(runtime, payload)]))
     try:  # the fallback for an answer no tool call has seen: the turn can end right after it
         root = ledger_root(project) if closed or os.path.exists(asked_marker(payload.get("session_id"))) else None
         if closed:
@@ -22829,6 +26089,16 @@ def handle_stop(runtime, payload):
     try:  # a pull request this conversation marked ready is pitched before its turn ends; a failure lets it end
         if "decision" not in told:
             told.update(readied_hold(runtime, payload, project, closed) or {})
+    except Exception:
+        pass
+    try:  # Codex: a question asked in this turn stays on screen while it waits, for a while; a failure lets it end
+        if runtime == "codex" and "decision" not in told:
+            held = question_hold(runtime, payload, project) or {}
+            if held.get("systemMessage") and told.get("systemMessage"):
+                held["systemMessage"] = told["systemMessage"] + " " + held["systemMessage"]
+            told.update(held)
+            if "decision" in held:  # the turn goes on and its record shows the wait: no marker outlives the answer
+                marker_path(payload.get("session_id")).unlink(missing_ok=True)
     except Exception:
         pass
     return told or None
@@ -22951,8 +26221,10 @@ def cards_left(runtime, payload, project, waiting):
     if contract is None or not isinstance(repo, str) or not REPO_NAME.fullmatch(repo):
         return None
     roles = card_roles(text)
+    history = card_history(rows, card_places(root))  # an item left from before its Card's reopening takes nothing
     taken = {item.get("card") for item in turn[1].get("items") or () if isinstance(item, dict)
-             and item.get("status") != "dropped"}
+             and item.get("status") != "dropped"
+             and not left_behind(dict(history, closed={}), turn[0], turn[1], item, (runtime, session))}
     for entry in live_conversations(root, rows, now):
         taken.update(entry["cards"])
     left = sorted(number for number, names in open_cards(repo) if len(names) == 1 and names[0].casefold() in roles
@@ -23075,7 +26347,7 @@ def handle_user_prompt_submit(runtime, payload):
     if not project["ddl"]:
         return None
     session = payload.get("session_id")
-    refresh_outline(project)  # whoever submitted the prompt: the notebook may have changed between turns
+    refresh_outline(runtime, project)  # whoever submitted the prompt: the notebook may have changed between turns
     # Whose prompt it is comes first: nothing is read as an answer before that is known.
     prompt, rule = payload.get("prompt"), None
     if runtime == "claude" and isinstance(prompt, str):
@@ -23098,6 +26370,12 @@ def handle_user_prompt_submit(runtime, payload):
         observe_answers(runtime, payload, ledger_root(project))
     except Exception:
         pass
+    reask = None
+    if runtime == "codex":
+        try:  # Codex: a question that closed without its answer is offered again, before the prompt retires it
+            reask = reask_context(project, session, prompt)
+        except Exception:
+            reask = None  # nor does this step change what else a prompt does
     marker_path(session).unlink(missing_ok=True)
     # Revoke older preparations immediately, even if the new prompt has not reached the
     # asynchronous transcript yet. A possible matching native submission is not itself a grant:
@@ -23132,9 +26410,13 @@ def handle_user_prompt_submit(runtime, payload):
         older = older_rules(runtime, session, ledger_root(project))
     except Exception:
         older = None  # nor does this step change what else a prompt does
-    if older:
-        return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
-                                       "additionalContext": OLDER_SAY.format(older)}}
+    try:  # work of its own begins here: a mere membership in another conversation's Run ends
+        left = leave_typed(runtime, payload, project)
+    except Exception:
+        left = None
+    said = [text for text in (OLDER_SAY.format(older) if older else None, left, reask) if text]
+    if said:
+        return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n\n".join(said)}}
     return None
 
 
@@ -23150,14 +26432,23 @@ OUTLINE_WRITTEN = ("DDL: the notebook outline {} was written at this start (sha2
                    "shows another hash or none, read that file.")
 OUTLINE_UNKEPT = "DDL: no notebook outline is kept here ({})."
 OUTLINE_MISSING = OUTLINE_UNKEPT + " Read {} before using the notebook."
+OUTLINE_STARTED = ".started"  # beside a work tree's outline: a conversation started in that tree reads it
+OUTLINE_STARTED_SECONDS = 86400  # how long after that conversation's last prompt or stop the tree keeps the file
 OUTLINE_REASONS = {"outside": "the notebook lies outside the work tree",
                    "linked": "this work tree does not hold the ledger", "error": "the file could not be written",
                    "import": "the instruction file imports {}, which the gate does not write"}
-OUTLINE_WHOLE = ("Intent", "Direction", "Acceptance Gates", "Turn")  # the sections an outline carries whole
+OUTLINE_WHOLE = ("Intent", "Turn")  # the sections an outline carries whole
+OUTLINE_BRIEF = ("Direction", "Acceptance Gates")  # and those it carries whole up to OUTLINE_SMALL bytes, else briefly
+OUTLINE_SMALL, OUTLINE_BLOCK = 2000, 240  # in a longer one, a row, an item or a paragraph over so many bytes is opened
+OUTLINE_OPENING = 40, 160  # characters: an opening ends with the first sentence past the one, cut at the other
+OUTLINE_LIMIT = 72000  # bytes: what a session starts with of its notebook; a start over it says so (outline_heavy)
+OUTLINE_HEAVY = ("DDL: this notebook starts each conversation with {} KB, over {} KB; the most is in {}. Retire closed "
+                 "stages and built scenes to its history (/reflect).")
 OUTLINE_FENCE = _Pattern("OUTLINE_FENCE", r"`{3,}|~{3,}")
 OUTLINE_ITEM = _Pattern("OUTLINE_ITEM", r" {0,3}(\d+)[.)][ \t]+(\*\*)?")  # a numbered item; where its bold opening begins
 OUTLINE_BOLD = _Pattern("OUTLINE_BOLD", r"\*\*(?=[^\s*])")  # the bold opening of a paragraph item, at the line's first column
 OUTLINE_MARKER = _Pattern("OUTLINE_MARKER", r"(?:[-*+]|\d+[.)])\s+")
+OUTLINE_RULE = _Pattern("OUTLINE_RULE", r" {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})")  # a rule's line
 OUTLINE_SENTENCE = _Pattern("OUTLINE_SENTENCE",
                             r"""(?:[。！？]|[.!?](?=["'”’)\]」』）*_]*(?:\s|$)))["'”’)\]」』）*_]*""")
 OUTLINE_CELL = _Pattern("OUTLINE_CELL", r"(?<!\\)\|")
@@ -23202,13 +26493,21 @@ def notebook_outline(text, name, scenes=None, sections=None):
     the line holds no further backquote (such a line is inline code). Line 1 is OUTLINE_LINE (name, hash, size:
     notebook_stamp) and the text before the first `## ` heading follows whole. Then each `## ` section in the
     notebook's order; a range ` (L<first>-L<last>)` runs up to the last line of the section that is not blank:
-      Intent, Direction, Acceptance Gates, Turn  whole (Turn: the contract every Turn reads)
+      Intent, Turn       whole (Turn: the contract every Turn reads)
+      Direction, Acceptance Gates  whole up to OUTLINE_SMALL bytes; a longer one is the heading with its range and
+                         each row, item and paragraph below it, one over OUTLINE_BLOCK bytes by its opening (opening:
+                         its first sentences) with its line; of such a row the first cell and the second's opening
       Experience         the heading; the text before the first `### `; for each `### ` scene its heading with the
-                         range, the paragraphs before its first item, table or fence, and for each item that opens
-                         with bold text its heading sentence with its line: `N. <sentence> (L<line>)` for a
-                         numbered item, `<sentence> (L<line>)` for a paragraph item (items, below)
+                         range, the paragraphs before its first item, table or fence, and then, in the notebook's
+                         order, for each item that opens with bold text its heading sentence with its line:
+                         `N. <sentence> (L<line>)` for a numbered item, `<sentence> (L<line>)` for a paragraph item
+                         (items, below), and for each later paragraph its first sentence with its first line,
+                         `<sentence> (L<line>)` (paragraphs, below)
       Binding Decisions  (the line is `## Binding Decisions` and no more) the heading with its range;
-                         every line below it as it stands, except that a row of a table loses its last cell
+                         every line below it as it stands, except that a row of the decisions' table (its first
+                         column headed `Decision`) is that cell whole with its line, `| <decision> (L<line>) |`,
+                         then its `Scope` cell when the table has that column:
+                         the reason and the source are read there; a row of another table loses its last cell
                          (Source). The section whole, as it stands, whenever a row cannot be read with
                          certainty and a decision could be cut that way (decisions, below): no
                          decision is ever dropped or shortened
@@ -23223,7 +26522,7 @@ def notebook_outline(text, name, scenes=None, sections=None):
                          colon and up to the next one or the line's end
       any other          the heading with its range, its first paragraph, and its `### ` headings with their ranges
     A first sentence ends at the first `。`, `！`, `？`, or `.`, `!`, `?` before a blank or the line's end, in the
-    subsection's first paragraph; a paragraph without one is taken whole.
+    subsection's first paragraph or the scene's later paragraph; a paragraph without one is taken whole.
 
     Headings: the decisions must not be lost under a heading the outline does not read as their section. A line
     names them when it holds `binding decision` or `binding decisions` in any letter case once its emphasis marks
@@ -23239,14 +26538,21 @@ def notebook_outline(text, name, scenes=None, sections=None):
     its heading sentence is the bold text it opens with, whatever label stands inside the bold. An item opens with
     bold text when its first characters (a numbered item's after its mark) are `**` and the bold closes, at a `**`
     outside every code span, on the same line or on a following line of the same paragraph (the lines are joined
-    by a blank; a blank line, a fence, a table's row, a heading or a numbered item ends the paragraph). A
+    by a blank; a blank line, a fence, a table's row, a heading, a numbered item or a rule ends the paragraph). A
     paragraph is an item only when it opens so: its `**` stands at the first column of a line that follows a blank
     line, a heading or a fence's closing line, and the character after it is neither a blank nor `*` (a line of
     asterisks is a rule). Such a paragraph is an item, not a lead paragraph of its scene; one whose bold never
     closes is an ordinary paragraph.
     Bold text that opens a table's row, a line inside a fence, a bullet's list item or an indented line (a list
     item's continuation) makes no item, and neither does a line that begins no paragraph. The whole notebook loads
-    when no item of either form opens with bold text, wherever it stands under `## Experience`."""
+    when no item of either form opens with bold text, wherever it stands under `## Experience`.
+
+    Paragraphs: a scene's later paragraph begins after its first item, table or fence, at a line that follows a
+    blank line, a heading, a fence's closing line or a rule (three or more `*`, `-` or `_` alone on a line), stands
+    outside a fence at the first column and is no item, no table's row, no bullet's list item, no heading and no
+    rule. A rule ends the paragraph above it too, but not a line of `-` signs without blanks between them, which
+    underlines it as a heading and is read on through. So the sentence that opens a paragraph stays in the outline wherever the paragraph stands in its scene; an
+    indented line (a list item's continuation), a table's row and a line inside a fence add nothing."""
     lines = [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
     if lines and not lines[-1]:
         lines.pop()
@@ -23282,6 +26588,18 @@ def notebook_outline(text, name, scenes=None, sections=None):
     def table(i):
         return not fenced[i] and lines[i].lstrip().startswith("|")
 
+    def paragraph(i):
+        """True when line i, which is no item, begins a scene's paragraph (paragraphs, in the description above)."""
+        before = lines[i - 1]
+        return bool(lines[i].strip()) and not (fenced[i] or table(i) or lines[i][0] in " \t#"
+                                              or OUTLINE_MARKER.match(lines[i]) or OUTLINE_RULE.fullmatch(lines[i])) \
+            and (not before.strip() or fenced[i - 1] or before.startswith("#") or OUTLINE_RULE.fullmatch(before))
+
+    def rule(i):
+        """True when line i ends the paragraph above it as a rule does: not a line of `-` signs without blanks between
+        them, which underlines that paragraph as a heading."""
+        return bool(OUTLINE_RULE.fullmatch(lines[i])) and not (fenced[i] or OUTLINE_UNDERLINE.fullmatch(lines[i]))
+
     def item(i):
         """(mark, heading sentence or None) when line i opens an item, else None (items, in the description above):
         the mark is `N. ` for a numbered item, whose sentence is None when it does not open with bold text, and
@@ -23304,7 +26622,7 @@ def notebook_outline(text, name, scenes=None, sections=None):
         close = outside(opening, "**")
         while close < 0:
             if j == count or not lines[j].strip() or fenced[j] or table(j) or lines[j].startswith("#") \
-                    or OUTLINE_ITEM.match(lines[j]):
+                    or OUTLINE_ITEM.match(lines[j]) or rule(j):
                 return (mark, None) if mark else None  # the paragraph ends before the bold does: no heading sentence
             opening, j = opening + " " + lines[j].strip(), j + 1
             close = outside(opening, "**")
@@ -23349,14 +26667,16 @@ def notebook_outline(text, name, scenes=None, sections=None):
     def decisions(start, end):
         """The lines an outline keeps below the heading of the Binding Decisions at lines[start:end]: every line up
         to the last that is not blank, as it stands (a paragraph, a list item, a note, an `Unbound:` line, a line
-        inside a code fence), except that a row of a table loses its last cell, the Source. A row is a line outside
+        inside a code fence), except that a row of a table whose first column is headed `Decision` is that cell and
+        its line, with its cell of a column headed `Scope` (which tells a decision for one scope from one for all),
+        and a row of any other table loses its last cell, the Source. A row is a line outside
         a fence that begins with `|`; the first of a run of them is the table's header. None when a row cannot be
         read with certainty, and the section then loads whole, the last cells too: a row does not end with `|`,
         has another number of cells than its header, or holds a code span that does not close inside its cell (a
         `|` in it); a table of several columns whose last is not headed `Source`; an HTML comment's mark anywhere
         in the section. A table of one column keeps its cell. So a decision is never dropped or shortened,
         whatever its form."""
-        kept, width = [], None  # width: the columns of the table the line before is a row of
+        kept, width, decided = [], None, False  # width: the columns of the table the line before is a row of
         for i in range(start + 1, bottom(start, end)):
             line = lines[i].strip()
             if "<!--" in line or "-->" in line:
@@ -23372,17 +26692,55 @@ def notebook_outline(text, name, scenes=None, sections=None):
             if width is None:  # a table's first row says how many columns it has
                 if len(cells) > 1 and cells[-1].strip() != "Source":
                     return None
-                width = len(cells)
+                width, decided = len(cells), len(cells) > 1 and cells[0].strip() == "Decision"
+                scoped = [at for at, cell in enumerate(cells) if at and cell.strip() == "Scope"] if decided else []
+                numbered = False
             elif len(cells) != width:
                 return None
+            else:
+                numbered = decided and not all(re.fullmatch(r"\s*:?-+:?\s*", cell) for cell in cells)
             kept.append(lines[i] if width == 1 else "{}|{}|".format(
-                lines[i][:len(lines[i]) - len(lines[i].lstrip())], "|".join(cells[:-1])))
+                lines[i][:len(lines[i]) - len(lines[i].lstrip())],
+                "|".join(["{} (L{}) ".format(cells[0].rstrip(), i + 1) if numbered else cells[0]] + [
+                    cells[at] for at in scoped]) if decided else "|".join(cells[:-1])))
+        return kept
+
+    def opening(text):
+        """The first sentences of `text`, up to the first end past OUTLINE_OPENING's first number of characters, cut at
+        its second."""
+        least, most = OUTLINE_OPENING
+        stop = next((found.end() for found in OUTLINE_SENTENCE.finditer(text) if found.end() >= least), len(text))
+        return text[:stop] if stop <= most else text[:most - 1].rstrip() + "…"
+
+    def briefly(start, end):
+        """The lines an outline keeps of the Direction or the Acceptance Gates at lines[start:end] (description
+        above)."""
+        weigh = lambda part: sum(len(line.encode("utf-8", "replace")) + 1 for line in part)
+        if weigh(lines[start:end]) <= OUTLINE_SMALL:
+            return lines[start:end]
+        kept, i, last = [heading(start, end)], start + 1, bottom(start, end)
+        while i < last:
+            line, j = lines[i], i + 1
+            if fenced[i] or not line.strip() or line.startswith("#"):
+                kept.append(line)
+            elif table(i):
+                cells = OUTLINE_CELL.split(line.strip())
+                kept.append(line if weigh([line]) <= OUTLINE_BLOCK or len(cells) < 4 or cells[-1] else
+                            "|{}| {} (L{}) |".format(cells[1], opening(cells[2].strip()), i + 1))
+            else:
+                while j < last and lines[j].strip() and not (fenced[j] or table(j) or lines[j].startswith("#")
+                                                             or OUTLINE_MARKER.match(lines[j].strip())):
+                    j += 1
+                led = re.match(r"\s*(?:(?:[-*+]|\d+[.)])\s+)?", line)[0]
+                kept += lines[i:j] if weigh(lines[i:j]) <= OUTLINE_BLOCK else ["{}{} (L{})".format(
+                    led, opening(" ".join(one.strip() for one in [line[len(led):]] + lines[i + 1:j])), i + 1)]
+            i = j
         return kept
 
     def sentence(start, end, marker):
         """[the first sentence] of the body of lines[start:end]; none when the body opens with a table or a fence."""
         i = start + 1
-        while i < end and not lines[i].strip():
+        while i < end and (not lines[i].strip() or not fenced[i] and OUTLINE_RULE.fullmatch(lines[i])):
             i += 1
         if i == end or fenced[i] or table(i):
             return []
@@ -23390,7 +26748,7 @@ def notebook_outline(text, name, scenes=None, sections=None):
         if marker and led:
             words[0] = words[0][led.end():]
         i += 1
-        while i < end and lines[i].strip() and not (fenced[i] or table(i) or lines[i].startswith("#")
+        while i < end and lines[i].strip() and not (fenced[i] or table(i) or lines[i].startswith("#") or rule(i)
                                                     or OUTLINE_MARKER.match(lines[i].strip())):
             words.append(lines[i].strip())
             i += 1
@@ -23405,6 +26763,8 @@ def notebook_outline(text, name, scenes=None, sections=None):
         subsections, first = list(zip(below, below[1:] + [end])), below[0] if below else end
         if title in OUTLINE_WHOLE:
             out += lines[start:end]
+        elif title in OUTLINE_BRIEF:
+            out += briefly(start, end)
         elif title == "Experience":
             out += lines[start:first]
             items += sum(1 for i in range(start + 1, end) if (item(i) or (None, None))[1])
@@ -23417,8 +26777,12 @@ def notebook_outline(text, name, scenes=None, sections=None):
                     i += 1
                 out += lines[a + 1:bottom(a, i)]
                 gap()
-                out += ["{}{} (L{})".format(*found, i + 1) for i, found in ((i, item(i)) for i in range(a + 1, b))
-                        if found and found[1]]
+                for j in range(i, b):  # then, in the notebook's order, the items and the later paragraphs
+                    found = item(j)
+                    if found and found[1]:
+                        out.append("{}{} (L{})".format(*found, j + 1))
+                    elif not found and paragraph(j):
+                        out.append("{} (L{})".format(sentence(j - 1, b, False)[0], j + 1))
             gap()
             parts.append((None, len(out)))  # where the last scene's part ends
         elif lines[start].rstrip() == "## Binding Decisions":
@@ -23530,7 +26894,7 @@ def write_outline(root, parts, data):
     if status is not None and (status.st_mode & 0o170000 != 0o100000 or status.st_nlink != 1):
         raise OSError("the outline is not a regular file with one name")
     scratch = "{}.{}.tmp".format(target, os.getpid())
-    fd = os.open(scratch, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    fd = os.open(scratch, os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o644)
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
@@ -23559,7 +26923,8 @@ def keep_outline(project, notebook, outline=False):
     gate that derives another outline replaces the file of the gate before it, and only here: a notebook outside
     the work tree, or in a work tree that does not hold the ledger (a linked one), gets no file. A linked work tree
     below the ledger (a Card's, marked by tree_project) keeps the file under its own top instead, in a `.ddl` that
-    ignores itself as the ledger does (ledger_directory), so that Git shows nothing new in that tree.
+    ignores itself as the ledger does (ledger_directory), so that Git shows nothing new in that tree, and only for a
+    conversation started in that tree (outline_project).
 
     Returns ("current", file), ("written", file), the file named from the top of the work tree, or (None, reason:
     OUTLINE_REASONS). It never raises, and a failed write changes no decision."""
@@ -23572,7 +26937,7 @@ def keep_outline(project, notebook, outline=False):
             return None, OUTLINE_REASONS["linked"]
         shown, data = "/".join((LEDGER, OUTLINE, *parts)), kept_text(text, name, outline).encode("utf-8", "replace")
         try:
-            fd = os.open(outline_file(root, parts), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(outline_file(root, parts), os.O_RDONLY | NOFOLLOW
                          | getattr(os, "O_NONBLOCK", 0))
             try:
                 kept = b""
@@ -23613,11 +26978,74 @@ def drop_outline(project):
         pass
 
 
-def refresh_outline(project):
-    """keep_outline for the project's notebook when it has one, else drop_outline, in a Card's work tree for that
-    tree's own notebook (tree_project); it never raises and answers nothing."""
+def outline_project(runtime, project):
+    """The project whose outline file this conversation's instruction file imports, or None when it imports none.
+
+    Claude Code loads the instruction file of a directory below the one it started in, with everything that file
+    imports, as soon as it reads a file there: an outline kept in a Card's work tree below the ledger (tree_project)
+    comes into the context of every conversation and worker that reads one file of that tree, again after each
+    compaction, though the main tree's stands there already. So that tree keeps the file only for a conversation
+    started in it (CLAUDE_PROJECT_DIR, the directory Claude Code hands its hooks; without it, the call's directory),
+    which finds no other, and a mark beside it (OUTLINE_STARTED) says so while that conversation lives. For any other
+    the tree's file is removed (drop_tree_outline) and the project is the one it started in. Codex imports nothing:
+    it gets the text from the hook and no file is kept in a tree for it."""
+    placed = tree_project(project)
+    if not placed.get("asMain"):
+        return placed
+    top = project_root(placed)
+    start = os.environ.get("CLAUDE_PROJECT_DIR") if runtime == "claude" else None
+    if runtime == "claude" and (not start or relative_parts(os.path.realpath(start), top) is not None):
+        try:
+            mark = outline_file(top, [OUTLINE_STARTED], create=True)
+            os.close(os.open(mark, os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600))  # emptying nothing
+            os.utime(mark)
+        except OSError:
+            pass  # without the mark a start in the main tree removes the file, and the next prompt here writes it again
+        return placed
+    drop_tree_outline(top)
+    if not start:
+        return None
+    placed = tree_project(project_decision(start))
+    return placed if placed.get("ddl") and not placed.get("asMain") else None
+
+
+def drop_tree_outline(top):
+    """Remove the outline files kept below the top `top` of a Card's work tree, whatever notebook each is of, unless a
+    conversation started there marked them within OUTLINE_STARTED_SECONDS (outline_project). Only regular files with one
+    name, below directories that are no links. It never raises and answers nothing."""
+    import time
     try:
-        project = tree_project(project)
+        folder = os.path.dirname(outline_file(top, [OUTLINE_STARTED]))
+        mark = os.path.join(folder, OUTLINE_STARTED)
+        if os.path.lexists(mark) and time.time() - os.lstat(mark).st_mtime < OUTLINE_STARTED_SECONDS:
+            return
+        for place, _, names in os.walk(folder):  # which follows no link to a directory
+            for name in names:
+                target = os.path.join(place, name)
+                status = os.lstat(target)
+                if status.st_mode & 0o170000 == 0o100000 and status.st_nlink == 1:
+                    os.unlink(target)
+    except OSError:
+        pass
+
+
+def drop_tree_outlines(root):
+    """drop_tree_outline for every work tree below the ledger of `root`, at a start in the main tree: what a gate of
+    before kept there goes too."""
+    try:
+        for name in os.listdir(os.path.join(root, LEDGER, "trees")):
+            drop_tree_outline(os.path.join(root, LEDGER, "trees", name))
+    except OSError:
+        pass
+
+
+def refresh_outline(runtime, project):
+    """keep_outline for the notebook of the project whose outline this conversation imports (outline_project) when it
+    has one, else drop_outline; it never raises and answers nothing."""
+    try:
+        project = outline_project(runtime, project)
+        if project is None:
+            return
         notebook = read_notebook(project)
         if notebook is not None:
             keep_outline(project, notebook)
@@ -23667,9 +27095,13 @@ def start_text(runtime, project):
     path below a `.ddl` directory that is no outline of the gate's, or another name than the one the gate keeps
     the notebook under); then OUTLINE_UNKEPT when there is no notebook to read either. Nothing when Claude has no
     instruction file here or none of its files has a line (nothing imports the kept file), or when it imports the
-    notebook itself. In a Card's work tree below the ledger all of this is of that tree's own notebook, whose outline
-    the tree keeps under its own top (tree_project), so that a conversation started there gets its outline too."""
-    project = tree_project(project)
+    notebook itself. In a Card's work tree below the ledger all of this is of that tree's own notebook for a
+    conversation started there, whose outline the tree then keeps under its own top; one started elsewhere that works
+    there has its own project's (outline_project)."""
+    imported = outline_project(runtime, project)
+    project = tree_project(project) if runtime == "codex" else imported
+    if project is None:
+        return None
     notebook = read_notebook(project)
     brief = lambda text: shown(text) if len(shown(text)) <= 300 else "…" + shown(text)[-299:]  # a path, on one line
 
@@ -23684,9 +27116,12 @@ def start_text(runtime, project):
         kind, _, named = host_line(runtime, project) if runtime == "claude" else (None, None, None)
         return OUTLINE_UNKEPT.format(stray(named)) if kind == "stray" else None
     name, text, parts, path = notebook
+    if not project.get("asMain"):
+        drop_tree_outlines(notebook_top(project))
     if runtime == "codex":
         _, given, outline = start_notebook(runtime, project, notebook)
-        keep_outline(project, notebook, outline)
+        if imported is not None:
+            keep_outline(project, notebook, outline)
         return given
     kept, detail = keep_outline(project, notebook)
     kind, _, named = host_line(runtime, project)
@@ -23697,6 +27132,25 @@ def start_text(runtime, project):
     if kind == "stray" or not same_file(named, os.path.join(notebook_top(project), LEDGER, OUTLINE, *parts)):
         return OUTLINE_MISSING.format(stray(named), brief(name))
     return OUTLINE_WRITTEN.format(brief(detail), notebook_stamp(text)[0]) if kept == "written" else None
+
+
+def outline_heavy(runtime, project):
+    """OUTLINE_HEAVY for a project whose conversation of `runtime` starts with more than OUTLINE_LIMIT bytes of its
+    notebook, naming its two largest sections; None otherwise, and where the host imports nothing of it."""
+    notebook = read_notebook(project)
+    if notebook is None or runtime == "claude" and host_line(runtime, project)[0] in ("none", "stray"):
+        return None
+    sections = []
+    size = len(start_notebook(runtime, project, notebook, sections=sections)[1].encode("utf-8", "replace"))
+    if size <= OUTLINE_LIMIT:
+        return None
+    if not sections:  # the notebook loads whole: its own sections
+        parts = re.split(r"(?m)^## ", notebook[1])[1:]
+        sections = [(part.partition("\n")[0].strip(), len(part.encode("utf-8", "replace"))) for part in parts]
+    most = sorted(sections, key=lambda one: -one[1])[:2]
+    kilo = lambda number: int(number / 1000 + 0.5)
+    return OUTLINE_HEAVY.format(kilo(size), kilo(OUTLINE_LIMIT), " and ".join(
+        "{} ({} KB)".format(shown(name, 60), kilo(part)) for name, part in most) or "one section")
 
 
 VERSION_FILE = "VERSION"  # what tools/build.py writes beside the gate's files: the commit the build came from
@@ -24001,10 +27455,15 @@ def handle_session_start(runtime, payload):
             parts.append(HOST_FILE_NOTICE.format(missing, runtime))
     except Exception:
         pass  # nor does this step change what else a start says
+    if runtime == "codex" and project.get("runs") == "sonata" and not payload.get("agent_id"):
+        parts.append(SONATA_START)  # where Codex reads in Sonata; a child agent closes no work
     try:
         notebook = start_text(runtime, project)
         if notebook is not None:
             parts.append(notebook)
+        heavy = outline_heavy(runtime, tree_project(project)) if payload.get("source") in ("startup", "clear") else None
+        if heavy is not None:
+            parts.append(heavy)
     except Exception:
         pass  # the notebook's step changes nothing else a start says
     if not parts:
@@ -24214,6 +27673,7 @@ def hook_answer(event, runtime, payload):
     of its own trouble (note_line); and when the gate itself fails while deciding, the notice that the call was
     allowed (INTERNAL): a broken gate never denies by accident, and it notes a hook-error trouble (hook_trouble)."""
     due = note_due(event)
+    _run_first.clear()  # only what this event's recording of an approval gives (run_first)
     try:
         result = HANDLERS[event](runtime, as_decided(payload))
         result = with_mail(runtime, event, payload, result) if event in MAIL_EVENTS else result
@@ -24277,8 +27737,10 @@ def note_line(runtime, event, payload, result):
         language = note_language(root)
         what = NOTE_WHAT[language].get(pending.get("what"), "{rule}").format(
             rule=pending.get("rule"), shape=pending.get("shape"), count=pending.get("count"))
-        note_day_write(said=True)
+        said = note_day_write(lambda day: None if day["said"] else {"said": True})
         os.unlink(pending_path)
+        if not said:  # another conversation said it meanwhile
+            return result
         return with_context(result, MAIL_EVENTS[event], NOTE_LINE[language].format(what))
     except Exception:
         return result
@@ -24303,7 +27765,7 @@ def emit(obj):
 def run_module():
     """tools/ddl_run.py, which holds the Run subcommands, imported from beside this file (symbolic links
     resolved) only for their words: no hook event compiles it but the Stop of a Turn's lead, which looks for its live
-    workers (cards_left).
+    workers (cards_left), and the end of a call that closed a Card with an open item (settle_closed).
 
     It finds this module as `ddl_gate_core` whether this file runs as the script or was imported, so the gate
     is loaded once, and the import writes bytecode only under a prefix (the launcher's private cache, or the
@@ -24323,10 +27785,644 @@ def run_module():
     return ddl_run
 
 
+# --- Codex: a question stays until it is answered --------------------------------------------------------
+# Codex shows a question the model asked only while the turn it was asked in is live: when that turn ends, the
+# question leaves the screen and can no longer be answered. So while a question this Codex conversation asked from a
+# gate preparation (a report, a Git review, the one `show` prepares) waits for its answer and was asked in the turn
+# that is ending, the Stop answers block with QUESTION_WAIT (question_hold): the model sleeps (SLEEP_SECONDS, or the
+# time left when that is less, SLEEP_LEAST at the least; the answer arrives in the same turn and ends the sleep at
+# once), ends its reply without text, and the Stop comes again.
+# Each block leaves a HELD_KIND ledger line {id}. HOLD_MINUTES after the question's `asked` line, or after HOLD_CYCLES
+# blocks (a model that does not sleep cannot loop), the turn ends: a CLOSED_KIND line {id} and, once, QUESTION_CLOSED
+# for the person. The question stays among the asked ones, so the person's next prompt that is not its answer hears
+# that it closed and is offered it again (reask_context). A turn that `codex exec` started and a child agent's are
+# never held, and nothing here runs for Claude.
+HOLD_MINUTES = 30  # how long an unanswered question stays on screen in Codex
+SLEEP_SECONDS = 300  # one wait of a held turn, at most
+SLEEP_LEAST = 5  # one wait of a held turn, at least: the Stop that follows it closes a question whose time is up
+HOLD_CYCLES = HOLD_MINUTES * 60 // SLEEP_SECONDS + 2
+HELD_KIND, CLOSED_KIND = "question-held", "question-closed"
+QUESTION_WAIT = ("A question you asked is still waiting for the person's answer. Call your sleep tool once for {} "
+                 "seconds (it ends early when the answer comes), then end your reply without writing anything.")
+QUESTION_CLOSED = "DDL: the question {} closed without an answer. You can ask for it again."
+REASK = ("DDL: {} closed without an answer. Answer what the person just said first; then say in one line that it "
+         "closed and ask whether to show it again. On yes, {}. A typed reply, \"OK\" too, never answers a question: "
+         "only the person's choice in it does.")
+REASK_AGAIN = ("prepare it again under a new ID and ask it", "run show again and ask the question it prepares",
+               "prepare each again under a new ID and ask it (for a Git review that show prepared, run show again)")
+TURN_ENDS = ("task_started", "task_complete", "turn_aborted")  # the rows a live turn's question never stands behind
+
+
+def asked_title(label):
+    """(how a message names the question prepared under `label`, R- or G-: its first line in quotes and the label, or
+    the label alone when it cannot be read; True when it is a Git review that show prepared, which show prepares
+    again)."""
+    try:
+        if label.startswith("G-"):
+            record, _ = load_git_review(label[2:], "codex")
+            ops = record["operations"]
+            title = review_question(record)["title"]
+            shown = sonata_review(record) and len(ops) == 1 and bool(ops[0].get("treeId"))
+        else:
+            title, shown = load_report(label[2:], "codex")["question"], False
+        return '"{}" ({})'.format(title.splitlines()[0], label), shown
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+        return label, False
+
+
+def live_questions(path):
+    """The IDs of the prepared questions asked in the Codex turn that is ending: the question calls of the record at
+    `path` that no turn's start or end (TURN_ENDS) stands behind. A question of an earlier turn left the screen when
+    that turn ended; a compaction inside the turn ends nothing, so the reading goes on past it. None of them when the
+    record cannot be read."""
+    found = set()
+    try:
+        for entry, _ in codex_rows(path, {"lines": 0, "parsed": 0}):
+            payload = entry.get("payload")
+            if entry.get("type") == "event_msg" and isinstance(payload, dict) and payload.get("type") in TURN_ENDS:
+                break
+            if entry.get("type") == "response_item" and isinstance(payload, dict) \
+                    and payload.get("type") == "function_call" and payload.get("name") in QUESTION_TOOLS["codex"]:
+                ident = question_id(asked_question("codex", payload.get("arguments")))
+                if ident:
+                    found.add("-".join(ident))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return set()
+    return found
+
+
+def question_lines(root, session):
+    """{question ID: (the newest `asked` line of the Codex conversation `session` for it, the HELD_KIND and CLOSED_KIND
+    lines that conversation wrote for it after that one)} from the project's ledger at `root`."""
+    found = {}
+    for event in ledger_rows(root, tuple('"kind":"{}"'.format(kind) for kind in ("asked", HELD_KIND, CLOSED_KIND))):
+        ident = event.get("id")
+        if (event.get("host"), event.get("session")) != ("codex", session) or not isinstance(ident, str):
+            continue
+        if event.get("kind") == "asked":
+            found[ident] = (event, [])
+        elif event.get("kind") in (HELD_KIND, CLOSED_KIND) and ident in found:
+            found[ident][1].append(event)
+    return found
+
+
+def question_hold(runtime, payload, project):
+    """The answer to a Codex conversation's Stop while a question it asked waits (the comment above). A question waits
+    while it is one of the session's asked ones (armed_questions) without an answer, was asked in the turn that is
+    ending (live_questions) and has no CLOSED_KIND line since its newest `asked` line. Of those, one asked less than
+    HOLD_MINUTES ago and held fewer than HOLD_CYCLES times since gives {decision: block, reason: QUESTION_WAIT} with a
+    HELD_KIND line, the wait it asks for SLEEP_SECONDS or the time left of the first of them to close when that is
+    less (SLEEP_LEAST at the least), so that the Stop after it comes when that one's time is up; each other gives
+    QUESTION_CLOSED in one systemMessage with a CLOSED_KIND line; None when nothing waits. A question without an
+    `asked` line is never held. Nothing for Claude, nor for a child agent's Stop or one of a turn that `codex exec`
+    started (codex_prompt_rule)."""
+    session = payload.get("session_id")
+    if runtime != "codex" or not isinstance(session, str) or not session:
+        return None
+    waiting = [entry["id"] for entry in armed_questions(session) if not entry.get("answered")]
+    root = ledger_root(project) if waiting else None
+    if not root or codex_prompt_rule(payload):
+        return None
+    live = live_questions(payload.get("transcript_path")) if isinstance(payload.get("transcript_path"), str) else ()
+    lines, now, hold, closed, left = question_lines(root, session), time.time(), None, [], SLEEP_SECONDS
+    for ident in waiting:
+        asked, since = lines.get(ident, (None, []))
+        if asked is None or ident not in live or any(event.get("kind") == CLOSED_KIND for event in since):
+            continue
+        at = iso_seconds(asked.get("ts"))
+        if at is not None and now - at < HOLD_MINUTES * 60 \
+                and sum(event.get("kind") == HELD_KIND for event in since) < HOLD_CYCLES:
+            hold = hold or ident
+            left = min(left, HOLD_MINUTES * 60 - (now - at))
+        else:
+            closed.append(ident)
+    told = {}
+    for ident in closed:
+        ledger_event(root, runtime, session, CLOSED_KIND, id=ident)
+    if closed:
+        told["systemMessage"] = " ".join(QUESTION_CLOSED.format(asked_title(ident)[0]) for ident in closed)
+    if hold:
+        ledger_event(root, runtime, session, HELD_KIND, id=hold)
+        seconds = max(SLEEP_LEAST, -int(-left // 1))  # the time left in whole seconds, rounded up
+        told.update(decision="block", reason=QUESTION_WAIT.format(seconds))
+    return told or None
+
+
+def reask_context(project, session, prompt):
+    """REASK for the person's prompt in a Codex conversation, before its asked questions are retired, when a question
+    it asked closed without an answer: by the time (question_hold), or because the person typed while it was on
+    screen. Such a question is one of the session's asked ones without an answer, not queued (the queue names it
+    again), that the gate held or closed since its newest `asked` line (question_lines): only a held question was on
+    the person's screen. None for the reply envelope of a question, and when none closed so."""
+    if isinstance(prompt, str) and prompt.lstrip().startswith("<send_user_message_question_reply>"):
+        return None
+    waiting = [entry["id"] for entry in armed_questions(session)
+               if not entry.get("answered") and not entry.get("queued")]
+    root = ledger_root(project) if waiting else None
+    lines = question_lines(root, session) if root else {}
+    closed = [ident for ident in waiting if lines.get(ident, (None, []))[1]]
+    if not closed:
+        return None
+    named = [asked_title(ident) for ident in closed]
+    again = REASK_AGAIN[2] if len(named) > 1 else REASK_AGAIN[1] if named[0][1] else REASK_AGAIN[0]
+    return REASK.format(("the question " if len(named) == 1 else "the questions ") + ", ".join(
+        name for name, _ in named), again)
+
+
+# --- Codex in Sonata: show and record -----------------------------------------------------------
+# A Codex conversation in a project that runs as Sonata ends its work with two calls of the gate. `show` runs the
+# notebook's checks as `validate` does and prepares the Git review of the work tree as it is, built in a temporary
+# index with Git objects of its own, so that it writes nothing under `.git` and runs inside Codex's sandbox. `record`
+# makes exactly that commit once the conversation's record holds the person's OK to its question. Claude's Sonata
+# commits after its Git review as before.
+
+# A Codex conversation that starts in such a project hears once where it reads (handle_session_start), which covers a
+# project whose instruction file was written before it said so.
+SONATA_START = ("DDL: this project runs as Sonata. Read Aria's copy (aria/protocol.md, aria/approval.md and "
+                "aria/notebook.md) and the Sonata sheet (sonata.md) in the ddl skill's folder (this project's "
+                ".agents/skills/ddl/ first, else $HOME/.codex/skills/ddl/) in place of the protocol and its operations. "
+                "To close the work, run show, then record.")
+CHANGE_SECONDS = 300  # one Git command of a change set at most: `add -A` reads every file of a large work tree
+SONATA_USAGE = {"show": "usage: ddl_gate.py show -m <message> [-m <paragraph>…] [--language en|ja]",
+                "record": "usage: ddl_gate.py record G-<review ID>"}
+SONATA_TEXT = {
+    "en": {"codex": "This call is for a Codex conversation, and none is named here; nothing was done. In Claude, the "
+                    "Git review and the commit go as before.",
+           "sonata": "This call is for a project that runs as Sonata; nothing was done.",
+           "failed": "A check failed (the lines above say which, and where its output is), so nothing was shown to "
+                     "record. Fix it, then run show again.",
+           "not run": "A check could not run (the lines above say which, and why), so nothing was shown to record. "
+                      "Make it run, then run show again.",
+           "staged": "{}: Git's staging area holds changes to {} that are in neither the last commit nor the work "
+                     "tree. The commit records each file as it is now in the work tree, so those staged changes would "
+                     "be lost. Decide which to keep (put them back in the file, or unstage them), then run show again.",
+           "staged by": ("Not shown", "Not recorded"),
+           "unrefreshed": "The commit is made, but Git's staging area could not be refreshed ({}), so Git may list "
+                          "the recorded files as changed. To refresh it, run: git reset -q (it changes no file).",
+           "unchanged": "Nothing to record: the work tree is the same as the last commit on {}.",
+           "ask": "Ask this question with the question tool, the request on the last line unchanged. After the answer "
+                  "OK, run this alone, outside the sandbox from the first (sandbox_permissions require_escalated: it "
+                  "writes Git, which the sandbox keeps read-only, and nobody is asked again): {}",
+           "unknown": "{} is no Git review this gate prepared; nothing was recorded.",
+           "not shown": "{} is no Git review that show prepared; nothing was recorded.",
+           "no record": "Not recorded: the gate knows no record of this conversation, so it cannot read the answer.",
+           "say more": "Not recorded: the answer to {} was \"{}\". Hear what to change; after the change, show it "
+                       "again.",
+           "no ok": "Not recorded: the latest answer in this conversation is not the OK to {} ({}).",
+           "other": "Not recorded: the latest answer in this conversation is the OK to {}, not to {}.",
+           "moved": "Not recorded: the work tree is on {} at {} now, not on {} at {} where it was shown. Run show "
+                    "again.",
+           "changed": "Not recorded: these files changed after it was shown: {}. Run show again.",
+           "recorded": "Recorded {} on {}: {}, \"{}\".", "files": lambda n: counted(n, "file")},
+    "ja": {"codex": "この呼び出しはCodexの会話のためのもので、ここでは会話が名指されていません。何もしていません。"
+                    "Claudeでは、Gitの確認とコミットはこれまでどおりです。",
+           "sonata": "この呼び出しはSonataで動くプロジェクトのためのものです。何もしていません。",
+           "failed": "検査が落ちたので（どれが落ち、出力がどこにあるかは上の行にあります）、記録する中身は見せていません。"
+                     "直してから、もう一度 show を打ちます。",
+           "not run": "走らなかった検査があるので（どれか、なぜかは上の行にあります）、記録する中身は見せていません。"
+                      "走るようにしてから、もう一度 show を打ちます。",
+           "staged": "{}。Gitのステージングエリアにある {} の変更は、最後のコミットにも作業ツリーにもありません。コミッ"
+                     "トは各ファイルを作業ツリーのいまの中身で記録するので、その変更は失われます。どちらを残すかを決め"
+                     "てから（ファイルに戻すか、ステージングエリアから外すか）、もう一度 show を打ちます。",
+           "staged by": ("見せていません", "記録していません"),
+           "unrefreshed": "コミットはできましたが、Gitのステージングエリアを新しくできませんでした（{}）。Gitが記録"
+                          "したファイルを変わったものとして示すことがあります。新しくするには、次を打ちます: "
+                          "git reset -q（ファイルは変わりません）。",
+           "unchanged": "記録するものはありません。作業ツリーは {} の最後のコミットと同じです。",
+           "ask": "この問いを、最後の行の依頼のまま質問のツールで聞きます。答えが OK なら、はじめからサンドボックス"
+                  "の外で（sandbox_permissions は require_escalated。サンドボックスの中ではGitに書けず、外でも人にはもう聞か"
+                  "れません）、次だけを打ちます: {}",
+           "unknown": "{} は、このゲートが用意したGitの確認ではありません。何も記録していません。",
+           "not shown": "{} は、show が用意したGitの確認ではありません。何も記録していません。",
+           "no record": "記録していません。ゲートがこの会話の記録を知らないので、答えを読めません。",
+           "say more": "記録していません。{} への答えは「{}」でした。直したいことを聞き、直したあとでもう一度見せます。",
+           "no ok": "記録していません。この会話の最新の答えが {} への OK ではありません（{}）。",
+           "other": "記録していません。この会話の最新の答えは {} への OK で、{} へのものではありません。",
+           "moved": "記録していません。作業ツリーはいま {} の {} にあり、見せたときの {} の {} ではありません。"
+                    "もう一度 show を打ちます。",
+           "changed": "記録していません。見せたあとで、次のファイルが変わりました: {}。もう一度 show を打ちます。",
+           "recorded": "{0} を {1} に記録しました（{2}、「{3}」）。", "files": "{} ファイル".format}}
+# What a plain `git commit` runs or adds and record, which makes the commit itself, does not (record_skips): the
+# question's consequence line, the report and record's own lines say it (skips_phrase), since a hook may be a check.
+RECORD_HOOKS = ("pre-commit", "prepare-commit-msg", "commit-msg", "post-commit")
+SKIPS_PHRASE = {"ja": ("この記録ではプロジェクトのコミットのフック（{}）が走らない", "この記録には設定の署名が付かない", "。"),
+                "en": ("the project's commit hooks ({}) do not run for it", "it gets no signature, which the Git settings "
+                       "ask for", "; ")}
+# What the question's consequence line (since_phrase) and the report (since_lines) say of a commit shown again.
+SINCE_PHRASE = {"ja": ("。前に見せたものから変わったもの: {}", "。前に見せたものから変わっていない",
+                       ("加わったファイル {}", "外れたファイル {}", "変わったファイル {}", "メッセージ"), "、"),
+                "en": ("; since the review shown before: {}", "; nothing changed since the review shown before",
+                       ("{} added", "{} removed", "{} changed", "a new message"), ", ")}
+SINCE_LINES = {"ja": ("前に見せた確認 {} との違い:", "加わった", "外れた", "変わった", "メッセージが変わった", "変わっていない"),
+               "en": ("Since the review shown before ({}):", "added", "removed", "changed", "The message changed",
+                      "Nothing changed")}
+
+
+def record_skips(top):
+    """What a plain `git commit` in the work tree `top` would run or add and record does not: {"hooks": the names of
+    RECORD_HOOKS that are executable files in Git's effective hooks directory (core.hooksPath in any scope, else the
+    repository's own; those Git LFS writes aside, lfs_hook), and `hook.*` for a hook the Git configuration names;
+    "signature": commit.gpgsign is on}, or {} when neither."""
+    place = os.path.join(top, git_text(top, "rev-parse", "--git-path", "hooks"))
+    hooks = [name for name in RECORD_HOOKS if os.path.isfile(os.path.join(place, name))
+             and os.access(os.path.join(place, name), os.X_OK) and not lfs_hook(os.path.join(place, name))]
+    if git_read(top, "config", "--get-regexp", r"^hook\..*\.(command|event)$", optional=True):
+        hooks.append("hook.*")
+    signed = git_text(top, "config", "--type=bool", "--get", "commit.gpgsign", optional=True) == "true"
+    return {"hooks": hooks, "signature": signed} if hooks or signed else {}
+
+
+def skips_phrase(skips, ja):
+    """What record leaves out of the commit it makes (`skips`, record_skips'), in one phrase; "" for nothing."""
+    if not skips:
+        return ""
+    hooks, signature, join = SKIPS_PHRASE["ja" if ja else "en"]
+    return join.join(([hooks.format("、".join(skips["hooks"]) if ja else ", ".join(skips["hooks"]))] if skips["hooks"]
+                      else []) + ([signature] if skips["signature"] else []))
+
+
+def shown_reason(checks, ja):
+    """The recommendation of a commit show prepared, with its reason: how many checks the project names (`checks`), all
+    of which passed just before, and that only the listed files go in."""
+    if not checks:
+        return ("記録する。入るのは全文に並べたファイルだけである（このプロジェクトに決まった検査は無い）" if ja else
+                "Record it: only the files listed in the report go in (this project names no check)")
+    return ("記録する。プロジェクトの検査{}件はすべて通り、入るのは全文に並べたファイルだけである".format(checks) if ja else
+            "Record it: {} of the project passed, and only the files listed in the report go in".format(
+                counted(checks, "check")))
+
+
+def since_phrase(since, ja):
+    """What the consequence line adds for a commit shown again (its operation's `since`): how many files were added,
+    removed and changed since the review this conversation was shown before, and whether the message changed."""
+    head, same, labels, sep = SINCE_PHRASE["ja" if ja else "en"]
+    counts = [len(since[key]) for key in ("added", "removed", "changed")]
+    parts = [label.format(n if ja else counted(n, "file")) for label, n in zip(labels, counts) if n]
+    parts += [labels[3]] if since["message"] else []
+    return head.format(sep.join(parts)) if parts else same
+
+
+def since_lines(since, ja):
+    """The report's lines for a commit shown again (its operation's `since`): each file added, removed or changed since
+    the review this conversation was shown before, and whether the message changed; none for any other commit."""
+    if not since:
+        return []
+    labels = SINCE_LINES["ja" if ja else "en"]
+    lines = ["", labels[0].format(since["review"]), ""]
+    for key, label in zip(("added", "removed", "changed"), labels[1:4]):
+        lines += ["- {} {}".format(label, json.dumps(path, ensure_ascii=False)) for path in since[key]]
+    lines += ["- " + labels[4]] if since["message"] else []
+    return lines + (["- " + labels[5]] if len(lines) == 3 else [])
+
+
+def change_git(top, scope, *args, input_data=None, optional=False):
+    """Git as git_read runs it (no pager, prompt, optional lock, fsmonitor or replacement object), and with no split
+    index, in the work tree `top` with `scope` in its environment (the temporary index, and for show its own object
+    directory with the repository's objects beside it), CHANGE_SECONDS for one command: its output in bytes; when it
+    fails, None if `optional`, else ValueError with Git's last line."""
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0", **scope)
+    given = {"stdin": subprocess.DEVNULL} if input_data is None else {"input": input_data}
+    proc = subprocess.run(["git", "--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false",
+                           "-c", "core.splitIndex=false", "-C", str(top), *args], capture_output=True, env=env,
+                          timeout=CHANGE_SECONDS, **given)
+    if proc.returncode == 0:
+        return proc.stdout
+    if optional:
+        return None
+    said = [line.strip() for line in proc.stderr.decode("utf-8", "replace").splitlines() if line.strip()]
+    raise ValueError("git {} failed ({}).".format(args[0], said[-1] if said else "exit status {}".format(proc.returncode)))
+
+
+def work_tree_change(cwd, message, own_objects=True):
+    """(operation, patch) of the commit of the work tree as `git add -A` sees it (every tracked change and every file
+    Git does not ignore) on its branch's last commit, with `message`. The tree is built in a temporary index from
+    HEAD's (empty before the first commit), so the repository's index is neither read nor written. With `own_objects`
+    (show) the new objects go to a temporary directory that reads the repository's objects beside it, so nothing under
+    `.git` is written; without it (record) they go to the repository, where the commit needs them. The operation is a
+    commit's as commit_snapshot makes it, bound to that tree (`treeId`) with each changed file as the tree holds it
+    (`contents`: [mode, object, path], zeros for a removed one), so that no `git commit` matches it."""
+    import tempfile
+    top, _, branch = ordinary_commit(cwd)
+    head = git_text(top, "rev-parse", "--verify", "HEAD", optional=True)
+    scratch = tempfile.mkdtemp(prefix="ddl-show-")
+    try:
+        scope = {"GIT_INDEX_FILE": os.path.join(scratch, "index")}
+        if own_objects:
+            stored = os.path.realpath(os.path.join(top, git_text(top, "rev-parse", "--git-path", "objects")))
+            scope.update(GIT_OBJECT_DIRECTORY=os.path.join(scratch, "objects"), GIT_ALTERNATE_OBJECT_DIRECTORIES=stored)
+            os.mkdir(scope["GIT_OBJECT_DIRECTORY"])
+        change_git(top, scope, "read-tree", head or "--empty")
+        change_git(top, scope, "add", "-A")
+        tree = change_git(top, scope, "write-tree").decode("ascii").strip()
+        compared = ("diff", "--cached", "--no-relative", "--no-ext-diff", "--no-textconv", "--no-renames")
+        raw = change_git(top, scope, *compared, "--raw", "-z", "--no-abbrev")
+        patch = change_git(top, scope, *compared, "--binary")
+        listing = change_git(top, scope, "ls-files", "--full-name", "--stage", "-z")
+    finally:
+        shutil.rmtree(scratch, True)
+    fields, files, contents = raw.split(b"\0"), [], []
+    for i in range(0, len(fields) - 1, 2):
+        _, mode, _, oid, status = fields[i].decode("ascii").lstrip(":").split()
+        path = fields[i + 1].decode("utf-8", "surrogateescape")
+        files.append([status, path])
+        contents.append([mode, oid, path])
+    return {"kind": "commit", "repo": top, "branch": branch, "head": head, "tree": listing_fingerprint(listing),
+            "message": message, "files": files, "patchHash": hashlib.sha256(patch).hexdigest(), "treeId": tree,
+            "contents": contents}, patch
+
+
+def staged_elsewhere(top):
+    """The paths, from the work tree's top `top`, whose content in Git's staging area (the repository's own index) is
+    in neither the branch's last commit nor the work tree: the commit of the work tree as it is, with the index set to
+    that commit after it, would lose that content. Git only reads here (change_git: no optional lock, so a refresh of
+    the index is never written)."""
+    listed = ("--name-only", "-z", "--no-renames", "--no-relative", "--no-ext-diff", "--ignore-submodules=dirty")
+    staged = change_git(top, {}, "diff", "--cached", *listed).split(b"\0")
+    unstaged = set(change_git(top, {}, "diff", *listed).split(b"\0"))
+    return [path.decode("utf-8", "surrogateescape") for path in staged if path and path in unstaged]
+
+
+def staged_refusal(text, top, by):
+    """The line that refuses a commit while staged_elsewhere finds content it would lose, each file named (`by`: 0
+    for show, 1 for record); None when it finds none."""
+    lost = staged_elsewhere(top)
+    return text["staged"].format(text["staged by"][by], ", ".join(json.dumps(path, ensure_ascii=False)
+                                                                   for path in lost)) if lost else None
+
+
+def shown_difference(before, now):
+    """What the commit `now` differs in from `before` (two operations of work_tree_change of one branch and base): the
+    files added, removed and changed, by path, and whether the message changed."""
+    old = {path: (mode, oid) for mode, oid, path in before["contents"]}
+    new = {path: (mode, oid) for mode, oid, path in now["contents"]}
+    return {"added": sorted(set(new) - set(old)), "removed": sorted(set(old) - set(new)),
+            "changed": sorted(path for path in set(old) & set(new) if old[path] != new[path]),
+            "message": before["message"] != now["message"]}
+
+
+def shown_before(root, thread, op):
+    """(its ID, its operation) of the newest Git review this Codex conversation asked (the ledger's `asked` lines) that
+    show prepared of the same repository, branch and base as the commit `op`; None when it asked none."""
+    for event in reversed(ledger_rows(root, ('"kind":"asked"',))):
+        ident = event.get("id")
+        if event.get("kind") != "asked" or event.get("host") != "codex" or event.get("session") != thread \
+                or not isinstance(ident, str) or not PREPARED_ID.fullmatch(ident) or ident[0] != "G":
+            continue
+        try:
+            review, _ = load_git_review(ident[2:], "codex")
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+        ops = review.get("operations")
+        if isinstance(ops, list) and len(ops) == 1 and isinstance(ops[0], dict) and ops[0].get("treeId") \
+                and all(ops[0].get(key) == op[key] for key in ("repo", "branch", "head")):
+            return ident, ops[0]
+    return None
+
+
+def shown_checks(top, root):
+    """How many checks the notebook of the project at `top` (its ledger under `root`) names, as `validate` reads them."""
+    try:
+        with open(notebook_path(project_decision(top), root), encoding="utf-8", errors="replace") as fh:
+            return len(notebook_checks(fh.read().splitlines()))
+    except OSError:
+        return 0
+
+
+def codex_thread(text):
+    """The Codex conversation this call runs in, as Codex names it in the environment (preparing_conversation);
+    ValueError in `text`'s words when none is named: a Claude conversation's call, or no conversation's."""
+    session = preparing_conversation("codex").get("session")
+    if not session:
+        raise ValueError(text["codex"])
+    return session
+
+
+def show_command(argv):
+    """`show -m <message> [-m <paragraph>…] [--language en|ja]`: (exit status, the lines to print). It runs the
+    notebook's checks as `validate` does (tools/ddl_run.py's validate_command), whose lines come first: one that failed
+    or could not run ends it with 1 and nothing prepared. A work tree that is its branch's last commit ends it with 0
+    and nothing prepared; staged content that commit would lose (staged_refusal) ends it with 1 and nothing prepared,
+    each such file named. Otherwise it prepares the Git review of the commit of the work tree as it is
+    (work_tree_change, writing nothing under `.git`), with what differs from the review of the same branch and base
+    this conversation asked before (`since`), how many checks passed (`checks`) and the commit hooks and signature
+    record leaves out (`skips`: record_skips), and prints its five lines, the next step, and on the last line the
+    preparation as prepare-git-review prints it ({reviewId, report, question, nativeRequest}). The language is
+    `--language`, else that of the project's latest mandate (note_language). ValueError (exit 2) before anything ran:
+    a usage error, a call that is not a Codex conversation's, a project that does not run as Sonata, an environment
+    that moves where Git reads, a message Git would not keep as given."""
+    parts, language, rest = [], None, list(argv)
+    while rest:
+        word = rest.pop(0)
+        if word in ("-m", "--message") and rest:
+            parts.append(rest.pop(0))
+        elif word == "--language" and language is None and rest and rest[0] in ("en", "ja"):
+            language = rest.pop(0)
+        else:
+            raise ValueError(SONATA_USAGE["show"])
+    if not parts:
+        raise ValueError(SONATA_USAGE["show"])
+    here = os.getcwd()
+    root, _ = cwd_ledger()
+    language = language or (note_language(root) if root else "en")
+    text = SONATA_TEXT[language]
+    if not root or project_decision(here).get("runs") != "sonata":
+        raise ValueError(text["sonata"])
+    thread = codex_thread(text)
+    if ambient_git_override():
+        raise ValueError("an ambient Git context override prevents a reliable review: {}.".format(ambient_git_override()))
+    message = git_message(["--cleanup=verbatim"] + [word for part in parts for word in ("-m", part)], here)
+    try:
+        code, lines, digests = run_module().validate_command(["--language", language])
+    finally:
+        os.chdir(here)
+    lines = list(lines) + b"".join(digests).decode("utf-8", "replace").splitlines()
+    if code != 0:  # a check failed or could not run: the lines above say which, and where its output is
+        return 1, lines + [text["failed" if code == 1 else "not run"]]
+    op, patch = work_tree_change(here, message)
+    op["checks"], op["skips"] = shown_checks(op["repo"], root), record_skips(op["repo"])
+    if not op["files"]:
+        return 0, lines + [text["unchanged"].format(op["branch"].removeprefix("refs/heads/"))]
+    refused = staged_refusal(text, op["repo"], 0)
+    if refused:
+        return 1, lines + [refused]
+    earlier = shown_before(root, thread, op)
+    if earlier:
+        op["since"] = dict(shown_difference(earlier[1], op), review=earlier[0])
+    review = prepare_git_review("codex", {"language": language}, change=(op, patch))
+    cli_event("codex", "prepared", id=review["reviewId"])
+    return 0, lines + ["", review["question"]["title"], "", text["ask"].format(
+        "python3 {} record {}".format(GATE_SPELLED[1], review["reviewId"])), json.dumps(review, ensure_ascii=False)]
+
+
+def record_command(argv):
+    """`record G-<id>`: (exit status, the lines to print). It makes the commit of a Git review that show prepared, once
+    the Codex conversation's record (the one its newest `session-start` ledger line names) holds the person's OK to
+    that review's question as its latest input (approved_git_review; never assistant text), while the branch, its
+    last commit and the work tree are still what was shown: the shown message and tree, the shown commit its parent
+    (commit-tree), the branch moved only from that commit (update-ref), the index then the new commit's (read-tree)
+    and the work tree untouched, and the ledger's `commit` line. 0 naming the commit and its files, also when the
+    commit is made and what follows it fails (recorded_after: the line says what to run); 1 with nothing recorded when
+    the branch, its last commit or a file changed since it was shown (each such file named), to be shown again, or
+    when the index holds staged content the commit would lose (staged_refusal). ValueError (exit 2) with nothing
+    recorded: a usage error, a call that is not a Codex conversation's, a review show did not prepare, a conversation
+    whose record the gate does not know, and no OK (Say more, an answer to another question, input after the
+    answer)."""
+    if len(argv) != 1 or not PREPARED_ID.fullmatch(argv[0]) or argv[0][0] != "G":
+        raise ValueError(SONATA_USAGE["record"])
+    ident = argv[0]
+    try:
+        review, _ = load_git_review(ident[2:], "codex")
+        language = "ja" if review["language"] == "ja" else "en"
+    except (OSError, ValueError, TypeError, KeyError):
+        review, language = None, "en"
+    text = SONATA_TEXT[language]
+    thread = codex_thread(text)
+    if review is None:
+        raise ValueError(text["unknown"].format(ident))
+    ops = review["operations"]
+    if len(ops) != 1 or ops[0]["kind"] != "commit" or not ops[0].get("treeId") or not sonata_review(review):
+        raise ValueError(text["not shown"].format(ident))
+    op = ops[0]
+    root = ledger_root(project_decision(op["repo"]))
+    path = run_module().session_record(ledger_rows(root, ('"kind":"session-start"',)), thread, "codex")[0] \
+        if root else None
+    if not path:
+        raise ValueError(text["no record"])
+    proof = native_git_choice("codex", path, timed=True)
+    if proof and question_id(asked_question("codex", proof[0])) == ("G", ident[2:]) \
+            and proof[1] != review_question(review)["options"][0]:
+        raise ValueError(text["say more"].format(ident, proof[1]))
+    try:
+        approved = approved_git_review("codex", {"session_id": thread, "transcript_path": path})
+    except ValueError as exc:
+        raise ValueError(text["no ok"].format(ident, str(exc).rstrip("."))) from None
+    if approved["id"] != ident[2:]:
+        raise ValueError(text["other"].format("G-" + approved["id"], ident))
+    if ambient_git_override():
+        raise ValueError("an ambient Git context override prevents a reliable commit: {}.".format(ambient_git_override()))
+    top, short = op["repo"], op["branch"].removeprefix("refs/heads/")
+
+    def moved():
+        now = git_text(top, "symbolic-ref", "--quiet", "HEAD", optional=True) or "HEAD"
+        at = git_text(top, "rev-parse", "--verify", "HEAD", optional=True) or ""
+        return 1, [text["moved"].format(now.removeprefix("refs/heads/"), at[:SHORT_SHA_LENGTH], short,
+                                        (op["head"] or "")[:SHORT_SHA_LENGTH])]
+    now, _ = work_tree_change(top, op["message"], own_objects=False)
+    if (now["branch"], now["head"]) != (op["branch"], op["head"]):
+        return moved()
+    if now["treeId"] != op["treeId"]:
+        differs = shown_difference(op, now)
+        names = differs["added"] + differs["removed"] + differs["changed"]
+        return 1, [text["changed"].format(", ".join(json.dumps(name, ensure_ascii=False) for name in names))]
+    refused = staged_refusal(text, top, 1)
+    if refused:
+        return 1, [refused]
+    commit = change_git(top, {}, "commit-tree", op["treeId"], *(("-p", op["head"]) if op["head"] else ()), "-F", "-",
+                        input_data=op["message"].encode("utf-8")).decode("ascii").strip()
+    if not matches_created_commit(op, top, commit):
+        raise ValueError("the commit made is not the one shown; nothing was recorded.")
+    subject = (op["message"].splitlines() or [""])[0]
+    if change_git(top, {}, "update-ref", "-m", ("commit: " if op["head"] else "commit (initial): ") + subject,
+                  op["branch"], commit, op["head"] or "", optional=True) is None:
+        return moved()  # the branch moved after the look: nothing points at the commit made
+    return 0, recorded_after(text, op, ident, (root, thread), commit, subject)
+
+
+def recorded_after(text, op, ident, where, commit, subject):
+    """The lines of record once the branch points at the commit made: the index set to the commit (the work tree is
+    that commit, so its files are stat'ed again) and the ledger's `commit` line ({root, thread} `where`). The commit
+    stays made whatever fails here, so it is still named, with what could not be done: an index another Git command
+    holds is left as it was, with the command that refreshes it."""
+    top, short = op["repo"], op["branch"].removeprefix("refs/heads/")
+    lines = [text["recorded"].format(commit, short, text["files"](len(op["files"])), subject)]
+    if op.get("skips"):
+        said = skips_phrase(op["skips"], text is SONATA_TEXT["ja"])
+        lines.append(said[:1].upper() + said[1:] + ("。" if text is SONATA_TEXT["ja"] else "."))
+    try:
+        change_git(top, {}, "read-tree", commit)
+        change_git(top, {}, "update-index", "-q", "--refresh", optional=True)
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        lines.append(text["unrefreshed"].format(str(exc).rstrip(".")))
+    try:
+        git_dir = git_text(top, "rev-parse", "--absolute-git-dir")
+    except (ValueError, OSError):
+        git_dir = ""  # the ledger's line then names no repository
+    ledger_event(where[0], "codex", where[1], "commit", files=len(op["files"]), subject=subject, id=ident, branch=short,
+                 repo=(os.path.relpath(git_dir, where[0]) if git_dir.startswith(where[0])
+                       else os.path.basename(git_dir)) or None)
+    return lines
+
+
+NO_CACHE = "PYTHONDONTWRITEBYTECODE=1 "  # Python then writes no cache files beside what it runs
+
+
+def record_call(runtime, payload):
+    """The review ID (`G-<id>`) of a shell call that is the gate's `record G-<id>` alone, in literal words: Python,
+    this gate by the path the protocol writes (spelled_gate_call) or by a path that resolves to one of its files from
+    the call's working directory (gate_files), `record` and the ID, and nothing else but the one setting a project's
+    checks often carry before Python (NO_CACHE), which changes nothing the call does; None for any other call, and for
+    one run through anything but a standard shell (ordinary_shell), which would be another program with these words."""
+    command = shell_command(payload.get("tool_input")) \
+        if payload.get("tool_name") in SHELL_TOOLS.get(runtime, set()) else None
+    if not isinstance(command, str) or "\n" in command or not ordinary_shell(payload):
+        return None
+    command = command.strip().removeprefix(NO_CACHE)
+    words = spelled_gate_call(command)
+    if words is None:
+        segments = shell_words(command)
+        words = segments[0] if segments and len(segments) == 1 else None
+        if words and len(words) == 4 and os.path.realpath(os.path.join(call_cwd(payload) or os.getcwd(), words[1])) \
+                not in gate_files():
+            return None
+    if not words or len(words) != 4 or not PYTHON.fullmatch(words[0]) or words[2] != "record" \
+            or not PREPARED_ID.fullmatch(words[3]) or words[3][0] != "G":
+        return None
+    return words[3]
+
+
+def shown_record(runtime, payload, note):
+    """The allow of the gate's `record G-<id>` (record_call) on Codex, as the Git review's own: the conversation's
+    latest answer is the person's OK to that review (approved_git_review, from the record, never assistant text), a
+    review `show` prepared, and its branch still stands at the commit it was shown on; `note` then gets `allowed`
+    (kind `record`, the review's ID). None for any other call and when any of that fails: then nothing allows it, and
+    the call itself says why it records nothing."""
+    ident = record_call(runtime, payload)
+    if ident is None:
+        return None
+    try:
+        review = approved_git_review(runtime, payload)
+        ops = review["operations"]
+        if "G-" + review["id"] != ident or len(ops) != 1 or ops[0]["kind"] != "commit" or not ops[0].get("treeId") \
+                or not sonata_review(review):
+            return None
+        top = ops[0]["repo"]
+        if git_text(top, "symbolic-ref", "--quiet", "HEAD", optional=True) != ops[0]["branch"] \
+                or git_text(top, "rev-parse", "--verify", "HEAD", optional=True) != ops[0]["head"]:
+            return None
+    except Exception:
+        return None
+    if note is not None:
+        note["allowed"] = {"kind": "record", "id": ident}
+    return permission("allow", REVIEW_ALLOW_REASON.format(ident))
+
+
+def sonata_main(word, command, argv):
+    """`show` or `record` (`command`) as a subcommand: its lines on stdout and its exit status; what refused it, or
+    stopped it, on stderr with exit 2."""
+    try:
+        code, lines = command(argv)
+    except Exception as exc:
+        print("DDL {}: {}".format(word, exc), file=sys.stderr)
+        return 2
+    sys.stdout.buffer.write("".join(line + "\n" for line in lines).encode("utf-8"))
+    sys.stdout.flush()
+    return code
+
+
 def launcher_cwd(argv):
     """(the directory, the words after it) of argv that begins `--cwd DIR` or `--cwd=DIR` and goes on with a
-    subcommand (`status`, `cards`, the preparations, RUN_WORDS); None for any other argv. ValueError says what is
-    wrong with one that begins so: no directory, no subcommand after it, a directory that is none."""
+    subcommand (`status`, `cards`, the preparations, SONATA_WORDS, RUN_WORDS); None for any other argv. ValueError says
+    what is wrong with one that begins so: no directory, no subcommand after it, a directory that is none."""
     if not argv or argv[0] != LAUNCHER_CWD and not argv[0].startswith(LAUNCHER_CWD + "="):
         return None
     if "=" in argv[0]:
@@ -24352,10 +28448,20 @@ def main(argv) -> int:
     if moved:  # the subcommand runs as if started there: everything it reads of its project, it reads there
         os.chdir(moved[0])
         argv = moved[1]
+        try:  # a project worked on from another one's conversation is on the list `turn open` leads from (turn_also)
+            decision = project_decision(os.getcwd())
+            if decision["ddl"]:
+                note_project(decision)
+        except Exception:
+            pass
     if argv and argv[0] == "status":
         return project_status(argv[1:])
     if argv and argv[0] == "cards":
         return project_cards(argv[1:])
+    if argv and argv[0] == "show":
+        return sonata_main("show", show_command, argv[1:])
+    if argv and argv[0] == "record":
+        return sonata_main("record", record_command, argv[1:])
     if argv and argv[0] in RUN_WORDS:
         try:
             run = run_module()

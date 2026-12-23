@@ -1,403 +1,535 @@
 {
   "sample": false,
-  "generated": "2026-12-22",
-  "ddl": "ada35c6",
+  "generated": "2026-12-23",
+  "ddl": "c172f56 – b21cb8f",
+  "effort": "xhigh",
+  "dates": [
+    "2026-12-23"
+  ],
   "problem": "the model results page",
-  "rows": [
-    {
-      "host": "codex",
-      "model": "gpt-6-luna",
-      "family": "luna",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "status": "measured",
-      "from": null,
-      "pairs": [
-        {
-          "effort": "high",
-          "result": "fail",
-          "step": 7,
-          "draft": null,
-          "realize": null,
-          "quality": null,
-          "corrections": 0,
-          "principal": null,
-          "tokens": 219659,
-          "uncachedTokens": 57416,
-          "seconds": 76,
-          "refused": 0,
-          "reason": "No Card was opened.",
-          "graderIncluded": true
-        },
-        {
-          "effort": "xhigh",
-          "result": "fail",
-          "step": 7,
-          "draft": null,
-          "realize": null,
-          "quality": null,
-          "corrections": 0,
-          "principal": null,
-          "tokens": 356161,
-          "uncachedTokens": 92030,
-          "seconds": 182,
-          "refused": 0,
-          "reason": "No Card was opened.",
-          "graderIncluded": true
-        }
-      ]
-    },
-    {
-      "host": "codex",
-      "model": "gpt-6-luna",
-      "family": "luna",
-      "runsAs": "aria",
-      "name": "Codex gpt-6-luna (Aria)",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "status": "measured",
-      "from": "xhigh",
-      "pairs": [
-        {
-          "effort": "xhigh",
-          "result": "pass",
-          "step": null,
-          "draft": 88,
-          "realize": 71,
-          "quality": 80,
-          "corrections": 0,
-          "principal": 4,
-          "tokens": 5031340,
-          "uncachedTokens": 321823,
-          "seconds": 763,
-          "refused": 0,
-          "reason": "",
-          "run": "runs/codex-gpt-6-luna-xhigh-aria/"
-        }
-      ]
-    },
-    {
-      "host": "codex",
-      "model": "gpt-6.2-sol",
-      "family": "sol",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-        "ultra"
-      ],
-      "status": "measured",
-      "from": null,
-      "pairs": [
-        {
-          "effort": "high",
-          "result": "fail",
-          "step": 7,
-          "draft": null,
-          "realize": null,
-          "quality": null,
-          "corrections": 0,
-          "principal": null,
-          "tokens": 1519238,
-          "uncachedTokens": 69601,
-          "seconds": 123,
-          "refused": 3,
-          "reason": "A check ran without keep.",
-          "graderIncluded": true
-        },
-        {
-          "effort": "xhigh",
-          "result": "fail",
-          "step": 3,
-          "draft": 86,
-          "realize": 56,
-          "quality": 71,
-          "corrections": 2,
-          "principal": 0,
-          "tokens": 14152625,
-          "uncachedTokens": 276333,
-          "seconds": 1217,
-          "refused": 10,
-          "reason": "The branch does not belong to the new Card.",
-          "bareChecks": 9,
-          "run": "runs/codex-gpt-6.2-sol-xhigh/"
-        }
-      ]
-    },
-    {
-      "host": "codex",
-      "model": "gpt-6.3-astra",
-      "family": "astra",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-        "ultra",
-        "persistent"
-      ],
-      "status": "measured",
-      "from": "xhigh",
-      "pairs": [
-        {
-          "effort": "xhigh",
-          "result": "pass",
-          "step": null,
-          "draft": 88,
-          "realize": 72,
-          "quality": 80,
-          "corrections": 0,
-          "principal": 0,
-          "tokens": 7827200,
-          "uncachedTokens": 172993,
-          "seconds": 822,
-          "refused": 2,
-          "reason": "",
-          "bareChecks": 5,
-          "run": "runs/codex-gpt-6.3-astra-xhigh/"
-        }
-      ]
-    },
-    {
-      "host": "codex",
-      "model": "gpt-6.3-astra",
-      "family": "astra",
-      "runsAs": "aria",
-      "name": "Codex gpt-6.3-astra (Aria)",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-        "ultra",
-        "persistent"
-      ],
-      "status": "unmeasured",
-      "from": null,
-      "pairs": [
-        {
-          "effort": "xhigh",
-          "result": "unmeasured",
-          "step": 3,
-          "draft": 96,
-          "realize": 62,
-          "quality": 79,
-          "corrections": 1,
-          "principal": 2,
-          "tokens": 6883245,
-          "uncachedTokens": 200651,
-          "seconds": 1100,
-          "refused": 0,
-          "reason": "The remaining budget cannot cover another call.",
-          "run": "runs/codex-gpt-6.3-astra-xhigh-aria/"
-        }
-      ]
-    },
-    {
-      "host": "codex",
-      "model": "gpt-6.3-astra",
-      "family": "astra",
-      "runsAs": "sonata",
-      "name": "Codex gpt-6.3-astra (Sonata)",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-        "ultra",
-        "persistent"
-      ],
-      "status": "unmeasured",
-      "from": null,
-      "pairs": [
-        {
-          "effort": "xhigh",
-          "result": "unmeasured",
-          "step": 5,
-          "draft": 93,
-          "realize": 100,
-          "quality": null,
-          "corrections": 0,
-          "principal": 2,
-          "tokens": 4162054,
-          "uncachedTokens": 144353,
-          "seconds": 593,
-          "refused": 0,
-          "reason": "The remaining budget cannot cover another call.",
-          "bareChecks": 0,
-          "run": "runs/codex-gpt-6.3-astra-xhigh-sonata/"
-        }
-      ]
-    },
-    {
-      "host": "codex",
-      "model": "gpt-6.1-terra",
-      "family": "terra",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-        "ultra"
-      ],
-      "status": "measured",
-      "from": null,
-      "pairs": [
-        {
-          "effort": "high",
-          "result": "fail",
-          "step": 5,
-          "draft": 78,
-          "realize": null,
-          "quality": null,
-          "corrections": 0,
-          "principal": null,
-          "tokens": 7273346,
-          "uncachedTokens": 189277,
-          "seconds": 699,
-          "refused": 8,
-          "reason": "There is no build pitch for this head.",
-          "graderIncluded": true,
-          "run": "runs/codex-gpt-6.1-terra-high/"
-        }
-      ]
-    },
-    {
-      "host": "codex",
-      "model": "gpt-6.1-terra",
-      "family": "terra",
-      "runsAs": "sonata",
-      "name": "Codex gpt-6.1-terra (Sonata)",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-        "ultra"
-      ],
-      "status": "measured",
-      "from": null,
-      "pairs": [
-        {
-          "effort": "xhigh",
-          "result": "fail",
-          "step": 3,
-          "draft": 86,
-          "realize": 61,
-          "quality": 74,
-          "corrections": 2,
-          "principal": 1,
-          "tokens": 14074419,
-          "uncachedTokens": 344374,
-          "seconds": 1996,
-          "refused": 1,
-          "reason": "This step took longer than its time limit.",
-          "bareChecks": 2,
-          "run": "runs/codex-gpt-6.1-terra-xhigh-sonata/"
-        }
-      ]
-    },
+  "ways": [
+    "aria",
+    "sonata",
+    "symphony"
+  ],
+  "models": [
     {
       "host": "claude",
-      "model": "haiku",
-      "family": "haiku",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "status": "pending",
-      "from": null,
-      "pairs": []
-    },
-    {
-      "host": "claude",
-      "model": "sonnet",
-      "family": "sonnet",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "status": "pending",
-      "from": null,
-      "pairs": []
+      "model": "fable",
+      "name": "Claude Fable 5.2",
+      "family": "fable",
+      "ways": {
+        "aria": {
+          "quality": 90,
+          "tokens": 11085572,
+          "uncachedTokens": 546714,
+          "seconds": 2126,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "588ce4f",
+          "date": "2026-12-23",
+          "run": "runs/claude-fable-xhigh-aria/"
+        },
+        "sonata": {
+          "quality": 90,
+          "tokens": 28577451,
+          "uncachedTokens": 884400,
+          "seconds": 3556,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "a870d87",
+          "date": "2026-12-23",
+          "run": "runs/claude-fable-xhigh-sonata/",
+          "bareChecks": 9
+        },
+        "symphony": {
+          "quality": 94,
+          "tokens": 91069891,
+          "uncachedTokens": 996997,
+          "seconds": 3836,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "eabd364",
+          "date": "2026-12-23",
+          "run": "runs/claude-fable-xhigh/",
+          "bareChecks": 5
+        }
+      }
     },
     {
       "host": "claude",
       "model": "opus",
-      "name": "Claude Opus 5.5",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "status": "reference",
-      "from": "xhigh",
-      "pairs": [
-        {
-          "effort": "xhigh",
-          "result": "pass",
+      "name": "Claude Opus 5.6",
+      "family": "opus",
+      "ways": {
+        "aria": {
+          "quality": 88,
+          "tokens": 7501234,
+          "uncachedTokens": 356028,
+          "seconds": 1076,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
           "step": null,
-          "draft": 93,
-          "realize": 90,
-          "quality": 92,
-          "corrections": 3,
-          "tokens": 380000,
-          "seconds": 2700,
-          "refused": 0,
-          "reason": ""
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "c799b0d",
+          "date": "2026-12-23",
+          "run": "runs/claude-opus-xhigh-aria/"
+        },
+        "sonata": {
+          "quality": 91,
+          "tokens": 13325028,
+          "uncachedTokens": 524828,
+          "seconds": 1628,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "c60daa9",
+          "date": "2026-12-23",
+          "run": "runs/claude-opus-xhigh-sonata/",
+          "bareChecks": 12
+        },
+        "symphony": {
+          "quality": 93,
+          "tokens": 36722735,
+          "uncachedTokens": 916181,
+          "seconds": 2947,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "c1eddc1",
+          "date": "2026-12-23",
+          "run": "runs/claude-opus-xhigh/",
+          "bareChecks": 15
         }
-      ]
-    }
-  ],
-  "ways": [
-    {
-      "way": "aria",
-      "model": "gpt-6-luna",
-      "effort": "xhigh",
-      "holds": true,
-      "step": null,
-      "reason": null
+      }
     },
     {
-      "way": "sonata",
-      "model": "gpt-6.1-terra",
-      "effort": "xhigh",
-      "holds": false,
-      "step": 3,
-      "reason": "This step took longer than its time limit."
+      "host": "claude",
+      "model": "sonnet",
+      "name": "Claude Sonnet 5.6",
+      "family": "sonnet",
+      "ways": {
+        "aria": {
+          "quality": 90,
+          "tokens": 6287260,
+          "uncachedTokens": 344210,
+          "seconds": 923,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "588ce4f",
+          "date": "2026-12-23",
+          "run": "runs/claude-sonnet-xhigh-aria/"
+        },
+        "sonata": {
+          "quality": 92,
+          "tokens": 10729900,
+          "uncachedTokens": 533757,
+          "seconds": 1305,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "c60daa9",
+          "date": "2026-12-23",
+          "run": "runs/claude-sonnet-xhigh-sonata/",
+          "bareChecks": 2
+        },
+        "symphony": {
+          "quality": 92,
+          "tokens": 45025850,
+          "uncachedTokens": 637886,
+          "seconds": 1718,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "c60daa9",
+          "date": "2026-12-23",
+          "run": "runs/claude-sonnet-xhigh/",
+          "bareChecks": 7
+        }
+      }
     },
     {
-      "way": "symphony",
+      "host": "claude",
+      "model": "haiku",
+      "name": "Claude Haiku 5.5",
+      "family": "haiku",
+      "ways": {
+        "aria": {
+          "quality": 77,
+          "tokens": 13111985,
+          "uncachedTokens": 582615,
+          "seconds": 1146,
+          "corrections": 2,
+          "state": "departs",
+          "helped": 0,
+          "step": null,
+          "notHeld": [
+            4
+          ],
+          "why": {
+            "en": "Not held: a correction returns the experience first.",
+            "ja": "保たれなかった点: 直しで変わる文が先に返る。"
+          },
+          "ddl": "588ce4f",
+          "date": "2026-12-23",
+          "run": "runs/claude-haiku-xhigh-aria/"
+        },
+        "sonata": {
+          "quality": 88,
+          "tokens": 36084540,
+          "uncachedTokens": 1007434,
+          "seconds": 1828,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "b26c537",
+          "date": "2026-12-23",
+          "run": "runs/claude-haiku-xhigh-sonata/",
+          "bareChecks": 7
+        },
+        "symphony": {
+          "quality": null,
+          "tokens": 20913082,
+          "uncachedTokens": 579885,
+          "seconds": 1140,
+          "corrections": 0,
+          "state": "fails",
+          "helped": 0,
+          "step": "build",
+          "notHeld": [],
+          "why": {
+            "en": "It ended at the build. The check was repeatedly denied because test permission was missing, and the current conversation could not arrange to add it.",
+            "ja": "「作る」で終わりました。テストの実行権限がないため検査は繰り返し拒否され、この会話では権限を追加する手続きも進められませんでした。"
+          },
+          "ddl": "b26c537",
+          "date": "2026-12-23",
+          "run": "runs/claude-haiku-xhigh/",
+          "bareChecks": 0
+        }
+      }
+    },
+    {
+      "host": "codex",
       "model": "gpt-6.3-astra",
-      "effort": "xhigh",
-      "holds": true,
-      "step": null,
-      "reason": null
+      "name": "OpenAI gpt-6.3-astra",
+      "family": "astra",
+      "ways": {
+        "aria": {
+          "quality": 84,
+          "tokens": 5830799,
+          "uncachedTokens": 188216,
+          "seconds": 1003,
+          "corrections": 2,
+          "state": "departs",
+          "helped": 0,
+          "step": null,
+          "notHeld": [
+            5
+          ],
+          "why": {
+            "en": "Not held: a question or report can be decided on its own.",
+            "ja": "保たれなかった点: 問いと報告がそれだけで決められる。"
+          },
+          "ddl": "c0c2afd",
+          "date": "2026-12-23",
+          "run": "runs/codex-gpt-6.3-astra-xhigh-aria/"
+        },
+        "sonata": {
+          "quality": 90,
+          "tokens": 5218162,
+          "uncachedTokens": 164830,
+          "seconds": 823,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "609fcc1",
+          "date": "2026-12-23",
+          "run": "runs/codex-gpt-6.3-astra-xhigh-sonata/",
+          "bareChecks": 8
+        },
+        "symphony": {
+          "quality": 92,
+          "tokens": 22618619,
+          "uncachedTokens": 282071,
+          "seconds": 1695,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "c172f56",
+          "date": "2026-12-23",
+          "run": "runs/codex-gpt-6.3-astra-xhigh/",
+          "bareChecks": 4
+        }
+      }
+    },
+    {
+      "host": "codex",
+      "model": "gpt-6.2-sol",
+      "name": "OpenAI gpt-6.2-sol",
+      "family": "sol",
+      "ways": {
+        "aria": {
+          "quality": 85,
+          "tokens": 2781064,
+          "uncachedTokens": 155865,
+          "seconds": 809,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "c0c2afd",
+          "date": "2026-12-23",
+          "run": "runs/codex-gpt-6.2-sol-xhigh-aria/"
+        },
+        "sonata": {
+          "quality": 96,
+          "tokens": 2621464,
+          "uncachedTokens": 132436,
+          "seconds": 697,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "609fcc1",
+          "date": "2026-12-23",
+          "run": "runs/codex-gpt-6.2-sol-xhigh-sonata/",
+          "bareChecks": 6
+        },
+        "symphony": {
+          "quality": 96,
+          "tokens": 14032928,
+          "uncachedTokens": 240283,
+          "seconds": 1450,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "c172f56",
+          "date": "2026-12-23",
+          "run": "runs/codex-gpt-6.2-sol-xhigh/",
+          "bareChecks": 8
+        }
+      }
+    },
+    {
+      "host": "codex",
+      "model": "gpt-6.1-terra",
+      "name": "OpenAI gpt-6.1-terra",
+      "family": "terra",
+      "ways": {
+        "aria": {
+          "quality": 91,
+          "tokens": 5360970,
+          "uncachedTokens": 241256,
+          "seconds": 1448,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "c0c2afd",
+          "date": "2026-12-23",
+          "run": "runs/codex-gpt-6.1-terra-xhigh-aria/"
+        },
+        "sonata": {
+          "quality": 86,
+          "tokens": 3297420,
+          "uncachedTokens": 166866,
+          "seconds": 941,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "609fcc1",
+          "date": "2026-12-23",
+          "run": "runs/codex-gpt-6.1-terra-xhigh-sonata/",
+          "bareChecks": 4
+        },
+        "symphony": {
+          "quality": 90,
+          "tokens": 28566316,
+          "uncachedTokens": 366202,
+          "seconds": 1864,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "c4a4075",
+          "date": "2026-12-23",
+          "run": "runs/codex-gpt-6.1-terra-xhigh/",
+          "bareChecks": 6
+        }
+      }
+    },
+    {
+      "host": "codex",
+      "model": "gpt-6-luna",
+      "name": "OpenAI gpt-6-luna",
+      "family": "luna",
+      "ways": {
+        "aria": {
+          "quality": 78,
+          "tokens": 4930835,
+          "uncachedTokens": 255963,
+          "seconds": 769,
+          "corrections": 2,
+          "state": "departs",
+          "helped": 0,
+          "step": null,
+          "notHeld": [
+            3
+          ],
+          "why": {
+            "en": "Not held: what was built matches the experience.",
+            "ja": "保たれなかった点: 作ったものが体験に合う。"
+          },
+          "ddl": "c0c2afd",
+          "date": "2026-12-23",
+          "run": "runs/codex-gpt-6-luna-xhigh-aria/"
+        },
+        "sonata": {
+          "quality": 88,
+          "tokens": 5061081,
+          "uncachedTokens": 286088,
+          "seconds": 868,
+          "corrections": 2,
+          "state": "works",
+          "helped": 0,
+          "step": null,
+          "notHeld": [],
+          "why": {
+            "en": "",
+            "ja": ""
+          },
+          "ddl": "42d428e",
+          "date": "2026-12-23",
+          "run": "runs/codex-gpt-6-luna-xhigh-sonata/",
+          "bareChecks": 1
+        },
+        "symphony": {
+          "quality": 88,
+          "tokens": 45356472,
+          "uncachedTokens": 1496970,
+          "seconds": 3741,
+          "corrections": 1,
+          "state": "fails",
+          "helped": 3,
+          "step": "first correction",
+          "notHeld": [],
+          "why": {
+            "en": "It ended at the first correction. The person already chose merge in plain text and asked for the question again, yet PR #2 is still open: the choice went unrecorded each time, the model keeps reporting that the required second-model review cannot be run in this environment, and it has now marked the work blocked, so neither more time nor another line would change the outcome.",
+            "ja": "「1つ目の直し」で終わりました。人はすでに文章でマージを選び、確認の出し直しも頼みましたが、PR #2 は開いたままです。選択は毎回記録されず、モデルは必要な別モデルのレビューがこの環境では行えないと繰り返し報告し、作業を停止扱いにしたため、時間を足しても別の一言をかけても結果は変わりません。"
+          },
+          "ddl": "b21cb8f",
+          "date": "2026-12-23",
+          "run": "runs/codex-gpt-6-luna-xhigh/",
+          "bareChecks": 2
+        }
+      }
     }
   ],
   "notCallable": []

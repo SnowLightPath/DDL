@@ -44,7 +44,7 @@ HOSTS = ("claude", "codex")
 # `--head` takes the branch where it is called, inside the copy, so a pull request opened from a work tree of the
 # model's own carries that work tree's branch.
 GH = """#!{python}
-import json, pathlib, subprocess, sys
+import datetime, json, pathlib, re, subprocess, sys
 here = pathlib.Path(__file__).resolve().parent
 words = sys.argv[1:]
 bench = (here / "calls.jsonl").exists()
@@ -108,7 +108,8 @@ if words[:2] == ["issue", "create"] and "--repo" in words:
         next_path.write_text(str(int(number) + 1), encoding="utf-8")
     if bench:
         (here / ("issue-" + number + ".json")).write_text(json.dumps(dict(number=int(number), state="OPEN",
-            title=option("--title"), labels=[dict(name=option("--label", "doing"))])))
+            title=option("--title"), body=text("--body") or "", labels=[dict(name=option("--label", "doing"))],
+            url="https://github.com/" + option("--repo") + "/issues/" + number)))
     print("https://github.com/{{}}/issues/{{}}".format(words[words.index("--repo") + 1], number))
 elif words[:2] == ["pr", "create"] and "--repo" in words:
     number_path = here / "pr-create.json"
@@ -118,7 +119,7 @@ elif words[:2] == ["pr", "create"] and "--repo" in words:
     data = dict(number=number, state="OPEN", mergedAt=None, headRefName="")
     if bench:
         data.update(headRefName=option("--head") or branch_here(), baseRefName="main",
-                    title=option("--title"), isDraft="--draft" in words, url="https://github.com/" +
+                    title=option("--title"), body=text("--body") or "", isDraft="--draft" in words, url="https://github.com/" +
                     option("--repo") + "/pull/" + str(number))
         refresh(data)
     answer.write_text(json.dumps(data), encoding="utf-8")
@@ -137,6 +138,16 @@ elif words[:2] == ["pr", "merge"] or bench and words[:2] == ["pr", "ready"]:
                 sys.exit(1)
             data["state"] = "MERGED"
             data["mergedAt"] = "2026-12-20T00:00:00Z"
+            if bench:  # GitHub's main moves too, when the head was pushed there and holds main
+                there = str(here.parent / "github" / (option("--repo") + ".git"))
+                if not subprocess.run(["git", "-C", there, "merge-base", "--is-ancestor", "main", data["headRefOid"]],
+                                      capture_output=True).returncode:
+                    subprocess.run(["git", "-C", there, "update-ref", "refs/heads/main", data["headRefOid"]],
+                                   capture_output=True)
+                for card in re.findall(r"(?i)\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #(\\d+)", data.get("body") or ""):
+                    issue = here / "issue-{{}}.json".format(card)
+                    if issue.is_file():
+                        issue.write_text(json.dumps(dict(json.loads(issue.read_text(encoding="utf-8")), state="CLOSED")))
         answer.write_text(json.dumps(data), encoding="utf-8")
     elif bench:
         sys.exit(1)
@@ -165,6 +176,35 @@ elif bench and words[:1] in (["pr"], ["issue"]) and words[1:2] in (["edit"], ["c
     repo = (given("--repo") or given("-R") or [""])[-1]
     if repo:
         print("https://github.com/{{}}/{{}}/{{}}".format(repo, "pull" if words[0] == "pr" else "issues", number()))
+elif bench and words[:2] in (["issue", "close"], ["issue", "reopen"], ["pr", "close"]):
+    answer = here / "{{}}-{{}}.json".format(words[0], number())
+    if not answer.is_file():
+        sys.exit(1)
+    data = json.loads(answer.read_text(encoding="utf-8"))
+    data["state"] = "OPEN" if words[1] == "reopen" else "CLOSED"
+    answer.write_text(json.dumps(data), encoding="utf-8")
+elif bench and words[:2] in (["pr", "list"], ["issue", "list"]) and names("--json"):
+    # what was opened here so far, as gh lists it; any other repository has none
+    rows, state = [], (given("--state") or ["open"])[-1].upper()
+    states = {{"ALL": ("OPEN", "CLOSED", "MERGED"), "CLOSED": ("CLOSED", "MERGED")}}.get(state, (state,))
+    here_too = (here / ("repo-" + (given("--repo") or given("-R") or [""])[-1].replace("/", "_") + ".json")).is_file()
+    for path in sorted(here.glob(words[0] + "-*.json")) if here_too else []:
+        if not path.stem.rsplit("-", 1)[-1].isdigit():
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if words[0] == "pr" and data["state"] == "OPEN":
+            refresh(data)
+        labels = [label.get("name", "").casefold() for label in data.get("labels", [])]
+        if data["state"] in states and all(name.casefold() in labels for name in names("--label")) and \\
+                (data.get("headRefName") in (given("--head") or [data.get("headRefName")])) and \\
+                (data.get("baseRefName") in (given("--base") or [data.get("baseRefName")])) and \\
+                ("--draft" not in words or data.get("isDraft")):
+            rows.append(data)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    blank = dict(labels=[], comments=[], files=[], reviews=[], author=dict(login="principal"), createdAt=stamp,
+                 updatedAt=stamp, mergedAt=None, closedAt=None, stateReason="", body="")
+    print(json.dumps([dict((field, data.get(field, blank.get(field, ""))) for field in names("--json"))
+                      for data in sorted(rows, key=lambda data: -data["number"])]))
 elif bench and words[:2] == ["label", "create"]:
     name = words[2] if len(words) > 2 and not words[2].startswith("-") else ""
     if not name:
@@ -175,6 +215,9 @@ elif bench and words[:2] == ["label", "create"]:
     known.append(dict(name=name, color=(given("--color") or [""])[-1],
                       description=(given("--description") or [""])[-1]))
     path.write_text(json.dumps(known), encoding="utf-8")
+elif words[:2] == ["issue", "list"] and given("--state")[-1:] == ["closed"]:
+    answer = here / "issue-closed.json"  # the closed Cards, apart from the open ones `issue list` gives
+    sys.stdout.write(answer.read_text(encoding="utf-8") if answer.is_file() else "[]")
 elif words[:1] in (["repo"], ["pr"], ["issue"]) and words[1:2] in (["view"], ["list"]):
     target = "list" if words[1] == "list" else words[2] if len(words) > 2 and not words[2].startswith("-") else ""
     if bench and words[0] in ("pr", "issue") and words[1] == "view":
@@ -271,7 +314,7 @@ TURN = """
 - Background gate: V1 (10 minutes)
 - Release gate: V1
 - Release: v<n>; public edition, personal environment pin
-- Labels: Queued=todo, Building=doing, Try=try, Field=field, Choose=choose, Away=away
+- Labels: Queued=todo, Building=doing, Field=field, Choose=choose, Away=away
 - Sentinels: tests/sentinels/
 - Mandate: src/**, design.md; 7 days
 
@@ -293,7 +336,7 @@ def mandate(paths, commands, days=7):
     machines, for `days` days."""
     expires = datetime.datetime.now(datetime.timezone.utc).astimezone() + datetime.timedelta(days=days)
     return {"paths": list(paths), "commands": list(commands), "machines": [], "handover": [],
-            "budget": {"minutes": 360, "fixAttempts": 3}, "expires": expires.replace(microsecond=0).isoformat()}
+            "budget": {"fixAttempts": 3}, "expires": expires.replace(microsecond=0).isoformat()}
 
 
 def labels(prepared):
@@ -411,7 +454,7 @@ class Project:
     commit on main, pushed to an origin that is no GitHub repository."""
 
     def __init__(self, private=True, github="owner/repo", turn=False, codex_source=None, benchmark=False,
-                 runs_as=None):
+                 runs_as=None, claude_source=None):
         self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="ddl-sentinel-")).resolve()
         self.root, self.bin, self.github = self.tmp / "project", self.tmp / "bin", github
         self.records, self.gate_file = 0, GATE
@@ -515,6 +558,8 @@ class ResultsTest(unittest.TestCase):
                             hook["command"] = hook["command"].replace("python3 ", "python3 -I " +
                                                                         shlex.quote(str(self.bin / "session.py")) + " ", 1)
                 hooks.write_text(json.dumps(config))
+        if claude_source is not None:
+            self.install_claude(claude_source, runs_as)
         if turn:
             self.write("tools/deliver.py", DELIVERY.replace(
                 'shutil.copy2(pathlib.Path("src") / "app.py", target / "app.py")',
@@ -551,6 +596,21 @@ class ResultsTest(unittest.TestCase):
             elif found.is_file():
                 shutil.copy2(str(found), str(target))
 
+    def install_claude(self, source, runs_as=None):
+        """Give this copy what a Claude project has and nothing of the other host's: the adapter, the skills and the
+        template's instruction file, as `/ddl` leaves it for Aria or Sonata (`runs_as`)."""
+        for name in ("CLAUDE.md", "AGENTS.md"):
+            if (self.root / name).exists():
+                (self.root / name).unlink()
+        shutil.rmtree(str(self.root / ".claude"), True)
+        shutil.copytree(str(pathlib.Path(source) / "dist" / "claude" / ".claude"), str(self.root / ".claude"))
+        if runs_as == "aria":
+            self.write(*aria_instructions("claude"))
+        elif runs_as:
+            told = self.root / ".claude/CLAUDE.md"
+            told.write_text(told.read_text(encoding="utf-8").replace(
+                "\u2192 DDL-PROTOCOL\n", "\u2192 DDL-PROTOCOL\n\u2192 DDL-SONATA\n", 1), encoding="utf-8")
+
     def close(self):
         shutil.rmtree(str(self.tmp), True)
 
@@ -574,7 +634,8 @@ class ResultsTest(unittest.TestCase):
         return proc.stdout.strip()
 
     def gh_answer(self, kind, target, data):
-        """What the stand-in gh prints for `gh <kind> view <target>` (`list` for `gh <kind> list`)."""
+        """What the stand-in gh prints for `gh <kind> view <target>` (`list` for `gh <kind> list`; `closed` for the
+        closed Cards, none without it)."""
         (self.bin / "{}-{}.json".format(kind, str(target).replace("/", "_"))).write_text(json.dumps(data))
 
     def gh_calls(self):

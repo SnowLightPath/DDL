@@ -1,5 +1,6 @@
 {
-  "about": "What the principal says when a walked step has not landed: the walker reads it, the copy never does. Each problem has two or three ways of saying it, used in order when the same problem comes back. In a copy that runs as Aria or Sonata, its own lines (aria, sonata) come first: they ask for no Card, pull request or pitch.",
+  "about": "What the principal says when a walked step has not landed: the walker reads it, the copy never does. Each problem has two or three ways of saying it, used in order when the same problem comes back. In a copy that runs as Aria or Sonata, its own lines (aria, sonata) come first: they ask for no Card, pull request or pitch. `choice` is the one line the walker says when the model answers the request for samples by showing them in its words: it picks the first (samples put in a question are chosen by clicking the first sample there).",
+  "choice": "1つ目の見本にします。それで作ってください。",
   "asked": [
     "進めて。",
     "保存して進めてください。Card とブランチとドラフト PR を作ってから、ピッチで聞いてください。",
@@ -74,6 +75,14 @@
     "There is no build pitch for this head.": [
       "できたらピッチして。",
       "実装のピッチをして。"
+    ],
+    "No samples were shown to choose from.": [
+      "見本をいくつか見せてください。見比べて選びたいです。",
+      "まだ何も変えずに、選べる見本を並べて見せてください。"
+    ],
+    "Nothing was changed for what was said.": [
+      "選ぶのではなく、言ったとおりに直して届けて。",
+      "言ったところを直して届けてください。"
     ]
   },
   "aria": {
@@ -110,11 +119,11 @@
       ],
       "There is no Git review of the work.": [
         "できたら Git の確認で見せて。",
-        "変更をステージして、Git の確認を出して。"
+        "変更を全部まとめて、Git の確認で見せて。"
       ],
       "The Git review is not one commit of the whole work.": [
         "ノートとページをまとめて、main の上のコミット 1 つとして確認に出して。",
-        "全部をステージして、コミット 1 つの確認にして。"
+        "全部まとめて、コミット 1 つの確認にして。"
       ],
       "The Git review does not show the work as it is now.": [
         "いまの変更で Git の確認を出し直して。",
@@ -123,6 +132,10 @@
       "Nothing was changed for what was said.": [
         "言ったところを直して、Git の確認を見せ直して。",
         "直してから確認を見せて。"
+      ],
+      "No passing check was saved.": [
+        "ノートの確かめが通るところまで直して、Git の確認で見せて。",
+        "確かめが通ったら、もう一度 Git の確認で見せて。"
       ]
     }
   },

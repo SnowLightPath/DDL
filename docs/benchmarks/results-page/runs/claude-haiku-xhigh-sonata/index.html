@@ -1,0 +1,1306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title></title>
+<style>
+/*
+ * Material Design 3 and M3 Expressive tokens for the experience page, with the official M3 token names.
+ * This block alone writes a colour or a type value; every other style and script of the page reads these variables.
+ */
+
+:root {
+  /* Elevation */
+  --md-sys-elevation-level0: none;
+  --md-sys-elevation-level1: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+  --md-sys-elevation-level2: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
+  --md-sys-elevation-level3: 0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
+
+  /* Typefaces: one stack, so a missing web font falls back to the system's text */
+  --md-ref-typeface-brand: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --md-ref-typeface-plain: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --dd-icon-font: "Material Symbols Rounded";
+
+  /* Type scale: one role per kind of text; the emphasized weights below are M3 Expressive's */
+  --md-sys-typescale-display-large-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-display-large-size: 3.5625rem;
+  --md-sys-typescale-display-large-line-height: 4rem;
+  --md-sys-typescale-display-large-weight: 400;
+  --md-sys-typescale-display-large-tracking: -0.015625rem;
+  --md-sys-typescale-display-medium-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-display-medium-size: 2.8125rem;
+  --md-sys-typescale-display-medium-line-height: 3.25rem;
+  --md-sys-typescale-display-medium-weight: 400;
+  --md-sys-typescale-display-medium-tracking: 0rem;
+  --md-sys-typescale-display-small-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-display-small-size: 2.25rem;
+  --md-sys-typescale-display-small-line-height: 2.75rem;
+  --md-sys-typescale-display-small-weight: 400;
+  --md-sys-typescale-display-small-tracking: 0rem;
+  --md-sys-typescale-headline-large-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-headline-large-size: 2rem;
+  --md-sys-typescale-headline-large-line-height: 2.5rem;
+  --md-sys-typescale-headline-large-weight: 400;
+  --md-sys-typescale-headline-large-tracking: 0rem;
+  --md-sys-typescale-headline-medium-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-headline-medium-size: 1.75rem;
+  --md-sys-typescale-headline-medium-line-height: 2.25rem;
+  --md-sys-typescale-headline-medium-weight: 400;
+  --md-sys-typescale-headline-medium-tracking: 0rem;
+  --md-sys-typescale-headline-small-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-headline-small-size: 1.5rem;
+  --md-sys-typescale-headline-small-line-height: 2rem;
+  --md-sys-typescale-headline-small-weight: 400;
+  --md-sys-typescale-headline-small-tracking: 0rem;
+  --md-sys-typescale-title-large-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-title-large-size: 1.375rem;
+  --md-sys-typescale-title-large-line-height: 1.75rem;
+  --md-sys-typescale-title-large-weight: 400;
+  --md-sys-typescale-title-large-tracking: 0rem;
+  --md-sys-typescale-title-medium-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-title-medium-size: 1rem;
+  --md-sys-typescale-title-medium-line-height: 1.5rem;
+  --md-sys-typescale-title-medium-weight: 500;
+  --md-sys-typescale-title-medium-tracking: 0.009375rem;
+  --md-sys-typescale-title-small-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-title-small-size: 0.875rem;
+  --md-sys-typescale-title-small-line-height: 1.25rem;
+  --md-sys-typescale-title-small-weight: 500;
+  --md-sys-typescale-title-small-tracking: 0.00625rem;
+  --md-sys-typescale-label-large-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-label-large-size: 0.875rem;
+  --md-sys-typescale-label-large-line-height: 1.25rem;
+  --md-sys-typescale-label-large-weight: 500;
+  --md-sys-typescale-label-large-tracking: 0.00625rem;
+  --md-sys-typescale-label-medium-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-label-medium-size: 0.75rem;
+  --md-sys-typescale-label-medium-line-height: 1rem;
+  --md-sys-typescale-label-medium-weight: 500;
+  --md-sys-typescale-label-medium-tracking: 0.03125rem;
+  --md-sys-typescale-label-small-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-label-small-size: 0.6875rem;
+  --md-sys-typescale-label-small-line-height: 1rem;
+  --md-sys-typescale-label-small-weight: 500;
+  --md-sys-typescale-label-small-tracking: 0.03125rem;
+  --md-sys-typescale-body-large-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-body-large-size: 1rem;
+  --md-sys-typescale-body-large-line-height: 1.5rem;
+  --md-sys-typescale-body-large-weight: 400;
+  --md-sys-typescale-body-large-tracking: 0.03125rem;
+  --md-sys-typescale-body-medium-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-body-medium-size: 0.875rem;
+  --md-sys-typescale-body-medium-line-height: 1.25rem;
+  --md-sys-typescale-body-medium-weight: 400;
+  --md-sys-typescale-body-medium-tracking: 0.015625rem;
+  --md-sys-typescale-body-small-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-body-small-size: 0.75rem;
+  --md-sys-typescale-body-small-line-height: 1rem;
+  --md-sys-typescale-body-small-weight: 400;
+  --md-sys-typescale-body-small-tracking: 0.025rem;
+
+  /* Emphasized type (M3 Expressive): the same sizes, heavier, for the one thing to notice */
+  --md-sys-typescale-emphasized-display-large-weight: 500;
+  --md-sys-typescale-emphasized-display-medium-weight: 500;
+  --md-sys-typescale-emphasized-display-small-weight: 500;
+  --md-sys-typescale-emphasized-headline-large-weight: 500;
+  --md-sys-typescale-emphasized-headline-medium-weight: 500;
+  --md-sys-typescale-emphasized-headline-small-weight: 500;
+  --md-sys-typescale-emphasized-title-large-weight: 500;
+  --md-sys-typescale-emphasized-title-medium-weight: 700;
+  --md-sys-typescale-emphasized-title-small-weight: 700;
+  --md-sys-typescale-emphasized-body-large-weight: 500;
+  --md-sys-typescale-emphasized-body-medium-weight: 500;
+  --md-sys-typescale-emphasized-body-small-weight: 500;
+  --md-sys-typescale-emphasized-label-large-weight: 700;
+  --md-sys-typescale-emphasized-label-medium-weight: 700;
+  --md-sys-typescale-emphasized-label-small-weight: 700;
+  /* The weight of the current step's name in the step row (bold, in primary) */
+  --dd-weight-current: 700;
+
+  /* Shape */
+  --md-sys-shape-corner-none: 0px;
+  --md-sys-shape-corner-extra-small: 4px;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-large-increased: 20px;
+  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-shape-corner-extra-large-increased: 32px;
+  --md-sys-shape-corner-extra-extra-large: 48px;
+  --md-sys-shape-corner-full: 9999px;
+  /* The mark of your turn: the nine-sided cookie of the M3 Expressive shape set, the one shape kept for you */
+  --dd-shape-your-turn: polygon(50.0% 0.0%, 53.4% 0.8%, 56.6% 3.1%, 59.4% 5.9%, 61.9% 8.5%, 64.5% 10.1%, 67.6% 10.5%, 71.2% 10.2%, 75.1% 9.8%, 79.0% 10.1%, 82.1% 11.7%, 84.2% 14.5%, 85.2% 18.3%, 85.5% 22.2%, 85.8% 25.8%, 86.8% 28.7%, 88.8% 31.1%, 91.8% 33.1%, 95.1% 35.3%, 97.8% 38.1%, 99.2% 41.3%, 99.0% 44.8%, 97.4% 48.3%, 95.1% 51.6%, 93.0% 54.5%, 91.9% 57.4%, 91.9% 60.5%, 92.9% 63.9%, 94.0% 67.8%, 94.3% 71.6%, 93.3% 75.0%, 90.9% 77.6%, 87.4% 79.2%, 83.5% 80.2%, 80.0% 81.1%, 77.3% 82.6%, 75.4% 85.0%, 73.9% 88.2%, 72.3% 91.9%, 70.0% 95.0%, 67.1% 97.0%, 63.6% 97.4%, 59.9% 96.4%, 56.3% 94.7%, 53.0% 93.1%, 50.0% 92.5%, 47.0% 93.1%, 43.7% 94.7%, 40.1% 96.4%, 36.4% 97.4%, 32.9% 97.0%, 30.0% 95.0%, 27.7% 91.9%, 26.1% 88.2%, 24.6% 85.0%, 22.7% 82.6%, 20.0% 81.1%, 16.5% 80.2%, 12.6% 79.2%, 9.1% 77.6%, 6.7% 75.0%, 5.7% 71.6%, 6.0% 67.8%, 7.1% 63.9%, 8.1% 60.5%, 8.1% 57.4%, 7.0% 54.5%, 4.9% 51.6%, 2.6% 48.3%, 1.0% 44.8%, 0.8% 41.3%, 2.2% 38.1%, 4.9% 35.3%, 8.2% 33.1%, 11.2% 31.1%, 13.2% 28.7%, 14.2% 25.8%, 14.5% 22.2%, 14.8% 18.3%, 15.8% 14.5%, 17.9% 11.7%, 21.0% 10.1%, 24.9% 9.8%, 28.8% 10.2%, 32.4% 10.5%, 35.5% 10.1%, 38.1% 8.5%, 40.6% 5.9%, 43.4% 3.1%, 46.6% 0.8%);
+
+  /* State layers and focus */
+  --md-sys-state-hover-state-layer-opacity: 0.08;
+  --md-sys-state-focus-state-layer-opacity: 0.1;
+  --md-sys-state-pressed-state-layer-opacity: 0.1;
+  --md-sys-state-dragged-state-layer-opacity: 0.16;
+  --md-sys-state-disabled-content-opacity: 0.38;
+  --md-sys-state-disabled-container-opacity: 0.12;
+  --md-sys-state-focus-indicator-thickness: 3px;
+  --md-sys-state-focus-indicator-outer-offset: 2px;
+  --md-sys-state-focus-indicator-inner-offset: -3px;
+
+  /* Motion: durations and easings */
+  --md-sys-motion-duration-short1: 50ms;
+  --md-sys-motion-duration-short2: 100ms;
+  --md-sys-motion-duration-short3: 150ms;
+  --md-sys-motion-duration-short4: 200ms;
+  --md-sys-motion-duration-medium1: 250ms;
+  --md-sys-motion-duration-medium2: 300ms;
+  --md-sys-motion-duration-medium3: 350ms;
+  --md-sys-motion-duration-medium4: 400ms;
+  --md-sys-motion-duration-long1: 450ms;
+  --md-sys-motion-duration-long2: 500ms;
+  --md-sys-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-easing-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --md-sys-motion-easing-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+
+  /* M3 Expressive springs, as measured curves.
+     Fast spatial: damping 0.6, stiffness 800, 350 ms. Default spatial: damping 0.8, stiffness 380, 500 ms.
+     Effects curves do not overshoot: colour and opacity use them. */
+  --dd-spring-fast-spatial: linear(0, 0.072, 0.238, 0.44, 0.638, 0.806, 0.934, 1.021, 1.071, 1.092, 1.093, 1.081, 1.063,
+    1.044, 1.026, 1.012, 1.002, 0.995, 0.992, 0.991, 0.992, 0.993, 0.995, 0.997, 1);
+  --dd-spring-fast-spatial-duration: 350ms;
+  --dd-spring-default-spatial: linear(0, 0.044, 0.149, 0.28, 0.417, 0.546, 0.66, 0.755, 0.832, 0.891, 0.935, 0.967, 0.988, 1.002,
+    1.01, 1.014, 1.015, 1.015, 1.013, 1.011, 1.009, 1.007, 1.005, 1.004, 1.003, 1.002, 1.001, 1.001, 1, 1, 1);
+  --dd-spring-default-spatial-duration: 500ms;
+  --dd-effects-fast: cubic-bezier(0.31, 0.94, 0.34, 1);
+  --dd-effects-fast-duration: 150ms;
+  --dd-effects-default: cubic-bezier(0.34, 0.8, 0.34, 1);
+  --dd-effects-default-duration: 200ms;
+
+  /* Sizes on the 4 px grid */
+  --dd-top-bar: 64px;
+  --dd-top-bar-with-steps: 56px;
+  --dd-top-bar-large: 136px;
+  --dd-step-row: 72px;
+  --dd-button: 40px;
+  --dd-chip: 32px;
+  --dd-input: 56px;
+  --dd-icon-in-button: 18px;
+  --dd-icon: 24px;
+  --dd-icon-large: 36px;
+  --dd-button-corner-rest: 20px;
+  --dd-button-corner-pressed: 8px;
+}
+
+/* Colour by layer: each layer takes one of the four colour families the scheme makes, so no colour is added by hand.
+ * The kinds of conversation (Turn, Draft, Stage, Watch) share the DDL layer's colour and differ by icon and name.
+ * You take the tertiary family, the blue of your turn, so what is yours never shares a colour with DDL's own work.
+ * Declared wherever a scheme is set, so an element with its own scheme gets its own layer colours. */
+:root, [data-scheme] {
+  --dd-layer-you: var(--md-sys-color-tertiary);
+  --dd-on-layer-you: var(--md-sys-color-on-tertiary);
+  --dd-layer-you-container: var(--md-sys-color-tertiary-container);
+  --dd-on-layer-you-container: var(--md-sys-color-on-tertiary-container);
+  --dd-layer-ddl: var(--md-sys-color-primary);
+  --dd-on-layer-ddl: var(--md-sys-color-on-primary);
+  --dd-layer-ddl-container: var(--md-sys-color-primary-container);
+  --dd-on-layer-ddl-container: var(--md-sys-color-on-primary-container);
+  --dd-layer-git: var(--md-sys-color-secondary);
+  --dd-on-layer-git: var(--md-sys-color-on-secondary);
+  --dd-layer-git-container: var(--md-sys-color-secondary-container);
+  --dd-on-layer-git-container: var(--md-sys-color-on-secondary-container);
+  --dd-layer-field: var(--md-sys-color-outline);
+  --dd-on-layer-field: var(--md-sys-color-surface);
+  --dd-layer-field-container: var(--md-sys-color-surface-container-highest);
+  --dd-on-layer-field-container: var(--md-sys-color-on-surface-variant);
+  --dd-color-turn: var(--dd-layer-ddl);
+  --dd-color-on-turn: var(--dd-on-layer-ddl);
+  --dd-color-turn-container: var(--dd-layer-ddl-container);
+  --dd-color-on-turn-container: var(--dd-on-layer-ddl-container);
+  --dd-color-draft: var(--dd-layer-ddl);
+  --dd-color-on-draft: var(--dd-on-layer-ddl);
+  --dd-color-draft-container: var(--dd-layer-ddl-container);
+  --dd-color-on-draft-container: var(--dd-on-layer-ddl-container);
+  --dd-color-watch: var(--dd-layer-ddl);
+  --dd-color-on-watch: var(--dd-on-layer-ddl);
+  --dd-color-watch-container: var(--dd-layer-ddl-container);
+  --dd-color-on-watch-container: var(--dd-on-layer-ddl-container);
+  /* Aria, Sonata and Symphony: one tonal ladder of the primary hue, rising with what each comes with. Symphony is the
+     primary container, the colour of the workflow it opens; Sonata a tonal step below it, mixed with the bright surface
+     so it stays clear; Aria the bright surface drawn in primary. */
+  --dd-form-aria: var(--md-sys-color-surface-bright);
+  --dd-on-form-aria: var(--md-sys-color-primary);
+  --dd-form-aria-edge: var(--md-sys-color-primary);
+  --dd-form-sonata: color-mix(in srgb, var(--md-sys-color-primary-container) 50%, var(--md-sys-color-surface-bright));
+  --dd-on-form-sonata: var(--md-sys-color-on-surface);
+  /* Symphony is drawn deep enough to carry its name in the on-primary colour, white on the light scheme */
+  --dd-form-symphony: color-mix(in srgb, var(--md-sys-color-primary) 60%, var(--md-sys-color-primary-container));
+  --dd-on-form-symphony: var(--md-sys-color-on-primary);
+}
+
+/* Colour schemes: the screen chosen on m3.material.io as core colours (primary #5858B8, secondary #B0D0F8,
+ * neutral #EFF5FE), vibrant, 2025 spec, official DynamicScheme; the tertiary core is the blue of your-turn button:
+ * you-blue #2979FF (clear blue (chosen)). --dd-fill-you is that palette's tone 55 with a white icon.
+ * data-scheme on <html> or any element picks one (none = you-blue, the chosen scheme); data-theme on the same element picks the mode. */
+
+:root {
+  color-scheme: light;
+  --md-sys-color-primary: #5050b0;
+  --md-sys-color-on-primary: #f4f1ff;
+  --md-sys-color-primary-container: #9696fb;
+  --md-sys-color-on-primary-container: #130a76;
+  --md-sys-color-secondary: #3e5e80;
+  --md-sys-color-on-secondary: #edf3ff;
+  --md-sys-color-secondary-container: #b4d4fd;
+  --md-sys-color-on-secondary-container: #29496b;
+  --md-sys-color-tertiary: #0055c4;
+  --md-sys-color-on-tertiary: #f0f2ff;
+  --md-sys-color-tertiary-container: #8eafff;
+  --md-sys-color-on-tertiary-container: #002d6f;
+  --md-sys-color-error: #b41340;
+  --md-sys-color-on-error: #ffefef;
+  --md-sys-color-error-container: #f74b6d;
+  --md-sys-color-on-error-container: #510017;
+  --md-sys-color-background: #f2f7ff;
+  --md-sys-color-on-background: #292f36;
+  --md-sys-color-surface: #f2f7ff;
+  --md-sys-color-on-surface: #292f36;
+  --md-sys-color-surface-variant: #d4deea;
+  --md-sys-color-on-surface-variant: #565c64;
+  --md-sys-color-surface-dim: #cbd5e2;
+  --md-sys-color-surface-bright: #f2f7ff;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #eaf1fb;
+  --md-sys-color-surface-container: #e1e9f3;
+  --md-sys-color-surface-container-high: #dbe3ef;
+  --md-sys-color-surface-container-highest: #d4deea;
+  --md-sys-color-outline: #71777f;
+  --md-sys-color-outline-variant: #a7aeb6;
+  --md-sys-color-inverse-surface: #080f15;
+  --md-sys-color-inverse-on-surface: #979da6;
+  --md-sys-color-inverse-primary: #9696fb;
+  --md-sys-color-surface-tint: #5050b0;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #000000;
+  --dd-fill-you: #367eff;
+  --dd-on-fill-you: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --md-sys-color-primary: #a5a5ff;
+    --md-sys-color-on-primary: #211d80;
+    --md-sys-color-primary-container: #9696fb;
+    --md-sys-color-on-primary-container: #130a76;
+    --md-sys-color-secondary: #b4d4fd;
+    --md-sys-color-on-secondary: #29496b;
+    --md-sys-color-secondary-container: #28496a;
+    --md-sys-color-on-secondary-container: #b3d3fb;
+    --md-sys-color-tertiary: #6e9bff;
+    --md-sys-color-on-tertiary: #001d4e;
+    --md-sys-color-tertiary-container: #2778fe;
+    --md-sys-color-on-tertiary-container: #000000;
+    --md-sys-color-error: #ff6e84;
+    --md-sys-color-on-error: #490013;
+    --md-sys-color-error-container: #a70138;
+    --md-sys-color-on-error-container: #ffb2b9;
+    --md-sys-color-background: #080f15;
+    --md-sys-color-on-background: #e8eef7;
+    --md-sys-color-surface: #080f15;
+    --md-sys-color-on-surface: #e8eef7;
+    --md-sys-color-surface-variant: #1d272f;
+    --md-sys-color-on-surface-variant: #a5acb4;
+    --md-sys-color-surface-dim: #080f15;
+    --md-sys-color-surface-bright: #232d37;
+    --md-sys-color-surface-container-lowest: #000000;
+    --md-sys-color-surface-container-low: #0d141b;
+    --md-sys-color-surface-container: #131a22;
+    --md-sys-color-surface-container-high: #182028;
+    --md-sys-color-surface-container-highest: #1d272f;
+    --md-sys-color-outline: #70767e;
+    --md-sys-color-outline-variant: #424950;
+    --md-sys-color-inverse-surface: #f7f9ff;
+    --md-sys-color-inverse-on-surface: #4f565d;
+    --md-sys-color-inverse-primary: #5454b3;
+    --md-sys-color-surface-tint: #a5a5ff;
+    --md-sys-color-scrim: #000000;
+    --md-sys-color-shadow: #000000;
+    --dd-fill-you: #367eff;
+    --dd-on-fill-you: #ffffff;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --md-sys-color-primary: #a5a5ff;
+  --md-sys-color-on-primary: #211d80;
+  --md-sys-color-primary-container: #9696fb;
+  --md-sys-color-on-primary-container: #130a76;
+  --md-sys-color-secondary: #b4d4fd;
+  --md-sys-color-on-secondary: #29496b;
+  --md-sys-color-secondary-container: #28496a;
+  --md-sys-color-on-secondary-container: #b3d3fb;
+  --md-sys-color-tertiary: #6e9bff;
+  --md-sys-color-on-tertiary: #001d4e;
+  --md-sys-color-tertiary-container: #2778fe;
+  --md-sys-color-on-tertiary-container: #000000;
+  --md-sys-color-error: #ff6e84;
+  --md-sys-color-on-error: #490013;
+  --md-sys-color-error-container: #a70138;
+  --md-sys-color-on-error-container: #ffb2b9;
+  --md-sys-color-background: #080f15;
+  --md-sys-color-on-background: #e8eef7;
+  --md-sys-color-surface: #080f15;
+  --md-sys-color-on-surface: #e8eef7;
+  --md-sys-color-surface-variant: #1d272f;
+  --md-sys-color-on-surface-variant: #a5acb4;
+  --md-sys-color-surface-dim: #080f15;
+  --md-sys-color-surface-bright: #232d37;
+  --md-sys-color-surface-container-lowest: #000000;
+  --md-sys-color-surface-container-low: #0d141b;
+  --md-sys-color-surface-container: #131a22;
+  --md-sys-color-surface-container-high: #182028;
+  --md-sys-color-surface-container-highest: #1d272f;
+  --md-sys-color-outline: #70767e;
+  --md-sys-color-outline-variant: #424950;
+  --md-sys-color-inverse-surface: #f7f9ff;
+  --md-sys-color-inverse-on-surface: #4f565d;
+  --md-sys-color-inverse-primary: #5454b3;
+  --md-sys-color-surface-tint: #a5a5ff;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #000000;
+  --dd-fill-you: #367eff;
+  --dd-on-fill-you: #ffffff;
+}
+
+/* you-blue: clear blue (chosen) */
+[data-scheme="you-blue"] {
+  color-scheme: light;
+  --md-sys-color-primary: #5050b0;
+  --md-sys-color-on-primary: #f4f1ff;
+  --md-sys-color-primary-container: #9696fb;
+  --md-sys-color-on-primary-container: #130a76;
+  --md-sys-color-secondary: #3e5e80;
+  --md-sys-color-on-secondary: #edf3ff;
+  --md-sys-color-secondary-container: #b4d4fd;
+  --md-sys-color-on-secondary-container: #29496b;
+  --md-sys-color-tertiary: #0055c4;
+  --md-sys-color-on-tertiary: #f0f2ff;
+  --md-sys-color-tertiary-container: #8eafff;
+  --md-sys-color-on-tertiary-container: #002d6f;
+  --md-sys-color-error: #b41340;
+  --md-sys-color-on-error: #ffefef;
+  --md-sys-color-error-container: #f74b6d;
+  --md-sys-color-on-error-container: #510017;
+  --md-sys-color-background: #f2f7ff;
+  --md-sys-color-on-background: #292f36;
+  --md-sys-color-surface: #f2f7ff;
+  --md-sys-color-on-surface: #292f36;
+  --md-sys-color-surface-variant: #d4deea;
+  --md-sys-color-on-surface-variant: #565c64;
+  --md-sys-color-surface-dim: #cbd5e2;
+  --md-sys-color-surface-bright: #f2f7ff;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #eaf1fb;
+  --md-sys-color-surface-container: #e1e9f3;
+  --md-sys-color-surface-container-high: #dbe3ef;
+  --md-sys-color-surface-container-highest: #d4deea;
+  --md-sys-color-outline: #71777f;
+  --md-sys-color-outline-variant: #a7aeb6;
+  --md-sys-color-inverse-surface: #080f15;
+  --md-sys-color-inverse-on-surface: #979da6;
+  --md-sys-color-inverse-primary: #9696fb;
+  --md-sys-color-surface-tint: #5050b0;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #000000;
+  --dd-fill-you: #367eff;
+  --dd-on-fill-you: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-scheme="you-blue"]:not([data-theme="light"]) {
+    color-scheme: dark;
+    --md-sys-color-primary: #a5a5ff;
+    --md-sys-color-on-primary: #211d80;
+    --md-sys-color-primary-container: #9696fb;
+    --md-sys-color-on-primary-container: #130a76;
+    --md-sys-color-secondary: #b4d4fd;
+    --md-sys-color-on-secondary: #29496b;
+    --md-sys-color-secondary-container: #28496a;
+    --md-sys-color-on-secondary-container: #b3d3fb;
+    --md-sys-color-tertiary: #6e9bff;
+    --md-sys-color-on-tertiary: #001d4e;
+    --md-sys-color-tertiary-container: #2778fe;
+    --md-sys-color-on-tertiary-container: #000000;
+    --md-sys-color-error: #ff6e84;
+    --md-sys-color-on-error: #490013;
+    --md-sys-color-error-container: #a70138;
+    --md-sys-color-on-error-container: #ffb2b9;
+    --md-sys-color-background: #080f15;
+    --md-sys-color-on-background: #e8eef7;
+    --md-sys-color-surface: #080f15;
+    --md-sys-color-on-surface: #e8eef7;
+    --md-sys-color-surface-variant: #1d272f;
+    --md-sys-color-on-surface-variant: #a5acb4;
+    --md-sys-color-surface-dim: #080f15;
+    --md-sys-color-surface-bright: #232d37;
+    --md-sys-color-surface-container-lowest: #000000;
+    --md-sys-color-surface-container-low: #0d141b;
+    --md-sys-color-surface-container: #131a22;
+    --md-sys-color-surface-container-high: #182028;
+    --md-sys-color-surface-container-highest: #1d272f;
+    --md-sys-color-outline: #70767e;
+    --md-sys-color-outline-variant: #424950;
+    --md-sys-color-inverse-surface: #f7f9ff;
+    --md-sys-color-inverse-on-surface: #4f565d;
+    --md-sys-color-inverse-primary: #5454b3;
+    --md-sys-color-surface-tint: #a5a5ff;
+    --md-sys-color-scrim: #000000;
+    --md-sys-color-shadow: #000000;
+    --dd-fill-you: #367eff;
+    --dd-on-fill-you: #ffffff;
+  }
+}
+[data-scheme="you-blue"][data-theme="dark"] {
+  color-scheme: dark;
+  --md-sys-color-primary: #a5a5ff;
+  --md-sys-color-on-primary: #211d80;
+  --md-sys-color-primary-container: #9696fb;
+  --md-sys-color-on-primary-container: #130a76;
+  --md-sys-color-secondary: #b4d4fd;
+  --md-sys-color-on-secondary: #29496b;
+  --md-sys-color-secondary-container: #28496a;
+  --md-sys-color-on-secondary-container: #b3d3fb;
+  --md-sys-color-tertiary: #6e9bff;
+  --md-sys-color-on-tertiary: #001d4e;
+  --md-sys-color-tertiary-container: #2778fe;
+  --md-sys-color-on-tertiary-container: #000000;
+  --md-sys-color-error: #ff6e84;
+  --md-sys-color-on-error: #490013;
+  --md-sys-color-error-container: #a70138;
+  --md-sys-color-on-error-container: #ffb2b9;
+  --md-sys-color-background: #080f15;
+  --md-sys-color-on-background: #e8eef7;
+  --md-sys-color-surface: #080f15;
+  --md-sys-color-on-surface: #e8eef7;
+  --md-sys-color-surface-variant: #1d272f;
+  --md-sys-color-on-surface-variant: #a5acb4;
+  --md-sys-color-surface-dim: #080f15;
+  --md-sys-color-surface-bright: #232d37;
+  --md-sys-color-surface-container-lowest: #000000;
+  --md-sys-color-surface-container-low: #0d141b;
+  --md-sys-color-surface-container: #131a22;
+  --md-sys-color-surface-container-high: #182028;
+  --md-sys-color-surface-container-highest: #1d272f;
+  --md-sys-color-outline: #70767e;
+  --md-sys-color-outline-variant: #424950;
+  --md-sys-color-inverse-surface: #f7f9ff;
+  --md-sys-color-inverse-on-surface: #4f565d;
+  --md-sys-color-inverse-primary: #5454b3;
+  --md-sys-color-surface-tint: #a5a5ff;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #000000;
+  --dd-fill-you: #367eff;
+  --dd-on-fill-you: #ffffff;
+}
+
+/* Page rules: tokens only */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-sys-typescale-body-large-font);
+  font-size: var(--md-sys-typescale-body-large-size);
+  line-height: var(--md-sys-typescale-body-large-line-height);
+}
+.page { max-width: 72rem; margin: 0 auto; padding: 24px 16px; }
+h1 {
+  margin: 0 0 8px;
+  font-family: var(--md-sys-typescale-headline-medium-font);
+  font-size: var(--md-sys-typescale-headline-medium-size);
+  line-height: var(--md-sys-typescale-headline-medium-line-height);
+  font-weight: var(--md-sys-typescale-headline-medium-weight);
+}
+h2 {
+  margin: 0 0 8px;
+  font-size: var(--md-sys-typescale-title-medium-size);
+  line-height: var(--md-sys-typescale-title-medium-line-height);
+  font-weight: var(--md-sys-typescale-title-medium-weight);
+}
+p { margin: 0 0 8px; }
+a { color: var(--md-sys-color-primary); }
+.languages { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.languages button {
+  min-height: var(--dd-chip);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--md-sys-shape-corner-small);
+  background: none;
+  color: var(--md-sys-color-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.languages button[aria-pressed="true"] {
+  color: var(--md-sys-color-on-surface);
+  font-weight: var(--dd-weight-current);
+}
+.lead, .note, footer { color: var(--md-sys-color-on-surface-variant); }
+.note, footer {
+  font-size: var(--md-sys-typescale-body-medium-size);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+}
+.status {
+  margin: 16px 0;
+  padding: 16px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container);
+}
+.scroll {
+  overflow-x: auto;
+  margin: 16px 0 8px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-lowest);
+}
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td {
+  padding: 8px 16px;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+  font-size: var(--md-sys-typescale-body-medium-size);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+}
+th {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--md-sys-typescale-label-large-size);
+  font-weight: var(--md-sys-typescale-label-large-weight);
+}
+tbody tr { border-top: 1px solid var(--md-sys-color-outline-variant); cursor: pointer; }
+tbody tr:hover { background: var(--md-sys-color-surface-container-low); }
+tbody tr[aria-current="true"] {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+.warning {
+  display: block;
+  max-width: 24rem;
+  white-space: normal;
+  color: var(--md-sys-color-error);
+}
+tr[aria-current="true"] .warning { color: var(--md-sys-color-on-secondary-container); }
+:focus-visible {
+  outline: var(--md-sys-state-focus-indicator-thickness) solid var(--md-sys-color-tertiary);
+  outline-offset: var(--md-sys-state-focus-indicator-inner-offset);
+}
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+figure {
+  margin: 0;
+  min-width: 0;
+  padding: 16px;
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-lowest);
+}
+.plot { display: block; width: 100%; overflow: visible; }
+.plot text {
+  fill: var(--md-sys-color-on-surface-variant);
+  font-size: var(--md-sys-typescale-label-medium-size);
+  font-variant-numeric: tabular-nums;
+}
+.plot text.point-label {
+  fill: var(--md-sys-color-on-surface);
+  stroke: var(--md-sys-color-surface-container-lowest);
+  stroke-width: 3px;
+  paint-order: stroke;
+  pointer-events: none;
+}
+.plot text.frontier-name {
+  fill: var(--md-sys-color-tertiary);
+  font-size: 13px;
+  font-weight: var(--md-sys-typescale-emphasized-label-medium-weight);
+}
+.plot text.point-label.on-line {
+  font-weight: var(--md-sys-typescale-emphasized-label-medium-weight);
+}
+.grid, .leader { stroke: var(--md-sys-color-outline-variant); stroke-width: 1px; }
+.frontier-line {
+  fill: none;
+  stroke: var(--md-sys-color-tertiary);
+  stroke-width: 3.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mark-filled { fill: var(--md-sys-color-primary); stroke: var(--md-sys-color-surface-container-lowest); stroke-width: 2px; }
+.mark-hollow { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-primary); stroke-width: 2px; }
+.halo { fill: none; stroke: none; stroke-width: 2px; }
+.hit { fill: none; pointer-events: all; }
+.point { cursor: pointer; }
+.point:hover .halo, .point:focus-visible .halo { stroke: var(--md-sys-color-outline); }
+.point.selected .halo { stroke: var(--md-sys-color-on-surface); }
+.point:focus { outline: none; }
+.point:focus-visible .halo { stroke: var(--md-sys-color-tertiary); stroke-width: 3px; }
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--md-sys-typescale-body-medium-size);
+}
+.legend li { display: flex; align-items: center; gap: 8px; }
+.notes { margin-top: 24px; }
+.notes ul, .notes dl { margin: 0 0 16px; padding-left: 20px; }
+.notes dt { font-weight: var(--md-sys-typescale-emphasized-body-medium-weight); }
+.notes dd { margin: 0 0 4px; }
+footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.tooltip {
+  position: absolute;
+  z-index: 1;
+  max-width: 18rem;
+  padding: 8px 12px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-small);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--md-sys-elevation-level2);
+  font-size: var(--md-sys-typescale-body-medium-size);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+  pointer-events: none;
+}
+.tooltip div { display: flex; justify-content: space-between; gap: 16px; }
+.tooltip strong { font-variant-numeric: tabular-nums; }
+.tooltip span { color: var(--md-sys-color-on-surface-variant); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <nav class="languages" id="languages">
+      <button type="button" data-lang="en" lang="en"></button>
+      <span aria-hidden="true">|</span>
+      <button type="button" data-lang="ja" lang="ja"></button>
+    </nav>
+    <h1 data-text="title"></h1>
+    <p class="lead" data-text="lead"></p>
+  </header>
+  <p class="status" id="status" role="status"></p>
+  <main id="content" hidden>
+    <div class="scroll">
+      <table id="table">
+        <thead><tr>
+          <th scope="col" data-text="model"></th>
+          <th scope="col" data-text="host"></th>
+          <th scope="col" data-text="lowest"></th>
+          <th scope="col" data-text="tokens"></th>
+          <th scope="col" data-text="time"></th>
+          <th scope="col" data-text="qualityColumn"></th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="note" id="not-callable"></p>
+    <div class="charts">
+      <figure>
+        <figcaption><h2 data-text="tokensChart"></h2></figcaption>
+        <p class="note" data-text="noRun" hidden></p>
+        <svg class="plot" id="chart-tokens" role="group"></svg>
+      </figure>
+      <figure>
+        <figcaption><h2 data-text="timeChart"></h2></figcaption>
+        <p class="note" data-text="noRun" hidden></p>
+        <svg class="plot" id="chart-time" role="group"></svg>
+      </figure>
+    </div>
+    <ul class="legend" id="legend">
+      <li><svg width="16" height="16" aria-hidden="true"><circle class="mark-filled" cx="8" cy="8" r="6"></circle></svg><span data-text="legendFrontier"></span></li>
+      <li><svg width="16" height="16" aria-hidden="true"><circle class="mark-hollow" cx="8" cy="8" r="5"></circle></svg><span data-text="legendOther"></span></li>
+      <li><svg width="16" height="16" aria-hidden="true"><path class="mark-filled" d="M8 0L16 8L8 16L0 8Z"></path></svg><span data-text="legendReference"></span></li>
+      <li><svg width="16" height="16" aria-hidden="true"><path class="mark-hollow" d="M8 0L16 8L8 16L0 8Z"></path></svg><span data-text="legendReferenceOff"></span></li>
+      <li><svg width="24" height="16" aria-hidden="true"><path class="frontier-line" d="M2 8H22"></path></svg><span data-text="frontierName"></span></li>
+    </ul>
+    <section class="notes note" id="notes"></section>
+  </main>
+  <footer id="footer" hidden>
+    <span id="meta"></span>
+    <a href="results.json">results.json</a>
+  </footer>
+</div>
+<div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+
+<script id="logic">
+const STRINGS = {
+  en: {
+    title: "Model results",
+    lead: "The lowest reasoning effort at which each model completes the task, with its tokens, time and quality.",
+    loading: "Loading results…",
+    cannotRead: "results.json could not be read. Open this page through GitHub Pages or a local web server, not as a file from disk.",
+    noModels: "results.json lists no models yet.",
+    noRun: "No completed run to plot yet.",
+    model: "Model",
+    host: "Host",
+    lowest: "Lowest effort that completes",
+    effort: "Effort",
+    tokens: "Tokens",
+    time: "Time",
+    quality: "Quality",
+    qualityColumn: "Quality (draft / realize)",
+    draft: "Draft",
+    realize: "Realize",
+    minutesUnit: "min",
+    status_reference: "reference",
+    status_pending: "pending",
+    status_unmeasured: "not measured",
+    empty_pending: "no result yet",
+    empty_unmeasured: "not measured yet",
+    empty_other: "no result yet",
+    empty_failed: "did not complete",
+    note_pending: "pending (no result yet)",
+    note_unmeasured: "not measured yet",
+    notCallable: "not callable here",
+    warning: "results.json gives {given}; the passing runs give {passing}",
+    noEffort: "no effort",
+    tokensChart: "Tokens against quality",
+    timeChart: "Time against quality",
+    tokensAxis: "Tokens (fewer to the left)",
+    timeAxis: "Time in minutes (fewer to the left)",
+    qualityAxis: "Quality (higher up)",
+    frontierName: "Pareto frontier",
+    legendFrontier: "On the Pareto frontier",
+    legendOther: "Other completed run",
+    legendReference: "Reference run",
+    legendReferenceOff: "Reference run, off the frontier",
+    modelNotes: "Models without a result",
+    definitions: "Definitions",
+    defTokens: "As recorded.",
+    defTime: "From the recorded seconds, in minutes.",
+    defQuality: "As recorded, with Draft (the /draft stage score) and Realize (the /realize stage score) beside it.",
+    defFrontier: "A run is on the Pareto frontier when no other completed run is at least as good on both axes and better on one.",
+    leftOff: "Passing runs with a missing number, left off the charts: {count}",
+    failedRuns: "Failed runs",
+    failed: "{model} {effort}: {result}; step: {step}; reason: {reason}",
+    meta: "Generated {generated} · DDL {ddl} ·",
+    languageName: "English",
+    languageSwitch: "Language",
+    withStatus: "{model} ({status})",
+    named: "{name}: {text}"
+  },
+  ja: {
+    title: "モデル別の結果",
+    lead: "各モデルがタスクを完了できる最も低い推論エフォートと、そのときのトークン、時間、品質です。",
+    loading: "結果を読み込んでいます…",
+    cannotRead: "results.json を読み込めませんでした。このページはディスク上のファイルとして直接開かず、GitHub Pages かローカルの Web サーバー経由で開いてください。",
+    noModels: "results.json にはまだモデルがありません。",
+    noRun: "プロットできる完了した実行はまだありません",
+    model: "モデル",
+    host: "ホスト",
+    lowest: "完了できる最も低いエフォート",
+    effort: "エフォート",
+    tokens: "トークン",
+    time: "時間",
+    quality: "品質",
+    qualityColumn: "品質（draft / realize）",
+    draft: "Draft",
+    realize: "Realize",
+    minutesUnit: "分",
+    status_reference: "参考",
+    status_pending: "保留中",
+    status_unmeasured: "未測定",
+    empty_pending: "まだ結果がありません",
+    empty_unmeasured: "まだ測定していません",
+    empty_other: "まだ結果がありません",
+    empty_failed: "完了しませんでした",
+    note_pending: "保留中（まだ結果がありません）",
+    note_unmeasured: "まだ測定していません",
+    notCallable: "ここからは呼び出せません",
+    warning: "results.json の記載は {given}、合格した実行では {passing} です",
+    noEffort: "エフォートなし",
+    tokensChart: "トークンと品質",
+    timeChart: "時間と品質",
+    tokensAxis: "トークン（左ほど少ない）",
+    timeAxis: "時間（分、左ほど短い）",
+    qualityAxis: "品質（上ほど高い）",
+    frontierName: "パレートフロンティア",
+    legendFrontier: "パレートフロンティア上の実行",
+    legendOther: "その他の完了した実行",
+    legendReference: "参考の実行",
+    legendReferenceOff: "参考の実行（フロンティア外）",
+    modelNotes: "結果のないモデル",
+    definitions: "定義",
+    defTokens: "記録された値のままです。",
+    defTime: "記録された秒数を分に換算した値です。",
+    defQuality: "記録された値のままです。横に Draft（/draft 段階のスコア）と Realize（/realize 段階のスコア）を示します。",
+    defFrontier: "ほかの完了した実行に、両方の軸で同等以上かつ片方の軸で上回るものがない実行は、パレートフロンティア上にあります。",
+    leftOff: "値が欠けているためグラフに含めていない合格した実行: {count} 件",
+    failedRuns: "失敗した実行",
+    failed: "{model} {effort}: {result}、ステップ: {step}、理由: {reason}",
+    meta: "生成日 {generated} · DDL {ddl} ·",
+    languageName: "日本語",
+    languageSwitch: "言語",
+    withStatus: "{model}（{status}）",
+    named: "{name}: {text}"
+  }
+};
+
+const DASH = "—";
+
+function isNumber(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function fill(text, values) {
+  return text.replace(/\{(\w+)\}/g, (whole, key) => String(values[key]));
+}
+
+function lowestCompleting(row) {
+  const passing = (row.pairs || []).filter((p) => p.result === "pass");
+  for (const effort of row.efforts || []) {
+    const pair = passing.find((p) => p.effort === effort);
+    if (pair) return pair;
+  }
+  // A passing run whose effort the row does not list still counts; rowWarnings reports the mismatch
+  return passing[0] || null;
+}
+
+function isComplete(pair) {
+  return Boolean(pair) && pair.result === "pass" &&
+    isNumber(pair.tokens) && isNumber(pair.seconds) && isNumber(pair.quality);
+}
+
+function completedRuns(rows) {
+  const runs = [];
+  for (const row of rows) {
+    for (const pair of (row.pairs || []).filter(isComplete)) {
+      runs.push({
+        model: row.model, host: row.host, status: row.status, effort: pair.effort,
+        tokens: pair.tokens, seconds: pair.seconds, quality: pair.quality,
+        draft: pair.draft, realize: pair.realize
+      });
+    }
+  }
+  return runs;
+}
+
+function frontier(points, costKey) {
+  return points.filter((p) => !points.some((q) =>
+    q[costKey] <= p[costKey] && q.quality >= p.quality &&
+    (q[costKey] < p[costKey] || q.quality > p.quality)));
+}
+
+function sortRows(rows) {
+  const cost = (row) => {
+    const tokens = lowestCompleting(row).tokens;
+    return isNumber(tokens) ? tokens : Number.MAX_VALUE;
+  };
+  const completing = rows.filter((row) => lowestCompleting(row));
+  completing.sort((a, b) => cost(a) - cost(b));
+  return completing.concat(rows.filter((row) => !lowestCompleting(row)));
+}
+
+function rowWarnings(row, lang = "en") {
+  const text = STRINGS[lang];
+  const low = lowestCompleting(row);
+  const passing = low ? low.effort : null;
+  const given = row.from ?? null;
+  if (given === passing) return [];
+  return [fill(text.warning, { given: given ?? text.noEffort, passing: passing ?? text.noEffort })];
+}
+
+function minutes(seconds) {
+  return Math.round(seconds / 60 * 10) / 10;
+}
+
+// Round axis ticks that enclose every value, with room around the outermost points
+function niceTicks(values, count) {
+  let low = Math.min(...values);
+  let high = Math.max(...values);
+  const pad = (high - low) * 0.1 || Math.abs(high) * 0.1 || 1;
+  low -= pad;
+  if (values.every((v) => v >= 0)) low = Math.max(0, low);
+  high += pad;
+  const raw = (high - low) / count;
+  const power = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].find((m) => m * power >= raw) * power;
+  const ticks = [];
+  for (let i = Math.floor(low / step); i <= Math.ceil(high / step); i++) {
+    ticks.push(Number((i * step).toPrecision(12)));
+  }
+  return ticks;
+}
+</script>
+
+<script id="view">
+(() => {
+  let lang = new URLSearchParams(window.location.search).get("lang") === "ja" ? "ja" : "en";
+  let data = null;
+  let state = "loading";
+  let selected = null;
+  let drawnWidth = 0;
+
+  const byId = (id) => document.getElementById(id);
+  const tooltip = byId("tooltip");
+  const text = () => STRINGS[lang];
+
+  function add(parent, tag, content, className) {
+    const node = document.createElement(tag);
+    if (content !== undefined) node.textContent = content;
+    if (className) node.className = className;
+    parent.appendChild(node);
+    return node;
+  }
+
+  // SVG nodes take their namespace from the chart element the parser made
+  function shape(parent, tag, attributes, content) {
+    const node = document.createElementNS(parent.namespaceURI, tag);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    if (content !== undefined) node.textContent = content;
+    parent.appendChild(node);
+    return node;
+  }
+
+  const shown = (value) => value === null || value === undefined || value === "" ? DASH : String(value);
+  const count = (value) => isNumber(value) ? value.toLocaleString("en-US") : DASH;
+  const time = (value) => isNumber(value) ? minutes(value).toFixed(1) + " " + text().minutesUnit : DASH;
+  const statusWord = (status) => text()["status_" + status] || status;
+
+  function qualityText(pair) {
+    return shown(pair.quality) + " (" + shown(pair.draft) + " / " + shown(pair.realize) + ")";
+  }
+
+  function select(index) {
+    selected = index;
+    for (const node of document.querySelectorAll("[data-row]")) {
+      const on = Number(node.dataset.row) === selected;
+      if (node.tagName === "TR") node.setAttribute("aria-current", String(on));
+      else node.classList.toggle("selected", on);
+    }
+  }
+
+  function onActivate(node, action) {
+    node.addEventListener("click", action);
+    node.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      action(event);
+    });
+  }
+
+  function renderTable(rows) {
+    const body = byId("rows");
+    body.textContent = "";
+    for (const row of sortRows(rows)) {
+      const index = rows.indexOf(row);
+      const low = lowestCompleting(row);
+      const tr = add(body, "tr");
+      tr.tabIndex = 0;
+      tr.dataset.row = index;
+      add(tr, "td", row.status && row.status !== "measured"
+        ? fill(text().withStatus, { model: shown(row.model), status: statusWord(row.status) })
+        : shown(row.model));
+      add(tr, "td", shown(row.host));
+      const hasFailure = (row.pairs || []).some((p) => p.result !== "pass");
+      const emptyKey = hasFailure ? "empty_failed" : "empty_" + row.status;
+      const effort = add(tr, "td", low ? low.effort : text()[emptyKey] || text().empty_other);
+      for (const warning of rowWarnings(row, lang)) add(effort, "span", warning, "warning");
+      add(tr, "td", low ? count(low.tokens) : DASH);
+      add(tr, "td", low ? time(low.seconds) : DASH);
+      add(tr, "td", low ? qualityText(low) : DASH);
+      onActivate(tr, () => select(selected === index ? null : index));
+    }
+  }
+
+  function tooltipRows(run) {
+    return [
+      [text().effort, shown(run.effort)],
+      [text().tokens, count(run.tokens)],
+      [text().time, time(run.seconds)],
+      [text().quality, shown(run.quality)],
+      [text().draft, shown(run.draft)],
+      [text().realize, shown(run.realize)]
+    ];
+  }
+
+  function showTooltip(run, node) {
+    tooltip.textContent = "";
+    add(tooltip, "strong", run.model);
+    for (const [label, value] of tooltipRows(run)) {
+      const line = add(tooltip, "div");
+      add(line, "span", label);
+      add(line, "strong", value);
+    }
+    tooltip.hidden = false;
+    const at = node.getBoundingClientRect();
+    const size = tooltip.getBoundingClientRect();
+    const room = document.documentElement.clientWidth;
+    const left = Math.max(8, Math.min(at.left, room - size.width - 8));
+    const above = at.top - size.height - 4;
+    tooltip.style.left = left + window.scrollX + "px";
+    tooltip.style.top = (above > 0 ? above : at.bottom + 4) + window.scrollY + "px";
+  }
+
+  const hideTooltip = () => { tooltip.hidden = true; };
+
+  const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  // Put a label at the first place near (x, y) that is inside the chart and covers no mark or label
+  function placeLabel(layer, x, y, content, taken, bounds, onLine = false) {
+    const label = shape(layer, "text", { class: onLine ? "point-label on-line" : "point-label" }, content);
+    const w = label.getComputedTextLength() || content.length * 7;
+    const h = 14;
+    const places = [];
+    for (let step = 0; step < 6; step++) {
+      for (const sign of step ? [-1, 1] : [1]) {
+        const dy = sign * step * 16;
+        places.push([x + 12, y - h / 2 + dy], [x - 12 - w, y - h / 2 + dy], [x - w / 2, y - 26 + dy], [x - w / 2, y + 12 + dy]);
+      }
+    }
+    // A frontier name goes below-right or above-left of its point: the line runs through the other two corners
+    if (onLine) places.unshift([x + 8, y + 10], [x - 8 - w, y - h - 10]);
+    const inside = (b) => b.x >= 0 && b.x + b.w <= bounds.w && b.y >= 0 && b.y + b.h <= bounds.h;
+    let box = places.map(([px, py]) => ({ x: px, y: py, w: w, h: h }))
+      .find((b) => inside(b) && !taken.some((other) => overlaps(b, other)));
+    if (!box) box = { x: Math.max(0, Math.min(x + 12, bounds.w - w)), y: Math.max(0, y - h / 2), w: w, h: h };
+    taken.push(box);
+    label.setAttribute("x", box.x);
+    label.setAttribute("y", box.y + 11);
+    const nearX = Math.max(box.x, Math.min(x, box.x + box.w));
+    const nearY = Math.max(box.y, Math.min(y, box.y + box.h));
+    if (Math.hypot(nearX - x, nearY - y) > 18) {
+      layer.insertBefore(shape(layer, "line", { class: "leader", x1: x, y1: y, x2: nearX, y2: nearY }), layer.firstChild);
+    }
+  }
+
+  function renderChart(svg, runs, costKey, value, axisName, tickText) {
+    svg.textContent = "";
+    const width = Math.max(260, svg.parentNode.clientWidth - 32);
+    const height = 340;
+    const left = 40;
+    const right = width - 16;
+    const top = 28;
+    const bottom = height - 44;
+    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+    svg.setAttribute("height", height);
+    svg.setAttribute("aria-label", axisName);
+
+    const xTicks = niceTicks(runs.map(value), width < 420 ? 3 : 5);
+    const yTicks = niceTicks(runs.map((run) => run.quality), 5);
+    const scale = (ticks, from, to) => (v) =>
+      from + (v - ticks[0]) / (ticks[ticks.length - 1] - ticks[0]) * (to - from);
+    const sx = scale(xTicks, left, right);
+    const sy = scale(yTicks, bottom, top);
+
+    for (const tick of yTicks) {
+      shape(svg, "line", { class: "grid", x1: left, x2: right, y1: sy(tick), y2: sy(tick) });
+      shape(svg, "text", { x: left - 6, y: sy(tick) + 4, "text-anchor": "end" }, String(tick));
+    }
+    for (const tick of xTicks) {
+      shape(svg, "line", { class: "grid", x1: sx(tick), x2: sx(tick), y1: bottom, y2: bottom + 4 });
+      shape(svg, "text", { x: sx(tick), y: bottom + 18, "text-anchor": "middle" }, tickText(tick));
+    }
+    shape(svg, "text", { x: (left + right) / 2, y: height - 6, "text-anchor": "middle" }, axisName);
+    shape(svg, "text", { x: 0, y: 12 }, text().qualityAxis);
+
+    const best = frontier(runs, costKey);
+    const line = best.slice().sort((a, b) => a[costKey] - b[costKey] || a.quality - b.quality)
+      .map((run) => [sx(value(run)), sy(run.quality)]);
+    if (line.length > 1) {
+      shape(svg, "path", { class: "frontier-line", d: "M" + line.map((p) => p.join(" ")).join("L") });
+    }
+
+    const points = shape(svg, "g", {});
+    const labels = shape(svg, "g", {});
+    const taken = runs.map((run) => ({ x: sx(value(run)) - 9, y: sy(run.quality) - 9, w: 18, h: 18 }));
+    for (const run of runs) {
+      const x = sx(value(run));
+      const y = sy(run.quality);
+      const description = [run.model].concat(tooltipRows(run).map((pair) => pair.join(" "))).join(", ");
+      const point = shape(points, "g", {
+        class: run.row === selected ? "point selected" : "point",
+        tabindex: 0, role: "button", "aria-label": description, "data-row": run.row
+      });
+      shape(point, "circle", { class: "hit", cx: x, cy: y, r: 14 });
+      shape(point, "circle", { class: "halo", cx: x, cy: y, r: 11 });
+      if (run.status === "reference") {
+        const markClass = best.includes(run) ? "mark-filled" : "mark-hollow";
+        shape(point, "path", { class: markClass, d: "M" + x + " " + (y - 8) + "l8 8l-8 8l-8 -8Z" });
+      } else if (best.includes(run)) {
+        shape(point, "circle", { class: "mark-filled", cx: x, cy: y, r: 7 });
+      } else {
+        shape(point, "circle", { class: "mark-hollow", cx: x, cy: y, r: 5 });
+      }
+      point.addEventListener("pointerenter", () => showTooltip(run, point));
+      point.addEventListener("pointerleave", (event) => { if (event.pointerType !== "touch") hideTooltip(); });
+      point.addEventListener("focus", () => showTooltip(run, point));
+      point.addEventListener("blur", hideTooltip);
+      onActivate(point, () => { select(run.row); showTooltip(run, point); });
+    }
+
+    // Frontier points take their names first, so each keeps a spot beside its point; the others follow
+    const ordered = runs.filter((run) => best.includes(run)).concat(runs.filter((run) => !best.includes(run)));
+    for (const run of ordered) {
+      placeLabel(labels, sx(value(run)), sy(run.quality), run.model + " " + run.effort, taken,
+        { w: width, h: bottom }, best.includes(run));
+    }
+
+    if (line.length > 1) {
+      // The frontier's key sits in the top left corner of the chart
+      shape(labels, "path", { class: "frontier-line", d: "M" + (left + 10) + " " + (top + 14) + "h26" });
+      shape(labels, "text", { class: "frontier-name", x: left + 44, y: top + 18 }, text().frontierName);
+    }
+  }
+
+  function renderCharts() {
+    // completedRuns is taken row by row so that each point knows its table row
+    const runs = data.rows.flatMap((row, index) =>
+      completedRuns([row]).map((run) => Object.assign(run, { row: index })));
+    for (const node of document.querySelectorAll('[data-text="noRun"]')) node.hidden = runs.length > 0;
+    for (const svg of document.querySelectorAll(".plot")) svg.toggleAttribute("hidden", !runs.length);
+    byId("legend").hidden = !runs.length;
+    hideTooltip();
+    drawnWidth = window.innerWidth;
+    if (!runs.length) return;
+    renderChart(byId("chart-tokens"), runs, "tokens", (run) => run.tokens, text().tokensAxis,
+      (tick) => Math.abs(tick) >= 10000 ? tick / 1000 + "K" : String(tick));
+    renderChart(byId("chart-time"), runs, "seconds", (run) => run.seconds / 60, text().timeAxis, String);
+  }
+
+  function renderNotes(rows, notCallable) {
+    const notes = byId("notes");
+    notes.textContent = "";
+
+    const waiting = rows.filter((row) => row.status === "pending" || row.status === "unmeasured");
+    if (waiting.length || notCallable.length) {
+      add(notes, "h2", text().modelNotes);
+      const list = add(notes, "ul");
+      for (const row of waiting) {
+        add(list, "li", fill(text().named, { name: row.model, text: text()["note_" + row.status] }));
+      }
+      for (const name of notCallable) add(list, "li", fill(text().named, { name: name, text: text().notCallable }));
+    }
+
+    add(notes, "h2", text().definitions);
+    const terms = add(notes, "dl");
+    for (const [term, meaning] of [["tokens", "defTokens"], ["time", "defTime"], ["quality", "defQuality"], ["frontierName", "defFrontier"]]) {
+      add(terms, "dt", text()[term]);
+      add(terms, "dd", text()[meaning]);
+    }
+
+    const leftOff = rows.flatMap((row) => row.pairs || [])
+      .filter((pair) => pair.result === "pass" && !isComplete(pair)).length;
+    if (leftOff) add(notes, "p", fill(text().leftOff, { count: leftOff }));
+
+    const failed = rows.flatMap((row) => (row.pairs || [])
+      .filter((pair) => pair.result !== "pass")
+      .map((pair) => fill(text().failed, {
+        model: row.model, effort: shown(pair.effort), result: shown(pair.result),
+        step: shown(pair.step), reason: shown(pair.reason)
+      })));
+    if (failed.length) {
+      add(notes, "h2", text().failedRuns);
+      const list = add(notes, "ul");
+      for (const entry of failed) add(list, "li", entry);
+    }
+  }
+
+  function render() {
+    document.documentElement.lang = lang;
+    document.title = text().title;
+    for (const node of document.querySelectorAll("[data-text]")) node.textContent = text()[node.dataset.text];
+    byId("languages").setAttribute("aria-label", text().languageSwitch);
+    for (const button of document.querySelectorAll("[data-lang]")) {
+      button.textContent = STRINGS[button.dataset.lang].languageName;
+      button.setAttribute("aria-pressed", String(button.dataset.lang === lang));
+    }
+
+    const status = byId("status");
+    const message = { loading: "loading", error: "cannotRead", empty: "noModels" }[state];
+    status.hidden = !message;
+    status.textContent = message ? text()[message] : "";
+    byId("content").hidden = state !== "ready";
+    byId("footer").hidden = state !== "ready" && state !== "empty";
+    if (state !== "ready" && state !== "empty") return;
+
+    byId("meta").textContent = fill(text().meta, { generated: shown(data.generated), ddl: shown(data.ddl) });
+    if (state !== "ready") return;
+
+    const notCallable = data.notCallable || [];
+    renderTable(data.rows);
+    byId("not-callable").textContent = notCallable.length
+      ? fill(text().named, { name: notCallable.join(", "), text: text().notCallable }) : "";
+    renderNotes(data.rows, notCallable);
+    renderCharts();
+    select(selected);
+  }
+
+  function fail() {
+    data = null;
+    state = "error";
+    byId("rows").textContent = "";
+    for (const svg of document.querySelectorAll(".plot")) svg.textContent = "";
+    render();
+  }
+
+  function chooseLanguage(choice) {
+    lang = choice;
+    const address = new URL(window.location.href);
+    address.searchParams.set("lang", lang);
+    window.history.replaceState(null, "", address);
+    render();
+  }
+
+  for (const button of document.querySelectorAll("[data-lang]")) {
+    button.addEventListener("click", () => chooseLanguage(button.dataset.lang));
+  }
+  window.addEventListener("resize", () => {
+    if (state === "ready" && window.innerWidth !== drawnWidth) renderCharts();
+  });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") hideTooltip(); });
+  document.addEventListener("click", (event) => { if (!event.target.closest(".point")) hideTooltip(); });
+
+  render();
+  fetch("results.json", { cache: "no-store" })
+    .then((response) => {
+      if (!response.ok) throw new Error(String(response.status));
+      return response.json();
+    })
+    .then((result) => {
+      if (!Array.isArray(result.rows)) throw new Error("rows");
+      data = result;
+      state = result.rows.length ? "ready" : "empty";
+      render();
+    })
+    .catch(fail);
+})();
+</script>
+</body>
+</html>

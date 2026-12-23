@@ -9,6 +9,7 @@ Sources (hand-maintained, tracked):
   hosts/<host>/<implementation>.md  the seven protocol implementations of a host: start, approval, parallel-work,
                                     git-review, run, flow, turn
   hosts/<host>/guidance.md          the host's instruction-file template
+  hosts/<host>/sonata.md            the host's Sonata sheet, when it has one (Codex)
   hosts/<host>/**                   every other file is an adapter file of that host (settings, agents, hooks, rules);
                                     README.md documents the host and is not deployed
   tools/ddl_gate.py                 the gate hook's entry, a launcher
@@ -53,6 +54,7 @@ Generated (dist/, untracked; `python3 tools/build.py`):
                                                                in the Codex form, plus agents/openai.yaml
   dist/codex/.agents/skills/ddl-protocol/<operation>.md        protocol/<operation>.md, folded and rendered the same way
   dist/codex/.agents/skills/ddl/guidance.md, ddl/aria/*.md     hosts/codex/guidance.md and Aria's copy, the same way
+  dist/codex/.agents/skills/ddl/sonata.md                      hosts/codex/sonata.md, as it stands (SONATA)
   dist/.build.json                                             not deployed: how many allowed rollback lines the ledger
                                                                held when this script last wrote dist/ (for --back)
 
@@ -170,12 +172,32 @@ ARIA = {  # the rendered file: (its name in aria/, the parts kept)
     "notebook.md": ("notebook.md", ("Operands", "Operation", "Formats", "Exceptions", "Implementation")),
 }
 ARIA_DROPPED = ("**Saved output:**", "**Snapshot:**")
+# A host's Sonata sheet: what a project running as Sonata reads with Aria's copy in place of the protocol, written to
+# the model. It goes beside the ddl command, byte for byte, and nowhere else; a host without one (Claude), or a source
+# tree older than it (a delivery --back restores), generates none.
+SONATA = "sonata.md"
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]*)\)")
+
+# What a Codex command's first step says after the shared line that names the full protocol: a project running as Aria or
+# Sonata reads only what its instruction file names, else a model reads both and speaks of what that project lacks.
+# Claude's commands stay as their source.
+PHASE_0_END = "Follow its Start steps before continuing.\n"
+CODEX_LIGHT = ("   With `→ DDL-ARIA` or `→ DDL-SONATA` in `AGENTS.md`, read what it names for that instead, nothing in "
+               "`ddl-protocol`.\n")
+# A new folder has no instruction file to say which it is: the two commands that can start one read Aria's copy.
+CODEX_NEW = "   With no `AGENTS.md` yet, read the `ddl` skill's `aria/` files, until Symphony is chosen.\n"
+# The command that sets a project up makes a new folder's first commit by hand; in Codex a Sonata's is its sheet's.
+CODEX_SHEET = "   With Sonata chosen, read `sonata.md` beside this: a new folder goes as it says.\n"
 
 # Notebook Formats literals keep their "/" in both hosts: design.md records them as the protocol spells them.
 PROTECTED = ("approved /draft report", "approved in /realize plan", "delegated to /realize")
 SLASH = re.compile(r"(?<![A-Za-z0-9_./-])/(ddl|draft|realize|reflect|validate|commit|docs|refactoring|resonate|turn|watch)"
                    r"(?![\w-])")
+
+
+def source_bytes(path):
+    """A source file's bytes with each line ended by `\\n`: Git for Windows checks text out with `\\r\\n`."""
+    return path.read_bytes().replace(b"\r\n", b"\n")
 
 
 def require(repo, rel):
@@ -185,7 +207,7 @@ def require(repo, rel):
         raise SystemExit(f"{rel}: symlink (refused)")
     if not path.is_file():
         raise SystemExit(f"{rel}: missing")
-    return path.read_bytes()
+    return source_bytes(path)
 
 
 def gate_source(repo, rel):
@@ -217,8 +239,8 @@ def split_frontmatter(name, text, short_description):
 
 
 def to_codex(name, text):
-    """The Codex SKILL.md: Codex frontmatter, then the body with /cmd -> $cmd for a command and unchanged
-    for the protocol."""
+    """The Codex SKILL.md: Codex frontmatter, then the body with /cmd -> $cmd and CODEX_LIGHT in its first
+    step for a command, unchanged for the protocol."""
     fields, body = split_frontmatter(name, text, short_description=name != PROTOCOL)
     if name != PROTOCOL:
         protected = {f"\x00{i}\x00": lit for i, lit in enumerate(PROTECTED)}
@@ -227,6 +249,8 @@ def to_codex(name, text):
         body = SLASH.sub(r"$\1", body)
         for key, lit in protected.items():
             body = body.replace(key, lit)
+        body = body.replace(PHASE_0_END, PHASE_0_END + CODEX_LIGHT + (CODEX_NEW if name in ("ddl", "draft") else "")
+                            + (CODEX_SHEET if name == "ddl" else ""), 1)
     head = f"---\nname: {name}\ndescription: {fields['description']}\n"
     if "short-description" in fields:
         head += f"metadata:\n  short-description: {fields['short-description']}\n"
@@ -391,7 +415,7 @@ def generate(repo, version=None):
             continue
         if not path.is_file() or path.suffix != ".md":
             raise SystemExit(f"{rel}: unexpected (protocol/ holds the entry and the operations only)")
-        operations[path.name] = path.read_bytes().decode("utf-8")
+        operations[path.name] = source_bytes(path).decode("utf-8")
     out = {}
     for host, spec in HOSTS.items():
         host_dir = repo / "hosts" / host
@@ -408,9 +432,9 @@ def generate(repo, version=None):
                 raise SystemExit(f"{path.relative_to(repo)}: symlink (refused)")
             if not path.is_file():
                 continue
-            if rel.parent == pathlib.Path(".") and rel.name in implementations + [GUIDANCE] + NOT_DEPLOYED:
+            if rel.parent == pathlib.Path(".") and rel.name in implementations + [GUIDANCE, SONATA] + NOT_DEPLOYED:
                 continue
-            out[f"{spec['adapter']}/{rel.as_posix()}"] = path.read_bytes()
+            out[f"{spec['adapter']}/{rel.as_posix()}"] = source_bytes(path)
         for source, data in gate.items():
             name = pathlib.PurePosixPath(source).name
             gate_copy = f"{spec['adapter']}/hooks/{name}"
@@ -455,6 +479,8 @@ def generate(repo, version=None):
         out[f"{ddl}/{GUIDANCE}"] = out[spec["guidance"]]
         for name, text in aria(texts).items():
             out[f"{ddl}/{ARIA_DIR}/{name}"] = text.encode("utf-8")
+        if (host_dir / SONATA).is_file():  # a symlink was refused above
+            out[f"{ddl}/{SONATA}"] = source_bytes(host_dir / SONATA)
     return out
 
 

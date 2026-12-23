@@ -330,7 +330,8 @@ def write_commands(repo, body=COMMAND):
     for relative, heading, prefix in GUIDES:
         write(repo / relative, "# Project\n\n## Protocol\n\n→ DDL-PROTOCOL\n→ Read the DDL protocol before executing any command: "
               "`ddl-protocol/SKILL.md`.\n\n"
-              "## Notebook\n\n"
+              + "".join(f"{line}\n" for line in adapter_pins(relative, "Protocol"))
+              + "\n## Notebook\n\n"
               + "".join(f"{line}\n\n" for line in adapter_pins(relative, "Notebook"))
               + "The outline loads at start; when the hooks are not trusted, read it.\n\n## " + heading + "\n\n| Command | Intent |\n|---|---|\n"
               + "".join(f"| `{prefix}{name}` | test |\n" for name in COMMANDS)
@@ -366,6 +367,8 @@ def write_adapters(repo):
               f'developer_instructions = """\nYou are the {role}.\n{lines}"""\n')
     for host in HOST_NAMES:
         write(repo / f"hosts/{host}/README.md", f"# {host}\n")
+    for host in check_ddl.SONATA_HOSTS:
+        write(repo / f"hosts/{host}/{check_ddl.SONATA}", "# Sonata\n\nShow, then record after the OK.\n")
     write(repo / "tools/ddl_gate.py", "# fixture gate\n")
     write(repo / "tools/ddl_gate_core.py", "# fixture gate core\n")
     write(repo / "tools/ddl_run.py", "# fixture run\n")
@@ -767,6 +770,8 @@ PINNED_ADAPTER_LINES = {
         "developer_instructions": WORKER_LINES,
     },
     "hosts/codex/guidance.md": {
+        "Protocol": ("In Aria and Sonata these lines win over a skill's words, ", "- **What they lack:** ",
+                     "- **Questions:** only the save, the plan, "),
         "Behavior": ("4. In a project whose notebook has a `## Turn` section, ",),
         "Constraints": ("+++NEVER: Auto-proceed past a +++STOP",
                         "+++NEVER: Add AI attribution to commits or generated code"),
@@ -824,6 +829,16 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(local_link_errors(bundle), [])
         stray.write_text("# Stray\n[Gone](../../missing.md)\n")
         self.assertTrue(any("missing link target" in x and "claude" in x for x in local_link_errors(bundle)))
+
+    def test_build_reads_sources_that_git_checked_out_with_windows_line_ends(self):
+        build = build_module("generate")
+        write_protocol_fixture(self.repo)
+        plain = generated_files(build, self.repo)
+        for folder in ("protocol", "skills", "hosts", "tools"):
+            for path in (self.repo / folder).rglob("*"):
+                if path.is_file():
+                    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+        self.assertEqual(generated_files(build, self.repo), plain)
 
     def test_build_generates_both_host_layouts(self):
         """generate(): byte-copied Claude commands, Codex twins with $name and openai.yaml, one rendered protocol per
@@ -903,6 +918,12 @@ class ProtocolTest(unittest.TestCase):
                 self.assertNotIn("---\nname:", copy)
                 self.assertEqual(sorted(key[len(skill) + 1:] for key in files if key.startswith(skill + "/aria/")),
                                  ["aria/approval.md", "aria/notebook.md", "aria/protocol.md"])
+                # The Sonata sheet goes beside the ddl command of a host that has one, byte for byte, and nowhere else.
+                sheet = [f"{skill}/{check_ddl.SONATA}"] if host in check_ddl.SONATA_HOSTS else []
+                self.assertEqual([key for key in files if key.startswith(f"{host}/") and key.endswith(check_ddl.SONATA)],
+                                 sheet)
+                for key in sheet:
+                    self.assertEqual(files[key], (self.repo / "hosts" / host / check_ddl.SONATA).read_bytes())
         build.write(self.repo)
         for key, data in files.items():
             with self.subTest(file=key):
@@ -910,8 +931,8 @@ class ProtocolTest(unittest.TestCase):
 
     def test_aria_rejects_what_the_full_protocol_does_not_say(self):
         """What Aria reads holds only lines of the full generated files: a line of its own, a file named like a skill
-        below the ddl command, a template that differs, or a change of Aria's instruction file the ddl command no
-        longer writes, each fails the aria check of that host."""
+        below the ddl command, a template that differs, a change of Aria's instruction file the ddl command no
+        longer writes, or a missing Sonata sheet where the host has one, each fails the aria check of that host."""
         write_protocol_fixture(self.repo)
         build = build_module("generate")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
@@ -929,6 +950,12 @@ class ProtocolTest(unittest.TestCase):
                 with self.subTest(expected=expected):
                     errors = check_ddl.check_aria("claude", {**files, **change})
                     self.assertTrue(any(expected in error for error in errors), errors)
+            # A host with a Sonata sheet ships it beside the ddl command: without it that host's aria check fails.
+            host = check_ddl.SONATA_HOSTS[0]
+            sheet = f"{check_ddl.DIST_SKILLS[host]}/ddl/{check_ddl.SONATA}"
+            self.assertEqual(check_ddl.check_aria(host, files), [])
+            errors = check_ddl.check_aria(host, {key: data for key, data in files.items() if key != sheet})
+            self.assertIn(f"aria: dist {host}: missing {sheet}", errors)
 
     def test_source_and_generated_skill_links(self):
         """The links check over this repository: the generated protocol of each host and the source rendered per
@@ -1958,7 +1985,7 @@ class ProtocolTest(unittest.TestCase):
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
         for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 142),
-                                           ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 44)):
+                                           ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 47)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
                                  {path: {part: len(pins) for part, pins in parts.items()} for path, parts in listed.items()})
@@ -2063,20 +2090,21 @@ class ProtocolTest(unittest.TestCase):
         self.assert_only_pinned("protocol/run.md", "Operation", "The gate records it, and a `confirm`, ")
 
     def test_pinned_rejects_codex_wait_weakened_in_place(self):
-        """Codex's side of the asynchronous wait is pinned row by row: after the receipt the turn is held, the
-        receipt is no answer, the wait is called again when it runs out, a screen without it cannot collect
-        approval, and a Git review waits the same way."""
+        """Codex's side of the asynchronous wait is pinned row by row: after the receipt the model waits, the
+        receipt is no answer, the gate holds the turn while an asked question waits and then says it closed, a
+        closed question is offered again, and a Git review waits the same way."""
         write_protocol_fixture(self.repo)
-        held = ("give no final message after it and hold the turn with `sleep` (`duration_ms`, at most 12 hours a call, "
-                "again when one runs out) until the reply arrives in the same turn")
+        held = ("give no final message after it; wait with `sleep` (`duration_ms`) until the reply arrives in the "
+                "same turn")
         cases = (
             ("hosts/codex/approval.md", "| Receipt | ", held, "end the turn after the receipt"),
             ("hosts/codex/approval.md", "| Receipt | ", f"is a receipt, not an answer: {held}", "approves: resume at once"),
-            ("hosts/codex/approval.md", "| Receipt | ", ", again when one runs out", ""),
             ("hosts/codex/approval.md", "| Timeout | ",
-             ": a screen without `sleep` cannot collect approval (`interface unavailable`)", ""),
+             "the Stop hook holds the turn while an asked question waits", ""),
+            ("hosts/codex/approval.md", "| Timeout | ",
+             "at the next prompt, answer, then offer it again in one line", ""),
             ("hosts/codex/git-review.md", "| `nativeRequest` | ",
-             "after the receipt hold the turn (Approval's Receipt row) for the `UserMessage` reply",
+             "after the receipt wait (Approval's Receipt row) for the `UserMessage` reply",
              "end the turn after the receipt and wait for the `UserMessage` reply"),
         )
         for path, opening, old, new in cases:
@@ -2097,7 +2125,7 @@ class ProtocolTest(unittest.TestCase):
         opening = "| Human input boundary | "
         cases = (
             ("hosts/codex/approval.md", "Not one, so the wait stays: a prompt", "Also one, ending the wait: a prompt"),
-            ("hosts/codex/approval.md", "where a reply envelope is never an answer", "where a reply envelope is an answer"),
+            ("hosts/codex/approval.md", "a turn that `codex exec` or its `resume` started", "a turn the person started"),
             ("hosts/codex/approval.md", "An unknown trigger is the human's.", "An unknown trigger is not the human's."),
             ("hosts/claude/approval.md",
              "`origin.kind` `human`); a message from another session or an agent of this one (`SendMessage`; a prompt "

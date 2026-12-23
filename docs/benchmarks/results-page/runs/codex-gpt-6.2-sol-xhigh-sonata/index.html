@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Model results · DDL benchmark</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f6f7fb;
+      --surface: #fff;
+      --ink: #1d2340;
+      --muted: #525d75;
+      --line: #d9dfeb;
+      --accent: #5034ae;
+      --tint: #eeeafd;
+      --frontier: #b83224;
+      font-family: Inter, system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.55; }
+    main { width: min(76rem, 100%); margin: auto; padding: clamp(1rem, 5vw, 3.5rem); }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-family: "Instrument Sans", Inter, system-ui, sans-serif; font-size: clamp(2rem, 6vw, 3.8rem); line-height: 1.08; }
+    h2 { font-size: 1.35rem; }
+    h3 { font-size: 1.1rem; }
+    code { font: 0.9em "IBM Plex Mono", ui-monospace, monospace; }
+    button { font: inherit; cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    .header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+      padding-bottom: 1.75rem;
+    }
+    .benchmark { color: var(--accent); font-weight: 650; margin-bottom: 0.45rem; }
+    .languages { display: flex; gap: 0.25rem; padding: 0.25rem; border: 1px solid var(--line); border-radius: 0.65rem; }
+    .languages button { padding: 0.3rem 0.65rem; color: var(--muted); background: transparent; border: 0; border-radius: 0.35rem; }
+    .languages button[aria-pressed="true"] { background: var(--tint); color: var(--accent); font-weight: 650; }
+    .file-panel, .table-panel, .chart { background: var(--surface); border: 1px solid var(--line); border-radius: 0.9rem; }
+    .file-panel { padding: 1.15rem; margin-bottom: 2rem; }
+    .file-picker input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+    .file-picker label {
+      display: inline-block;
+      padding: 0.45rem 0.8rem;
+      border: 1px solid var(--accent);
+      border-radius: 0.45rem;
+      background: var(--accent);
+      color: white;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .file-picker input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 4px; }
+    #file-message { margin-top: 0.55rem; color: var(--muted); overflow-wrap: anywhere; }
+    #file-message[data-error="true"] { color: #9b273e; }
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem 1rem; margin-bottom: 0.7rem; }
+    .table-panel { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { padding: 0.75rem 1rem; text-align: start; border-bottom: 1px solid var(--line); vertical-align: top; }
+    thead { background: #f0f2f8; color: var(--muted); font-size: 0.875rem; }
+    tbody tr:last-child > * { border-bottom: 0; }
+    td { white-space: nowrap; }
+    tbody th { font-weight: 600; overflow-wrap: anywhere; }
+    .status { display: block; font-size: 0.85rem; font-weight: 400; color: var(--muted); }
+    .charts-section { margin-top: 2rem; }
+    .chart-explanation { color: var(--muted); margin-bottom: 1rem; }
+    .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1rem; }
+    .chart { margin: 0; padding: 1rem; min-width: 0; }
+    .legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; font-size: 0.875rem; color: var(--muted); }
+    .legend span::before { display: inline-block; margin-inline-end: 0.4em; }
+    .legend .frontier::before { content: ""; width: 1.15em; height: 3px; vertical-align: middle; background: var(--frontier); }
+    .legend .other::before { content: "●"; color: #5f6e88; }
+    .plot-area { margin: 0.9rem 1.2rem 0 2.7rem; }
+    .axis-title { color: var(--muted); font-size: 0.8rem; }
+    .plot-axis-title { text-align: center; margin-top: 1.6rem; }
+    .plot { position: relative; height: 11.5rem; margin-top: 0.6rem; border-left: 1px solid #909bb2; border-bottom: 1px solid #909bb2; }
+    .frontier-line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .grid-line { position: absolute; pointer-events: none; }
+    .grid-line.x { top: 0; bottom: 0; border-left: 1px solid var(--line); }
+    .grid-line.y { left: 0; right: 0; border-top: 1px solid var(--line); }
+    .tick { position: absolute; color: var(--muted); font: 0.725rem Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .x .tick { top: calc(100% + 0.45rem); transform: translateX(-50%); }
+    .y .tick { right: calc(100% + 0.4rem); transform: translateY(-50%); }
+    .point {
+      position: absolute;
+      transform: translate(-50%, 50%);
+      width: 1.6rem;
+      height: 1.6rem;
+      display: grid;
+      place-items: center;
+      border: 0;
+      padding: 0;
+      background: none;
+      border-radius: 50%;
+    }
+    .point::before { content: ""; width: 0.65rem; height: 0.65rem; border-radius: 50%; background: #5f6e88; box-shadow: 0 0 0 2px white; }
+    .point.frontier { z-index: 2; }
+    .point.frontier::before { border-radius: 1px; transform: rotate(45deg); background: var(--frontier); }
+    .point:is(:hover, :focus-visible) { z-index: 3; background: var(--tint); }
+    .frontier-label {
+      position: absolute;
+      z-index: 1;
+      transform: translate(0.7rem, 50%);
+      width: max-content;
+      max-width: calc(50% - 0.7rem);
+      padding: 0.05rem 0.2rem;
+      border-radius: 0.2rem;
+      background: var(--surface);
+      color: var(--frontier);
+      font-size: 0.8rem;
+      font-weight: 650;
+      line-height: 1.2;
+      overflow-wrap: anywhere;
+      pointer-events: none;
+    }
+    .frontier-label.left-of-point { transform: translate(calc(-100% - 0.7rem), 50%); text-align: end; }
+    .point-info, .chart-empty { margin-top: 0.85rem; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+    .point-info { min-height: 2.8em; }
+    .point-info span { display: block; }
+    .chart-data { margin-top: 1rem; }
+    .chart-data summary { cursor: pointer; color: var(--accent); font-weight: 600; width: fit-content; }
+    .chart-data .table-panel { margin-top: 0.6rem; }
+    @media (max-width: 36rem) { th, td { padding-inline: 0.65rem; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="header">
+      <div>
+        <p class="benchmark" data-text="benchmark">DDL benchmark</p>
+        <h1 data-text="title">Model results</h1>
+      </div>
+      <div class="languages" role="group" id="languages" aria-label="Language">
+        <button type="button" id="english" lang="en" aria-pressed="true">English</button>
+        <button type="button" id="japanese" lang="ja" aria-pressed="false">日本語</button>
+      </div>
+    </header>
+    <div class="file-panel">
+      <div class="file-picker">
+        <input type="file" id="results-file" accept=".json,application/json" aria-describedby="file-message">
+        <label for="results-file" data-text="choose">Choose results.json</label>
+      </div>
+      <p id="file-message" role="status">Choose the results file from the repository to see the benchmark.</p>
+      <noscript>Enable JavaScript to load results.json. results.json を読み込むには JavaScript を有効にしてください。</noscript>
+    </div>
+    <div id="results" hidden>
+      <section aria-labelledby="summary-heading">
+        <header class="section-head"><h2 id="summary-heading" data-text="summary">Lowest passing efforts</h2></header>
+        <div class="table-panel" id="summary-table"></div>
+      </section>
+      <section class="charts-section" aria-labelledby="charts-heading">
+        <header class="section-head">
+          <h2 id="charts-heading" data-text="charts">Cost and quality</h2>
+          <div class="legend">
+            <span class="frontier" data-text="frontier">Pareto frontier</span>
+            <span class="other" data-text="other">Other pass</span>
+          </div>
+        </header>
+        <p class="chart-explanation" data-text="frontierNote"></p>
+        <div class="charts" id="charts"></div>
+        <details class="chart-data" id="chart-data" hidden>
+          <summary data-text="chartData">View passing runs</summary>
+          <div class="table-panel" id="runs-table"></div>
+        </details>
+      </section>
+    </div>
+  </main>
+  <script>
+    "use strict";
+
+    const copy = {
+      en: {
+        benchmark: "DDL benchmark", title: "Model results", language: "Language",
+        choose: "Choose results.json", prompt: "Choose the results file from the repository to see the benchmark.",
+        loading: "Reading the results file…", unreadable: "Couldn’t read the file. Choose results.json again.",
+        invalid: "This file doesn’t have the expected results format. Choose a valid results.json.",
+        empty: "No results yet.", loaded: file => "Loaded " + file,
+        summary: "Lowest passing efforts", model: "Model", effort: "Effort", lowest: "Lowest passing effort",
+        tokens: "Tokens", time: "Elapsed time", quality: "Quality", reference: "Reference",
+        measured: "Measured", pending: "Pending", unmeasured: "Unmeasured", notCallable: "Unavailable to run",
+        noPass: "No recorded pass", unavailable: "Unavailable",
+        charts: "Cost and quality", tokensChart: "Tokens vs. quality", timeChart: "Time vs. quality",
+        timeAxis: "Elapsed time (min)", frontier: "Pareto frontier", other: "Other pass",
+        frontierNote: "On each frontier, no other passing run has both lower or equal cost and higher or equal quality with an improvement in either measure.",
+        chartEmpty: "No passing runs with both measurements.",
+        inspect: "Select a point for the model, effort, and measurements.",
+        chartData: "View passing runs", tokenFrontier: "Tokens frontier", timeFrontier: "Time frontier",
+        onFrontier: "On frontier", offFrontier: "Off frontier",
+        min: " min", sec: " s"
+      },
+      ja: {
+        benchmark: "DDL ベンチマーク", title: "モデル別の結果", language: "言語",
+        choose: "results.json を選択", prompt: "リポジトリの結果ファイルを選ぶと、ベンチマークの結果が表示されます。",
+        loading: "結果ファイルを読み込んでいます…", unreadable: "ファイルを読み込めませんでした。results.json を選び直してください。",
+        invalid: "結果ファイルの形式が正しくありません。有効な results.json を選んでください。",
+        empty: "結果はまだありません。", loaded: file => file + " を読み込みました",
+        summary: "合格した最低の推論レベル", model: "モデル", effort: "推論レベル", lowest: "合格した最低レベル",
+        tokens: "トークン数", time: "所要時間", quality: "品質", reference: "参考",
+        measured: "測定済み", pending: "測定待ち", unmeasured: "未測定", notCallable: "実行不可",
+        noPass: "合格の記録なし", unavailable: "データなし",
+        charts: "コストと品質", tokensChart: "トークン数と品質", timeChart: "所要時間と品質",
+        timeAxis: "所要時間（分）", frontier: "パレートフロンティア", other: "その他の合格",
+        frontierNote: "コストが同じか低く、品質が同じか高い合格結果のうち、どちらか一方でも上回る結果がなければ、フロンティアに入ります。",
+        chartEmpty: "両方の測定値がそろった合格結果はありません。",
+        inspect: "点を選ぶと、モデル、推論レベル、測定値が表示されます。",
+        chartData: "合格した試行のデータを表示", tokenFrontier: "トークン数のフロンティア", timeFrontier: "所要時間のフロンティア",
+        onFrontier: "該当", offFrontier: "非該当",
+        min: "分", sec: "秒"
+      }
+    };
+
+    const byId = id => document.getElementById(id);
+    const labels = document.querySelectorAll("[data-text]");
+    const fileInput = byId("results-file");
+    let language = "en";
+    let data = null;
+    let fileName = "";
+    let message = "prompt";
+    let selection = 0;
+
+    function element(tag, className, content) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (content !== undefined) node.textContent = content;
+      return node;
+    }
+
+    function parseResults(source) {
+      const input = JSON.parse(source);
+      const isLabel = value => typeof value === "string" && value.trim().length > 0;
+      const notCallable = input?.notCallable ?? [];
+      if (!Array.isArray(input?.rows) || !Array.isArray(notCallable) || !notCallable.every(isLabel)) {
+        throw new TypeError("Expected model rows and optional unavailable models");
+      }
+      const runs = [];
+      const models = input.rows.map(row => {
+        if (!isLabel(row?.model) || !Array.isArray(row.efforts) || !row.efforts.every(isLabel) ||
+            !Array.isArray(row.pairs) || !row.pairs.every(pair => isLabel(pair?.effort) && isLabel(pair.result))) {
+          throw new TypeError("Expected a model, its ordered efforts, and run results");
+        }
+        const passing = row.pairs.filter(pair => pair.result === "pass");
+        // Follow the order given for the model, including new effort names.
+        const efforts = [...row.efforts, ...passing.map(pair => pair.effort)];
+        const firstEffort = efforts.find(effort => passing.some(pair => pair.effort === effort));
+        const firstPass = passing.find(pair => pair.effort === firstEffort);
+        runs.push(...passing.map(pair => ({ ...pair, model: row.model })));
+        return { model: row.model, status: row.status, firstPass };
+      });
+      for (const model of notCallable) models.push({ model, status: "notCallable" });
+      return { models, runs };
+    }
+
+    async function loadFile() {
+      const file = fileInput.files[0];
+      if (!file) return;
+      fileInput.value = "";
+      const current = ++selection;
+      data = null;
+      message = "loading";
+      render();
+
+      let source;
+      try {
+        source = await file.text();
+      } catch {
+        if (current === selection) {
+          message = "unreadable";
+          render();
+        }
+        return;
+      }
+      if (current !== selection) return;
+      try {
+        data = parseResults(source);
+        fileName = file.name;
+        message = data.models.length ? "loaded" : "empty";
+      } catch {
+        message = "invalid";
+      }
+      render();
+    }
+
+    const number = value => new Intl.NumberFormat(language).format(value);
+    const hasCost = value => Number.isFinite(value) && value >= 0;
+
+    function time(seconds, t) {
+      if (!hasCost(seconds)) return t.unavailable;
+      const minutes = Math.floor(seconds / 60);
+      const remaining = seconds % 60;
+      const parts = [];
+      if (minutes) parts.push(number(minutes) + t.min);
+      if (remaining || !minutes) parts.push(number(remaining) + t.sec);
+      return parts.join(language === "ja" ? "" : " ");
+    }
+
+    function measurements(run, t) {
+      return [
+        hasCost(run.tokens) ? number(run.tokens) : t.unavailable,
+        time(run.seconds, t),
+        Number.isFinite(run.quality) ? number(run.quality) : t.unavailable
+      ];
+    }
+
+    function modelLabel(model, status, t) {
+      const cell = element("th", "", model);
+      cell.scope = "row";
+      if (["reference", "measured", "pending", "unmeasured", "notCallable"].includes(status)) {
+        cell.append(element("span", "status", t[status]));
+      }
+      return cell;
+    }
+
+    function table(headers, rows, label) {
+      const result = element("table");
+      result.setAttribute("aria-label", label);
+      const heading = element("tr");
+      for (const name of headers) {
+        const cell = element("th", "", name);
+        cell.scope = "col";
+        heading.append(cell);
+      }
+      const head = element("thead");
+      const body = element("tbody");
+      head.append(heading);
+      for (const [firstCell, ...values] of rows) {
+        const row = element("tr");
+        row.append(firstCell, ...values.map(value => element("td", "", value)));
+        body.append(row);
+      }
+      result.append(head, body);
+      return result;
+    }
+
+    function compare(runs, metric) {
+      const points = runs.filter(run => hasCost(run[metric]) && Number.isFinite(run.quality));
+      return points.map(run => ({
+        run,
+        frontier: !points.some(other => other[metric] <= run[metric] && other.quality >= run.quality &&
+          (other[metric] < run[metric] || other.quality > run.quality))
+      }));
+    }
+
+    function scale(values, minimum = -Infinity) {
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const padding = (max - min) * 0.08 || Math.max(1, Math.abs(max) * 0.08);
+      const step = (max - min + 2 * padding) / 3;
+      const magnitude = 10 ** Math.floor(Math.log10(step));
+      const interval = magnitude * [1, 2, 2.5, 5, 10].find(multiplier => multiplier * magnitude >= step);
+      const start = Math.max(minimum, Math.floor((min - padding) / interval) * interval);
+      const end = Math.ceil((max + padding) / interval) * interval;
+      return {
+        ticks: Array.from({ length: Math.round((end - start) / interval) + 1 }, (_, index) => start + index * interval),
+        position: value => 100 * (value - start) / (end - start)
+      };
+    }
+
+    function addTicks(plot, axis, direction, formatter) {
+      for (const tick of axis.ticks) {
+        const line = element("div", "grid-line " + direction);
+        line.style[direction === "x" ? "left" : "bottom"] = axis.position(tick) + "%";
+        line.append(element("span", "tick", formatter.format(tick)));
+        line.setAttribute("aria-hidden", "true");
+        plot.append(line);
+      }
+    }
+
+    function addFrontierLine(plot, coordinates) {
+      if (coordinates.length < 2) return;
+      const line = element("canvas", "frontier-line");
+      line.setAttribute("aria-hidden", "true");
+      line.width = 960;
+      line.height = 440;
+      const pen = line.getContext("2d");
+      if (!pen) return;
+      pen.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--frontier").trim();
+      pen.lineWidth = 7;
+      pen.lineJoin = "round";
+      coordinates.sort((a, b) => a[0] - b[0]);
+      const [[left, bottom], ...rest] = coordinates;
+      pen.beginPath();
+      pen.moveTo(left * line.width / 100, (100 - bottom) * line.height / 100);
+      for (const [nextLeft, nextBottom] of rest) {
+        pen.lineTo(nextLeft * line.width / 100, (100 - nextBottom) * line.height / 100);
+      }
+      pen.stroke();
+      plot.append(line);
+    }
+
+    function chart(points, metric, t) {
+      const isTime = metric === "seconds";
+      const figure = element("figure", "chart");
+      const heading = element("h3", "", isTime ? t.timeChart : t.tokensChart);
+      heading.id = metric + "-chart-heading";
+      figure.setAttribute("aria-labelledby", heading.id);
+      const caption = element("figcaption");
+      caption.append(heading);
+      figure.append(caption);
+      if (!points.length) {
+        figure.append(element("p", "chart-empty", t.chartEmpty));
+        return figure;
+      }
+
+      const cost = run => isTime ? run.seconds / 60 : run.tokens;
+      const x = scale(points.map(point => cost(point.run)), 0);
+      const y = scale(points.map(point => point.run.quality));
+      const area = element("div", "plot-area");
+      const plot = element("div", "plot");
+      const info = element("p", "point-info", t.inspect);
+      info.setAttribute("aria-live", "polite");
+      const xLabels = new Intl.NumberFormat(language, { notation: "compact", maximumSignificantDigits: 4 });
+      const yLabels = new Intl.NumberFormat(language, { maximumSignificantDigits: 5 });
+      addTicks(plot, x, "x", xLabels);
+      addTicks(plot, y, "y", yLabels);
+
+      const positions = new Map();
+      for (const point of points) {
+        const key = [cost(point.run), point.run.quality].join(",");
+        if (!positions.has(key)) positions.set(key, []);
+        positions.get(key).push(point);
+      }
+      const frontierCoordinates = [];
+      for (const matched of positions.values()) {
+        const { run, frontier } = matched[0];
+        const point = element("button", frontier ? "point frontier" : "point");
+        point.type = "button";
+        const left = x.position(cost(run));
+        const bottom = y.position(run.quality);
+        point.style.left = left + "%";
+        point.style.bottom = bottom + "%";
+        if (frontier) {
+          frontierCoordinates.push([left, bottom]);
+          const label = element("span", left > 50 ? "frontier-label left-of-point" : "frontier-label");
+          label.textContent = [...new Set(matched.map(({ run: item }) => item.model))].join(" / ");
+          label.style.left = point.style.left;
+          label.style.bottom = point.style.bottom;
+          label.setAttribute("aria-hidden", "true");
+          plot.append(label);
+        }
+        const details = matched.map(({ run: item }) => {
+          const [tokens, elapsed, quality] = measurements(item, t);
+          return [item.model + " / " + item.effort, (isTime ? t.time + " " + elapsed : t.tokens + " " + tokens),
+            t.quality + " " + quality, frontier ? t.frontier : t.other].join(" · ");
+        });
+        point.setAttribute("aria-label", details.join(". "));
+        const inspect = () => info.replaceChildren(...details.map(detail => element("span", "", detail)));
+        for (const event of ["focus", "click", "pointerenter"]) point.addEventListener(event, inspect);
+        plot.append(point);
+      }
+      addFrontierLine(plot, frontierCoordinates);
+      area.append(element("div", "axis-title", t.quality), plot,
+        element("div", "axis-title plot-axis-title", isTime ? t.timeAxis : t.tokens));
+      figure.append(area, info);
+      return figure;
+    }
+
+    function renderResults(t) {
+      const summaryRows = data.models.map(({ model, status, firstPass }) => {
+        const cell = modelLabel(model, firstPass && status === "measured" ? "" : status, t);
+        if (firstPass) return [cell, firstPass.effort, ...measurements(firstPass, t)];
+        return [cell, t.noPass, "—", "—", "—"];
+      });
+      byId("summary-table").replaceChildren(table(
+        [t.model, t.lowest, t.tokens, t.time, t.quality], summaryRows, t.summary
+      ));
+
+      const tokens = compare(data.runs, "tokens");
+      const elapsed = compare(data.runs, "seconds");
+      byId("charts").replaceChildren(chart(tokens, "tokens", t), chart(elapsed, "seconds", t));
+
+      const tokenFrontier = new Map(tokens.map(point => [point.run, point.frontier]));
+      const timeFrontier = new Map(elapsed.map(point => [point.run, point.frontier]));
+      function standing(frontier, run) {
+        if (!frontier.has(run)) return t.unavailable;
+        return frontier.get(run) ? t.onFrontier : t.offFrontier;
+      }
+      byId("chart-data").hidden = !data.runs.length;
+      const passingRows = data.runs.map(run => [
+        modelLabel(run.model, "", t), run.effort, ...measurements(run, t),
+        standing(tokenFrontier, run), standing(timeFrontier, run)
+      ]);
+      byId("runs-table").replaceChildren(table(
+        [t.model, t.effort, t.tokens, t.time, t.quality, t.tokenFrontier, t.timeFrontier],
+        passingRows, t.chartData
+      ));
+    }
+
+    function render() {
+      const t = copy[language];
+      document.documentElement.lang = language;
+      document.title = t.title + " · " + t.benchmark;
+      byId("languages").setAttribute("aria-label", t.language);
+      byId("english").setAttribute("aria-pressed", String(language === "en"));
+      byId("japanese").setAttribute("aria-pressed", String(language === "ja"));
+      for (const node of labels) node.textContent = t[node.dataset.text];
+      const alert = byId("file-message");
+      alert.textContent = message === "loaded" ? t.loaded(fileName) : t[message];
+      alert.dataset.error = String(message === "invalid" || message === "unreadable");
+      byId("results").hidden = !data?.models.length;
+      if (data?.models.length) renderResults(t);
+    }
+
+    byId("english").addEventListener("click", () => { language = "en"; render(); });
+    byId("japanese").addEventListener("click", () => { language = "ja"; render(); });
+    fileInput.addEventListener("change", loadFile);
+    render();
+  </script>
+</body>
+</html>

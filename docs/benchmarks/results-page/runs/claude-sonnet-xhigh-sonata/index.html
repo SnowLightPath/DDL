@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which model, at which effort?</title>
+<link rel="icon" href="data:,">
+<style>
+/* Colours and type, copied from experience/tokens.css. Only these two blocks write a colour or a type value. */
+:root {
+  color-scheme: light;
+  --md-ref-typeface-brand: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --md-ref-typeface-plain: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --md-sys-typescale-headline-medium-size: 1.75rem;
+  --md-sys-typescale-headline-medium-line-height: 2.25rem;
+  --md-sys-typescale-headline-medium-weight: 400;
+  --md-sys-typescale-title-medium-size: 1rem;
+  --md-sys-typescale-title-medium-line-height: 1.5rem;
+  --md-sys-typescale-title-medium-weight: 500;
+  --md-sys-typescale-body-medium-size: 0.875rem;
+  --md-sys-typescale-body-medium-line-height: 1.25rem;
+  --md-sys-typescale-body-medium-weight: 400;
+  --md-sys-typescale-label-medium-size: 0.75rem;
+  --md-sys-typescale-label-medium-weight: 500;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-state-focus-indicator-thickness: 3px;
+  --md-sys-state-focus-indicator-outer-offset: 2px;
+  --md-sys-color-primary: #5050b0;
+  --md-sys-color-on-primary: #f4f1ff;
+  --md-sys-color-surface: #f2f7ff;
+  --md-sys-color-on-surface: #292f36;
+  --md-sys-color-on-surface-variant: #565c64;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #eaf1fb;
+  --md-sys-color-outline: #71777f;
+  --md-sys-color-outline-variant: #a7aeb6;
+  --md-sys-color-error: #b41340;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --md-sys-color-primary: #a5a5ff;
+    --md-sys-color-on-primary: #211d80;
+    --md-sys-color-surface: #080f15;
+    --md-sys-color-on-surface: #e8eef7;
+    --md-sys-color-on-surface-variant: #a5acb4;
+    --md-sys-color-surface-container-lowest: #000000;
+    --md-sys-color-surface-container-low: #0d141b;
+    --md-sys-color-outline: #70767e;
+    --md-sys-color-outline-variant: #424950;
+    --md-sys-color-error: #ff6e84;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-ref-typeface-plain);
+  font-size: var(--md-sys-typescale-body-medium-size);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+  font-weight: var(--md-sys-typescale-body-medium-weight);
+}
+main { max-width: 64rem; margin: 0 auto; padding: 16px 16px 48px; }
+h1 {
+  font-family: var(--md-ref-typeface-brand);
+  font-size: var(--md-sys-typescale-headline-medium-size);
+  line-height: var(--md-sys-typescale-headline-medium-line-height);
+  font-weight: var(--md-sys-typescale-headline-medium-weight);
+  margin: 8px 0;
+}
+figcaption {
+  font-size: var(--md-sys-typescale-title-medium-size);
+  line-height: var(--md-sys-typescale-title-medium-line-height);
+  font-weight: var(--md-sys-typescale-title-medium-weight);
+}
+.quiet { color: var(--md-sys-color-on-surface-variant); }
+.languages { display: flex; justify-content: flex-end; gap: 8px; }
+button, .file {
+  font: inherit;
+  color: var(--md-sys-color-primary);
+  background: transparent;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-small);
+  padding: 6px 12px;
+  cursor: pointer;
+}
+button[aria-pressed="true"] { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+button.model { border: 0; padding: 2px 0; text-decoration: underline; }
+button:focus-visible, .file:focus-within, .point:focus-visible {
+  outline: var(--md-sys-state-focus-indicator-thickness) solid var(--md-sys-color-primary);
+  outline-offset: var(--md-sys-state-focus-indicator-outer-offset);
+}
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--md-sys-color-outline-variant); white-space: nowrap; }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+tr[data-row] { cursor: pointer; }
+.detail td { white-space: normal; background: var(--md-sys-color-surface-container-low); }
+.detail ul { margin: 0; padding-left: 16px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 16px; margin-top: 24px; }
+figure { margin: 0; padding: 12px; background: var(--md-sys-color-surface-container-low); border-radius: var(--md-sys-shape-corner-medium); }
+svg { display: block; width: 100%; height: auto; }
+svg text {
+  fill: var(--md-sys-color-on-surface-variant);
+  font-size: var(--md-sys-typescale-label-medium-size);
+  font-weight: var(--md-sys-typescale-label-medium-weight);
+}
+svg text.name {
+  fill: var(--md-sys-color-on-surface);
+  paint-order: stroke;
+  stroke: var(--md-sys-color-surface-container-low);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.grid { stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.line { fill: none; stroke: var(--md-sys-color-error); stroke-width: 3; }
+.on { fill: var(--md-sys-color-error); stroke: var(--md-sys-color-surface-container-low); stroke-width: 2; }
+.off { fill: var(--md-sys-color-surface-container-low); stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.reach { fill: transparent; }
+.notice { margin-top: 16px; padding: 32px 16px; text-align: center; border: 1px dashed var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-medium); }
+.file { display: inline-block; }
+.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#tip {
+  position: absolute;
+  z-index: 1;
+  max-width: min(22rem, calc(100vw - 16px));
+  padding: 6px 10px;
+  pointer-events: none;
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-small);
+}
+</style>
+</head>
+<body>
+<main id="app"><noscript>This page needs JavaScript to show results.json.</noscript></main>
+<div id="tip" role="tooltip" hidden></div>
+<script>
+'use strict';
+
+const TEXT = {
+  en: {
+    name: 'English',
+    title: 'Which model, at which effort?',
+    loading: 'Loading results.json…',
+    task: v => `Task: ${v}.`,
+    measured: v => `Measured ${v}`,
+    comma: ', ', stop: '.', space: ' ',
+    columns: ['Model', 'Works from', 'Quality', 'Tokens', 'Time'],
+    hint: 'Choose a model to see every effort.',
+    status: { reference: 'reference', pending: 'Pending', unmeasured: 'Not measured' },
+    incomplete: 'Did not complete',
+    noRecord: 'No record',
+    notCallable: 'Could not be called: ',
+    chart: { tokens: 'Quality by tokens', seconds: 'Quality by time' },
+    axis: { tokens: 'Tokens (fewer is better)', seconds: 'Time (shorter is better)' },
+    quality: 'Quality',
+    legend: 'Filled points are on the Pareto frontier: no other run is at least as cheap and at least as good, and better in one of the two. Hollow points are beaten by another run.',
+    onFrontier: 'on the frontier',
+    passed: 'Passed',
+    failed: 'Did not pass',
+    at: step => ` at ${step}`,
+    colon: ': ',
+    aside: v => ` (${v})`,
+    facts: {
+      draft: v => `draft ${v}`, realize: v => `realize ${v}`, quality: v => `quality ${v}`, tokens: v => `${v} tokens`,
+      seconds: v => v, corrections: v => `corrections ${v}`, refused: v => `refused ${v}`,
+    },
+    choose: 'Choose results.json to show the results',
+    button: 'Choose results.json',
+    drop: 'or drop the file on this page',
+    missing: 'results.json was not found.',
+    unreadable: why => `results.json could not be read: ${why}.`,
+    noRows: 'it has no "rows" list',
+    badRow: n => `row ${n} is not a model entry`,
+    empty: 'No results yet.',
+    noPass: 'No passing run to plot yet.',
+    noCost: 'No passing run has this number.',
+  },
+  ja: {
+    name: '日本語',
+    title: 'どのモデルを、どの推論エフォートで？',
+    loading: 'results.json を読み込んでいます…',
+    task: v => `タスク: ${v}。`,
+    measured: v => `計測日 ${v}`,
+    comma: '、', stop: '。', space: '',
+    columns: ['モデル', '使える最低エフォート', '品質', 'トークン', '時間'],
+    hint: 'モデル名を選ぶと、すべてのエフォートが開きます。',
+    status: { reference: 'リファレンス', pending: '保留中', unmeasured: '未計測' },
+    incomplete: '完了できず',
+    noRecord: '記録なし',
+    notCallable: '呼び出せなかったモデル: ',
+    chart: { tokens: 'トークンと品質', seconds: '時間と品質' },
+    axis: { tokens: 'トークン（少ないほど良い）', seconds: '時間（短いほど良い）' },
+    quality: '品質',
+    legend: '塗りつぶした点はパレートフロンティア上の実行です。コストが同じか低く、品質が同じか高く、どちらかで上回る実行がほかにありません。白抜きの点には、それを上回る実行があります。',
+    onFrontier: 'フロンティア上',
+    passed: '合格',
+    failed: '不合格',
+    at: step => `（停止: ${step}）`,
+    colon: ': ',
+    aside: v => `（${v}）`,
+    facts: {
+      draft: v => `draft ${v}`, realize: v => `realize ${v}`, quality: v => `品質 ${v}`, tokens: v => `${v} トークン`,
+      seconds: v => v, corrections: v => `修正 ${v}`, refused: v => `拒否 ${v}`,
+    },
+    choose: 'results.json を選ぶと結果が表示されます',
+    button: 'results.json を選ぶ',
+    drop: 'このページにファイルをドロップしても表示できます',
+    missing: 'results.json が見つかりませんでした。',
+    unreadable: why => `results.json を読み込めませんでした: ${why}。`,
+    noRows: '"rows" の一覧がありません',
+    badRow: n => `${n} 番目の行がモデルの項目ではありません`,
+    empty: 'まだ結果はありません。',
+    noPass: '合格した実行はまだありません。',
+    noCost: '合格した実行に、この数値の記録がありません。',
+  },
+};
+
+const finite = v => typeof v === 'number' && Number.isFinite(v);
+const safe = v =>String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const amount = n => (finite(n) ? n.toLocaleString('en-US') : '—');
+const capital = s => String(s || '').replace(/^./, c => c.toUpperCase());
+
+function duration(seconds, lang) {
+  if (!finite(seconds)) return '—';
+  const whole = Math.round(seconds);
+  const minutes = Math.floor(whole / 60);
+  const rest = String(whole % 60).padStart(2, '0');
+  return lang === 'ja' ? `${minutes}分${rest}秒` : `${minutes}m ${rest}s`;
+}
+
+/* One entry per model, in the order the table shows them. */
+function summaries(data) {
+  const order = { passes: 0, incomplete: 1, pending: 2, unmeasured: 3, none: 4 };
+  return data.rows.map(row => {
+    const pairs = row.pairs || [];
+    const passed = p => p.result === 'pass';
+    const atStart = pairs.filter(p => p.effort === row.from);
+    /* A starting effort whose own run did not pass is not believed. */
+    const from = row.from && (!atStart.length || atStart.some(passed)) ? row.from : null;
+    let state = 'passes';
+    if (!from) {
+      if (row.status === 'pending') state = 'pending';
+      else if (pairs.length) state = pairs.some(passed) ? 'none' : 'incomplete';
+      else state = row.status === 'unmeasured' ? 'unmeasured' : 'none';
+    }
+    const listed = row.efforts || [];
+    const efforts = [...new Set([...listed, ...pairs.map(p => p.effort)])];
+    return {
+      name: row.model,
+      host: capital(row.host),
+      status: row.status,
+      from,
+      state,
+      run: (from && atStart.find(passed)) || {},
+      efforts: efforts.map(effort => ({ effort, pairs: pairs.filter(p => p.effort === effort) })),
+    };
+  }).sort((a, b) => {
+    const cost = m => (finite(m.run.tokens) ? m.run.tokens : Number.MAX_VALUE);
+    return order[a.state] - order[b.state] || (a.state === 'passes' ? cost(a) - cost(b) : 0);
+  });
+}
+
+/* The words of one table row. */
+function cells(m, lang) {
+  const t = TEXT[lang];
+  const said = m.status === 'measured' || (!m.from && (m.status === 'pending' || m.status === 'unmeasured'));
+  const tag = said || !m.status ? '' : (Object.hasOwn(t.status, m.status) ? t.status[m.status] : m.status);
+  const without = { incomplete: t.incomplete, pending: t.status.pending, unmeasured: t.status.unmeasured, none: t.noRecord };
+  return {
+    name: m.name,
+    host: m.host,
+    tag,
+    works: m.from || without[m.state],
+    quality: finite(m.run.quality) ? String(m.run.quality) : '—',
+    tokens: amount(m.run.tokens),
+    time: duration(m.run.seconds, lang),
+  };
+}
+
+function headline(data, lang) {
+  const t = TEXT[lang];
+  const task = data.problem ? t.task(data.problem) : '';
+  const when = [data.generated ? t.measured(data.generated) : '', data.ddl ? `DDL ${data.ddl}` : ''].filter(Boolean).join(t.comma);
+  return [task, when && when + t.stop].filter(Boolean).join(t.space);
+}
+
+function uncalled(data, lang) {
+  const names = Array.isArray(data.notCallable) ? data.notCallable : [];
+  return names.length ? TEXT[lang].notCallable + names.join(', ') : '';
+}
+
+function facts(pair, lang) {
+  const t = TEXT[lang];
+  const shown = { tokens: amount, seconds: v => duration(v, lang) };
+  return Object.keys(t.facts)
+    .filter(key => finite(pair[key]))
+    .map(key => t.facts[key](shown[key] ? shown[key](pair[key]) : pair[key]))
+    .join(t.comma);
+}
+
+function describe(pair, lang) {
+  const t = TEXT[lang];
+  const known = facts(pair, lang);
+  if (pair.result === 'pass') return t.passed + (known ? t.colon + known : '');
+  return t.failed + (pair.step ? t.at(pair.step) : '') + (pair.reason ? t.colon + pair.reason : '') + (known ? t.aside(known) : '');
+}
+
+function passingRuns(data) {
+  return data.rows.flatMap(row => (row.pairs || [])
+    .filter(p => p.result === 'pass' && finite(p.quality))
+    .map(p => ({ name: `${row.model} ${p.effort}`, quality: p.quality, tokens: p.tokens, seconds: p.seconds })));
+}
+
+/* A run stays on the frontier unless another is at least as cheap and as good, and better in one of the two. */
+function frontier(runs, cost) {
+  return runs
+    .filter(p => !runs.some(q => q[cost] <= p[cost] && q.quality >= p.quality && (q[cost] < p[cost] || q.quality > p.quality)))
+    .sort((a, b) => a[cost] - b[cost]);
+}
+
+function range(values) {
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const margin = (high - low) * 0.2 || Math.max(Math.abs(high) * 0.1, 1);
+  return [Math.max(0, low - margin), high + margin];
+}
+
+function ticks([low, high], cost) {
+  const raw = (high - low) / 5;
+  const size = 10 ** Math.floor(Math.log10(raw));
+  const steps = cost === 'seconds'
+    ? [1, 5, 10, 30, 60, 120, 300, 600, 900, 1800, 3600, Math.ceil(raw / 3600) * 3600]
+    : [1, 2, 5, 10].map(n => n * size);
+  const step = steps.find(s => s >= raw);
+  const out = [];
+  for (let v = Math.ceil(low / step) * step; v <= high; v += step) out.push(Number(v.toPrecision(12)));
+  return out;
+}
+
+function tickName(value, cost, lang) {
+  if (cost === 'seconds') {
+    const [minute, second] = lang === 'ja' ? ['分', '秒'] : ['m', 's'];
+    return value < 60 ? `${value}${second}` : `${Number((value / 60).toFixed(1))}${minute}`;
+  }
+  if (cost !== 'tokens') return String(value);
+  if (value >= 1e6) return `${Number((value / 1e6).toFixed(2))}M`;
+  return value >= 1000 ? `${Number((value / 1000).toFixed(1))}k` : String(value);
+}
+
+/* Whether the stretch of line from a to b passes through the area, the line's own thickness included. */
+function crosses(a, b, area) {
+  let from = 0;
+  let to = 1;
+  for (const [at, move, low, high] of [[a.x, b.x - a.x, area.left - 2, area.right + 2], [a.y, b.y - a.y, area.top - 2, area.bottom + 2]]) {
+    if (!move) {
+      if (at <= low || at >= high) return false;
+      continue;
+    }
+    const one = (low - at) / move;
+    const two = (high - at) / move;
+    from = Math.max(from, Math.min(one, two));
+    to = Math.min(to, Math.max(one, two));
+  }
+  return from < to;
+}
+
+/* Writes names beside their points. A run on the line is always named; another is left to the tooltip when there is no room. */
+function placeNames(points, box, line) {
+  const dots = points.map(p => ({ owner: p, left: p.x - 7, right: p.x + 7, top: p.y - 7, bottom: p.y + 7 }));
+  const written = [];
+  const meets = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const struck = area => line.some((to, i) => i > 0 && crosses(line[i - 1], to, area));
+  return points.map(p => {
+    const width = p.name.length * 6.8;
+    const right = dy => ({ x: p.x + 10, y: p.y + 4 + dy, anchor: 'start', left: p.x + 10 });
+    const left = dy => ({ x: p.x - 10, y: p.y + 4 + dy, anchor: 'end', left: p.x - 10 - width });
+    const middle = y => {
+      const start = Math.max(box.left, Math.min(p.x - width / 2, box.right - width));
+      return { x: start + width / 2, y, anchor: 'middle', left: start };
+    };
+    let choices;
+    if (p.kept) {
+      /* A rising line leaves the upper left and the lower right of each of its points clear. */
+      choices = [left(-6), right(8), left(0), right(0)];
+      for (let step = 14; step <= box.bottom - box.top; step += 14) {
+        choices.push(left(-step), right(step), left(step), right(-step), middle(p.y - 11 - step), middle(p.y + 19 + step));
+      }
+    } else {
+      const beside = [right(0), left(0)];
+      if (p.x > (box.left + box.right) / 2) beside.reverse();
+      choices = [...beside, middle(p.y - 11), middle(p.y + 19)];
+    }
+    const offNames = area => !written.some(o => meets(o, area));
+    const offPoints = area => !dots.some(o => o.owner !== p && meets(o, area));
+    /* A name that must be written gives up a clear line first, then clear points, never a clear name. */
+    const rules = [
+      area => offNames(area) && offPoints(area) && !struck(area),
+      area => offNames(area) && offPoints(area),
+      offNames,
+    ];
+    for (const fits of p.kept ? rules : rules.slice(0, 1)) {
+      for (const c of choices) {
+        const area = { left: c.left, right: c.left + width, top: c.y - 10, bottom: c.y + 3 };
+        const inside = area.left >= box.left && area.right <= box.right && area.top >= box.top && area.bottom <= box.bottom;
+        if (inside && fits(area)) {
+          written.push(area);
+          return { text: p.name, x: c.x, y: c.y, anchor: c.anchor, area };
+        }
+      }
+    }
+    return null;
+  });
+}
+
+function chart(runs, cost, lang) {
+  const t = TEXT[lang];
+  const shown = runs.filter(p => finite(p[cost]));
+  const caption = `<figcaption>${t.chart[cost]}</figcaption>`;
+  if (!shown.length) return `<figure>${caption}<p>${runs.length ? t.noCost : t.noPass}</p></figure>`;
+  const best = frontier(shown, cost);
+  /* Taller when many runs are on the line, so each still has a row for its name. */
+  const box = { left: 40, right: 400, top: 24, bottom: Math.max(260, 24 + 22 * best.length) };
+  const across = range(shown.map(p => p[cost]));
+  const up = range(shown.map(p => p.quality));
+  const x = v => box.left + ((v - across[0]) / (across[1] - across[0])) * (box.right - box.left);
+  const y = v => box.bottom - ((v - up[0]) / (up[1] - up[0])) * (box.bottom - box.top);
+  const f = n => n.toFixed(1);
+  const parts = [`<text x="0" y="12">${t.quality}</text>`];
+  for (const v of ticks(up, 'quality')) {
+    parts.push(`<line class="grid" x1="${box.left}" x2="${box.right}" y1="${f(y(v))}" y2="${f(y(v))}"/>`,
+      `<text x="${box.left - 8}" y="${f(y(v) + 4)}" text-anchor="end">${tickName(v, 'quality')}</text>`);
+  }
+  for (const v of ticks(across, cost)) {
+    parts.push(`<line class="grid" x1="${f(x(v))}" x2="${f(x(v))}" y1="${box.bottom}" y2="${box.bottom + 4}"/>`,
+      `<text x="${f(x(v))}" y="${box.bottom + 18}" text-anchor="middle">${tickName(v, cost, lang)}</text>`);
+  }
+  parts.push(`<text x="${(box.left + box.right) / 2}" y="${box.bottom + 36}" text-anchor="middle">${t.axis[cost]}</text>`);
+  if (best.length > 1) parts.push(`<polyline class="line" points="${best.map(p => `${f(x(p[cost]))},${f(y(p.quality))}`).join(' ')}"/>`);
+  /* Frontier runs get their names first. */
+  const points = [...best, ...shown.filter(p => !best.includes(p))]
+    .map(p => ({ run: p, name: p.name, kept: best.includes(p), x: x(p[cost]), y: y(p.quality) }));
+  for (const point of points) {
+    const run = point.run;
+    const on = best.includes(run);
+    const tip = safe(run.name + t.colon + facts({ quality: run.quality, tokens: run.tokens, seconds: run.seconds }, lang)
+      + (on ? t.aside(t.onFrontier) : ''));
+    parts.push(`<g class="point" tabindex="0" role="img" aria-label="${tip}" data-tip="${tip}">`
+      + `<circle class="reach" cx="${f(point.x)}" cy="${f(point.y)}" r="14"/>`
+      + `<circle class="${on ? 'on' : 'off'}" cx="${f(point.x)}" cy="${f(point.y)}" r="6"/></g>`);
+  }
+  const room = { left: box.left, right: 420, top: box.top - 8, bottom: box.bottom };
+  for (const name of placeNames(points, room, points.slice(0, best.length))) {
+    if (name) parts.push(`<text class="name" x="${f(name.x)}" y="${f(name.y)}" text-anchor="${name.anchor}">${safe(name.text)}</text>`);
+  }
+  return `<figure>${caption}<svg viewBox="0 0 420 ${box.bottom + 40}" role="group" aria-label="${t.chart[cost]}">${parts.join('')}</svg></figure>`;
+}
+
+function notice(state) {
+  const t = TEXT[state.lang];
+  let message = t.choose;
+  if (state.problem === 'missing') message = t.missing;
+  if (state.problem === 'unreadable') {
+    const why = state.code ? (state.code === 'badRow' ? t.badRow(state.row) : t[state.code]) : String(state.why).replace(/[.。]+$/, '');
+    message = t.unreadable(why);
+  }
+  return `<div class="notice"><p>${safe(message)}</p>`
+    + `<label class="file">${t.button}<input type="file" accept=".json,application/json"></label>`
+    + `<p class="quiet">${t.drop}</p></div>`;
+}
+
+function table(data, lang, open) {
+  const t = TEXT[lang];
+  const head = t.columns.map((name, i) => `<th scope="col"${i > 1 ? ' class="number"' : ''}>${name}</th>`).join('');
+  const body = summaries(data).map((m, i) => {
+    const c = cells(m, lang);
+    const lines = m.efforts.map(e => {
+      const said = e.pairs.length ? e.pairs.map(p => describe(p, lang)).join(' / ') : t.noRecord;
+      return `<li><strong>${safe(e.effort)}</strong> ${safe(said)}</li>`;
+    }).join('');
+    return `<tr data-row="${i}"><td><button type="button" class="model" aria-expanded="${open.has(i)}" aria-controls="detail-${i}">${safe(c.name)}</button>`
+      + ` <span class="quiet">(${safe(c.host)})${c.tag ? t.comma + safe(c.tag) : ''}</span></td>`
+      + `<td>${safe(c.works)}</td><td class="number">${c.quality}</td><td class="number">${c.tokens}</td><td class="number">${c.time}</td></tr>`
+      + `<tr class="detail" id="detail-${i}"${open.has(i) ? '' : ' hidden'}><td colspan="5"><ul>${lines || `<li>${t.noRecord}</li>`}</ul></td></tr>`;
+  }).join('');
+  return `<div class="scroll"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function render(state) {
+  const t = TEXT[state.lang];
+  const languages = Object.keys(TEXT).map(lang =>
+    `<button type="button" data-lang="${lang}" lang="${lang}" aria-pressed="${lang === state.lang}">${TEXT[lang].name}</button>`).join('');
+  const top = `<div class="languages">${languages}</div><h1>${t.title}</h1>`;
+  if (state.problem) return top + notice(state);
+  if (!state.data) return `${top}<p>${t.loading}</p>`;
+  const data = state.data;
+  const about = `<p class="quiet">${safe(headline(data, state.lang))}</p>`;
+  const missed = uncalled(data, state.lang);
+  const after = missed ? `<p class="quiet">${safe(missed)}</p>` : '';
+  if (!data.rows.length) return `${top}${about}<p>${t.empty}</p>${after}`;
+  const runs = passingRuns(data);
+  return `${top}${about}${table(data, state.lang, state.open)}<p class="quiet">${t.hint}</p>${after}`
+    + `<div class="charts">${chart(runs, 'tokens', state.lang)}${chart(runs, 'seconds', state.lang)}</div>`
+    + `<p class="quiet">${t.legend}</p>`;
+}
+
+function parse(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (error) {
+    return { problem: 'unreadable', why: error.message };
+  }
+  if (!data || !Array.isArray(data.rows)) return { problem: 'unreadable', code: 'noRows' };
+  const list = v => v === undefined || Array.isArray(v);
+  const bad = data.rows.findIndex(r => !r || typeof r.model !== 'string' || !list(r.efforts) || !list(r.pairs)
+    || (r.pairs || []).some(p => !p || typeof p !== 'object'));
+  return bad < 0 ? { data } : { problem: 'unreadable', code: 'badRow', row: bad + 1 };
+}
+
+/* A page opened from disk may not read the file beside it, so it asks for it. */
+async function load(protocol, get) {
+  if (protocol === 'file:') return { problem: 'choose' };
+  try {
+    const answer = await get('results.json', { cache: 'no-store' });
+    if (answer.status === 404) return { problem: 'missing' };
+    if (!answer.ok) return { problem: 'unreadable', why: `HTTP ${answer.status}` };
+    return parse(await answer.text());
+  } catch (error) {
+    return { problem: 'unreadable', why: error.message };
+  }
+}
+
+function start() {
+  const app = document.getElementById('app');
+  const tip = document.getElementById('tip');
+  const fresh = () => ({ data: null, problem: null, why: '', code: '', row: 0, open: new Set() });
+  const state = { lang: location.hash === '#ja' ? 'ja' : 'en', ...fresh() };
+
+  function show() {
+    document.documentElement.lang = state.lang;
+    document.title = TEXT[state.lang].title;
+    tip.hidden = true;
+    try {
+      app.innerHTML = render(state);
+    } catch (error) {
+      app.innerHTML = render({ ...state, problem: 'unreadable', why: error.message, code: '' });
+    }
+  }
+  function take(result) {
+    Object.assign(state, fresh(), result);
+    show();
+  }
+  async function read(file) {
+    if (!file) return;
+    try {
+      take(parse(await file.text()));
+    } catch (error) {
+      take({ problem: 'unreadable', why: error.message });
+    }
+  }
+  function point(event) {
+    const target = event.target.closest('[data-tip]');
+    if (!target) return;
+    tip.textContent = target.dataset.tip;
+    tip.hidden = false;
+    const at = target.getBoundingClientRect();
+    const above = at.bottom + 4 + tip.offsetHeight > innerHeight;
+    /* Placed on the page, not the window, so it stays by its point when tabbing scrolls to it. */
+    tip.style.left = `${scrollX + Math.max(8, Math.min(at.left, innerWidth - tip.offsetWidth - 8))}px`;
+    tip.style.top = `${scrollY + (above ? at.top - tip.offsetHeight - 4 : at.bottom + 4)}px`;
+  }
+  const away = () => { tip.hidden = true; };
+
+  app.addEventListener('click', event => {
+    const language = event.target.closest('[data-lang]');
+    if (language) {
+      state.lang = language.dataset.lang;
+      show();
+      app.querySelector(`[data-lang="${state.lang}"]`)?.focus();
+      return;
+    }
+    const row = event.target.closest('[data-row]');
+    if (!row) return;
+    const i = Number(row.dataset.row);
+    const open = !state.open.has(i);
+    if (open) state.open.add(i);
+    else state.open.delete(i);
+    row.querySelector('button').setAttribute('aria-expanded', String(open));
+    app.querySelector(`#detail-${i}`).hidden = !open;
+  });
+  app.addEventListener('change', event => read(event.target.files?.[0]));
+  app.addEventListener('pointerover', point);
+  app.addEventListener('pointerout', away);
+  app.addEventListener('focusin', point);
+  app.addEventListener('focusout', away);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') away(); });
+  document.addEventListener('dragover', event => event.preventDefault());
+  document.addEventListener('drop', event => {
+    event.preventDefault();
+    read(event.dataTransfer.files[0]);
+  });
+
+  show();
+  load(location.protocol, (url, options) => fetch(url, options)).then(result => {
+    /* A file the reader has already given wins. */
+    if (!state.data && !state.problem) take(result);
+  });
+}
+
+if (typeof document !== 'undefined') start();
+</script>
+</body>
+</html>

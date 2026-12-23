@@ -93,7 +93,7 @@ Choices: use the prepared native question and its exact action labels for one wh
 Only if user specified `remote` or explicitly requested:
 
 1. Verify the reviewed source commit, resolved remote, and destination branch; push only the reviewed operation. A changed or unapproved target returns to Phase 2. A single approval covers the ready commit and its stated push; do not ask again merely because the commit has now been created
-2. On a Card's branch, open the reviewed pull request or mark the Draft's ready and pitch the build, its page opened when asked (Git review), the Card set Try; carry out the decision (Close step 5)
+2. On a Card's branch, open the reviewed pull request or mark the Draft's ready and pitch the build, its page opened when asked (Git review), the Card set Choose; carry out the decision (Close step 5)
 3. Report push result and any pull request's state
 
 ## Constraints

@@ -31,6 +31,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from unittest import mock
 
@@ -63,7 +64,16 @@ NO_CONTEXT = {"ja": ("コンテキスト: lead 中央値 未計測、最大 未�
                      "the limit, not measured rereads of the same range")}
 # The Records line that follows the Questions line of a Run with no commit inside the mandate and no push review.
 NO_RECORDS = {"ja": "記録: コミット 0 件（委任の内 0）、プッシュの確認 0 回", "en": "Records: commits 0 (inside the mandate 0), push reviews 0"}
-SEGMENT_SUFFIX = " Shell segment is not read-only: `{}`."
+# What a shell call that does more than read is told while a question waits, on each host: the reads that pass
+# instead, and not to try a refused read again in another shape.
+SEGMENT_SUFFIX = {
+    "claude": (" Shell segment is not read-only: `{}`. Read files with the Read tool, or with shell commands that only "
+               "read (`grep -rn <word> <path> | head`, `sed -n 'N,Mp' <file>`, `git status|diff|log|show`; pipes, "
+               "globs and loops are fine); a write, a `$(…)` or any other program waits: do not retry a refused read "
+               "in another shape."),
+    "codex": (" Shell segment is not read-only: `{}`. Use shell commands that only read (`rg <word> <path> | head`, "
+              "`sed -n 'N,Mp' <file>`, `git status|diff|log|show`; pipes, globs and loops are fine); a write, a "
+              "`$(…)` or any other program waits: do not retry a refused read in another shape.")}
 MARKER_LINE = "→ DDL-PROTOCOL"
 # The examples of the gate's reading part that doctor runs beside the rules check (bin/ddl_setup.py): each host's
 # record and adapter as the gate reads them, who typed what, the commands' words, and Git as this machine runs it.
@@ -222,7 +232,7 @@ def grant(**changes):
     """A valid grant whose expiry lies a month ahead; `changes` replace whole fields."""
     expires = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))) + datetime.timedelta(days=30)
     data = {"paths": ["skills/**", "protocol/**"], "commands": ["build", "test", "check"], "machines": [],
-            "handover": [], "budget": {"minutes": 360, "fixAttempts": 3},
+            "handover": [], "budget": {"minutes": 360, "basis": "walk 300 + 60 min", "fixAttempts": 3},
             "expires": expires.replace(microsecond=0).isoformat()}
     data.update(changes)
     return data
@@ -436,10 +446,10 @@ A second paragraph of the scene.
 
 Prose of the section is kept too.
 
-| Decision | Why it binds |
-|---|---|
-| Python only | the tools are Python |
-| A cell with a \\| in it | reason |
+| Decision |
+|---|
+| Python only (L43) |
+| A cell with a \\| in it (L44) |
 
 Unbound: the database (delegated to /realize)
 - Unbound: the queue
@@ -662,6 +672,40 @@ class ToolClassificationTest(unittest.TestCase):
         self.assertEqual(ddl_gate.is_mutating("claude", "Bash", {}), (True, ""))
         self.assertEqual(ddl_gate.is_mutating("claude", "Bash", None), (True, ""))
         self.assertEqual(ddl_gate.is_mutating("claude", "Bash", '{"command": "ls"}'), (False, ""))
+
+    def test_a_command_that_only_reads_passes_while_a_question_waits_in_any_shape(self):
+        """Pipes, sequences, a `sed` range by pattern, globs, loops and variables: the command passes when each part
+        only reads. A write, a substitution or another program anywhere in it waits as before."""
+        for command in ("grep -n -A28 '^## Scenes' notes.md | cut -c1-900 | head -60; grep -n word notes.md | head",
+                        'sed -n "/^def a/,/^def b/p" tools/x.py', "sed -n '/^def a/,$p' x.py | grep -n return",
+                        "git diff -U0 | grep -n '…'; git diff --stat", "git show -U3 HEAD -- a.py",
+                        "grep -rn x --include=*.py tools", "ls docs/*.md | wc -l",
+                        "for f in a.md b.md; do echo \"$f\"; head -5 $f; done", "D=docs/ja; grep -n x $D/a.md",
+                        "awk '{print $1}' x | sort | uniq -c", "cat a 2>/dev/null || echo none",
+                        r'cd /p && grep -rn "W \[--V\|\`U\`" p/*.py q 2>/dev/null | grep -v "^p" | cut -c1-200',
+                        r'grep -n "W\|V(\|U\b" p | grep -v "W(V, \"U\"" | head -20',
+                        "ls -d /p/* /p/*W* /var/folders/*/*/p 2>/dev/null | head",
+                        r"grep -n x f | sed -n '/^8[0-9][0-9]:\|^9[0-1][0-9]:/p'",
+                        "sed -n '/^32[0-9]:/,/^33[5-9]:/p;/^88/,/^89/p' x",
+                        'grep -n -A28 "^## W" ~/p | cut -c1-900 | head -60'):
+            for runtime, tool, key in (("claude", "Bash", "command"), ("codex", "exec_command", "cmd")):
+                with self.subTest(runtime=runtime, command=command):
+                    self.assertEqual(ddl_gate.is_mutating(runtime, tool, {key: command}), (False, ""))
+        for command in ('sed -n "/a/,/b/p" x > y', "sed -n '/a/,/b/w out' x", 'sed -n "/a/,/b/p" $(cat list)',
+                        "sed -n `cat script` x", "diff <(sort a) <(sort b)", "for f in *.md; do rm $f; done",
+                        "for f in *.py; do python3 $f; done", "grep -rln x docs/*.md | xargs rm",
+                        "D=out; grep -n x a.md > $D/x", "GIT_PAGER=x git log | head", "git diff -U --output=x",
+                        "git diff -U0 --output=x", "grep x a | tee b", "cat < /dev/tcp/127.0.0.1/9 | head",
+                        "uniq *.txt", "F='a b'; uniq $F"):
+            for runtime, tool, key in (("claude", "Bash", "command"), ("codex", "exec_command", "cmd")):
+                with self.subTest(runtime=runtime, command=command):
+                    self.assertTrue(ddl_gate.is_mutating(runtime, tool, {key: command})[0])
+        # The refusal names the part that has to go, not a part that would pass alone.
+        for command, named in (("sed -n '/a/,/b/p' x | tee y", "tee y"), ("ls *.md; rm x", "rm x"),
+                               ("grep -n x ~/a.md | head; cat $(ls)", "cat $(ls)"),
+                               ("for f in *.md; do rm $f; done", "do rm $f")):
+            with self.subTest(command=command):
+                self.assertEqual(ddl_gate.is_mutating("claude", "Bash", {"command": command}), (True, named))
 
     def test_codex_tools(self):
         for name in ("apply_patch", "spawn_agent", "Agent", "mcp__srv__tool", "update_plan", "send_input",
@@ -1062,7 +1106,8 @@ class GateTest(unittest.TestCase):
         out = json.loads(proc.stdout)["hookSpecificOutput"]
         self.assertEqual(out["hookEventName"], "PreToolUse")
         self.assertEqual(out["permissionDecision"], "deny")
-        expected = host_text(host_of(proc), ddl_gate.DENY_REASON) + (SEGMENT_SUFFIX.format(segment) if segment else "")
+        host = host_of(proc)
+        expected = host_text(host, ddl_gate.DENY_REASON) + (SEGMENT_SUFFIX[host].format(segment) if segment else "")
         self.assertEqual(out["permissionDecisionReason"], expected)
 
     def assert_reason(self, proc, reason):
@@ -2166,6 +2211,21 @@ class OutlineTest(GateTest):
     STEPS = (("user-prompt-submit", {"prompt": "go"}), ("stop", {"last_assistant_message": "Done."}),
              ("session-start", {"source": "startup"}))
 
+    def test_a_decision_for_one_scope_keeps_its_scope_in_the_outline(self):
+        """The decisions' table with a Scope column (protocol/notebook.md): without it, two decisions for two scopes would
+        read as two for the whole project. The reason and the source are left to the notebook, as before."""
+        text = small_notebook().replace("| Decision | Why it binds | Source |\n|---|---|---|\n| Python only | the tools "
+                                        "are Python | \"approved\" (2026-01-01) |",
+                                        "| Decision | Scope | Why it binds | Source |\n|---|---|---|---|\n"
+                                        "| TypeScript | web/** | the page | a |\n| Python | tools/** | the tools | b |")
+        text = "\n".join(line for line in text.splitlines() if not line.startswith("| A cell with a"))
+        lines = ddl_gate.notebook_outline(text, "design.md").splitlines()
+        at = lines.index("| Decision | Scope |")
+        self.assertEqual(lines[at + 1], "|---|---|")
+        self.assertRegex("\n".join(lines[at + 2:at + 4]),
+                         r"^\| TypeScript \(L\d+\) \| web/\*\* \|\n\| Python \(L\d+\) \| tools/\*\* \|$")
+        self.assertNotIn("the page", "\n".join(lines))
+
     def notebook(self, line=None):
         """A DDL project whose notebook has item headings: (root, cwd, the file the gate keeps). `line` is the
         import its instruction file carries under `## Notebook`."""
@@ -2227,13 +2287,15 @@ class OutlineTest(GateTest):
                                  told.format(15 + more) + "\n## After (L{}-L{})\n\nText.\n".format(17 + more, 19 + more))
         # A fence that never closes would hide every heading after it: the notebook gets no outline.
         self.assertIsNone(ddl_gate.notebook_outline(shape.format("```", ""), "design.md"))
-        # A line of inline code opens no fence (after backquotes, a fence's line holds no backquote): the sections
-        # after it are read. And a fence over the decisions' heading, one that never closes or one a later line
-        # closes (a stray fence line), leaves the notebook whole: whether they are a section cannot be told.
+        # A line of inline code opens no fence (after backquotes, a fence's line holds no backquote): it is a paragraph
+        # of the scene, and the sections after it are read. And a fence over the decisions' heading, one that never
+        # closes or one a later line closes (a stray fence line), leaves the notebook whole: whether they are a
+        # section cannot be told.
         decided = ("# T\n\n## Experience\n\n### E1 S\n\n1. **Real item.** " + "b" * 2000 + "\n\n{}\n\n## Binding Decisions\n\n"
                    "| Decision | Why | Source |\n|---|---|---|\n| keep | why | src |\n\nUnbound: x\n")
         self.assertTrue(ddl_gate.notebook_outline(decided.format("```js``` is inline code."), "design.md").endswith(
-            "1. Real item. (L7)\n\n## Binding Decisions (L11-L17)\n\n| Decision | Why |\n|---|---|\n| keep | why |\n\nUnbound: x\n"))
+            "1. Real item. (L7)\n```js``` is inline code. (L9)\n\n## Binding Decisions (L11-L17)\n\n"
+            "| Decision |\n|---|\n| keep (L15) |\n\nUnbound: x\n"))
         self.assertIsNone(ddl_gate.notebook_outline(decided.format("```js"), "design.md"))
         self.assertIsNone(ddl_gate.notebook_outline(decided.format("```") + "\n```\n\n## After\n\nText.\n", "design.md"))
 
@@ -2265,7 +2327,8 @@ class OutlineTest(GateTest):
     def test_a_paragraph_that_opens_with_bold_text_is_an_item_and_no_lead_paragraph(self):
         # Carried with its line, whatever label stands inside the bold, beside a numbered item; a bold that never
         # closes leaves an ordinary paragraph, here a lead one. No item: bold text in a line that begins no
-        # paragraph, in a bullet's item, an indented line, a table's row or a fence, and a rule of asterisks.
+        # paragraph, in a bullet's item, an indented line, a table's row or a fence, and a rule of asterisks. A
+        # paragraph that is no item and stands after the first item keeps its first sentence with its line.
         text = ("# T\n\n## Experience\n\n### E1 S\n\nLead.\n\n**Never closed: a lead paragraph.\n\n"
                 "**A1. A paragraph item.** " + "b" * 600 + "\n\n**A bold opening that\nwraps.** body\n\n"
                 "Text, then\n**no opening.** body\n\n- **A bullet's item.** body\n\n    **An indented line.** body\n\n"
@@ -2273,12 +2336,41 @@ class OutlineTest(GateTest):
                 "***\nA rule, then **bold** text.\n\n2. **Numbered.** body\n")
         self.assertEqual(ddl_gate.notebook_outline(text, "design.md").split("\n", 2)[2], (
             "# T\n\n## Experience\n\n### E1 S (L5-L34)\n\nLead.\n\n**Never closed: a lead paragraph.\n\n"
-            "A1. A paragraph item. (L11)\nA bold opening that wraps. (L13)\nAfter the fence. (L29)\n2. Numbered. (L34)\n"))
+            "A1. A paragraph item. (L11)\nA bold opening that wraps. (L13)\nText, then **no opening.** (L16)\n"
+            "After the fence. (L29)\nA rule, then **bold** text. (L32)\n2. Numbered. (L34)\n"))
         # The whole-notebook rule counts both forms: one paragraph item gives an outline, a bullet's bold text none.
         only = "# T\n\n## Experience\n\n### E1 S\n\n{}**Only item.** " + "b" * 300 + "\n"
         self.assertTrue(ddl_gate.notebook_outline(only.format(""), "design.md").endswith(
             "### E1 S (L5-L7)\n\nOnly item. (L7)\n"))
         self.assertIsNone(ddl_gate.notebook_outline(only.format("- "), "design.md"))
+
+    def test_a_scenes_later_paragraph_keeps_its_first_sentence_with_its_line_among_the_items(self):
+        # The sentence that opens a paragraph stays in the outline wherever the paragraph stands in its scene: before
+        # the items whole, as before; after them by its first sentence with its first line, in the notebook's order
+        # among the items. An item's indented continuation, a bullet's item, a table's row and a line inside a fence
+        # add nothing.
+        text = ("# T\n\n## Experience\n\n### E1 S\n\nLead paragraph. It stays whole.\n\n1. **First.** " + "b" * 600
+                + "\n\n   An indented continuation. Not a paragraph.\n\n"
+                "実装済みである（本文は履歴の「2026-01-01 Close」）。続きの文。\n\n2. **Second.** body\n\n"
+                "| A row. |\n|---|\n\n- A bullet's item.\n\n```\nInside a fence.\n```\n\n"
+                "After the fence, on\ntwo lines. And more.\n")
+        self.assertEqual(ddl_gate.notebook_outline(text, "design.md").split("\n", 2)[2], (
+            "# T\n\n## Experience\n\n### E1 S (L5-L27)\n\nLead paragraph. It stays whole.\n\n1. First. (L9)\n"
+            "実装済みである（本文は履歴の「2026-01-01 Close」）。 (L13)\n2. Second. (L15)\n"
+            "After the fence, on two lines. (L26)\n"))
+
+    def test_a_rule_line_ends_a_paragraph_of_the_outline(self):
+        # A line of `-` signs directly under a paragraph underlines a heading, and is read on through as before.
+        text = "# T\n\n## Experience\n\n### E1 S\n\n1. **First.** " + "b" * 600 + "\n\nNo full stop\n{}\nNext one.\n"
+        for rule, told in (("***", "No full stop (L9)\n"), (" * * *", "No full stop (L9)\n"),
+                           ("___", "No full stop (L9)\n"), ("---", "No full stop --- Next one. (L9)\n")):
+            with self.subTest(rule=rule):
+                self.assertEqual(ddl_gate.notebook_outline(text.format(rule), "design.md").split("\n", 2)[2],
+                                 "# T\n\n## Experience\n\n### E1 S (L5-L11)\n\n1. First. (L7)\n" + told
+                                 + "Next one. (L11)\n")
+        wrapped = text.replace("No full stop", "**Never closed").replace("Next one.", "More** text.").format("***")
+        self.assertTrue(ddl_gate.notebook_outline(wrapped, "design.md").endswith(
+            "\n**Never closed (L9)\nMore** text. (L11)\n"))
 
     def test_a_turn_section_is_carried_whole(self):
         # Every Turn reads its contract, so the outline carries it as it carries Direction.
@@ -2305,7 +2397,8 @@ class OutlineTest(GateTest):
 
         # Every line of the section is carried as it stands, whatever form a decision takes: a paragraph, a list
         # item, a note, an Unbound line in any spelling or wrapped, a plan's line, a fence, a table without leading
-        # pipes. Only a row of a table loses its last cell, the Source, and a table of one column keeps its cell.
+        # pipes. A row of the decisions' table is its decision and its line, a row of another table loses its last
+        # cell, the Source, and a table of one column keeps its cell.
         rest = ("A paragraph\nthat binds.\n\n- a list item\n  that goes on\n\n> A note | with a pipe.\n\n{}\n"
                 "**Unbound:** db\n- unbound: queue\nUnbound: cache, which\n  goes on\n\n"
                 "```\n| in a fence | Source |\n```\n\nDecision | Why | Source\n---|---|---\nbare | why | src\n\n"
@@ -2313,7 +2406,12 @@ class OutlineTest(GateTest):
                 "Approved plan (2026-01-01): files `a`; Unbound choices made: none\n")
         section = "## Binding Decisions\n" + rest.format(table, " Source |")
         self.assertEqual(kept(section), "## Binding Decisions (L9-L{})\n".format(8 + len(section.splitlines()))
-                         + rest.format("| Decision | Why |\n|---|---|\n| keep `a` | why |\n", "") + "\n")
+                         + rest.format("| Decision |\n|---|\n| keep `a` (L20) |\n", "") + "\n")
+        # A decision is carried to its last character, however long it is.
+        longest = "Keep. " + "every word of it, " * 200 + "to the end"
+        self.assertIn("| {} (L13) |\n".format(longest), kept("## Binding Decisions\n\n" + table.replace("keep `a`", longest)))
+        other = "| Topic | Choice | Source |\n|---|---|---|\n| a | b | src |\n"
+        self.assertIn("| Topic | Choice |\n|---|---|\n| a | b |\n", kept("## Binding Decisions\n\n" + other))
         # A row that cannot be read with certainty leaves the section whole, as it stands, its last cells too: no
         # decision is lost and none is shortened.
         for section in ("## Binding Decisions\n\n" + table + "| short | why |\n",  # a row without its Source cell
@@ -2344,6 +2442,41 @@ class OutlineTest(GateTest):
         self.assertIn("## Principles (L9-L15)\n\n### P7: Binding Decisions are the human's (L11-L15)\nBinding Decisions\n",
                       ddl_gate.notebook_outline(shape.format(principle), "design.md"))
 
+    def test_long_stages_and_gates_are_carried_by_their_opening_with_the_line_to_read(self):
+        """A short Direction or Acceptance Gates stands whole; in a long one each row, item and paragraph that is long
+        is its first sentences with its line, and short ones and headings stand as they are."""
+        shape = "# T\n\n## Experience\n\n### E1 S\n\n1. **Item.** " + "b" * 9000 + "\n\n## {}\n\n{}\n## After\n\nText.\n"
+        long = "The first sentence says what the stage is for. The rest of it " + "goes on and on " * 40 + "to here."
+        body = ("| Stage | Work | Gate |\n|---|---|---|\n| S1 | {0} | make test |\n| S2 | short | ok |\n\n- human: No. 3. {0}\n"
+                "- `make test` → OK\n\nA paragraph. {0}\nand its second line.\n\n1. {1}\n").format(long, "w" * 400)
+        opened = ("| Stage | Work | Gate |\n|---|---|---|\n| S1 | The first sentence says what the stage is for. (L13) |\n"
+                  "| S2 | short | ok |\n\n- human: No. 3. The first sentence says what the stage is for. (L16)\n- `make test` → OK\n\n"
+                  "A paragraph. The first sentence says what the stage is for. (L19)\n\n1. {}… (L22)\n").format("w" * 159)
+        for title in ("Direction", "Acceptance Gates"):
+            with self.subTest(title=title):
+                outline = ddl_gate.notebook_outline(shape.format(title, body), "design.md")
+                self.assertIn("\n## {} (L9-L22)\n\n{}\n## After (L".format(title, opened), outline)
+                short = "| S2 | short | ok |\n\n- `make test` → OK\n"
+                self.assertIn("\n## {}\n\n{}\n## After (L".format(title, short),
+                              ddl_gate.notebook_outline(shape.format(title, short), "design.md"))
+
+    def test_a_start_with_too_much_of_a_notebook_says_so_and_names_its_heaviest_sections(self):
+        root, cwd, _ = self.notebook("@../.ddl/outline/design.md")
+        text = small_notebook().replace("| Python only |", "| " + "Python only, " * 6000 + "|", 1)
+        (root / "design.md").write_text(text + "\n" * 3 + "b" * 200000 + "\n", encoding="utf-8")
+        line = "DDL: this notebook starts each conversation with "
+        self.assertEqual(ddl_gate.OUTLINE_LIMIT, ddl_run.STARTUP_LIMITS["notebook"])  # one limit, for every project
+        for runtime in ("claude", "codex"):
+            for source, told in (("startup", True), ("clear", True), ("compact", False), ("resume", False)):
+                with self.subTest(runtime=runtime, source=source):
+                    said = self.start(runtime, cwd, source) or ""
+                    self.assertEqual(line in said, told)
+                    if told:
+                        self.assertRegex(said, re.escape(line) + r"\d+ KB, over 72 KB; the most is in Binding Decisions "
+                                                                 r"\(\d+ KB\) and \w[^(]* \(\d+ KB\)\. Retire closed stages")
+        (root / "design.md").write_text(small_notebook(), encoding="utf-8")
+        self.assertNotIn(line, self.start("codex", cwd))
+
     def test_principles_without_a_subsection_are_carried_whole(self):
         shape = "# T\n\n## Experience\n\n### E1 S\n\n1. **Item.** " + "b" * 3000 + "\n\n## {}\n\n{}\n## After\n\nText.\n"
         rules = "One rule, in a paragraph.\n\n- another\n- a third\n"
@@ -2351,14 +2484,16 @@ class OutlineTest(GateTest):
             self.assertIn("\n## {}\n\n{}\n## After (L".format(title, rules),
                           ddl_gate.notebook_outline(shape.format(title, rules), "design.md"))
 
-    def test_a_check_outside_a_code_block_and_a_scenes_text_after_a_table_are_left_out(self):
+    def test_a_check_outside_a_code_block_and_a_scenes_table_are_left_out(self):
         outside = small_notebook().replace("Prose.\n\n```bash", "# V9 outside: no check\n\n```bash")
         self.assertEqual(ddl_gate.notebook_outline(outside, "design.md").split("\n", 2)[2], SMALL_OUTLINE)
+        # The table ends the scene's lead paragraphs; the paragraph after it keeps its first sentence with its line.
         tabled = ddl_gate.notebook_outline(small_notebook().replace(
             "A second paragraph of the scene.\n", "A second paragraph of the scene.\n\n| a | b |\n|---|---|\n\nAfter the table.\n"),
             "design.md")
-        self.assertIn("A second paragraph of the scene.\n\n1. Results come as they are typed. (L24)\n", tabled)
-        self.assertFalse("| a | b |" in tabled or "After the table." in tabled)
+        self.assertIn("A second paragraph of the scene.\n\nAfter the table. (L22)\n1. Results come as they are typed. (L24)\n",
+                      tabled)
+        self.assertNotIn("| a | b |", tabled)
 
     def test_the_first_line_names_the_files_own_bytes_and_a_range_counts_lines_as_newlines_end_them(self):
         root, cwd, kept = self.notebook()
@@ -2684,10 +2819,11 @@ class OutlineTest(GateTest):
                          "before using the notebook.".format(package / "plan.md"))
         self.assertFalse((package / ".ddl" / "outline").exists() or (package.parent / ".ddl").exists())
 
-    def test_a_card_work_tree_below_the_ledger_keeps_its_own_outline_for_both_hosts(self):
+    def test_a_card_work_tree_keeps_its_outline_only_for_a_conversation_started_there(self):
         # A Card's work tree lies under the main tree's `.ddl/trees/`: a conversation started there gets that tree's
         # outline, kept under the tree's own `.ddl/outline/` where its instruction file imports it, and Git shows
-        # nothing new in the tree; the main tree's file stays the main notebook's.
+        # nothing new in the tree; the main tree's file stays the main notebook's. Any other conversation would load
+        # that file beside the main tree's as soon as it reads a file of the tree: for it none is kept there.
         env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
         main, _, main_kept = self.notebook("@../.ddl/outline/design.md")
         shutil.rmtree(main / ".git")
@@ -2725,6 +2861,36 @@ class OutlineTest(GateTest):
         self.assertEqual(kept.read_text(encoding="utf-8"), ddl_gate.notebook_outline(changed, "design.md"))
         self.start("claude", str(main))
         self.assertEqual(main_kept.read_text(encoding="utf-8"), ddl_gate.notebook_outline(small_notebook(), "design.md"))
+        self.assertTrue(kept.exists())  # the conversation started in the tree still reads it
+        mark = kept.parent / ddl_gate.OUTLINE_STARTED
+        aged = time.time() - ddl_gate.OUTLINE_STARTED_SECONDS - 1
+        os.utime(str(mark), (aged, aged))
+        self.start("claude", str(main))
+        self.assertFalse(kept.exists())  # that conversation is long gone: the next start in the main tree removes it
+        # A conversation started in the main tree that works in the Card's: prompt, stop and compaction keep no file
+        # there and keep the main tree's current. One started in Codex gets the tree's text from the hook alone.
+        main_kept.unlink()
+        for event, extra in (("user-prompt-submit", {"prompt": "go"}), ("stop", {"last_assistant_message": ""}),
+                             ("session-start", {"source": "compact"})):
+            with self.subTest(event=event), mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(main)}):
+                mark.unlink(missing_ok=True)
+                kept.parent.mkdir(exist_ok=True)
+                kept.write_text("of a gate before")
+                (kept.parent / "plan.md").write_text("of the notebook under its name before")
+                self.fire("claude", event, str(tree), **extra)
+                self.assertEqual(list(kept.parent.iterdir()), [])
+                self.assertEqual(main_kept.read_text(encoding="utf-8"),
+                                 ddl_gate.notebook_outline(small_notebook(), "design.md"))
+        self.assertEqual(self.start("codex", str(tree)), OUTLINE_HEADER + "\n\n" + ddl_gate.notebook_outline(
+            changed, "design.md"))
+        self.assertFalse(kept.exists())
+        with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(tree)}):
+            other = pathlib.Path(self.tmp) / "other.txt"
+            other.write_text("theirs")
+            mark.symlink_to(other)  # a mark that is a link is not followed
+            self.assertIn("was written at this start", self.start("claude", str(tree)))
+        self.assertTrue(kept.exists())
+        self.assertEqual(other.read_text(), "theirs")
 
     def test_a_card_work_tree_reads_its_own_notebook_for_tool_rules_and_validation_as_its_start_does(self):
         """A notebook other than design.md: in a Card's work tree below the ledger, the tool rules and the Validation
@@ -3266,6 +3432,9 @@ class GitReviewTest(GateTest):
             with self.subTest(runtime=runtime):
                 review = self.prepare(runtime)
                 self.assertEqual(review["question"]["options"], ["OK", "もっと言う"])
+                # Codex shows an option's name alone: there the question itself says what each does
+                says = "\n\nOK: 表示した変更とメッセージのまま、Gitに記録します。\nもっと言う: 記録せずに、直してほしいことを言います。"
+                self.assertEqual(review["question"]["title"].endswith(says), runtime == "codex")
                 self.record(runtime, review, 1)
                 self.blocked(self.check(runtime))
                 self.record(runtime, review)
@@ -3674,6 +3843,24 @@ class GitReviewTest(GateTest):
             with self.subTest(command=command):
                 self.blocked(self.check("codex", command))
 
+    def test_an_approved_commit_with_words_after_it_is_told_which_to_leave_out_and_that_the_answer_stands(self):
+        """`git commit …; echo "exit=$?"` after the principal's OK: the refusal names those words first, gives the call to
+        send alone and says that nothing is asked again; that call then passes. A commit whose own words differ from the
+        approved ones gets no such promise."""
+        for runtime in ("claude", "codex"):
+            review = self.prepare(runtime)
+            self.record(runtime, review)
+            for command, words in ((self.command + '; echo "exit=$?"', '`; echo "exit=$?"`'),
+                                   ("git status --short && " + self.command, "`git status --short &&`"),
+                                   (self.command + " 2>&1 | tail -3", "`2>&1 | tail -3`")):
+                with self.subTest(command=command, runtime=runtime):
+                    said = self.blocked(self.check(runtime, command))
+                    self.assertTrue(said.startswith("DDL Git review: leave {} out and send `{}` alone: the answer given "
+                                                    "still approves exactly that call".format(words, self.command)), said)
+            said = self.blocked(self.check(runtime, "git commit -m other; ls"))
+            self.assertTrue(said.startswith(ddl_gate.GIT_REVIEW_REASON), said)
+            self.passed(runtime, self.check(runtime))
+
     def test_merge_state_and_non_verbatim_message_do_not_reuse_an_ordinary_review(self):
         review = self.prepare("codex")
         self.record("codex", review)
@@ -3727,7 +3914,177 @@ class GitReviewTest(GateTest):
             self.assertIn("DDL Git review", proc.stderr)
 
 
-PREPARE_CALL = {runtime: "python3 \"$HOME/.{0}/hooks/ddl_gate.py\" prepare-report --runtime {0} <<'JSON'\n"
+class ScratchRepositoryCommitTest(GateTest):
+    """A throwaway repository a worker makes in a scratch folder, outside every DDL project, belongs to no project: a
+    commit there asks for no Git review and the host decides it, as outside a DDL project. A push from it, a commit in
+    the project's own repository (a Card's work tree of it, a linked work tree elsewhere, a repository nested inside
+    the project) and a commit in another DDL project still need their review."""
+
+    def setUp(self):
+        super().setUp()
+        self.git_env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="f",
+                            GIT_AUTHOR_EMAIL="f@example.invalid", GIT_COMMITTER_NAME="f",
+                            GIT_COMMITTER_EMAIL="f@example.invalid")
+        self.root = pathlib.Path(self.tmp) / "lantern project"
+        self.root.mkdir()
+        self.repository(self.root)
+        mark_project(self.root)  # left untracked: a linked work tree of the project carries no marker
+        (self.root / "design.md").write_text("# design.md\n")
+        self.git(self.root, "add", "design.md")
+        self.git(self.root, "commit", "-q", "-m", "base")
+        self.scratch = pathlib.Path(self.tmp) / "scratch" / "probe repo"
+        self.scratch.mkdir(parents=True)
+        self.repository(self.scratch)
+        (self.scratch / "README.md").write_text("probe\n")
+
+    def git(self, where, *args):
+        proc = subprocess.run(["git", "-C", str(where), *args], capture_output=True, text=True, env=self.git_env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout.strip()
+
+    def repository(self, where):
+        self.git(where, "init", "-q", "-b", "main")
+        self.git(where, "config", "commit.gpgSign", "false")
+
+    def call(self, runtime, command, tool="Bash", **inputs):
+        """The conversation working in the project runs `command`; the record is open, no grant is active."""
+        data = payload(runtime, cwd=str(self.root), transcript=fixture(runtime + "_open.jsonl"), tool_name=tool,
+                       tool_input=dict({"cmd" if tool == "exec_command" else "command": command}, **inputs))
+        return self.run_gate("pre-tool-use", runtime, data)
+
+    def refused(self, proc):
+        out = json.loads(proc.stdout)["hookSpecificOutput"]
+        self.assertEqual(out["permissionDecision"], "deny")
+        self.assertTrue(out["permissionDecisionReason"].startswith("DDL Git review"), out)
+
+    def test_a_commit_in_a_scratch_repository_outside_every_ddl_project_is_left_to_the_host(self):
+        scratch = shlex.quote(str(self.scratch))
+        for runtime in ("claude", "codex"):
+            for command in ("git -C {} commit -q -m init".format(scratch),
+                            "cd {} && git commit -q -m init".format(scratch),
+                            "cd {} && git add README.md && git commit -q -m init 2>&1 | tail -3".format(scratch),
+                            "git --git-dir={0}/.git --work-tree={0} commit -m init".format(scratch)):
+                with self.subTest(runtime=runtime, command=command):
+                    self.assert_allowed(self.call(runtime, command))
+        # Codex names the call's working directory beside the command.
+        self.assert_allowed(self.call("codex", "git commit -q -m init", "exec_command", workdir=str(self.scratch)))
+
+    def test_a_push_from_it_and_a_commit_of_any_ddl_project_still_need_their_review(self):
+        scratch = shlex.quote(str(self.scratch))
+        nested = self.root / "nested"
+        nested.mkdir()
+        self.repository(nested)
+        card = self.root / ".ddl" / "trees" / "card-1"
+        self.git(self.root, "worktree", "add", "-q", "-b", "card/1-lantern", str(card))
+        linked = pathlib.Path(self.tmp) / "linked"
+        self.git(self.root, "worktree", "add", "-q", "-b", "side", str(linked))
+        other = pathlib.Path(self.tmp) / "other project"
+        other.mkdir()
+        self.repository(other)
+        mark_project(other)
+        for runtime in ("claude", "codex"):
+            for command in ("git commit -q -m x",  # the project's main work tree, outside any grant
+                            "git -C {} push origin main".format(scratch),
+                            "cd {} && git commit -q -m init && git push origin main".format(scratch),
+                            "S={}; git -C \"$S\" commit -q -m init".format(scratch),
+                            "git -C {} commit -q -m x".format(shlex.quote(str(nested))),
+                            "git -C {} commit -q -m x".format(shlex.quote(str(card))),
+                            "git -C {} commit -q -m x".format(shlex.quote(str(linked))),
+                            "git --git-dir={}/.git --work-tree={} commit -m x".format(
+                                shlex.quote(str(self.root)), scratch),
+                            "git -C {} commit -q -m x".format(shlex.quote(str(other)))):
+                with self.subTest(runtime=runtime, command=command):
+                    self.refused(self.call(runtime, command))
+
+    def test_a_repository_outside_every_ddl_project_with_a_remote_keeps_its_review(self):
+        """Only a throwaway local repository passes: one outside every DDL project with any remote (a clone, a personal
+        environment whose pin a release moves) asks for its review as before."""
+        scratch = shlex.quote(str(self.scratch))
+        self.git(self.scratch, "remote", "add", "origin", str(pathlib.Path(self.tmp) / "elsewhere.git"))
+        for runtime in ("claude", "codex"):
+            for command in ("git -C {} commit -q -m init".format(scratch),
+                            "cd {} && git add README.md && git commit -q -m init".format(scratch),
+                            "git --git-dir={0}/.git --work-tree={0} commit -m init".format(scratch)):
+                with self.subTest(runtime=runtime, command=command):
+                    self.refused(self.call(runtime, command))
+        self.git(self.scratch, "remote", "remove", "origin")
+        self.assert_allowed(self.call("claude", "git -C {} commit -q -m init".format(scratch)))
+
+    def test_a_local_repository_outside_every_ddl_project_holding_a_submodule_keeps_its_review(self):
+        """A local-only repository that holds a submodule, such as a personal environment kept on this machine alone
+        whose pin a release moves, asks for its review as before: whether `.gitmodules` names the submodule or the
+        index holds only its gitlink."""
+        source = pathlib.Path(self.tmp) / "edition"
+        source.mkdir()
+        self.repository(source)
+        (source / "lamp.py").write_text("print('lamp')\n")
+        self.git(source, "add", "lamp.py")
+        self.git(source, "commit", "-q", "-m", "Light the lamp")
+        self.git(self.scratch, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(source), "ddl")
+        lone = pathlib.Path(self.tmp) / "scratch" / "lone"
+        lone.mkdir()
+        self.repository(lone)
+        self.git(lone, "update-index", "--add", "--cacheinfo", "160000,{},ddl".format(self.git(source, "rev-parse",
+                                                                                               "HEAD")))
+        for where in (self.scratch, lone):
+            self.assertEqual(self.git(where, "remote"), "")
+        self.assertFalse((lone / ".gitmodules").exists())
+        for runtime in ("claude", "codex"):
+            for command in ("git -C {} commit -q -m 'Pin ddl'".format(shlex.quote(str(self.scratch))),
+                            "cd {} && git commit -q -m 'Pin ddl'".format(shlex.quote(str(self.scratch))),
+                            "git -C {} commit -q -m 'Pin ddl'".format(shlex.quote(str(lone)))):
+                with self.subTest(runtime=runtime, command=command):
+                    self.refused(self.call(runtime, command))
+
+    def test_a_commit_in_a_ddl_project_below_its_repositorys_top_still_needs_its_review(self):
+        """A DDL project that is a folder of a larger repository: its instruction file with the marker lies in `app/`,
+        below the repository's top, which holds none. A commit there, named by a relative or an absolute path or after
+        a `cd`, is that project's commit and keeps its review."""
+        monorepo = pathlib.Path(self.tmp) / "monorepo"
+        monorepo.mkdir()
+        self.repository(monorepo)
+        app = monorepo / "app"
+        mark_project(app)
+        relative = shlex.quote(os.path.relpath(str(app), str(self.root)))
+        for runtime in ("claude", "codex"):
+            for command in ("git -C {} commit -q -m x".format(relative),
+                            "cd {} && git commit -q -m x".format(relative),
+                            "git -C {} commit -q -m x".format(shlex.quote(str(app))),
+                            "cd {} && git commit -q -m x".format(shlex.quote(str(app)))):
+                with self.subTest(runtime=runtime, command=command):
+                    self.refused(self.call(runtime, command))
+
+    def test_a_call_whose_git_writes_may_leave_the_scratch_repository_keeps_its_review(self):
+        """A `git add` that runs in the project beside a commit elsewhere, a `cd` back out of a symbolic link, a
+        submodule's pin in another directory of the repository, and a nested repository the add is about to stage."""
+        scratch, inside = shlex.quote(str(self.scratch)), self.scratch / "part"
+        inside.mkdir()
+        (inside / "a.txt").write_text("a\n")
+        (self.root / "link").symlink_to(inside, target_is_directory=True)
+        lone = pathlib.Path(self.tmp) / "scratch" / "lone"
+        (lone / "part").mkdir(parents=True)
+        self.repository(lone)
+        self.git(lone, "update-index", "--add", "--cacheinfo", "160000,{},other/pin".format(
+            self.git(self.root, "rev-parse", "HEAD")))
+        nesting = pathlib.Path(self.tmp) / "scratch" / "nesting"
+        (nesting / "deep" / "inner").mkdir(parents=True)
+        self.repository(nesting)
+        self.repository(nesting / "deep" / "inner")
+        for command in ("git add design.md && git -C {} commit -q -m init".format(scratch),
+                        "cd link && cd .. && git commit -q -m x",
+                        "git -C {} commit -q -m x".format(shlex.quote(str(lone / "part"))),
+                        "cd {} && git add deep/inner && git commit -q -m x".format(shlex.quote(str(nesting))),
+                        "cd {} && git add deep && git commit -q -m x".format(shlex.quote(str(nesting)))):
+            for runtime in ("claude", "codex"):
+                with self.subTest(runtime=runtime, command=command):
+                    self.refused(self.call(runtime, command))
+        for command in ("git -C {} init -q".format(scratch), "git -C {} add .".format(scratch),
+                        "cd {} && git add part && git commit -q -m x".format(scratch)):
+            with self.subTest(command=command):
+                self.assert_allowed(self.call("claude", command))
+
+
+PREPARE_CALL ={runtime:"python3 \"$HOME/.{0}/hooks/ddl_gate.py\" prepare-report --runtime {0} <<'JSON'\n"
                          "{{\"language\": \"ja\", \"detail\": \"$(not expanded)\"}}\nJSON".format(runtime)
                 for runtime in ("claude", "codex")}
 FLOW_STAGES = {"claude": {"prepared": 3, "asked": 4, "answered": 5}, "codex": {"prepared": 5, "asked": 8, "answered": 10}}
@@ -3792,7 +4149,7 @@ class ReportStopTest(ReportFlowTest):
                         self.assert_reason(self.call(runtime, transcript, tool, tool_input), waiting)
                     shell, key = SHELL[runtime]
                     self.assert_reason(self.call(runtime, transcript, shell, {key: "touch x"}),
-                                       waiting + SEGMENT_SUFFIX.format("touch x"))
+                                       waiting + SEGMENT_SUFFIX[runtime].format("touch x"))
                     for tool, tool_input in READS[runtime]:
                         self.assert_allowed(self.call(runtime, transcript, tool, tool_input))
                 transcript = self.flow(runtime, prepared, "answered")
@@ -3821,7 +4178,7 @@ class ReportStopTest(ReportFlowTest):
                         self.assert_reason(proc, waiting)
                 if stage != "answered":
                     self.assert_reason(self.call("codex", transcript, "exec_command", {"cmd": "touch x"}),
-                                       waiting + SEGMENT_SUFFIX.format("touch x"))
+                                       waiting + SEGMENT_SUFFIX["codex"].format("touch x"))
                     self.assert_reason(self.call("codex", transcript, QUESTION_TOOL["codex"], unrelated),
                                        ddl_gate.ASK_UNCHANGED.format(prepared["reportId"]))
                     self.assert_reason(self.call("codex", transcript, QUESTION_TOOL["codex"], altered),
@@ -4000,9 +4357,10 @@ class PrepareReportTest(GateTest):
 
 
 # The question's grant line: the name of the project's directory, then the expiry date.
-GRANT_LINE = {"ja": "委任: {} で編集 2 範囲、命令 build・test・check、マシンなし、360 分、直し 3 回、期限 {}",
-              "en": "Mandate: in {}, edit 2 scopes; commands build, test, check; no machines; 360 minutes; 3 fix "
-                    "attempts; expires {}"}
+GRANT_LINE = {"ja": "委任: {} で編集 2 範囲、命令 build・test・check、マシンなし、360 分（walk 300 + 60 min）、"
+                    "直し 3 回、期限 {}",
+              "en": "Mandate: in {}, edit 2 scopes; commands build, test, check; no machines; 360 minutes (walk 300 + "
+                    "60 min); 3 fix attempts; expires {}"}
 # Why an approving answer recorded nothing: the `reason` of the ledger's `warn` (report_project, load_report).
 NO_ROOT = "the report names no project root (an older gate prepared it); prepare the report again."
 NOT_ITS_ROOT = "the report's root is not the project it was prepared in."
@@ -4010,9 +4368,9 @@ NO_PROJECT = "the report was prepared outside a DDL project."
 NO_LONGER = "the report's project is no DDL project any more; prepare the report again from inside it."
 CHANGED = "the prepared report was changed or belongs to another runtime."
 GRANT_BLOCK = {"ja": "```\n範囲: skills/**、protocol/**。命令 build・test・check。マシン なし。引き継ぎ なし\n"
-                     "予算: 360 分。失敗したチェックごとの直し 3 回\n期限: {}\n```",
+                     "予算: 360 分（walk 300 + 60 min）。失敗したチェックごとの直し 3 回\n期限: {}\n```",
                "en": "```\nScope: skills/**, protocol/**; commands build, test, check; machines none; handed over none\n"
-                     "Budget: 360 minutes; 3 fix attempts per failing check\nExpiry: {}\n```"}
+                     "Budget: 360 minutes (walk 300 + 60 min); 3 fix attempts per failing check\nExpiry: {}\n```"}
 MACHINE_CLOCK = {"zone": None}  # the human's clock while no zone is fixed: this machine's
 
 
@@ -4072,21 +4430,21 @@ class GrantReportTest(GateTest):
 
     def test_line_and_block_spell_out_each_field(self):
         given = grant(paths=["tools/ddl_gate.py"], commands=[], machines=["gpu-box", "mac-mini"], handover=["dataset v2"],
-                      budget={"minutes": 1, "fixAttempts": 0}, expires="2099-01-02T03:04:05Z")
+                      budget={"fixAttempts": 0}, expires="2099-01-02T03:04:05Z")
         ja = self.prepare_report("claude", grant=given)
         self.assertEqual(ja["question"].split("\n")[5],
-                         "委任: {} で編集 1 範囲、命令なし、マシン 2 台、引き継ぎ 1 件、1 分、直し 0 回、期限 2099-01-02".format(
+                         "委任: {} で編集 1 範囲、命令なし、マシン 2 台、引き継ぎ 1 件、直し 0 回、期限 2099-01-02".format(
                              PROJECT.name))
         self.assertIn("\n\n```\n範囲: tools/ddl_gate.py。命令 なし。マシン gpu-box、mac-mini。引き継ぎ dataset v2\n"
-                      "予算: 1 分。失敗したチェックごとの直し 0 回\n期限: {}\n```\n\n".format(
+                      "予算: 失敗したチェックごとの直し 0 回\n期限: {}\n```\n\n".format(
                           shown_expiry("2099-01-02T03:04:05Z", "ja", valid=False)),
                       pathlib.Path(ja["report"]).read_text(encoding="utf-8"))
         en = self.prepare_report("codex", language="en", grant=given)
         self.assertEqual(en["question"].split("\n")[5],
-                         "Mandate: in {}, edit 1 scope; no commands; 2 machines; 1 handed over; 1 minute; 0 fix "
+                         "Mandate: in {}, edit 1 scope; no commands; 2 machines; 1 handed over; 0 fix "
                          "attempts; expires 2099-01-02".format(PROJECT.name))
         self.assertIn("\n\n```\nScope: tools/ddl_gate.py; commands none; machines gpu-box, mac-mini; handed over dataset v2\n"
-                      "Budget: 1 minute; 0 fix attempts per failing check\nExpiry: {}\n```\n\n".format(
+                      "Budget: 0 fix attempts per failing check\nExpiry: {}\n```\n\n".format(
                           shown_expiry("2099-01-02T03:04:05Z", "en", valid=False)),
                       pathlib.Path(en["report"]).read_text(encoding="utf-8"))
         # The detail may lack its last newline; the head is the same and the file still loads.
@@ -4095,6 +4453,36 @@ class GrantReportTest(GateTest):
         asked = payload("claude", transcript=fixture("claude_open.jsonl"), tool_name="AskUserQuestion",
                         tool_input=bare["nativeRequest"])
         self.assert_allowed(self.run_gate("pre-tool-use", "claude", asked))
+
+    def test_minutes_need_the_measured_times_they_add_up_from_and_both_are_shown(self):
+        """Minutes without the measured times they come from are refused, saying what to do; with them, the question
+        and the report show both. A long basis is cut in the question, never the expiry after it. A report an older
+        gate prepared without one still loads."""
+        for budget in ({"minutes": 540}, {"minutes": 540, "basis": ""}, {"minutes": 540, "basis": "  "},
+                       {"minutes": 540, "basis": "walk 33 min\nreview 6 min"}, {"minutes": 540, "basis": 540},
+                       {"basis": "walk 33 min"}):
+            with self.subTest(budget=budget):
+                proc = self.cli("claude", dict(PrepareReportTest.BASE, grant=grant(budget=dict(budget, fixAttempts=3))))
+                self.assertEqual((proc.returncode, proc.stdout), (2, ""))
+                self.assertIn("leave the minutes out, or give in `basis` the measured times they add up from", proc.stderr)
+        self.assertFalse((pathlib.Path(self.state) / "reports").exists())
+        basis = "walk 33 + 20 min, " + "review 6 min, " * 40 + "validate 18 min (ledger)"
+        given = grant(budget={"minutes": 311, "basis": basis, "fixAttempts": 3})
+        for language, shown, tail in (("ja", "311 分（{}）。失敗", "…）、直し 3 回、期限 "),
+                                      ("en", "Budget: 311 minutes ({}); 3 fix", "…); 3 fix attempts; expires ")):
+            with self.subTest(language=language):
+                out = self.prepare_report("codex", language=language, grant=given)
+                value = out["question"].split("\n")[5].split(": ", 1)[1]
+                self.assertEqual(len(value), ddl_gate.QUESTION_LINE_LIMIT)
+                self.assertTrue("walk 33 + 20 min, review" in value and value.endswith(tail + given["expires"][:10]), value)
+                self.assertIn(shown.format(basis), pathlib.Path(out["report"]).read_text(encoding="utf-8"))
+        with mock.patch.object(ddl_gate, "needs_basis", lambda grant: None), \
+                mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}):
+            older = ddl_gate.prepare_report("codex", dict(PrepareReportTest.BASE, language="en", grant=grant(
+                budget={"minutes": 540, "fixAttempts": 3})))
+        self.assertIn("; 540 minutes; 3 fix attempts; ", older["question"])
+        with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}):
+            self.assertEqual(ddl_gate.load_report(older["reportId"][2:])["question"], older["question"])
 
     def test_the_page_shows_the_expiry_on_the_human_s_clock_and_loads_after_the_zone_moved(self):
         """The page shows the mandate's expiry on the clock of the machine that prepared it. The report still loads
@@ -4385,6 +4773,66 @@ class GrantFlowTest(ReportFlowTest):
         self.assert_allowed(self.ask("claude", first, session))
         self.assert_allowed(self.tool("claude", self.flow("claude", first, "asked"), session, QUESTION_TOOL["claude"],
                                       second["nativeRequest"], tool_use_id="second-question"))
+
+
+class WindowsTest(GrantFlowTest):
+    """What the gate does on Windows, as far as another system can show it (fixtures/windows_like.py)."""
+
+    def test_the_state_directory_lies_in_the_users_temporary_folder(self):
+        gone = {name: "" for name in ("DDL_GATE_STATE_DIR", "TMPDIR", "TEMP", "TMP")}
+        with mock.patch.object(ddl_gate, "WINDOWS", True):
+            for set_, folder in (({"TEMP": "/u/temp", "TMP": "/u/tmp"}, "/u/temp"), ({"TMP": "/u/tmp"}, "/u/tmp"),
+                                 ({"TMPDIR": "/u/dir", "TEMP": "/u/temp"}, "/u/dir"), ({}, "/tmp")):
+                with self.subTest(set=set_), mock.patch.dict(os.environ, dict(gone, **set_)):
+                    self.assertEqual(ddl_gate.state_base(), os.path.join(folder, "ddl-gate"))
+        with mock.patch.dict(os.environ, dict(gone, TEMP="/u/temp")):  # elsewhere those two names are not the system's
+            self.assertEqual(ddl_gate.state_base(), "/tmp/ddl-gate")
+
+    def test_an_answered_question_records_its_grant_without_unix_locks_and_flags(self):
+        """The whole way from a prepared question to a held call and a recorded grant, with Japanese in a pipe whose
+        character set is another."""
+        with mock.patch.object(sys.modules[__name__], "GATE", str(FIXTURES / "windows_like.py")):
+            for runtime in ("claude", "codex"):
+                with self.subTest(runtime=runtime):
+                    prepared = self.prepared(runtime, language="ja", decision="置き場を変える")
+                    self.assertIn("置き場を変える", prepared["question"])
+                    self.assert_allowed(self.approve(runtime, prepared))
+                    self.assertEqual(self.record(prepared)["id"], prepared["reportId"])
+
+    def test_mail_goes_and_what_needs_process_groups_says_so(self):
+        """Two messages in a row reach the ledger; a review and the runner refuse in one line before anything starts."""
+        gate = [sys.executable, "-I", str(FIXTURES / "windows_like.py")]
+        run = joined_run(self.root, "R-" + "a" * 16, {
+            "lead": {"session": "s-lead", "runtime": "claude", "bind": None},
+            "p": {"session": "s-p", "runtime": "claude", "bind": None}}, "lead")
+        for text in ("一つ目", "二つ目"):
+            proc = subprocess.run(gate + ["mail", "send", "--run", run, "--to", "lead", "--as", "p", "--text", text],
+                                  capture_output=True, encoding="utf-8", env=self.gate_env(), cwd=self.cwd)
+            self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        kept = "".join(path.read_text(encoding="utf-8") for path in (pathlib.Path(self.root) / ".ddl" / "mail").iterdir())
+        self.assertEqual([json.loads(line)["text"] for line in kept.splitlines()], ["一つ目", "二つ目"])
+        proc = subprocess.run(gate + ["runner", run], capture_output=True, encoding="utf-8", env=self.gate_env(), cwd=self.cwd)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("the runner stops what it starts by process group, which Windows does not have", proc.stderr)
+
+    def test_a_lock_without_flock_waits_or_says_that_another_holds_it(self):
+        taken, places = [True, True, False], []
+
+        def locking(fd, mode, count):
+            places.append((os.lseek(fd, 0, os.SEEK_CUR), count))
+            if taken.pop(0):
+                raise PermissionError(13, "Permission denied")
+
+        with mock.patch.dict(sys.modules, {"fcntl": None, "msvcrt": types.SimpleNamespace(LK_NBLCK=2, locking=locking)}), \
+                tempfile.TemporaryFile() as fh:
+            fh.write(b"line\n")
+            fh.flush()
+            ddl_gate.take_lock(fh.fileno())  # after the two times another held it
+            self.assertEqual(places, [(ddl_gate.LOCK_BYTE, 1)] * 3)
+            self.assertEqual(os.lseek(fh.fileno(), 0, os.SEEK_CUR), 5)  # where the file stood
+            taken.append(True)
+            with self.assertRaises(BlockingIOError):
+                ddl_gate.take_lock(fh.fileno(), wait=False)
 
 
 class GrantRecordTest(GrantFlowTest):
@@ -5065,6 +5513,25 @@ class GrantRecordTest(GrantFlowTest):
             self.assertEqual(os.listdir(directory), [body["id"] + ".json"])
             self.assertEqual(ddl_gate.read_grant(str(directory / (body["id"] + ".json")), body["id"]), body)
             self.assertIsNone(ddl_gate.read_grant(str(directory / (body["id"] + ".json")), "R-" + "6" * 16))
+
+    def test_a_mandate_without_minutes_is_approved_and_its_run_starts_and_reports(self):
+        """The minutes left out: the question names the fix attempts alone, the approval is recorded, the mandate
+        answers a call, and its Run starts, shows its status and reports."""
+        given = grant(budget={"fixAttempts": 3})
+        plan = self.prepared("claude", language="en", grant=given)
+        self.assertIn("; no machines; 3 fix attempts; expires ", plan["question"])
+        self.assertIn("\nBudget: 3 fix attempts per failing check\n", pathlib.Path(plan["report"]).read_text(encoding="utf-8"))
+        self.assert_allowed(self.approve("claude", plan))
+        self.assertEqual(self.record(plan)["grant"], given)
+        edit = self.tool("claude", self.flow("claude", plan, "answered"), tool="Write",
+                         tool_input={"file_path": str(self.root / "skills" / "x.md"), "content": "x"})
+        self.assertIn("inside grant " + plan["reportId"], edit.stdout)
+        started = self.subcommand(["run-start"], {"report": plan["reportId"], "items": []}, cwd=self.cwd)
+        self.assertEqual((started.returncode, started.stderr), (0, ""))
+        for argv in (["status"], ["report", "--run", json.loads(started.stdout)["run"]]):
+            proc = self.subcommand(argv, cwd=self.cwd)
+            self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertIn("Mandate: {} (expires ".format(plan["reportId"]), proc.stdout)
 
     def test_the_run_of_an_approved_plan_counts_the_plans_own_question(self):
         """The plan is asked, answered and granted before `run-start`; its Run counts that question too."""
@@ -6467,8 +6934,14 @@ class NoticeTest(GrantFlowTest):
         # Each sleep the gate held three times or more and then let pass is a problem DDL notes of its own.
         self.assertEqual([row["kind"] for row in events(self.root, session=session)],
                          ["asked"] + ["denied"] * (denied + 1) + ["trouble"] * len(ddl_gate.SLEEP_TOOLS))
-        # The turn ends without an answer after all: the marker is written as it always was, and sleep is still a wait.
-        self.assert_allowed(self.stop("codex", record, session))
+        # The turn is held while the question waits. Once the time has run out it ends without an answer after all:
+        # one line says so, the marker is written as it always was, and sleep is still a wait.
+        self.assertEqual(json.loads(self.stop("codex", record, session).stdout),
+                         {"decision": "block", "reason": ddl_gate.QUESTION_WAIT.format(ddl_gate.SLEEP_SECONDS)})
+        ddl_gate.ledger_event(os.path.realpath(str(self.root)), "codex", session, "asked", id=ident,
+                              ts=ddl_gate.utc_stamp(time.time() - ddl_gate.HOLD_MINUTES * 60 - 1))
+        self.assertEqual(self.assert_warning(self.stop("codex", record, session)), ddl_gate.QUESTION_CLOSED.format(
+            '"{}" ({})'.format(prepared["question"].splitlines()[0], ident)))
         self.assertTrue(self.marker(session).exists())
         for name in ddl_gate.SLEEP_TOOLS:
             self.assert_allowed(self.tool("codex", fixture("codex_open.jsonl"), session, name, {"duration_ms": 1}))
@@ -8027,7 +8500,7 @@ class GrantAnswerTest(GrantAnswers):
             self.expect(lambda rt, c=command: self.shell(rt, c), None)
         self.expect(lambda rt: self.shell(rt, "grep -n /dev/tcp/ notes.txt"), self.allow(ident, "read"))
         escapes = {"claude": [{"dangerouslyDisableSandbox": True}],
-                   "codex": [{"sandbox_permissions": "require_escalated", "justification": "x"},
+                   "codex": [{"sandbox_permissions": "require_escalated", "additional_permissions": {"network": True}},
                              {"with_escalated_permissions": True}]}
         for runtime, fields in escapes.items():
             tool, key = SHELL[runtime]
@@ -8044,6 +8517,23 @@ class GrantAnswerTest(GrantAnswers):
                          ("allow", None))
         self.assertEqual(self.outcome("claude", ("Bash", {"command": "make", "dangerouslyDisableSandbox": False})),
                          self.allow(ident, "build"))
+
+    def test_codex_lets_a_check_inside_the_mandate_leave_the_sandbox_and_nothing_else(self):
+        """At Codex's confirmation step a call that asks only to leave the sandbox is allowed when it is a build, test
+        or check the mandate allows, as it is inside the sandbox. A read, a class the mandate lacks, a call that asks
+        for more, Claude's call outside its sandbox and any call without the mandate get no allow."""
+        self.granted(commands=["build", "test"])
+        out = {"sandbox_permissions": "require_escalated", "description": "run the tests"}
+        for command in ("make", "python3 tools/test_x.py", 'python3 "$HOME/.codex/hooks/ddl_gate.py" keep -- make'):
+            with self.subTest(command=command):
+                self.assertEqual(self.outcome("codex", ("exec_command", dict(out, cmd=command))), ("allow", None))
+                self.assertIsNone(self.outcome("claude", ("Bash", {"command": command, "dangerouslyDisableSandbox": True})))
+        self.assertIsNone(self.outcome("codex", ("exec_command", dict(out, cmd="git status"))))
+        self.assertEqual(self.outcome("codex", ("exec_command", dict(out, cmd="python3 tools/check_x.py")))[0], "deny")
+        self.assertIsNone(self.outcome("codex", ("exec_command", dict(out, cmd="make", additional_permissions=["network"]))))
+        for path in self.store.iterdir():
+            path.unlink()
+        self.assertIsNone(self.outcome("codex", ("exec_command", dict(out, cmd="make"))))
 
     def test_symlinks_tests_packages_and_jobs_stay_inside_their_bounds(self):
         ident = self.granted(commands=["build", "test", "check"])
@@ -8199,7 +8689,8 @@ class GrantAnswerTest(GrantAnswers):
                         "sed -i '' 's/a$/b/' {0}/a.md {0}/b.md".format(out),
                         "sed -i '' -e 's/\\(a\\)/b/' {0}/a.md".format(out),
                         'sed -i "s/$OLD/new/" {0}/a.md'.format(out),
-                        "rm -rf {0}/*/cache".format(out)):
+                        "rm -rf {0}/*/cache".format(out), 'D={0}/x; setup() {{ :; }}; setup; rm -rf "$D"'.format(out),
+                        "cd $(git rev-parse x) && ls > {0}/b 2>/dev/null".format(out)):
             with self.subTest(command=command):
                 self.expect(lambda rt, c=command: self.shell(rt, c), None)
         for command, target in (('rm -rf {0}/"$RUN"/x'.format(out), str(self.outside) + "/$RUN/x"),
@@ -8214,10 +8705,12 @@ class GrantAnswerTest(GrantAnswers):
                                 ('D={0}/x; . ./setup.sh; rm -rf "$D"'.format(out), "$D"),
                                 ('D={0}/x; declare "$N=.ddl"; rm -rf "$D"'.format(out), "$D"),
                                 ('D={0}/x; read -r "$N" < name.txt; rm -rf "$D"'.format(out), "$D"),
-                                ('D={0}/x; setup() {{ :; }}; setup; rm -rf "$D"'.format(out), "$D")):
-            with self.subTest(command=command):
-                self.expect(lambda rt, c=command: self.shell(rt, c),
-                            ("deny", ddl_gate.UNPLACED_REASON.format(" (`{}`)".format(ddl_gate.shown(target, 80)))))
+                                ('D={0}/x; function setup {{ :; }}; setup; rm -rf "$D"'.format(out), "$D")):
+            named, _, rest = ddl_gate.UNPLACED_REASON.format(" (`{}`: |)".format(ddl_gate.shown(target, 80))).partition("|")
+            for runtime in ("claude", "codex"):
+                with self.subTest(command=command, runtime=runtime):
+                    verdict, reason = self.outcome(runtime, self.shell(runtime, command))
+                    self.assertEqual((verdict, reason[:len(named)], reason[-len(rest):]), ("deny", named, rest))
         climbs = 'rm -rf {0}/"$X"/../y'.format(out)
         start = ddl_gate.UNPLACED_REASON.split("{}")[0]
         self.assertEqual(self.outcome("claude", self.shell("claude", climbs))[1][:len(start)], start)
@@ -8231,6 +8724,95 @@ class GrantAnswerTest(GrantAnswers):
                 self.expect(lambda rt, c=command: self.shell(rt, c), events)
         self.expect(lambda rt: self.shell(rt, 'D=.ddl; rm -f "$D/events.jsonl"'),
                     ("deny", ddl_gate.LEDGER_REASON.format(os.path.join(".ddl", "events.jsonl"))))
+
+    def test_a_variable_set_once_places_every_write_after_it_and_a_refusal_says_why_not(self):
+        """A variable set once, outside a loop, a test and a subshell, to a literal path places each write after it,
+        whatever else the command holds; one the gate does not know is refused with the reason."""
+        out = shlex.quote(str(self.outside))
+        for command in ('S={0}; echo "$(date)" > $S/x', "S={0}; grep read a.md > $S/x", "S={0}; n=$(wc -l < a); cp a $S/b",
+                        "cd . && S={0} && mkdir -p $S && cp a $S/b", 'S={0}; git log -S foo > $S/a; echo "S=$S"',
+                        "for d in a b; do echo $d; done; S={0}; cp a $S/b", "export S={0}; cp a $S/b",
+                        "S={0}; grep -n 'def run()' a.md > $S/x; rm -rf $S/y",
+                        "S={0}; cat > $S/x.py <<'EOF'\nS = eval('1')\nEOF\ngrep -c eval $S/x.py > $S/n",
+                        # a function whose body sets another variable or none, and an absolute path after any `cd`
+                        "S={0}; n() {{ date +%s; }}; (cd $S && ls >/dev/null 2>&1); cp a $S/b",
+                        "S={0}; run(){{ local t=$(n); echo $1; }}; run a > $S/b",
+                        # a program named by a variable set once to one, beside `export`
+                        "S={0}; export A=1; PY=python3\n$PY -m pytest; cp a $S/b",
+                        'export S={0}; PY=$HOME/v/bin/python; "$PY" -m pytest $T > $S/b 2>&1',
+                        "export A=1 && PY='uv run x' && S={0} && for t in a b; do ${{PY}} $t > $S/b; done"):
+            with self.subTest(command=command):
+                self.assertNotIn("DDL gate", json.dumps(self.outcome("claude", self.shell("claude", command.format(out)))))
+                self.assertIn("only the gate writes the ledger", json.dumps(self.outcome("claude", self.shell(
+                    "claude", command.format(".ddl/mail")))))
+        for command, why in (("S={0}; S={0}/b; cp a $S/b", "`S` is set more than once"),
+                             ("S=$(pwd); cp a $S/b", "`S` is set from a substitution"),
+                             ("cp a $S/b", "`S` is not set in this command"),
+                             ("for d in *; do echo x > $d/y; done", "`d` is a loop's variable"),
+                             ("if true; then S={0}; fi; cp a $S/b", "`S` is set where"),
+                             ("cd nowhere && S={0}; cp a $S/b", "`S` is set where"),
+                             ("S={0}; x=eval; $x y; cp a $S/b", "`S` is set, but `$x` beside it may set it again: name "
+                              "that program by a plain word, or by a variable set once, on its own, to one"),
+                             ("S={0}; export A; PY=$(which python3); $PY x; cp a $S/b", "but `$PY` beside it"),
+                             ("S={0}; export A; for p in a b; do $p x; done; cp a $S/b", "but `$p` beside it"),
+                             ("S={0}; export A; X='command eval'; $X \"$y\"; cp a $S/b", "but `$X` beside it"),
+                             ("S={0}; export A; X=printf; $X -v \"$y\" b; cp a $S/b", "but `$X` beside it"),
+                             ("S={0}; export A; X=cd; $X ..; cp a $S/b", "but `$X` beside it"),
+                             ("S={0}; read PY < a; export A; $PY x; cp a $S/b", "but `$PY` beside it"),
+                             ("S={0}; . ./env.sh; cp a $S/b", "but `.` beside it may set it again: write the path out"),
+                             ("S={0}; n() {{ S={0}/b; }}; n; cp a $S/b", "`S` is set more than once"),
+                             ("S={0}; n() {{ export \"$1\"; }}; n b; cp a $S/b", "but `export` beside it"),
+                             ("S={0}; function n {{ b; }}; cp a $S/b", "but `function` beside it"),
+                             ("cd $(pwd) && ls > b", ""),
+                             # a variable that may be empty makes the next word the command
+                             ("S={0}; [ -x a ] && PY=python3; $PY export S=b; cp a $S/b", ""),
+                             ("S={0}; $PY export S=b; PY=python3; cp a $S/b", ""),
+                             ("cd x && S={0} && for t in a b; do echo $t; done; cp a $S/b", "`S` is set where"),
+                             ("cd x && S={0} && a || for t in a b; do echo $t > $S/b; done", "`S` is set where"),
+                             ("S={0}; PY=; $PY export S=b; cp a $S/b", ""),
+                             ('S={0}; N=S; read -r "$N" < a; cp a $S/b', ""), ("S={0}; read -r S < a; cp a $S/b", ""),
+                             ("S={0}; (( S = 1 )); cp a $S/b", ""), ("S={0}; trap 'eval \"$x\"' EXIT; cp a $S/b", "")):
+            with self.subTest(command=command):
+                verdict, reason = self.outcome("claude", self.shell("claude", command.format(out)))
+                self.assertEqual(verdict, "deny")
+                self.assertIn("cannot read where this command writes", reason)
+                self.assertIn(why, reason)
+        # A `cd` that a variable names is one.
+        self.assertEqual(self.outcome("claude", self.shell("claude", "X=cd; $X .ddl; rm mail"))[0], "deny")
+
+    def test_a_write_in_a_loop_a_test_or_a_group_is_placed_where_its_path_is_plain(self):
+        """`rm`, `cp` and the like behind the shell's own words are the writes they are alone; one whose path a loop's
+        variable builds passes as it always did."""
+        for command in ("for d in a b; do rm {0}; done", "if true; then cp a {0}; fi", "{{ rm {0}; }}", "! rm {0}", "(rm {0})",
+                        "time rm {0}", "(cd . && rm -f {0}) 2>&1", "a || {{ b; mv a {0}; }}", "while read x; do find {0} -delete; done",
+                        "if rm {0}; then a; fi", "D={0}; for t in a b; do sed -i '' s/a/b/ $D; done"):
+            with self.subTest(command=command):
+                self.assertIn("only the gate writes the ledger", json.dumps(self.outcome("claude", self.shell(
+                    "claude", command.format(".ddl/mail")))))
+        out = shlex.quote(str(self.outside))
+        # A loop over words written out is read with each of them: refused when one reaches the ledger.
+        for command in ("for d in x mail; do rm .ddl/$d; done", "for d in .ddl {0}; do echo x > $d/mail; done",
+                        "for a in x .ddl; do for b in y mail; do cp z $a/$b; done; done",
+                        "for d in x; do ls; done; for d in .ddl; do cp a $d/mail; done"):
+            with self.subTest(command=command):
+                self.assertIn("only the gate writes the ledger", json.dumps(self.outcome("claude", self.shell(
+                    "claude", command.format(out)))))
+        for command in ("for t in $(ls); do echo x > {0}/$t; done", "for t in *; do echo x > {0}/$t; done",  # not written out
+                        "for t in a b; do t=$(cat x); echo x > {0}/$t; done", "for t in a; do read t; echo x > {0}/$t; done",
+                        "for t in a; do (( t = 1 )); echo x > {0}/$t; done", "echo x > {0}/$t; for t in a; do ls; done",
+                        "for t in {0}/a; do echo x > $t:h/b; done", "S={0}/a; echo x > $S:h/b",  # zsh takes a part of it
+                        "for t in a; do echo x > {0}/$t$u; done", "for t in a; do eval $x; echo x > {0}/$t; done"):
+            with self.subTest(command=command):
+                self.assertIn("cannot read where this command writes", json.dumps(self.outcome("claude", self.shell(
+                    "claude", command.format(out)))))
+        for command in ("for t in a b; do python3 x_$t.py > {0}/t-$t.log 2>&1; done", "S={0}; for f in a.py 'b c'; do cp $f $S/$f; done",
+                        "for k in old new; do {{ cat x.md; cat y-$k.md; }} > {0}/$k.prompt; done",
+                        "cd {0} && for a in x y; do for b in 1 2; do echo $a > ${{a}}_$b.txt; done; done",
+                        "for t in a b; do cp $t {0}/$t; done", "for t in a b; do rm $t; done", "if a; then rm {0}/x; fi",
+                        "(cd {0} && rm x)", "for t in .ddl/mail; do cat $t; done", "for t in do rm; do echo $t; done",
+                        "echo '(' do rm .ddl/mail"):
+            with self.subTest(command=command):
+                self.assertNotIn("DDL gate", json.dumps(self.outcome("claude", self.shell("claude", command.format(out)))))
 
     def test_each_answer_writes_its_ledger_line(self):
         ident = self.granted()
@@ -8321,6 +8903,18 @@ def card_work_tree(root, name="card-1", branch="card/1-fix"):
     return pathlib.Path(os.path.realpath(str(tree)))
 
 
+def main_tree_glob_hold(test):
+    """For a HoldBase test: the Run's one item M, without a Card, holding `*/**/*.py` of the main work tree; Card 8's
+    work tree with app.py at its top, the main tree's src/app.py, and a grant over every path. Card 8's tree."""
+    write_run(test.root, [{"id": "M", "kind": "write", "files": ["*/**/*.py"], "after": []}])
+    tree = card_work_tree(test.root, "card-8", "card/8-other")
+    (tree / "app.py").write_text("")
+    (test.root / "src").mkdir()
+    (test.root / "src" / "app.py").write_text("")
+    test.ident = test.granted(paths=["**"], commands=["test", "check", "build"])
+    return tree
+
+
 def joined_run(root, report, peers, lead=None, turn=None):
     """The Run that the report `report` started, as run-start writes it, and its peers.json: `peers` maps each peer's
     name to its fields but a cursor and a time (runtime claude unless given): a peer the hook bound has its `session`
@@ -8358,7 +8952,7 @@ TURN_NOTEBOOK = """\
 - Turn gate: V3, V7 (3 minutes)
 - Background gate: V9 (10 minutes)
 - Release gate: V3, V9
-- Labels: Queued=todo, Building=doing, Try=try, Field=field, Choose=choose, Away=away
+- Labels: Queued=todo, Building=doing, Field=field, Choose=choose, Away=away
 - Sentinels: tests/sentinels/
 - Mandate: src/**, tests/**, design.md; 7 days
 
@@ -8426,7 +9020,7 @@ class TurnGrantTest(GrantFlowTest):
                 self.assertEqual({key: value for key, value in given.items() if key != "expires"}, {
                     "paths": ["src/**", "tests/**", "design.md"], "commands": list(ddl_gate.TURN_CLASSES[:-1]),
                     "machines": [],
-                    "handover": [], "budget": {"minutes": 10080, "fixAttempts": 3},
+                    "handover": [], "budget": {"fixAttempts": 3},
                     "turn": {"repo": "acme/app-cards", "delivery": "python3 tools/deliver.py",
                              "rollback": "python3 tools/deliver.py --back", "contract": digest}})
                 self.assertAlmostEqual(ddl_gate.iso_seconds(given["expires"]), record["createdAt"] + 7 * 86400, delta=1)
@@ -8447,7 +9041,7 @@ class TurnGrantTest(GrantFlowTest):
         self.assertEqual(self.record(prepared)["grant"]["turn"]["contract"], digest)
         (self.root / "design.md").write_text(TURN_NOTEBOOK.replace("; 7 days", "; 1 day"), encoding="utf-8")
         record = json.loads((pathlib.Path(self.turn()["report"]).parent / "report.json").read_text())
-        self.assertEqual(record["grant"]["budget"]["minutes"], 1440)
+        self.assertEqual(record["grant"]["budget"], {"fixAttempts": 3})  # its expiry alone says how long it lasts
         self.assertAlmostEqual(ddl_gate.iso_seconds(record["grant"]["expires"]), record["createdAt"] + 86400, delta=1)
 
     def test_one_question_with_two_projects_turn_mandates_records_each_in_its_own_project(self):
@@ -8508,8 +9102,8 @@ class TurnGrantTest(GrantFlowTest):
         self.assertFalse((self.bin / "calls").exists())
 
     def test_two_roles_given_one_label_refuse_naming_both(self):
-        said = self.refused(TURN_NOTEBOOK.replace("Try=try", "Try=Todo"))  # Queued's todo, in another letter case
-        self.assertIn("the Turn contract's Labels give Queued and Try the same label todo", said)
+        said = self.refused(TURN_NOTEBOOK.replace("Choose=choose", "Choose=Todo"))  # Queued's todo, in another letter case
+        self.assertIn("the Turn contract's Labels give Queued and Choose the same label todo", said)
         self.assertEqual(len(said.strip().splitlines()), 1)
         self.assertFalse((self.bin / "calls").exists())
 
@@ -8796,7 +9390,9 @@ class PlanGitHubGrantTest(GrantFlowTest):
         with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}), self.assertRaises(ValueError):
             ddl_gate.load_report(prepared["reportId"][2:])
         prepared = self.prepared("claude", grant=given)
-        self.assert_allowed(self.approve("claude", prepared))
+        self.assertEqual(self.said(self.approve("claude", prepared)),  # its Run comes before its first such call
+                         ddl_gate.RUN_FIRST.format(prepared["reportId"], "claude",
+                                                   shlex.quote(os.path.realpath(self.root))))
         self.assertEqual(self.record(prepared)["grant"], dict(given, github="acme/app-prs"))
         # Either class alone needs it as well; a plan without them asks no gh and keeps no repository.
         for commands in (["test", "pr"], ["card"]):
@@ -8884,11 +9480,30 @@ class TurnCardTest(GrantAnswers):
         (self.root / "notes").mkdir()
         (self.root / "notes" / "c.md").write_text("Seen 8 of 9 times\n")
         self.ident = self.turn_grant(lead="claude")
+        # A gh that prints bin/issue-<n>.json for `issue view <n>` and fails without one: no test here asks GitHub.
+        self.bin = pathlib.Path(self.tmp) / "bin"
+        self.bin.mkdir()
+        (self.bin / "gh").write_text("#!/bin/sh\ncat {}/issue-\"$3\".json 2>/dev/null\n".format(shlex.quote(str(self.bin))))
+        (self.bin / "gh").chmod(0o755)
+        environment = mock.patch.dict(os.environ, {"PATH": str(self.bin) + os.pathsep + os.environ.get("PATH", "")})
+        environment.start()
+        self.addCleanup(environment.stop)
 
     def turn_grant(self, session="claude", lead=None, **changes):
         fields = dict({"paths": ["tools/**", "design.md", "design-history.md"], "commands": list(ddl_gate.TURN_CLASSES),
                        "turn": dict(self.TURN, contract=ddl_gate.turn_contract(TURN_NOTEBOOK)[2])}, **changes)
         return self.granted(days=5, session=session, lead=lead, **fields)
+
+    def open_watch(self, session):
+        """An open Watch of this project in the conversation `session`, under the mandate it asked."""
+        root = os.path.realpath(str(self.root))
+        mandate = self.granted(ident="R-" + "c" * 16, session=session, members=(), paths=[], commands=["card"],
+                               github="acme/app-cards")
+        directory = pathlib.Path(self.grants) / "watch"
+        directory.mkdir(parents=True)
+        (directory / "W-1.json").write_text(json.dumps({
+            "id": "W-1", "host": "claude", "session": session, "project": root, "projects": [root],
+            "opened": ddl_gate.utc_stamp(), "expires": ddl_gate.utc_stamp(time.time() + 86400), "mandate": mandate}))
 
     def refusal(self, runtime, command, **extra):
         found = self.outcome(runtime, self.shell(runtime, command), **extra)
@@ -8900,11 +9515,11 @@ class TurnCardTest(GrantAnswers):
                         "--label todo",
                         "gh issue comment 41 --repo=acme/app-cards --body-file notes/c.md",
                         "gh issue close 41 --repo acme/app-cards --comment 'OK in 1.4.21'",
-                        "gh issue edit 41 --repo acme/app-cards --add-label try",
+                        "gh issue edit 41 --repo acme/app-cards --add-label choose",
                         "gh label list --repo acme/app-cards --json name",
                         "gh label create Queued --repo acme/app-cards --color A5C3E3 --description 'まだ手を付けていない'",
                         "gh label edit todo --repo acme/app-cards --name Queued --color=A5C3E3",
-                        "gh issue list --repo acme/app-cards --label try | head -5"):
+                        "gh issue list --repo acme/app-cards --label choose | head -5"):
             for runtime in ("claude", "codex"):
                 self.turn_grant(lead=runtime)
                 self.assertEqual(self.outcome(runtime, self.shell(runtime, command))[0], "allow")
@@ -8918,7 +9533,7 @@ class TurnCardTest(GrantAnswers):
         self.assertEqual([(row["host"], row["session"], row["card"], row["work"]) for row in events(root, kind="owner")],
                          [("claude", "stage", 41, "Stage")])
         held = ddl_gate.CARD_HELD.format(41, 'Stage · Claude "undo"', "0 minutes", 30)
-        for command in ("gh issue edit 41 --repo acme/app-cards --add-label Try", "gh issue close 41 --repo acme/app-cards",
+        for command in ("gh issue edit 41 --repo acme/app-cards --add-label Choose", "gh issue close 41 --repo acme/app-cards",
                         holder.format(41, "Turn")):
             with self.subTest(command=command):
                 self.assertEqual(self.refusal("claude", command), held)
@@ -8947,7 +9562,7 @@ class TurnCardTest(GrantAnswers):
         self.assertEqual([(row["session"], row["card"], row["repo"], row["work"], row["line"])
                           for row in events(root, kind="owner")],
                          [("stage", 47, "acme/app-cards", "Stage", "Stage · Claude「undo」")])
-        self.assertEqual(self.refusal("claude", "gh issue edit 47 --repo acme/app-cards --add-label Try"),
+        self.assertEqual(self.refusal("claude", "gh issue edit 47 --repo acme/app-cards --add-label Choose"),
                          ddl_gate.CARD_HELD.format(47, "Stage · Claude「undo」", "0 minutes", 30))
 
     def test_a_card_whose_holder_closed_its_conversation_passes_to_the_next_holder_line_at_once(self):
@@ -9000,6 +9615,347 @@ class TurnCardTest(GrantAnswers):
                  if entry["session"] == "stage"]
         self.assertEqual([entry["cards"] for entry in stage], [[44]])
 
+    def test_the_watch_changes_no_cards_label_and_the_turn_does(self):
+        """Under the mandate its Watch asked, the Watch's conversation makes its Card with the Queued role's label,
+        writes a line on a Card, reopens one and gives a Card it reopened its Queued label back (that label alone,
+        removing none); any other change of a Card's role label, by the role's own name or the name the Turn contract
+        gives it, is refused, saying to write the finding on the Card for its holder or the Turn to relabel, without
+        repeating the call. A call that also carries a watched project's name is refused for that first. The Turn's
+        lead relabels the Card."""
+        root = os.path.realpath(str(self.root))
+        watched = os.path.realpath(str(self.project(git=True, name="orchard")[0]))
+        mandate = self.granted(ident="R-" + "c" * 16, session="watch-1", members=(), paths=[], commands=["card"],
+                               github="acme/app-cards")
+        directory = pathlib.Path(self.grants) / "watch"
+        directory.mkdir(parents=True)
+        (directory / "W-1.json").write_text(json.dumps({
+            "id": "W-1", "host": "claude", "session": "watch-1", "project": root, "projects": [root, watched],
+            "opened": ddl_gate.utc_stamp(), "expires": ddl_gate.utc_stamp(time.time() + 86400), "mandate": mandate}))
+        for command in ("gh issue edit 41 --repo acme/app-cards --add-label choose",
+                        "gh issue edit 41 --repo acme/app-cards --add-label Choose",
+                        "gh issue edit 41 --repo acme/app-cards --remove-label=todo",
+                        "gh issue edit 41 --repo acme/app-cards --add-label Queued --remove-label Building",
+                        "gh issue edit 41 --repo acme/app-cards --add-label todo,Building",
+                        "gh issue edit 41 --repo acme/app-cards --add-label Building,urgent"):
+            with self.subTest(command=command):
+                said = self.refusal("claude", command, session_id="watch-1")
+                self.assertEqual(said, ddl_gate.WATCH_RELABEL_REASON)
+                self.assertNotIn(command, said)
+        carried = "gh issue edit 41 --repo acme/app-cards --body 'Seen in orchard after the fix.' --add-label choose"
+        said = self.refusal("claude", carried, session_id="watch-1")
+        self.assertEqual(said, ddl_gate.WATCH_SCAN_REASON.format("name"))
+        self.assertNotIn("orchard", said)
+        for command in ("gh issue create --repo acme/app-cards --title 'Voice cuts out' --body 'Seen 8 of 9 times' "
+                        "--label todo",
+                        "gh issue comment 41 --repo acme/app-cards --body 'Seen again at 10:02'",
+                        "gh issue reopen 41 --repo acme/app-cards",
+                        "gh issue edit 41 --repo acme/app-cards --add-label Queued",
+                        "gh issue edit 41 --repo acme/app-cards --add-label=todo"):
+            with self.subTest(command=command):
+                self.assertEqual(self.outcome("claude", self.shell("claude", command), session_id="watch-1")[0],
+                                 "allow")
+        self.assertEqual([row["rule"] for row in events(root, kind="denied")], ["watch-relabel"] * 6 + ["watch-scan"])
+        relabel = "gh issue edit 41 --repo acme/app-cards --add-label choose"
+        self.assertEqual(self.outcome("claude", self.shell("claude", relabel))[0], "allow")  # the Turn's lead
+
+    def test_a_card_of_another_repository_with_the_same_number_has_its_own_holder(self):
+        root = os.path.realpath(str(self.root))
+        ddl_gate.ledger_event(root, "claude", "old", "owner", card=41, work="Stage", line="Stage · Claude")  # no repository
+        ddl_gate.ledger_event(root, "claude", "other", "owner", card=41, repo="acme/library", work="Draft",
+                              line="Draft · Claude")
+        relabel = "gh issue edit 41 --repo {} --add-label choose"
+        self.assertIsNone(self.outcome("claude", self.shell("claude", relabel.format("acme/app-cards")), session_id="old"))
+        for session, repo, line in (("claude", "Acme/App-Cards", "Stage · Claude"), ("old", "acme/library", "Draft · Claude")):
+            with self.subTest(repo=repo):
+                self.assertEqual(self.refusal("claude", relabel.format(repo), session_id=session),
+                                 ddl_gate.CARD_HELD.format(41, line, "0 minutes", 30))
+        now = time.time()
+        self.assertEqual({entry["session"]: entry["cards"] for entry in ddl_gate.live_conversations(
+            root, ddl_gate.live_rows(root, now), now) if entry["session"] in ("old", "other")}, {"old": [41], "other": []})
+        self.assertEqual(ddl_gate.card_holder_lines(root, now)[41]["session"], "old")
+
+    def test_a_made_card_gets_a_holder_only_when_the_output_names_one_card(self):
+        make = "gh issue create --repo acme/app-cards --title Undo --body 'Owner: Stage · Claude'"
+        address = "https://github.com/acme/{}/issues/{}\n".format
+        for printed, held in ((address("app-cards", 47) + address("app-cards", 12), []),
+                              (address("app-cards", 48) + address("library", 12), [48]),
+                              (address("app-cards", 49) * 2, [49]), (address("library", 50), [])):
+            with self.subTest(printed=printed):
+                before = len(events(self.root, kind="owner"))
+                self.decide("claude", self.shell("claude", make + "; gh issue view 12 --json url"),
+                            event="post-tool-use", session_id="stage", tool_response={"stdout": printed, "stderr": ""})
+                self.assertEqual([row["card"] for row in events(self.root, kind="owner")[before:]], held)
+
+    def test_a_watch_changes_no_label_while_the_notebook_cannot_be_read(self):
+        self.open_watch("watch-1")
+        (self.root / "design.md").unlink()
+        (self.root / "design.md").mkdir()  # there, and no text can be read from it
+        for name in ("doing", "Queued"):
+            with self.subTest(name=name):
+                said = self.refusal("claude", "gh issue edit 41 --repo acme/app-cards --add-label " + name,
+                                    session_id="watch-1")
+                self.assertIn("could not be read", said)
+                self.assertIn("make the same call again", said)
+
+    def test_a_watch_that_leads_the_turn_moves_a_card_without_its_join_record(self):
+        self.open_watch("claude")  # no member index names the conversation; its Run's peers.json does
+        move = "gh issue edit 41 --repo acme/app-cards --add-label doing --remove-label todo"
+        self.assertEqual(self.outcome("claude", self.shell("claude", move))[0], "allow")
+
+    def test_a_watch_gives_queued_only_to_a_card_without_another_role_label(self):
+        self.open_watch("watch-1")
+        for number, labels in ((41, ["bug", "doing"]), (42, ["bug"]), (43, ["todo"])):
+            (self.bin / "issue-{}.json".format(number)).write_text(json.dumps({"labels": [{"name": n} for n in labels]}))
+        give = "gh issue edit {} --repo acme/app-cards --add-label todo"
+        said = self.refusal("claude", give.format(41), session_id="watch-1")
+        self.assertEqual(said, ddl_gate.WATCH_QUEUED_REASON.format(41, "doing", "acme/app-cards"))
+        for number in (42, 43, 44):  # no role label, Queued already, and one gh cannot read
+            with self.subTest(number=number):
+                self.assertEqual(self.outcome("claude", self.shell("claude", give.format(number)),
+                                              session_id="watch-1")[0], "allow")
+
+    def turn_items(self, **items):
+        """The Turn's Run with the `items` {item: (Card, status)}: (its ID, a function that reads their statuses)."""
+        run = "N-" + hashlib.sha256(self.ident.encode()).hexdigest()[:12]
+        path = self.root / ".ddl" / "runs" / run / "run.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), items=[
+            {"id": name, "kind": "write", "files": [], "after": [], "card": card, "status": status}
+            for name, (card, status) in items.items()])))
+        return run, lambda: {item["id"]: item["status"] for item in json.loads(path.read_text())["items"]}
+
+    def live_cards(self):
+        """The Cards the live line names for the Turn's lead."""
+        root, now = os.path.realpath(str(self.root)), time.time()
+        ddl_gate.ledger_event(root, "claude", "claude", "prompt")
+        with mock.patch.dict(os.environ, self.gate_env()):
+            return next(entry["cards"] for entry in ddl_gate.live_conversations(root, ddl_gate.live_rows(root, now), now)
+                        if entry["session"] == "claude")
+
+    def test_a_card_seen_closing_settles_its_items_in_the_turns_run(self):
+        run, statuses = self.turn_items(c41=(41, "ready"), more=(41, "running"), c42=(42, "ready"), c43=(43, "ready"),
+                                        c44=(44, "dropped"))
+        ddl_gate.ledger_event(str(self.root), "claude", "claude", "owner", card=41, work="Turn", line="Turn")
+        (self.bin / "gh").write_text("#!/bin/sh\ncat {}/pull.json\n".format(shlex.quote(str(self.bin))))
+
+        def ran(command, response):
+            self.decide("claude", self.shell("claude", command), event="post-tool-use", tool_response=response)
+        merge = "gh pr merge 7 --repo acme/app-prs --match-head-commit {} --merge".format("a" * 40)
+        pull = {"state": "OPEN", "baseRefName": "main", "closingIssuesReferences": [
+            {"number": 42, "url": "https://github.com/acme/app-cards/issues/42"},
+            {"number": 43, "url": "https://github.com/acme/library/issues/43"}]}
+        (self.bin / "pull.json").write_text(json.dumps(pull))
+        close = "gh issue close {} --repo acme/{}"
+        for command, response in ((close.format(41, "app-cards"), {"exit_code": 1}),
+                                  (close.format(41, "library"), {"exit_code": 0}),
+                                  (close.format(41, "app-cards"), {"stdout": "", "interrupted": True}),
+                                  (close.format(41, "app-cards"), {"stdout": ""}),  # its end is not told
+                                  (close.format(41, "app-cards") + "; true", {"stdout": "", "stderr": "not found"}),
+                                  (merge, {"stdout": ""})):  # not merged yet, as gh tells it
+            ran(command, response)
+        self.assertEqual(statuses(), {"c41": "ready", "more": "running", "c42": "ready", "c43": "ready", "c44": "dropped"})
+        self.assertEqual(self.live_cards(), [41, 42, 43])
+        ran(close.format(41, "app-cards"), {"stdout": "", "stderr": "Closed issue acme/app-cards#41 (Undo)"})
+        (self.bin / "pull.json").write_text(json.dumps(dict(pull, state="MERGED")))
+        ran(merge, {"stdout": ""})  # whether it went into the default branch is not known here
+        self.assertEqual(statuses()["c42"], "ready")
+        for args in (["init", "-q"], ["remote", "add", "origin", "git@github.com:acme/app-prs.git"]):
+            subprocess.run(["git", "-C", str(self.root)] + args, check=True, capture_output=True)
+        ran(merge, {"stdout": ""})
+        self.assertEqual(statuses(), {"c41": "done", "more": "done", "c42": "done", "c43": "ready", "c44": "dropped"})
+        self.assertEqual([(row["run"], row["item"], row["status"]) for row in events(self.root, kind="item")],
+                         [(run, name, "done") for name in ("c41", "more", "c42")])
+        self.assertEqual(self.live_cards(), [43])
+        said = self.subcommand(["turn", run, "again", "c41"], cwd=self.root)  # said again: reopened
+        self.assertEqual((said.returncode, statuses()["c41"]), (0, "ready"), said.stderr)
+        ran(close.format(42, "app-cards"), {"exit_code": 0})  # another closing leaves the item said again as it is
+        self.assertEqual((statuses()["c41"], self.live_cards()), ("ready", [41, 43]))
+
+    def test_a_merge_names_the_labels_its_closed_cards_keep(self):
+        """After a merge that closed Cards, and after a close, the conversation gets the call that takes their role
+        labels off, whether GitHub shows them closed yet or not; a worker, a failed merge and Cards without a role label
+        get none."""
+        for args in (["init", "-q"], ["remote", "add", "origin", "git@github.com:acme/app-prs.git"]):
+            subprocess.run(["git", "-C", str(self.root)] + args, check=True, capture_output=True)
+        (self.bin / "gh").write_text("#!/bin/sh\ncat {}/$1.json\n".format(shlex.quote(str(self.bin))))
+        (self.bin / "pr.json").write_text(json.dumps({"state": "MERGED", "baseRefName": "main", "closingIssuesReferences": [
+            {"number": number, "url": "https://github.com/acme/app-cards/issues/{}".format(number)}
+            for number in (41, 42, 43)]}))
+
+        def labelled(**names):
+            (self.bin / "issue.json").write_text(json.dumps([
+                {"number": int(key[1:]), "labels": [{"name": name} for name in given]} for key, given in names.items()]))
+
+        def told(command, code=0, **extra):
+            found = self.decide("claude", self.shell("claude", command), event="post-tool-use",
+                                tool_response={"exit_code": code, "stdout": ""}, **extra)
+            return json.dumps(found or {}, ensure_ascii=False)
+        merge = "gh pr merge 7 --repo acme/app-prs --match-head-commit {} --merge".format("a" * 40)
+        labelled(c41=["choose"], c42=["choose", "bug"], c43=["Building"], c44=["choose"])
+        said = ddl_gate.LABELS_OFF.format("#41, #42, #43", "`gh issue edit 43 --repo acme/app-cards --remove-label "
+                                          "Building`; `gh issue edit 41 42 --repo acme/app-cards --remove-label choose`")
+        self.assertIn(said, told(merge))
+        self.assertNotIn("role label", told(merge, code=1) + told(merge, agent_id="worker-1"))
+        self.assertIn("`gh issue edit 44 --repo acme/app-cards --remove-label choose`",
+                      told("gh issue close 44 --repo acme/app-cards"))
+        labelled(c41=[], c42=["bug"], c43=[], c44=["choose"])
+        self.assertNotIn("role label", told(merge))
+
+    def test_no_card_gets_the_label_try_and_one_that_has_it_reads_as_choose(self):
+        """Try was folded into Choose: a call that adds it is refused with the labels to use, and one that takes it off
+        passes. A project whose contract still names a label for it keeps that label, read as Choose."""
+        create, edit = ("gh issue create --repo acme/app-cards --title t --body b --label {}",
+                        "gh issue edit 41 --repo acme/app-cards --remove-label doing --add-label {}")
+        for command in (create.format("Try"), edit.format("try")):
+            with self.subTest(command=command):
+                self.assertEqual(self.refusal("claude", command), ddl_gate.CARD_RETIRED.format(
+                    ddl_gate.shown(command, 80), self.ident, command.split()[-1], "choose", "doing"))
+        off = "gh issue edit 41 42 --repo acme/app-cards --remove-label Try"
+        self.assertEqual(self.outcome("claude", self.shell("claude", off))[0], "allow")
+        self.assertEqual(ddl_gate.card_roles(TURN_NOTEBOOK)["try"], "Choose")
+        older = TURN_NOTEBOOK.replace("Building=doing,", "Building=doing, Try=look,")
+        self.assertEqual(ddl_gate.turn_contract(older)[1], [])
+        roles = ddl_gate.card_roles(older)
+        self.assertEqual((roles["look"], roles["choose"], ddl_gate.retired_labels(older)),
+                         ("Choose", "Choose", {"try": "choose", "look": "choose"}))
+        (self.root / "design.md").write_text(older, encoding="utf-8")
+        for command in (create.format("look"), edit.format("look"), edit.format("choose")):
+            with self.subTest(command=command):
+                self.assertEqual(self.outcome("claude", self.shell("claude", command))[0], "allow")
+
+    def test_a_reopened_cards_leftover_item_holds_nothing_until_it_is_begun_again(self):
+        run, _ = self.turn_items(c41=(41, "ready"))
+        self.open_watch("watch-1")
+        root = str(self.root)
+        ddl_gate.ledger_event(root, "claude", "claude", "prompt")  # the Turn's lead is live
+
+        def queue():
+            return self.outcome("claude", self.shell("claude", "gh issue edit 41 --repo acme/app-cards --add-label todo"),
+                                session_id="watch-1")
+        held = ("deny", ddl_gate.CARD_HELD.format(41, "Turn · Claude", "0 minutes", 30))
+        self.assertEqual(queue(), held)
+        for kind, fields in (("turn", {"items": ["c41"]}), ("again", {"item": "c41"}), ("card", {"item": "c41", "card": 41}),
+                             ("item", {"item": "c41", "status": "running"})):
+            with self.subTest(kind=kind):
+                ddl_gate.ledger_event(root, "claude", "watch-1", "reopen", card=41, repo="acme/app-cards")
+                self.assertEqual(queue()[0], "allow")
+                ddl_gate.ledger_event(root, None, None, kind, run=run, **fields)
+                self.assertEqual(queue(), held)
+        # The same with its holder line, which the reopening ended: taken up again, the Card is its lead's for all to see.
+        ddl_gate.ledger_event(root, "claude", "claude", "owner", card=41, work="Turn", line="Turn")
+        ddl_gate.ledger_event(root, "claude", "watch-1", "reopen", card=41, repo="acme/app-cards")
+        self.assertEqual(self.live_cards(), [])
+        ddl_gate.ledger_event(root, None, None, "turn", run=run, items=["c41"])
+        self.assertEqual((queue(), self.live_cards()), (held, [41]))
+
+    def test_a_watch_moves_a_card_it_reopened_to_queued_until_another_conversation_takes_it(self):
+        self.open_watch("watch-1")
+        (self.bin / "issue-41.json").write_text(json.dumps({"labels": [{"name": n} for n in ("bug", "doing", "try")]}))
+        reopen = "gh issue reopen 41 --repo acme/app-cards"
+        give = "gh issue edit 41 --repo acme/app-cards --add-label todo"
+        move = give + " --remove-label doing,try"
+        watch = lambda command: self.outcome("claude", self.shell("claude", command), session_id="watch-1")
+        self.assertEqual(watch(move), ("deny", ddl_gate.WATCH_RELABEL_REASON))  # not reopened by the Watch
+        self.assertEqual(self.outcome("claude", self.shell("claude", reopen))[0], "allow")
+        self.assertEqual(watch(move)[0], "deny")  # reopened by the Turn
+        short = "gh issue edit 41 --add-label todo"  # no repository named: the project's own Card, read the same way
+        self.assertEqual(watch(short), ("deny", ddl_gate.WATCH_QUEUED_REASON.format(41, "doing", "acme/app-cards")))
+        self.assertEqual(watch(reopen)[0], "allow")
+        self.assertIn("--remove-label doing,try", watch(short)[1])
+        self.assertNotEqual(watch(short + " --remove-label doing,try")[1], ddl_gate.WATCH_RELABEL_REASON)
+        self.assertEqual(self.outcome("claude", self.shell("claude", reopen))[0], "allow")
+        for taken in ("gh issue edit 41 --repo acme/app-cards --add-label doing",
+                      "gh issue comment 41 --repo acme/app-cards --body 'Owner: Turn · Claude'"):
+            with self.subTest(taken=taken):
+                self.assertEqual(watch(reopen)[0], "allow")
+                said = self.refusal("claude", give, session_id="watch-1")
+                self.assertEqual(re.findall("`(gh issue edit [^`]+)`", said), [move])  # the command to type, whole
+                self.assertEqual(watch(move)[0], "allow")
+                self.assertEqual(watch(give + " --remove-label doing")[0], "deny")  # would leave try beside it
+                self.assertEqual(self.outcome("claude", self.shell("claude", taken))[0], "allow")
+                self.assertEqual(watch(move), ("deny", ddl_gate.WATCH_RELABEL_REASON))
+                self.assertEqual(self.refusal("claude", give, session_id="watch-1"),
+                                 ddl_gate.WATCH_QUEUED_REASON.format(41, "doing", "acme/app-cards"))
+
+    def test_a_watch_adds_one_name_of_the_queued_label_only(self):
+        self.open_watch("watch-1")
+        (self.bin / "issue-41.json").write_text(json.dumps({"labels": [{"name": "doing"}]}))
+        ddl_gate.ledger_event(str(self.root), "claude", "watch-1", "reopen", card=41, repo="acme/app-cards")
+        move = "gh issue edit 41 --repo acme/app-cards --add-label {} --remove-label doing"
+        for names, verdict in (("todo,Queued", "deny"), ("todo --add-label queued", "deny"), ("todo,TODO", "allow"),
+                               ("todo", "allow")):
+            with self.subTest(names=names):
+                self.assertEqual(self.outcome("claude", self.shell("claude", move.format(names)), session_id="watch-1")[0],
+                                 verdict)
+
+    def test_an_items_card_is_its_leads_though_another_repositorys_same_number_has_a_holder(self):
+        (self.root / "design.md").write_text(TurnGrantTest.github_notebook("acme/app-prs"), encoding="utf-8")
+        self.turn_items(c7=(7, "ready"))
+        root = str(self.root)
+        ddl_gate.ledger_event(root, "claude", "claude", "prompt")  # the Turn's lead is live
+        ddl_gate.ledger_event(root, "claude", "stage", "owner", card=7, repo="acme/app-prs", work="Stage", line="Stage")
+        relabel = "gh issue edit 7 --repo {} --add-label choose"
+        for repo, line in (("acme/app-cards", "Turn · Claude"), ("acme/app-prs", "Stage")):
+            with self.subTest(repo=repo):
+                self.assertEqual(self.refusal("claude", relabel.format(repo), session_id="third"),
+                                 ddl_gate.CARD_HELD.format(7, line, "0 minutes", 30))
+        self.assertEqual(self.live_cards(), [7])
+
+    def test_the_label_rule_holds_while_the_watch_is_open_and_never_for_the_turns_lead(self):
+        """A conversation that opened a Watch and leads the project's Turn moves Cards to Building and Choose, before and
+        after it closes that Watch; another conversation's open Watch is still refused a relabel, and once that Watch
+        is closed its relabel is no longer refused for the label (its mandate ended with it). After `/watch close`, a
+        Card text carrying what the Watch read is still refused."""
+        root = os.path.realpath(str(self.root))
+        watched = os.path.realpath(str(self.project(git=True, name="orchard")[0]))
+        members = pathlib.Path(self.grants) / "members"
+        members.mkdir(parents=True, exist_ok=True)
+        run = "N-" + hashlib.sha256(self.ident.encode()).hexdigest()[:12]
+        (members / "claude.json").write_text(json.dumps({"root": root, "run": run, "peer": "claude"}))
+        mandate = self.granted(ident="R-" + "c" * 16, session="watch-1", members=(), paths=[], commands=["card"],
+                               github="acme/app-cards")
+        directory = pathlib.Path(self.grants) / "watch"
+        directory.mkdir(parents=True)
+        other = {"id": "W-1", "host": "claude", "session": "watch-1", "project": root, "projects": [root, watched],
+                 "opened": ddl_gate.utc_stamp(), "expires": ddl_gate.utc_stamp(time.time() + 86400), "mandate": mandate}
+        own = {key: value for key, value in dict(other, id="W-2", session="claude").items() if key != "mandate"}
+        (directory / "W-1.json").write_text(json.dumps(other))
+        moves = ("gh issue edit 41 --repo acme/app-cards --add-label doing --remove-label todo",
+                 "gh issue edit 41 --repo acme/app-cards --add-label choose --remove-label doing",
+                 "gh issue edit 41 --repo acme/app-cards --add-label Building")
+        for closed in (False, True):
+            (directory / "W-2.json").write_text(json.dumps(dict(own, closed=ddl_gate.utc_stamp()) if closed else own))
+            for command in moves:
+                with self.subTest(closed=closed, command=command):
+                    self.assertEqual(self.outcome("claude", self.shell("claude", command))[0], "allow")
+        relabel = "gh issue edit 41 --repo acme/app-cards --add-label choose"
+        self.assertEqual(self.refusal("claude", relabel, session_id="watch-1"), ddl_gate.WATCH_RELABEL_REASON)
+        (directory / "W-1.json").write_text(json.dumps(dict(other, closed=ddl_gate.utc_stamp())))
+        self.assertEqual(self.refusal("claude", relabel, session_id="watch-1"), ddl_gate.CARD_LEAD.format(mandate))
+        carried = "gh issue comment 41 --repo acme/app-cards --body 'Seen in orchard after the fix.'"
+        for session in ("claude", "watch-1"):
+            with self.subTest(session=session):
+                self.assertEqual(self.refusal("claude", carried, session_id=session),
+                                 ddl_gate.WATCH_SCAN_REASON.format("name"))
+
+    def test_a_watch_closed_and_opened_again_is_refused_a_relabel_whichever_record_comes_first(self):
+        """A conversation that closed its Watch and opened it again has two records, the closed one and the open one;
+        whichever of them sorts first, its move of a Card to Choose is refused while the open one stands."""
+        root = os.path.realpath(str(self.root))
+        mandate = self.granted(ident="R-" + "c" * 16, session="watch-1", members=(), paths=[], commands=["card"],
+                               github="acme/app-cards")
+        directory = pathlib.Path(self.grants) / "watch"
+        directory.mkdir(parents=True)
+        record = {"host": "claude", "session": "watch-1", "project": root, "projects": [root],
+                  "opened": ddl_gate.utc_stamp(), "expires": ddl_gate.utc_stamp(time.time() + 86400), "mandate": mandate}
+        relabel = "gh issue edit 41 --repo acme/app-cards --add-label choose"
+        for closed, opened in (("W-1", "W-2"), ("W-2", "W-1")):
+            with self.subTest(closed=closed, opened=opened):
+                (directory / (closed + ".json")).write_text(json.dumps(dict(record, id=closed,
+                                                                            closed=ddl_gate.utc_stamp())))
+                (directory / (opened + ".json")).write_text(json.dumps(dict(record, id=opened)))
+                self.assertEqual(self.refusal("claude", relabel, session_id="watch-1"),
+                                 ddl_gate.WATCH_RELABEL_REASON)
+
     def test_a_card_call_of_another_shape_is_refused(self):
         form = "is no Card call of grant {}".format(self.ident)
         for command in ("gh issue create --repo acme/other --title x --body y",
@@ -9017,7 +9973,13 @@ class TurnCardTest(GrantAnswers):
                         "gh issue comment 41 --repo acme/app-cards --body-file -",
                         "gh issue comment 41 --repo acme/app-cards -F notes/c.md",
                         "gh issue create --repo acme/app-cards --recover notes/c.md",
-                        "gh label list --repo acme/app-cards && gh issue create --repo acme/other --title x --body y"):
+                        "gh label list --repo acme/app-cards && gh issue create --repo acme/other --title x --body y",
+                        # a read of another repository is one only as `--repo <owner>/<repo>`, written out, says it;
+                        "gh issue view 3 -R acme/other", "gh issue view 3 --repo https://github.com/acme/other",
+                        "gh issue view 3 --repo acme/other --repo acme/app-cards", 'gh issue list --repo "$R"',
+                        # a write there stays refused
+                        "gh issue comment 3 --repo acme/other --body x", "gh issue view 3 --repo acme/other; "
+                        "gh issue close 3 --repo acme/other", "gh label create x --repo acme/other"):
             for runtime in ("claude", "codex"):
                 with self.subTest(command=command, runtime=runtime):
                     self.turn_grant(lead=runtime)
@@ -9027,6 +9989,25 @@ class TurnCardTest(GrantAnswers):
         self.granted(commands=["test", "check", "commit"])
         self.expect(lambda rt: self.shell(rt, "gh issue create --repo acme/other --title x --body y"), None)
         self.expect(lambda rt: self.shell(rt, "gh issue create --repo acme/app-cards --title x --body y"), None)
+
+    def test_a_read_of_another_repository_is_no_call_of_the_mandate_and_the_host_decides_it(self):
+        """Reading another repository's issues, labels or pull requests, named by one literal `--repo`, is the host's to
+        decide, from the lead or a child agent, in a loop, a pipe or a substitution too; the mandate's own repositories
+        are judged as before, and the issues of DDL's public repository are read by `watch public` alone."""
+        public = ddl_gate.NOTE_REPOSITORY
+        for commands in (["card"], ["pr", "card"]):
+            for runtime in ("claude", "codex"):
+                self.turn_grant(lead=runtime, commands=commands)
+                for command in ("gh issue view 3 --repo acme/other --json state", "gh issue list --repo=acme/other",
+                                "gh pr view 12 --repo acme/other --json state,mergeable,headRefOid | jq .state",
+                                "gh pr list --repo {} --state merged".format(public), "gh label list --repo acme/other",
+                                "for n in 11 12; do gh pr view $n --repo acme/other --json state; done",
+                                's=$(gh pr view 12 --repo acme/other --json state); echo "$s"'):
+                    for extra in ({}, {"agent_id": "worker-1"}):
+                        with self.subTest(commands=commands, runtime=runtime, command=command, extra=extra):
+                            self.assertIsNone(self.outcome(runtime, self.shell(runtime, command), **extra))
+                self.assertIn("the receipt label of an issue it took in",
+                              self.refusal(runtime, "gh issue view 3 --repo " + public))
 
     def test_a_body_file_in_a_place_only_the_gate_or_the_person_writes_is_refused_for_that(self):
         """A body file under `.ddl/` or in the notebook lies inside the project and is still no file a Card's body is
@@ -9038,6 +10019,49 @@ class TurnCardTest(GrantAnswers):
                     self.turn_grant(lead=runtime)
                     self.assertEqual(self.refusal(runtime, "gh issue comment 41 --repo acme/app-cards --body-file " + value),
                                      host_text(runtime, ddl_gate.BODY_FILE_PROTECTED.format(value, self.ident)))
+
+    def test_a_loop_that_only_views_cards_passes_and_a_refused_read_is_told_how_to_read(self):
+        """A loop over literal words that only reads is judged as its calls written out; a loop that writes, or whose
+        words the shell builds, stays refused, and a refused read is told how to read, not how to quote a body."""
+        view = "gh issue view {} --repo acme/app-cards --json body --jq '.body'"
+        for command in ('for n in 11 12 13; do echo "## $n"; ' + view.format("$n") + "; done",
+                        "for n in 11 12\ndo\n  " + view.format('"${n}"') + " 2>/dev/null | head -5\ndone",
+                        "gh issue list --repo acme/app-cards; for n in 11; do " + view.format("$n") + "; done | head -40"):
+            for runtime in ("claude", "codex"):
+                with self.subTest(command=command, runtime=runtime):
+                    self.turn_grant(lead=runtime)
+                    self.assertEqual((self.outcome(runtime, self.shell(runtime, command)) or [None])[0], "allow")
+        self.turn_grant(lead="claude")
+        loop = "for n in {}; do {}; done"
+        for command in (loop.format("11 12", "gh issue comment $n --repo acme/app-cards --body x"),
+                        loop.format("11 12", view.format("$n") + "; gh issue close $n --repo acme/app-cards"),
+                        loop.format("acme/other", "gh issue list --repo $n"),
+                        loop.format("$(cat list)", view.format("$n")), loop.format("11", view.format("$n") + " > x.txt")):
+            with self.subTest(command=command):
+                self.assertIn("is no Card call of grant", self.refusal("claude", command))
+        told = self.refusal("claude", loop.format("$(cat list)", view.format("$n")))
+        self.assertIn("one `gh issue view <number>` for each, or one `gh issue list`", told)
+        self.assertNotIn("body-file", told)
+
+    def test_a_read_of_cards_beside_reads_that_have_nothing_to_do_with_it_is_judged_alone(self):
+        """#249: a `gh` read in literal words, piped into readers at most, passes beside loops, variables and other
+        reads; a part that writes, hands it a word or takes its output keeps the whole refused."""
+        read = "gh issue list --repo acme/app-cards --state open --json number --jq '.[] | \"#\\(.number)\"'"
+        for command in (read + '; for f in a b; do echo "== $f"; tail -5 /tmp/$f.txt | cut -c1-900; done',
+                        "git worktree list; gh issue view 41 --repo acme/app-cards --json number --jq . 2>/dev/null; "
+                        "F=/tmp/x; grep -n a $F/run.md | head", read + ' | head -3 && echo "$(date)"'):
+            for runtime in ("claude", "codex"):
+                with self.subTest(command=command, runtime=runtime):
+                    self.turn_grant(lead=runtime, commands=["card", "pr"])
+                    self.assertEqual((self.outcome(runtime, self.shell(runtime, command)) or [None])[0], "allow")
+        self.turn_grant(lead="claude", commands=["card", "pr"])
+        for command in (read + "; for f in a b; do rm /tmp/$f; done", 'n=41; gh issue view "$n" --repo acme/app-cards',
+                        read + '; for n in $(ls); do gh issue close "$n" --repo acme/app-cards; done',
+                        "for n in $(ls); do gh issue list --repo acme/app-cards; done", "PATH=/x; " + read + '; echo "$(ls)"',
+                        "GH_HOST=example.com; " + read + '; echo "$(ls)"',
+                        read + ' > "$F"; ls "$F"', 'cat a | xargs -n1 echo "$x"; gh issue close 41 --repo acme/other; ls "$F"'):
+            with self.subTest(command=command):
+                self.assertEqual((self.outcome("claude", self.shell("claude", command)) or [None])[0], "deny")
 
     def test_a_wrapped_card_call_is_judged_as_it_runs_or_refused(self):
         for command in ("command gh issue view 41 --repo acme/app-cards --json title",
@@ -9055,7 +10079,7 @@ class TurnCardTest(GrantAnswers):
                         "/usr/local/bin/gh issue list --repo acme/app-cards",
                         "gh issue list --repo acme/app-cards > issues.txt",
                         'gh issue create --repo acme/app-cards --title "$T" --body b',
-                        "eval gh issue list --repo acme/other"):
+                        "eval gh issue close 3 --repo acme/other"):
             with self.subTest(command=command):
                 self.assertIn(form, self.refusal("claude", command))
         self.assertIn("an alias or an extension of gh", self.refusal("claude", "gh m 41"))
@@ -9075,7 +10099,8 @@ class TurnCardTest(GrantAnswers):
         members = pathlib.Path(self.grants) / "members"
         members.mkdir(parents=True)
         (members / "claude.json").write_text(json.dumps({"root": os.path.realpath(self.root), "run": RUN, "peer": "peer-2"}))
-        self.assertEqual(self.refusal("claude", command), ddl_gate.LEAD_ONLY.format(RUN, "lead-1", "peer-2"))
+        self.assertEqual(self.refusal("claude", command), ddl_gate.LEAD_ONLY.format(RUN, "lead-1", "peer-2") +
+                         ddl_gate.LEAVE_HINT.format(RUN))
 
     def test_delivery_and_rollback_by_the_records_exact_text(self):
         for command, kind in (("python3 tools/deliver.py", "deliver"), (" python3   tools/deliver.py ", "deliver"),
@@ -9184,12 +10209,12 @@ class TurnCardTest(GrantAnswers):
                         "gh issue view 41 --repo acme/app-cards -c --json body -q .body",
                         "gh issue list --repo acme/app-cards --json number,labels --jq '.[].number' -L 50 -s open",
                         "gh label list --repo acme/app-cards --json name -q '.[].name'",
-                        "gh issue edit 59 60 61 --repo acme/app-cards --add-label Try --remove-label Queued"):
+                        "gh issue edit 59 60 61 --repo acme/app-cards --add-label Choose --remove-label Queued"):
             with self.subTest(command=command):
                 self.assertEqual(self.outcome("claude", self.shell("claude", command))[0], "allow")
         ddl_gate.ledger_event(os.path.realpath(str(self.root)), "codex", "stage", "owner", card=60, work="Stage",
                               line="Stage · Codex")
-        self.assertEqual(self.refusal("claude", "gh issue edit 59 60 61 --repo acme/app-cards --add-label Try"),
+        self.assertEqual(self.refusal("claude", "gh issue edit 59 60 61 --repo acme/app-cards --add-label Choose"),
                          ddl_gate.CARD_HELD.format(60, "Stage · Codex", "0 minutes", 30))
         self.assertIn("no Card call", self.refusal("claude", "gh issue edit 59 61 --repo acme/app-cards --title x"))
 
@@ -9204,7 +10229,7 @@ class TurnCardTest(GrantAnswers):
                        " --label bug -l Away", " -l Queued,Queued"):
             with self.subTest(labels=labels):
                 self.assertEqual(self.refusal("claude", create + labels), ddl_gate.CARD_LABEL.format(
-                    create + labels, self.ident, "Queued, Building, Try, Choose, Field, Away"))
+                    create + labels, self.ident, "Queued, Building, Choose, Field, Away"))
 
     def test_turn_role_precedes_a_validation_or_test_class(self):
         command = "make test"  # the Background gate's check in the notebook, and also a generic test class
@@ -9302,7 +10327,9 @@ class TurnPullRequestTest(GrantAnswers):
     GITHUB = "acme/app-prs"
     CREATE = "gh pr create --repo acme/app-prs --head card/12-args --title t --body b"
     HEAD = "0123456789abcdef0123456789abcdef01234567"
-    VIEW = "--json number,headRefOid,headRefName,files,state"
+    VIEW = "--json number,headRefOid,headRefName,files,state,baseRefName,baseRefOid"
+    # The call by which a pitch's preparation asks which open pull requests its branch may hold.
+    OPEN = "pr list --repo acme/app-prs --state open --limit 200 --json number,headRefOid,baseRefName"
 
     def setUp(self):
         super().setUp()
@@ -9339,18 +10366,36 @@ class TurnPullRequestTest(GrantAnswers):
         """A `gh` that appends its arguments to bin/calls; `pr view <target>`, `repo view <repo>` and `issue view <n>`
         print the file bin/pr-<target>.json, bin/repo-<repo>.json or bin/issue-<n>.json (`/` read as `_`) and fail
         without one; `pr list` prints bin/list-base-<branch>.json or bin/list-head-<branch>.json for the branch its
-        `--base` or `--head` names, else no pull request (`[]`); and anything else prints nothing."""
+        `--base` or `--head` names, else no pull request (`[]`); `api graphql` prints bin/remarks.json, else a pull
+        request with no remark on its lines; and anything else prints nothing."""
         script = self.bin / "gh"
         script.write_text(
             "#!/bin/sh\necho \"$@\" >> {0}\ncase \"$1 $2\" in\n\"pr view\") kind=pr;;\n\"repo view\") kind=repo;;\n"
             "\"issue view\") kind=issue;;\n"
+            "\"api graphql\") cat {1}/remarks.json 2>/dev/null || echo '{2}'; exit 0;;\n"
             "\"pr list\") key=; prev=; for word in \"$@\"; do case \"$prev\" in --base) key=base-$word;; "
             "--head) key=head-$word;; esac; prev=$word; done\n"
             "file={1}/list-$(printf %s \"$key\" | tr / _).json\n"
             "if [ -f \"$file\" ]; then cat \"$file\"; else echo '[]'; fi\nexit 0;;\n"
             "*) exit 0;;\nesac\nfile={1}/$kind-$(printf %s \"$3\" | tr / _).json\n[ -f \"$file\" ] || exit 1\n"
-            "cat \"$file\"\n".format(shlex.quote(str(self.bin / "calls")), shlex.quote(str(self.bin))))
+            "cat \"$file\"\n".format(shlex.quote(str(self.bin / "calls")), shlex.quote(str(self.bin)),
+                                     json.dumps(self.remarks())))
         script.chmod(0o755)
+
+    @staticmethod
+    def reads_remarks(number):
+        """The call by which the gate reads what reviewers left on the lines of pull request `number`."""
+        return "api graphql -f owner=acme -f name=app-prs -F number={} -f query={}".format(number, ddl_gate.REMARKS_QUERY)
+
+    @staticmethod
+    def remarks(*threads, total=None):
+        """What GitHub's GraphQL says of a pull request's line remarks: a thread for each (resolved, path, line, body)."""
+        nodes = [{"isResolved": resolved, "isOutdated": line is None, "path": path, "line": line, "originalLine": 7,
+                  "comments": {"totalCount": 1, "nodes": [{"author": {"login": "reviewer"}, "body": body,
+                                                           "createdAt": "2026-12-23T01:58:25Z"}]}}
+                 for resolved, path, line, body in threads]
+        return {"data": {"repository": {"pullRequest": {"reviewThreads": {
+            "totalCount": len(nodes) if total is None else total, "nodes": nodes}}}}}
 
     def listed(self, side, branch, *pulls):
         """What the fake gh lists of the open pull requests whose `side` (base or head) is `branch`: one for each
@@ -9362,11 +10407,14 @@ class TurnPullRequestTest(GrantAnswers):
         """The call by which the gate asks gh which open pull requests are built on `branch`."""
         return "pr list --repo acme/app-prs --state open --base {} --json number".format(branch)
 
-    def pull(self, number, files=("tools/x.py",), head=HEAD, branch="card/12-args"):
+    def pull(self, number, files=("tools/x.py",), head=HEAD, branch="card/12-args", change="MODIFIED", base=()):
         """What the fake gh reports of pull request `number`, also when asked by its branch: its head commit, its
-        branch and the files it changes."""
-        data = json.dumps({"number": number, "headRefOid": head, "headRefName": branch, "state": "OPEN",
-                           "files": [{"path": path, "additions": 1, "deletions": 0} for path in files]})
+        branch and the files it changes, each with the kind of its change, and the branch it is built on (`base`: its
+        name and commit)."""
+        data = json.dumps({**dict(zip(("baseRefName", "baseRefOid"), base)), "number": number,
+                           "headRefOid": head, "headRefName": branch, "state": "OPEN",
+                           "files": [{"path": path, "additions": 1, "deletions": 0, "changeType": change}
+                                     for path in files]})
         for target in (str(number), branch):
             (self.bin / "pr-{}.json".format(target.replace("/", "_"))).write_text(data, encoding="utf-8")
 
@@ -9416,18 +10464,19 @@ class TurnPullRequestTest(GrantAnswers):
         # A deletion the branch's own reading allows asks gh last whether a pull request is built on the branch.
         self.assertEqual(set(self.gh_calls()), {self.built_on("card/12-args")})
 
-    def test_the_conversation_whose_plan_was_approved_is_told_how_to_lead_its_run_not_called_a_worker(self):
-        """Before it starts its Run, the conversation that asked the mandate is refused a Card or pull request call
-        with how to lead it; a child agent keeps the worker's reason and never becomes the lead, and once another
-        conversation leads the Run, the asker is told so."""
+    def test_the_conversation_whose_plan_was_approved_makes_its_calls_before_its_run_starts_not_called_a_worker(self):
+        """Before any Run of the mandate starts, the conversation that asked it, the only one that can become its
+        lead, makes its Card and pull request calls, and no Run starts by them; a child agent keeps the worker's
+        reason and never becomes the lead, and once another conversation leads the Run, the asker is told so."""
         (self.store / (self.ident + ".json")).unlink()
         card = "gh issue comment 41 --repo acme/app-prs --body x"
         ident = self.granted("R-" + "c" * 16, days=5, session="claude", members=(), paths=["tools/**"],
                              commands=["test", "commit", "pr", "card"], github=self.GITHUB)
-        for command in (card, self.CREATE):
+        for command, kind in ((card, "card"), (self.CREATE, "pr")):
             with self.subTest(command=command):
-                self.assertEqual(self.refusal("claude", command),
-                                 ddl_gate.LEAD_JOIN.format(ident, ddl_gate.LEAD_JOIN_START))
+                self.assertEqual(self.outcome("claude", self.shell("claude", command)), self.allow(ident, kind))
+        self.assertEqual(self.refusal("claude", card, agent_id="worker-1"), ddl_gate.CARD_LEAD.format(ident))
+        self.assertEqual(self.runs_of(ident), [])
         run = joined_run(self.root, ident, {})
         self.assertEqual(self.refusal("claude", card, agent_id="worker-1"), ddl_gate.CARD_LEAD.format(ident))
         self.assertIsNone(json.loads((self.root / ".ddl" / "runs" / run / "peers.json").read_text())["lead"])
@@ -9454,6 +10503,168 @@ class TurnPullRequestTest(GrantAnswers):
         self.assertEqual([(row["run"], row["peer"], row["lead"]) for row in events(self.root, kind="run-join")],
                          [(run, name, True)])
         self.assertEqual(self.outcome("claude", self.shell("claude", self.CREATE)), self.allow(ident, "pr"))
+
+    def told_to_start_the_run(self, proc, ident, runtime):
+        """`proc`, the call at which the gate recorded the approval of `ident`, a report of this project, decides
+        nothing and brings only the run-start of that report, run in this project."""
+        self.assertEqual(json.loads(clockless_output(proc.stdout)), {"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "additionalContext": ddl_gate.RUN_FIRST.format(ident, runtime, shlex.quote(os.path.realpath(self.root)))}})
+
+    def runs_of(self, ident):
+        """The IDs of the Runs the report `ident` started in this project."""
+        return [path.parent.name for path in (self.root / ".ddl" / "runs").glob("*/run.json")
+                if json.loads(path.read_text()).get("report") == ident]
+
+    def first_call_before_the_run(self, prepared, runtime):
+        """The conversation named `runtime` asks `prepared` and the principal approves it: the call after the answer
+        tells it, once, to start that report's Run. Before any Run starts, its first pull request call on its Card's
+        branch passes as the asker's, with no refusal and no Run started by it, and a child agent's same call is
+        refused. Once run-start ran, a call of another conversation of the Run is refused, and the asker's next call
+        makes it the Run's lead."""
+        ident, edit = prepared["reportId"], "gh pr edit card/12-args --repo acme/app-prs --title t"
+        other = "codex" if runtime == "claude" else "claude"
+        self.told_to_start_the_run(self.approve(runtime, prepared, session=runtime), ident, runtime)
+        self.assert_allowed(self.tool(runtime, self.flow(runtime, prepared, "answered"), runtime))
+        self.assertEqual(self.outcome(runtime, self.shell(runtime, edit)),
+                         ("allow", None) if runtime == "codex" else self.allow(ident, "pr"))
+        self.assertEqual(self.refusal(runtime, edit, agent_id="worker-1"), ddl_gate.PR_LEAD.format(ident))
+        self.assertEqual(self.runs_of(ident), [])
+        started = self.subcommand(["run-start", "--runtime", runtime], {"report": ident, "items": [
+            {"id": "I1", "kind": "write", "files": ["tools/**"]}]}, self.cwd)
+        self.assertEqual(started.returncode, 0, started.stderr)
+        run, name = json.loads(started.stdout)["run"], ddl_gate.lead_peer(runtime, runtime)
+        peers = self.root / ".ddl" / "runs" / run / "peers.json"
+        peers.write_text(json.dumps({"lead": None, "peers": {other: {  # another conversation joined, as a peer
+            "runtime": other, "session": other, "cursor": 0, "joinedAt": "2026-12-05T00:00:00.000Z", "bind": None}}}))
+        self.assertEqual(self.refusal(other, edit), ddl_gate.PR_LEAD.format(ident))
+        self.assertEqual(self.outcome(runtime, self.shell(runtime, edit)), ("allow", None) if runtime == "codex" else
+                         ("allow", ddl_gate.GRANT_ALLOW.format(ident, "pr") + ddl_gate.LEAD_TAKEN.format(run, name)))
+        self.assertEqual(json.loads(peers.read_text())["lead"], name)
+        self.assertEqual(self.refusal(other, edit), ddl_gate.PR_LEAD.format(ident))
+        self.record_path(prepared).unlink()  # the mandate ends: the next host's walk meets none of this one's
+
+    def test_after_a_plan_is_approved_its_conversations_first_pull_request_call_passes_before_its_run_starts(self):
+        """A plan's mandate with `pr` and `card`: the call that records its approval tells the conversation that asked
+        it the run-start of that report, and its first pull request call passes before the Run starts, on both hosts.
+        A mandate without `pr` or `card`, a Watch's (card alone, no path) and one whose report started a Run already
+        bring no such line."""
+        (self.store / (self.ident + ".json")).unlink()
+        (self.root / "design.md").write_text(TurnGrantTest.github_notebook(self.GITHUB), encoding="utf-8")
+        (self.bin / "repo-acme_app-prs.json").write_text('{"visibility":"PRIVATE"}')
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                self.first_call_before_the_run(self.prepare_report(runtime, cwd=self.cwd, grant=grant(
+                    paths=["tools/**"], commands=["test", "commit", "pr", "card"])), runtime)
+        started = self.prepare_report("claude", cwd=self.cwd, grant=grant(paths=["tools/**"], commands=["pr", "card"]))
+        ran = self.subcommand(["run-start", "--runtime", "claude"], {"report": started["reportId"], "items": []},
+                              self.cwd)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        for given, prepared in (("no pr or card", self.prepare_report("claude", cwd=self.cwd, grant=grant())),
+                                ("a Watch's", self.prepare_report("claude", cwd=self.cwd, grant=grant(
+                                    paths=[], commands=["card"]))),
+                                ("a Run started", started)):
+            with self.subTest(given=given):
+                self.assert_allowed(self.approve("claude", prepared, session="other-" + given.split()[-1]))
+                self.assertIsNotNone(self.record(prepared))
+
+    def test_after_a_proposals_go_its_conversations_first_pull_request_call_passes_before_its_run_starts(self):
+        """The mandate a proposal asks, recorded on its Go: the call after that answer tells the conversation that
+        pitched it the run-start of that report, and its first pull request call passes before the Run starts, on both
+        hosts."""
+        (self.store / (self.ident + ".json")).unlink()
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                self.first_call_before_the_run(self.proposal(runtime), runtime)
+
+    def test_a_started_run_of_a_newer_mandate_is_led_before_an_older_mandate_that_started_none(self):
+        """The conversation asked two plans' mandates and started the newer one's Run only: its pull request call is
+        decided under that started Run, which it joins and leads, not under the older mandate whose Run never started.
+        When another conversation leads the started Run instead, the call is refused naming that lead, not passed under
+        the older mandate."""
+        (self.store / (self.ident + ".json")).unlink()
+        edit = "gh pr edit card/12-args --repo acme/app-prs --title t"
+        fields = dict(days=5, session="claude", members=(), paths=["tools/**"], commands=["test", "commit", "pr", "card"],
+                      github=self.GITHUB)
+        older = self.granted("R-" + "d" * 16, approved="2026-11-19T00:00:00.000Z", **fields)
+        newer = self.granted("R-" + "e" * 16, approved="2026-11-20T00:00:00.000Z", **fields)
+        run = joined_run(self.root, newer, {})
+        peers = self.root / ".ddl" / "runs" / run / "peers.json"
+        peers.unlink()  # as run-start leaves it
+        name = ddl_gate.lead_peer("claude", "claude")
+        self.assertEqual(self.outcome("claude", self.shell("claude", edit)),
+                         ("allow", ddl_gate.GRANT_ALLOW.format(newer, "pr") + ddl_gate.LEAD_TAKEN.format(run, name)))
+        self.assertEqual(json.loads(peers.read_text())["lead"], name)
+        self.assertEqual(self.outcome("claude", self.shell("claude", edit)), self.allow(newer, "pr"))
+        self.assertEqual(self.runs_of(older), [])
+        (self.store / (newer + ".json")).unlink()
+        led = self.granted("R-" + "f" * 16, approved="2026-11-21T00:00:00.000Z", **fields)
+        other = joined_run(self.root, led, {"lead-1": {"session": "s-lead", "bind": None}}, lead="lead-1")
+        self.assertEqual(self.refusal("claude", edit), ddl_gate.LEAD_OTHER.format(other, led, "lead-1", "claude"))
+
+    def test_a_run_that_cannot_be_read_stops_the_askers_card_and_pull_request_calls(self):
+        """The asker of a mandate whose Run another conversation leads is not taken for its only possible lead while
+        the ledger's runs, or that Run's run.json, cannot be read: the refusal names the path."""
+        (self.store / (self.ident + ".json")).unlink()
+        shutil.rmtree(str(self.root / ".ddl" / "runs"))
+        ident = self.granted("R-" + "c" * 16, days=5, session="claude", members=(), paths=["tools/**"],
+                             commands=["test", "commit", "pr", "card"], github=self.GITHUB)
+        run = joined_run(self.root, ident, {"lead-1": {"session": "s-lead", "bind": None}}, lead="lead-1")
+        runs = pathlib.Path(os.path.realpath(self.root)) / ".ddl" / "runs"
+        (runs / run / "run.json").write_text('{"id": ')
+        for path in (runs / run / "run.json", runs):
+            if path == runs:
+                shutil.rmtree(str(runs))
+                runs.write_text("")  # there, and no directory that can be listed
+            for command in ("gh issue comment 41 --repo acme/app-prs --body x", self.CREATE,
+                            "git push origin card/12-args"):
+                with self.subTest(path=path.name, command=command):
+                    self.assertEqual(self.refusal("claude", command), ddl_gate.LEAD_UNREAD.format(path, ident))
+
+    def test_a_started_run_whose_lead_is_still_joining_is_not_passed_by_another_mandate(self):
+        """Of two mandates of one conversation for the same repository, the started Run's decides while its lead joins;
+        once the second mandate's Run starts too, the conversation leads that one and its call passes."""
+        (self.store / (self.ident + ".json")).unlink()
+        edit = "gh pr edit card/12-args --repo acme/app-prs --title t"
+        fields = dict(days=5, session="claude", members=(), paths=["tools/**"], commands=["test", "commit", "pr", "card"],
+                      github=self.GITHUB)
+        waiting = self.granted("R-" + "d" * 16, approved="2026-11-19T00:00:00.000Z", **fields)
+        started = self.granted("R-" + "e" * 16, approved="2026-11-20T00:00:00.000Z", **fields)
+        run = joined_run(self.root, started, {"lead-1": {"session": None, "bind": "0" * 64}}, lead="lead-1")
+        self.assertEqual(self.refusal("claude", edit), ddl_gate.LEAD_JOINING.format(run, started))
+        # Its own run-join ran with words after it: they are named first, and another conversation's change nothing.
+        root = os.path.realpath(str(self.root))
+        for session, words in (("claude", '`; echo "rc=$?"`'), ("s-other", "`; ls`")):
+            ddl_gate.ledger_event(root, "claude", session, "warn", rule="join-unread", run=run, peer="lead-1", lead=True,
+                                  beside=words)
+        said = self.refusal("claude", edit)
+        self.assertTrue(said.startswith('DDL grant: leave `; echo "rc=$?"` out of your `run-join` of Run ' + run), said)
+        self.assertIn("run-join {} --peer lead-1 --runtime claude --lead --bind <bind>`".format(run), said)
+        joined_run(self.root, waiting, {})
+        self.assertEqual(self.outcome("claude", self.shell("claude", edit))[0], "allow")
+
+    def test_the_run_start_line_names_the_reports_project_and_runs_there_as_written(self):
+        """The line the approval brings names the report's own project root with the gate's `--cwd`, for a plan of
+        another project and of this one alike; run as written from this project, it starts the Run in the report's
+        project."""
+        (self.store / (self.ident + ".json")).unlink()
+        _, there = self.project(design=False, git=True, name="plans")
+        for root in (self.root, pathlib.Path(there)):
+            (root / "design.md").write_text(TurnGrantTest.github_notebook(self.GITHUB), encoding="utf-8")
+        (self.bin / "repo-acme_app-prs.json").write_text('{"visibility":"PRIVATE"}')
+        for cwd, session in ((there, "elsewhere"), (self.cwd, "here")):
+            with self.subTest(cwd=cwd):
+                prepared = self.prepare_report("claude", cwd=cwd, grant=grant(paths=["tools/**"],
+                                                                              commands=["test", "pr", "card"]))
+                ident, root = prepared["reportId"], os.path.realpath(cwd)
+                said = json.loads(clockless_output(self.approve("claude", prepared, session=session).stdout))[
+                    "hookSpecificOutput"]["additionalContext"]
+                self.assertEqual(said, ddl_gate.RUN_FIRST.format(ident, "claude", shlex.quote(root)))
+                line = re.search(r"`ddl_gate\.py ([^`]*run-start[^`]*)`", said)[1]
+                ran = self.subcommand(shlex.split(line), {"report": ident, "items": []}, self.cwd)
+                self.assertEqual(ran.returncode, 0, ran.stderr)
+                self.assertTrue((pathlib.Path(root) / ".ddl" / "runs" / json.loads(ran.stdout)["run"]
+                                 / "run.json").is_file())
 
     def restarted_run(self, ended, ago=0):
         """A plan's mandate asked in the conversation `old`, whose Run has an item of Card #12 and is led by `old-lead`
@@ -9556,16 +10767,98 @@ class TurnPullRequestTest(GrantAnswers):
                          [(run, "old-lead", name)])
         self.assertIn("{} minutes".format(ddl_gate.LIVE_SECONDS // 60), ddl_gate.LEAD_PASSES)
 
+    def cardless_run(self, *lines, pull=None, card="12", earlier=None):
+        """A Run whose items name no Card, its lead's conversation ended after the ledger `lines` (kind, fields) of
+        its own; `pull` is the pull request its mandate was approved on, `earlier` a line of a Run it led before.
+        (grant ID, Run ID, the record of a new conversation in which the person typed `/realize #<card>`)."""
+        (self.store / (self.ident + ".json")).unlink(missing_ok=True)
+        shutil.rmtree(str(self.root / ".ddl"), ignore_errors=True)
+        ident = self.granted("R-" + "c" * 16, days=5, session="old", members=(), paths=["tools/**"],
+                             commands=["test", "commit", "pr", "card"], github=self.GITHUB)
+        now, root, runs = time.time(), str(self.root), []
+        for report, ago in ((ident, 600),) + ((("R-" + "d" * 16, 1200),) if earlier else ()):
+            runs.append(joined_run(self.root, report, {"old-lead": {"session": "old", "bind": None}}, lead="old-lead"))
+            path = self.root / ".ddl" / "runs" / runs[-1] / "run.json"
+            path.write_text(json.dumps(dict(json.loads(path.read_text()), startedAt=ddl_gate.utc_stamp(now - ago), items=[
+                {"id": "g1", "kind": "write", "files": [], "after": [], "status": "ready"}])))
+        for ago, (kind, fields) in [(900, line) for line in (earlier,) if line] + [(300, line) for line in lines]:
+            ddl_gate.ledger_event(root, "claude", "old", kind, ts=ddl_gate.utc_stamp(now - ago), **fields)
+        ddl_gate.ledger_event(root, "claude", "old", "session-end")
+        if pull:
+            path = self.store / (ident + ".json")
+            path.write_text(json.dumps(dict(json.loads(path.read_text()), pr=pull)))
+        return ident, runs[0], self.drafted("claude", "/realize #" + card)
+
+    def test_a_run_whose_items_name_no_card_passes_by_what_the_gate_has_on_record(self):
+        """The lead's holder line, its commit on the Card's branch and the pull request the mandate was approved on
+        each tell the Run's Card; another Card, a Card of another repository and one of the lead's other Run do not."""
+        def held(card, **more):
+            return "owner", dict({"card": card, "work": "Stage", "line": "Stage"}, **more)
+        commit = ("commit", {"repo": ".git", "branch": "card/12-args"})
+        pull = {"repo": self.GITHUB, "number": 31, "head": self.HEAD}
+        name = ddl_gate.lead_peer("claude", "claude")
+        for said, case, more, taken in (
+                ("a holder line", [held(12, repo="acme/app-cards")], {}, True),
+                ("a commit on its branch", [commit], {}, True),
+                ("the approved pull request", [], {"pull": pull}, True),
+                ("another Card typed", [held(12)], {"card": "13"}, False),
+                ("another repository's Card", [held(12, repo="acme/library")], {}, False),
+                ("a Card of its earlier Run", [held(13)], {"earlier": held(12)}, False),
+                ("a Card of this Run, not of its earlier one", [held(12)], {"earlier": held(13)}, True),
+                ("nothing on record", [], {}, False)):
+            with self.subTest(said=said):
+                ident, run, record = self.cardless_run(*case, **more)
+                if "pull" in more:  # the open pull requests as the gate last listed them
+                    (self.root / "design.md").write_text(TurnGrantTest.github_notebook(self.GITHUB), encoding="utf-8")
+                    (self.root / ".ddl" / "collide.json").write_text(json.dumps(
+                        {"gh": {"pulls": [{"number": 31, "headRefName": "card/12-args"}]}}))
+                join = "python3 {} run-join {} --peer other --runtime claude --lead".format(shlex.quote(GATE), run)
+                found = self.outcome("claude", self.shell("claude", join), record)
+                lead = json.loads((self.root / ".ddl" / "runs" / run / "peers.json").read_text())["lead"]
+                self.assertEqual((found, lead), (("deny", ddl_gate.LEAD_RESTARTED.format(run, name, "old-lead")), name)
+                                 if taken else (None, "old-lead"))
+                if taken and case:  # the lead before it leaves the Run: what it worked on stays known
+                    path = self.root / ".ddl" / "runs" / run / "peers.json"
+                    peers = json.loads(path.read_text())
+                    ddl_gate.leave_change(run, "claude", "old")(peers)
+                    # Another conversation takes the name it left and works on a Card of its own, which is not the Run's.
+                    peers["peers"]["old-lead"] = {"runtime": "claude", "session": "later", "cursor": 0, "bind": None,
+                                                  "joinedAt": ddl_gate.utc_stamp(time.time() + 1)}
+                    path.write_text(json.dumps(peers))
+                    ddl_gate.ledger_event(str(self.root), "claude", "later", "owner", card=14, repo="acme/app-cards",
+                                          work="Stage", line="Stage")
+                    self.assertEqual(ddl_gate.recorded_cards(str(self.root)).get(run), {12})
+                if taken:  # the mandate the Run started from reaches the new lead
+                    self.assertEqual(self.outcome("claude", self.edit("claude", str(self.root / "tools" / "x.py")),
+                                                  record)[0], "allow")
+
+    def test_a_refused_join_names_the_condition_a_takeover_lacks(self):
+        def refused(run, record):
+            ddl_gate.ledger_event(str(self.root), "claude", "claude", "session-start", transcript=str(record))
+            with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "claude"}):
+                ran = self.subcommand(["run-join", run, "--peer", "old-lead", "--runtime", "claude", "--lead"],
+                                      cwd=self.root)
+            self.assertEqual(ran.returncode, 2, ran.stderr)
+            self.assertIn(ddl_gate.LEAD_PASSES.strip(), ran.stderr)
+            return ran.stderr
+        _, run, record = self.restarted_run(ended=False)
+        self.assertIn(ddl_gate.LEAD_LACKS["live"].format("old-lead"), refused(run, record))
+        _, run, record = self.cardless_run()
+        self.assertIn(ddl_gate.LEAD_LACKS["cards"], refused(run, record))
+        _, run, record = self.cardless_run(("commit", {"repo": ".git", "branch": "card/12-args"}), card="13")
+        self.assertIn(ddl_gate.LEAD_LACKS["other"].format("#12", "#13", 12), refused(run, record))
+
     def test_the_lead_hint_names_the_mandate_of_the_repository_called_and_who_leads_its_run(self):
-        """With several mandates of one conversation, the hint names the one that covers the repository the call
-        names: how to lead its Run, or, when another conversation leads that Run already, that it does."""
+        """With several mandates of one conversation, the one that covers the repository the call names decides it:
+        before its Run starts the call passes under it, and when another conversation leads that Run, the hint names
+        that mandate and its lead."""
         (self.store / (self.ident + ".json")).unlink()
         card = "gh issue comment 41 --repo acme/app-prs --body x"
         self.granted("R-" + "b" * 16, days=5, approved="2026-11-19T00:00:00.000Z", session="claude", members=(),
                      paths=["tools/**"], commands=["card"], github="acme/other-prs")  # asked first, no Run
         ident = self.granted("R-" + "c" * 16, days=5, session="claude", members=(), paths=["tools/**"],
                              commands=["test", "commit", "pr", "card"], github=self.GITHUB)
-        self.assertEqual(self.refusal("claude", card), ddl_gate.LEAD_JOIN.format(ident, ddl_gate.LEAD_JOIN_START))
+        self.assertEqual(self.outcome("claude", self.shell("claude", card)), self.allow(ident, "card"))
         run = joined_run(self.root, ident, {"lead-1": {"session": "s-lead", "bind": None}}, lead="lead-1")
         for command in (card, self.CREATE):
             with self.subTest(command=command):
@@ -9574,29 +10867,27 @@ class TurnPullRequestTest(GrantAnswers):
 
     def test_the_asker_whose_run_another_conversation_leads_follows_the_hint_to_mail_that_lead(self):
         """Each step the hint names, run as written with the asker's own name and need, passes the gate and runs: the
-        asker joins the Run as a peer, and its mail reaches the lead."""
+        asker mails the lead without joining the Run, marked as no member of it."""
         (self.store / (self.ident + ".json")).unlink()
         ident = self.granted("R-" + "c" * 16, days=5, session="claude", members=(), paths=["tools/**"],
                              commands=["test", "commit", "pr", "card"], github=self.GITHUB)
         run = joined_run(self.root, ident, {"lead-1": {"session": "s-lead", "bind": None}}, lead="lead-1")
         steps = re.findall(r"`ddl_gate\.py ([^`]+)`", self.refusal("claude", "gh issue comment 41 --repo acme/app-prs "
                                                                              "--body x"))
-        self.assertEqual([step.split()[:2] for step in steps], [["run-join", run], ["mail", "send"]])
+        self.assertEqual([step.split()[:2] for step in steps], [["mail", "send"]])
         for step in steps:
             argv = shlex.split(step.replace("<name>", "asker").replace("<what you need>", "Comment on #41: x"))
             command = "python3 {} {}".format(shlex.quote(GATE), shlex.join(argv))
             self.assertNotEqual((self.outcome("claude", self.shell("claude", command)) or ("",))[0], "deny", command)
-            ran = self.subcommand(argv, cwd=self.root)
+            with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "claude"}):
+                ran = self.subcommand(argv, cwd=self.root)
             self.assertEqual(ran.returncode, 0, ran.stderr)
-            self.run_gate("post-tool-use", "claude", payload(  # the hook binds the session a run-join ran in
-                "claude", "post-tool-use", fixture("claude_open.jsonl"), "claude", self.cwd, tool_name="Bash",
-                tool_input={"command": command}, tool_response={"stdout": ran.stdout, "stderr": "",
-                                                                "interrupted": False, "isImage": False}))
         mail = (self.root / ".ddl" / "mail" / (run + ".jsonl")).read_text().splitlines()
         (message,) = [json.loads(line) for line in mail]
-        self.assertEqual((message["from"], message["to"], message["text"]), ("asker", "lead", "Comment on #41: x"))
-        peers =json.loads((self.root / ".ddl" / "runs" / run / "peers.json").read_text())
-        self.assertEqual((peers["lead"], peers["peers"]["asker"]["session"]), ("lead-1", "claude"))
+        self.assertEqual((message["from"], message["to"], message["text"]), (
+            "asker (claude conversation claude, no member of this Run)", "lead", "Comment on #41: x"))
+        peers = json.loads((self.root / ".ddl" / "runs" / run / "peers.json").read_text())
+        self.assertEqual((peers["lead"], list(peers["peers"])), ("lead-1", ["lead-1"]))
 
     def test_without_one_run_to_lead_the_refusal_names_a_run_join_that_runs_as_written(self):
         """When the asker's mandate has several Runs that name no lead, its call takes none of them: the refusal names
@@ -9758,7 +11049,7 @@ class TurnPullRequestTest(GrantAnswers):
     def test_a_pull_request_call_to_the_grants_repository_is_allowed_and_logged(self):
         for command in (self.CREATE, self.CREATE + " --base main --draft",
                         "gh pr create --repo=acme/app-prs --head=card/12-args --title t --body-file notes/c.md",
-                        "gh pr edit 31 --repo acme/app-prs --add-label try --title 'Voice, again'",
+                        "gh pr edit 31 --repo acme/app-prs --add-label choose --title 'Voice, again'",
                         "gh pr edit card/12-args --repo acme/app-prs --body-file notes/c.md",
                         "gh pr close card/12-args --repo acme/app-prs --delete-branch --comment 'Kept in #12'",
                         "gh pr close 31 --repo acme/app-prs", "gh pr view --repo acme/app-prs --json state",
@@ -9830,7 +11121,7 @@ class TurnPullRequestTest(GrantAnswers):
                         "gh pr comment 31 --repo acme/app-prs --body b", "gh pr reopen 31 --repo acme/app-prs",
                         "gh pr review 31 --repo acme/app-prs --approve", "gh pr --repo acme/app-prs list",
                         "GH_HOST=example.com gh pr list --repo acme/app-prs",
-                        "gh pr list --repo acme/app-prs && gh pr list --repo acme/other"):
+                        "gh pr list --repo acme/app-prs && gh pr close 3 --repo acme/other"):
             for runtime in ("claude", "codex"):
                 with self.subTest(command=command, runtime=runtime):
                     self.turn_grant(lead=runtime)
@@ -10024,6 +11315,47 @@ class TurnPullRequestTest(GrantAnswers):
         (self.root / "design.md").write_text(TURN_NOTEBOOK, encoding="utf-8")
         self.assertIn("pr needs a private repository in ## GitHub; the notebook has no ## GitHub section", refused())
 
+    def test_a_merge_question_names_the_open_pull_requests_its_branch_would_bring_in(self):
+        """#32 and #33 were built one on the other, and #31 on both, while GitHub shows all of them on main: the
+        question to merge #31 names them, the lowest first. One GitHub shows on a card branch and one that holds no
+        other name none, and when gh cannot list them the lead is told."""
+        def head():
+            self.git("commit", "-q", "--allow-empty", "-m", "more")
+            return ddl_gate.git_text(self.root, "rev-parse", "HEAD")
+        low, middle, top = head(), head(), head()
+        rows = [{"number": 31, "headRefOid": top, "baseRefName": "main"},
+                {"number": 33, "headRefOid": middle, "baseRefName": "main"},
+                {"number": 32, "headRefOid": low, "baseRefName": "main"},
+                {"number": 34, "headRefOid": "f" * 40, "baseRefName": "main"}]  # a head this Git does not have
+        listed = self.bin / "list-.json"
+        listed.write_text(json.dumps(rows))
+        lines = lambda prepared: prepared["question"].split("\n")[6:]
+        for language, said in (("ja", "一緒に入る PR: #32 #33（このブランチが中身を含む。先にそちらを決める）"),
+                               ("en", "Merges with it: #32 #33 (this branch holds their commits; decide those first)")):
+            prepared = self.presented(language=language, head=top)
+            self.assertEqual((lines(prepared), "note" in prepared), ([said], False))
+            with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}):
+                self.assertEqual(ddl_gate.load_report(prepared["reportId"][2:])["brings"], [32, 33])
+        self.assertEqual(lines(self.presented(number=32, head=low)), [])
+        self.git("update-ref", "refs/remotes/origin/main", low)  # #32 is in main, and only GitHub leaves it open
+        self.assertEqual(lines(self.presented(head=top)), [
+            "Merges with it: #33 (this branch holds their commits; decide those first)"])
+        self.git("update-ref", "-d", "refs/remotes/origin/main")
+        rows[0]["baseRefName"] = "card/33-lower"
+        listed.write_text(json.dumps(rows))
+        self.assertEqual(lines(self.presented(head=top)), [])
+        prepared = self.presented(number=34, head="f" * 40)  # made on another machine and never fetched here
+        self.assertEqual(lines(prepared), [])
+        self.assertIn("whether #34 holds other open pull requests", prepared["note"])
+        self.assertIn("run `git fetch` there and prepare the pitch again", prepared["note"])
+        rows[3]["baseRefName"] = "card/33-lower"  # GitHub shows it on a card branch: nothing to fetch for
+        listed.write_text(json.dumps(rows))
+        self.assertNotIn("note", self.presented(number=34, head="f" * 40))
+        listed.write_text("no list")
+        prepared = self.presented(head=top)
+        self.assertEqual((lines(prepared), prepared["note"]), ([], ddl_gate.BRINGS_UNREAD.format(
+            31, "gh pr list printed no list")))
+
     def test_a_pull_request_the_principal_merged_or_closed_on_github_is_not_pitched(self):
         """The principal merged it on its page before the question came: preparing its pitch is refused with the line
         the lead says, its time on the human's clock with how long ago, and a merge at an older head than the one
@@ -10175,17 +11507,68 @@ class TurnPullRequestTest(GrantAnswers):
                         self.assertIn("is waiting for the user's answer", self.refusal(runtime, command,
                                                                                        transcript=transcript))
 
+    def test_a_page_file_the_person_decides_on_opens_while_a_question_waits(self):
+        """A plan's page or a figure the lead shows beside its question (a local html, pdf or image file) opens while
+        the question waits; a file that would run something when opened, a folder, a missing file or an option still
+        waits for the answer."""
+        (self.root / "plan.html").write_text("<p>plan</p>", encoding="utf-8")
+        (self.root / "figure.PNG").write_bytes(b"\x89PNG")
+        (self.root / "run.command").write_text("#!/bin/sh\n", encoding="utf-8")
+        (self.root / "App.app").mkdir()
+        (self.root / "folder.html").mkdir()
+        (self.root / "A>B.html").write_text("<p>a</p>", encoding="utf-8")  # unquoted, the shell reads a redirect
+        (self.root / "B.html").write_text("<p>b</p>", encoding="utf-8")
+        plan = os.path.realpath(str(self.root / "plan.html"))
+        for runtime in ("claude", "codex"):
+            self.turn_grant(lead=runtime)
+            transcript = self.flow(runtime, self.presented(runtime), "asked")
+            for command in ("open plan.html", "open " + shlex.quote(plan), "open plan.html figure.PNG"):
+                with self.subTest(runtime=runtime, command=command):
+                    self.assertIsNone(self.outcome(runtime, self.shell(runtime, command), transcript=transcript))
+            for command in ("open run.command", "open App.app", "open folder.html", "open missing.html",
+                            "open -a Safari plan.html", "open plan.html run.command", "open plan.html; touch x",
+                            "open file://" + plan, "open A>B.html", "open 'A>B.html'", "open *.html"):
+                with self.subTest(runtime=runtime, command=command):
+                    self.assertIn("is waiting for the user's answer", self.refusal(runtime, command,
+                                                                                   transcript=transcript))
+        # A Codex call that runs in its own working directory finds the page there, not where the conversation began
+        elsewhere = pathlib.Path(tempfile.mkdtemp(dir=self.tmp))
+        (elsewhere / "page.html").write_text("<p>page</p>", encoding="utf-8")
+        (elsewhere / "plan.html").mkdir()
+        tool, call = self.shell("codex", "open page.html")
+        self.assertIsNone(self.outcome("codex", (tool, dict(call, workdir=str(elsewhere))), transcript=transcript))
+        self.assertIn("is waiting for the user's answer", self.refusal("codex", "open page.html", transcript=transcript))
+        tool, call = self.shell("codex", "open plan.html")
+        found = self.outcome("codex", (tool, dict(call, workdir=str(elsewhere))), transcript=transcript)
+        self.assertIn("is waiting for the user's answer", found[1])  # a folder there, though a page where it began
+
     REPORTED = {"type": "assistant", "message": {"role": "assistant", "content": [
         {"type": "text", "text": "+++DDL_REPORT\n\nOutcome: #31 is ready; its pitch waits for the morning brief."}]}}
 
-    def held_pitch(self):
-        """The pitch of #31 at the tip of card/12-args, queued, in the Claude conversation whose calls `outcome` judges,
+    def test_a_page_opens_beside_a_question_only_through_a_usual_shell(self):
+        """A Codex call may name its own shell, which could do something else before the answer: beside a waiting
+        question a page opens only through no named shell or a usual one."""
+        (self.root / "plan.html").write_text("<p>plan</p>", encoding="utf-8")
+        self.turn_grant(lead="codex")
+        transcript = self.flow("codex", self.presented("codex"), "asked")
+        for command in ("open plan.html", "open https://github.com/acme/app-prs/pull/31"):
+            tool, call = self.shell("codex", command)
+            for shell in (None, "zsh", "/bin/bash", "fish", "/opt/homebrew/bin/fish"):
+                with self.subTest(command=command, shell=shell):
+                    self.assertIsNone(self.outcome("codex", (tool, dict(call, shell=shell)), transcript=transcript))
+            for shell in (str(self.root / "zsh"), "/tmp/fish", "python3", ["zsh"]):
+                with self.subTest(command=command, shell=shell):
+                    found = self.outcome("codex", (tool, dict(call, shell=shell)), transcript=transcript)
+                    self.assertIn("is waiting for the user's answer", (found or ("", ""))[1])
+
+    def held_pitch(self, runtime="claude"):
+        """The pitch of #31 at the tip of card/12-args, queued, in the conversation whose calls `outcome` judges,
         which holds Card #12: (its record's rows since the principal's last input, then the +++DDL_REPORT that tells
         of it, the pitch, a function that records the principal's answer Merge to it in another conversation)."""
         head = subprocess.run(["git", "-C", str(self.root), "rev-parse", "card/12-args"], capture_output=True,
                               text=True, check=True).stdout.strip()
-        pitch, root = self.presented("claude", head=head, queue=True), os.path.realpath(str(self.root))
-        ddl_gate.ledger_event(root, "claude", "claude", "owner", card=12, work="Stage", line='Stage · Claude "args"')
+        pitch, root = self.presented(runtime, head=head, queue=True), os.path.realpath(str(self.root))
+        ddl_gate.ledger_event(root, runtime, runtime, "owner", card=12, work="Stage", line='Stage · Claude "args"')
 
         def merge_elsewhere():
             now, ident = time.time(), "R-" + "c" * 16
@@ -10195,7 +11578,7 @@ class TurnPullRequestTest(GrantAnswers):
                     "repo": "acme/app-prs", "number": 31, "head": head, "action": "merge", "session": "brief",
                     "host": "claude", "answeredAt": ddl_gate.utc_stamp(now), "recordedAt": ddl_gate.utc_stamp(now),
                     "expires": ddl_gate.utc_stamp(now + 86400)}))
-        return self.rows("claude", pitch, "prepared") + [self.REPORTED], pitch, merge_elsewhere
+        return self.rows(runtime, pitch, "prepared") + [self.REPORTED], pitch, merge_elsewhere
 
     def test_the_principals_merge_given_elsewhere_ends_the_holders_wait_on_its_pitch(self):
         rows, _, merge_elsewhere = self.held_pitch()
@@ -10220,6 +11603,52 @@ class TurnPullRequestTest(GrantAnswers):
                 self.assertEqual(verdict, "deny")
                 self.assertTrue(reason.startswith(ddl_gate.DENY_REASON if name == "reported-before" else
                                                   "DDL STOP: {} is waiting".format(other["reportId"])), reason)
+
+    def test_a_separate_report_after_an_answered_pitch_still_waits(self):
+        rows, _, merge_elsewhere = self.held_pitch()
+        merge_elsewhere()
+        fetch = self.shell("claude", "git fetch origin")
+        self.assertEqual(self.outcome("claude", fetch, self.record_of("alone", rows + [self.REPORTED]))[0], "allow")
+        for text in ("Decision: drop the old column?", "Decision: drop the old column that #31 left?"):
+            with self.subTest(text=text):
+                other = {"type": "assistant", "message": {"role": "assistant", "content": [
+                    {"type": "text", "text": "+++DDL_REPORT\n" + text}]}}
+                verdict, reason = self.outcome("claude", fetch, self.record_of("separate", rows + [other]))
+                self.assertEqual(verdict, "deny")
+                self.assertTrue(reason.startswith(ddl_gate.DENY_REASON), reason)
+
+    def test_an_answered_pitch_ends_its_wait_though_the_record_cannot_be_read(self):
+        """The turn's end leaves a marker; when the record cannot be read (its shape changed), the principal's answer
+        to the pitch the turn's report named ends that wait, and a marker another report left stays."""
+        _, pitch, merge_elsewhere = self.held_pitch("codex")
+        record, fetch = os.path.join(self.tmp, "unreadable.jsonl"), self.shell("codex", "git fetch origin")
+        pathlib.Path(record).write_text("another shape\n", encoding="utf-8")
+        pitched = "+++DDL_REPORT\nOutcome: #31 is ready.\nReview detail: " + pitch["report"]
+
+        def waits(said):
+            self.run_gate("stop", "codex", payload("codex", "stop", record, "codex", cwd=self.cwd,
+                                                   last_assistant_message=said))
+            return (self.outcome("codex", fetch, record) or ("host",))[0] == "deny"
+        self.assertTrue(waits(pitched))  # not answered yet
+        merge_elsewhere()
+        self.assertFalse(waits(pitched))
+        self.assertTrue(waits("+++DDL_REPORT\nDecision: drop the old column?"))
+        self.assertTrue(waits(pitched))  # the other report's wait still stands under it
+
+    def test_a_report_that_names_another_open_decision_beside_an_answered_pitch_still_waits(self):
+        rows, pitch, merge_elsewhere = self.held_pitch("codex")
+        merge_elsewhere()
+        record, fetch = os.path.join(self.tmp, "unreadable.jsonl"), self.shell("codex", "git fetch origin")
+        pathlib.Path(record).write_text("another shape\n", encoding="utf-8")
+        pitched = "+++DDL_REPORT\nOutcome: #31 is ready.\nReview detail: " + pitch["report"]
+        for other, denied in (("", False), (" Again: " + pitch["reportId"], False), (" Also open: R-" + "e" * 16, True),
+                              (" Also open: G-" + "e" * 16, True), (" See /tmp/x/git-reviews/{}/report.md".format("e" * 16), True)):
+            with self.subTest(other=other):
+                marker = pathlib.Path(self.state) / "codex.pending"
+                marker.unlink(missing_ok=True)
+                self.run_gate("stop", "codex", payload("codex", "stop", record, "codex", cwd=self.cwd,
+                                                       last_assistant_message=pitched + other))
+                self.assertEqual((self.outcome("codex", fetch, record) or ("host",))[0] == "deny", denied)
 
     def test_the_answer_merge_lets_exactly_that_merge_through(self):
         merge, other = self.merge(), "f" * 40
@@ -10260,19 +11689,80 @@ class TurnPullRequestTest(GrantAnswers):
                 self.assertEqual(found and found[0], "deny", found)
                 self.assertNotEqual((self.outcome(runtime, self.shell(runtime, merge), session_id="s-other")
                                      or ("host",))[0], "allow")
-        # A merge asks gh only when it deletes its branch: what that branch is, and what is built on it (Codex judges
-        # each call twice: PreToolUse, then PermissionRequest); a pitch asks whether it is private and still open. The
-        # first look at the Cards side by side (Codex's answer comes as a prompt) lists the open pull requests, once
+        # A merge asks gh what the pull request is built on, and one that deletes its branch what is built on that (Codex
+        # judges each call twice: PreToolUse, then PermissionRequest); a pitch asks whether it is private and still
+        # open, and what reviewers left on its lines. The first look at the Cards side by side (Codex's answer comes as a prompt) lists the open pull requests, once
         # in five minutes.
-        deleting = ["pr view 31 --repo acme/app-prs " + self.VIEW, self.built_on("card/12-args")]
-        pitched = ["repo view acme/app-prs --json visibility", "pr view 31 --repo acme/app-prs --json " + ddl_gate.PITCH_FIELDS]
+        plain = ["pr view 31 --repo acme/app-prs " + self.VIEW]
+        deleting = plain + [self.built_on("card/12-args")]
+        pitched = ["repo view acme/app-prs --json visibility",
+                   "pr view 31 --repo acme/app-prs --json " + ddl_gate.PITCH_FIELDS, self.reads_remarks(31), self.OPEN]
         listed = ["pr list --repo acme/app-prs --state open --json " + ddl_gate.PULL_FIELDS]
-        self.assertEqual(self.gh_calls(), pitched + deleting * 2 + pitched + listed + deleting * 4)
+        self.assertEqual(self.gh_calls(), pitched + plain + deleting * 2 + pitched + listed + plain * 2 + deleting * 4)
         answers = events(self.root, kind="pr-answered")
         self.assertEqual([row["action"] for row in answers], ["merge", "merge"])
         self.assertEqual({row["id"] for row in events(self.root, kind="allowed") if row.get("allow") == "merge"},
                          {row["id"] for row in answers})
         self.assertFalse(list((self.root / ".ddl").rglob("R-*.json")))  # the answers are in the user-level store
+
+    def test_an_answered_merge_waits_until_its_pull_request_is_built_on_main(self):
+        """#31 was built on #30's branch, and #30 is in main: while GitHub still shows it there, its merge would go into
+        that branch and read as merged. It is refused with the call that moves it, and passes with the same answer once
+        moved, or when GitHub does not say what it is built on."""
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.answered("claude")
+        merge = self.merge()
+        self.pull(31, base=("card/11-lower", "a" * 40))
+        for command in (merge, merge + " --delete-branch"):
+            with self.subTest(command=command):
+                self.assertEqual(self.refusal("claude", command), ddl_gate.PR_NOT_ON_MAIN.format(
+                    "acme/app-prs #31", "card/11-lower", "main", 31, "acme/app-prs"))
+        self.assertIn("gh pr edit 31 --repo acme/app-prs --base main.", self.refusal("claude", merge))
+        self.git("remote", "rename", "origin", "elsewhere")
+        self.git("remote", "remove", "elsewhere")  # the default branch is not known here any more
+        self.assertIn("built on card/11-lower", self.refusal("claude", merge))
+        self.git("remote", "add", "origin", "https://github.com/acme/app-prs.git")
+        for base in (("main", "a" * 40), ()):
+            with self.subTest(base=base):
+                self.pull(31, base=base)
+                self.assertEqual(self.outcome("claude", self.shell("claude", merge))[0], "allow")
+        (self.bin / "pr-31.json").unlink()  # gh cannot show it: GitHub answers the merge
+        self.assertEqual(self.outcome("claude", self.shell("claude", merge))[0], "allow")
+
+    def test_a_pitch_says_what_reviewers_left_on_the_lines_and_is_refused_unread(self):
+        """Two threads of #31 are not resolved on GitHub: its pitch is refused until the lead says in one line what they
+        came to, and the question then carries the count and that line. A pull request with none, or whose threads are
+        all resolved, is pitched as before, and what GitHub does not tell is a note for the lead."""
+        threads = [(True, "tools/x.py", 3, "Done."), (False, "tools/x.py", 12, "Reads the wrong line."),
+                   (False, "tools/y.py", None, "Loses the label.")]
+        (self.bin / "remarks.json").write_text(json.dumps(self.remarks(*threads)))
+        (self.root / "design.md").write_text(TurnGrantTest.github_notebook(self.GITHUB), encoding="utf-8")
+        (self.bin / "repo-acme_app-prs.json").write_text('{"visibility":"PRIVATE"}')
+
+        def prepared(language="en", **pull):
+            return self.subcommand(["prepare-report", "--runtime", "claude"], dict(
+                PrepareReportTest.BASE, language=language, pr={"number": 31, "head": self.HEAD, **pull}), self.cwd)
+        proc = prepared()
+        self.assertEqual(proc.returncode, 2, proc.stdout)
+        self.assertIn(ddl_gate.REMARKS_OWED.format(31, "acme/app-prs", "2 remarks", ""), proc.stderr)
+        with mock.patch.object(ddl_gate, "pull_remarks", return_value={"total": 1, "threads": []}), \
+                self.assertRaisesRegex(ValueError, r"\(`--cwd /work/orchard remarks 31`\)"):  # another project's
+            ddl_gate.pitch_remarks({"repo": "acme/orchard", "number": 31, "project": "/work/orchard"}, None)
+        for bad in ("", "a\nb", "x" * 201, 3):
+            with self.subTest(remarks=bad):
+                self.assertIn("at most 200 characters", prepared(remarks=bad).stderr)
+        for language, said in (("en", "Remarks on its lines on GitHub: 2 not marked resolved (one fixed, one no defect)"),
+                               ("ja", "GitHub の行の指摘: 解決の印が無いもの 2 件（one fixed, one no defect）")):
+            proc = prepared(language, remarks="one fixed, one no defect")
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(json.loads(proc.stdout)["question"].splitlines()[-1], said)
+        (self.bin / "remarks.json").write_text(json.dumps(self.remarks(threads[0], total=101)))
+        self.assertIn("has 100 remarks on its lines", prepared().stderr)  # those past the first hundred are not read
+        (self.bin / "remarks.json").write_text(json.dumps(self.remarks(threads[0])))
+        self.assertNotIn("Remarks", json.loads(prepared().stdout)["question"])
+        (self.bin / "remarks.json").write_text("{}")
+        found = json.loads(prepared().stdout)
+        self.assertEqual(found["note"], ddl_gate.REMARKS_UNREAD.format(31, "gh api graphql printed no review threads"))
 
     def test_a_merge_answer_holds_for_a_head_that_only_brings_main_in(self):
         """#132 ruling: Merge answered at H0 holds for H1 when H0 is an ancestor of H1 and the pull request's own change
@@ -10648,6 +12138,67 @@ class TurnPullRequestTest(GrantAnswers):
                 else:
                     self.assertEqual(self.outcome("claude", self.shell("claude", command))[0], "allow")
 
+    def test_a_renamed_file_counts_under_its_old_name_for_a_merge_or_close_unasked(self):
+        """gh lists a renamed file under its new name alone: the old one is read from Git, and a pull request whose
+        old names cannot be read here is neither merged nor closed unasked."""
+        rules = ("# Rules\n\n## Runs\n\n### only-the-lead-records\n- en: Only the lead records.\n- ja: 記録。\n"
+                 "- when: event=pre-tool-use\n- then: deny\n")
+        self.git("add", "-f", ".claude/CLAUDE.md", "design.md", "notes/c.md")
+        self.commit_on("main", {ddl_gate.RULES_FILE: rules})
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.said(12)
+
+        def unmerged(command, head, why):
+            return ddl_gate.PR_UNMERGED.format(ddl_gate.shown(command, 80), self.ident, "acme/app-prs #31", head[:7],
+                                               7, why)
+        close = "gh pr close 31 --repo acme/app-prs"
+        for old, why in ((".claude/CLAUDE.md", ddl_gate.MERGE_UNSEEN["instruction"].format(".claude/CLAUDE.md")),
+                         ("design.md", ddl_gate.MERGE_UNSEEN["notebook"].format(100)),
+                         (ddl_gate.RULES_FILE, ddl_gate.MERGE_UNSEEN["rules"].format("only-the-lead-records")),
+                         ("notes/c.md", None)):
+            with self.subTest(old=old), mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": self.grants}):
+                branch = "card/12-" + re.sub(r"[^a-z]", "", old.lower())
+                self.git("checkout", "-q", "-b", branch, "main")
+                self.git("mv", old, "moved.md")
+                head = self.commit_on(branch, {})
+                self.assertTrue(ddl_gate.record_review(os.path.realpath(str(self.root)), self.RUN, "1.0", head,
+                                                       ".ddl/runs/{}/reviews/1.0-x/report.json".format(self.RUN),
+                                                       {"F1": False}, True))
+                self.pull(31, files=("moved.md",), head=head, change="RENAMED")
+                command = self.merge(31, head)
+                if why:
+                    self.assertEqual(self.refusal("claude", command), unmerged(command, head, why))
+                else:
+                    self.assertEqual(self.outcome("claude", self.shell("claude", command))[0], "allow")
+                if old == "design.md":
+                    self.assertEqual(self.refusal("claude", close), ddl_gate.PR_UNANSWERED.format(
+                        close, self.ident, "Pass", "acme/app-prs #31", head[:7], 7))
+        self.verified()  # a head whose commits are not here
+        self.pull(31, files=("moved.md",), change="RENAMED")
+        self.assertEqual(self.refusal("claude", self.merge()), unmerged(
+            self.merge(), self.HEAD, ddl_gate.MERGE_UNSEEN["unread"].format(ddl_gate.OLD_NAMES_UNREAD)))
+        self.assertEqual(self.refusal("claude", close), ddl_gate.PR_UNREAD.format(
+            close, self.ident, ddl_gate.OLD_NAMES_UNREAD))
+
+    def test_a_pull_request_that_renames_a_file_its_lower_one_added_counts_the_old_name(self):
+        """Built on another branch that added the notebook, a pull request that renames it takes away a file the
+        default branch never had: the old name is read from the branch it is built on."""
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.git("checkout", "-q", "-b", "card/11-lower", "main")
+        self.git("add", "-f", "design.md")
+        lower = self.commit_on("card/11-lower", {})
+        self.git("checkout", "-q", "-b", "card/12-upper", "card/11-lower")
+        self.git("mv", "design.md", "moved.md")
+        head = self.commit_on("card/12-upper", {})
+        (self.root / "design.md").write_text(TURN_NOTEBOOK, encoding="utf-8")
+        close = "gh pr close 31 --repo acme/app-prs"
+        for commit, said in ((lower, ddl_gate.PR_UNANSWERED.format(close, self.ident, "Pass", "acme/app-prs #31",
+                                                                  head[:7], 7)),
+                             ("0" * 40, ddl_gate.PR_UNREAD.format(close, self.ident, ddl_gate.OLD_NAMES_UNREAD))):
+            with self.subTest(commit=commit):
+                self.pull(31, files=("moved.md",), head=head, change="RENAMED", base=("card/11-lower", commit))
+                self.assertEqual(self.refusal("claude", close), said)
+
     def test_a_card_the_principal_did_not_say_once_in_this_turn_waits_for_the_build_pitch(self):
         """Watch's Cards, Away Cards and Cards said again stop at the pull request, as does one never said here."""
         root, merge = os.path.realpath(str(self.root)), self.merge()
@@ -10675,7 +12226,7 @@ class TurnPullRequestTest(GrantAnswers):
         ddl_gate.ledger_event(root, "codex", "stage", "owner", card=12, work="Stage", line="Stage · Codex")
         held = ddl_gate.CARD_HELD.format(12, "Stage · Codex", "0 minutes", 30)
         for command in ("gh pr ready 31", "gh pr edit 31 --title t",
-                        "gh issue edit 41 12 --repo acme/app-cards --add-label Try"):
+                        "gh issue edit 41 12 --repo acme/app-cards --add-label Choose"):
             with self.subTest(command=command):
                 self.assertEqual(self.refusal("claude", command), held)
         self.assertIn("pr view 31 --repo acme/app-prs " + self.VIEW, self.gh_calls())
@@ -10764,7 +12315,8 @@ class TurnPullRequestTest(GrantAnswers):
         self.assertEqual(self.outcome("claude", self.shell("claude", "git push origin --delete card/12-args")),
                          self.allow(self.ident, "pr"))
         self.assertEqual(self.gh_calls(), ["repo view acme/app-prs --json visibility",
-                                           "pr view 34 --repo acme/app-prs --json " + ddl_gate.PITCH_FIELDS] * 2
+                                           "pr view 34 --repo acme/app-prs --json " + ddl_gate.PITCH_FIELDS,
+                                           self.reads_remarks(34), self.OPEN] * 2
                          + [self.built_on("card/34-notes")] * 2 + [self.built_on("card/12-args")])
 
     # A pull request built on a waiting one: two levels at most, moved back onto main before the lower branch goes.
@@ -10889,7 +12441,8 @@ class TurnPullRequestTest(GrantAnswers):
                 lines = prepared["question"].split("\n")[5:]  # the mandate it asks, then the pull request
                 self.assertTrue(lines[0].startswith(("委任: ", "Mandate: ")), lines)
                 self.assertTrue(lines[-1].startswith(("PR: ", "Pull request: ")), lines)
-                self.assert_allowed(self.approve(runtime, prepared, 0, session=runtime))
+                self.told_to_start_the_run(self.approve(runtime, prepared, 0, session=runtime), prepared["reportId"],
+                                           runtime)
                 self.assertEqual(self.answer_record(prepared)["action"], "go")
                 recorded = self.record(prepared)
                 self.assertEqual((recorded["pr"], recorded["grant"]["paths"], recorded["grant"]["github"],
@@ -10906,6 +12459,37 @@ class TurnPullRequestTest(GrantAnswers):
         proc = self.subcommand(["prepare-report", "--runtime", "claude"], data, self.cwd)
         self.assertEqual(proc.returncode, 2, proc.stdout)
         self.assertIn("pr takes no grant", proc.stderr)
+
+    def test_a_pull_request_whose_head_main_holds_closes_without_an_answer(self):
+        """It came in with one stacked above it: nothing is left to keep, whatever files gh lists for it against the
+        Card branch it is built on. A later head of it is a change again, and so is one main was not fetched for."""
+        close = "gh pr close 34 --repo acme/app-prs"
+        head = lambda: ddl_gate.git_text(self.root, "rev-parse", "HEAD")
+        self.git("checkout", "-q", "-b", "card/34-notes", "main")
+        entered = self.commit_on("card/34-notes", {"tools/x.py": "1\n"})
+        later = self.commit_on("card/34-notes", {"tools/x.py": "2\n"})
+        unanswered = lambda head: ddl_gate.PR_UNANSWERED.format(close, self.ident, "Pass", "acme/app-prs #34", head[:7], 7)
+        self.pull(34, files=("design.md", "design-history.md"), head=entered, branch="card/34-notes")
+        self.assertEqual(self.refusal("claude", close), unanswered(entered))
+        self.git("update-ref", "refs/remotes/origin/main", entered)
+        for command in (close, close + " --comment 'In main with #36'", close + " --delete-branch"):
+            with self.subTest(command=command):
+                self.assertEqual(self.outcome("claude", self.shell("claude", command)), self.allow(self.ident, "pr"))
+        self.assertEqual(self.refusal("claude", close, agent_id="worker-1"), ddl_gate.PR_LEAD.format(self.ident))
+        self.pull(34, files=("moved.md",), head=entered, branch="card/34-notes", change="RENAMED")
+        self.assertEqual(self.outcome("claude", self.shell("claude", close)), self.allow(self.ident, "pr"))
+        self.listed("base", "card/34-notes", (35, "card/34-notes"))
+        self.assertIn("#35", self.refusal("claude", close + " --delete-branch"))
+        self.pull(34, files=("design.md",), head=later, branch="card/34-notes")
+        self.assertEqual(self.refusal("claude", close), unanswered(later))
+        # Under a `/draft` alone its close keeps the answer Pass.
+        self.pull(34, files=("design.md",), head=entered, branch="card/34-notes")
+        place = ddl_gate.Place(ddl_gate.project_decision(str(self.root)), str(self.root))
+        with mock.patch.dict(os.environ, {"PATH": "{}:{}".format(self.bin, os.environ["PATH"])}):
+            for passed, said in ((False, None), (True, unanswered(entered))):
+                with self.subTest(passed=passed):
+                    self.assertEqual(ddl_gate.pull_close(close, "acme/app-prs", "34", False, place, ("claude", "claude"),
+                                                         self.ident, passed), said)
 
     def test_pass_on_a_proposal_lets_its_pull_request_close_with_its_branch(self):
         head, close = "b" * 40, "gh pr close 34 --repo acme/app-prs --delete-branch"
@@ -10996,12 +12580,106 @@ class TurnPullRequestTest(GrantAnswers):
         expect("git push origin card/15-code", reason="DDL Git review")
         self.assertNotEqual((judged("claude", self.CREATE, agent_id="worker-1") or ("host",))[0], "allow")
 
+    def test_a_card_push_without_pr_in_the_mandate_says_that_turn_asks_it_again(self):
+        """The Turn's mandate was approved before the notebook's `## GitHub` named the repository: the push of a Card's
+        branch is refused with the reason and what to type; a push of main, and one under a mandate that holds `pr`, are
+        refused and let through as before."""
+        self.ident = self.turn_grant(lead="claude", github=None, commands=["card", "deliver", "rollback", "commit"])
+        (self.root / "design.md").write_text(TurnGrantTest.github_notebook(self.GITHUB), encoding="utf-8")
+        said = ddl_gate.OUTGROWN_HINT.format(self.ident, self.GITHUB)
+        self.assertIn(said, self.refusal("claude", "git push origin card/12-args"))
+        self.assertNotIn("/turn", self.refusal("claude", "git push origin main"))
+        self.turn_grant(lead="claude")
+        self.assertEqual(self.outcome("claude", self.shell("claude", "git push origin card/12-args"))[0], "allow")
+
+    def test_codex_lets_a_card_or_pull_request_call_inside_the_mandate_leave_the_sandbox(self):
+        """gh needs the network Codex's sandbox lacks: at the confirmation step a call the mandate allows leaves it unasked,
+        for the lead, and so does the proposal's under a typed `$draft`. Another repository's, a child agent's, a merge
+        no one answered and one that asks for more get no allow, nor does any without a mandate."""
+        out = {"sandbox_permissions": "require_escalated", "justification": "gh needs the network"}
+        judged = lambda command, *transcript, **extra: (self.outcome(
+            "codex", ("exec_command", dict(out, cmd=command)), *transcript, **extra) or ("host",))[0]
+        calls = ("gh issue create --repo acme/app-cards --title t --body b --label Queued",
+                 "gh issue view 12 --repo acme/app-cards --json body | head -5",
+                 "gh pr create --repo acme/app-prs --head card/12-args --title t --body b --base main",
+                 "gh pr view 31 --repo acme/app-prs")
+        self.turn_grant(lead="codex")
+        for command in calls:
+            with self.subTest(command=command):
+                self.assertEqual(judged(command), "allow")
+                self.assertNotEqual(judged(command, agent_id="worker-1"), "allow")
+        for command in ("gh pr view 31 --repo acme/other", "gh api repos/acme/app-prs", self.merge()):
+            with self.subTest(command=command):
+                self.assertNotEqual(judged(command), "allow")
+        self.assertIsNone(self.outcome("codex", ("exec_command", dict(out, cmd=calls[-1], additional_permissions=["x"]))))
+        # The gate's own words that only read GitHub go out too; one that writes the ledger or runs a program does not.
+        gate = 'python3 "$HOME/.codex/hooks/ddl_gate.py" '
+        for words, expected in (("remarks 31", "allow"), ("cards --language ja", "allow"), ("brief", "allow"),
+                                ("turn open", "host"), ("release", "host"), ("status", "host")):
+            with self.subTest(words=words):
+                self.assertEqual(judged(gate + words), expected)
+        self.turn_grant(lead="claude")
+        self.assertIsNone(self.outcome("claude", ("Bash", {"command": calls[-1], "dangerouslyDisableSandbox": True})))
+        self.draft_project()  # no mandate and no Run: what the typed `$draft` allows, and nothing without it
+        record = self.drafted("codex")
+        for command in ("gh issue create --repo acme/app-prs --title t --body b --label Queued",
+                        "gh pr create --repo acme/app-prs --head card/12-args --title t --body b --draft"):
+            with self.subTest(command=command):
+                self.assertEqual(judged(command, record), "allow")
+                self.assertEqual(judged(command), "host")
+        self.assertEqual(judged("gh pr ready 31 --repo acme/app-prs", record), "deny")
+
+    def test_codex_lets_a_typed_draft_make_its_branch_and_commit_the_proposal_outside_the_sandbox(self):
+        """At Codex's confirmation step a typed `$draft` lets its conversation leave the sandbox to stage, make the
+        Card's work tree, and commit and push the notebook alone; not to commit another file, push main or force, nor
+        for a conversation in which nobody typed it."""
+        self.draft_project()
+        record = self.drafted("codex")
+        out = {"sandbox_permissions": "require_escalated", "justification": "a step of the proposal"}
+
+        def judged(command, *transcript):
+            return self.outcome("codex", ("exec_command", dict(out, cmd=command)), *transcript)
+
+        commit, worktree = "git commit -m 'Write the proposal'", "git worktree add -b card/16-x .ddl/trees/card-16 main"
+        for command in ("git add -A", worktree, commit):
+            with self.subTest(command=command):
+                self.assertEqual(judged(command, record), ("allow", None))
+                self.assertNotEqual((judged(command) or ("host",))[0], "allow")
+        self.git("add", "notes/c.md")  # another path beside the notebook
+        self.assertEqual(judged(commit, record)[0], "deny")
+        self.git("reset", "-q", "notes/c.md")
+        self.git("commit", "-q", "-m", "Write the proposal")
+        self.assertEqual(judged("git push origin card/12-args", record), ("allow", None))
+        for command in ("git push origin main", "git push --force origin card/12-args"):
+            with self.subTest(command=command):
+                self.assertEqual(judged(command, record)[0], "deny")
+
+    def test_a_proposals_commit_from_outside_its_work_tree_is_told_to_go_there(self):
+        """#275: the notebook staged in the Card's work tree and committed from the project's root is refused as before,
+        and the refusal says how to send it from there: on Claude a `cd` first, on Codex, where a `cd` does not last, as
+        the call's working directory."""
+        self.draft_project()
+        self.git("stash", "-q")
+        self.git("checkout", "-q", "main")
+        tree = self.root / ".ddl" / "trees" / "card-12"
+        self.git("worktree", "add", "-q", str(tree), "card/12-args")
+        (tree / "design.md").write_text(TurnGrantTest.github_notebook(self.GITHUB), encoding="utf-8")
+        self.git("-C", str(tree), "add", "design.md")
+        (self.root / "design.md").write_text(TurnGrantTest.github_notebook(self.GITHUB), encoding="utf-8")
+        for runtime in ("claude", "codex"):
+            record = self.drafted(runtime)
+            for command in ("git -C .ddl/trees/card-12 commit -m 'Write the proposal'",
+                            "cd .ddl/trees/card-12 && git commit -m 'Write the proposal'"):
+                with self.subTest(runtime=runtime, command=command):
+                    verdict, reason = self.outcome(runtime, self.shell(runtime, command), record)
+                    self.assertEqual(verdict, "deny")
+                    self.assertIn(ddl_gate.own_tree_steps(runtime, os.path.realpath(str(tree))), reason)
+
     def test_a_draft_lists_pull_requests_and_sends_a_body_written_in_its_temporary_directory(self):
         """Under a `/draft` the person typed, on either host: `gh pr list` with read options alone passes without
         `--head`, and a body file in the conversation's temporary directory passes for `gh pr create`, `gh issue
         create` and `gh issue comment` as one inside the project does. A body file in neither place, or in a place
-        only the gate or the person writes, stays refused, so does a list of a branch that is no Card's, and a grant
-        still reads a body only inside the project."""
+        only the gate or the person writes, stays refused, and so does a list of a branch that is no Card's."""
         temporary = pathlib.Path(self.tmp) / "conversation"
         temporary.mkdir()
         body, elsewhere = temporary / "body.md", self.outside / "body.md"
@@ -11014,8 +12692,6 @@ class TurnPullRequestTest(GrantAnswers):
                                     return_value=[os.path.realpath(str(temporary))])
         reading.start()
         self.addCleanup(reading.stop)
-        said = self.refusal("claude", sends[0][0].format(shlex.quote(str(body))))  # a Turn grant's call
-        self.assertTrue(said.startswith("DDL grant: `--body-file "), said)
         self.draft_project()
         self.git("commit", "-q", "-m", "Write the proposal")
         (self.root / ".ddl" / "body.md").write_text("The proposal\n", encoding="utf-8")
@@ -11035,6 +12711,56 @@ class TurnPullRequestTest(GrantAnswers):
                 with self.subTest(command=command, runtime=runtime):
                     found = self.outcome(runtime, self.shell(runtime, command), record)
                     self.assertEqual(found and found[0], "deny", found)
+
+    def test_a_body_written_in_the_temporary_directory_is_sent_under_every_mandate(self):
+        """A Turn's and a plan's Card and pull request calls read a body file the conversation wrote in its temporary
+        directory, the first time; a file elsewhere on the machine, a link in the temporary directory that leads there
+        and a file below `.ddl/` stay refused, the last with the place that works."""
+        temporary = pathlib.Path(self.tmp) / "conversation"
+        temporary.mkdir()
+        body, elsewhere, link = temporary / "body.md", self.outside / "body.md", temporary / "link.md"
+        for path in (body, elsewhere):
+            path.write_text("Seen 8 of 9 times\n", encoding="utf-8")
+        link.symlink_to(elsewhere)
+        (self.root / ".ddl" / "body.md").write_text("Seen 8 of 9 times\n", encoding="utf-8")
+        reading = mock.patch.object(ddl_gate.Place, "temporary", new_callable=mock.PropertyMock,
+                                    return_value=[os.path.realpath(str(temporary))])
+        reading.start()
+        self.addCleanup(reading.stop)
+        pulls = ("gh pr create --repo acme/app-prs --head card/12-args --title t --body-file {}",
+                 "gh pr edit 31 --repo acme/app-prs --body-file {}")
+        cards = ("gh issue create --repo {} --title t --label todo --body-file {{}}",
+                 "gh issue comment 41 --repo {} --body-file {{}}", "gh issue edit 41 --repo {} --body-file {{}}")
+        for make, repo in ((self.turn_grant, "acme/app-cards"), (self.plan_grant, "acme/app-prs")):
+            for runtime in ("claude", "codex"):
+                make(lead=runtime)
+                for form in pulls + tuple(card.format(repo) for card in cards):
+                    with self.subTest(form=form, runtime=runtime):
+                        found = self.outcome(runtime, self.shell(runtime, form.format(shlex.quote(str(body)))))
+                        self.assertEqual((found or [None])[0], "allow", found)
+                        for path in (elsewhere, link):
+                            self.assertIn("in the temporary directory or inside the project",
+                                          self.refusal(runtime, form.format(shlex.quote(str(path)))))
+                        self.assertIn("Write the body to a file in your scratch or temporary directory",
+                                      self.refusal(runtime, form.format(".ddl/body.md")))
+
+    def test_a_temporary_directory_that_holds_the_home_directory_is_none(self):
+        """Where `TMPDIR` names the home directory, or one that holds it, a file of the person's there is no body a call
+        sends; below a `TMPDIR` of its own inside the home directory one is."""
+        outside = pathlib.Path(os.path.realpath(self.tmp)) / "people"
+        home, scratch = outside / "me", outside / "me" / "scratch"
+        scratch.mkdir(parents=True)
+        for place in (home, scratch):
+            (place / "note.md").write_text("Mine\n", encoding="utf-8")
+        self.turn_grant(lead="claude")
+        command = "gh issue comment 41 --repo acme/app-cards --body-file {}"
+        for named, path, passes in ((home, home, False), (outside, home, False), (outside, scratch, False),
+                                    (scratch, scratch, True), (scratch, home, False)):
+            with self.subTest(named=named.name, path=path.name), \
+                    mock.patch.dict(os.environ, {"HOME": str(home), "TMPDIR": str(named)}):
+                call = self.shell("claude", command.format(shlex.quote(str(path / "note.md"))))
+                found = self.outcome("claude", call)
+                self.assertEqual((found or [None])[0], "allow" if passes else "deny", found)
 
     def test_the_draft_mandate_ends_after_a_day_or_at_the_persons_next_command(self):
         self.draft_project()
@@ -11091,6 +12817,12 @@ class TurnPullRequestTest(GrantAnswers):
         for command in commands:
             self.assertEqual(self.outcome("claude", self.shell("claude", command), record),
                              ("allow", ddl_gate.DRAFT_ALLOW.format("pr")))
+        # on Codex the same deletion is allowed in the sandbox, and one that asks to leave it is left to Codex
+        self.assert_allowed(self.approve("codex", self.proposal("codex", number=34, head=tip), 2, session="codex"))
+        record, delete = self.drafted("codex"), {"cmd": commands[1]}
+        self.assertEqual(self.outcome("codex", ("exec_command", delete), record), ("allow", None))
+        out = dict(delete, sandbox_permissions="require_escalated", justification="delete the branch")
+        self.assertIsNone(self.outcome("codex", ("exec_command", out), record))
 
     def draft_conversation(self, runtime):
         """The environment of a conversation of `runtime` where the person typed `/draft` an hour ago, its start
@@ -11139,6 +12871,23 @@ class TurnPullRequestTest(GrantAnswers):
         self.assertEqual([(row["host"], row["session"], row["number"], row["repo"])
                           for row in events(self.root, kind="readied")],
                          [("claude", "claude", 31, "acme/app-prs"), ("codex", "codex", 31, "acme/app-prs")])
+
+    def test_a_pull_request_marked_ready_in_another_repository_gets_no_next_step(self):
+        """With no `--repo`, gh acts on GH_REPO's repository or the work tree's: only the project's own gets the line
+        and the ledger's record, which holds a turn end."""
+        self.draft_project()
+        elsewhere = pathlib.Path(self.tmp) / "elsewhere"
+        elsewhere.mkdir()
+        for args in (("init", "-q"), ("remote", "add", "origin", "https://github.com/acme/other.git")):
+            subprocess.run(["git", "-C", str(elsewhere), *args], check=True, capture_output=True)
+        said = ddl_gate.READIED_NEXT.format(31)
+        for command in ("GH_REPO=acme/other gh pr ready 31", "cd {} && gh pr ready 31".format(shlex.quote(str(elsewhere)))):
+            for runtime in ("claude", "codex"):
+                with self.subTest(command=command, runtime=runtime):
+                    self.assertNotIn(said, self.readied(runtime, command))
+        self.assertEqual(events(self.root, kind="readied"), [])
+        self.git("remote", "set-url", "origin", "git@github.com:acme/app-prs.git")
+        self.assertIn(said, self.readied("claude", "gh pr ready 31"))
 
     def test_a_turn_end_is_held_once_until_a_build_pitch_names_the_head_marked_ready(self):
         self.draft_project()
@@ -11200,6 +12949,8 @@ class TurnPullRequestTest(GrantAnswers):
                 ('git worktree add -b card/7-fix-args "$TMPDIR/card-7" card/12-args',
                  "git worktree add -b card/7-fix-args .ddl/trees/card-7 card/12-args"),
                 ("git worktree add -B card/7-fix-args ../proj-card-7",
+                 "git worktree add -b card/7-fix-args .ddl/trees/card-7 main"),
+                ("git worktree add -b card/7-fix-args .ddl/trees/ main",  # the place of all work trees, no Card's
                  "git worktree add -b card/7-fix-args .ddl/trees/card-7 main"),
                 ("git worktree add /tmp/args card/12-args", "git worktree add .ddl/trees/card-12 card/12-args")):
             for runtime in ("claude", "codex"):
@@ -11314,7 +13065,7 @@ class StatusTurnTest(GateTest):
                   .replace("- Rollback: `python3 tools/deliver.py --back`\n", "")
                   .replace("- Turn gate: V3, V7", "- Turn gate: V3, V8")
                   .replace("tools/deliver.py`", "tools/deliver.py && git push origin main`")
-                  .replace("- Sentinels:", "- Labels: Try=now\n- Owner: me\n- Sentinels:"))
+                  .replace("- Sentinels:", "- Labels: Choose=now\n- Owner: me\n- Sentinels:"))
         for notebook, expected in ((faulty, "missing Field record, Delivery, Rollback, Turn gate, Labels, Owner"),
                                    ("# App\n\n```\n## Turn\n- Card: GitHub issues, acme/app-cards\n```\n", "none"),
                                    ("# App\n\n## Validation\n", "none"), (None, "none")):
@@ -11360,20 +13111,21 @@ class StatusTurnTest(GateTest):
 class CardsTest(GateTest):
     """`cards`: the open Cards of the notebook's Card place (the Turn contract's Card line, else `## GitHub`) counted
     by their one label (the role's name or the contract's for it), then one line per drift: no label, one that names
-    no role, more than one of any kind, open while a merged pull request closes it and never reopened. A fake gh first on PATH answers `issue list` and `pr list`;
+    no role, more than one of any kind, open while a merged pull request closes it (or, still Building, came from its
+    branch) and never reopened. A fake gh first on PATH answers `issue list` and `pr list`;
     `--check` exits 1 on a drift, and gh failing or no Card place exits 2."""
 
     ISSUES = [{"number": 9, "title": "a", "labels": [{"name": "bug"}]},
               {"number": 8, "title": "b", "labels": [{"name": "field"}]},
               {"number": 6, "title": "c", "labels": [{"name": "todo"}]},
               {"number": 5, "title": "d", "labels": [{"name": "Choose"}]},
-              {"number": 4, "title": "e", "labels": [{"name": "Queued"}, {"name": "try"}]},
+              {"number": 4, "title": "e", "labels": [{"name": "Queued"}, {"name": "choose"}]},
               {"number": 3, "title": "f", "labels": [{"name": "doing"}]},
               {"number": 2, "title": "g", "labels": [{"name": "doing"}, {"name": "bug"}]},
-              {"number": 1, "title": "h", "labels": [{"name": "Try"}], "stateReason": "REOPENED"}]
+              {"number": 1, "title": "h", "labels": [{"name": "choose"}], "stateReason": "REOPENED"}]
     PULLS = [{"number": 7, "headRefName": "x", "closingIssuesReferences": [  # another repository's #5
                   {"number": 5, "repository": {"name": "other", "owner": {"login": "acme"}}}]},
-             {"number": 4, "headRefName": "card/3-fix", "closingIssuesReferences": []},
+             {"number": 4, "headRefName": "card/3-fix", "closingIssuesReferences": []},  # forgot #3, still Building
              {"number": 2, "headRefName": "y", "closingIssuesReferences": [
                   {"number": 6, "repository": {"name": "app-cards", "owner": {"login": "acme"}}}]},
              {"number": 1, "headRefName": "card/1-fix", "closingIssuesReferences": [{"number": 1}]}]  # #1 said again
@@ -11389,12 +13141,17 @@ class CardsTest(GateTest):
         self.fake_gh(self.ISSUES, self.PULLS)
 
     def fake_gh(self, issues, pulls, status=0):
-        """A `gh` that appends its arguments to bin/calls and prints bin/issue.json or bin/pr.json, or fails."""
+        """A `gh` that appends its arguments to bin/calls and prints bin/issue.json (the open Cards) or bin/pr.json (the
+        merged pull requests), or fails; bin/issue-closed.json and bin/pr-open.json, else an empty list, for the closed
+        Cards and the open pull requests."""
         for name, data in (("issue", issues), ("pr", pulls)):
             (self.bin / (name + ".json")).write_text(json.dumps(data))
         script = self.bin / "gh"
         script.write_text("#!/bin/sh\necho \"$@\" >> {0}/calls\n[ {1} = 0 ] || {{ echo gh broke >&2; exit {1}; }}\n"
-                          "cat {0}/$1.json\n".format(shlex.quote(str(self.bin)), status))
+                          "name=$1\ncase \"$*\" in \"issue list\"*\"--state closed\"*) name=issue-closed;; "
+                          "\"pr list\"*\"--state open\"*) name=pr-open;; esac\n"
+                          "[ -f {0}/$name.json ] && cat {0}/$name.json || echo '[]'\n".format(
+                              shlex.quote(str(self.bin)), status))
         script.chmod(0o755)
 
     def cards(self, *argv):
@@ -11403,11 +13160,11 @@ class CardsTest(GateTest):
 
     def test_the_count_line_then_one_line_per_drift(self):
         self.assertEqual(self.cards(), (0, ["Cards 8 (yours 2 · lead's 2 · watched 1)", "#9 label bug names no role",
-                                            "#6 open, pull request #2 merged", "#4 two labels: Queued, try",
+                                            "#6 open, pull request #2 merged", "#4 two labels: Queued, choose",
                                             "#3 open, pull request #4 merged", "#2 two labels: doing, bug"], ""))
         self.assertEqual(self.cards("--check", "--language", "ja"), (1, [
             "Card 8 枚（あなたの番 2 · lead の番 2 · 見張り 1）", "#9 ラベル bug は役割を言わない",
-            "#6 開いたまま。PR #2 はマージ済み", "#4 ラベルが 2 つ（Queued、try）", "#3 開いたまま。PR #4 はマージ済み",
+            "#6 開いたまま。PR #2 はマージ済み", "#4 ラベルが 2 つ（Queued、choose）", "#3 開いたまま。PR #4 はマージ済み",
             "#2 ラベルが 2 つ（doing、bug）"], ""))
         # the Turn's Cards where its Card line says, the pull requests where ## GitHub says
         self.assertEqual((self.bin / "calls").read_text().splitlines()[:2], [
@@ -11421,6 +13178,63 @@ class CardsTest(GateTest):
         self.cards()
         self.assertEqual([line.split()[3] for line in (self.bin / "calls").read_text().splitlines()[:2]],
                          ["acme/app-prs", "acme/app-prs"])
+
+    def test_cards_names_labels_that_wait_for_no_answer(self):
+        """The closed Cards that keep a role label, with the call that takes each off; an open Card labelled Try, which
+        still counts as yours; and a Card labelled Choose whose pull request was answered at its head, by its branch or
+        by its body."""
+        def label(number, *names):
+            return {"number": number, "title": "t", "labels": [{"name": name} for name in names]}
+        self.fake_gh([label(n, name) for n, name in ((9, "choose"), (8, "Choose"), (7, "choose"), (6, "choose"),
+                                                     (5, "Try"), (4, "doing"))], [])
+        (self.bin / "issue-closed.json").write_text(json.dumps(
+            [label(3, "choose"), label(2, "doing", "bug"), label(1, "choose"), label(10, "bug"), label(11)]))
+        heads = {number: str(number % 10) * 40 for number in (31, 32, 33, 34)}
+        (self.bin / "pr-open.json").write_text(json.dumps([
+            {"number": 31, "headRefName": "card/9-undo", "headRefOid": heads[31],
+             "body": "Closes acme/app-cards#8\nCloses #7\n\nTwo Cards, and issue 7 of this repository."},
+            {"number": 32, "headRefName": "card/7-hold", "headRefOid": heads[32], "body": ""},
+            {"number": 33, "headRefName": "card/6-moved", "headRefOid": heads[33], "body": None},
+            {"number": 34, "headRefName": "card/4-built", "headRefOid": heads[34], "body": ""}]))
+        root = os.path.realpath(str(self.root))
+        key = ddl_gate.project_key(ddl_gate.ledger_root(ddl_gate.project_decision(root)))
+        with mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": self.grants}):
+            for number, action, head in ((31, "merge", heads[31]), (32, "wait", heads[32]), (33, "merge", "f" * 40),
+                                         (34, "merge", heads[34])):
+                ident = "R-{:016x}".format(number)
+                self.assertTrue(ddl_gate.store_answer({
+                    "id": ident, "report": ident, "projectKey": key, "root": root, "repo": "acme/app-prs",
+                    "number": number, "head": head, "action": action, "session": "s", "host": "claude",
+                    "answeredAt": ddl_gate.utc_stamp(), "recordedAt": ddl_gate.utc_stamp(),
+                    "expires": ddl_gate.utc_stamp(time.time() + 86400)}))
+        self.assertEqual(self.cards("--check"), (1, [
+            "Cards 6 (yours 5 · lead's 1 · watched 0)", "#5 label Try is no role any more: choose now",
+            "#8 waits for no answer: pull request #31 was answered Merge; label it doing",
+            "#9 waits for no answer: pull request #31 was answered Merge; label it doing",
+            "closed Cards with a role label: #1, #3; take it off with gh issue edit 1 3 --repo acme/app-cards "
+            "--remove-label choose",
+            "closed Cards with a role label: #2; take it off with gh issue edit 2 --repo acme/app-cards --remove-label "
+            "doing"], ""))
+        self.assertIn("#8 は答えを待っていない。PR #31 の答えはマージ。doing にする", self.cards("--language", "ja")[1])
+
+    def test_a_merged_card_branch_whose_card_is_still_building_is_drift(self):
+        """A merged pull request that forgot to name its Card shows by its branch while the Card is still Building; a
+        Card that moved on, or was reopened, is none."""
+        issues = [{"number": n, "title": "t", "labels": [{"name": name}], "stateReason": reason} for n, name, reason in (
+            (5, "Building", None), (4, "choose", None), (3, "doing", "REOPENED"), (2, "Choose", None), (1, "doing", None))]
+        self.fake_gh(issues, [{"number": 20 + n, "headRefName": "card/{}-fix".format(n), "closingIssuesReferences": []}
+                              for n in (5, 4, 3, 2)])
+        self.assertEqual(self.cards("--check")[:2], (1, ["Cards 5 (yours 2 · lead's 3 · watched 0)",
+                                                         "#5 open, pull request #25 merged"]))
+
+    def test_a_closing_reference_without_a_repository_name_is_read_by_its_address(self):
+        """The Cards lie in another repository than the pull requests: a reference that leaves the name out counts when
+        its address names the Cards' repository, and says nothing when it names another or there is none."""
+        self.fake_gh([{"number": n, "title": "t", "labels": [{"name": "Queued"}]} for n in (3, 2, 1)], [
+            {"number": 20 + n, "headRefName": "x", "closingIssuesReferences": [dict({"number": n}, **more)]}
+            for n, more in ((3, {"url": "https://github.com/Acme/App-Cards/issues/3"}),
+                            (2, {"url": "https://github.com/acme/library/issues/2"}), (1, {}))])
+        self.assertEqual(self.cards()[1][1:], ["#3 open, pull request #23 merged"])
 
     def test_a_limit_reached_is_said_and_a_reference_naming_no_repository_is_the_pull_requests_own(self):
         issues = [{"number": n, "title": "t", "labels": [{"name": "Queued"}]} for n in range(1, 201)]
@@ -11439,6 +13253,75 @@ class CardsTest(GateTest):
                                              encoding="utf-8")  # one repository for both: its own #1 is the Card
         self.assertEqual(self.cards(), (0, ["Cards 1 (yours 0 · lead's 1 · watched 0)",
                                             "#1 open, pull request #1001 merged"], ""))
+
+    def test_cards_settles_the_turns_items_of_closed_cards_and_keeps_an_open_cards(self):
+        root = os.path.realpath(str(self.root))
+        run = joined_run(root, "R-" + "a" * 16, {"lead": {"session": "turn", "bind": None}}, "lead",
+                         {"contract": "c", "repo": "acme/app-cards"})
+        path = self.root / ".ddl" / "runs" / run / "run.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), items=[
+            {"id": "c{}".format(n), "kind": "write", "files": [], "after": [], "card": n, "status": "ready"}
+            for n in (5, 70, 71)])))
+
+        def statuses():
+            return [item["status"] for item in json.loads(path.read_text())["items"]]
+        ddl_gate.ledger_event(root, "claude", "turn", "owner", card=72, work="Turn", line="Turn")
+        self.fake_gh([{"number": n, "title": "t", "labels": [{"name": "Queued"}]} for n in range(200, 400)], [])
+        self.cards()
+        self.assertEqual(statuses(), ["ready"] * 3)  # the list is cut: a Card missing from it may be open
+        ddl_gate.ledger_event(root, "claude", "turn", "closed", card=70, repo="acme/app-cards")
+        self.fake_gh([], [], status=1)
+        self.assertEqual(self.cards()[0], 2)
+        self.assertEqual(statuses(), ["ready", "done", "ready"])  # what the ledger shows needs no network
+        self.fake_gh([self.ISSUES[3]], [])
+        self.assertEqual(self.cards("--check"), (0, ["Cards 1 (yours 1 · lead's 0 · watched 0)",
+                                                     ddl_gate.CARDS_SETTLED["en"].format(1)], ""))
+        self.assertEqual(statuses(), ["ready", "done", "done"])
+        self.assertEqual([(row["card"], row["repo"]) for row in events(root, kind="closed")],
+                         [(card, "acme/app-cards") for card in (70, 71, 72)])
+        self.assertEqual(self.cards("--check"), (0, ["Cards 1 (yours 1 · lead's 0 · watched 0)"], ""))
+
+    def test_cards_names_the_open_item_of_a_parked_card(self):
+        """The principal parks a Card the Turn has begun: its item stays open, and would go on being built."""
+        root = os.path.realpath(str(self.root))
+        run = joined_run(root, "R-" + "a" * 16, {"lead": {"session": "turn", "bind": None}}, "lead",
+                         {"contract": "c", "repo": "acme/app-cards"})
+        path = self.root / ".ddl" / "runs" / run / "run.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), items=[
+            {"id": "c{}".format(n), "kind": "write", "files": [], "after": [], "card": n, "status": status}
+            for n, status in ((8, "running"), (6, "ready"), (7, "dropped"), (3, "done"))])))
+        self.fake_gh([{"number": n, "title": "t", "labels": [{"name": name}]} for n, name in (
+            (8, "field"), (7, "Field"), (6, "todo"), (3, "field"))], [])
+        self.assertEqual(self.cards("--check"), (1, [
+            "Cards 4 (yours 0 · lead's 1 · watched 3)",
+            "#8 is field, and item c8 of Run {0} is still open: set it dropped (run-item {0} c8 dropped), or label the "
+            "Card doing".format(run)], ""))
+        self.assertIn("#8 は field なのに、Run {0} の項目 c8 が開いたまま。項目を下ろす（run-item {0} c8 dropped）か、Card を doing "
+                      "にする".format(run), self.cards("--language", "ja")[1])
+
+    def test_a_card_taken_up_while_the_lists_are_read_stays_open(self):
+        """The list of open Cards is older than a Card another conversation reopens, or the lead takes up again, while
+        the pull requests are still being read."""
+        root = os.path.realpath(str(self.root))
+        run = joined_run(root, "R-" + "a" * 16, {"lead": {"session": "turn", "bind": None}}, "lead",
+                         {"contract": "c", "repo": "acme/app-cards"})
+        path = self.root / ".ddl" / "runs" / run / "run.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), items=[
+            {"id": "c{}".format(n), "kind": "write", "files": [], "after": [], "card": n, "status": "ready"}
+            for n in (70, 71, 72)])))
+        self.fake_gh([self.ISSUES[3]], [])
+        late, ledger = pathlib.Path(self.tmp) / "late.jsonl", self.root / ".ddl" / "events.jsonl"
+        kept = ledger.read_bytes() if ledger.exists() else b""
+        ddl_gate.ledger_event(root, "claude", "other", "reopen", card=70, repo="acme/app-cards")
+        ddl_gate.ledger_event(root, None, None, "turn", run=run, items=["c71"])
+        late.write_bytes(ledger.read_bytes()[len(kept):])
+        ledger.write_bytes(kept)
+        script = self.bin / "gh"
+        script.write_text(script.read_text().replace("#!/bin/sh\n", "#!/bin/sh\n[ \"$1\" = pr ] && cat {} >> {}\n".format(
+            shlex.quote(str(late)), shlex.quote(str(ledger))), 1))
+        self.cards()
+        self.assertEqual([item["status"] for item in json.loads(path.read_text())["items"]], ["ready", "ready", "done"])
+        self.assertEqual([row["card"] for row in events(root, kind="closed")], [72])
 
     def test_gh_failing_or_no_card_place_exits_2(self):
         self.fake_gh([], [], status=1)
@@ -11539,6 +13422,29 @@ class TurnGoesOnTest(GrantAnswers):
         # Each turn end that reaches the Cards reads them anew; one that ends before reads none.
         self.assertEqual(self.gh_calls(), ["issue list --repo acme/app-cards --state open --limit 200 --json "
                                            "number,title,labels,stateReason"] * 4)
+
+
+    def test_a_reopened_card_in_the_queue_is_left_to_take_though_its_old_item_is_done(self):
+        run = "N-" + hashlib.sha256(self.ident.encode()).hexdigest()[:12]
+        path = self.root / ".ddl" / "runs" / run / "run.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), items=[
+            {"id": "c{}".format(n), "kind": "write", "files": [], "after": [], "status": "done", "card": n}
+            for n in (41, 42, 43)])))
+        ddl_gate.ledger_event(str(self.root), "claude", "watch-1", "reopen", card=42, repo="acme/app-cards")
+        self.assertEqual(self.stop(), {"decision": "block", "reason": ddl_gate.TURN_LEFT.format("#42", run)})
+
+    def test_a_parked_card_back_in_the_queue_is_left_to_take_though_its_item_was_dropped(self):
+        """The item of a Card the principal parked is dropped; labelled Queued again, the Card is the lead's to take."""
+        run = "N-" + hashlib.sha256(self.ident.encode()).hexdigest()[:12]
+        path = self.root / ".ddl" / "runs" / run / "run.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), items=[
+            {"id": "c{}".format(n), "kind": "write", "files": [], "after": [], "status": status, "card": n}
+            for n, status in ((41, "ready"), (42, "dropped"), (43, "ready"))])))
+        cards = [dict(card, labels=[{"name": "field"}]) if card["number"] == 42 else card for card in self.CARDS]
+        (self.bin / "issues.json").write_text(json.dumps(cards))
+        self.assertIsNone(self.stop())  # parked: no one's to take
+        (self.bin / "issues.json").write_text(json.dumps(self.CARDS))
+        self.assertEqual(self.stop(), {"decision": "block", "reason": ddl_gate.TURN_LEFT.format("#42", run)})
 
 
 class GrantMembershipTest(GrantAnswers):
@@ -11794,7 +13700,7 @@ class KeepAnswerTest(GrantAnswers):
                     closed = fixture(runtime + "_closed_in_turn.jsonl")
                     verdict, reason = self.outcome(runtime, self.shell(runtime, command), closed)
                     self.assertEqual((verdict, reason), ("deny", host_text(runtime, ddl_gate.DENY_REASON)
-                                                         + SEGMENT_SUFFIX.format(command)))
+                                                         + SEGMENT_SUFFIX[runtime].format(command)))
         self.expect(lambda rt: self.shell(rt, self.kept("python3 tools/test_x.py")), self.allow(ident, "test"))
 
 
@@ -11888,6 +13794,142 @@ class HoldTest(HoldBase):
             # A new question is no work beside the held one.
             tool, request = QUESTION_TOOL[runtime], {"questions": [{QUESTION_KEY[runtime]: "Another?", "options": ["Yes", "No"]}]}
             self.check(runtime, asked, (tool, request), "DDL STOP")
+
+    def test_a_search_the_gate_cannot_read_stays_refused_and_is_told_which_reads_pass(self):
+        """While a held question waits, a worker's search that runs another command for its words (a `$(…)`) is still
+        refused. The refusal says which reads pass instead on its host, Claude's Read tool or a command that only
+        reads, Codex's such commands alone, and not to retry the read in another shape; each read it names passes
+        beside the question."""
+        search = "grep -rn x $(cat list)"
+        reads = {"claude": ("grep -rn x tools | head", "grep -rn x --include=*.py tools", "sed -n '1,10p' tools/free.py", "git status", "git diff", "git log",
+                            "git show"),
+                 "codex": ("rg x tools | head", "sed -n '1,10p' tools/free.py", "git status", "git diff", "git log", "git show")}
+        for runtime in ("claude", "codex"):
+            prepared = self.held(runtime)
+            asked = self.flow(runtime, prepared, "asked")
+            worker = {"agent_id": "worker-1"} if runtime == "claude" else {}  # a Claude worker's call carries its session
+            with self.subTest(runtime=runtime, call=search):
+                got = self.outcome(runtime, self.shell(runtime, search), asked, **worker)
+                self.assertEqual(got, ("deny", self.waiting(prepared) + SEGMENT_SUFFIX[runtime].format(search)))
+                self.assertEqual("the Read tool" in got[1], runtime == "claude")
+                self.assertNotIn("Grep", got[1])  # no tool a worker's role does not list
+                self.assertIn("do not retry a refused read in another shape", got[1])
+            for command in reads[runtime]:
+                with self.subTest(runtime=runtime, call=command):
+                    self.assertIsNone(self.outcome(runtime, self.shell(runtime, command), asked, **worker))
+            if runtime == "claude":
+                with self.subTest(runtime=runtime, call="Read"):
+                    self.assertIsNone(self.outcome(runtime, ("Read", {"file_path": "tools/free.py"}), asked, **worker))
+
+    def test_an_edit_in_another_cards_work_tree_goes_on_while_a_question_holds_an_item(self):
+        """A held item's files are held only in the work tree where the item is built: its Card's work tree, or the
+        main work tree for an item without one. The same relative path in another Card's work tree is no held file:
+        an edit there, and a test run there that names it, go on while the question waits."""
+        write_run(self.root, [{"id": "A", "kind": "write", "files": ["tools/held.py"], "after": [], "card": 9},
+                              {"id": "B", "kind": "write", "files": ["tools/held.py"], "after": [], "card": 8},
+                              {"id": "C", "kind": "write", "files": ["tools/other.py"], "after": []}])
+        mine, held = card_work_tree(self.root, "card-8", "card/8-other"), card_work_tree(self.root, "card-9", "card/9-held")
+        for tree in (mine, held):
+            (tree / "tools").mkdir()
+            for name in ("held.py", "other.py", "test_x.py"):
+                (tree / "tools" / name).write_text("")
+        here = self.cwd
+        self.addCleanup(setattr, self, "cwd", here)
+        for runtime in ("claude", "codex"):
+            self.cwd = here
+            prepared = self.held(runtime, ("A", "C"))
+            asked, stop = self.flow(runtime, prepared, "asked"), self.waiting(prepared)
+            # Another Card's work tree: the held item's file and the file an item without a Card holds go on there.
+            for path in (mine / "tools" / "held.py", mine / "tools" / "other.py"):
+                self.check(runtime, asked, self.edit(runtime, str(path)), self.beside("edit", prepared))
+            # The held item's own work tree stays stopped, and so does the main work tree's file of the item without one.
+            for path in (held / "tools" / "held.py", held / "tools" / "free.py", self.root / "tools" / "other.py"):
+                self.check(runtime, asked, self.edit(runtime, str(path)), stop)
+            # The held item is built in its Card's work tree: its file in the main work tree is no held file.
+            self.check(runtime, asked, self.edit(runtime, str(self.root / "tools" / "held.py")),
+                       self.beside("edit", prepared))
+            # A test run with another Card's work tree as its working directory, naming the held item's file there.
+            self.cwd = str(mine)
+            self.check(runtime, asked, self.shell(runtime, "python3 tools/test_x.py tools/held.py"),
+                       self.beside("test", prepared))
+            self.cwd = str(held)
+            self.check(runtime, asked, self.shell(runtime, "python3 tools/test_x.py tools/free.py"), stop)
+
+    def test_a_workers_commands_in_its_own_work_tree_go_on_though_the_conversation_stands_in_the_held_one(self):
+        """The conversation's working directory is the held item's work tree. A worker of another Card names its own
+        tree, by `cd` or by the script's absolute path: its in-place edit, checks and tests go on. What writes the held
+        tree or its files in the main one, or cannot be placed, waits; asked or only queued alike."""
+        self.ident = self.granted(paths=["**"], commands=["test", "check"])
+        write_run(self.root, [{"id": "A", "kind": "write", "files": ["tools/held.py"], "after": [], "card": 9},
+                              {"id": "B", "kind": "write", "files": ["tools/held.py"], "after": [], "card": 8},
+                              {"id": "C", "kind": "write", "files": ["tools/other.py"], "after": []}])
+        mine, held = card_work_tree(self.root, "card-8", "card/8-other"), card_work_tree(self.root, "card-9", "card/9-held")
+        for tree in (mine, held):
+            (tree / "tools").mkdir()
+            for name in ("held.py", "other.py", "test_x.py", "check_x.py", "ddl_gate.py"):
+                (tree / "tools" / name).write_text("")
+        self.addCleanup(setattr, self, "cwd", self.cwd)
+        cd, edit = "cd {} && ".format(shlex.quote(str(mine))), "sed -i '' -e 's/a\\. b/c/' "
+        script = lambda tree, rest: "python3 {}/tools/{}".format(shlex.quote(str(tree)), rest)
+        goes_on = (("edit", cd + edit + "tools/held.py && wc -c tools/held.py && git diff --numstat tools/held.py"),
+                   ("check", script(mine, "check_x.py source")), ("check", script(mine, "ddl_gate.py validate --rules")),
+                   ("test", script(mine, "test_x.py -k one -k two 2>&1 | grep -E '^(FAIL|OK)' | cut -c1-600")))
+        waits = (edit + "tools/held.py", cd + edit + str(held / "tools" / "held.py"),
+                 edit + str(self.root / "tools" / "other.py"), cd + "cd ../card-9 && " + edit + "tools/held.py",
+                 "git -C {} status && {}tools/held.py".format(shlex.quote(str(mine)), edit),
+                 script(held, "check_x.py source"), script(mine, "check_x.py --out r.txt"),
+                 script(mine, "test_x.py tools/held.py"), script(mine, "check_x.py tools"),
+                 script(mine, "check_x.py source --out " + str(held / "tools" / "held.py")))
+        unplaced = (cd + "sed -i '' 's/a/b/w {}' tools/held.py".format(held / "tools" / "held.py"),
+                    cd + "python3 tools/walk.py")
+        for runtime in ("claude", "codex"):
+            self.cwd = str(self.root)
+            prepared = self.held(runtime, ("A", "C"))
+            asked, stop = self.flow(runtime, prepared, "asked"), self.waiting(prepared)
+            self.cwd = str(held)
+            for kind, command in goes_on:
+                self.check(runtime, asked, self.shell(runtime, command), self.beside(kind, prepared))
+            for command in waits + unplaced:
+                self.check(runtime, asked, self.shell(runtime, command), stop)
+            self.cwd = str(self.root)
+        queued = self.held("claude", ("A", "C"), queue=True)
+        self.cwd = str(held)
+        for command, denied in [(command, False) for _, command in goes_on] + [(command, True) for command in waits[:6]]:
+            with self.subTest(queued=command):
+                reason = (self.outcome("claude", self.shell("claude", command)) or ("", ""))[1] or ""
+                self.assertEqual(queued["reportId"] in reason, denied, reason)
+
+    def test_a_glob_of_an_item_built_in_the_main_work_tree_holds_nothing_in_a_cards_work_tree(self):
+        """An item without a Card work tree holds its files in the main work tree alone: a glob of it that the path of
+        a file in a Card's work tree below the ledger would match, written from the main tree's top, holds no file
+        there."""
+        tree = main_tree_glob_hold(self)
+        for runtime in ("claude", "codex"):
+            prepared = self.held(runtime, ("M",))
+            asked, stop = self.flow(runtime, prepared, "asked"), self.waiting(prepared)
+            self.check(runtime, asked, self.edit(runtime, str(tree / "app.py")), self.beside("edit", prepared))
+            self.check(runtime, asked, self.edit(runtime, str(self.root / "src" / "app.py")), stop)
+
+    def test_the_same_file_on_disk_as_a_held_one_is_held_and_another_cards_own_file_is_not(self):
+        """A main work tree's file that is a hard link of one in a held Card's work tree is refused, saying so; a glob
+        of an item built in the main work tree that names the Cards' work trees holds no other Card's own file."""
+        write_run(self.root, [{"id": "A", "kind": "write", "files": ["tools/held.py"], "after": [], "card": 9},
+                              {"id": "M", "kind": "write", "files": [".ddl/trees/*/src/*.py"], "after": []}])
+        mine, held = card_work_tree(self.root, "card-8", "card/8-other"), card_work_tree(self.root, "card-9", "card/9-held")
+        for tree in (mine, held):
+            (tree / "src").mkdir()
+            (tree / "src" / "app.py").write_text("")
+        os.link(str(held / "src" / "app.py"), str(self.root / "tools" / "linked.py"))
+        os.link(str(self.root / "tools" / "other.py"), str(self.root / "tools" / "twin.py"))  # held by nothing
+        self.ident = self.granted(paths=["**"], commands=["test", "check", "build"])
+        for runtime in ("claude", "codex"):
+            prepared = self.held(runtime, ("A", "M"))
+            asked, stop = self.flow(runtime, prepared, "asked"), self.waiting(prepared)
+            linked = self.edit(runtime, "tools/linked.py")
+            self.check(runtime, asked, linked, stop)
+            self.assertIn("tools/linked.py is the same file on disk as a held one", self.outcome(runtime, linked, asked)[1])
+            for path in (mine / "src" / "app.py", self.root / "tools" / "twin.py"):
+                self.check(runtime, asked, self.edit(runtime, str(path)), self.beside("edit", prepared))
 
     def test_an_owner_glob_is_compared_without_case_where_the_file_system_ignores_it(self):
         folds = ddl_gate.folds_case(os.path.realpath(str(self.root)))
@@ -12876,8 +14918,21 @@ class QueuedTraceTest(QueueBase):
             self.check(runtime, self.flow(runtime, prepared, "asked"), self.edit(runtime, "tools/free.py"), self.waiting(prepared))
             queued = self.queued(runtime)
             self.check(runtime, fixture(runtime + "_open.jsonl"), self.edit(runtime, "tools/free.py"),
-                       ("deny", host_text(runtime, ddl_gate.QUEUED_HOLD).format(queued["reportId"], "tools/free.py")))
+                       ("deny", ddl_gate.said_linked(host_text(runtime, ddl_gate.QUEUED_HOLD).format(
+                           queued["reportId"], "tools/free.py"), "tools/free.py")))
             self.assert_allowed(self.approve(runtime, queued, 1, runtime + "-link"))
+
+    def test_a_queued_glob_of_an_item_built_in_the_main_work_tree_holds_nothing_in_a_cards_work_tree(self):
+        tree, here = main_tree_glob_hold(self), self.cwd
+        self.addCleanup(setattr, self, "cwd", here)
+        for runtime in ("claude", "codex"):
+            queued = self.queued(runtime, ("M",))
+            opened = fixture(runtime + "_open.jsonl")
+            self.cwd = str(tree)  # the Card's writer, working in its own tree
+            self.check(runtime, opened, self.edit(runtime, str(tree / "app.py")), self.allow(self.ident, "edit"))
+            self.cwd = here
+            self.check(runtime, opened, self.edit(runtime, str(self.root / "src" / "app.py")), "DDL queued: ")
+            self.assert_allowed(self.approve(runtime, queued, 1, runtime + "-tree"))
 
     def test_a_stale_queued_question_is_asked_again_and_its_answer_ends_the_hold(self):
         for runtime in ("claude", "codex"):
@@ -12994,9 +15049,54 @@ class CommitGrantTest(GrantAnswers):
             self.assertEqual({key: line[key] for key in ("repo", "branch", "files", "subject", "id")},
                              {"repo": ".git", "branch": "main", "files": 1, "subject": "Add a", "id": self.ident})
 
+    def test_codex_lets_a_commit_inside_the_mandate_leave_the_sandbox(self):
+        """At Codex's confirmation step a plain commit inside the mandate that asks to leave the sandbox is allowed,
+        as it is inside the sandbox; Claude's commit outside its sandbox keeps its Git review as before, and so does
+        Codex's without the mandate."""
+        self.stage("tools/out.py")
+        command, out = "git commit -m 'Add a'", {"sandbox_permissions": "require_escalated", "description": "commit"}
+        self.assertEqual(self.outcome("codex", ("exec_command", dict(out, cmd=command))), ("allow", None))
+        self.assertEqual(self.verdict("claude", command), self.allow(self.ident, "commit"))
+        self.assertEqual(self.outcome("claude", ("Bash", {"command": command, "dangerouslyDisableSandbox": True}))[0],
+                         "deny")
+        for path in self.store.iterdir():
+            path.unlink()
+        self.assertEqual(self.verdict("codex", command), ("deny", "DDL Git review"))
+        self.assertEqual(self.outcome("codex", ("exec_command", dict(out, cmd=command)))[0], "deny")
+
+    def test_codex_lets_the_git_steps_of_a_commit_inside_the_mandate_leave_the_sandbox(self):
+        """At Codex's confirmation step, staging, a new Card work tree and bringing main in, each asking only to leave
+        the sandbox, are allowed inside a mandate with commit; a force push stays refused. The same staging inside the
+        sandbox, from Claude, or without the mandate is left to the host as before."""
+        self.git("remote", "add", "origin", "https://github.com/o/r.git")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        out = {"sandbox_permissions": "require_escalated", "description": "a step of the commit"}
+        for command in ("git add -A", "git worktree add -b card/1-x .ddl/trees/card-1 main", "git merge origin/main"):
+            with self.subTest(command=command):
+                self.assertEqual(self.outcome("codex", ("exec_command", dict(out, cmd=command))), ("allow", None))
+        self.assertEqual(self.outcome("codex", ("exec_command", dict(out, cmd="git push --force")))[0], "deny")
+        # a project's own hook would run outside the sandbox with them, one that only a checkout runs too
+        hooks = self.root / "hooks"
+        hooks.mkdir()
+        (hooks / "post-checkout").write_text("#!/bin/sh\ntrue\n")
+        (hooks / "post-checkout").chmod(0o755)
+        self.git("config", "core.hooksPath", "hooks")
+        for command in ("git worktree add -b card/2-x .ddl/trees/card-2 main", "git switch -c card/2-x",
+                        "git checkout -b card/2-x"):
+            with self.subTest(command=command, hook="post-checkout"):
+                self.assertIsNone(self.outcome("codex", ("exec_command", dict(out, cmd=command))))
+        self.git("config", "--unset", "core.hooksPath")
+        self.assertIsNone(self.verdict("codex", "git add -A"))
+        self.assertIsNone(self.verdict("claude", "git add -A"))
+        outside = {"command": "git add -A", "dangerouslyDisableSandbox": True}
+        self.assertIsNone(self.outcome("claude", ("Bash", outside)))
+        for path in self.store.iterdir():
+            path.unlink()
+        self.assertIsNone(self.outcome("codex", ("exec_command", dict(out, cmd="git add -A"))))
+
     def test_a_chained_commit_inside_the_grant_is_refused_with_how_to_run_it(self):
         self.stage("tools/chain.py")
-        sentence = "this commit is refused for its form"
+        sentence = "This commit is refused for its form"
         for runtime in ("claude", "codex"):
             for command in ("git commit -m 'Add a' && git log -1", "git commit -F msg.txt; git status",
                             "cat > m.txt <<'EOF'\nhi\nEOF\ngit commit -F m.txt", "git commit -a -m x"):
@@ -13048,7 +15148,8 @@ class CommitGrantTest(GrantAnswers):
                 ("git add 'tools/*.py' && git commit -m x", fault["add"].format("git add 'tools/*.py'")),
                 ("git add tools/a1.py; git commit -m x", fault["chain"].format("git add tools/a1.py", ";")),
                 ("rm -f tools/a2.py; git commit -m x", fault["before"].format("rm -f tools/a2.py")),
-                ("cd tools; ls && git commit -m x", fault["cd"].format("cd tools")),
+                ("cd tools; ls && git commit -m x", "Here `cd tools` is no `cd <dir> &&` with the directory's path "
+                 "written out: send the `cd` and the commit in one call, `cd <dir> && git commit -m <message>`."),
                 ("ls || git commit -m x", fault["chain"].format("ls", "||")),
                 ("git add tools/a1.py && git commit -m x && git log --oneline -1",
                  fault["after"].format("git log --oneline -1")),
@@ -13127,6 +15228,45 @@ class CommitGrantTest(GrantAnswers):
         data["hook_event_name"] = "PostToolUse"
         self.run_gate("post-tool-use", "claude", data)
         self.assertEqual([row["rule"] for row in events(self.root, kind="warn")], [])
+
+    def test_a_resolved_merge_of_another_cards_branch_ends_inside_the_mandate(self):
+        """#274: bringing the branch of another Card in and resolving its conflict commits like any change of the
+        Card's, while every path it stages lies in the grant; a merge of any other commit is refused, naming the merge
+        as the reason and one that passes."""
+        def side(branch, text, *more):
+            self.git("checkout", "-q", "-b", branch, "main")
+            self.stage("tools/m.py", text)
+            for name in more:
+                self.stage(name, "from {}\n".format(branch))
+            self.git("commit", "-q", "-m", branch)
+
+        def merging(branch):
+            self.git("checkout", "-q", "-f", "card/8-upper")
+            merge = subprocess.run(["git", "-C", str(self.root), "merge", branch], capture_output=True, text=True,
+                                   env=dict(self.git_env, GIT_COMMITTER_NAME="f", GIT_COMMITTER_EMAIL="f@x.invalid"))
+            self.assertNotEqual(merge.returncode, 0)  # the conflict stops it
+            self.stage("tools/m.py", "both\n")
+        self.stage("tools/m.py", "base\n")
+        self.git("commit", "-q", "-m", "m")
+        side("card/7-lower", "lower\n")
+        side("card/6-wide", "wide\n", "docs/wide.md")
+        side("feature/x", "feature\n")
+        side("card/8-upper", "upper\n")
+        merging("card/7-lower")
+        for command in ("git commit -m 'Bring the Card below in'", "git commit --no-edit"):
+            for runtime in ("claude", "codex"):
+                with self.subTest(command=command, runtime=runtime):
+                    self.assertEqual((self.outcome(runtime, self.shell(runtime, command)) or [None])[0], "allow")
+        self.git("merge", "--abort")
+        merging("card/6-wide")  # what that branch changed outside the grant is no change of main's
+        verdict, reason = self.outcome("claude", self.shell("claude", "git commit --no-edit"))
+        self.assertEqual(verdict, "deny")
+        self.assertRegex(reason, r"Staged outside the mandate's paths: \S*docs/wide\.md")
+        self.git("merge", "--abort")
+        merging("feature/x")
+        verdict, reason = self.outcome("claude", self.shell("claude", "git commit --no-edit"))
+        self.assertEqual(verdict, "deny")
+        self.assertIn(ddl_gate.MERGING_HINT, reason)
 
     def test_a_standalone_commit_file_inside_the_grant_is_still_allowed(self):
         self.stage("tools/alone.py")
@@ -13298,6 +15438,50 @@ class CommitGrantTest(GrantAnswers):
                 self.git("config", "--unset", key)
         self.assertEqual(self.outcome("claude", self.shell("claude", "git commit -m x")), self.allow(self.ident, "commit"))
 
+    def test_git_lfs_own_hooks_leave_the_commit_in_the_mandate_and_one_byte_else_does_not(self):
+        hooks = self.root / ".git" / "hooks"
+        hooks.mkdir(exist_ok=True)
+        self.stage("tools/h.py")
+        own = {"post-checkout": "8d606e58cce98604696a4abcf3ae1ebde6f9f31ac72bb0d44e2444cc39f26030",  # as 3.8.1 wrote them
+               "post-commit": "f3eb4d1f62924c09d481a0563a84b158c66eb2feb3431cfdb3e6760aab4d661d",
+               "post-merge": "cecb594e8fa65831654fc95e96db9f1249e09c52810c6fbb2b428280aac22158",
+               "pre-push": "a52d0510d0f8c75e27852156ec6f7791f0d8ed65fc58fcc368dd1de0a60a1d74"}
+
+        def write(name, text, place=hooks):
+            (place / name).write_bytes(text)
+            (place / name).chmod(0o755)
+        text = {name: ddl_gate.LFS_HOOK_TEXT.format(name).encode() for name in own}
+        self.assertEqual({name: hashlib.sha256(body).hexdigest() for name, body in text.items()}, own)
+        for name, body in text.items():
+            write(name, body)
+        for runtime in ("claude", "codex"):
+            self.assertEqual(self.outcome(runtime, self.shell(runtime, "git commit -m x")),
+                             ("allow", None) if runtime == "codex" else self.allow(self.ident, "commit"))
+        self.assertFalse(ddl_gate.commit_hooks(str(self.root), str(self.root), None, ddl_gate.MERGE_HOOKS))
+
+        def refused(named):
+            for runtime in ("claude", "codex"):
+                found = self.outcome(runtime, self.shell(runtime, "git commit -m x"))
+                self.assertEqual(found and found[0], "deny", found)
+                self.assertIn(named, found[1])
+        for name, body in text.items():
+            with self.subTest(changed=name):
+                write(name, body + b"\n")
+                refused("hooks/" + name)
+                write(name, body)
+        for name, body in (("pre-commit", text["post-commit"]), ("post-rewrite", b"#!/bin/sh\n")):
+            with self.subTest(beside=name):
+                write(name, body)
+                refused("hooks/" + name)
+                (hooks / name).unlink()
+        elsewhere = pathlib.Path(self.tmp) / "shared-hooks"
+        elsewhere.mkdir()
+        write("post-commit", text["post-commit"], elsewhere)
+        self.git("config", "core.hooksPath", str(elsewhere))
+        refused("shared-hooks/post-commit")
+        self.git("config", "--unset", "core.hooksPath")
+        self.assertEqual(self.outcome("claude", self.shell("claude", "git commit -m x")), self.allow(self.ident, "commit"))
+
     def test_after_an_allowed_commit_its_paths_are_compared_with_the_grant(self):
         (self.root / "docs").mkdir()
         (self.root / "docs" / "outside.md").write_text("o\n")
@@ -13411,19 +15595,19 @@ class CommitGrantTest(GrantAnswers):
 
     def test_the_notebook_staged_in_another_work_tree_is_refused_with_the_tree_to_commit_it_from(self):
         """The notebook commits only from its own work tree: a commit of it with `-C` from another one is refused,
-        and the refusal names that tree and the two calls that pass, which do."""
-        tree = pathlib.Path(os.path.realpath(self.tmp)) / "card-1"
+        and the refusal names that tree and how the host at hand sends it from there, which passes."""
+        tree = pathlib.Path(os.path.realpath(self.tmp)) / "a place" / "card-1"
         self.git("worktree", "add", "-q", "-b", "card/1-note", str(tree))
         (tree / "design.md").write_text("# design of the card\n")
         self.git("-C", str(tree), "add", "design.md")
         command = "git -C {} commit -m \"Say that the principal's notebook changed\"".format(shlex.quote(str(tree)))
-        steps = "run `cd {}` as its own call, then `git commit -m".format(shlex.quote(str(tree)))
         for runtime in ("claude", "codex"):
             with self.subTest(runtime=runtime):
                 got = self.outcome(runtime, self.shell(runtime, command))
                 self.assertEqual(got[0], "deny")
                 self.assertTrue(got[1].startswith("DDL Git review"), got)
-                self.assertIn(steps, got[1])
+                self.assertIn("run `cd {}` as its own".format(shlex.quote(str(tree))) if runtime == "claude" else
+                              '`"workdir": "{}"`'.format(tree), got[1])
         here, alone = self.cwd, "git commit -m \"Say that the principal's notebook changed\""
         try:  # from its own work tree the same commit passes, as the refusal says
             self.cwd = str(tree)
@@ -14030,6 +16214,99 @@ class PushReviewTest(GitReviewTest):
         self.assertEqual(ddl_gate.note_scan("The gate refused a commit three times in one piece of work.",
                                             str(self.repo), None), [])
 
+    def test_the_note_scan_reads_a_name_spelled_another_way_and_no_ordinary_folder(self):
+        for name in ("lantern-core/lamp_report.py", "unit_tests/a.py", "docs/b.md", "tools/c.py"):
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x\n")
+        self.git("add", "-A")
+        for text, kinds in (("Seen in Lantern_Core.", ["folder name"]), ("Seen in lantern\ncore twice.", ["folder name"]),
+                            ("It read Lamp-Report.py.", ["file name"]),
+                            ("The unit tests, the docs and the tools were refused.", [])):
+            with self.subTest(text=text):
+                self.assertEqual(ddl_gate.note_scan(text, str(self.repo), None), kinds)
+
+    def test_a_field_note_turned_off_after_its_approval_is_not_sent(self):
+        review = self.prepare("claude", [self.FIELD_NOTE])
+        self.record("claude", review)
+        path = self.repo / ".claude" / "CLAUDE.md"
+        path.write_text(path.read_text(encoding="utf-8") + "→ DDL-NOTE: off\n", encoding="utf-8")
+        self.assertIn("`→ DDL-NOTE: off` now", self.blocked(self.check("claude", self.FIELD_NOTE)))
+
+    def test_an_issue_written_on_ddls_public_repository_without_its_confirmation_is_refused(self):
+        """Every spelling of the write names the way to the confirmation; a read there, the receipt label, a page
+        opened for the person and a call to another repository that only mentions the public one are left alone."""
+        public = "SnowLightPath/DDL"
+        for command in (self.FIELD_NOTE, "gh issue create -R {} --title T --body B".format(public),
+                        "gh issue create --repo {} --title T --body-file note.md".format(public),
+                        "gh issue -R {} comment 3 --body B".format(public.lower()),
+                        "GH_REPO={} gh issue comment 3 --body B".format(public),
+                        "export GH_REPO={}; gh issue comment 3 --body B".format(public),
+                        "sh -c 'GH_REPO={} gh issue comment 3 --body B'".format(public),
+                        "gh issue comment https://github.com/{}/issues/3 --body B".format(public),
+                        "ls && gh issue reopen 3 --repo={}".format(public),
+                        "gh issue close 3 --repo {} --reason completed --comment Done".format(public),
+                        "gh api repos/{}/issues -f title=T -f body=B".format(public),
+                        "gh api -X PATCH /repos/{}/issues/3 --input note.json".format(public),
+                        "gh api -H 'Accept: application/json' repos/{}/issues/3/comments -f body=B".format(public),
+                        "gh api -f body=B --jq .id repos/{}/issues/3/comments".format(public)):
+            for runtime in ("claude", "codex"):
+                with self.subTest(command=command, runtime=runtime):
+                    said = self.blocked(self.check(runtime, command, transcript=False))
+                    self.assertIn("without the person's confirmation", said)
+                    self.assertIn("gh issue create --repo {} --title".format(public), said)
+        for command in ("gh issue list -R {} --state all".format(public), "gh api repos/{}/issues/3".format(public),
+                        "gh api -X GET repos/{}/issues -f state=all".format(public),
+                        "gh api -H 'Accept: application/json' repos/{}/issues/3".format(public),
+                        "gh issue edit 3 --repo {} --add-label received".format(public),
+                        "gh issue create -R {} --web".format(public),
+                        "gh issue comment 3 --repo acme/other --body 'As in https://github.com/{}/issues/3'".format(public),
+                        "gh issue comment 7 --body 'GH_REPO={} gh issue list'".format(public),
+                        "GH_REPO={} gh issue list; gh issue comment 7 --body B".format(public),
+                        "gh api repos/acme/other/issues -f body='See {}'".format(public)):
+            with self.subTest(command=command):
+                self.assertNotIn('"deny"', self.check("claude", command, transcript=False).stdout)
+
+    def test_an_approved_closing_reply_closes_its_issue_once_and_a_failed_one_may_be_sent_again(self):
+        close = "gh issue close 12 --repo acme/public --reason completed --comment 'Fixed in 1.4.'"
+        review = self.prepare("claude", [close])
+        self.record("claude", review)
+
+        def ran(**response):
+            data = payload("claude", "post-tool-use", str(self.transcript), cwd=str(self.repo), tool_name="Bash",
+                           tool_input={"command": close}, tool_response=response)
+            self.run_gate("post-tool-use", "claude", data)
+        self.passed("claude", self.check("claude", close), review)
+        ran(stdout="", stderr="could not close the issue: timeout", exit_code=1)
+        self.passed("claude", self.check("claude", close), review)
+        ran(stdout="", stderr="✓ Closed issue acme/public#12 (The lamp flickers)")
+        self.assertIn("closed this issue already", self.blocked(self.check("claude", close)))
+
+    def test_every_issue_one_approval_closed_stays_closed_under_it(self):
+        with tempfile.TemporaryDirectory() as state, mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": state}), \
+                mock.patch.object(ddl_gate, "issue_review", return_value=("matches", {"ident": "G-1"})):
+            for number in range(1, 13):
+                ddl_gate.issue_closed("claude", payload(
+                    "claude", "post-tool-use", str(self.transcript), tool_name="Bash",
+                    tool_input={"command": "gh issue close {} --repo acme/public --reason completed --comment "
+                                           "Done".format(number)},
+                    tool_response={"stdout": "", "stderr": "Closed issue acme/public#{} (A)".format(number)}))
+            self.assertEqual([entry[2] for entry in ddl_gate.closed_replies("sess")],
+                             list(range(1, 13)))
+
+    def test_conversations_that_write_the_note_day_at_once_keep_each_others_change(self):
+        import threading
+        with mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": str(self.grants)}):
+            def add(day):
+                time.sleep(0.02)  # without the lock the others would read the same count here
+                return {"sent": day["sent"] + 1}
+            writers = [threading.Thread(target=ddl_gate.note_day_write, args=(add,)) for _ in range(5)]
+            for writer in writers:
+                writer.start()
+            for writer in writers:
+                writer.join()
+            self.assertEqual(ddl_gate.note_day()["sent"], 5)
+
     def test_no_push_is_prepared_in_the_middle_of_a_run(self):
         runs = self.repo / ".ddl" / "runs"
         for variable in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"):  # no conversation named: every Run counts
@@ -14307,14 +16584,15 @@ class ExitGateQueueTest(GitReviewTest):
         # A Codex command whose working directory lies in the tree is judged from that tree too.
         data = payload("codex", cwd=str(self.repo), tool_name="exec_command", tool_input={"cmd": "ls", "workdir": free})
         self.assertEqual(ddl_gate.project_root(ddl_gate.tree_call("codex", data, project)[1]), free)
-        # Not asked yet, a queued question holds the same: the item's own work tree, and nothing of another's.
+        # Not asked yet, a queued question holds the same: the item's own work tree, and nothing of another's, not
+        # even the held file's path there; the item is built in its Card's work tree, so the main tree's is free too.
         write_run(self.repo, [{"id": "light", "kind": "write", "files": ["notes/held.md"], "after": [], "card": 9,
                                "status": "ready"}])
         queued = self.prepare_report("claude", cwd=self.repo, holds={"run": RUN, "items": ["light"]}, queue=True)
         with mock.patch.dict(os.environ, self.gate_env()):
-            for path, want in (("card-8/notes/a.md", None), ("card-9/notes/a.md", "deny"),
-                               ("card-8/notes/held.md", "deny")):
-                answer = ddl_gate.queued_guard("claude", edit(os.path.join(trees, path)), project, {})
+            for path, want in ((trees / "card-8/notes/a.md", None), (trees / "card-9/notes/a.md", "deny"),
+                               (trees / "card-8/notes/held.md", None), (self.repo / "notes/held.md", None)):
+                answer = ddl_gate.queued_guard("claude", edit(str(path)), project, {})
                 self.assertEqual(ddl_gate.verdict(answer), want, (path, answer, queued["reportId"]))
             for command, want in (("gh issue close 8", None), ("gh issue close 9", "deny")):
                 answer = ddl_gate.queued_guard("claude", lead(command), project, {})
@@ -14522,7 +16800,8 @@ class ExitGateQueueTest(GitReviewTest):
                                                                     "peer": "peer-2"}))
                 found = self.call("claude", "AskUserQuestion", question, fixture("claude_open.jsonl"),
                                   session_id="peer-sess")
-                self.assertEqual(found, ("deny", ddl_gate.LEAD_ONLY.format(self.run, "lead-1", "peer-2")) if waits else None)
+                self.assertEqual(found, ("deny", ddl_gate.LEAD_ONLY.format(self.run, "lead-1", "peer-2") +
+                                         ddl_gate.LEAVE_HINT.format(self.run)) if waits else None)
 
 
 class GrantMatchTest(unittest.TestCase):
@@ -14576,7 +16855,7 @@ class GrantMatchTest(unittest.TestCase):
         cases = {"python3 tools/build.py --x": (("build",), ["--x"], ["tools/build.py"], True, []),
                  "python3 -u -IB x_test.py": (("test",), [], ["x_test.py"], True, []),
                  "python3 /gate/ddl_gate.py snapshot --item a --git-dir .git": (("snapshot",), [], [".git"], False, []),
-                 "python3 /gate/ddl_gate.py status": ("gate", [], [], False, []),
+                 "python3 /gate/ddl_gate.py status": ("gate", ["status"], [], False, []),
                  "make test all -j 2": (("test", "build"), [], [], True, []), "make lint": (("check",), [], [], True, []),
                  "bash -n a.sh": (("check",), [], ["a.sh"], True, []),
                  "go test -run X -count=3 ./...": (("test",), ["X", "3"], ["./..."], True, []),
@@ -15139,15 +17418,15 @@ class ResourceAnswerTest(GrantAnswers):
         self.assertIn("resources", ddl_gate.GATE_WORDS)
         self.assertFalse(set(ddl_gate.RESOURCE_WORDS) & set(ddl_gate.GATE_WORDS))  # those need their class
         # `turn` writes a Turn's ledger events, as run-item writes an item's; `conversations` and `release` came after
-        # it, reading the ledger, Git and GitHub and writing nothing; `watch` records a Watch and its messages in the
+        # it, reading the ledger, Git and GitHub and writing nothing, and so does `remarks`; `watch` records a Watch and its messages in the
         # gate's own stores, `brief` reads the gate's record of this machine's projects and GitHub, and `clock` reads
         # the time and sets the user's morning time and time zone: none of them needs a class. `queue` makes a Card
         # with no mandate: no grant answers it, the gate's own rule does (queue_call). `validate` runs the notebook's
         # checks: keep of each decides it (validate_grant).
-        self.assertEqual((ddl_gate.RUN_WORDS[-11:], ddl_gate.GATE_WORDS[-7:]), (
-            ("context", "keep", "turn", "conversations", "release", "watch", "brief", "queue", "validate", "clock",
-             "note"),
-            ("context", "turn", "conversations", "release", "watch", "brief", "clock")))
+        self.assertEqual((ddl_gate.RUN_WORDS[-12:], ddl_gate.GATE_WORDS[-7:]), (
+            ("keep", "turn", "conversations", "release", "watch", "brief", "queue", "validate", "clock",
+             "note", "run-leave", "remarks"),
+            ("turn", "conversations", "release", "watch", "brief", "clock", "remarks")))
         for word in ("keep", "validate"):  # the commands they run have the class
             self.assertNotIn(word, ddl_gate.GATE_WORDS + ddl_gate.RESOURCE_WORDS)
 
@@ -16511,9 +18790,9 @@ class CommitHooksReportTest(GrantFlowTest):
     allows a commit inside a grant), says so: in the grant line after the command classes, in report.md after the
     grant's block, and in the record as commitHooks, which its ID binds."""
 
-    LINE = {"ja": "委任: proj で編集 2 範囲、命令 commit・test、{}マシンなし、360 分、直し 3 回、期限 {}",
-            "en": "Mandate: in proj, edit 2 scopes; commands commit, test; {}no machines; 360 minutes; 3 fix attempts; "
-                  "expires {}"}
+    LINE = {"ja": "委任: proj で編集 2 範囲、命令 commit・test、{}マシンなし、360 分（walk 300 + 60 min）、直し 3 回、期限 {}",
+            "en": "Mandate: in proj, edit 2 scopes; commands commit, test; {}no machines; 360 minutes (walk 300 + 60 "
+                  "min); 3 fix attempts; expires {}"}
     DETAIL = "## Realize report\n\n- R1 版数\n- R2 リンク\n- R3 リンク\n"  # GateTest.prepare_report's
 
     def setUp(self):
@@ -17019,9 +19298,385 @@ class EditionPushTest(GitReviewTest):
         self.passed("claude", self.check("claude", self.push))
 
 
+class CodexSonataTest(GitReviewTest):
+    """In a Codex conversation of a project that runs as Sonata, show runs the checks and prepares the review of the
+    work tree as it is without writing Git's directory, and record makes exactly the commit shown after the OK."""
+
+    def setUp(self):
+        super().setUp()
+        mark_project(self.repo, line=MARKER_LINE + "\n→ DDL-SONATA")
+        self.git_env["CODEX_THREAD_ID"] = "thread"
+
+    def show(self):
+        return self.subcommand(["show", "-m", "Record reviewed contents", "-m", "Preserve the exact message."],
+                               cwd=self.repo)
+
+    def shown(self):
+        """The review show prepared, as its last line gives it."""
+        proc = self.show()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads(proc.stdout.splitlines()[-1])
+
+    def started(self):
+        """The conversation's start, whose ledger line names its record (self.transcript)."""
+        self.run_gate("session-start", "codex", payload("codex", "session-start", str(self.transcript), "thread",
+                                                        str(self.repo)))
+
+    def recorded(self, review):
+        return self.subcommand(["record", review["reviewId"]], cwd=self.repo)
+
+    def git_directory(self):
+        """Each file under the repository's `.git` with its content. Git may set the time of an object it finds there
+        already, as any `git add` does; where `.git` cannot be written, it keeps its own copy instead."""
+        return {str(path): path.read_bytes() for path in (self.repo / ".git").rglob("*") if path.is_file()}
+
+    def test_codex_in_sonata_show_after_a_failing_check_asks_nothing(self):
+        (self.repo / "check.py").write_text("raise SystemExit(1)\n")
+        (self.repo / "design.md").write_text("# Project\n\n## Validation\n\n```bash\n# V101 code: the check\n"
+                                             "python3 check.py\n```\n")
+        proc = self.show()
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("Failed 1: V101 exit 1", proc.stdout.splitlines())
+        self.assertEqual(proc.stdout.splitlines()[-1], ddl_gate.SONATA_TEXT["en"]["failed"])
+        self.assertFalse(pathlib.Path(self.state, "git-reviews").exists())
+
+    def test_codex_in_sonata_show_after_a_check_that_could_not_run_asks_nothing(self):
+        (self.repo / "design.md").write_text("# Project\n\n## Validation\n\n```bash\n# V101 code: the check\n"
+                                             "python3 check.py | tee out.txt\n```\n")
+        proc = self.show()
+        self.assertEqual((proc.returncode, proc.stdout.splitlines()[-1]), (1, ddl_gate.SONATA_TEXT["en"]["not run"]),
+                         proc.stderr)
+        self.assertTrue(any(line.startswith("Not run 1: V101") for line in proc.stdout.splitlines()), proc.stdout)
+        self.assertFalse(pathlib.Path(self.state, "git-reviews").exists())
+
+    def test_codex_in_sonata_the_recommendation_to_record_says_why(self):
+        """The question is decided from itself: how many checks passed, or that the project names none."""
+        self.assertIn("\nRecommendation: Record it: only the files listed in the report go in (this project names no "
+                      "check)\n", self.shown()["question"]["title"])
+        (self.repo / "check.py").write_text("raise SystemExit(0)\n")
+        (self.repo / "design.md").write_text("# Project\n\n## Validation\n\n```bash\n# V101 code: the check\n"
+                                             "python3 check.py\n```\n")
+        self.assertIn("\nRecommendation: Record it: 1 check of the project passed, and only the files listed in the "
+                      "report go in\n", self.shown()["question"]["title"])
+        proc = self.subcommand(["show", "-m", "Record reviewed contents", "--language", "ja"], cwd=self.repo)
+        self.assertIn("\n推奨: 記録する。プロジェクトの検査1件はすべて通り、入るのは全文に並べたファイルだけである\n",
+                      json.loads(proc.stdout.splitlines()[-1])["question"]["title"])
+
+    def test_codex_in_sonata_the_question_says_which_hooks_and_signature_the_record_leaves_out(self):
+        """record makes the commit itself, so no commit hook runs and no signature is added: the question, the report and
+        record's own answer say so, and say nothing in a project that has neither."""
+        self.assertNotIn("hook", self.shown()["question"]["title"])
+        hooks = self.repo / ".husky"
+        hooks.mkdir()
+        for name, mode in (("pre-commit", 0o755), ("commit-msg", 0o755), ("post-commit", 0o644), ("pre-push", 0o755)):
+            (hooks / name).write_text("#!/bin/sh\nexit 1\n")
+            (hooks / name).chmod(mode)
+        self.git("config", "core.hooksPath", ".husky")
+        self.git("config", "commit.gpgsign", "true")
+        said = "he project's commit hooks (pre-commit, commit-msg) do not run for it; it gets no signature, which the " \
+               "Git settings ask for"
+        review = self.shown()
+        self.assertIn("(nothing is pushed); t" + said, review["question"]["title"])
+        self.assertIn("\nT" + said + ".\n", pathlib.Path(review["report"]).read_text(encoding="utf-8"))
+        proc = self.subcommand(["show", "-m", "Record reviewed contents", "--language", "ja"], cwd=self.repo)
+        self.assertIn("（プッシュはしない）。この記録ではプロジェクトのコミットのフック（pre-commit、commit-msg）が走らない。"
+                      "この記録には設定の署名が付かない", json.loads(proc.stdout.splitlines()[-1])["question"]["title"])
+        self.started()
+        review = self.shown()
+        self.record("codex", review)
+        proc = self.recorded(review)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines()[1], "T" + said + ".")
+
+    def test_codex_in_sonata_show_keeps_staged_content_the_commit_would_lose(self):
+        """Content staged, then changed in the file, is in neither the last commit nor the work tree: show asks
+        nothing, names the file, and the staging area still holds that content."""
+        self.file.write_text("changed after it was staged\n")
+        proc = self.show()
+        refused = ddl_gate.SONATA_TEXT["en"]["staged"].format("Not shown", '"sample.txt"')
+        self.assertEqual((proc.returncode, proc.stdout.splitlines()[-1]), (1, refused), proc.stderr)
+        self.assertEqual(self.git("show", ":sample.txt"), "reviewed")
+        self.assertFalse(pathlib.Path(self.state, "git-reviews").exists())
+
+    def test_codex_in_sonata_show_with_nothing_changed_asks_nothing(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "everything")
+        proc = self.show()
+        self.assertEqual((proc.returncode, proc.stdout.splitlines()[-1]),
+                         (0, ddl_gate.SONATA_TEXT["en"]["unchanged"].format("main")), proc.stderr)
+        self.assertFalse(pathlib.Path(self.state, "git-reviews").exists())
+
+    def test_codex_in_sonata_show_leaves_git_as_it_was_and_record_after_the_ok_commits_what_was_shown(self):
+        before, base = self.git_directory(), self.git("rev-parse", "HEAD")
+        review = self.shown()
+        self.assertEqual(self.git_directory(), before)  # the index, the refs and the objects as they were
+        self.assertEqual(review["question"]["options"], ["OK", "Say more"])
+        shown = json.loads(pathlib.Path(review["report"]).with_name("review.json").read_text())
+        self.assertEqual(shown["runs"], "sonata")
+        self.started()
+        self.record("codex", review)
+        proc = self.recorded(review)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout, 'Recorded {} on main: 2 files, "Record reviewed contents".\n'.format(
+            self.git("rev-parse", "HEAD")))
+        self.assertEqual((self.git("rev-parse", "HEAD^{tree}"), self.git("rev-parse", "HEAD^"),
+                          self.git("cat-file", "commit", "HEAD").split("\n\n", 1)[1]),
+                         (shown["operations"][0]["treeId"], base, self.message.read_text().rstrip("\n")))
+        self.assertEqual((self.git("status", "--porcelain"), self.file.read_text()), ("", "reviewed\n"))
+
+    def test_codex_in_sonata_a_new_folders_first_commit_is_shown_and_recorded_like_any_other(self):
+        shutil.rmtree(self.repo / ".git")
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "A Person")
+        self.git("config", "user.email", "person@example.com")
+        review = self.shown()
+        self.assertIsNone(json.loads(pathlib.Path(review["report"]).with_name("review.json").read_text())
+                          ["operations"][0]["head"])
+        self.started()
+        self.record("codex", review)
+        proc = self.recorded(review)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual((self.git("rev-list", "--count", "HEAD"), self.git("status", "--porcelain")), ("1", ""))
+        self.assertIn("sample.txt", self.git("ls-tree", "-r", "--name-only", "HEAD").splitlines())
+
+    def test_codex_in_sonata_record_names_the_commit_it_made_while_another_git_command_holds_the_staging_area(self):
+        review, base = self.shown(), self.git("rev-parse", "HEAD")
+        self.started()
+        self.record("codex", review)
+        (self.repo / ".git" / "index.lock").write_text("")  # another Git command is writing the staging area
+        proc = self.recorded(review)
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual((proc.returncode, self.git("rev-parse", "HEAD^")), (0, base), proc.stderr)
+        recorded, busy = proc.stdout.splitlines()
+        self.assertEqual(recorded, 'Recorded {} on main: 2 files, "Record reviewed contents".'.format(head))
+        self.assertTrue(busy.startswith("The commit is made, but Git's staging area could not be refreshed"), busy)
+        self.assertTrue(busy.endswith("To refresh it, run: git reset -q (it changes no file)."), busy)
+
+    def test_codex_in_sonata_record_after_a_change_commits_nothing_and_show_says_what_changed(self):
+        review, base = self.shown(), self.git("rev-parse", "HEAD")
+        self.ask("codex", review["nativeRequest"], session="thread")
+        self.started()
+        self.record("codex", review)
+        self.stage("changed after it was shown\n")  # staged as well, so that showing it again loses nothing staged
+        proc = self.recorded(review)
+        self.assertEqual((proc.returncode, proc.stdout, self.git("rev-parse", "HEAD")),
+                         (1, ddl_gate.SONATA_TEXT["en"]["changed"].format('"sample.txt"') + "\n", base))
+        self.assertIn("Consequence: main gets a new commit (nothing is pushed); since the review shown before: 1 file "
+                      "changed\n", self.shown()["question"]["title"])
+
+    def test_codex_in_sonata_record_without_the_ok_or_from_claude_commits_nothing(self):
+        review, base = self.shown(), self.git("rev-parse", "HEAD")
+        self.started()
+        for choice, says in ((None, "is not the OK to " + review["reviewId"]), (1, 'was "Say more"')):
+            if choice is not None:
+                self.record("codex", review, choice)
+            proc = self.recorded(review)
+            self.assertEqual(proc.returncode, 2, proc.stdout)
+            self.assertIn(says, proc.stderr)
+        self.record("codex", review)
+        del self.git_env["CODEX_THREAD_ID"]
+        proc = self.recorded(review)
+        self.assertEqual((proc.returncode, proc.stderr), (2, "DDL record: " + ddl_gate.SONATA_TEXT["en"]["codex"] + "\n"))
+        self.assertEqual(self.git("rev-parse", "HEAD"), base)
+
+    def test_codex_in_sonata_a_start_says_where_to_read_and_how_to_close(self):
+        def start(runtime):
+            return self.run_gate("session-start", runtime, payload(runtime, "session-start", fixture(
+                runtime + "_open.jsonl"), "start-" + runtime, str(self.repo)))
+        self.assertIn(ddl_gate.SONATA_START, self.context(start("codex")).split("\n\n"))
+        self.assertNotIn(ddl_gate.SONATA_START, self.context(start("claude")) or "")
+
+    def test_codex_in_sonata_record_finds_the_ok_after_the_turn_was_held(self):
+        """The review's question stays on screen while the turn is held twice; the OK then arrives in that turn, and
+        record commits what was shown."""
+        review = self.shown()
+        self.started()
+        self.assert_allowed(self.ask("codex", review["nativeRequest"], session="thread"))
+        ok = codex_reply("held-call", review["question"]["title"], review["question"]["options"][0])
+        rows = template_rows("codex_hold.jsonl", {
+            "@TRIGGER@": "user", "@REQUEST_JSON@": json.dumps(review["nativeRequest"]), "@REPLY@": ok,
+            "@HOLD@": ddl_gate.QUESTION_WAIT.format(ddl_gate.SLEEP_SECONDS)})
+        stop = payload("codex", "stop", str(self.transcript), "thread", str(self.repo), turn_id="hold-turn",
+                       last_assistant_message="")
+        for cut in (5, 10):  # the turn's first end, and its end after one wait
+            write_rows(self.transcript, rows[:cut])
+            self.assertEqual(json.loads(self.run_gate("stop", "codex", stop).stdout)["decision"], "block")
+        write_rows(self.transcript, rows)
+        self.assertIsNone(self.said(self.run_gate("user-prompt-submit", "codex", payload(
+            "codex", "user-prompt-submit", str(self.transcript), "thread", str(self.repo), turn_id="hold-turn",
+            prompt=ok))))
+        proc = self.recorded(review)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual((self.git("status", "--porcelain"), self.file.read_text()), ("", "reviewed\n"))
+
+    def test_codex_in_sonata_record_leaves_the_sandbox_only_after_the_ok(self):
+        """The record call that asks to leave the sandbox gets no allow while its question waits on a held turn; after
+        the OK nothing refuses it and Codex's confirmation step allows it, so Codex asks nothing more. Once it
+        committed, or from Claude, it gets no allow; show needs none and is not refused."""
+        review = self.shown()
+        self.started()
+        self.assert_allowed(self.ask("codex", review["nativeRequest"], session="thread"))
+        ok = codex_reply("held-call", review["question"]["title"], review["question"]["options"][0])
+        rows = template_rows("codex_hold.jsonl", {
+            "@TRIGGER@": "user", "@REQUEST_JSON@": json.dumps(review["nativeRequest"]), "@REPLY@": ok,
+            "@HOLD@": ddl_gate.QUESTION_WAIT.format(ddl_gate.SLEEP_SECONDS)})
+        stop = payload("codex", "stop", str(self.transcript), "thread", str(self.repo), turn_id="hold-turn",
+                       last_assistant_message="")
+        record = 'python3 "$HOME/.codex/hooks/ddl_gate.py" record ' + review["reviewId"]
+        out = {"cmd": record, "sandbox_permissions": "require_escalated", "description": "record the commit"}
+
+        def hook(event, runtime="codex", tool="exec_command", given=out):
+            data = payload(runtime, event, str(self.transcript), "thread", str(self.repo), tool_name=tool,
+                           tool_input=given)
+            if event == "permission-request":
+                data.update(hook_event_name="PermissionRequest")
+                data.pop("tool_use_id", None)
+            said = self.run_gate(event, runtime, data).stdout
+            return json.loads(said) if said.strip() else None
+        for cut in (5, 10):
+            write_rows(self.transcript, rows[:cut])
+            self.assertEqual(json.loads(self.run_gate("stop", "codex", stop).stdout)["decision"], "block")
+        self.assertIsNone(hook("permission-request"))
+        write_rows(self.transcript, rows)
+        self.assertIsNone(hook("pre-tool-use"))
+        self.assertEqual(hook("permission-request"), ALLOW_PERMISSION)
+        for before, allowed in (("PYTHONDONTWRITEBYTECODE=1 ", ALLOW_PERMISSION), ("PYTHONPATH=/tmp ", None),
+                                ("PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/tmp ", None)):
+            self.assertEqual(hook("permission-request", given=dict(out, cmd=before + record)), allowed, before)
+        # through a program that is no standard shell it is not the call the person's OK was for
+        self.assertEqual(hook("permission-request", given=dict(out, shell="/bin/zsh")), ALLOW_PERMISSION)
+        self.assertIsNone(hook("permission-request", given=dict(out, shell="/tmp/x.sh")))
+        self.assertIsNone(hook("pre-tool-use", "claude", "Bash", {"command": record, "dangerouslyDisableSandbox": True}))
+        self.assertEqual(self.recorded(review).returncode, 0)
+        self.assertIsNone(hook("permission-request"))
+        self.file.write_text("more\n")
+        self.assertIsNone(hook("pre-tool-use", given={"cmd": 'python3 "$HOME/.codex/hooks/ddl_gate.py" show -m x'}))
+
+
+class CodexHoldTest(GrantFlowTest):
+    """In Codex, a question asked in the turn that is ending stays on screen: the Stop holds the turn with a reason
+    that has the model sleep, until the answer comes or the time runs out, and the person's next prompt that is not
+    the answer hears that it closed and is offered it again. Claude's turn ends as it did."""
+
+    STAGES = {"asked": 5, "held": 10, "answered": 15}  # rows of codex_hold.jsonl: its first end, one wait, the answer
+
+    def held(self, prepared, stage, trigger="user"):
+        """The record of the turn that asked `prepared`'s question, cut after `stage`, started by `trigger`."""
+        rows = template_rows("codex_hold.jsonl", {
+            "@TRIGGER@": trigger, "@REQUEST_JSON@": json.dumps(prepared["nativeRequest"]),
+            "@HOLD@": ddl_gate.QUESTION_WAIT.format(ddl_gate.SLEEP_SECONDS), "@REPLY@": self.answer(prepared)})
+        return self.record_of("hold-{}-{}".format(stage, trigger), rows[:self.STAGES[stage]])
+
+    def answer(self, prepared):
+        """The envelope of the person's choice of the first option."""
+        return codex_reply("held-call", prepared["question"], option_label(prepared))
+
+    def asked(self, session):
+        """A report prepared here whose question passed the gate, which keeps it as asked."""
+        prepared = self.prepare_report("codex", cwd=self.cwd)
+        self.assert_allowed(self.ask("codex", prepared, session))
+        return prepared
+
+    def stopped(self, transcript, session, **extra):
+        """The gate's answer to a Codex Stop of the turn that asked: parsed, or None."""
+        proc = self.run_gate("stop", "codex", payload("codex", "stop", transcript, session, self.cwd,
+                                                      turn_id="hold-turn", last_assistant_message="", **extra))
+        return json.loads(proc.stdout) if proc.stdout.strip() else None
+
+    def named(self, prepared):
+        return '"{}" ({})'.format(prepared["question"].splitlines()[0], prepared["reportId"])
+
+    def test_a_waiting_question_holds_the_turn_with_the_sleep_reason(self):
+        prepared, session = self.asked("holds"), "holds"
+        wait = {"decision": "block", "reason": ddl_gate.QUESTION_WAIT.format(ddl_gate.SLEEP_SECONDS)}
+        for stage, extra in (("asked", {}), ("held", {"stop_hook_active": True})):
+            self.assertEqual(self.stopped(self.held(prepared, stage), session, **extra), wait)
+            self.assertFalse(self.marker(session).exists())  # nothing left to refuse a call after the answer
+        self.assertEqual([row["id"] for row in events(self.root, session=session, kind=ddl_gate.HELD_KIND)],
+                         [prepared["reportId"]] * 2)
+        self.assertEqual(self.armed_ids(session), [prepared["reportId"]])
+
+    def test_a_held_question_closes_after_the_time_or_the_waits_with_one_line(self):
+        prepared, session = self.asked("closes"), "closes"
+        held, closed = self.held(prepared, "held"), {"systemMessage": ddl_gate.QUESTION_CLOSED.format(
+            self.named(prepared))}
+        for _ in range(ddl_gate.HOLD_CYCLES):  # a model that ends its reply without sleeping is not held forever
+            self.assertEqual(self.stopped(held, session)["decision"], "block")
+        self.assertEqual(self.stopped(held, session), closed)
+        self.assertIsNone(self.stopped(held, session))  # said once
+        old = ddl_gate.utc_stamp(time.time() - ddl_gate.HOLD_MINUTES * 60 - 1)
+        ddl_gate.ledger_event(os.path.realpath(str(self.root)), "codex", session, "asked", ts=old,
+                              id=prepared["reportId"])  # asked again, longer ago than the time
+        self.assertEqual(self.stopped(held, session), closed)
+        self.assertTrue(self.marker(session).exists())  # the turn ends as it did before
+        self.assertEqual(self.armed_ids(session), [prepared["reportId"]])
+
+    def test_the_last_wait_of_a_held_question_ends_when_its_time_is_up(self):
+        prepared, session = self.asked("last-wait"), "last-wait"
+        held, root = self.held(prepared, "held"), os.path.realpath(str(self.root))
+        for left in (60, 4):  # a minute left, then less than the shortest wait
+            ddl_gate.ledger_event(root, "codex", session, "asked", id=prepared["reportId"], ts=ddl_gate.utc_stamp(
+                time.time() - ddl_gate.HOLD_MINUTES * 60 + left))
+            reason = self.stopped(held, session)["reason"]
+            seconds = int(re.search(r"for (\d+) seconds", reason).group(1))
+            self.assertTrue(max(left - 5, ddl_gate.SLEEP_LEAST) <= seconds <= max(left, ddl_gate.SLEEP_LEAST), reason)
+
+    def test_a_compaction_inside_the_turn_leaves_its_question_held(self):
+        prepared, session = self.asked("compacted"), "compacted"
+        rows = template_rows("codex_hold.jsonl", {
+            "@TRIGGER@": "user", "@REQUEST_JSON@": json.dumps(prepared["nativeRequest"]),
+            "@HOLD@": ddl_gate.QUESTION_WAIT.format(ddl_gate.SLEEP_SECONDS), "@REPLY@": self.answer(prepared)})
+        compacted = self.record_of("hold-compacted", rows[:self.STAGES["held"]] + [
+            {"type": "compacted", "payload": {"message": "summary"}}])
+        self.assertEqual(self.stopped(compacted, session)["decision"], "block")
+
+    def test_no_hold_in_a_codex_exec_turn_or_a_child_agents(self):
+        prepared, session = self.asked("unheld"), "unheld"
+        for transcript, extra in ((self.held(prepared, "asked", "exec"), {}),
+                                  (self.held(prepared, "asked"), {"agent_id": "0196bbbb-0000-7000-8000-00000000bbbb"})):
+            self.assertNotIn("decision", self.stopped(transcript, session, **extra) or {})
+        self.assertEqual(events(self.root, session=session, kind=ddl_gate.HELD_KIND), [])
+
+    def test_claude_ends_its_turn_with_a_question_waiting_as_before(self):
+        prepared, session = self.prepare_report("claude", cwd=self.cwd), "claude-waits"
+        self.assert_allowed(self.ask("claude", prepared, session))
+        asked = self.flow("claude", prepared, "asked")
+        self.assert_allowed(self.stop("claude", asked, session))
+        self.assertTrue(self.marker(session).exists())
+        self.assert_allowed(self.prompt("claude", asked, "Something else first.", session))
+        self.assertEqual(events(self.root, session=session, kind=ddl_gate.HELD_KIND), [])
+
+    def test_the_next_typed_prompt_after_a_held_question_offers_it_again(self):
+        prepared, session = self.asked("offered"), "offered"
+        held = self.held(prepared, "held")
+        self.assertEqual(self.stopped(held, session)["decision"], "block")
+        said = self.said(self.prompt("codex", held, "OK", session, turn_id="hold-turn"))  # typed: no answer
+        self.assertEqual(said, ddl_gate.REASK.format("the question " + self.named(prepared), ddl_gate.REASK_AGAIN[0]))
+        self.assertEqual((self.armed_ids(session), events(self.root, session=session, kind="answered")), ([], []))
+        self.assertIsNone(self.said(self.prompt("codex", held, "And then?", session, turn_id="hold-turn")))
+
+    def test_the_answer_to_a_held_question_offers_nothing_again_and_ends_the_hold(self):
+        prepared, session = self.asked("answered"), "answered"
+        self.assertEqual(self.stopped(self.held(prepared, "held"), session)["decision"], "block")
+        reply = self.prompt("codex", self.held(prepared, "held"), self.answer(prepared), session, turn_id="hold-turn")
+        self.assertIsNone(self.said(reply))
+        self.assertEqual([row["id"] for row in events(self.root, session=session, kind="answered")],
+                         [prepared["reportId"]])
+        self.assertIsNone(self.stopped(self.held(prepared, "answered"), session))
+
+    def test_the_sleep_of_a_held_turn_passes_while_its_question_waits(self):
+        prepared, session = self.asked("sleeps"), "sleeps"
+        held = self.held(prepared, "asked")
+        waiting = host_text("codex", ddl_gate.WAITING_REASON).format(prepared["reportId"], prepared["report"])
+        self.assert_reason(self.tool("codex", held, session), waiting)
+        self.assert_allowed(self.tool("codex", held, session, "clocksleep",
+                                      {"duration_ms": ddl_gate.SLEEP_SECONDS * 1000}))
+
+
 for _name in [name for name in dir(GitReviewTest) if name.startswith("test_")]:
     setattr(ExitGateQueueTest, _name, None)  # their own tests only: the inherited ones run in GitReviewTest
     setattr(EditionPushTest, _name, None)
+    setattr(CodexSonataTest, _name, None)
 
 
 class PeerMailTest(GrantAnswers):
@@ -17137,7 +19792,8 @@ class PeerMailTest(GrantAnswers):
                                  cwd=self.cwd, tool_name=SHELL[runtime][0], tool_input={SHELL[runtime][1]: here(send + "-")})
                 # A pending STOP stops it as it stops the call with a file.
                 self.assert_reason(self.run_gate("pre-tool-use", runtime, closed),
-                                   host_text(runtime, ddl_gate.DENY_REASON) + SEGMENT_SUFFIX.format(send + "-"))
+                                   host_text(runtime, ddl_gate.DENY_REASON)
+                                   + SEGMENT_SUFFIX[runtime].format(send + "-"))
 
     def test_a_shell_put_in_the_background_reminds_the_conversation_to_wake_and_say_how_it_goes(self):
         walk = {"command": "python3 tools/walk.py", "run_in_background": True}
@@ -17286,10 +19942,54 @@ class PeerMailTest(GrantAnswers):
         # Behind another command the call is no run-join the hook reads: one line says so, and how to bind.
         behind = "cd . && python3 {} run-join {} --peer peer-2 --runtime claude".format(GATE, self.RUN)
         out = self.shell_event("claude", "post-tool-use", "s-two", behind, tool_response=ran("peer-2", "lead-1"))
-        self.assertIn("DDL Run {}: this session is not bound as peer-2".format(self.RUN), self.context(out))
+        self.assertIn("DDL Run {}: leave `cd . &&` out: this session is not bound as peer-2".format(self.RUN),
+                      self.context(out))
         self.assertIn('python3 "$HOME/.claude/hooks/ddl_gate.py" run-join {} --peer peer-2 --runtime claude --bind {}'
                       .format(self.RUN, self.nonces["peer-2"]), self.context(out))
         self.assertIsNone(self.bound("peer-2"))
+
+    def test_a_script_that_edits_files_may_speak_of_the_gates_variables(self):
+        """An edit written and run in one call, whose replaced text holds the names of the variables that place the gate's
+        state and store, passes for a member; one that reads the environment, names the store or starts a program does
+        not, nor does an assignment of such a variable in front of it."""
+        self.join("claude", "s-peer2", "peer-2")
+        scratch, kept = pathlib.Path(self.tmp) / "s", "only the gate writes the ledger"
+        scratch.mkdir()
+        said = lambda command: json.dumps(self.shell_event("claude", "pre-tool-use", "s-peer2", command))
+        edit = ("import pathlib, sys\np = pathlib.Path(sys.argv[1]) / 'tools' / 'test_x.py'\nt = p.read_text()\n"
+                "# TMPDIR is what the test sets\n"
+                "p.write_text(t.replace('old', 'with mock.patch.dict(os.environ, {\"DDL_GATE_STATE_DIR\": s, \"TMPDIR\": t}):'))\n")
+        forms = ("cat > {0}/edit.py <<'EOF'\n{1}EOF\npython3 {0}/edit.py tree; cd tree && python3 -m unittest tools.test_x 2>&1 | tail -3",
+                 "python3 - tree <<'EOF'\n{1}EOF")
+        store = os.path.realpath(self.grants)
+        for form in forms:
+            command = form.format(scratch, edit)
+            with self.subTest(command=command):
+                self.assertNotIn('"deny"', said(command))
+            for code in (edit + "print(os.environ['TMPDIR'])\n", "from os import environ\n" + edit,
+                         edit + "import os.path\np = os.path.expandvars('$TMPDIR/x')\n",
+                         edit + "print(open('{}/a/R-1.json').read())\n".format(store), edit + "import subprocess\n"):
+                with self.subTest(form=form[:12], code=code):
+                    self.assertIn(kept, said(form.format(scratch, code)))
+        self.assertIn(kept, said("TMPDIR=/x " + forms[1].format(scratch, edit)))
+
+    def test_words_put_after_a_join_are_named_first_there_and_kept_for_a_later_refusal(self):
+        """`run-join …; echo "rc=$?"` joins and binds no one: the line names the words to leave out before anything
+        else, and the ledger keeps them for the refusals that follow."""
+        plain = "python3 {} run-join {} --peer lead-1 --runtime claude --lead".format(GATE, self.RUN)
+        printed = {"stdout": json.dumps({"run": self.RUN, "peer": "lead-1", "runtime": "claude", "lead": "lead-1",
+                                         "bind": self.nonces["lead-1"]}) + "\nrc=0\n", "stderr": ""}
+        for command, words in ((plain + '; echo "rc=$?"', '`; echo "rc=$?"`'), (plain + " 2>&1 | tail -3", "`2>&1 | tail -3`"),
+                               ("cd . && " + plain + " && ls", "`cd . &&` and `&& ls`")):
+            with self.subTest(command=command):
+                out = self.shell_event("claude", "post-tool-use", "s-lead", command, tool_response=printed)
+                self.assertTrue(self.context(out).startswith("DDL Run {}: leave {} out: ".format(self.RUN, words)),
+                                self.context(out))
+                row = events(self.root, kind="warn", rule="join-unread")[-1]
+                self.assertEqual((row["run"], row["peer"], row["lead"], row["beside"]),
+                                 (self.RUN, "lead-1", True, words))
+                self.assertNotIn(self.nonces["lead-1"], json.dumps(row))  # the nonce stays in that call's result
+        self.assertIsNone(self.bound("lead-1"))
 
     def test_mail_reaches_a_peer_once(self):
         self.join("claude", "s-lead", "lead-1", lead=True)
@@ -17485,6 +20185,73 @@ class PeerMailTest(GrantAnswers):
         out = self.event("claude", "pre-tool-use", "s-peer2", "Bash", {"command": "curl https://x.invalid/"})
         self.assertNotIn("only the lead", json.dumps(out))
 
+    def left(self, session, runtime, run=None):
+        """`run-leave` as `session`'s shell runs it."""
+        names = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
+        env = dict({name: "" for name in names.values()}, **{names[runtime]: session})
+        with mock.patch.dict(os.environ, env):
+            return self.subcommand(["run-leave", run or self.RUN], cwd=self.root)
+
+    def test_a_member_leaves_its_run_and_the_lead_is_told_what_to_do_instead(self):
+        self.join("claude", "s-lead", "lead-1", lead=True)
+        self.join("claude", "s-peer2", "peer-2")
+        out = self.shell_event("claude", "pre-tool-use", "s-peer2", "git push origin main")
+        self.assertIn("run-leave " + self.RUN, out["hookSpecificOutput"]["permissionDecisionReason"])
+        for session, says in (("s-lead", "its lead does not leave it"), ("s-none", "is no member")):
+            ran = self.left(session, "claude")
+            self.assertEqual(ran.returncode, 2, ran.stdout)
+            self.assertIn(says, ran.stderr)
+        ran = self.left("s-peer2", "claude")
+        self.assertEqual((ran.returncode, json.loads(ran.stdout)), (0, {"run": self.RUN, "left": "peer-2"}), ran.stderr)
+        out = self.event("claude", "pre-tool-use", "s-peer2", QUESTION_TOOL["claude"], {"questions": []})
+        self.assertNotIn("DDL Run", json.dumps(out))
+        self.assertFalse(self.index("s-peer2").exists())
+        self.assertEqual((self.bound("lead-1"), sorted(self.peers()["peers"])), ("s-lead", ["lead-1", "peer-1"]))
+        self.assertEqual([(row["run"], row["peer"]) for row in events(self.root, kind="run-leave")], [(self.RUN, "peer-2")])
+
+    def test_a_command_the_person_types_ends_a_mere_membership_and_no_other(self):
+        self.join("claude", "s-lead", "lead-1", lead=True)
+        prompt = lambda runtime, session, text: self.context(self.event(runtime, "user-prompt-submit", session, prompt=text)) or ""
+        for runtime, session, peer, typed in (("claude", "s-two", "peer-2", "/realize #9"), ("codex", "s-peer", "peer-1", "$watch")):
+            self.join(runtime, session, peer)
+            self.assertNotIn("left Run", prompt(runtime, session, "go on"))
+            self.assertNotIn("left Run", prompt(runtime, session, typed[0] + "validate"))
+            self.assertIn(peer, self.peers()["peers"])
+            said = prompt(runtime, session, typed)
+            self.assertIn("this conversation left Run {}".format(self.RUN), said)
+            self.assertNotIn(peer, self.peers()["peers"])
+            self.assertFalse(self.index(session).exists())
+        self.assertNotIn("left Run", prompt("claude", "s-lead", "/realize #9"))
+        self.assertEqual(self.bound("lead-1"), "s-lead")
+        # A member that holds the Card of an unfinished item stays until the item is done; the same number in the pull
+        # requests' repository is another Card, which keeps no one.
+        (self.root / "design.md").write_text(TurnGrantTest.github_notebook("acme/app-prs"), encoding="utf-8")
+        for status, place, stays in (("running", "app-prs", False), ("running", "app-cards", True),
+                                     ("done", "app-cards", False)):
+            write_run(self.root, [{"id": "I1", "kind": "write", "files": [], "after": [], "status": "ready"},
+                                  {"id": "I2", "kind": "write", "files": [], "after": [], "status": status, "card": 9}],
+                      run=self.RUN)
+            self.write_peers({"lead": "lead-1", "peers": {
+                "lead-1": self.peers()["peers"]["lead-1"],
+                "peer-2": {"runtime": "claude", "session": None, "cursor": 0, "joinedAt": "2026-11-25T00:00:00.000Z",
+                           "bind": hashlib.sha256(self.nonces["peer-2"].encode()).hexdigest()}}})
+            self.join("claude", "s-two", "peer-2")
+            ddl_gate.ledger_event(os.path.realpath(str(self.root)), "claude", "s-two", "owner", card=9, work="Stage",
+                                  repo="acme/" + place, line='Stage · Claude "two"')
+            with self.subTest(status=status, place=place):
+                self.assertEqual("left Run" not in prompt("claude", "s-two", "/draft"), stays)
+
+    def test_a_member_is_refused_no_command_that_only_reads(self):
+        self.join("claude", "s-lead", "lead-1", lead=True)
+        self.join("codex", "s-peer", "peer-1")
+        for command in ("for f in tools/*.py; do grep -n 'git push' \"$f\"; done", "grep -rn 'claude -p' tools | head -5",
+                        "rg -n 'codex exec|prepare-report' tools | wc -l", "if [ -f a ]; then cat a; fi"):
+            with self.subTest(command=command):
+                self.assertNotIn("only the lead", json.dumps(self.shell_event("codex", "pre-tool-use", "s-peer", command)))
+        for command in ("ls tools; git push origin main", "cat $(curl https://x.invalid/)"):
+            with self.subTest(command=command):
+                self.assertIn("only the lead", json.dumps(self.shell_event("codex", "pre-tool-use", "s-peer", command)))
+
     def test_a_runners_worker_is_a_peer_that_is_not_the_lead(self):
         """A runner's worker, which tools/ddl_run.py records in peers.json from its own output and no index names,
         asks no human, writes no Git and leaves no machine while its Run is open; its other calls keep their rules."""
@@ -17566,8 +20333,7 @@ class PeerMailTest(GrantAnswers):
                             "python3 - <<'EOF'\n" + code + "\nEOF\necho done", "perl <<'EOF'\nsystem('" + mail + "');\nEOF\necho done",
                             "tcsh <<'EOF'\n" + mail + "\nEOF\necho done", "csh <<'EOF'\n" + mail + "\nEOF\necho done",
                             "/bin/csh <<'EOF'\n" + mail + "\nEOF\necho done",
-                            "cat > /tmp/m.py <<'EOF'\n" + code + "\nEOF\npython3 /tmp/m.py",
-                            "python3 - <<'PY' | head -3\nprint(open('tools/ddl_gate_core.py').read()[:10])\nPY"):
+                            "cat > /tmp/m.py <<'EOF'\n" + code + "\nEOF\npython3 /tmp/m.py"):
                 with self.subTest(session=session, command=command):
                     self.assertIn(refusal, said(session, command))
         # The spelled call is read as the written-out one is: never as another peer, never as the lead.
@@ -17592,13 +20358,149 @@ class PeerMailTest(GrantAnswers):
                         'python3 "$HOME/.claude/hooks/ddl_gate.py" status; echo "exit $?"'):
             with self.subTest(command=command):
                 self.assertIn(alone, said(command))
-        # Code an interpreter takes from a here-document that names the gate's files may run them: still refused, and
-        # told why and what to use instead; never told a way around the rule.
-        edit = "python3 - <<'EOF'\nimport pathlib\np = pathlib.Path('tools/ddl_gate_core.py')\nEOF\ngrep -n x tools/x.py"
-        self.assertIn("so the gate cannot tell whether it runs them. To read or change a file, use the reading or "
-                      "editing tools; to run the gate, call it alone in literal words.", said(edit))
+        # Code an interpreter takes from a here-document that names the gate's files and may run them is refused, and
+        # told why, what passes and what to use instead; never told a way around the rule.
+        edit = "python3 - <<'EOF'\nimport runpy\np = 'tools/ddl_gate_core.py'\nEOF\ngrep -n x tools/x.py"
+        self.assertIn("so the gate cannot tell whether it runs them. Python that only reads and changes files passes, "
+                      "also written to a `.py` file and run in one call; this one does not pass, for `runpy` on line 1 of "
+                      "its code. To read or change a file another way, use the reading or editing tools; to run the "
+                      "gate, call it alone in literal words.", said(edit))
         self.assertNotIn("script", said(edit))
         self.assertNotIn(alone, said(edit))
+
+    def test_a_member_reads_the_gates_files_and_writes_a_script_it_does_not_run(self):
+        """A member's call whose commands all read names the gate's files freely, in loops and tests too; so does one
+        that writes a script naming them and runs nothing. Running code that names them stays refused."""
+        self.join("claude", "s-peer2", "peer-2")
+        core, refusal = "tools/ddl_gate_core.py", "a peer runs the gate's subcommands as literal words only"
+        said = lambda command: json.dumps(self.shell_event("claude", "pre-tool-use", "s-peer2", command))
+        write = "cat > /tmp/edit.py <<'EOF'\nopen('tools/ddl_gate_core.py')\nEOF"
+        for command in ('for p in a b; do n=$(grep -n "def $p" {0} | head -1 | cut -d: -f1); [ -n "$n" ] && '
+                        'sed -n "${{n}},$((n+5))p" {0}; done', "cat <<'EOF' | while read -r p; do grep -n \"$p\" {0}; done\n"
+                        "ddl_gate x\nEOF", write + "\nsed -n 1,3p /tmp/edit.py", write + "\nawk '{{print $1}}' /tmp/edit.py",
+                        write + "\n:"):
+            with self.subTest(command=command):
+                self.assertNotIn(refusal, said(command.format(core)))
+        for run in ("sh /tmp/edit.py", "chmod +x /tmp/edit.py; /tmp/edit.py", ". /tmp/edit.py",
+                    "awk 'BEGIN{system(\"python3 /tmp/edit.py\")}'", "sed -n '1e python3 /tmp/edit.py' x",
+                    "ls /tmp/edit.py | xargs python3"):
+            with self.subTest(run=run):
+                self.assertIn(refusal, said(write + "\n" + run))
+
+    def test_a_member_runs_python_that_only_changes_files_in_the_call_that_carries_it(self):
+        """Python that names the gate's files and only reads and changes files passes in one call: written to a `.py`
+        file and run, given on its input or by `-c`, beside checks of those files. Python that starts a program, loads
+        the gate's modules or cannot be read is refused, and the refusal names the first such word and its line."""
+        self.join("claude", "s-peer2", "peer-2")
+        core, refusal = "tools/ddl_gate_core.py", "a peer runs the gate's subcommands as literal words only"
+        said = lambda command: json.dumps(self.shell_event("claude", "pre-tool-use", "s-peer2", command))
+        edit = ("import pathlib, re\np = pathlib.Path('tools/ddl_gate_core.py')\ns = p.read_text()\n"
+                "assert s.count('a') == 1\np.write_text(re.sub('a', 'b', s))")
+        write, given = "cat > /tmp/s/edit.py <<'EOF'\n{}\nEOF\n", "python3 - {}<<'EOF'\n{}\nEOF\n"
+        for command in (write.format(edit) + "python3 /tmp/s/edit.py", write.format(edit) + "python3 -I /tmp/s/edit.py . && "
+                        "cd tools && python3 -m unittest -q test_x 2>&1 | tail -3",
+                        "S=/tmp/s; cat > $S/edit.py <<'EOF'\n{}\nEOF\npython3 $S/edit.py && grep -n b {}".format(edit, core),
+                        "cat <<'EOF' > /tmp/s/edit.py && python3 /tmp/s/edit.py\n" + edit + "\nEOF",
+                        given.format("", edit) + "git diff --stat", given.format("a b ", edit).replace("<<'EOF'", "<<'EOF' | head"),
+                        given.format("", edit.replace("tools/", "/x/.ddl/trees/card-1/tools/")),
+                        "python3 <<'EOF'\n" + edit + "\nEOF", "python3 -m py_compile {} && python3 -m pyflakes {}".format(core, core),
+                        "python3 -c 'import json; print(json.load(open(\"x\")))'; sed -n 1,3p " + core,
+                        "sed -n \"$(( $(grep -n 'def x' {0} | cut -d: -f1) + 3 )),+9p\" {0}".format(core)):
+            with self.subTest(command=command):
+                self.assertNotIn(refusal, said(command))
+        # Code that writes no file reads what only the gate writes, as `cat` does.
+        report = "/x/.ddl/runs/N-1/reviews/1.0-x/report.json"
+        reading = ("import json\nd = json.load(open('{}'))\nprint(d['a'].replace('b', 'c'))".format(report),
+                   "import json\nfor line in open('.ddl/table/pairs.jsonl', encoding='utf-8'):\n    print(json.loads(line))",
+                   "import pathlib\nwith pathlib.Path('.ddl/events.jsonl').open() as fh:\n    print(fh.read())",
+                   "import os\nprint(os.path.getsize('{0}'), open('{0}', 'rb').read()[:9])".format(report))
+        for code in reading:
+            for command in (given.format("", code) + "grep -n b " + core, write.format(code) + "python3 /tmp/s/edit.py; cat " + core,
+                            "python3 -c \"{}\"; grep -n b {}".format(code, core)):
+                with self.subTest(command=command):
+                    found = said(command)
+                    self.assertNotIn(refusal, found)
+                    self.assertNotIn("only the gate writes", found)
+        kept = "open('.ddl/x.json'"
+        for code in (kept + ", 'a')", kept + ", 'r+')", kept + ", m)", kept + ", mode='w')", "o = open\no('.ddl/x.json', 'w')",
+                     "import pathlib\npathlib.Path('a').replace('.ddl/x.json')", "import os\nos.replace('a', '.ddl/x.json')",
+                     "from os import replace\nreplace('a', '.ddl/x.json')", "import shutil\nshutil.copy('a', '.ddl/x.json')",
+                     "import os as p\np.remove('.ddl/x.json')", "import os\np = os\np.remove('.ddl/x.json')",
+                     "import pathlib\nm = pathlib.Path('.ddl/x.json').write_text\nm('')", kept + ", *['w'])",
+                     "import io\nio.FileIO('.ddl/x.json', 'w')", "import copy\ncopy.copy('.ddl/x.json')"):
+            with self.subTest(code=code):
+                self.assertIn("this one does not pass, for `.ddl/x.json`", said(
+                    given.format("", code + "\n# tools/ddl_gate_core.py") + "echo done"))
+        acts = {"import subprocess": "`subprocess` on line 1", "import os\nos.system('x')": "`system` on line 2",
+                "import sys\nsys.path.insert(0, 'tools')\nimport ddl_gate_core": "`ddl_gate_core` on line 3",
+                "from os import execv": "`execv` on line 1", "exec(open('x').read())": "`exec` on line 1",
+                "import pathlib\npathlib.os.system('x')": "`system` on line 2", "x = (": "it is no Python the gate can read",
+                "().__class__.__base__": "`__base__` on line 1", "import os\nos._execvpe('x', [], {})": "`_execvpe` on line 2",
+                "open('.ddl/events.jsonl', 'w')": "`.ddl/events.jsonl` on line 1",
+                "import pathlib\npathlib.Path('/x/.ddl/mail').unlink()": "`/x/.ddl/mail` on line 2",
+                "import os\nos.remove(f'{a}/ddl-gate/grants/r.json')": "`/ddl-gate/grants/r.json` on line 2"}
+        for code, why in acts.items():
+            code += "\n# tools/ddl_gate_core.py"
+            for command in (write.format(code) + "python3 /tmp/s/edit.py", given.format("", code) + "echo done"):
+                with self.subTest(command=command):
+                    self.assertIn(refusal, said(command))
+                    self.assertIn("this one does not pass, for " + why, said(command))
+        for command in (write.format(edit) + "sh /tmp/s/edit.py", write.format(edit) + "/tmp/s/edit.py",
+                        given.format("", edit) + "G=tools/ddl_gate.py; python3 $G status",
+                        "D='tools/ddl_gate.py status'; python3 $D/x.py", "bash <<'EOF'\npython3 {}\nEOF\necho done".format(core),
+                        "cat <<'EOF' | python3 -\n" + edit + "\nEOF", "python3 -m runpy {}; echo \"$?\"".format(core),
+                        "python3 -c 'import os; os.system(\"x\")'; sed -n 1,3p {}; echo \"$?\"".format(core),
+                        "python3 - <<EOF\nopen('$X/ddl_gate.py')\nEOF"):
+            with self.subTest(command=command):
+                self.assertIn(refusal, said(command))
+
+    def test_a_wait_and_a_find_below_a_loops_word_only_read(self):
+        """`sleep` writes nothing, and a `find` that starts below a loop's word, or below a quoted variable, starts at
+        one path; a value that may hold a blank, or stand as a word of its own, may be an option of `find`."""
+        loop = 'for d in $(ls -td "$TMPDIR"x-*); do {}; done'
+        for command in ('sleep 45; ls "$TMPDIR"', loop.format('find $d/p -name "*.jsonl" | head -3'),
+                        loop.format('test -d $d/p && ls $d; tail -c 600 $d/e.txt 2>/dev/null; find ${d}/p/q -type f | wc -l'),
+                        'D=$(ls -d x-*); find "$D/p" -type f', "for d in a b; do sleep 1; find $d/p; done"):
+            with self.subTest(command=command):
+                self.assertTrue(ddl_gate.writes_nothing(command))
+        for command in (loop.format("find $d -type f"), loop.format("find $d/p -delete"), "D=$(cat a); find $D/p -type f",
+                        'for d in "$(cat a)"; do find $d/p; done', loop.format("d=$(cat a); find $d/p"),
+                        loop.format("read d; find $d/p"), "for REPLY in a; do read -r; find $REPLY/p; done",
+                        loop.format("sort $d/p"), "sleep 45; rm x", 'for d in "a -delete b"; do find $d/p; done'):
+            with self.subTest(command=command):
+                self.assertFalse(ddl_gate.writes_nothing(command))
+
+    def test_a_members_reads_of_the_store_pass_in_any_shape_and_its_writes_do_not(self):
+        """A member's call that names the grant store passes when each command only reads, with an unquoted glob, in a
+        loop or a test; a write there, a program that is no reader or a variable that moves the store does not."""
+        self.join("claude", "s-peer2", "peer-2")
+        store = shlex.quote(str(self.grants))
+        said = lambda command: json.dumps(self.shell_event("claude", "pre-tool-use", "s-peer2", command))
+        for command in ('grep -l "R-1" -r {0} --include=R-*.json',
+                        'D={0}; for f in $D/*.json; do echo "== $f"; ls -la "$f"; jq -r .id "$f"; grep -c x "$f"; done',
+                        'for r in R-1 R-2; do if [ -f {0}/$r.json ]; then jq . {0}/$r.json | head -5; fi; done',
+                        'echo "$TMPDIR"; for f in "$TMPDIR"/x-*; do echo "$f"; done', "n=$(ls {0} | wc -l); echo $n",
+                        "grep -rl x {0} > /tmp/found.txt",
+                        "cat {0}/r/report.md | tail -c +29001 | head -c 29000",  # a long report, read on
+                        "grep -n R-1 .ddl/events.jsonl | tail -3; D={0}/r; ls -la $D; wc $D/report.md; "
+                        "git log --oneline -3; shasum -a 256 $D/report.md",
+                        'ps -Ao pid,command | grep x | cut -c1-260; ls -ltd "$TMPDIR"ddl-x-* 2>/dev/null | head -5',
+                        # a read, then a command that takes nothing from it: each passes alone
+                        "grep -n x {0}/r/report.md; python3 - <<'EOF'\nprint(open('.ddl/table/pairs.jsonl').read())\nEOF",
+                        "cd tools && grep -n x {0}/r/report.md; python3 check_x.py source"):
+            with self.subTest(command=command):
+                self.assertNotIn("only the gate writes", said(command.format(store)))
+                self.assertNotIn('"deny"', said(command.format(store)))
+        for command in ("for f in {0}/*; do rm $f; done", "for f in {0}/*; do echo x > $f; done", "find {0} -delete",
+                        "find {0} -type f -exec python3 {{}} +", "DDL_GATE_GRANT_DIR=/tmp/x ls", "TMPDIR=/tmp/x; ls $TMPDIR",
+                        "HOME=/tmp/x ls {0}", "ls {0} | xargs rm", 'echo "$(cp a {0}/b)"', "sort -o {0}/x a*",
+                        "o='-o{0}/x'; sort $o a", "awk '{{print > \"{0}/x\"}}' a", "sed -n 'w {0}/x' a", "echo x > {0}/*",
+                        "f() {{ rm {0}/x; }}; f", "cd {0} && python3 x.py", "D={0}; cd $D; python3 x.py",
+                        "D={0}; python3 x.py $D", "ls {0} | python3 x.py", "ls {0}; python3 x.py $(ls {0})",
+                        "for f in {0}/*; do python3 x.py; done", "ls {0}; python3 - <<'EOF'\nopen('{0}/x', 'w')\nEOF",
+                        "ls {0}; TMPDIR=/tmp/x python3 x.py"):
+            with self.subTest(command=command):
+                self.assertIn('"deny"', said(command.format(store)))
 
     def test_keep_runs_in_a_linked_work_tree_it_is_given_and_a_peer_chaining_cd_is_told_to_give_it(self):
         """`keep --cwd <dir>` runs its command in a linked work tree of the project's repository (a Card's below the
@@ -17629,6 +20531,12 @@ class PeerMailTest(GrantAnswers):
         proc = self.subcommand(call[:2] + [str(self.outside)] + call[3:], cwd=self.root)
         self.assertEqual((proc.returncode, proc.stdout), (2, ""))
         self.assertIn("is neither the project's root or a directory inside it nor a linked work tree", proc.stderr)
+        # the refusal says how to run an earlier version with its output kept: as a linked work tree under the ledger
+        self.assertIn("git worktree add --detach .ddl/trees/<name> <commit>", proc.stderr)
+        self.assertIn("give `--cwd .ddl/trees/<name>` the same way", proc.stderr)  # keep's and validate's alike
+        self.assertIn("`git worktree remove .ddl/trees/<name>` after", proc.stderr)  # no force: edits left there stay
+        self.assertNotIn("--force", proc.stderr)
+        self.assertIn("git status --ignored", proc.stderr)  # the removal deletes files Git ignores without stopping
         self.assertEqual(len(events(self.root, kind="kept")), 2)
         # The hook decides the call as the command alone run from the directory it names.
         ident = self.granted(commands=["test"])
@@ -18092,6 +21000,14 @@ class WatchTest(GateTest):
                 self.assert_reason(self.shell(command), ddl_gate.RECEIPT_ONLY.format(
                     ddl_gate.shown(command, 80), ident, ddl_gate.NOTE_REPOSITORY, ddl_gate.NOTE_REPOSITORY,
                     ddl_gate.NOTE_LABEL))
+        for command in ("gh pr comment 3 --repo SnowLightPath/DDL --body Thanks", "gh pr close 3 -R SnowLightPath/DDL",
+                        "gh release create v9 --repo SnowLightPath/DDL"):
+            with self.subTest(command=command):
+                self.assert_reason(self.shell(command), ddl_gate.PUBLIC_WATCH_REASON.format(
+                    what="`{}`".format(ddl_gate.shown(command, 80)), repo=ddl_gate.NOTE_REPOSITORY,
+                    label=ddl_gate.NOTE_LABEL))
+                self.assert_allowed(self.shell(command, session="not-a-watch"))
+        self.assert_allowed(self.shell("gh pr view 3 --repo SnowLightPath/DDL"))
         elsewhere = json.loads(self.shell(label.replace("SnowLightPath/DDL", "acme/other")).stdout)
         self.assertEqual(elsewhere["hookSpecificOutput"]["permissionDecision"], "deny", elsewhere)
 
@@ -18119,6 +21035,13 @@ class WatchTest(GateTest):
             ddl_gate.ledger_event(self.own, "claude", "watch-1", "watch")
             self.assertFalse(ddl_gate.watch_silent(self.watch))
             self.assertIsNone(ddl_gate.live_watch(self.watched))  # a Watch is its own project's
+
+    def test_a_watchs_record_takes_a_made_card_only_when_the_output_names_one_card(self):
+        address = "https://github.com/acme/{}/issues/{}\n".format
+        for printed in (address("ddl-cards", 43) + address("ddl-cards", 12), address("ddl-cards", 44) * 2):
+            self.issue("post-tool-use", "What happened.", tool_response={"stdout": printed, "stderr": ""})
+        rows = (pathlib.Path(self.grants) / "watch" / "cards.jsonl").read_text().splitlines()
+        self.assertEqual([json.loads(line)["card"] for line in rows], [44])
 
     def test_a_card_raised_from_a_public_issue_goes_into_the_record_with_its_public_number(self):
         """From the Watch, and from the Turn lead of its project once the Watch is closed. Its mark names no watched
@@ -19208,6 +22131,26 @@ class ClockLineTest(GateTest):
             setting = {"zone": None, "minutes": 7 * 60}
             with mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": self.grants}):
                 self.assertIsNone(ddl_gate.clock_brief("2026-12-20", night, setting))
+
+
+class NetworkGitTest(unittest.TestCase):
+    """A git call that reaches the network is stopped when it outlasts its time, and leaves nothing open behind it:
+    the hook's error stream stays empty however slow the network is."""
+
+    def test_a_git_call_past_its_time_returns_nothing_and_leaves_no_pipe_open(self):
+        import gc
+        import warnings
+        folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        slow = folder / "git"
+        slow.write_text("#!/bin/sh\nsleep 5\n", encoding="utf-8")
+        slow.chmod(0o755)
+        path = str(folder) + os.pathsep + os.environ.get("PATH", "")
+        with mock.patch.dict(os.environ, {"PATH": path}), warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            self.assertIsNone(ddl_gate.network_git(str(folder), ("ls-remote", "origin"), 0.6))
+            gc.collect()
+        self.assertEqual([str(found.message) for found in caught if issubclass(found.category, ResourceWarning)], [])
 
 
 if __name__ == "__main__":

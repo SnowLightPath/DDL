@@ -19,7 +19,7 @@ bash DDL/bin/install.sh
 
 In the Codex GUI, DDL keeps its question open and waits for your answer.
 
-Use DDL's [model table](./docs/model-table.md) to choose a model and reasoning effort, or [compare quality and token use](./docs/benchmarks/results-page/).
+DDL's model table ([English](./docs/model-table.md), [日本語](./docs/ja/model-table.md)) says which models work as Aria, Sonata and Symphony; see [the pages they built](./docs/benchmarks/results-page/).
 
 ## First command
 

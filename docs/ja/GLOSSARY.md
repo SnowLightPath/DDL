@@ -7,7 +7,7 @@
 ## 翻訳・編集の方針
 
 - 節の名前とディレクティブ（Experience、Binding Decisions、Direction、`+++STOP` など）、検出の名前、`passed` のような印は訳しません。
-- DDL の名前（Turn、Draft、Stage、Watch、Card、Ruling、Delivery など）と、ラベルの Queued、Building、Try、Choose、Field、Away は英語のまま書き、カタカナや造語にしません。似た日本語の語とは別のものです。
+- DDL の名前（Turn、Draft、Stage、Watch、Card、Ruling、Delivery など）と、ラベルの Queued、Building、Choose、Field、Away は英語のまま書き、カタカナや造語にしません。似た日本語の語とは別のものです。
 - Git のことは Git の語（Issue、ブランチ、コミット、PR、マージ、main、タグ、プッシュ）で書きます。
 - 固有名詞、方法論の略語、ファイル名、識別子、参考文献の節は原文のまま書きます。
 - 見出しは日本語に訳します。ただし節の名前と固有名詞を含む見出しは残し、見出しの数と階層は英語版に合わせます。
@@ -257,7 +257,7 @@
 | pitch / proposal pitch / build pitch | ピッチ / 構想のピッチ / 実装のピッチ | 発表 | PR を見せて判断を聞く。前の英語は presentation |
 | decision（ピッチへの） | 判断 |  | 前の語は「答え」 |
 | Merge / Revise / Pass / Hold / Go | マージ / 修正 / 見送り / 保留 / 進める | 「直す」、「消す」、「待つ」 | Go は構想のピッチだけ。前の英語は Fix / Delete / Wait。記録の識別子 merge、fix、delete、wait は変えない |
-| Labels（contract のキー）/ Queued、Building、Try、Choose、Field、Away | Labels / Queued、Building、Try、Choose、Field、Away |  | 英字のまま書く |
+| Labels（contract のキー）/ Queued、Building、Choose、Field、Away | Labels / Queued、Building、Choose、Field、Away |  | 英字のまま書く |
 | Lead's call | Lead's call |  | 英字のまま書く |
 | Turn gate / Background gate / Release gate | Turn gate / Background gate / Release gate |  | 英字のまま書く |
 | Exit gate | Exit gate |  | 英字のまま書く |

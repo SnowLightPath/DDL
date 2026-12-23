@@ -31,573 +31,644 @@
 
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
-  <link rel="icon" href="data:,">
-  <title>Model benchmark</title>
+  <title>Model benchmark results</title>
   <style>
     :root {
       color-scheme: light;
-      /* The experience palette is embedded so the page can still open offline. */
-      --paper: #f2f7ff;
+      font-family: Inter, "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+      color: #222838;
+      background: #f5f6fb;
       --surface: #fff;
-      --ink: #292f36;
-      --muted: #565c64;
-      --line: #d4deea;
-      --accent: #5050b0;
-      --on-accent: #f4f1ff;
-      --accent-container: #dbe3ef;
-      --wash: #eaf1fb;
-      --dot: #3e5e80;
-      --error: #b41340;
-      --marker-size: 32px;
-      font-family: "Google Sans Flex", Roboto, "Noto Sans JP", system-ui, sans-serif;
-      color: var(--ink);
-      background: var(--paper);
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        color-scheme: dark;
-        --paper: #080f15;
-        --surface: #131a22;
-        --ink: #e8eef7;
-        --muted: #a5acb4;
-        --line: #424950;
-        --accent: #a5a5ff;
-        --on-accent: #211d80;
-        --accent-container: #232d37;
-        --wash: #1d272f;
-        --dot: #b4d4fd;
-        --error: #ffb2b9;
-      }
+      --muted: #515b72;
+      --line: #dce0eb;
+      --accent: #414399;
+      --accent-surface: #eeefff;
+      --frontier: #7626b3;
+      --point: #63748c;
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body { margin: 0; }
-    button { color: inherit; font: inherit; cursor: pointer; }
-    button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-    .wrap { width: min(100% - 2.5rem, 72rem); margin: auto; }
-    .top { border-bottom: 1px solid var(--line); }
-    .top .wrap { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 4rem; }
-    .brand { font-weight: 740; letter-spacing: .08em; }
-    .switch { display: inline-flex; flex-wrap: wrap; gap: .15rem; padding: .2rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--paper); }
-    .switch button { border: 0; border-radius: 1rem; padding: .4rem .7rem; background: transparent; color: var(--muted); font-size: .875rem; white-space: nowrap; }
-    .switch button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); font-weight: 650; }
-    main { padding: clamp(2rem, 6vw, 4.5rem) 0 3.5rem; }
-    .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 22rem); align-items: end; gap: 1.5rem; margin-bottom: 2.25rem; }
-    h1, h2, p { margin: 0; }
-    h1 { font-size: clamp(2.25rem, 6vw, 3.5625rem); font-weight: 500; letter-spacing: -.02em; line-height: 1.12; }
-    :lang(ja) h1 { font-size: clamp(1.9rem, 5.3vw, 3.6rem); letter-spacing: -.045em; }
-    .intro p { color: var(--muted); line-height: 1.55; }
-    .intro .lede { margin-top: .85rem; max-width: 36rem; }
-    .file-box { background: var(--wash); border: 1px solid var(--line); border-radius: 1.5rem; padding: 1rem; }
-    .choose { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 1.5rem; padding: .65rem .95rem; font-weight: 650; }
-    .choose:hover { box-shadow: 0 1px 3px #0003; }
-    #file-status { margin-top: .55rem; font-size: .875rem; overflow-wrap: anywhere; }
-    #file-status.error { color: var(--error); }
-    .panel { margin-bottom: 1.25rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--surface); overflow: hidden; }
-    .panel-header { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: .85rem; padding: 1.2rem clamp(1rem, 3vw, 1.6rem); }
-    h2 { font-size: 1.3rem; letter-spacing: -.035em; }
-    .subtle { color: var(--muted); font-size: .875rem; line-height: 1.5; }
-    .panel-header .subtle { margin-top: .25rem; }
-    .table-scroll { overflow: auto; }
-    .table-scroll:focus-visible { outline-offset: -3px; }
-    table { width: 100%; border-collapse: collapse; text-align: start; }
-    th, td { padding: .7rem clamp(.75rem, 2vw, 1.6rem); text-align: start; }
-    thead th { background: var(--wash); color: var(--muted); font-size: .8rem; font-weight: 650; white-space: nowrap; }
-    tbody tr + tr { border-top: 1px solid var(--line); }
-    tbody th { font-weight: 650; overflow-wrap: anywhere; min-width: 10rem; }
-    .host { display: block; margin-top: .15rem; font-size: .78rem; font-weight: 450; color: var(--muted); }
-    td.metric { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    thead .metric { text-align: end; }
-    .pass { color: var(--accent); font-weight: 650; }
-    .muted { color: var(--muted); }
-    .chart-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem); gap: 1.5rem; padding: 0 clamp(1rem, 3vw, 1.6rem) 1.35rem; }
-    .chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: 0 clamp(1rem, 3vw, 1.6rem) 1.15rem; }
-    .quality-filter { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .875rem; }
-    .quality-filter select { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: .8rem; padding: .45rem; }
-    #overview-best { display: flex; flex-wrap: wrap; gap: .55rem 1.4rem; margin: 0 1rem 1.3rem; padding: .8rem 1rem; background: var(--wash); border-radius: 1rem; }
-    #overview-best div { min-width: min(100%, 15rem); }
-    #overview-best dt { color: var(--muted); font-size: .8rem; }
-    #overview-best dd { margin: .2rem 0 0; font-size: .9rem; font-weight: 650; overflow-wrap: anywhere; }
-    .chart-label { font-size: .85rem; font-weight: 650; color: var(--muted); }
-    .chart-x-label { margin: 1.8rem 0 0 2.7rem; text-align: center; }
-    #plot { position: relative; margin: .9rem .95rem 0 2.7rem; height: clamp(13rem, 31vw, 20rem); border: solid var(--line); border-width: 0 0 1px 1px; }
-    .tick { position: absolute; color: var(--muted); pointer-events: none; font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .tick-y { width: 100%; top: var(--position); border-top: 1px solid var(--line); }
-    .tick-y span { position: absolute; right: calc(100% + .45rem); transform: translateY(-50%); }
-    .tick-x { height: 100%; top: 0; left: var(--position); border-left: 1px solid var(--line); }
-    .tick-x span { position: absolute; top: calc(100% + .35rem); transform: translateX(-50%); }
-    .point { position: absolute; display: grid; place-items: center; width: var(--marker-size); height: var(--marker-size); transform: translate(-50%, -50%); padding: 0; border: 0; border-radius: 50%; background: transparent; }
-    .point:focus-visible, .point:hover, .point[aria-pressed="true"] { z-index: 1; background: var(--accent-container); }
-    .point::after, .legend-shape { display: inline-block; width: .7rem; height: .7rem; background: var(--dot); border-radius: 50%; }
-    .point::after { content: ""; border: 1px solid var(--surface); }
-    .frontier::after, .legend-frontier { background: var(--accent); border-radius: .09rem; transform: rotate(45deg); }
-    .point.cluster { border: 2px solid var(--dot); background: var(--surface); color: var(--ink); font-size: .8rem; font-weight: 750; }
-    .point.cluster::after { content: none; }
-    .point.cluster.frontier { border-color: var(--accent); }
-    .point.cluster[aria-pressed="true"] { background: var(--accent-container); }
-    .chart-aside { align-self: start; border: 1px solid var(--line); border-radius: .75rem; padding: 1rem; overflow-wrap: anywhere; }
-    .chart-aside p + p { margin-top: .65rem; }
-    .legend { display: flex; align-items: center; gap: .55rem; font-size: .875rem; color: var(--muted); }
-    #point-detail { margin-top: .9rem; padding: .85rem 0 0; border-top: 1px solid var(--line); font-size: .875rem; }
-    #point-detail ul { margin: 0; padding: 0; list-style: none; }
-    #point-detail li + li { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); }
-    .empty { padding: 0 1rem 1.2rem; }
-    @media (max-width: 44rem) {
-      .intro, .chart-content { grid-template-columns: minmax(0, 1fr); }
-      .chart-content { gap: 1rem; }
+    button, select { font: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    header {
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .bar, main { width: min(70rem, calc(100% - 2rem)); margin-inline: auto; }
+    .bar {
+      min-height: 4rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand { color: var(--accent); font-weight: 750; }
+    .languages {
+      display: flex;
+      padding: .2rem;
+      gap: .2rem;
+      border: 1px solid var(--line);
+      border-radius: .6rem;
+    }
+    .languages button {
+      border: 0;
+      border-radius: .35rem;
+      background: transparent;
+      padding: .35rem .65rem;
+      color: var(--muted);
+    }
+    .languages button[aria-pressed="true"] {
+      color: var(--accent);
+      background: var(--accent-surface);
+      font-weight: 700;
+    }
+    main { padding-block: clamp(2rem, 5vw, 4.5rem); }
+    h1, h2, h3 { margin: 0; line-height: 1.18; }
+    h1 { font-size: clamp(2rem, 5.3vw, 3.6rem); letter-spacing: -.035em; }
+    h2 { font-size: 1.45rem; }
+    h3 { font-size: 1.1rem; }
+    .intro p, .chart p, #file-status { color: var(--muted); line-height: 1.55; }
+    .file-panel, .panel, .chart {
+      border: 1px solid var(--line);
+      border-radius: .85rem;
+      background: var(--surface);
+    }
+    .file-panel {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .65rem 1.2rem;
+      margin-top: 1.65rem;
+      padding: 1rem;
+    }
+    #choose-file {
+      border: 1px solid var(--accent);
+      border-radius: .5rem;
+      color: #fff;
+      background: var(--accent);
+      padding: .65rem .9rem;
+      font-weight: 700;
+    }
+    #file-status { margin: 0; overflow-wrap: anywhere; }
+    #file-status[data-state="error"] { color: #a02842; }
+    section { margin-top: 2rem; }
+    section > h2 { margin-bottom: .85rem; }
+    .table-wrap { overflow: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td {
+      padding: .8rem 1rem;
+      border-bottom: 1px solid var(--line);
+      vertical-align: baseline;
+    }
+    thead { color: var(--muted); background: #f8f9fc; font-size: .875rem; }
+    tbody th { font-weight: 650; }
+    tbody tr:last-child > * { border-bottom: 0; }
+    td { font-variant-numeric: tabular-nums; }
+    .unavailable { color: var(--muted); }
+    .reference { display: block; color: var(--muted); font-size: .8rem; font-weight: 500; }
+    .compare { padding: 1rem; }
+    .selectors { display: flex; flex-wrap: wrap; gap: .8rem; }
+    .selectors label { flex: 1 1 12rem; min-width: 0; font-weight: 650; }
+    select {
+      display: block;
+      width: 100%;
+      margin-top: .4rem;
+      border: 1px solid #8e97ac;
+      border-radius: .45rem;
+      background: var(--surface);
+      color: inherit;
+      padding: .55rem .65rem;
+    }
+    #outcome p { margin: .85rem 0 0; }
+    #outcome ul { margin: .85rem 0 0; padding-inline-start: 1.35rem; }
+    #outcome li { margin-block: .3rem; }
+    .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .chart { min-width: 0; padding: clamp(.8rem, 2.2vw, 1.25rem); }
+    .chart p { font-size: .875rem; }
+    .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.3rem; padding: 0; list-style: none; }
+    .legend li { display: flex; align-items: center; gap: .45rem; font-size: .875rem; }
+    .dot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; background: var(--point); }
+    .dot.frontier { border-radius: .12rem; transform: rotate(45deg); background: var(--frontier); }
+    .frontier-key {
+      display: inline-grid;
+      place-items: center;
+      width: 1.4rem;
+      background: linear-gradient(var(--frontier), var(--frontier)) center / 100% 3px no-repeat;
+    }
+    .axis-caption { display: block; margin: .85rem 0 .5rem; font-size: .8rem; font-weight: 650; }
+    .x-caption { margin: .4rem 0 0; text-align: center; }
+    .plot-wrap { padding: .4rem 1.45rem 1.8rem 2.8rem; }
+    .plot {
+      position: relative;
+      height: 12rem;
+      border-bottom: 1px solid #8e97ac;
+      border-left: 1px solid #8e97ac;
+    }
+    .grid-line { position: absolute; background: var(--line); pointer-events: none; }
+    .grid-line.x { top: 0; bottom: 0; width: 1px; }
+    .grid-line.y { right: 0; left: 0; height: 1px; }
+    .frontier-line {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .frontier-label {
+      position: absolute;
+      z-index: 1;
+      width: max-content;
+      max-width: min(12rem, 65%);
+      color: var(--frontier);
+      font-size: .74rem;
+      font-weight: 750;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+      text-shadow: -1px -1px var(--surface), 1px -1px var(--surface),
+        -1px 1px var(--surface), 1px 1px var(--surface);
+      pointer-events: none;
+    }
+    .frontier-label span { display: block; }
+    .tick { position: absolute; font-size: .7rem; color: var(--muted); white-space: nowrap; }
+    .tick.x { top: calc(100% + .55rem); transform: translateX(-50%); }
+    .tick.y { right: calc(100% + .5rem); transform: translateY(50%); }
+    .point {
+      position: absolute;
+      display: grid;
+      place-items: center;
+      width: 1.6rem;
+      height: 1.6rem;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: .25rem;
+      background: transparent;
+      transform: translate(-50%, 50%);
+    }
+    .point:is(:hover, :focus-visible, [aria-pressed="true"]) {
+      z-index: 2;
+      background: var(--accent-surface);
+      border-color: var(--accent);
+    }
+    .point .dot { outline: 2px solid var(--surface); }
+    .chart .point-detail { min-height: 2.75em; margin-bottom: 0; overflow-wrap: anywhere; }
+    @media (max-width: 43rem) {
+      .charts { grid-template-columns: 1fr; }
+      th, td { padding-inline: .65rem; }
     }
   </style>
 </head>
 <body>
-  <header class="top">
-    <div class="wrap">
-      <span class="brand">DDL</span>
-      <div class="switch" id="languages" role="group" aria-label="Language">
-        <button type="button" lang="en" value="en" aria-pressed="true">English</button>
-        <button type="button" lang="ja" value="ja" aria-pressed="false">日本語</button>
+  <header>
+    <div class="bar">
+      <span class="brand" data-text="brand">DDL benchmark</span>
+      <div class="languages" id="languages" role="group" aria-label="Language">
+        <button type="button" lang="en" data-language="en" aria-pressed="true">English</button>
+        <button type="button" lang="ja" data-language="ja" aria-pressed="false">日本語</button>
       </div>
     </div>
   </header>
-  <main class="wrap">
+  <main>
     <div class="intro">
-      <div>
-        <h1 data-label="title">Model benchmark</h1>
-        <p class="lede" data-label="intro">Compare reasoning effort, cost, and quality on the same DDL task.</p>
-      </div>
-      <div class="file-box">
-        <button type="button" class="choose" id="choose" data-label="open">Open results.json</button>
-        <input id="file" type="file" accept=".json,application/json" hidden>
-        <p id="file-status" role="status">Choose the benchmark results file from your device.</p>
-      </div>
+      <h1 data-text="title">Model benchmark results</h1>
+      <p data-text="intro">Find the lowest reasoning effort that completed the task and compare its cost and quality.</p>
     </div>
-    <noscript><p>This page uses JavaScript to read the results file. / 結果ファイルの読み込みには JavaScript が必要です。</p></noscript>
+    <div class="file-panel">
+      <input id="results-file" type="file" accept=".json,application/json" hidden>
+      <button id="choose-file" type="button" data-text="chooseFile">Choose results.json</button>
+      <p id="file-status" role="status" aria-live="polite">Choose the benchmark file from your device to see the results.</p>
+    </div>
+    <noscript><p>Enable JavaScript to view the benchmark results.</p></noscript>
     <div id="results" hidden>
-      <section class="panel" aria-labelledby="summary-title">
-        <div class="panel-header">
-          <div>
-            <h2 id="summary-title" data-label="summary">First passing effort</h2>
-            <p class="subtle" id="benchmark-meta"></p>
-          </div>
-        </div>
-        <div class="table-scroll" role="region" aria-labelledby="summary-title" tabindex="0">
-          <table aria-labelledby="summary-title">
-            <thead><tr>
-              <th scope="col" data-label="model">Model</th>
-              <th scope="col" data-label="firstEffort">Passes from</th>
-              <th scope="col" class="metric" data-label="tokens">Tokens</th>
-              <th scope="col" class="metric" data-label="seconds">Elapsed time</th>
-              <th scope="col" class="metric" data-label="quality">Quality</th>
-            </tr></thead>
+      <section aria-labelledby="summary-heading">
+        <h2 id="summary-heading" data-text="summary">Lowest passing effort by model</h2>
+        <div class="panel table-wrap" tabindex="0" role="region" aria-labelledby="summary-heading">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" data-text="model">Model</th>
+                <th scope="col" data-text="lowest">Lowest passing effort</th>
+                <th scope="col" data-text="tokens">Tokens</th>
+                <th scope="col" data-text="time">Elapsed time</th>
+                <th scope="col" data-text="quality">Quality</th>
+              </tr>
+            </thead>
             <tbody id="summary-rows"></tbody>
           </table>
         </div>
       </section>
-      <section class="panel" aria-labelledby="chart-title">
-        <div class="panel-header">
-          <div>
-            <h2 id="chart-title" data-label="chart">Compare runs</h2>
-            <p class="subtle" id="chart-intro"></p>
+      <section aria-labelledby="compare-heading">
+        <h2 id="compare-heading" data-text="compare">Explore a model and effort</h2>
+        <div class="panel compare">
+          <div class="selectors">
+            <label><span data-text="model">Model</span><select id="model"></select></label>
+            <label><span data-text="effort">Reasoning effort</span><select id="effort"></select></label>
           </div>
-        </div>
-        <div class="chart-controls">
-          <div class="switch" id="metrics" role="group" aria-label="Chart view">
-            <button type="button" value="overview" data-label="overview" aria-pressed="true">Overview</button>
-            <button type="button" value="tokens" data-label="tokenView" aria-pressed="false">Tokens vs. quality</button>
-            <button type="button" value="seconds" data-label="timeView" aria-pressed="false">Time vs. quality</button>
-          </div>
-          <label class="quality-filter" id="quality-filter"><span data-label="minQuality">Minimum quality</span>
-            <select id="quality-floor"><option value="" data-label="anyQuality">Any score</option></select>
-          </label>
-        </div>
-        <dl id="overview-best" hidden></dl>
-        <p id="chart-empty" class="subtle empty" hidden></p>
-        <div id="chart-content" class="chart-content">
-          <div>
-            <p class="chart-label" id="vertical-label">Elapsed time</p>
-            <div id="plot" role="group" aria-labelledby="chart-title cost-label vertical-label"></div>
-            <p class="chart-label chart-x-label" id="cost-label">Tokens</p>
-          </div>
-          <aside class="chart-aside">
-            <p class="legend"><span class="legend-shape legend-frontier" aria-hidden="true"></span><span data-label="frontier">Pareto frontier</span></p>
-            <p class="legend"><span class="legend-shape" aria-hidden="true"></span><span data-label="otherPass">Other passing runs</span></p>
-            <p class="subtle" data-label="selectPoint">Select a point to see its runs.</p>
-            <div id="point-detail" aria-live="polite"></div>
-          </aside>
+          <div id="outcome" aria-live="polite"></div>
         </div>
       </section>
-      <section class="panel" aria-labelledby="runs-title" id="runs-panel">
-        <div class="panel-header">
-          <div>
-            <h2 id="runs-title" data-label="runs">Results by effort</h2>
-            <p class="subtle" data-label="missingHint">A dash means the metric was not reported.</p>
-          </div>
-        </div>
-        <div class="table-scroll" role="region" aria-labelledby="runs-title" tabindex="0">
-          <table aria-labelledby="runs-title">
-            <thead><tr>
-              <th scope="col" data-label="model">Model</th>
-              <th scope="col" data-label="effort">Effort</th>
-              <th scope="col" data-label="result">Result</th>
-              <th scope="col" class="metric" data-label="tokens">Tokens</th>
-              <th scope="col" class="metric" data-label="seconds">Elapsed time</th>
-              <th scope="col" class="metric" data-label="quality">Quality</th>
-            </tr></thead>
-            <tbody id="run-rows"></tbody>
-          </table>
-        </div>
+      <section aria-labelledby="charts-heading">
+        <h2 id="charts-heading" data-text="tradeoffs">Cost and quality</h2>
+        <ul class="legend">
+          <li><span class="frontier-key" aria-hidden="true"><span class="dot frontier"></span></span><span data-text="frontier">Pareto frontier</span></li>
+          <li><span class="dot" aria-hidden="true"></span><span data-text="other">Other passing run</span></li>
+        </ul>
+        <div class="charts" id="charts"></div>
       </section>
     </div>
   </main>
   <script>
     "use strict";
 
-    const labels = {
+    const copy = {
       en: {
-        title: "Model benchmark", intro: "Compare reasoning effort, cost, and quality on the same DDL task.",
-        language: "Language", open: "Open results.json", chooseFile: "Choose the benchmark results file from your device.",
-        loading: "Reading results…", invalid: "Could not read benchmark results. Choose a valid results.json file.",
-        loaded: "Loaded", empty: "This file has no benchmark results.",
-        summary: "First passing effort", model: "Model", firstEffort: "Passes from", effort: "Effort", result: "Result",
-        tokens: "Tokens", seconds: "Elapsed time", quality: "Quality", chart: "Compare runs", chartView: "Chart view",
-        overview: "Overview", tokenView: "Tokens vs. quality", timeView: "Time vs. quality",
-        overviewIntro: "Find passing runs that meet your quality target. The bottom left uses fewer tokens and less time. A frontier run has no match with equal or better quality, equal or lower costs, and an improvement on at least one measure.",
-        minQuality: "Minimum quality", anyQuality: "Any score", fewestTokens: "Fewest tokens", fastest: "Shortest time", highestQuality: "Highest quality",
-        chartIntro: "A run is on the Pareto frontier if no other run costs less at the same or higher quality, or scores higher at the same cost.",
-        chartEmpty: "No passing runs have both quality and the selected cost.", overviewEmpty: "No passing runs with all three values meet the selected quality.",
-        frontier: "Pareto frontier", otherPass: "Other passing runs", selectPoint: "Select a mark to see its runs. A number shows how many runs overlap.",
-        runs: "Results by effort", missingHint: "A dash means the metric was not reported.",
-        pass: "Pass", fail: "Fail", refused: "Refused", timeout: "Timed out", incomplete: "Incomplete",
-        pending: "Pending", unmeasured: "Unmeasured", notCallable: "Unavailable", reference: "Reference",
-        untested: "Untested", noPass: "No passing run", min: "m", sec: "s"
+        brand: "DDL benchmark", language: "Language", title: "Model benchmark results",
+        intro: "Find the lowest reasoning effort that completed the task and compare its cost and quality.",
+        chooseFile: "Choose results.json", waiting: "Choose the benchmark file from your device to see the results.",
+        loading: "Reading the benchmark file…", loaded: "Loaded", empty: "This file has no model results.",
+        error: "Could not read the benchmark results. Choose a valid results.json and try again.",
+        summary: "Lowest passing effort by model", model: "Model", lowest: "Lowest passing effort",
+        tokens: "Tokens", time: "Elapsed time", quality: "Quality", compare: "Explore a model and effort",
+        effort: "Reasoning effort", noEffort: "No efforts listed", unavailable: "Unavailable",
+        reference: "Reference", pending: "Pending", unmeasured: "Unmeasured",
+        notCallable: "Unavailable to run", noPass: "No recorded pass", pass: "Completed",
+        fail: "Did not complete", noResult: "No measurement for this effort.",
+        tradeoffs: "Cost and quality", tokenChart: "Tokens vs. quality", timeChart: "Time vs. quality",
+        timeAxis: "Elapsed time (seconds)", frontier: "Pareto frontier", other: "Other passing run",
+        noPoints: "No passing runs with both measurements.", choosePoint: "Select a point to see its runs.",
+        min: " min", sec: " sec"
       },
       ja: {
-        title: "モデルベンチマーク", intro: "同じ DDL タスクでの推論強度、コスト、品質を比較できます。",
-        language: "表示言語", open: "results.json を開く", chooseFile: "端末に保存したベンチマーク結果ファイルを選んでください。",
-        loading: "結果を読み込み中…", invalid: "結果を読み込めませんでした。有効な results.json を選んでください。",
-        loaded: "読み込み済み", empty: "このファイルにベンチマーク結果はありません。",
-        summary: "完了できた最低推論強度", model: "モデル", firstEffort: "最低推論強度", effort: "推論強度", result: "結果",
-        tokens: "トークン数", seconds: "所要時間", quality: "品質", chart: "実行結果を比較", chartView: "グラフの表示",
-        overview: "全体比較", tokenView: "トークンと品質", timeView: "時間と品質",
-        overviewIntro: "必要な品質を満たす実行を探せます。左下ほどトークンが少なく、時間が短い結果です。3 指標すべてで同等以上かつ、どれか一つでも優れる別の実行がなければ、パレートフロンティアに入ります。",
-        minQuality: "品質の下限", anyQuality: "指定なし", fewestTokens: "最少トークン", fastest: "最短時間", highestQuality: "最高品質",
-        chartIntro: "同等以上の品質でコストが低い結果も、同じコストで品質が高い結果もない点が、パレートフロンティアです。",
-        chartEmpty: "品質と選択中のコストが両方そろった完了結果はありません。", overviewEmpty: "3 指標がそろい、指定した品質を満たす完了結果はありません。",
-        frontier: "パレートフロンティア", otherPass: "その他の完了結果", selectPoint: "印を選ぶと実行結果を確認できます。数字は、重なっている実行の件数です。",
-        runs: "推論強度別の結果", missingHint: "「—」は値が記録されていない項目です。",
-        pass: "完了", fail: "未完了", refused: "拒否", timeout: "時間切れ", incomplete: "未完了",
-        pending: "計測待ち", unmeasured: "未計測", notCallable: "利用不可", reference: "参考値",
-        untested: "未試行", noPass: "完了した試行なし", min: "分", sec: "秒"
+        brand: "DDL ベンチマーク", language: "表示言語", title: "モデルのベンチマーク結果",
+        intro: "タスクを完了した最低の推論レベルを確認し、コストと品質を比較できます。",
+        chooseFile: "results.json を選択", waiting: "端末からベンチマーク結果のファイルを選択してください。",
+        loading: "ベンチマーク結果を読み込み中…", loaded: "読み込み完了", empty: "このファイルにモデルの結果はありません。",
+        error: "結果を読み込めませんでした。有効な results.json を選び直してください。",
+        summary: "モデル別の最低成功レベル", model: "モデル", lowest: "最低成功レベル",
+        tokens: "トークン数", time: "所要時間", quality: "品質", compare: "モデルと推論レベルを選ぶ",
+        effort: "推論レベル", noEffort: "推論レベルの記録なし", unavailable: "データなし",
+        reference: "参考", pending: "測定待ち", unmeasured: "未測定",
+        notCallable: "実行不可", noPass: "成功の記録なし", pass: "完了",
+        fail: "未完了", noResult: "この推論レベルの測定結果はありません。",
+        tradeoffs: "コストと品質", tokenChart: "トークン数と品質", timeChart: "所要時間と品質",
+        timeAxis: "所要時間（秒）", frontier: "パレートフロンティア", other: "その他の成功",
+        noPoints: "両方の測定値がそろった成功結果はありません。", choosePoint: "点を選ぶと対応する結果を確認できます。",
+        min: "分", sec: "秒"
       }
     };
-
-    const get = id => document.getElementById(id);
-    const label = key => Object.hasOwn(labels[language], key) ? labels[language][key] : key;
-    const present = value => typeof value === "string" && value.trim().length > 0;
     const metrics = ["tokens", "seconds", "quality"];
-    const chartViews = {
-      overview: { x: "tokens", y: "seconds", measures: metrics },
-      tokens: { x: "tokens", y: "quality", measures: ["tokens", "quality"] },
-      seconds: { x: "seconds", y: "quality", measures: ["seconds", "quality"] }
+    const charts = [
+      { cost: "tokens", title: "tokenChart", axis: "tokens" },
+      { cost: "seconds", title: "timeChart", axis: "timeAxis" }
+    ];
+    const chartObservers = [];
+    const state = {
+      language: "en", fileStatus: "waiting", fileName: "", rows: [], model: 0, effort: "", points: new Map()
     };
-    const missing = "—";
-    let language = "en";
-    let view = "overview";
-    let qualityFloor = "";
-    let fileState = "chooseFile";
-    let fileName = "";
-    let request = 0;
-    let benchmark = null;
-    let activePoint = null;
+    const byId = id => document.getElementById(id);
+    const t = key => copy[state.language][key];
+    const isName = value => typeof value === "string" && value.trim() !== "";
+    const number = value => new Intl.NumberFormat(state.language, { maximumSignificantDigits: 12 }).format(value);
 
-    function element(tag, className, text) {
+    function element(tag, text, className) {
       const node = document.createElement(tag);
-      if (className) node.className = className;
       if (text !== undefined) node.textContent = text;
+      if (className) node.className = className;
       return node;
     }
 
-    function array(value, valid) {
-      if (!Array.isArray(value) || !value.every(valid)) throw new Error("Invalid benchmark format");
-      return value;
-    }
-
-    function readBenchmark(data) {
-      const rows = array(data?.rows, row => present(row?.model)).map(row => {
-        const pairs = array(row.pairs ?? [], pair => present(pair?.effort) && present(pair.result));
-        const efforts = array(row.efforts ?? [], present);
-        const order = [...new Set([...efforts, ...pairs.map(pair => pair.effort)])];
-        const runs = order.flatMap(effort => {
-          const attempts = pairs.filter(pair => pair.effort === effort);
-          return attempts.length ? attempts : [{ effort, result: "untested" }];
-        });
-        return { model: row.model, host: row.host, status: row.status, runs,
-          first: runs.find(run => run.result === "pass") };
+    function parseResults(text) {
+      const data = JSON.parse(text);
+      if (!Array.isArray(data?.rows)) throw new Error("rows must be an array");
+      const notCallable = data.notCallable ?? [];
+      if (!Array.isArray(notCallable) || !notCallable.every(isName)) {
+        throw new Error("notCallable must list model names");
+      }
+      const rows = data.rows.map(row => {
+        if (!isName(row?.model) || !Array.isArray(row.efforts) || !row.efforts.every(isName) ||
+            !Array.isArray(row.pairs) || !row.pairs.every(pair => isName(pair?.effort) && isName(pair.result))) {
+          throw new Error("each model must list its efforts and recorded outcomes");
+        }
+        const efforts = [...new Set([...row.efforts, ...row.pairs.map(pair => pair.effort)])];
+        const lowest = efforts.find(effort => row.pairs.some(pair => pair.effort === effort && pair.result === "pass"));
+        const firstPass = row.pairs.find(pair => pair.effort === lowest && pair.result === "pass");
+        return { model: row.model, status: row.status, efforts, pairs: row.pairs, firstPass };
       });
-      const unavailable = array(data.notCallable ?? [], present);
-      for (const model of new Set(unavailable)) {
-        if (!rows.some(row => row.model === model)) rows.push({ model, status: "notCallable", runs: [] });
+      const listed = new Set(rows.map(row => row.model));
+      for (const model of new Set(notCallable)) {
+        if (!listed.has(model)) rows.push({ model, status: "notCallable", efforts: [], pairs: [] });
       }
-      return { rows, generated: data.generated, problem: data.problem };
+      return rows;
     }
 
-    function number(value, compact = false) {
-      return new Intl.NumberFormat(language, compact ? { notation: "compact", maximumFractionDigits: 1 }
-        : { maximumFractionDigits: 6 }).format(value);
+    function hasMeasurement(run, metric) {
+      const value = run?.[metric];
+      return Number.isFinite(value) && (metric === "quality" || value >= 0);
     }
 
-    function elapsed(seconds) {
-      const minutes = Math.floor(seconds / 60);
-      const remainder = seconds % 60;
-      const parts = [];
-      if (minutes) parts.push(number(minutes) + label("min"));
-      if (remainder || !minutes) parts.push(number(remainder) + label("sec"));
-      return parts.join(language === "ja" ? "" : " ");
+    function measurement(run, metric) {
+      if (!hasMeasurement(run, metric)) return t("unavailable");
+      const value = run[metric];
+      if (metric !== "seconds") return number(value);
+      const minutes = Math.floor(value / 60);
+      const seconds = value % 60;
+      if (minutes === 0) return number(seconds) + t("sec");
+      const duration = number(minutes) + t("min");
+      if (seconds === 0) return duration;
+      return duration + " " + number(seconds) + t("sec");
     }
 
-    function hasMetric(value) {
-      return Number.isFinite(value) && value >= 0;
+    function modelStatus(row) {
+      if (["pending", "unmeasured", "notCallable"].includes(row.status)) return t(row.status);
+      return t("noPass");
     }
 
-    function metric(value, key) {
-      if (!hasMetric(value)) return missing;
-      return key === "seconds" ? elapsed(value) : number(value);
-    }
-
-    function tableRow(row, values) {
-      const name = element("th", "", row.model);
-      name.scope = "row";
-      const context = [row.host, row.status === "reference" ? label("reference") : ""].filter(present);
-      if (context.length) name.append(element("span", "host", context.join(" · ")));
-      const tr = element("tr");
-      tr.append(name, ...values);
-      return tr;
-    }
-
-    function metricCells(run) {
-      return metrics.map(key => element("td", "metric", metric(run?.[key], key)));
-    }
-
-    function showTables(rows) {
-      get("summary-rows").replaceChildren(...rows.map(row => {
-        const status = ["notCallable", "pending", "unmeasured"].includes(row.status) ? row.status : "noPass";
-        return tableRow(row, [element("td", row.first ? "pass" : "muted", row.first?.effort ?? label(status)),
-          ...metricCells(row.first)]);
-      }));
-      const details = rows.flatMap(row => row.runs.map(run => tableRow(row, [
-        element("td", "", run.effort), element("td", run.result === "pass" ? "pass" : "muted", label(run.result)),
-        ...metricCells(run)
-      ])));
-      get("run-rows").replaceChildren(...details);
-      get("runs-panel").hidden = !details.length;
-    }
-
-    function getPoints(rows, chartView, floor) {
-      const { x, y, measures } = chartView;
-      const points = [];
-      for (const row of rows) {
-        for (const run of row.runs) {
-          if (run.result !== "pass" || !measures.every(key => hasMetric(run[key])) || run.quality < floor) continue;
-          points.push({ ...run, model: row.model, host: row.host, status: row.status, id: points.length });
+    function renderSummary() {
+      const rows = state.rows.map(row => {
+        const tableRow = element("tr");
+        const name = element("th", row.model);
+        name.scope = "row";
+        if (row.status === "reference") name.append(element("span", t("reference"), "reference"));
+        const pass = row.firstPass;
+        tableRow.append(name, element("td", pass?.effort ?? modelStatus(row), pass ? "" : "unavailable"));
+        for (const metric of metrics) {
+          tableRow.append(element("td", measurement(pass, metric), hasMeasurement(pass, metric) ? "" : "unavailable"));
         }
-      }
-      for (const point of points) {
-        point.frontier = !points.some(other => {
-          const improvement = key => key === "quality" ? other[key] - point[key] : point[key] - other[key];
-          return measures.every(key => improvement(key) >= 0) && measures.some(key => improvement(key) > 0);
-        });
-      }
-      return points.sort((a, b) => a[x] - b[x] || (y === "quality" ? b[y] - a[y] : a[y] - b[y]));
+        return tableRow;
+      });
+      byId("summary-rows").replaceChildren(...rows);
     }
 
-    function scale(minimum, maximum) {
-      const roughStep = (maximum - minimum) / 4;
-      const unit = 10 ** Math.floor(Math.log10(roughStep));
-      const step = [1, 2, 5, 10].find(multiplier => multiplier >= roughStep / unit) * unit;
-      const start = Math.floor(minimum / step);
-      const end = Math.ceil(maximum / step);
-      return {
-        ticks: Array.from({ length: end - start + 1 }, (_, index) => (start + index) * step),
-        percent: value => 100 * (value / step - start) / (end - start)
-      };
-    }
-
-    function tick(axis, position, text) {
-      const node = element("div", `tick tick-${axis}`);
-      node.style.setProperty("--position", `${position}%`);
-      node.setAttribute("aria-hidden", "true");
-      node.append(element("span", "", text));
+    function option(value, label) {
+      const node = element("option", label);
+      node.value = value;
       return node;
     }
 
-    function runName(run) {
-      const context = [run.host, run.status === "reference" ? label("reference") : ""].filter(present).join(" · ");
-      return `${run.model} · ${run.effort}${context ? ` (${context})` : ""}`;
+    function renderSelection() {
+      const row = state.rows[state.model];
+      const effort = byId("effort");
+      effort.replaceChildren(...row.efforts.map(name => option(name, name)));
+      effort.disabled = row.efforts.length === 0;
+      if (effort.disabled) effort.append(option("", t("noEffort")));
+      effort.value = state.effort;
+      const recorded = row.pairs.filter(pair => pair.effort === state.effort);
+      const status = row.efforts.length === 0 ? modelStatus(row) : t("noResult");
+      byId("outcome").replaceChildren(recorded.length ? runDetails(recorded) : element("p", status));
     }
 
-    function showBest(points) {
-      const best = get("overview-best");
-      best.hidden = view !== "overview" || !points.length;
-      if (best.hidden) return;
-      const comparisons = [["tokens", "fewestTokens", Math.min], ["seconds", "fastest", Math.min], ["quality", "highestQuality", Math.max]];
-      best.replaceChildren(...comparisons.map(([key, title, bestOf]) => {
-        const value = bestOf(...points.map(point => point[key]));
-        const runs = points.filter(point => point[key] === value).map(runName);
-        const entry = element("div");
-        entry.append(element("dt", "", `${label(title)} · ${metric(value, key)}`), element("dd", "", runs.join(" / ")));
-        return entry;
-      }));
-    }
-
-    function groupOverlapping(points, width, height, markerSize) {
-      // Merge hit areas in screen coordinates so zoom and narrower layouts also stay selectable.
-      const groups = [];
-      for (const point of points) {
-        const matches = groups.filter(group => group.some(other => {
-          const dx = (point.x - other.x) * width / 100;
-          const dy = (point.y - other.y) * height / 100;
-          return Math.hypot(dx, dy) < markerSize;
-        }));
-        for (const group of matches) groups.splice(groups.indexOf(group), 1);
-        groups.push([point, ...matches.flat()]);
+    function runDetails(recorded) {
+      const labels = ["tokens", "time", "quality"];
+      const list = element("ul");
+      for (const run of recorded) {
+        const values = metrics.map((metric, index) => t(labels[index]) + " " + measurement(run, metric));
+        list.append(element("li", [t(run.result === "pass" ? "pass" : "fail"), ...values].join(" · ")));
       }
-      return groups;
+      return list;
     }
 
-    function showChart(rows) {
-      const combined = view === "overview";
-      const chartView = chartViews[view];
-      const points = getPoints(rows, chartView, combined ? Number(qualityFloor) : 0);
-      get("chart-intro").textContent = label(combined ? "overviewIntro" : "chartIntro");
-      get("quality-filter").hidden = !combined;
-      get("chart-empty").hidden = !!points.length;
-      get("chart-empty").textContent = label(combined ? "overviewEmpty" : "chartEmpty");
-      get("chart-content").hidden = !points.length;
-      showBest(points);
-      if (!points.length) return;
-
-      const x = scale(0, Math.max(4, ...points.map(point => point[chartView.x])));
-      const high = Math.max(...points.map(point => point[chartView.y]));
-      const low = combined ? 0 : Math.min(...points.map(point => point[chartView.y]));
-      const padding = Math.max((high - low) / 10, 1);
-      const y = scale(Math.max(0, low - padding), high + padding);
-      const plot = get("plot");
-      get("cost-label").textContent = label(chartView.x);
-      get("vertical-label").textContent = label(chartView.y);
-      const axisLabel = (value, key) => key === "tokens" ? number(value, true) : metric(value, key);
-      plot.replaceChildren(
-        ...y.ticks.map(value => tick("y", 100 - y.percent(value), axisLabel(value, chartView.y))),
-        ...x.ticks.map(value => tick("x", x.percent(value), axisLabel(value, chartView.x)))
-      );
-
-      for (const point of points) {
-        point.x = x.percent(point[chartView.x]);
-        point.y = 100 - y.percent(point[chartView.y]);
-      }
-      const markerSize = Number.parseFloat(getComputedStyle(plot).getPropertyValue("--marker-size"));
-      const groups = groupOverlapping(points, plot.clientWidth, plot.clientHeight, markerSize);
-      const markers = new Map();
-      function showGroup(group) {
-        activePoint = group[0].id;
-        for (const [members, button] of markers) button.setAttribute("aria-pressed", String(members === group));
-        const list = element("ul");
-        for (const point of group) {
-          const item = element("li");
-          const values = metrics.map(key => `${label(key)} ${metric(point[key], key)}`).join(" · ");
-          item.append(element("strong", "", runName(point)), element("p", "subtle", values));
-          if (point.frontier) item.append(element("p", "pass", label("frontier")));
-          list.append(item);
+    function chartPoints(cost) {
+      const groups = new Map();
+      for (const row of state.rows) {
+        for (const pair of row.pairs) {
+          if (pair.result !== "pass" || !hasMeasurement(pair, cost) || !hasMeasurement(pair, "quality")) continue;
+          const x = pair[cost];
+          const y = pair.quality;
+          const key = JSON.stringify([x, y]);
+          if (!groups.has(key)) groups.set(key, { key, x, y, runs: [] });
+          groups.get(key).runs.push({ model: row.model, effort: pair.effort });
         }
-        get("point-detail").replaceChildren(list);
       }
+      const points = [...groups.values()].sort((a, b) => a.x - b.x || b.y - a.y);
+      let bestQuality = -Infinity;
+      // Equal coordinates share a point. Within a cost, the best quality comes first.
+      for (const point of points) {
+        point.frontier = point.y > bestQuality;
+        bestQuality = Math.max(bestQuality, point.y);
+      }
+      return points;
+    }
 
-      for (const group of groups) {
-        const frontier = group.find(point => point.frontier);
-        const anchor = frontier ?? group[0];
-        const button = element("button", `point${frontier ? " frontier" : ""}${group.length > 1 ? " cluster" : ""}`,
-          group.length > 1 ? number(group.length) : undefined);
+    function axis(values, costAxis) {
+      let low = values.reduce((minimum, value) => Math.min(minimum, value), Infinity);
+      let high = values.reduce((maximum, value) => Math.max(maximum, value), -Infinity);
+      if (low === high) {
+        const padding = Math.abs(low) / 10 || 1;
+        low -= padding;
+        high += padding;
+      }
+      if (costAxis) low = Math.max(0, low);
+      const range = high - low;
+      const unit = 10 ** Math.floor(Math.log10(range / 4));
+      const step = [1, 2, 2.5, 5, 10].find(value => value * unit >= range / 4) * unit;
+      const start = Math.floor(low / step);
+      const end = Math.ceil(high / step);
+      const ticks = Array.from({ length: end - start + 1 }, (_, index) => (start + index) * step);
+      return { ticks, position: value => (value / step - start) * 100 / (end - start) };
+    }
+
+    function addGrid(plot, scale, dimension) {
+      const edge = dimension === "x" ? "left" : "bottom";
+      for (const value of scale.ticks) {
+        const rule = element("div", undefined, "grid-line " + dimension);
+        const label = element("span", number(value), "tick " + dimension);
+        rule.style[edge] = label.style[edge] = scale.position(value) + "%";
+        rule.setAttribute("aria-hidden", "true");
+        label.setAttribute("aria-hidden", "true");
+        plot.append(rule, label);
+      }
+    }
+
+    function drawFrontier(canvas, positions, width, height, color) {
+      const ratio = globalThis.devicePixelRatio || 1;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      context.scale(ratio, ratio);
+      context.lineWidth = 4;
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      context.strokeStyle = color;
+      const [first, ...rest] = positions;
+      context.beginPath();
+      context.moveTo(first.x, first.y);
+      for (const point of rest) context.lineTo(point.x, point.y);
+      context.stroke();
+    }
+
+    function placeFrontierLabels(positions, width, height) {
+      const occupied = [];
+      const gap = 12;
+      for (const { label, x, y } of positions) {
+        const w = label.offsetWidth;
+        const h = label.offsetHeight;
+        const middle = Math.max(0, Math.min(height - h, y - h / 2));
+        const centered = Math.max(0, Math.min(width - w, x - w / 2));
+        const candidates = [
+          { left: x + gap, top: middle },
+          { left: x - gap - w, top: middle },
+          { left: centered, top: y - gap - h },
+          { left: centered, top: y + gap }
+        ];
+        const fits = ({ left, top }) => left >= 0 && top >= 0 && left + w <= width && top + h <= height;
+        const overlaps = ({ left, top }) => occupied.some(box =>
+          left < box.right + 2 && left + w + 2 > box.left && top < box.bottom + 2 && top + h + 2 > box.top
+        );
+        const chosen = candidates.find(box => fits(box) && !overlaps(box)) ?? candidates.find(fits) ??
+          { left: centered, top: middle };
+        label.style.left = chosen.left + "px";
+        label.style.top = chosen.top + "px";
+        occupied.push({ ...chosen, right: chosen.left + w, bottom: chosen.top + h });
+      }
+    }
+
+    function addFrontier(plot, points, xAxis, yAxis) {
+      const frontier = points.filter(point => point.frontier);
+      const canvas = frontier.length > 1 ? element("canvas", undefined, "frontier-line") : null;
+      if (canvas) {
+        canvas.setAttribute("aria-hidden", "true");
+        plot.append(canvas);
+      }
+      const marks = frontier.map(point => {
+        const label = element("span", undefined, "frontier-label");
+        // The point button already announces these names together with the efforts.
+        label.setAttribute("aria-hidden", "true");
+        for (const name of new Set(point.runs.map(run => run.model))) label.append(element("span", name));
+        plot.append(label);
+        return { label, x: xAxis.position(point.x) / 100, y: 1 - yAxis.position(point.y) / 100 };
+      });
+      const observer = new ResizeObserver(() => {
+        const { clientWidth: width, clientHeight: height } = plot;
+        if (!width || !height) return;
+        const positions = marks.map(mark => ({ label: mark.label, x: mark.x * width, y: mark.y * height }));
+        if (canvas) drawFrontier(canvas, positions, width, height, getComputedStyle(plot).getPropertyValue("--frontier"));
+        placeFrontierLabels(positions, width, height);
+      });
+      observer.observe(plot);
+      chartObservers.push(observer);
+    }
+
+    function renderChart({ cost, title, axis: axisLabel }) {
+      const card = element("article", undefined, "chart");
+      card.append(element("h3", t(title)));
+      const points = chartPoints(cost);
+      if (!points.length) {
+        card.append(element("p", t("noPoints")));
+        return card;
+      }
+      const frame = element("div", undefined, "plot-wrap");
+      const plot = element("div", undefined, "plot");
+      const detail = element("p", t("choosePoint"), "point-detail");
+      detail.setAttribute("aria-live", "polite");
+      const x = axis(points.map(point => point.x), true);
+      const y = axis(points.map(point => point.y), false);
+      addGrid(plot, x, "x");
+      addGrid(plot, y, "y");
+      addFrontier(plot, points, x, y);
+      const buttons = [];
+      for (const point of points) {
+        const status = t(point.frontier ? "frontier" : "other");
+        const metrics = t(axisLabel) + " " + number(point.x) + " · " + t("quality") + " " + number(point.y);
+        const runs = point.runs.map(run => run.model + " · " + run.effort);
+        const label = [runs.join(" / "), metrics, status].join(" · ");
+        const button = element("button", undefined, "point");
+        const dot = element("span", undefined, point.frontier ? "dot frontier" : "dot");
+        dot.setAttribute("aria-hidden", "true");
         button.type = "button";
-        button.style.left = `${anchor.x}%`;
-        button.style.top = `${anchor.y}%`;
-        const description = group.map(runName).join(" / ");
-        button.title = description;
-        button.setAttribute("aria-label", description);
-        button.addEventListener("click", () => showGroup(group));
-        markers.set(group, button);
+        button.title = label;
+        button.setAttribute("aria-label", label);
+        button.style.left = x.position(point.x) + "%";
+        button.style.bottom = y.position(point.y) + "%";
+        button.append(dot);
+        const selected = state.points.get(cost) === point.key;
+        button.setAttribute("aria-pressed", String(selected));
+        if (selected) detail.textContent = label;
+        button.addEventListener("click", () => {
+          state.points.set(cost, point.key);
+          for (const peer of buttons) peer.setAttribute("aria-pressed", String(peer === button));
+          detail.textContent = label;
+        });
+        buttons.push(button);
         plot.append(button);
       }
-      showGroup(groups.find(group => group.some(point => point.id === activePoint)) ?? groups[0]);
+      frame.append(plot);
+      card.append(element("span", t("quality"), "axis-caption"), frame,
+        element("span", t(axisLabel), "axis-caption x-caption"), detail);
+      return card;
+    }
+
+    function renderFileStatus() {
+      const status = byId("file-status");
+      status.dataset.state = state.fileStatus;
+      status.textContent = state.fileStatus === "loaded" ? t("loaded") + " · " + state.fileName : t(state.fileStatus);
     }
 
     function render() {
-      document.documentElement.lang = language;
-      document.title = label("title");
-      for (const node of document.querySelectorAll("[data-label]")) node.textContent = label(node.dataset.label);
-      for (const [id, value, groupLabel] of [["languages", language, "language"], ["metrics", view, "chartView"]]) {
-        get(id).setAttribute("aria-label", label(groupLabel));
-        for (const button of get(id).querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.value === value));
+      for (const observer of chartObservers.splice(0)) observer.disconnect();
+      document.documentElement.lang = state.language;
+      document.title = t("title");
+      byId("languages").setAttribute("aria-label", t("language"));
+      for (const node of document.querySelectorAll("[data-text]")) node.textContent = t(node.dataset.text);
+      for (const button of document.querySelectorAll("[data-language]")) {
+        button.setAttribute("aria-pressed", String(button.dataset.language === state.language));
       }
-
-      const status = get("file-status");
-      status.classList.toggle("error", fileState === "invalid");
-      status.textContent = fileState === "loaded" ? `${label(fileState)} · ${fileName}` : label(fileState);
-      get("results").hidden = fileState !== "loaded";
-      if (fileState !== "loaded") return;
-
-      get("benchmark-meta").textContent = [benchmark.problem, benchmark.generated].filter(present).join(" · ");
-      showTables(benchmark.rows);
-      const scores = [...new Set(benchmark.rows.flatMap(row => row.runs)
-        .filter(run => run.result === "pass" && hasMetric(run.quality)).map(run => run.quality))].sort((a, b) => a - b);
-      get("quality-floor").replaceChildren(...["", ...scores].map(score => {
-        const option = element("option", "", score === "" ? label("anyQuality") : number(score));
-        option.value = score;
-        return option;
-      }));
-      get("quality-floor").value = qualityFloor;
-      showChart(benchmark.rows);
+      renderFileStatus();
+      byId("results").hidden = state.fileStatus !== "loaded";
+      if (state.fileStatus !== "loaded") return;
+      renderSummary();
+      const model = byId("model");
+      model.replaceChildren(...state.rows.map((row, index) => option(String(index), row.model)));
+      model.value = String(state.model);
+      renderSelection();
+      byId("charts").replaceChildren(...charts.map(renderChart));
     }
 
-    get("languages").addEventListener("click", event => {
-      if (!Object.hasOwn(labels, event.target.value)) return;
-      language = event.target.value;
-      render();
-    });
-    get("metrics").addEventListener("click", event => {
-      if (!Object.hasOwn(chartViews, event.target.value)) return;
-      view = event.target.value;
-      activePoint = null;
-      render();
-    });
-    get("quality-floor").addEventListener("change", event => {
-      qualityFloor = event.target.value;
-      activePoint = null;
-      showChart(benchmark.rows);
-    });
-    new ResizeObserver(() => {
-      if (fileState === "loaded") showChart(benchmark.rows);
-    }).observe(get("plot"));
-    get("choose").addEventListener("click", () => get("file").click());
-    get("file").addEventListener("change", async event => {
-      const file = event.target.files[0];
+    function selectModel(index) {
+      state.model = index;
+      const row = state.rows[index];
+      state.effort = row?.firstPass?.effort ?? row?.efforts[0] ?? "";
+    }
+
+    const fileInput = byId("results-file");
+    let fileRead = 0;
+    byId("choose-file").addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", async () => {
+      const [file] = fileInput.files;
       if (!file) return;
-      event.target.value = "";
-      const current = ++request;
-      fileState = "loading";
+      fileInput.value = "";
+      const read = ++fileRead;
+      state.fileStatus = "loading";
       render();
       try {
-        const data = readBenchmark(JSON.parse(await file.text()));
-        if (current !== request) return;
-        benchmark = data;
-        fileName = file.name;
-        activePoint = null;
-        qualityFloor = "";
-        fileState = data.rows.length ? "loaded" : "empty";
+        const rows = parseResults(await file.text());
+        if (read !== fileRead) return;
+        state.rows = rows;
+        state.fileStatus = rows.length ? "loaded" : "empty";
+        state.fileName = file.name;
+        state.points.clear();
+        selectModel(0);
       } catch {
-        if (current !== request) return;
-        fileState = "invalid";
+        if (read !== fileRead) return;
+        state.fileStatus = "error";
       }
       render();
     });
+    byId("model").addEventListener("change", event => {
+      selectModel(Number(event.target.value));
+      renderSelection();
+    });
+    byId("effort").addEventListener("change", event => {
+      state.effort = event.target.value;
+      renderSelection();
+    });
+    for (const button of document.querySelectorAll("[data-language]")) {
+      button.addEventListener("click", () => {
+        state.language = button.dataset.language;
+        render();
+      });
+    }
     render();
   </script>
 </body>

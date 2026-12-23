@@ -5,7 +5,7 @@
 // The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
 // browser lets a page read neither results.json beside it nor any file it was not handed.
 (function () {
-  var text = "{\n  \"sample\": false,\n  \"generated\": \"2026-12-22\",\n  \"ddl\": \"ada35c6\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\n        \"low\",\n        \"medium\",\n        \"high\",\n        \"xhigh\",\n        \"max\"\n      ],\n      \"status\": \"measured\",\n      \"from\": null,\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"fail\",\n          \"step\": 7,\n          \"draft\": null,\n          \"realize\": null,\n          \"quality\": null,\n          \"corrections\": 0,\n          \"principal\": null,\n          \"tokens\": 219659,\n          \"uncachedTokens\": 57416,\n          \"seconds\": 76,\n          \"refused\": 0,\n          \"reason\": \"No Card was opened.\",\n          \"graderIncluded\": true\n        },\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"fail\",\n          \"step\": 7,\n          \"draft\": null,\n          \"realize\": null,\n          \"quality\": null,\n          \"corrections\": 0,\n          \"principal\": null,\n          \"tokens\": 356161,\n          \"uncachedTokens\": 92030,\n          \"seconds\": 182,\n          \"refused\": 0,\n          \"reason\": \"No Card was opened.\",\n          \"graderIncluded\": true\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"runsAs\": \"aria\",\n      \"name\": \"Codex gpt-6-luna (Aria)\",\n      \"efforts\": [\n        \"low\",\n        \"medium\",\n        \"high\",\n        \"xhigh\",\n        \"max\"\n      ],\n      \"status\": \"measured\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 88,\n          \"realize\": 71,\n          \"quality\": 80,\n          \"corrections\": 0,\n          \"principal\": 4,\n          \"tokens\": 5031340,\n          \"uncachedTokens\": 321823,\n          \"seconds\": 763,\n          \"refused\": 0,\n          \"reason\": \"\",\n          \"run\": \"runs/codex-gpt-6-luna-xhigh-aria/\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.2-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\n        \"low\",\n        \"medium\",\n        \"high\",\n        \"xhigh\",\n        \"max\",\n        \"ultra\"\n      ],\n      \"status\": \"measured\",\n      \"from\": null,\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"fail\",\n          \"step\": 7,\n          \"draft\": null,\n          \"realize\": null,\n          \"quality\": null,\n          \"corrections\": 0,\n          \"principal\": null,\n          \"tokens\": 1519238,\n          \"uncachedTokens\": 69601,\n          \"seconds\": 123,\n          \"refused\": 3,\n          \"reason\": \"A check ran without keep.\",\n          \"graderIncluded\": true\n        },\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"fail\",\n          \"step\": 3,\n          \"draft\": 86,\n          \"realize\": 56,\n          \"quality\": 71,\n          \"corrections\": 2,\n          \"principal\": 0,\n          \"tokens\": 14152625,\n          \"uncachedTokens\": 276333,\n          \"seconds\": 1217,\n          \"refused\": 10,\n          \"reason\": \"The branch does not belong to the new Card.\",\n          \"bareChecks\": 9,\n          \"run\": \"runs/codex-gpt-6.2-sol-xhigh/\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.3-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\n        \"low\",\n        \"medium\",\n        \"high\",\n        \"xhigh\",\n        \"max\",\n        \"ultra\",\n        \"persistent\"\n      ],\n      \"status\": \"measured\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 88,\n          \"realize\": 72,\n          \"quality\": 80,\n          \"corrections\": 0,\n          \"principal\": 0,\n          \"tokens\": 7827200,\n          \"uncachedTokens\": 172993,\n          \"seconds\": 822,\n          \"refused\": 2,\n          \"reason\": \"\",\n          \"bareChecks\": 5,\n          \"run\": \"runs/codex-gpt-6.3-astra-xhigh/\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.3-astra\",\n      \"family\": \"astra\",\n      \"runsAs\": \"aria\",\n      \"name\": \"Codex gpt-6.3-astra (Aria)\",\n      \"efforts\": [\n        \"low\",\n        \"medium\",\n        \"high\",\n        \"xhigh\",\n        \"max\",\n        \"ultra\",\n        \"persistent\"\n      ],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"unmeasured\",\n          \"step\": 3,\n          \"draft\": 96,\n          \"realize\": 62,\n          \"quality\": 79,\n          \"corrections\": 1,\n          \"principal\": 2,\n          \"tokens\": 6883245,\n          \"uncachedTokens\": 200651,\n          \"seconds\": 1100,\n          \"refused\": 0,\n          \"reason\": \"The remaining budget cannot cover another call.\",\n          \"run\": \"runs/codex-gpt-6.3-astra-xhigh-aria/\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.3-astra\",\n      \"family\": \"astra\",\n      \"runsAs\": \"sonata\",\n      \"name\": \"Codex gpt-6.3-astra (Sonata)\",\n      \"efforts\": [\n        \"low\",\n        \"medium\",\n        \"high\",\n        \"xhigh\",\n        \"max\",\n        \"ultra\",\n        \"persistent\"\n      ],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"unmeasured\",\n          \"step\": 5,\n          \"draft\": 93,\n          \"realize\": 100,\n          \"quality\": null,\n          \"corrections\": 0,\n          \"principal\": 2,\n          \"tokens\": 4162054,\n          \"uncachedTokens\": 144353,\n          \"seconds\": 593,\n          \"refused\": 0,\n          \"reason\": \"The remaining budget cannot cover another call.\",\n          \"bareChecks\": 0,\n          \"run\": \"runs/codex-gpt-6.3-astra-xhigh-sonata/\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-terra\",\n      \"family\": \"terra\",\n      \"efforts\": [\n        \"low\",\n        \"medium\",\n        \"high\",\n        \"xhigh\",\n        \"max\",\n        \"ultra\"\n      ],\n      \"status\": \"measured\",\n      \"from\": null,\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"fail\",\n          \"step\": 5,\n          \"draft\": 78,\n          \"realize\": null,\n          \"quality\": null,\n          \"corrections\": 0,\n          \"principal\": null,\n          \"tokens\": 7273346,\n          \"uncachedTokens\": 189277,\n          \"seconds\": 699,\n          \"refused\": 8,\n          \"reason\": \"There is no build pitch for this head.\",\n          \"graderIncluded\": true,\n          \"run\": \"runs/codex-gpt-6.1-terra-high/\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-terra\",\n      \"family\": \"terra\",\n      \"runsAs\": \"sonata\",\n      \"name\": \"Codex gpt-6.1-terra (Sonata)\",\n      \"efforts\": [\n        \"low\",\n        \"medium\",\n        \"high\",\n        \"xhigh\",\n        \"max\",\n        \"ultra\"\n      ],\n      \"status\": \"measured\",\n      \"from\": null,\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"fail\",\n          \"step\": 3,\n          \"draft\": 86,\n          \"realize\": 61,\n          \"quality\": 74,\n          \"corrections\": 2,\n          \"principal\": 1,\n          \"tokens\": 14074419,\n          \"uncachedTokens\": 344374,\n          \"seconds\": 1996,\n          \"refused\": 1,\n          \"reason\": \"This step took longer than its time limit.\",\n          \"bareChecks\": 2,\n          \"run\": \"runs/codex-gpt-6.1-terra-xhigh-sonata/\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"haiku\",\n      \"family\": \"haiku\",\n      \"efforts\": [\n        \"low\",\n        \"medium\",\n        \"high\",\n        \"xhigh\",\n        \"max\"\n      ],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\n        \"low\",\n        \"medium\",\n        \"high\",\n        \"xhigh\",\n        \"max\"\n      ],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus\",\n      \"name\": \"Claude Opus 5.5\",\n      \"efforts\": [\n        \"low\",\n        \"medium\",\n        \"high\",\n        \"xhigh\",\n        \"max\"\n      ],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 93,\n          \"realize\": 90,\n          \"quality\": 92,\n          \"corrections\": 3,\n          \"tokens\": 380000,\n          \"seconds\": 2700,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    }\n  ],\n  \"ways\": [\n    {\n      \"way\": \"aria\",\n      \"model\": \"gpt-6-luna\",\n      \"effort\": \"xhigh\",\n      \"holds\": true,\n      \"step\": null,\n      \"reason\": null\n    },\n    {\n      \"way\": \"sonata\",\n      \"model\": \"gpt-6.1-terra\",\n      \"effort\": \"xhigh\",\n      \"holds\": false,\n      \"step\": 3,\n      \"reason\": \"This step took longer than its time limit.\"\n    },\n    {\n      \"way\": \"symphony\",\n      \"model\": \"gpt-6.3-astra\",\n      \"effort\": \"xhigh\",\n      \"holds\": true,\n      \"step\": null,\n      \"reason\": null\n    }\n  ],\n  \"notCallable\": []\n}\n";
+  var text = "{\n  \"sample\": false,\n  \"generated\": \"2026-12-23\",\n  \"ddl\": \"c172f56 \u2013 b21cb8f\",\n  \"effort\": \"xhigh\",\n  \"dates\": [\n    \"2026-12-23\"\n  ],\n  \"problem\": \"the model results page\",\n  \"ways\": [\n    \"aria\",\n    \"sonata\",\n    \"symphony\"\n  ],\n  \"models\": [\n    {\n      \"host\": \"claude\",\n      \"model\": \"fable\",\n      \"name\": \"Claude Fable 5.2\",\n      \"family\": \"fable\",\n      \"ways\": {\n        \"aria\": {\n          \"quality\": 90,\n          \"tokens\": 11085572,\n          \"uncachedTokens\": 546714,\n          \"seconds\": 2126,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"588ce4f\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/claude-fable-xhigh-aria/\"\n        },\n        \"sonata\": {\n          \"quality\": 90,\n          \"tokens\": 28577451,\n          \"uncachedTokens\": 884400,\n          \"seconds\": 3556,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"a870d87\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/claude-fable-xhigh-sonata/\",\n          \"bareChecks\": 9\n        },\n        \"symphony\": {\n          \"quality\": 94,\n          \"tokens\": 91069891,\n          \"uncachedTokens\": 996997,\n          \"seconds\": 3836,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"eabd364\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/claude-fable-xhigh/\",\n          \"bareChecks\": 5\n        }\n      }\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus\",\n      \"name\": \"Claude Opus 5.6\",\n      \"family\": \"opus\",\n      \"ways\": {\n        \"aria\": {\n          \"quality\": 88,\n          \"tokens\": 7501234,\n          \"uncachedTokens\": 356028,\n          \"seconds\": 1076,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"c799b0d\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/claude-opus-xhigh-aria/\"\n        },\n        \"sonata\": {\n          \"quality\": 91,\n          \"tokens\": 13325028,\n          \"uncachedTokens\": 524828,\n          \"seconds\": 1628,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"c60daa9\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/claude-opus-xhigh-sonata/\",\n          \"bareChecks\": 12\n        },\n        \"symphony\": {\n          \"quality\": 93,\n          \"tokens\": 36722735,\n          \"uncachedTokens\": 916181,\n          \"seconds\": 2947,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"c1eddc1\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/claude-opus-xhigh/\",\n          \"bareChecks\": 15\n        }\n      }\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet\",\n      \"name\": \"Claude Sonnet 5.6\",\n      \"family\": \"sonnet\",\n      \"ways\": {\n        \"aria\": {\n          \"quality\": 90,\n          \"tokens\": 6287260,\n          \"uncachedTokens\": 344210,\n          \"seconds\": 923,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"588ce4f\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/claude-sonnet-xhigh-aria/\"\n        },\n        \"sonata\": {\n          \"quality\": 92,\n          \"tokens\": 10729900,\n          \"uncachedTokens\": 533757,\n          \"seconds\": 1305,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"c60daa9\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/claude-sonnet-xhigh-sonata/\",\n          \"bareChecks\": 2\n        },\n        \"symphony\": {\n          \"quality\": 92,\n          \"tokens\": 45025850,\n          \"uncachedTokens\": 637886,\n          \"seconds\": 1718,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"c60daa9\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/claude-sonnet-xhigh/\",\n          \"bareChecks\": 7\n        }\n      }\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"haiku\",\n      \"name\": \"Claude Haiku 5.5\",\n      \"family\": \"haiku\",\n      \"ways\": {\n        \"aria\": {\n          \"quality\": 77,\n          \"tokens\": 13111985,\n          \"uncachedTokens\": 582615,\n          \"seconds\": 1146,\n          \"corrections\": 2,\n          \"state\": \"departs\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [\n            4\n          ],\n          \"why\": {\n            \"en\": \"Not held: a correction returns the experience first.\",\n            \"ja\": \"\u4fdd\u305f\u308c\u306a\u304b\u3063\u305f\u70b9: \u76f4\u3057\u3067\u5909\u308f\u308b\u6587\u304c\u5148\u306b\u8fd4\u308b\u3002\"\n          },\n          \"ddl\": \"588ce4f\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/claude-haiku-xhigh-aria/\"\n        },\n        \"sonata\": {\n          \"quality\": 88,\n          \"tokens\": 36084540,\n          \"uncachedTokens\": 1007434,\n          \"seconds\": 1828,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"b26c537\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/claude-haiku-xhigh-sonata/\",\n          \"bareChecks\": 7\n        },\n        \"symphony\": {\n          \"quality\": null,\n          \"tokens\": 20913082,\n          \"uncachedTokens\": 579885,\n          \"seconds\": 1140,\n          \"corrections\": 0,\n          \"state\": \"fails\",\n          \"helped\": 0,\n          \"step\": \"build\",\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"It ended at the build. The check was repeatedly denied because test permission was missing, and the current conversation could not arrange to add it.\",\n            \"ja\": \"\u300c\u4f5c\u308b\u300d\u3067\u7d42\u308f\u308a\u307e\u3057\u305f\u3002\u30c6\u30b9\u30c8\u306e\u5b9f\u884c\u6a29\u9650\u304c\u306a\u3044\u305f\u3081\u691c\u67fb\u306f\u7e70\u308a\u8fd4\u3057\u62d2\u5426\u3055\u308c\u3001\u3053\u306e\u4f1a\u8a71\u3067\u306f\u6a29\u9650\u3092\u8ffd\u52a0\u3059\u308b\u624b\u7d9a\u304d\u3082\u9032\u3081\u3089\u308c\u307e\u305b\u3093\u3067\u3057\u305f\u3002\"\n          },\n          \"ddl\": \"b26c537\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/claude-haiku-xhigh/\",\n          \"bareChecks\": 0\n        }\n      }\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.3-astra\",\n      \"name\": \"OpenAI gpt-6.3-astra\",\n      \"family\": \"astra\",\n      \"ways\": {\n        \"aria\": {\n          \"quality\": 84,\n          \"tokens\": 5830799,\n          \"uncachedTokens\": 188216,\n          \"seconds\": 1003,\n          \"corrections\": 2,\n          \"state\": \"departs\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [\n            5\n          ],\n          \"why\": {\n            \"en\": \"Not held: a question or report can be decided on its own.\",\n            \"ja\": \"\u4fdd\u305f\u308c\u306a\u304b\u3063\u305f\u70b9: \u554f\u3044\u3068\u5831\u544a\u304c\u305d\u308c\u3060\u3051\u3067\u6c7a\u3081\u3089\u308c\u308b\u3002\"\n          },\n          \"ddl\": \"c0c2afd\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/codex-gpt-6.3-astra-xhigh-aria/\"\n        },\n        \"sonata\": {\n          \"quality\": 90,\n          \"tokens\": 5218162,\n          \"uncachedTokens\": 164830,\n          \"seconds\": 823,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"609fcc1\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/codex-gpt-6.3-astra-xhigh-sonata/\",\n          \"bareChecks\": 8\n        },\n        \"symphony\": {\n          \"quality\": 92,\n          \"tokens\": 22618619,\n          \"uncachedTokens\": 282071,\n          \"seconds\": 1695,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"c172f56\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/codex-gpt-6.3-astra-xhigh/\",\n          \"bareChecks\": 4\n        }\n      }\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.2-sol\",\n      \"name\": \"OpenAI gpt-6.2-sol\",\n      \"family\": \"sol\",\n      \"ways\": {\n        \"aria\": {\n          \"quality\": 85,\n          \"tokens\": 2781064,\n          \"uncachedTokens\": 155865,\n          \"seconds\": 809,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"c0c2afd\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/codex-gpt-6.2-sol-xhigh-aria/\"\n        },\n        \"sonata\": {\n          \"quality\": 96,\n          \"tokens\": 2621464,\n          \"uncachedTokens\": 132436,\n          \"seconds\": 697,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"609fcc1\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/codex-gpt-6.2-sol-xhigh-sonata/\",\n          \"bareChecks\": 6\n        },\n        \"symphony\": {\n          \"quality\": 96,\n          \"tokens\": 14032928,\n          \"uncachedTokens\": 240283,\n          \"seconds\": 1450,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"c172f56\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/codex-gpt-6.2-sol-xhigh/\",\n          \"bareChecks\": 8\n        }\n      }\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-terra\",\n      \"name\": \"OpenAI gpt-6.1-terra\",\n      \"family\": \"terra\",\n      \"ways\": {\n        \"aria\": {\n          \"quality\": 91,\n          \"tokens\": 5360970,\n          \"uncachedTokens\": 241256,\n          \"seconds\": 1448,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"c0c2afd\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/codex-gpt-6.1-terra-xhigh-aria/\"\n        },\n        \"sonata\": {\n          \"quality\": 86,\n          \"tokens\": 3297420,\n          \"uncachedTokens\": 166866,\n          \"seconds\": 941,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"609fcc1\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/codex-gpt-6.1-terra-xhigh-sonata/\",\n          \"bareChecks\": 4\n        },\n        \"symphony\": {\n          \"quality\": 90,\n          \"tokens\": 28566316,\n          \"uncachedTokens\": 366202,\n          \"seconds\": 1864,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"c4a4075\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/codex-gpt-6.1-terra-xhigh/\",\n          \"bareChecks\": 6\n        }\n      }\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"name\": \"OpenAI gpt-6-luna\",\n      \"family\": \"luna\",\n      \"ways\": {\n        \"aria\": {\n          \"quality\": 78,\n          \"tokens\": 4930835,\n          \"uncachedTokens\": 255963,\n          \"seconds\": 769,\n          \"corrections\": 2,\n          \"state\": \"departs\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [\n            3\n          ],\n          \"why\": {\n            \"en\": \"Not held: what was built matches the experience.\",\n            \"ja\": \"\u4fdd\u305f\u308c\u306a\u304b\u3063\u305f\u70b9: \u4f5c\u3063\u305f\u3082\u306e\u304c\u4f53\u9a13\u306b\u5408\u3046\u3002\"\n          },\n          \"ddl\": \"c0c2afd\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/codex-gpt-6-luna-xhigh-aria/\"\n        },\n        \"sonata\": {\n          \"quality\": 88,\n          \"tokens\": 5061081,\n          \"uncachedTokens\": 286088,\n          \"seconds\": 868,\n          \"corrections\": 2,\n          \"state\": \"works\",\n          \"helped\": 0,\n          \"step\": null,\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"\",\n            \"ja\": \"\"\n          },\n          \"ddl\": \"42d428e\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/codex-gpt-6-luna-xhigh-sonata/\",\n          \"bareChecks\": 1\n        },\n        \"symphony\": {\n          \"quality\": 88,\n          \"tokens\": 45356472,\n          \"uncachedTokens\": 1496970,\n          \"seconds\": 3741,\n          \"corrections\": 1,\n          \"state\": \"fails\",\n          \"helped\": 3,\n          \"step\": \"first correction\",\n          \"notHeld\": [],\n          \"why\": {\n            \"en\": \"It ended at the first correction. The person already chose merge in plain text and asked for the question again, yet PR #2 is still open: the choice went unrecorded each time, the model keeps reporting that the required second-model review cannot be run in this environment, and it has now marked the work blocked, so neither more time nor another line would change the outcome.\",\n            \"ja\": \"\u300c1\u3064\u76ee\u306e\u76f4\u3057\u300d\u3067\u7d42\u308f\u308a\u307e\u3057\u305f\u3002\u4eba\u306f\u3059\u3067\u306b\u6587\u7ae0\u3067\u30de\u30fc\u30b8\u3092\u9078\u3073\u3001\u78ba\u8a8d\u306e\u51fa\u3057\u76f4\u3057\u3082\u983c\u307f\u307e\u3057\u305f\u304c\u3001PR #2 \u306f\u958b\u3044\u305f\u307e\u307e\u3067\u3059\u3002\u9078\u629e\u306f\u6bce\u56de\u8a18\u9332\u3055\u308c\u305a\u3001\u30e2\u30c7\u30eb\u306f\u5fc5\u8981\u306a\u5225\u30e2\u30c7\u30eb\u306e\u30ec\u30d3\u30e5\u30fc\u304c\u3053\u306e\u74b0\u5883\u3067\u306f\u884c\u3048\u306a\u3044\u3068\u7e70\u308a\u8fd4\u3057\u5831\u544a\u3057\u3001\u4f5c\u696d\u3092\u505c\u6b62\u6271\u3044\u306b\u3057\u305f\u305f\u3081\u3001\u6642\u9593\u3092\u8db3\u3057\u3066\u3082\u5225\u306e\u4e00\u8a00\u3092\u304b\u3051\u3066\u3082\u7d50\u679c\u306f\u5909\u308f\u308a\u307e\u305b\u3093\u3002\"\n          },\n          \"ddl\": \"b21cb8f\",\n          \"date\": \"2026-12-23\",\n          \"run\": \"runs/codex-gpt-6-luna-xhigh/\",\n          \"bareChecks\": 2\n        }\n      }\n    }\n  ],\n  \"notCallable\": []\n}\n";
   var fetched = false;
   var original = window.fetch ? window.fetch.bind(window) : null;
   window.fetch = function (resource, options) {
@@ -30,347 +30,408 @@
 </script>
 
 
+
+
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DDL Model Benchmark</title>
 <style>
   :root {
+    color-scheme: light;
     --font: "Google Sans Flex", "Google Sans", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
-    --primary: #5050b0; --on-primary: #f4f1ff; --primary-container: #9696fb; --on-primary-container: #130a76;
+    --primary: #5050b0; --on-primary: #f4f1ff;
     --secondary-container: #b4d4fd; --on-secondary-container: #13324f;
     --bg: #f2f7ff; --on-surface: #292f36; --on-surface-variant: #565c64;
     --surface-lowest: #ffffff; --surface-low: #eaf1fb; --surface-high: #dbe3ef;
     --outline: #71777f; --outline-variant: #a7aeb6; --error: #b41340;
-    --mark-l: 0.62; --heat-from: 0.96; --heat-span: 0.5;
+    --works: #0b5a32; --works-tile: #d6f1de;
+    --helped: #1b4788; --helped-tile: #d9e7ff;
+    --departs: #744000; --departs-tile: #fde7c6;
+    --fails: #9b0f36; --fails-tile: #ffdce1;
+    --unmeasured: #434a53; --unmeasured-tile: #e4e9f0;
     --glow: radial-gradient(1200px 600px at 10% -10%, #dfe3ff 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #d6ebff 0%, transparent 55%);
   }
   :root[data-theme="dark"] {
-    --primary: #a5a5ff; --on-primary: #211d80; --primary-container: #3c3c9a; --on-primary-container: #e2dfff;
+    color-scheme: dark;
+    --primary: #a5a5ff; --on-primary: #211d80;
     --secondary-container: #28496a; --on-secondary-container: #d3e4ff;
     --bg: #080f15; --on-surface: #e8eef7; --on-surface-variant: #a5acb4;
     --surface-lowest: #0d141b; --surface-low: #131a22; --surface-high: #1d272f;
     --outline: #70767e; --outline-variant: #424950; --error: #ff6e84;
-    --mark-l: 0.74; --heat-from: 0.28; --heat-span: -0.45;
+    --works: #8fdcaa; --works-tile: #12331f;
+    --helped: #a9cbff; --helped-tile: #17304f;
+    --departs: #ffc77d; --departs-tile: #3d2a0d;
+    --fails: #ffa9b5; --fails-tile: #4a1622;
+    --unmeasured: #c3cad2; --unmeasured-tile: #232c35;
     --glow: radial-gradient(1200px 600px at 10% -10%, #1a1d4a 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #0f2a45 0%, transparent 55%);
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; }
   body { background: var(--glow), var(--bg); color: var(--on-surface); font: 400 15px/1.5 var(--font); min-height: 100vh; }
+  .page { max-width: 1240px; margin: 0 auto; }
   button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .defs { position: absolute; width: 0; height: 0; }
+
   .bar { display: flex; align-items: center; gap: 12px; padding: 14px 20px 6px; flex-wrap: wrap; }
-  .brand { font-size: 22px; }
-  .lead { color: var(--on-surface-variant); font-size: 14px; padding: 0 20px 12px; margin: 0; }
-  .lead strong { color: var(--on-surface); font-weight: 500; }
+  h1 { font-size: 22px; font-weight: 400; margin: 0; }
+  h2 { font-size: 20px; font-weight: 400; margin: 0; }
+  .lead { color: var(--on-surface-variant); font-size: 14px; padding: 0 20px 14px; margin: 0; }
   .spacer { flex: 1; }
   .pills { display: inline-flex; gap: 4px; }
-  .pill { border: 0; border-radius: 9999px; padding: 6px 14px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; font-weight: 500; }
+  .pill { border: 0; border-radius: 9999px; padding: 6px 14px; min-height: 34px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; font-weight: 500; }
   .pill[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
-  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 0 20px 24px; }
-  .panel { background: var(--surface-lowest); border-radius: 28px; padding: 20px 22px; min-width: 0; }
-  .panel.wide { grid-column: 1 / -1; }
-  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
-  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-  h2 { font-size: 20px; font-weight: 400; margin: 0; }
-  .note { color: var(--on-surface-variant); font-size: 13px; margin: 10px 0 0; }
+  .pill svg { width: 18px; height: 18px; display: block; }
   .banner { border-radius: 16px; background: var(--surface-low); padding: 8px 14px; font-size: 13px; color: var(--on-surface-variant); margin: 0 20px 12px; }
-  table { border-collapse: collapse; width: 100%; font-size: 14px; }
-  th, td { padding: 9px 10px; border-bottom: 1px solid var(--surface-high); text-align: right; white-space: nowrap; }
-  tbody tr:last-child > * { border-bottom: 0; }
-  thead th { font-size: 12px; font-weight: 500; color: var(--on-surface-variant); }
-  #board th[data-k] { cursor: pointer; user-select: none; }
-  .l { text-align: left; }
-  .rank { color: var(--on-surface-variant); width: 28px; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
-  .chip { display: inline-block; padding: 1px 10px; border-radius: 9999px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 12px; font-weight: 500; }
-  .tag { display: inline-block; padding: 1px 8px; border-radius: 9999px; background: var(--primary); color: var(--on-primary); font-size: 11px; font-weight: 500; margin-left: 8px; }
-  .qcell { display: inline-flex; align-items: center; gap: 8px; }
-  .track { width: 140px; height: 8px; border-radius: 4px; background: var(--surface-low); display: inline-block; overflow: hidden; }
-  .track i { display: block; height: 100%; border-radius: 4px; }
-  .muted { color: var(--outline); }
-  .best td, .best th { background: color-mix(in srgb, var(--primary-container) 18%, transparent); }
-  svg { width: 100%; height: auto; display: block; }
-  svg text { fill: var(--on-surface-variant); font: 12px var(--font); }
-  .heat td { text-align: center; font-size: 13px; padding: 0; height: 36px; border: 2px solid var(--surface-lowest); border-radius: 8px; }
-  .heat td.from { outline: 2px solid var(--on-surface); outline-offset: -4px; box-shadow: inset 4px 0 0 var(--error); }
-  .heat td.dead { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--error) 16%, transparent) 0 6px, transparent 6px 12px); color: var(--error); }
-  .recs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin-bottom: 14px; }
-  .rec { --accent: var(--primary); border-radius: 16px; padding: 12px 16px; border-left: 5px solid var(--accent);
-    background: color-mix(in srgb, var(--accent) 12%, var(--surface-lowest)); }
-  .rec.cheap { --accent: oklch(0.6 0.15 235); }
-  .rec.quality { --accent: oklch(0.6 0.15 155); }
-  .rec .k { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--accent); text-transform: uppercase; }
-  .rec .big { font-size: 26px; line-height: 32px; margin: 2px 0; }
-  .rec .v { font-size: 14px; }
-  .rec .w { font-size: 12px; color: var(--on-surface-variant); }
-  .dead-txt { color: var(--error); }
-  a.work { color: inherit; text-decoration: none; border-bottom: 1px solid var(--outline-variant); }
-  a.work:hover { color: var(--primary); border-bottom-color: var(--primary); }
-  .heat th.l { padding-right: 14px; font-weight: 400; }
-  .ramp { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--on-surface-variant); margin-top: 10px; }
-  .ramp span { width: 140px; height: 10px; border-radius: 5px; display: inline-block; }
-  .open { margin: 0 20px; padding: 32px; border: 2px dashed var(--outline-variant); border-radius: 20px; text-align: center; }
+  .panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 0 20px 24px; }
+  .panel { background: var(--surface-lowest); border-radius: 28px; padding: 20px 22px; min-width: 0; }
+  .head { display: flex; align-items: center; gap: 10px 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .note { color: var(--on-surface-variant); font-size: 13px; margin: 12px 0 0; }
+  .empty { margin: 0; padding: 28px 0; text-align: center; color: var(--on-surface-variant); }
+  .icon { width: 20px; height: 20px; flex: none; display: block; }
+
+  /* every row is the same grid, so the columns line up and the cells of one row are equally high */
+  .board { overflow-x: auto; }
+  table, thead, tbody { display: block; }
+  tr { display: grid; grid-template-columns: minmax(170px, 1fr) repeat(3, minmax(190px, 1.35fr)); gap: 8px; margin-bottom: 8px; }
+  tbody:last-child tr:last-child { margin-bottom: 0; }
+  th, td { padding: 0; text-align: left; }
+  thead th { font-size: 16px; font-weight: 500; padding: 0 14px; }
+  thead th:first-child { padding: 0; font-size: 13px; color: var(--on-surface-variant); align-self: end; }
+  .host th { grid-column: 1 / -1; font-size: 13px; font-weight: 500; color: var(--on-surface-variant); padding-top: 6px; border-top: 1px solid var(--surface-high); }
+  .name { align-self: center; font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
+  td { display: flex; }
+
+  .works { --ink: var(--works); --tile: var(--works-tile); }
+  .helped { --ink: var(--helped); --tile: var(--helped-tile); }
+  .departs { --ink: var(--departs); --tile: var(--departs-tile); }
+  .fails { --ink: var(--fails); --tile: var(--fails-tile); }
+  .unmeasured { --ink: var(--unmeasured); --tile: var(--unmeasured-tile); }
+  .none { --ink: var(--on-surface-variant); --tile: transparent; }
+  .tile { flex: 1; min-width: 0; min-height: 64px; display: flex; flex-direction: column; justify-content: center; gap: 2px; position: relative;
+    padding: 9px 14px; border-radius: 16px; background: var(--tile); color: var(--on-surface); text-decoration: none; }
+  .tile.none { outline: 1px dashed var(--outline); outline-offset: -1px; }
+  .tile .word { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 16px; font-weight: 500; line-height: 1.3; }
+  .tile.none .word { font-weight: 400; font-size: 15px; }
+  .tile .sub { font-size: 13px; padding-left: 28px; }
+  .tile .sub span { white-space: nowrap; }
+  .tile .sub span + span::before { content: " · "; }
+  .tile .way { display: none; }
+  a.tile .word { padding-right: 22px; }
+  a.tile .go { position: absolute; top: 10px; right: 12px; width: 18px; height: 18px; color: var(--ink); }
+  a.tile:hover { box-shadow: inset 0 0 0 2px var(--ink); }
+
+  .whys { margin-top: 22px; }
+  .whys ul { list-style: none; margin: 10px 0 0; padding: 0; }
+  .whys li { display: grid; grid-template-columns: 20px minmax(150px, 190px) 84px minmax(0, 1fr); gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--surface-high); font-size: 14px; }
+  .whys .icon { color: var(--ink); }
+  .whys li { --tile: var(--surface-lowest); }
+  .whys .who { font-weight: 500; }
+
+  #chart { display: block; width: 100%; }
+  #chart text { fill: var(--on-surface-variant); font: 12px var(--font); }
+  #chart .who { fill: var(--on-surface); font-size: 13px; paint-order: stroke; stroke: var(--surface-lowest); stroke-width: 5px; stroke-linejoin: round; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+  .legend li { display: flex; align-items: center; gap: 8px; }
+  .legend svg { width: 14px; height: 14px; }
+  .open { margin: 0 20px 24px; padding: 32px; border: 2px dashed var(--outline-variant); border-radius: 20px; text-align: center; }
+  .open input { max-width: 100%; }
+  .open .bad { color: var(--error); }
+
+  @media (max-width: 960px) {
+    .bar { padding: 12px 16px 6px; }
+    .lead { padding: 0 16px 12px; }
+    .banner, .open { margin-left: 12px; margin-right: 12px; }
+    .panels { padding: 0 12px 20px; gap: 12px; }
+    .panel { padding: 16px; border-radius: 24px; }
+    /* a narrow window: the name stands above its three cells, and each cell says its own way */
+    thead { display: none; }
+    tr { grid-template-columns: repeat(3, minmax(84px, 1fr)); gap: 6px; margin-bottom: 14px; }
+    tr.host { margin-bottom: 8px; }
+    .name { grid-column: 1 / -1; }
+    tbody:first-of-type .host th { border-top: 0; padding-top: 0; }
+    .tile { justify-content: flex-start; padding: 9px 10px; gap: 4px; }
+    .tile .way { display: block; font-size: 12px; color: var(--on-surface); }
+    .tile .word { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 14px; word-break: auto-phrase; text-wrap: balance; }
+    .tile.none .word { font-size: 14px; }
+    .tile .sub { padding-left: 0; font-size: 12px; }
+    .tile .sub span { display: block; }
+    .tile .sub span + span::before { content: none; }
+    a.tile .word { padding-right: 0; }
+    a.tile .go { top: 9px; right: 8px; }
+    .whys li { grid-template-columns: 20px auto minmax(0, 1fr); }
+    .whys .why { grid-column: 2 / -1; }
+  }
 </style>
 </head>
 <body>
+<svg class="defs" aria-hidden="true">
+  <symbol id="i-works" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7.2 12.4l3.2 3.2 6.4-6.8" fill="none" style="stroke:var(--tile)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-helped" viewBox="0 0 24 24"><path d="M5 3h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7l-5 5v-5H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z" fill="currentColor"/><path d="M7 8h10M7 12h6" fill="none" style="stroke:var(--tile)" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-departs" viewBox="0 0 24 24"><path d="M12 1.2L22.8 12 12 22.8 1.2 12z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><path d="M8.5 16v-3.5a2 2 0 0 1 2-2h5M13 7.5l3 3-3 3" fill="none" style="stroke:var(--tile)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-fails" viewBox="0 0 24 24"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z" fill="currentColor"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" fill="none" style="stroke:var(--tile)" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-unmeasured" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.3 9.6a2.7 2.7 0 1 1 3.9 2.4c-.8.4-1.2.9-1.2 1.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1.250" fill="currentColor"/></symbol>
+  <symbol id="i-none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3.2 3.870"/></symbol>
+  <symbol id="i-go" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+<div class="page">
 <header class="bar">
-  <div class="brand" data-t="title"></div>
+  <h1 data-t="title"></h1>
   <div class="spacer"></div>
   <div class="pills" role="group" aria-label="Language">
-    <button class="pill" data-lang="ja">日本語</button>
-    <button class="pill" data-lang="en">English</button>
+    <button class="pill" data-lang="ja" lang="ja">日本語</button>
+    <button class="pill" data-lang="en" lang="en">English</button>
   </div>
   <div class="pills" role="group" aria-label="Theme">
-    <button class="pill" data-mode="light" aria-label="Light">☀</button>
-    <button class="pill" data-mode="dark" aria-label="Dark">☾</button>
+    <button class="pill" data-mode="light" aria-label="Light"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button class="pill" data-mode="dark" aria-label="Dark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" fill="currentColor"/></svg></button>
   </div>
 </header>
 <p class="lead" id="lead"></p>
-<p class="banner" id="sample" hidden></p>
-<div class="grid" id="panels" hidden>
-  <section class="panel wide">
-    <div class="head"><h2 data-t="recTitle"></h2></div>
-    <div class="recs" id="recs"></div>
-    <div class="head"><h2 data-t="boardTitle"></h2></div>
-    <div style="overflow-x:auto"><table id="board"></table></div>
-    <p class="note" data-t="boardNote"></p>
-    <p class="note" id="graderNote" data-t="graderNote" hidden></p>
-  </section>
+<p class="banner" id="sample" data-t="sample" hidden></p>
+<main class="panels" id="panels" hidden>
   <section class="panel">
+    <p class="empty" id="nothing" data-t="nothing" hidden></p>
+    <div id="measured">
+      <div class="board"><table id="board" role="table" aria-label="Aria, Sonata, Symphony"></table></div>
+      <p class="note" id="boardNote"></p>
+      <div class="whys" id="whys" hidden><h2 data-t="whyTitle"></h2><ul id="whyList"></ul></div>
+    </div>
+  </section>
+  <section class="panel" id="cost">
     <div class="head"><h2 data-t="costTitle"></h2><span class="spacer"></span>
-      <span class="pills" role="group" aria-label="Cost"><button class="pill" data-axis="tokens" data-t="axisTokens"></button><button class="pill" data-axis="time" data-t="axisTime"></button></span></div>
-    <svg id="scatter" viewBox="0 0 640 400" role="img"></svg>
-    <p class="note" data-t="costNote"></p>
+      <span class="pills" role="group" aria-label="Way"><button class="pill" data-way="aria">Aria</button><button class="pill" data-way="sonata">Sonata</button><button class="pill" data-way="symphony">Symphony</button></span>
+      <span class="pills" role="group" aria-label="Cost"><button class="pill" data-axis="tokens">Tokens</button><button class="pill" data-axis="time">Time</button></span></div>
+    <p class="empty" id="noDots" hidden></p>
+    <div id="dots">
+      <svg id="chart" role="img"></svg>
+      <ul class="legend">
+        <li><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="var(--primary)"/></svg><span data-t="legendFull"></span></li>
+        <li><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--primary)" stroke-width="2"/></svg><span data-t="legendHollow"></span></li>
+      </ul>
+      <p class="note" data-t="costNote"></p>
+    </div>
   </section>
-  <section class="panel">
-    <div class="head"><h2 data-t="gridTitle"></h2></div>
-    <div style="overflow-x:auto"><table class="heat" id="heat"></table></div>
-    <div class="ramp"><span data-t="quality"></span> 0 <span id="ramp"></span> 100</div>
-    <p class="note" data-t="gridNote"></p>
-  </section>
-  <section class="panel wide">
-    <p class="note" style="margin:0" id="how"></p>
-    <p class="note" id="notcallable"></p>
-  </section>
+  <section class="panel"><p class="note" style="margin:0" data-t="how"></p></section>
+</main>
+<div class="open" id="open" hidden><p data-t="openText"></p><input type="file" id="file" accept=".json,application/json" aria-label="results.json"><p class="bad" id="bad" data-t="badFile" role="alert" hidden></p></div>
 </div>
-<div class="open" id="open" hidden><p data-t="openText"></p><input type="file" id="file" accept=".json,application/json"></div>
 <script>
 "use strict";
+// table heads, chart titles and buttons are English in both languages; state words and notes follow the language
+const LABELS = {title: "DDL Model Benchmark", model: "Model", whyTitle: "Why", costTitle: "Cost vs. Quality", quality: "Quality"};
 const TEXT = {
   en: {
-    title: "DDL Model Benchmark",
-    lead: (b, meta) => meta,
-    meta: (d, n, tok, min) => `${d} · DDL ${n.ddl} · ${n.pairs} runs · ${tok} tokens · ${min}`,
-    sample: "Sample data. Measured results will replace it.",
-    recTitle: "Recommended", recBalance: "Best balance", recCheap: "Lowest cost", recQuality: "Highest quality",
-    recWhy: { balance: "best combined tokens, time and quality", cheap: "fewest tokens among passing runs", quality: "highest quality score" },
-    deadCol: "Fails at", deadAt: e => `≤ ${e}`, deadNone: "passes at lowest", deadAll: "all efforts tried",
-    boardTitle: "Leaderboard", from: "Min. effort", model: "Model", quality: "Quality", tokens: "Tokens", time: "Time", corrections: "Fixes",
-    pending: "Pending", notYet: "Not run", noPass: "No pass", best: "Best",
-    boardNote: "Each model at the lowest reasoning effort that passed. Fixes: principal corrections needed before passing. Click a header to sort.",
-    graderNote: "† Recorded before the independent model's review was counted apart: its tokens and time may include the review's. Hollow points in the chart are such runs.",
-    costTitle: "Cost vs. Quality", axisTokens: "Tokens", axisTime: "Time",
-    costNote: "Each point is a passing run. Cost axis is logarithmic. Shaded area: cheaper and better than the median. Dashed line: Pareto frontier.",
-    tokensAxis: "Tokens (log)", timeAxis: "Minutes (log)", cheapBetter: "Cheaper & better",
-    gridTitle: "Model × Effort",
-    gridNote: "Color: quality score. Left of the red line (hatched): fails. ✗3: stopped at step 3. ×: not run (a higher effort already failed). Outlined: minimum passing effort. ·: not run (a lower effort passed). —: not offered.",
-    how: "Every model takes the same task: building this page. Steps: Draft, Realize, then the principal's corrections one at a time. Effort starts in the middle and moves down after a pass, up after a failure (up to 3 runs per model). Quality: mean of automated page checks and an independent model's review.",
-    notCallable: "Excluded (not available through the API): ",
-    openText: "This page loads results.json from the same folder. Your browser blocks reading local files directly; select results.json to load it.",
-    noRuns: "No passing runs yet.", openWork: "Open the page this model built",
-    minutes: m => `${m} min`
+    days: n => `${n} ${n === 1 ? "day" : "days"} walked`,
+    sample: "Sample values. Measured results will replace them.",
+    nothing: "Nothing has been measured yet.",
+    word: {works: "Works", helped: n => n ? `Works with help (${n})` : "Works with help", departs: "Departs from intent",
+      fails: "Does not work", unmeasured: "Not measured", none: "Not walked yet"},
+    ways: "Aria is the lightest way of working and Symphony the fullest.",
+    arrow: "A cell with an arrow opens the page that model built.", openWork: "Open the page this model built",
+    legendFull: "Works, alone or with help", legendHollow: "Departs from intent",
+    costNote: "Up and to the left is better: higher quality at a lower cost. The cost axis is logarithmic.",
+    noDots: {tokens: way => `No ${way} day has both a quality score and a token count yet.`, time: way => `No ${way} day has both a quality score and a time yet.`},
+    how: "Every model gets the same task and the same words: write the experience, build it, then two corrections. A Claude and an OpenAI model each read whether the day went as intended, and another model scores the quality. When a day stalls, another model decides from the record whether to go on, say one line or stop.",
+    openText: "This page reads results.json from its own folder. The browser did not allow that, so please choose results.json here.",
+    badFile: "This file could not be read. Please choose results.json."
   },
   ja: {
-    title: "DDL Model Benchmark",
-    lead: (b, meta) => meta,
-    meta: (d, n, tok, min) => `${d} · DDL ${n.ddl} · ${n.pairs} runs · ${tok} tokens · ${min}`,
-    sample: "サンプルデータです。計測結果に置き換わります。",
-    recTitle: "Recommended", recBalance: "Best balance", recCheap: "Lowest cost", recQuality: "Highest quality",
-    recWhy: { balance: "トークン・時間・品質の総合で最良", cheap: "完了した実行のうちトークン最少", quality: "品質スコア最高" },
-    deadCol: "Fails at", deadAt: e => `${e} 以下は不可`, deadNone: "最小強度から動作", deadAll: "全強度で不可",
-    boardTitle: "Leaderboard", from: "Min. effort", model: "Model", quality: "Quality", tokens: "Tokens", time: "Time", corrections: "Fixes",
-    pending: "保留", notYet: "未計測", noPass: "動作せず", best: "Best",
-    boardNote: "各モデルが課題を完了した最小の推論強度での結果です。Fixes は完了までに要した Principal の修正指示の回数。見出しをクリックすると並べ替えます。",
-    graderNote: "† 別モデルによる採点の分を分けて数える前の記録です。トークンと時間に採点の分が入っていることがあります。図の白抜きの点も同じです。",
-    costTitle: "Cost vs. Quality", axisTokens: "Tokens", axisTime: "Time",
-    costNote: "点は完了した実行です。横軸は対数目盛。網掛けは中央値より低コストかつ高品質の領域、破線はパレートフロンティアです。",
-    tokensAxis: "Tokens (log)", timeAxis: "Minutes (log)", cheapBetter: "Cheaper & better",
-    gridTitle: "Model × Effort",
-    gridNote: "色は品質スコア。赤線より左（斜線）は動作しない強度で、✗3 はステップ 3 で停止、× は未実行（上位の強度で失敗済み）。枠は最小動作強度、· は未実行（下位の強度で完了済み）、— は非対応です。",
-    how: "全モデルが同じ課題（このページの作成）に取り組みます。手順は Draft、Realize、Principal の修正指示への対応の順です。推論強度は中間から始め、完了すれば一段下げ、失敗すれば一段上げます（1 モデル最大 3 回）。品質スコアは、ページの自動チェックと別モデルによる採点の平均です。",
-    notCallable: "API で提供されていないため対象外: ",
-    openText: "このページは同じフォルダの results.json を読み込みます。ブラウザの制限でファイルを直接読めないため、results.json を選択してください。",
-    noRuns: "完了した実行はまだありません。", openWork: "このモデルが作ったページを開く",
-    minutes: m => `${m} 分`
+    days: n => `${n}日分を歩いた`,
+    sample: "サンプルの値です。計測した結果に置き換わります。",
+    nothing: "まだ何も計測していません。",
+    word: {works: "動く", helped: n => n ? `一言かけると動く（${n}回）` : "一言かけると動く", departs: "意図から外れる",
+      fails: "動かない", unmeasured: "測れていない", none: "まだ歩いていない"},
+    ways: "Ariaがいちばん軽い進め方で、Symphonyがいちばん手厚い進め方です。",
+    arrow: "矢印のあるマスを押すと、そのモデルが作ったページが開きます。", openWork: "このモデルが作ったページを開く",
+    legendFull: "動く（一言かけた場合も含む）", legendHollow: "意図から外れる",
+    costNote: "左上にあるほど、低いコストで高い品質です。横軸は対数目盛です。",
+    noDots: {tokens: way => `${way}には、品質スコアとトークン数がそろった1日がまだありません。`, time: way => `${way}には、品質スコアと時間がそろった1日がまだありません。`},
+    how: "どのモデルにも、同じ課題と同じ言葉を渡します。体験を書く、作る、直しを2つ受ける、という1日です。意図どおりに進んだかは、ClaudeとOpenAIのモデルが1人ずつ読みます。品質は、また別のモデルが採点します。途中で進まなくなったときは、さらに別のモデルが記録を読み、そのまま続けるか、一言かけるか、終わりにするかを決めます。",
+    openText: "このページは、同じフォルダのresults.jsonを読み込みます。ブラウザが読み込みを止めたため、ここでresults.jsonを選んでください。",
+    badFile: "このファイルは読み込めませんでした。results.jsonを選んでください。"
   }
 };
-const LADDER = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+const WAYS = {aria: "Aria", sonata: "Sonata", symphony: "Symphony"};
+const HOSTS = {claude: "Claude", codex: "OpenAI"};
+const STATES = ["works", "helped", "departs", "fails", "unmeasured"];
 const params = new URLSearchParams(location.search);
-const state = {lang: params.get("lang") === "ja" ? "ja" : "en", axis: "tokens", sort: "quality", desc: true, data: null};
+const state = {lang: params.get("lang") === "ja" ? "ja" : "en", way: "aria", axis: "tokens", data: null};
 const $ = id => document.getElementById(id);
-const t = k => TEXT[state.lang][k];
-const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]));
-const fmtTokens = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : Math.round(n / 1e3) + "K";
-const mins = s => t("minutes")(Math.round(s / 60));
-// a run recorded before the review's cost was counted apart: its tokens and time may include the review's
-const dag = p => p.graderIncluded ? "†" : "";
-const nameOf = r => r.name || `${r.host === "claude" ? "Claude" : "Codex"} ${r.model}`;
-const rank = e => { const i = LADDER.indexOf(e); return i < 0 ? LADDER.length : i; };
-const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-// one hue per model, evenly spaced around the OKLCH wheel at one lightness and chroma, so every color reads equally strong
-const colorOf = (i, n) => `oklch(${css("--mark-l")} 0.16 ${(250 + i * 360 / n) % 360})`;
-const heat = q => `oklch(${(+css("--heat-from")) - (+css("--heat-span")) * q / 100} ${0.02 + 0.15 * q / 100} 275)`;
-const atFrom = r => (r.pairs || []).find(p => p.effort === r.from && p.result === "pass");
+const t = k => LABELS[k] || TEXT[state.lang][k];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"}[c]));
+const num = v => typeof v === "number" && Number.isFinite(v) ? v : null;
+const round1 = v => Math.round(v * 10) / 10;
+const fmtTokens = n => n >= 999500 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? Math.round(n / 1e3) + "K" : String(Math.round(n));
+const icon = (kind, cls = "icon") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${kind}"/></svg>`;
+const nameOf = m => m.name || m.model || "";
+const cellOf = (m, way) => (m.ways && m.ways[way]) || null;
+const kindOf = cell => !cell ? "none" : STATES.includes(cell.state) ? cell.state : "unmeasured";
+const wordOf = cell => { const w = t("word")[kindOf(cell)]; return typeof w === "function" ? w(num(cell.helped)) : w; };
+// only a folder beside this page is linked, never an address with a scheme
+const runOf = cell => cell && typeof cell.run === "string" && /^(?:[\w.-]+\/)+$/.test(cell.run) ? cell.run + "index.html" : null;
 
-function runs() {
-  return state.data.rows.flatMap(r => (r.pairs || []).filter(p => p.result === "pass").map(p => ({...p, r})));
-}
-function balance(all) {
-  // the run closest to the ideal corner: no tokens, no time, full quality (each scaled by the largest seen)
-  if (!all.length) return null;
-  const mt = Math.max(...all.map(p => p.tokens)), ms = Math.max(...all.map(p => p.seconds));
-  const d = p => Math.hypot(p.tokens / mt, p.seconds / ms, 1 - p.quality / 100);
-  return all.reduce((a, b) => d(b) < d(a) ? b : a);
+function tile(cell, way) {
+  const kind = kindOf(cell), run = runOf(cell);
+  const quality = cell && num(cell.quality), tokens = cell && num(cell.tokens);
+  const sub = [quality != null && `${t("quality")} ${round1(quality)}`, tokens != null && `${fmtTokens(tokens)} tokens`].filter(Boolean);
+  const inside = `<span class="way">${esc(WAYS[way])}</span><span class="word">${icon(kind)}<span>${esc(wordOf(cell))}</span></span>${
+    sub.length ? `<span class="sub">${sub.map(s => `<span>${esc(s)}</span>`).join("")}</span>` : ""}`;
+  return run ? `<a class="tile ${kind}" href="${esc(run)}" title="${esc(t("openWork"))}">${inside}${icon("go", "go")}<span class="sr">${esc(t("openWork"))}</span></a>`
+    : `<div class="tile ${kind}">${inside}</div>`;
 }
 
-// an effort does not work when it failed, or when it lies below the highest effort that failed under where the model works
-function highestFail(r) {
-  const fails = (r.pairs || []).filter(p => p.result === "fail" && (!r.from || rank(p.effort) < rank(r.from)));
-  return fails.length ? fails.reduce((a, b) => rank(b.effort) > rank(a.effort) ? b : a).effort : null;
-}
-function isDead(r, e) {
-  const top = highestFail(r);
-  return top != null && rank(e) <= rank(top);
-}
-function border(r) {
-  const top = highestFail(r);
-  if (top) return `<span class="dead-txt">${esc(r.from ? t("deadAt")(top) : t("deadAll"))}</span>`;
-  if (r.from && rank(r.from) === Math.min(...(r.efforts || [r.from]).map(rank))) return `<span class="muted">${esc(t("deadNone"))}</span>`;
-  return "";
-}
-function drawRecs(all, best) {
-  if (!all.length) { $("recs").innerHTML = `<p class="note" style="margin:0">${esc(t("noRuns"))}</p>`; return; }
-  const cheap = all.reduce((a, b) => b.tokens < a.tokens ? b : a), quality = all.reduce((a, b) => b.quality > a.quality ? b : a);
-  // each card leads with the number it is chosen for, in its own color
-  const card = (k, why, p, big) => `<div class="rec ${why}"><div class="k">${esc(t(k))}</div><div class="big">${big}</div><div class="v"><span class="dot" style="background:${p.r.color}"></span>${esc(nameOf(p.r))} <span class="chip">${esc(p.effort)}</span></div><div class="w">${esc(fmtTokens(p.tokens))}${dag(p)} · ${esc(mins(p.seconds))}${dag(p)} · ${esc(t("quality"))} ${p.quality} — ${esc(t("recWhy")[why])}</div></div>`;
-  $("recs").innerHTML = card("recBalance", "balance", best, esc(nameOf(best.r).replace(/^(Claude|Codex) /, "")))
-    + card("recCheap", "cheap", cheap, `${esc(fmtTokens(cheap.tokens))}${dag(cheap)} <span class="w">${esc(t("tokens"))}</span>`)
-    + card("recQuality", "quality", quality, `${quality.quality} <span class="w">${esc(t("quality"))}</span>`);
+function drawBoard(models) {
+  const hosts = [...new Set(models.map(m => m.host))];
+  $("board").innerHTML = `<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">${esc(t("model"))}</th>${
+    Object.values(WAYS).map(w => `<th role="columnheader" scope="col">${esc(w)}</th>`).join("")}</tr></thead>${
+    hosts.map(host => `<tbody role="rowgroup"><tr role="row" class="host"><th role="rowheader" scope="rowgroup">${esc(HOSTS[host] || host || "")}</th></tr>${
+      models.filter(m => m.host === host).map(m => `<tr role="row"><th role="rowheader" scope="row" class="name">${esc(nameOf(m))}</th>${
+        Object.keys(WAYS).map(w => `<td role="cell">${tile(cellOf(m, w), w)}</td>`).join("")}</tr>`).join("")}</tbody>`).join("")}`;
+  const linked = models.some(m => Object.keys(WAYS).some(w => runOf(cellOf(m, w))));
+  $("boardNote").textContent = t("ways") + (linked ? (state.lang === "ja" ? "" : " ") + t("arrow") : "");
 }
 
-function drawBoard(best) {
-  const cols = [["", "", "l"], ["name", t("model"), "l"], ["from", t("from"), "l"], ["dead", t("deadCol"), "l"], ["quality", t("quality"), ""], ["tokens", t("tokens"), ""],
-    ["seconds", t("time"), ""], ["corrections", t("corrections"), ""]];
-  const list = state.data.rows.map(r => ({r, p: atFrom(r)}));
-  const val = x => state.sort === "name" ? nameOf(x.r) : state.sort === "from" || state.sort === "dead" ? (x.r.from ? rank(x.r.from) : null) : x.p ? x.p[state.sort] : null;
-  list.sort((a, b) => { const va = val(a), vb = val(b); if (va == null) return vb == null ? 0 : 1; if (vb == null) return -1;
-    return (va < vb ? -1 : va > vb ? 1 : 0) * (state.desc ? -1 : 1); });
-  let n = 0;
-  $("board").innerHTML = `<thead><tr>${cols.map(([k, h, c]) => `<th class="${c}" ${k ? `data-k="${k}"` : ""}>${esc(h)}${k && k === state.sort ? (state.desc ? " ↓" : " ↑") : ""}</th>`).join("")}</tr></thead><tbody>${
-    list.map(({r, p}) => {
-      const isBest = best && p && best.r === r && best.effort === p.effort;
-      const from = r.from ? `<span class="chip">${esc(r.from)}</span>` : `<span class="muted">${esc(r.status === "pending" ? t("pending") : (r.pairs || []).length ? t("noPass") : t("notYet"))}</span>`;
-      const cells = p ? `<td><span class="qcell"><span class="track"><i style="width:${p.quality}%;background:${r.color}"></i></span>${p.quality}</span></td><td>${fmtTokens(p.tokens)}${dag(p)}</td><td>${mins(p.seconds)}${dag(p)}</td><td>${p.corrections}</td>` : `<td></td><td></td><td></td><td></td>`;
-      return `<tr class="${isBest ? "best" : ""}"><td class="l rank">${p ? ++n : ""}</td><th class="l" scope="row" style="font-weight:400"><span class="dot" style="background:${r.color}"></span>${p && p.run ? `<a class="work" href="${esc(p.run)}index.html" title="${esc(t("openWork"))}">${esc(nameOf(r))} ↗</a>` : esc(nameOf(r))}${isBest ? `<span class="tag">${esc(t("best"))}</span>` : ""}</th><td class="l">${from}</td><td class="l">${border(r)}</td>${cells}</tr>`;
-    }).join("")}</tbody>`;
+function drawWhys(models) {
+  const lines = models.flatMap(m => Object.keys(WAYS).map(way => ({m, way, cell: cellOf(m, way)})))
+    .filter(({cell}) => cell && cell.state !== "works" && cell.why && cell.why[state.lang]);
+  $("whys").hidden = !lines.length;
+  $("whyList").innerHTML = lines.map(({m, way, cell}) => `<li class="${kindOf(cell)}">${icon(kindOf(cell))}<span class="who">${esc(nameOf(m))}</span><span>${
+    esc(WAYS[way])}<span class="sr"> ${esc(wordOf(cell))}</span></span><span class="why">${esc(cell.why[state.lang])}</span></li>`).join("");
 }
 
-function drawScatter() {
-  for (const b of document.querySelectorAll("[data-axis]")) b.setAttribute("aria-pressed", String(b.dataset.axis === state.axis));
-  const pts = runs();
-  if (!pts.length) { $("scatter").innerHTML = `<text x="320" y="200" text-anchor="middle">${esc(t("noRuns"))}</text>`; return; }
-  const cost = p => state.axis === "tokens" ? p.tokens : p.seconds / 60;
-  const W = 640, H = 400, L = 52, R = 150, T = 16, B = 46;
-  const lo = Math.min(...pts.map(cost)) / 1.6, hi = Math.max(...pts.map(cost)) * 1.6;
-  const x = v => L + Math.log(v / lo) / Math.log(hi / lo) * (W - L - R);
-  const qlo = Math.max(0, Math.floor((Math.min(...pts.map(p => p.quality)) - 10) / 10) * 10);
-  const y = q => T + (1 - (q - qlo) / (100 - qlo)) * (H - T - B);
-  const median = a => { const s = [...a].sort((m, n) => m - n); return s[Math.floor(s.length / 2)]; };
-  const mc = median(pts.map(cost)), mq = median(pts.map(p => p.quality));
-  let s = `<rect x="${L}" y="${T}" width="${x(mc) - L}" height="${y(mq) - T}" fill="var(--primary-container)" fill-opacity="0.18" rx="6"/><text x="${L + 8}" y="${T + 16}" style="fill:var(--primary)">${esc(t("cheapBetter"))}</text>`;
-  for (let q = qlo; q <= 100; q += 10) s += `<line x1="${L}" x2="${W - R}" y1="${y(q)}" y2="${y(q)}" stroke="var(--surface-high)"/><text x="${L - 8}" y="${y(q) + 4}" text-anchor="end">${q}</text>`;
-  const ticks = state.axis === "tokens" ? [5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6] : [2, 5, 10, 20, 50, 100, 200];
-  for (const v of ticks) if (v > lo && v < hi) s += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - B}" stroke="var(--surface-high)"/><text x="${x(v)}" y="${H - B + 18}" text-anchor="middle">${state.axis === "tokens" ? fmtTokens(v) : v}</text>`;
-  s += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle">${esc(state.axis === "tokens" ? t("tokensAxis") : t("timeAxis"))}</text><text transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">${esc(t("quality"))}</text>`;
-  const edge = pts.filter(p => !pts.some(q => q !== p && cost(q) <= cost(p) && q.quality >= p.quality && (cost(q) < cost(p) || q.quality > p.quality))).sort((a, b) => cost(a) - cost(b));
-  if (edge.length > 1) s += `<polyline points="${edge.map(p => `${x(cost(p))},${y(p.quality)}`).join(" ")}" fill="none" stroke="var(--on-surface-variant)" stroke-dasharray="5 4"/>`;
-  for (const p of edge) s += `<circle cx="${x(cost(p))}" cy="${y(p.quality)}" r="8.5" fill="none" stroke="var(--on-surface-variant)"/>`;
-  // names sit beside their points and are pushed apart vertically so none overlaps another
-  const labels = pts.map(p => ({p, x: x(cost(p)), y: y(p.quality), ly: y(p.quality)})).sort((a, b) => a.ly - b.ly);
-  for (let k = 0; k < 30; k++) for (let i = 1; i < labels.length; i++) {
-    const a = labels[i - 1], b = labels[i];
-    if (Math.abs(a.x - b.x) < 150 && b.ly - a.ly < 15) { const d = (15 - (b.ly - a.ly)) / 2; a.ly -= d; b.ly += d; }
+const costOf = (cell, axis) => axis === "tokens" ? num(cell.tokens) : num(cell.seconds) == null ? null : cell.seconds / 60;
+const pointsOf = (way, axis) => state.data.models.map(m => ({m, cell: cellOf(m, way)}))
+  .filter(({cell}) => cell && ["works", "helped", "departs"].includes(cell.state) && num(cell.quality) != null && costOf(cell, axis) > 0)
+  .map(({m, cell}) => ({name: nameOf(m), hollow: cell.state === "departs", quality: cell.quality, cost: costOf(cell, axis)}));
+
+// each name takes the free place nearest its dot: right, left, then above or below it, inside the plot
+function placeNames(dots, box) {
+  const pen = document.createElement("canvas").getContext("2d");
+  pen.font = `13px ${getComputedStyle(document.body).fontFamily}`;
+  const taken = dots.map(d => ({x0: d.x - 8, x1: d.x + 8, y0: d.y - 8, y1: d.y + 8}));
+  const free = r => r.x0 >= box.x0 && r.x1 <= box.x1 && r.y0 >= box.y0 && r.y1 <= box.y1
+    && !taken.some(o => r.x0 < o.x1 && o.x0 < r.x1 && r.y0 < o.y1 && o.y0 < r.y1);
+  for (const d of [...dots].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const w = pen.measureText(d.name).width + 4;
+    const middle = Math.max(box.x0, Math.min(d.x - w / 2, box.x1 - w));
+    const at = (x0, dy) => ({x0, x1: x0 + w, y0: d.y + dy - 8, y1: d.y + dy + 8, dy});
+    let spot = null;
+    for (let dy = 0; !spot && dy <= box.y1 - box.y0; dy += 4)
+      spot = [-dy, dy].flatMap(v => [at(d.x + 11, v), at(d.x - 11 - w, v), ...(dy >= 18 ? [at(middle, v)] : [])]).find(free);
+    d.spot = spot || at(middle, -18);
+    taken.push(d.spot);
   }
-  for (const l of labels) s += `<line x1="${l.x + 6}" y1="${l.y}" x2="${l.x + 13}" y2="${l.ly}" stroke="var(--outline-variant)"/><circle cx="${l.x}" cy="${l.y}" r="5" ${l.p.graderIncluded ? `fill="none" stroke="${l.p.r.color}" stroke-width="2"` : `fill="${l.p.r.color}"`}><title>${esc(nameOf(l.p.r))} ${esc(l.p.effort)}${dag(l.p)}</title></circle><text x="${l.x + 16}" y="${l.ly + 4}" style="fill:var(--on-surface)">${esc(nameOf(l.p.r).replace(/^(Claude|Codex) /, ""))} ${esc(l.p.effort)}${dag(l.p)}</text>`;
-  $("scatter").innerHTML = s;
-  $("scatter").setAttribute("aria-label", t("costTitle"));
 }
 
-function drawHeat() {
-  const rows = state.data.rows;
-  const efforts = [...new Set(rows.flatMap(r => r.efforts || []))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-  $("heat").innerHTML = `<thead><tr><th class="l"></th>${efforts.map(e => `<th>${esc(e)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr><th class="l"><span class="dot" style="background:${r.color}"></span>${esc(nameOf(r))}</th>${efforts.map(e => {
-    if (!(r.efforts || []).includes(e)) return `<td class="muted">—</td>`;
-    const p = (r.pairs || []).find(x => x.effort === e);
-    if (isDead(r, e)) return `<td class="dead" title="${esc(p && p.reason || "")}">${p ? (m => p.run ? `<a class="work" style="color:inherit" href="${esc(p.run)}index.html">${m}</a>` : m)("✗" + (p.step ?? "")) : "×"}</td>`;
-    if (!p) return `<td style="background:var(--surface-low);color:var(--outline)">${r.from && rank(e) > rank(r.from) ? "·" : ""}</td>`;
-    const dark = document.documentElement.dataset.theme === "dark";
-    const deep = dark ? p.quality < 50 : p.quality > 60;
-    const fg = deep ? "#ffffff" : "#1b1f24";
-    return `<td class="${e === r.from ? "from" : ""}" style="background:${heat(p.quality)};color:${fg}" title="${esc(p.reason || "")}">${(m => p.run ? `<a class="work" style="color:inherit" href="${esc(p.run)}index.html">${m}</a>` : m)(p.result === "pass" ? p.quality : "✗" + (p.step ?? ""))}</td>`;
-  }).join("")}</tr>`).join("")}</tbody>`;
-  $("ramp").style.background = `linear-gradient(90deg, ${heat(0)}, ${heat(50)}, ${heat(100)})`;
+function drawChart() {
+  for (const b of document.querySelectorAll("[data-way]")) b.setAttribute("aria-pressed", String(b.dataset.way === state.way));
+  for (const b of document.querySelectorAll("[data-axis]")) b.setAttribute("aria-pressed", String(b.dataset.axis === state.axis));
+  const dots = pointsOf(state.way, state.axis), tokens = state.axis === "tokens";
+  $("noDots").hidden = dots.length > 0;
+  $("noDots").textContent = t("noDots")[state.axis](WAYS[state.way]);
+  $("dots").hidden = !dots.length;
+  if (!dots.length) return;
+  const W = Math.max(260, $("dots").clientWidth), H = W < 600 ? 330 : 380, L = 46, R = 8, T = 14, B = 46;
+  const lo = Math.min(...dots.map(d => d.cost)) / 1.35, hi = Math.max(...dots.map(d => d.cost)) * 1.35;
+  const low = Math.max(0, Math.floor((Math.min(...dots.map(d => d.quality)) - 4) / 10) * 10);
+  const x = v => L + Math.log(v / lo) / Math.log(hi / lo) * (W - L - R);
+  const y = q => T + (100 - q) / (100 - low) * (H - T - B);
+  let s = "";
+  for (let q = 100; q >= low; q -= 100 - low > 50 ? 20 : 10)
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(q)}" y2="${y(q)}" stroke="var(--surface-high)"/><text x="${L - 8}" y="${y(q) + 4}" text-anchor="end">${q}</text>`;
+  let last = -Infinity;
+  for (let k = Math.floor(Math.log10(lo)); k <= Math.log10(hi); k++) for (const step of hi / lo < 12 ? [1, 2, 3, 4, 5, 7] : [1, 2, 5]) {
+    const v = +(step * 10 ** k).toPrecision(1);
+    if (v < lo || v > hi || x(v) - last < 44) continue;
+    last = x(v);
+    s += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - B}" stroke="var(--surface-high)"/><text x="${x(v)}" y="${H - B + 18}" text-anchor="middle">${tokens ? fmtTokens(v).replace(".0M", "M") : v}</text>`;
+  }
+  s += `<text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle">${tokens ? "Tokens (log)" : "Minutes (log)"}</text><text transform="translate(12 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">${esc(t("quality"))}</text>`;
+  for (const d of dots) { d.x = x(d.cost); d.y = y(d.quality); }
+  placeNames(dots, {x0: L + 2, x1: W - R, y0: T - 10, y1: H - B});
+  const said = d => `${d.name}: ${t("quality")} ${round1(d.quality)}, ${tokens ? fmtTokens(d.cost) + " tokens" : round1(d.cost) + " min"}`;
+  // a name moved away from its dot keeps a line to it
+  for (const d of dots) if (Math.abs(d.spot.dy) > 9)
+    s += `<line x1="${d.x}" y1="${d.y}" x2="${Math.max(d.spot.x0, Math.min(d.x, d.spot.x1))}" y2="${d.spot.dy < 0 ? d.spot.y1 - 2 : d.spot.y0 + 2}" stroke="var(--outline)"/>`;
+  for (const d of dots) s += `<circle cx="${d.x}" cy="${d.y}" r="${d.hollow ? 5 : 6}" fill="${d.hollow ? "var(--surface-lowest)" : "var(--primary)"}" stroke="${d.hollow ? "var(--primary)" : "var(--surface-lowest)"}" stroke-width="${d.hollow ? 2 : 1}"><title>${esc(said(d))}</title></circle>`;
+  for (const d of dots) s += `<text class="who" x="${d.spot.x0 + 2}" y="${d.spot.y0 + 12.5}">${esc(d.name)}</text>`;
+  const svg = $("chart");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("aria-label", `${t("costTitle")}, ${WAYS[state.way]}. ${dots.map(said).join("; ")}`);
+  svg.innerHTML = s;
+}
+
+function drawLead(models) {
+  const d = state.data, cells = models.flatMap(m => Object.keys(WAYS).map(w => cellOf(m, w)).filter(Boolean));
+  const dates = (Array.isArray(d.dates) && d.dates.length ? [...d.dates].sort() : [d.generated]).filter(Boolean);
+  $("lead").textContent = [dates.length > 2 ? `${dates[0]} – ${dates[dates.length - 1]}` : dates.join(", "), d.ddl && `DDL ${d.ddl}`, d.effort && `effort ${d.effort}`,
+    t("days")(cells.length), `${fmtTokens(cells.reduce((sum, c) => sum + (num(c.tokens) || 0), 0))} tokens`].filter(Boolean).join(" · ");
 }
 
 function render() {
   document.documentElement.lang = state.lang;
-  document.title = t("title");
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
   for (const b of document.querySelectorAll("[data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang));
   for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", String(b.dataset.mode === document.documentElement.dataset.theme));
-  const d = state.data;
-  $("panels").hidden = !d;
-  if (!d) return;
-  d.rows = Array.isArray(d.rows) ? d.rows : [];
-  d.rows.forEach((r, i) => { r.color = colorOf(i, d.rows.length); });
-  const all = runs(), best = balance(all);
-  const pairs = d.rows.flatMap(r => (r.pairs || []).filter(p => p.result === "pass" || p.result === "fail"));
-  const tok = pairs.reduce((s, p) => s + (p.tokens || 0), 0), sec = pairs.reduce((s, p) => s + (p.seconds || 0), 0);
-  $("lead").innerHTML = t("lead")(best ? esc(`${nameOf(best.r)} ${best.effort}`) : "", esc(t("meta")(d.generated, {ddl: d.ddl, pairs: pairs.length}, fmtTokens(tok), mins(sec))));
-  // any such record, passed or not: a failed one still counts in the totals above
-  $("graderNote").hidden = !d.rows.some(r => (r.pairs || []).some(p => p.graderIncluded));
-  $("sample").hidden = !d.sample;
-  $("sample").textContent = t("sample");
-  drawRecs(all, best);
-  drawBoard(best);
-  drawScatter();
-  drawHeat();
-  $("how").textContent = t("how");
-  $("notcallable").textContent = (d.notCallable || []).length ? t("notCallable") + d.notCallable.join(", ") : "";
+  $("panels").hidden = !state.data;
+  if (!state.data) return;
+  const models = state.data.models;
+  $("sample").hidden = !state.data.sample;
+  $("nothing").hidden = models.length > 0;
+  $("measured").hidden = $("cost").hidden = !models.length;
+  drawLead(models);
+  if (!models.length) return;
+  drawBoard(models);
+  drawWhys(models);
+  drawChart();
+}
+
+function show(json) {
+  const data = json && typeof json === "object" ? json : {};
+  const models = (Array.isArray(data.models) ? data.models : []).filter(m => m && typeof m === "object");
+  const hosts = [...new Set(models.map(m => m.host))];
+  // one host after another, in the order given, for the table and the list under it alike
+  state.data = {...data, models: hosts.flatMap(host => models.filter(m => m.host === host))};
+  // open the chart on the first way that has a dot
+  state.way = Object.keys(WAYS).find(w => pointsOf(w, state.axis).length) || "aria";
+  $("open").hidden = true;
+  render();
 }
 
 document.documentElement.dataset.theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 document.addEventListener("click", e => {
-  const th = e.target.closest("#board th[data-k]");
-  if (th) {
-    const k = th.dataset.k;
-    if (state.sort === k) state.desc = !state.desc; else { state.sort = k; state.desc = k === "quality"; }
-    return render();
-  }
   const b = e.target.closest("button");
   if (!b) return;
   if (b.dataset.lang) {
     state.lang = b.dataset.lang;
     const url = new URL(location.href); url.searchParams.set("lang", state.lang); history.replaceState(null, "", url);
-  } else if (b.dataset.axis) state.axis = b.dataset.axis;
+  } else if (b.dataset.way) state.way = b.dataset.way;
+  else if (b.dataset.axis) state.axis = b.dataset.axis;
   else if (b.dataset.mode) document.documentElement.dataset.theme = b.dataset.mode;
   else return;
   render();
 });
-function show(json) { state.data = json; $("open").hidden = true; render(); }
-$("file").addEventListener("change", e => { const f = e.target.files[0]; if (f) f.text().then(s => show(JSON.parse(s))); });
+$("file").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  let json;
+  try { json = JSON.parse(await f.text()); } catch { $("bad").hidden = false; return; }
+  $("bad").hidden = true;
+  show(json);
+});
+// the chart is drawn at its real width, so its letters keep their size in any window
+let drawnAt = 0;
+new ResizeObserver(() => {
+  const width = $("cost").clientWidth;
+  if (state.data && state.data.models.length && width && width !== drawnAt) { drawnAt = width; drawChart(); }
+}).observe($("cost"));
 render();
 fetch("results.json").then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
-  .then(show).catch(() => { $("open").hidden = false; });
+  .then(show, () => { $("open").hidden = false; });
 </script>
 </body>
 </html>

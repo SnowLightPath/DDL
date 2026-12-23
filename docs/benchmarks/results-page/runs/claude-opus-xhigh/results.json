@@ -1,0 +1,95 @@
+{
+  "generated": "2026-12-21",
+  "ddl": "0476609",
+  "problem": "the model results page",
+  "rows": [
+    {
+      "host": "codex",
+      "model": "gpt-6.1-sol",
+      "family": "sol",
+      "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"],
+      "status": "measured",
+      "from": "medium",
+      "pairs": [
+        {
+          "effort": "medium",
+          "result": "pass",
+          "step": null,
+          "draft": 82,
+          "realize": 76,
+          "quality": 79,
+          "corrections": 2,
+          "tokens": 412000,
+          "seconds": 1380,
+          "refused": 2,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "host": "codex",
+      "model": "gpt-6-astra",
+      "family": "astra",
+      "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"],
+      "status": "measured",
+      "from": "high",
+      "pairs": [
+        {
+          "effort": "high",
+          "result": "pass",
+          "step": null,
+          "draft": 74,
+          "realize": 88,
+          "quality": 81,
+          "corrections": 1,
+          "tokens": 670000,
+          "seconds": 1890,
+          "refused": 0,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "host": "claude",
+      "model": "opus-5-5",
+      "family": "opus",
+      "efforts": ["low", "medium", "high", "xhigh"],
+      "status": "reference",
+      "from": "xhigh",
+      "pairs": [
+        {
+          "effort": "xhigh",
+          "result": "pass",
+          "step": null,
+          "draft": 90,
+          "realize": 92,
+          "quality": 91,
+          "corrections": 1,
+          "tokens": 710000,
+          "seconds": 2110,
+          "refused": 0,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "host": "claude",
+      "model": "sonnet-5-5",
+      "family": "sonnet",
+      "efforts": ["low", "medium", "high", "xhigh"],
+      "status": "pending",
+      "from": null,
+      "pairs": []
+    },
+    {
+      "host": "codex",
+      "model": "gpt-6-luna",
+      "family": "luna",
+      "efforts": ["low", "medium", "high"],
+      "status": "unmeasured",
+      "from": null,
+      "pairs": []
+    }
+  ],
+  "notCallable": ["gpt-6.3-astra"]
+}

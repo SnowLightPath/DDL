@@ -1,0 +1,1172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script id="ddl-embedded-results">
+// The results are placed in the page so that it shows them as soon as it opens, also from a file on disk, where a
+// browser lets a page read neither results.json beside it nor any file it was not handed.
+(function () {
+  var text = "{\n  \"generated\": \"2026-12-21\",\n  \"ddl\": \"0476609\",\n  \"problem\": \"the model results page\",\n  \"rows\": [\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6.1-sol\",\n      \"family\": \"sol\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"medium\",\n      \"pairs\": [\n        {\n          \"effort\": \"medium\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 82,\n          \"realize\": 76,\n          \"quality\": 79,\n          \"corrections\": 2,\n          \"tokens\": 412000,\n          \"seconds\": 1380,\n          \"refused\": 2,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-astra\",\n      \"family\": \"astra\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\", \"max\", \"ultra\"],\n      \"status\": \"measured\",\n      \"from\": \"high\",\n      \"pairs\": [\n        {\n          \"effort\": \"high\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 74,\n          \"realize\": 88,\n          \"quality\": 81,\n          \"corrections\": 1,\n          \"tokens\": 670000,\n          \"seconds\": 1890,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"opus-5-5\",\n      \"family\": \"opus\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"reference\",\n      \"from\": \"xhigh\",\n      \"pairs\": [\n        {\n          \"effort\": \"xhigh\",\n          \"result\": \"pass\",\n          \"step\": null,\n          \"draft\": 90,\n          \"realize\": 92,\n          \"quality\": 91,\n          \"corrections\": 1,\n          \"tokens\": 710000,\n          \"seconds\": 2110,\n          \"refused\": 0,\n          \"reason\": \"\"\n        }\n      ]\n    },\n    {\n      \"host\": \"claude\",\n      \"model\": \"sonnet-5-5\",\n      \"family\": \"sonnet\",\n      \"efforts\": [\"low\", \"medium\", \"high\", \"xhigh\"],\n      \"status\": \"pending\",\n      \"from\": null,\n      \"pairs\": []\n    },\n    {\n      \"host\": \"codex\",\n      \"model\": \"gpt-6-luna\",\n      \"family\": \"luna\",\n      \"efforts\": [\"low\", \"medium\", \"high\"],\n      \"status\": \"unmeasured\",\n      \"from\": null,\n      \"pairs\": []\n    }\n  ],\n  \"notCallable\": [\"gpt-6.3-astra\"]\n}\n";
+  var fetched = false;
+  var original = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function (resource, options) {
+    var url = typeof resource === "string" ? resource : (resource && resource.url) || "";
+    if (/(^|\/)results\.json(\?|#|$)/.test(url)) {
+      fetched = true;
+      return Promise.resolve(new Response(text, {status: 200, headers: {"Content-Type": "application/json"}}));
+    }
+    return original ? original(resource, options) : Promise.reject(new Error("fetch is not available"));
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      var input = document.querySelector('input[type="file"]');
+      if (fetched || !input || (input.files && input.files.length) || typeof DataTransfer === "undefined") return;
+      var transfer = new DataTransfer();
+      transfer.items.add(new File([text], "results.json", {type: "application/json"}));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change", {bubbles: true}));
+    }, 0);
+  });
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model results</title>
+<style>
+/* Design tokens: one copy of experience/tokens.css; the page's test keeps it equal to that file. */
+/*
+ * Material Design 3 and M3 Expressive tokens for the experience page, with the official M3 token names.
+ * This block alone writes a colour or a type value; every other style and script of the page reads these variables.
+ */
+
+:root {
+  /* Elevation */
+  --md-sys-elevation-level0: none;
+  --md-sys-elevation-level1: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+  --md-sys-elevation-level2: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
+  --md-sys-elevation-level3: 0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
+
+  /* Typefaces: one stack, so a missing web font falls back to the system's text */
+  --md-ref-typeface-brand: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --md-ref-typeface-plain: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
+  --dd-icon-font: "Material Symbols Rounded";
+
+  /* Type scale: one role per kind of text; the emphasized weights below are M3 Expressive's */
+  --md-sys-typescale-display-large-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-display-large-size: 3.5625rem;
+  --md-sys-typescale-display-large-line-height: 4rem;
+  --md-sys-typescale-display-large-weight: 400;
+  --md-sys-typescale-display-large-tracking: -0.015625rem;
+  --md-sys-typescale-display-medium-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-display-medium-size: 2.8125rem;
+  --md-sys-typescale-display-medium-line-height: 3.25rem;
+  --md-sys-typescale-display-medium-weight: 400;
+  --md-sys-typescale-display-medium-tracking: 0rem;
+  --md-sys-typescale-display-small-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-display-small-size: 2.25rem;
+  --md-sys-typescale-display-small-line-height: 2.75rem;
+  --md-sys-typescale-display-small-weight: 400;
+  --md-sys-typescale-display-small-tracking: 0rem;
+  --md-sys-typescale-headline-large-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-headline-large-size: 2rem;
+  --md-sys-typescale-headline-large-line-height: 2.5rem;
+  --md-sys-typescale-headline-large-weight: 400;
+  --md-sys-typescale-headline-large-tracking: 0rem;
+  --md-sys-typescale-headline-medium-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-headline-medium-size: 1.75rem;
+  --md-sys-typescale-headline-medium-line-height: 2.25rem;
+  --md-sys-typescale-headline-medium-weight: 400;
+  --md-sys-typescale-headline-medium-tracking: 0rem;
+  --md-sys-typescale-headline-small-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-headline-small-size: 1.5rem;
+  --md-sys-typescale-headline-small-line-height: 2rem;
+  --md-sys-typescale-headline-small-weight: 400;
+  --md-sys-typescale-headline-small-tracking: 0rem;
+  --md-sys-typescale-title-large-font: var(--md-ref-typeface-brand);
+  --md-sys-typescale-title-large-size: 1.375rem;
+  --md-sys-typescale-title-large-line-height: 1.75rem;
+  --md-sys-typescale-title-large-weight: 400;
+  --md-sys-typescale-title-large-tracking: 0rem;
+  --md-sys-typescale-title-medium-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-title-medium-size: 1rem;
+  --md-sys-typescale-title-medium-line-height: 1.5rem;
+  --md-sys-typescale-title-medium-weight: 500;
+  --md-sys-typescale-title-medium-tracking: 0.009375rem;
+  --md-sys-typescale-title-small-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-title-small-size: 0.875rem;
+  --md-sys-typescale-title-small-line-height: 1.25rem;
+  --md-sys-typescale-title-small-weight: 500;
+  --md-sys-typescale-title-small-tracking: 0.00625rem;
+  --md-sys-typescale-label-large-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-label-large-size: 0.875rem;
+  --md-sys-typescale-label-large-line-height: 1.25rem;
+  --md-sys-typescale-label-large-weight: 500;
+  --md-sys-typescale-label-large-tracking: 0.00625rem;
+  --md-sys-typescale-label-medium-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-label-medium-size: 0.75rem;
+  --md-sys-typescale-label-medium-line-height: 1rem;
+  --md-sys-typescale-label-medium-weight: 500;
+  --md-sys-typescale-label-medium-tracking: 0.03125rem;
+  --md-sys-typescale-label-small-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-label-small-size: 0.6875rem;
+  --md-sys-typescale-label-small-line-height: 1rem;
+  --md-sys-typescale-label-small-weight: 500;
+  --md-sys-typescale-label-small-tracking: 0.03125rem;
+  --md-sys-typescale-body-large-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-body-large-size: 1rem;
+  --md-sys-typescale-body-large-line-height: 1.5rem;
+  --md-sys-typescale-body-large-weight: 400;
+  --md-sys-typescale-body-large-tracking: 0.03125rem;
+  --md-sys-typescale-body-medium-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-body-medium-size: 0.875rem;
+  --md-sys-typescale-body-medium-line-height: 1.25rem;
+  --md-sys-typescale-body-medium-weight: 400;
+  --md-sys-typescale-body-medium-tracking: 0.015625rem;
+  --md-sys-typescale-body-small-font: var(--md-ref-typeface-plain);
+  --md-sys-typescale-body-small-size: 0.75rem;
+  --md-sys-typescale-body-small-line-height: 1rem;
+  --md-sys-typescale-body-small-weight: 400;
+  --md-sys-typescale-body-small-tracking: 0.025rem;
+
+  /* Emphasized type (M3 Expressive): the same sizes, heavier, for the one thing to notice */
+  --md-sys-typescale-emphasized-display-large-weight: 500;
+  --md-sys-typescale-emphasized-display-medium-weight: 500;
+  --md-sys-typescale-emphasized-display-small-weight: 500;
+  --md-sys-typescale-emphasized-headline-large-weight: 500;
+  --md-sys-typescale-emphasized-headline-medium-weight: 500;
+  --md-sys-typescale-emphasized-headline-small-weight: 500;
+  --md-sys-typescale-emphasized-title-large-weight: 500;
+  --md-sys-typescale-emphasized-title-medium-weight: 700;
+  --md-sys-typescale-emphasized-title-small-weight: 700;
+  --md-sys-typescale-emphasized-body-large-weight: 500;
+  --md-sys-typescale-emphasized-body-medium-weight: 500;
+  --md-sys-typescale-emphasized-body-small-weight: 500;
+  --md-sys-typescale-emphasized-label-large-weight: 700;
+  --md-sys-typescale-emphasized-label-medium-weight: 700;
+  --md-sys-typescale-emphasized-label-small-weight: 700;
+  /* The weight of the current step's name in the step row (bold, in primary) */
+  --dd-weight-current: 700;
+
+  /* Shape */
+  --md-sys-shape-corner-none: 0px;
+  --md-sys-shape-corner-extra-small: 4px;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-large-increased: 20px;
+  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-shape-corner-extra-large-increased: 32px;
+  --md-sys-shape-corner-extra-extra-large: 48px;
+  --md-sys-shape-corner-full: 9999px;
+  /* The mark of your turn: the nine-sided cookie of the M3 Expressive shape set, the one shape kept for you */
+  --dd-shape-your-turn: polygon(50.0% 0.0%, 53.4% 0.8%, 56.6% 3.1%, 59.4% 5.9%, 61.9% 8.5%, 64.5% 10.1%, 67.6% 10.5%, 71.2% 10.2%, 75.1% 9.8%, 79.0% 10.1%, 82.1% 11.7%, 84.2% 14.5%, 85.2% 18.3%, 85.5% 22.2%, 85.8% 25.8%, 86.8% 28.7%, 88.8% 31.1%, 91.8% 33.1%, 95.1% 35.3%, 97.8% 38.1%, 99.2% 41.3%, 99.0% 44.8%, 97.4% 48.3%, 95.1% 51.6%, 93.0% 54.5%, 91.9% 57.4%, 91.9% 60.5%, 92.9% 63.9%, 94.0% 67.8%, 94.3% 71.6%, 93.3% 75.0%, 90.9% 77.6%, 87.4% 79.2%, 83.5% 80.2%, 80.0% 81.1%, 77.3% 82.6%, 75.4% 85.0%, 73.9% 88.2%, 72.3% 91.9%, 70.0% 95.0%, 67.1% 97.0%, 63.6% 97.4%, 59.9% 96.4%, 56.3% 94.7%, 53.0% 93.1%, 50.0% 92.5%, 47.0% 93.1%, 43.7% 94.7%, 40.1% 96.4%, 36.4% 97.4%, 32.9% 97.0%, 30.0% 95.0%, 27.7% 91.9%, 26.1% 88.2%, 24.6% 85.0%, 22.7% 82.6%, 20.0% 81.1%, 16.5% 80.2%, 12.6% 79.2%, 9.1% 77.6%, 6.7% 75.0%, 5.7% 71.6%, 6.0% 67.8%, 7.1% 63.9%, 8.1% 60.5%, 8.1% 57.4%, 7.0% 54.5%, 4.9% 51.6%, 2.6% 48.3%, 1.0% 44.8%, 0.8% 41.3%, 2.2% 38.1%, 4.9% 35.3%, 8.2% 33.1%, 11.2% 31.1%, 13.2% 28.7%, 14.2% 25.8%, 14.5% 22.2%, 14.8% 18.3%, 15.8% 14.5%, 17.9% 11.7%, 21.0% 10.1%, 24.9% 9.8%, 28.8% 10.2%, 32.4% 10.5%, 35.5% 10.1%, 38.1% 8.5%, 40.6% 5.9%, 43.4% 3.1%, 46.6% 0.8%);
+
+  /* State layers and focus */
+  --md-sys-state-hover-state-layer-opacity: 0.08;
+  --md-sys-state-focus-state-layer-opacity: 0.1;
+  --md-sys-state-pressed-state-layer-opacity: 0.1;
+  --md-sys-state-dragged-state-layer-opacity: 0.16;
+  --md-sys-state-disabled-content-opacity: 0.38;
+  --md-sys-state-disabled-container-opacity: 0.12;
+  --md-sys-state-focus-indicator-thickness: 3px;
+  --md-sys-state-focus-indicator-outer-offset: 2px;
+  --md-sys-state-focus-indicator-inner-offset: -3px;
+
+  /* Motion: durations and easings */
+  --md-sys-motion-duration-short1: 50ms;
+  --md-sys-motion-duration-short2: 100ms;
+  --md-sys-motion-duration-short3: 150ms;
+  --md-sys-motion-duration-short4: 200ms;
+  --md-sys-motion-duration-medium1: 250ms;
+  --md-sys-motion-duration-medium2: 300ms;
+  --md-sys-motion-duration-medium3: 350ms;
+  --md-sys-motion-duration-medium4: 400ms;
+  --md-sys-motion-duration-long1: 450ms;
+  --md-sys-motion-duration-long2: 500ms;
+  --md-sys-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-easing-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --md-sys-motion-easing-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+
+  /* M3 Expressive springs, as measured curves.
+     Fast spatial: damping 0.6, stiffness 800, 350 ms. Default spatial: damping 0.8, stiffness 380, 500 ms.
+     Effects curves do not overshoot: colour and opacity use them. */
+  --dd-spring-fast-spatial: linear(0, 0.072, 0.238, 0.44, 0.638, 0.806, 0.934, 1.021, 1.071, 1.092, 1.093, 1.081, 1.063,
+    1.044, 1.026, 1.012, 1.002, 0.995, 0.992, 0.991, 0.992, 0.993, 0.995, 0.997, 1);
+  --dd-spring-fast-spatial-duration: 350ms;
+  --dd-spring-default-spatial: linear(0, 0.044, 0.149, 0.28, 0.417, 0.546, 0.66, 0.755, 0.832, 0.891, 0.935, 0.967, 0.988, 1.002,
+    1.01, 1.014, 1.015, 1.015, 1.013, 1.011, 1.009, 1.007, 1.005, 1.004, 1.003, 1.002, 1.001, 1.001, 1, 1, 1);
+  --dd-spring-default-spatial-duration: 500ms;
+  --dd-effects-fast: cubic-bezier(0.31, 0.94, 0.34, 1);
+  --dd-effects-fast-duration: 150ms;
+  --dd-effects-default: cubic-bezier(0.34, 0.8, 0.34, 1);
+  --dd-effects-default-duration: 200ms;
+
+  /* Sizes on the 4 px grid */
+  --dd-top-bar: 64px;
+  --dd-top-bar-with-steps: 56px;
+  --dd-top-bar-large: 136px;
+  --dd-step-row: 72px;
+  --dd-button: 40px;
+  --dd-chip: 32px;
+  --dd-input: 56px;
+  --dd-icon-in-button: 18px;
+  --dd-icon: 24px;
+  --dd-icon-large: 36px;
+  --dd-button-corner-rest: 20px;
+  --dd-button-corner-pressed: 8px;
+}
+
+/* Colour by layer: each layer takes one of the four colour families the scheme makes, so no colour is added by hand.
+ * The kinds of conversation (Turn, Draft, Stage, Watch) share the DDL layer's colour and differ by icon and name.
+ * You take the tertiary family, the blue of your turn, so what is yours never shares a colour with DDL's own work.
+ * Declared wherever a scheme is set, so an element with its own scheme gets its own layer colours. */
+:root, [data-scheme] {
+  --dd-layer-you: var(--md-sys-color-tertiary);
+  --dd-on-layer-you: var(--md-sys-color-on-tertiary);
+  --dd-layer-you-container: var(--md-sys-color-tertiary-container);
+  --dd-on-layer-you-container: var(--md-sys-color-on-tertiary-container);
+  --dd-layer-ddl: var(--md-sys-color-primary);
+  --dd-on-layer-ddl: var(--md-sys-color-on-primary);
+  --dd-layer-ddl-container: var(--md-sys-color-primary-container);
+  --dd-on-layer-ddl-container: var(--md-sys-color-on-primary-container);
+  --dd-layer-git: var(--md-sys-color-secondary);
+  --dd-on-layer-git: var(--md-sys-color-on-secondary);
+  --dd-layer-git-container: var(--md-sys-color-secondary-container);
+  --dd-on-layer-git-container: var(--md-sys-color-on-secondary-container);
+  --dd-layer-field: var(--md-sys-color-outline);
+  --dd-on-layer-field: var(--md-sys-color-surface);
+  --dd-layer-field-container: var(--md-sys-color-surface-container-highest);
+  --dd-on-layer-field-container: var(--md-sys-color-on-surface-variant);
+  --dd-color-turn: var(--dd-layer-ddl);
+  --dd-color-on-turn: var(--dd-on-layer-ddl);
+  --dd-color-turn-container: var(--dd-layer-ddl-container);
+  --dd-color-on-turn-container: var(--dd-on-layer-ddl-container);
+  --dd-color-draft: var(--dd-layer-ddl);
+  --dd-color-on-draft: var(--dd-on-layer-ddl);
+  --dd-color-draft-container: var(--dd-layer-ddl-container);
+  --dd-color-on-draft-container: var(--dd-on-layer-ddl-container);
+  --dd-color-watch: var(--dd-layer-ddl);
+  --dd-color-on-watch: var(--dd-on-layer-ddl);
+  --dd-color-watch-container: var(--dd-layer-ddl-container);
+  --dd-color-on-watch-container: var(--dd-on-layer-ddl-container);
+  /* Aria, Sonata and Symphony: one tonal ladder of the primary hue, rising with what each comes with. Symphony is the
+     primary container, the colour of the workflow it opens; Sonata a tonal step below it, mixed with the bright surface
+     so it stays clear; Aria the bright surface drawn in primary. */
+  --dd-form-aria: var(--md-sys-color-surface-bright);
+  --dd-on-form-aria: var(--md-sys-color-primary);
+  --dd-form-aria-edge: var(--md-sys-color-primary);
+  --dd-form-sonata: color-mix(in srgb, var(--md-sys-color-primary-container) 50%, var(--md-sys-color-surface-bright));
+  --dd-on-form-sonata: var(--md-sys-color-on-surface);
+  /* Symphony is drawn deep enough to carry its name in the on-primary colour, white on the light scheme */
+  --dd-form-symphony: color-mix(in srgb, var(--md-sys-color-primary) 60%, var(--md-sys-color-primary-container));
+  --dd-on-form-symphony: var(--md-sys-color-on-primary);
+}
+
+/* Colour schemes: the screen chosen on m3.material.io as core colours (primary #5858B8, secondary #B0D0F8,
+ * neutral #EFF5FE), vibrant, 2025 spec, official DynamicScheme; the tertiary core is the blue of your-turn button:
+ * you-blue #2979FF (clear blue (chosen)). --dd-fill-you is that palette's tone 55 with a white icon.
+ * data-scheme on <html> or any element picks one (none = you-blue, the chosen scheme); data-theme on the same element picks the mode. */
+
+:root {
+  color-scheme: light;
+  --md-sys-color-primary: #5050b0;
+  --md-sys-color-on-primary: #f4f1ff;
+  --md-sys-color-primary-container: #9696fb;
+  --md-sys-color-on-primary-container: #130a76;
+  --md-sys-color-secondary: #3e5e80;
+  --md-sys-color-on-secondary: #edf3ff;
+  --md-sys-color-secondary-container: #b4d4fd;
+  --md-sys-color-on-secondary-container: #29496b;
+  --md-sys-color-tertiary: #0055c4;
+  --md-sys-color-on-tertiary: #f0f2ff;
+  --md-sys-color-tertiary-container: #8eafff;
+  --md-sys-color-on-tertiary-container: #002d6f;
+  --md-sys-color-error: #b41340;
+  --md-sys-color-on-error: #ffefef;
+  --md-sys-color-error-container: #f74b6d;
+  --md-sys-color-on-error-container: #510017;
+  --md-sys-color-background: #f2f7ff;
+  --md-sys-color-on-background: #292f36;
+  --md-sys-color-surface: #f2f7ff;
+  --md-sys-color-on-surface: #292f36;
+  --md-sys-color-surface-variant: #d4deea;
+  --md-sys-color-on-surface-variant: #565c64;
+  --md-sys-color-surface-dim: #cbd5e2;
+  --md-sys-color-surface-bright: #f2f7ff;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #eaf1fb;
+  --md-sys-color-surface-container: #e1e9f3;
+  --md-sys-color-surface-container-high: #dbe3ef;
+  --md-sys-color-surface-container-highest: #d4deea;
+  --md-sys-color-outline: #71777f;
+  --md-sys-color-outline-variant: #a7aeb6;
+  --md-sys-color-inverse-surface: #080f15;
+  --md-sys-color-inverse-on-surface: #979da6;
+  --md-sys-color-inverse-primary: #9696fb;
+  --md-sys-color-surface-tint: #5050b0;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #000000;
+  --dd-fill-you: #367eff;
+  --dd-on-fill-you: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --md-sys-color-primary: #a5a5ff;
+    --md-sys-color-on-primary: #211d80;
+    --md-sys-color-primary-container: #9696fb;
+    --md-sys-color-on-primary-container: #130a76;
+    --md-sys-color-secondary: #b4d4fd;
+    --md-sys-color-on-secondary: #29496b;
+    --md-sys-color-secondary-container: #28496a;
+    --md-sys-color-on-secondary-container: #b3d3fb;
+    --md-sys-color-tertiary: #6e9bff;
+    --md-sys-color-on-tertiary: #001d4e;
+    --md-sys-color-tertiary-container: #2778fe;
+    --md-sys-color-on-tertiary-container: #000000;
+    --md-sys-color-error: #ff6e84;
+    --md-sys-color-on-error: #490013;
+    --md-sys-color-error-container: #a70138;
+    --md-sys-color-on-error-container: #ffb2b9;
+    --md-sys-color-background: #080f15;
+    --md-sys-color-on-background: #e8eef7;
+    --md-sys-color-surface: #080f15;
+    --md-sys-color-on-surface: #e8eef7;
+    --md-sys-color-surface-variant: #1d272f;
+    --md-sys-color-on-surface-variant: #a5acb4;
+    --md-sys-color-surface-dim: #080f15;
+    --md-sys-color-surface-bright: #232d37;
+    --md-sys-color-surface-container-lowest: #000000;
+    --md-sys-color-surface-container-low: #0d141b;
+    --md-sys-color-surface-container: #131a22;
+    --md-sys-color-surface-container-high: #182028;
+    --md-sys-color-surface-container-highest: #1d272f;
+    --md-sys-color-outline: #70767e;
+    --md-sys-color-outline-variant: #424950;
+    --md-sys-color-inverse-surface: #f7f9ff;
+    --md-sys-color-inverse-on-surface: #4f565d;
+    --md-sys-color-inverse-primary: #5454b3;
+    --md-sys-color-surface-tint: #a5a5ff;
+    --md-sys-color-scrim: #000000;
+    --md-sys-color-shadow: #000000;
+    --dd-fill-you: #367eff;
+    --dd-on-fill-you: #ffffff;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --md-sys-color-primary: #a5a5ff;
+  --md-sys-color-on-primary: #211d80;
+  --md-sys-color-primary-container: #9696fb;
+  --md-sys-color-on-primary-container: #130a76;
+  --md-sys-color-secondary: #b4d4fd;
+  --md-sys-color-on-secondary: #29496b;
+  --md-sys-color-secondary-container: #28496a;
+  --md-sys-color-on-secondary-container: #b3d3fb;
+  --md-sys-color-tertiary: #6e9bff;
+  --md-sys-color-on-tertiary: #001d4e;
+  --md-sys-color-tertiary-container: #2778fe;
+  --md-sys-color-on-tertiary-container: #000000;
+  --md-sys-color-error: #ff6e84;
+  --md-sys-color-on-error: #490013;
+  --md-sys-color-error-container: #a70138;
+  --md-sys-color-on-error-container: #ffb2b9;
+  --md-sys-color-background: #080f15;
+  --md-sys-color-on-background: #e8eef7;
+  --md-sys-color-surface: #080f15;
+  --md-sys-color-on-surface: #e8eef7;
+  --md-sys-color-surface-variant: #1d272f;
+  --md-sys-color-on-surface-variant: #a5acb4;
+  --md-sys-color-surface-dim: #080f15;
+  --md-sys-color-surface-bright: #232d37;
+  --md-sys-color-surface-container-lowest: #000000;
+  --md-sys-color-surface-container-low: #0d141b;
+  --md-sys-color-surface-container: #131a22;
+  --md-sys-color-surface-container-high: #182028;
+  --md-sys-color-surface-container-highest: #1d272f;
+  --md-sys-color-outline: #70767e;
+  --md-sys-color-outline-variant: #424950;
+  --md-sys-color-inverse-surface: #f7f9ff;
+  --md-sys-color-inverse-on-surface: #4f565d;
+  --md-sys-color-inverse-primary: #5454b3;
+  --md-sys-color-surface-tint: #a5a5ff;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #000000;
+  --dd-fill-you: #367eff;
+  --dd-on-fill-you: #ffffff;
+}
+
+/* you-blue: clear blue (chosen) */
+[data-scheme="you-blue"] {
+  color-scheme: light;
+  --md-sys-color-primary: #5050b0;
+  --md-sys-color-on-primary: #f4f1ff;
+  --md-sys-color-primary-container: #9696fb;
+  --md-sys-color-on-primary-container: #130a76;
+  --md-sys-color-secondary: #3e5e80;
+  --md-sys-color-on-secondary: #edf3ff;
+  --md-sys-color-secondary-container: #b4d4fd;
+  --md-sys-color-on-secondary-container: #29496b;
+  --md-sys-color-tertiary: #0055c4;
+  --md-sys-color-on-tertiary: #f0f2ff;
+  --md-sys-color-tertiary-container: #8eafff;
+  --md-sys-color-on-tertiary-container: #002d6f;
+  --md-sys-color-error: #b41340;
+  --md-sys-color-on-error: #ffefef;
+  --md-sys-color-error-container: #f74b6d;
+  --md-sys-color-on-error-container: #510017;
+  --md-sys-color-background: #f2f7ff;
+  --md-sys-color-on-background: #292f36;
+  --md-sys-color-surface: #f2f7ff;
+  --md-sys-color-on-surface: #292f36;
+  --md-sys-color-surface-variant: #d4deea;
+  --md-sys-color-on-surface-variant: #565c64;
+  --md-sys-color-surface-dim: #cbd5e2;
+  --md-sys-color-surface-bright: #f2f7ff;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #eaf1fb;
+  --md-sys-color-surface-container: #e1e9f3;
+  --md-sys-color-surface-container-high: #dbe3ef;
+  --md-sys-color-surface-container-highest: #d4deea;
+  --md-sys-color-outline: #71777f;
+  --md-sys-color-outline-variant: #a7aeb6;
+  --md-sys-color-inverse-surface: #080f15;
+  --md-sys-color-inverse-on-surface: #979da6;
+  --md-sys-color-inverse-primary: #9696fb;
+  --md-sys-color-surface-tint: #5050b0;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #000000;
+  --dd-fill-you: #367eff;
+  --dd-on-fill-you: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-scheme="you-blue"]:not([data-theme="light"]) {
+    color-scheme: dark;
+    --md-sys-color-primary: #a5a5ff;
+    --md-sys-color-on-primary: #211d80;
+    --md-sys-color-primary-container: #9696fb;
+    --md-sys-color-on-primary-container: #130a76;
+    --md-sys-color-secondary: #b4d4fd;
+    --md-sys-color-on-secondary: #29496b;
+    --md-sys-color-secondary-container: #28496a;
+    --md-sys-color-on-secondary-container: #b3d3fb;
+    --md-sys-color-tertiary: #6e9bff;
+    --md-sys-color-on-tertiary: #001d4e;
+    --md-sys-color-tertiary-container: #2778fe;
+    --md-sys-color-on-tertiary-container: #000000;
+    --md-sys-color-error: #ff6e84;
+    --md-sys-color-on-error: #490013;
+    --md-sys-color-error-container: #a70138;
+    --md-sys-color-on-error-container: #ffb2b9;
+    --md-sys-color-background: #080f15;
+    --md-sys-color-on-background: #e8eef7;
+    --md-sys-color-surface: #080f15;
+    --md-sys-color-on-surface: #e8eef7;
+    --md-sys-color-surface-variant: #1d272f;
+    --md-sys-color-on-surface-variant: #a5acb4;
+    --md-sys-color-surface-dim: #080f15;
+    --md-sys-color-surface-bright: #232d37;
+    --md-sys-color-surface-container-lowest: #000000;
+    --md-sys-color-surface-container-low: #0d141b;
+    --md-sys-color-surface-container: #131a22;
+    --md-sys-color-surface-container-high: #182028;
+    --md-sys-color-surface-container-highest: #1d272f;
+    --md-sys-color-outline: #70767e;
+    --md-sys-color-outline-variant: #424950;
+    --md-sys-color-inverse-surface: #f7f9ff;
+    --md-sys-color-inverse-on-surface: #4f565d;
+    --md-sys-color-inverse-primary: #5454b3;
+    --md-sys-color-surface-tint: #a5a5ff;
+    --md-sys-color-scrim: #000000;
+    --md-sys-color-shadow: #000000;
+    --dd-fill-you: #367eff;
+    --dd-on-fill-you: #ffffff;
+  }
+}
+[data-scheme="you-blue"][data-theme="dark"] {
+  color-scheme: dark;
+  --md-sys-color-primary: #a5a5ff;
+  --md-sys-color-on-primary: #211d80;
+  --md-sys-color-primary-container: #9696fb;
+  --md-sys-color-on-primary-container: #130a76;
+  --md-sys-color-secondary: #b4d4fd;
+  --md-sys-color-on-secondary: #29496b;
+  --md-sys-color-secondary-container: #28496a;
+  --md-sys-color-on-secondary-container: #b3d3fb;
+  --md-sys-color-tertiary: #6e9bff;
+  --md-sys-color-on-tertiary: #001d4e;
+  --md-sys-color-tertiary-container: #2778fe;
+  --md-sys-color-on-tertiary-container: #000000;
+  --md-sys-color-error: #ff6e84;
+  --md-sys-color-on-error: #490013;
+  --md-sys-color-error-container: #a70138;
+  --md-sys-color-on-error-container: #ffb2b9;
+  --md-sys-color-background: #080f15;
+  --md-sys-color-on-background: #e8eef7;
+  --md-sys-color-surface: #080f15;
+  --md-sys-color-on-surface: #e8eef7;
+  --md-sys-color-surface-variant: #1d272f;
+  --md-sys-color-on-surface-variant: #a5acb4;
+  --md-sys-color-surface-dim: #080f15;
+  --md-sys-color-surface-bright: #232d37;
+  --md-sys-color-surface-container-lowest: #000000;
+  --md-sys-color-surface-container-low: #0d141b;
+  --md-sys-color-surface-container: #131a22;
+  --md-sys-color-surface-container-high: #182028;
+  --md-sys-color-surface-container-highest: #1d272f;
+  --md-sys-color-outline: #70767e;
+  --md-sys-color-outline-variant: #424950;
+  --md-sys-color-inverse-surface: #f7f9ff;
+  --md-sys-color-inverse-on-surface: #4f565d;
+  --md-sys-color-inverse-primary: #5454b3;
+  --md-sys-color-surface-tint: #a5a5ff;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #000000;
+  --dd-fill-you: #367eff;
+  --dd-on-fill-you: #ffffff;
+}
+
+/* Page */
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  color: var(--md-sys-color-on-background);
+  background: var(--md-sys-color-background);
+  font-family: var(--md-sys-typescale-body-medium-font);
+  font-size: var(--md-sys-typescale-body-medium-size);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+  font-weight: var(--md-sys-typescale-body-medium-weight);
+}
+.page { max-width: 1120px; margin: 0 auto; padding: 24px 16px 40px; }
+.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-start; justify-content: space-between; }
+h1 { margin: 0; font-size: 1.5rem; font-weight: 500; }
+h2 { margin: 0 0 12px; font-size: 1.125rem; font-weight: 500; }
+h3 { margin: 0 0 4px; font-size: 1rem; font-weight: 500; }
+.meta { margin: 4px 0 0; color: var(--md-sys-color-on-surface-variant); }
+.lang { display: flex; gap: 6px; }
+.lang button {
+  font: inherit;
+  padding: 6px 14px;
+  border-radius: var(--md-sys-shape-corner-full);
+  border: 1px solid var(--md-sys-color-outline);
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+}
+.lang button[aria-pressed="true"] {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  border-color: transparent;
+}
+section {
+  margin-top: 20px;
+  padding: 16px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-low);
+  box-shadow: var(--md-sys-elevation-level1);
+}
+.answer { margin: 0; font-size: 1rem; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  vertical-align: top;
+  white-space: nowrap;
+}
+th { font-weight: 500; color: var(--md-sys-color-on-surface-variant); }
+td.num, th.num { text-align: right; }
+tr.run-row { cursor: pointer; }
+tr.run-row:hover { background: var(--md-sys-color-surface-container); }
+tr.selected { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+td.from { font-weight: 500; }
+tr.lowest td.from { font-weight: 600; }
+.warn { display: block; color: var(--md-sys-color-error); font-size: 0.8125rem; white-space: normal; }
+.msg {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-high);
+}
+.msg.error { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+.muted { color: var(--md-sys-color-on-surface-variant); }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--md-sys-color-on-surface-variant); font-size: 12px; font-family: inherit; }
+.chart .grid { stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.chart .frontier-line { fill: none; stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.chart .pt { cursor: pointer; outline: none; }
+.chart .pt circle { stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.chart .pt.on circle { fill: var(--md-sys-color-primary); }
+.chart .pt.off circle { fill: var(--md-sys-color-surface); stroke: var(--md-sys-color-outline); }
+.chart .pt.sel circle, .chart .pt:focus-visible circle { stroke: var(--md-sys-color-on-surface); stroke-width: 3; }
+.legend { margin: 8px 0 0; font-size: 0.8125rem; color: var(--md-sys-color-on-surface-variant); }
+details summary { cursor: pointer; font-weight: 500; }
+details p { margin: 8px 0 0; }
+footer { margin-top: 20px; color: var(--md-sys-color-on-surface-variant); }
+footer a { color: var(--md-sys-color-primary); }
+@media (max-width: 600px) { .page { padding: 16px 10px; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1 data-i18n="title">Model results</h1>
+      <p class="meta" id="meta"></p>
+    </div>
+    <nav class="lang" data-i18n-aria="language" aria-label="Language">
+      <button type="button" data-lang-btn="en">English</button>
+      <button type="button" data-lang-btn="ja">日本語</button>
+    </nav>
+  </header>
+  <main id="content"></main>
+  <footer><a id="raw" href="results.json">results.json</a></footer>
+</div>
+
+<script type="application/json" id="i18n">
+{
+  "en": {
+    "title": "Model results",
+    "language": "Language",
+    "task": "Task",
+    "measured": "Measured with DDL {ddl} on {generated}",
+    "answerLabel": "Completes from",
+    "answerNone": "No model completes the task in the measured runs yet.",
+    "thModel": "Model",
+    "thHost": "Host",
+    "thFrom": "Completes from",
+    "thTokens": "Tokens",
+    "thTime": "Time",
+    "thQuality": "Quality",
+    "thStatus": "Status",
+    "thEffort": "Effort",
+    "thResult": "Result",
+    "thDraft": "Draft",
+    "thRealize": "Realize",
+    "thCorrections": "Corrections",
+    "thRefused": "Refused",
+    "thFrontier": "Frontier",
+    "thNote": "Note",
+    "statusMeasured": "measured",
+    "statusReference": "reference",
+    "statusPending": "pending",
+    "statusUnmeasured": "unmeasured",
+    "notRecorded": "not recorded",
+    "pass": "pass",
+    "failAt": "fail at {step}",
+    "noneMeasured": "none measured to complete",
+    "fromWarning": "results.json says from: {stated}; its runs say {computed}.",
+    "tableTitle": "Models",
+    "detailTitle": "Runs of {model}",
+    "detailHint": "Select a row or a point to see its runs.",
+    "chartsTitle": "Cost against quality",
+    "chartTokensTitle": "Tokens against quality",
+    "chartTimeTitle": "Time against quality",
+    "axisTokens": "Tokens",
+    "axisTime": "Time (min)",
+    "axisQuality": "Quality",
+    "frontierLegend": "On the frontier: no other completing run is at least as cheap and at least as good, and better on one measure. Filled points and the line mark the frontier; hollow points are beaten.",
+    "chartSummary": "{n} completing runs; {m} on this frontier.",
+    "notPlotted": "{n} runs not plotted: failed or missing a number.",
+    "pointLabel": "{model} {effort}: {tokens} tokens, {minutes} min, quality {quality}",
+    "frontierTokens": "tokens",
+    "frontierTime": "time",
+    "glossaryTitle": "What the columns mean",
+    "glossaryPending": "Definitions pending: the author confirms what these fields mean. Until then the page shows the names only.",
+    "glossaryNames": "Quality, Draft, Realize, Corrections, Refused, Step, and the status words measured, reference, pending and unmeasured.",
+    "notCallable": "Not callable, not measured: {list}",
+    "loadFailed": "results.json could not be loaded. Open this page from a web server, for example python3 -m http.server run in docs/models, or open the published page.",
+    "loadFailedStatus": "results.json could not be loaded (HTTP {status}).",
+    "badJson": "results.json is not valid JSON: {message}",
+    "badShape": "results.json has no list of rows.",
+    "noModels": "No models in results.json yet.",
+    "noPlot": "No completing run to plot yet.",
+    "linkRaw": "results.json (raw data)"
+  },
+  "ja": {
+    "title": "モデル結果",
+    "language": "言語",
+    "task": "課題",
+    "measured": "DDL {ddl} で {generated} に計測",
+    "answerLabel": "完了する最も低い強さ",
+    "answerNone": "計測した実行では、まだどのモデルも課題を完了していません。",
+    "thModel": "モデル",
+    "thHost": "ホスト",
+    "thFrom": "完了する最も低い強さ",
+    "thTokens": "トークン数",
+    "thTime": "時間",
+    "thQuality": "品質",
+    "thStatus": "状態",
+    "thEffort": "強さ",
+    "thResult": "結果",
+    "thDraft": "Draft",
+    "thRealize": "Realize",
+    "thCorrections": "修正",
+    "thRefused": "拒否",
+    "thFrontier": "フロンティア",
+    "thNote": "メモ",
+    "statusMeasured": "計測済み",
+    "statusReference": "参照",
+    "statusPending": "計測中",
+    "statusUnmeasured": "未計測",
+    "notRecorded": "記録なし",
+    "pass": "完了",
+    "failAt": "{step} で失敗",
+    "noneMeasured": "完了は未計測",
+    "fromWarning": "results.json の from は {stated}、実行の結果は {computed}。",
+    "tableTitle": "モデル",
+    "detailTitle": "{model} の実行",
+    "detailHint": "行か点を選ぶと、その実行を表示します。",
+    "chartsTitle": "コストと品質",
+    "chartTokensTitle": "トークン数と品質",
+    "chartTimeTitle": "時間と品質",
+    "axisTokens": "トークン数",
+    "axisTime": "時間（分）",
+    "axisQuality": "品質",
+    "frontierLegend": "フロンティア上: 他に、同じかより安く、同じかより良く、どちらか一方で優る完了した実行がない。塗りつぶしの点と線がフロンティア。白抜きの点は他に負けている。",
+    "chartSummary": "完了した実行 {n} 件、うちフロンティア上 {m} 件。",
+    "notPlotted": "{n} 件は描いていない: 失敗、または数値がない。",
+    "pointLabel": "{model} {effort}: トークン {tokens}、{minutes} 分、品質 {quality}",
+    "frontierTokens": "トークン数",
+    "frontierTime": "時間",
+    "glossaryTitle": "列の意味",
+    "glossaryPending": "定義は確認待ち: 項目の意味は作成者が確認する。それまでは名前だけを表示する。",
+    "glossaryNames": "品質、Draft、Realize、修正、拒否、Step、および状態語 計測済み、参照、計測中、未計測。",
+    "notCallable": "呼び出せず、計測していない: {list}",
+    "loadFailed": "results.json を読み込めませんでした。Web サーバーから開いてください（例: docs/models で python3 -m http.server を実行）。公開ページを開いても構いません。",
+    "loadFailedStatus": "results.json を読み込めませんでした（HTTP {status}）。",
+    "badJson": "results.json は正しい JSON ではありません: {message}",
+    "badShape": "results.json に rows の一覧がありません。",
+    "noModels": "results.json にモデルはまだありません。",
+    "noPlot": "描く完了した実行はまだありません。",
+    "linkRaw": "results.json（元データ）"
+  }
+}
+</script>
+
+<script>
+/* Pure logic: no DOM here, so the page's test can run it under jsc. */
+function num(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
+
+function effortOrder(rows) {
+  var order = [];
+  function add(e) { if (typeof e === 'string' && order.indexOf(e) < 0) order.push(e); }
+  rows.forEach(function (r) { (Array.isArray(r.efforts) ? r.efforts : []).forEach(add); });
+  rows.forEach(function (r) { (Array.isArray(r.pairs) ? r.pairs : []).forEach(function (p) { if (p) add(p.effort); }); });
+  return order;
+}
+
+function completingPairs(row) {
+  return (Array.isArray(row.pairs) ? row.pairs : []).filter(function (p) { return p && p.result === 'pass'; });
+}
+
+function lowestPass(row, order) {
+  var best = null;
+  completingPairs(row).forEach(function (p) {
+    if (best === null || order.indexOf(p.effort) < order.indexOf(best.effort)) best = p;
+  });
+  return best;
+}
+
+function runsOf(rows) {
+  var runs = [];
+  rows.forEach(function (row) {
+    (Array.isArray(row.pairs) ? row.pairs : []).forEach(function (p) {
+      if (p && p.result === 'pass') {
+        runs.push({
+          key: row.model + '|' + p.effort,
+          model: row.model,
+          host: row.host,
+          status: row.status,
+          effort: p.effort,
+          tokens: num(p.tokens),
+          seconds: num(p.seconds),
+          quality: num(p.quality),
+          pair: p
+        });
+      }
+    });
+  });
+  return runs;
+}
+
+function pairTotal(rows) {
+  return rows.reduce(function (n, r) { return n + (Array.isArray(r.pairs) ? r.pairs.length : 0); }, 0);
+}
+
+/* A run is on the frontier when no other plotted run is at least as cheap and at least as good, and better on one measure. */
+function frontierOf(runs, key) {
+  var pts = runs.filter(function (r) { return r[key] !== null && r.quality !== null; });
+  return pts.filter(function (p) {
+    return !pts.some(function (q) {
+      return q !== p && q[key] <= p[key] && q.quality >= p.quality && (q[key] < p[key] || q.quality > p.quality);
+    });
+  });
+}
+
+function sortedRows(rows, order) {
+  var withRun = [], without = [];
+  rows.forEach(function (row, index) {
+    var lp = lowestPass(row, order);
+    (lp ? withRun : without).push({ row: row, pass: lp, index: index });
+  });
+  withRun.sort(function (a, b) {
+    var qa = num(a.pass.quality), qb = num(b.pass.quality);
+    if (qa === qb) return a.index - b.index;
+    if (qa === null) return 1;
+    if (qb === null) return -1;
+    return qb - qa;
+  });
+  return withRun.concat(without);
+}
+
+function fromMismatch(row, order) {
+  var lp = lowestPass(row, order);
+  var computed = lp ? lp.effort : null;
+  var stated = row.from === undefined ? null : row.from;
+  return stated !== computed ? { stated: stated, computed: computed } : null;
+}
+
+function niceMax(v) {
+  if (!(v > 0)) return 1;
+  var p = Math.pow(10, Math.floor(Math.log(v) / Math.LN10));
+  var n = v / p;
+  var m = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10;
+  return m * p;
+}
+
+function fmtInt(v) {
+  return v === null ? '—' : String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function fmtMinutes(seconds) {
+  return seconds === null ? '—' : (seconds / 60).toFixed(1);
+}
+
+function statusKey(status) {
+  switch (status) {
+    case 'measured': return 'statusMeasured';
+    case 'reference': return 'statusReference';
+    case 'pending': return 'statusPending';
+    case 'unmeasured': return 'statusUnmeasured';
+    default: return null;
+  }
+}
+
+/* Browser part: runs only where a document exists. */
+function startPage() {
+  var I18N = JSON.parse(document.getElementById('i18n').textContent);
+  var lang = new URLSearchParams(location.search).get('lang') === 'ja' ? 'ja' : 'en';
+  var model = { data: null, error: null, sel: null, focus: null };
+
+  function t(key, vars) {
+    var table = I18N[lang] || {};
+    var s = Object.prototype.hasOwnProperty.call(table, key) ? table[key] : (I18N.en[key] || key);
+    if (vars) Object.keys(vars).forEach(function (k) { s = s.split('{' + k + '}').join(String(vars[k])); });
+    return s;
+  }
+
+  function h(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'text') n.textContent = attrs[k];
+      else if (k === 'class') n.className = attrs[k];
+      else n.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+
+  function svg(tag, attrs) {
+    var n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
+    return n;
+  }
+
+  function svgText(x, y, text, anchor) {
+    var n = svg('text', { x: x, y: y, 'text-anchor': anchor });
+    n.textContent = text;
+    return n;
+  }
+
+  function msg(text, isError) {
+    return h('p', { class: 'msg' + (isError ? ' error' : ''), text: text });
+  }
+
+  function keySet(list) {
+    var m = {};
+    list.forEach(function (r) { m[r.key] = true; });
+    return m;
+  }
+
+  function choose(row, pass) {
+    model.sel = { model: row.model, effort: pass ? pass.effort : null };
+    model.focus = 'row:' + row.model;
+    render();
+  }
+
+  function chooseRun(run, xKey) {
+    model.sel = { model: run.model, effort: run.effort };
+    model.focus = 'pt:' + run.key + ':' + xKey;
+    render();
+  }
+
+  function answerSection(sorted) {
+    var parts = sorted.filter(function (s) { return s.pass; }).map(function (s) {
+      var name = s.row.model + (s.row.status === 'reference' ? ' (' + t('statusReference') + ')' : '');
+      return name + ' ' + s.pass.effort;
+    });
+    var p = h('p', { class: 'answer' });
+    if (parts.length) {
+      p.appendChild(h('strong', { text: t('answerLabel') + ': ' }));
+      p.appendChild(document.createTextNode(parts.join(' · ')));
+    } else {
+      p.textContent = t('answerNone');
+    }
+    return h('section', null, [p]);
+  }
+
+  function tableSection(sorted, order) {
+    var head = h('tr', null, [
+      h('th', { text: t('thModel') }), h('th', { text: t('thHost') }), h('th', { text: t('thFrom') }),
+      h('th', { class: 'num', text: t('thTokens') }), h('th', { class: 'num', text: t('thTime') }),
+      h('th', { class: 'num', text: t('thQuality') }), h('th', { text: t('thStatus') })
+    ]);
+    var tbody = h('tbody');
+    sorted.forEach(function (s) {
+      var row = s.row, pass = s.pass;
+      var selected = model.sel && model.sel.model === row.model;
+      var from = h('td', { class: 'from' }, [pass ? pass.effort : t('noneMeasured')]);
+      var mm = fromMismatch(row, order);
+      if (mm) from.appendChild(h('span', { class: 'warn', text: t('fromWarning', {
+        stated: mm.stated === null ? '—' : mm.stated, computed: mm.computed === null ? '—' : mm.computed }) }));
+      var sk = statusKey(row.status);
+      var tr = h('tr', {
+        class: 'run-row' + (selected ? ' selected' : '') + (pass ? ' lowest' : ''),
+        tabindex: '0', 'data-key': 'row:' + row.model
+      }, [
+        h('td', { text: row.model }), h('td', { text: row.host || '—' }), from,
+        h('td', { class: 'num', text: pass ? fmtInt(num(pass.tokens)) : '—' }),
+        h('td', { class: 'num', text: pass ? fmtMinutes(num(pass.seconds)) : '—' }),
+        h('td', { class: 'num', text: pass ? fmtInt(num(pass.quality)) : '—' }),
+        h('td', { text: sk ? t(sk) : (row.status || '—') })
+      ]);
+      tr.addEventListener('click', function () { choose(row, pass); });
+      tr.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(row, pass); }
+      });
+      tbody.appendChild(tr);
+    });
+    return h('section', null, [
+      h('h2', { text: t('tableTitle') }),
+      h('div', { class: 'scroll' }, [h('table', null, [h('thead', null, [head]), tbody])])
+    ]);
+  }
+
+  function detailSection(rows, order) {
+    var sec = h('section');
+    var row = null;
+    rows.forEach(function (r) { if (!row && model.sel && r.model === model.sel.model) row = r; });
+    if (!row) { sec.appendChild(h('p', { class: 'muted', text: t('detailHint') })); return sec; }
+    sec.appendChild(h('h2', { text: t('detailTitle', { model: row.model }) + (row.host ? ' · ' + row.host : '') }));
+    var pairs = Array.isArray(row.pairs) ? row.pairs : [];
+    var efforts = (Array.isArray(row.efforts) ? row.efforts : []).slice();
+    pairs.forEach(function (p) { if (p && efforts.indexOf(p.effort) < 0) efforts.push(p.effort); });
+    var lp = lowestPass(row, order);
+    var head = h('tr', null, [
+      h('th', { text: t('thEffort') }), h('th', { text: t('thResult') }), h('th', { class: 'num', text: t('thDraft') }),
+      h('th', { class: 'num', text: t('thRealize') }), h('th', { class: 'num', text: t('thQuality') }),
+      h('th', { class: 'num', text: t('thCorrections') }), h('th', { class: 'num', text: t('thTokens') }),
+      h('th', { class: 'num', text: t('thTime') }), h('th', { class: 'num', text: t('thRefused') }),
+      h('th', { text: t('thFrontier') }), h('th', { text: t('thNote') })
+    ]);
+    var tbody = h('tbody');
+    efforts.forEach(function (e) {
+      var pair = null;
+      pairs.forEach(function (p) { if (!pair && p && p.effort === e) pair = p; });
+      var isPass = !!pair && pair.result === 'pass';
+      var result = !pair ? t('notRecorded') : isPass ? t('pass') : t('failAt', { step: pair.step || '—' });
+      var key = row.model + '|' + e;
+      var front = [];
+      if (isPass) {
+        if (model.frontT[key]) front.push(t('frontierTokens'));
+        if (model.frontM[key]) front.push(t('frontierTime'));
+      }
+      var cells = [
+        h('td', { text: e }), h('td', { text: result }),
+        h('td', { class: 'num', text: pair ? fmtInt(num(pair.draft)) : '—' }),
+        h('td', { class: 'num', text: pair ? fmtInt(num(pair.realize)) : '—' }),
+        h('td', { class: 'num', text: pair ? fmtInt(num(pair.quality)) : '—' }),
+        h('td', { class: 'num', text: pair ? fmtInt(num(pair.corrections)) : '—' }),
+        h('td', { class: 'num', text: pair ? fmtInt(num(pair.tokens)) : '—' }),
+        h('td', { class: 'num', text: pair ? fmtMinutes(num(pair.seconds)) : '—' }),
+        h('td', { class: 'num', text: pair ? fmtInt(num(pair.refused)) : '—' }),
+        h('td', { text: front.length ? front.join(', ') : '—' }),
+        h('td', { class: 'wrap', text: pair && pair.reason ? pair.reason : '—' })
+      ];
+      var selected = model.sel && model.sel.effort === e;
+      var tr = h('tr', {
+        class: (selected ? 'selected ' : '') + (lp && lp.effort === e ? 'lowest' : ''),
+        'data-key': 'eff:' + key
+      }, cells);
+      if (isPass) {
+        tr.classList.add('run-row');
+        tr.setAttribute('tabindex', '0');
+        var choosePass = function () {
+          model.sel = { model: row.model, effort: e };
+          model.focus = 'eff:' + key;
+          render();
+        };
+        tr.addEventListener('click', choosePass);
+        tr.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); choosePass(); }
+        });
+      }
+      tbody.appendChild(tr);
+    });
+    sec.appendChild(h('div', { class: 'scroll' }, [h('table', null, [h('thead', null, [head]), tbody])]));
+    return sec;
+  }
+
+  function chart(runs, xKey, frontMap, title, axisLabel, divisor, total) {
+    var plotted = runs.filter(function (r) { return r[xKey] !== null && r.quality !== null; });
+    var W = 520, H = 340, L = 64, R = 16, T = 16, B = 48;
+    var xMax = niceMax(Math.max.apply(null, [0].concat(plotted.map(function (r) { return r[xKey]; }))));
+    function sx(v) { return L + (v / xMax) * (W - L - R); }
+    function sy(q) { return H - B - (q / 100) * (H - T - B); }
+    var root = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': title });
+    [0, 50, 100].forEach(function (q) {
+      root.appendChild(svg('line', { class: 'grid', x1: L, x2: W - R, y1: sy(q), y2: sy(q) }));
+      root.appendChild(svgText(L - 8, sy(q) + 4, String(q), 'end'));
+    });
+    [0, 0.5, 1].forEach(function (f) {
+      var v = xMax * f, x = sx(v);
+      root.appendChild(svg('line', { class: 'grid', x1: x, x2: x, y1: T, y2: H - B }));
+      root.appendChild(svgText(x, H - B + 18, divisor === 1 ? fmtInt(v) : (v / divisor).toFixed(1), 'middle'));
+    });
+    root.appendChild(svgText(W - R, H - 8, axisLabel + ' →', 'end'));
+    root.appendChild(svgText(L, T + 10, t('axisQuality') + ' ↑', 'start'));
+    var fr = plotted.filter(function (r) { return frontMap[r.key]; }).slice().sort(function (a, b) { return a[xKey] - b[xKey]; });
+    if (fr.length > 1) {
+      root.appendChild(svg('polyline', { class: 'frontier-line', points: fr.map(function (r) { return sx(r[xKey]) + ',' + sy(r.quality); }).join(' ') }));
+    }
+    plotted.forEach(function (r) {
+      var on = !!frontMap[r.key];
+      var selected = model.sel && model.sel.model === r.model && model.sel.effort === r.effort;
+      var label = t('pointLabel', {
+        model: r.model, effort: r.effort, tokens: fmtInt(r.tokens), minutes: fmtMinutes(r.seconds), quality: fmtInt(r.quality) });
+      var g = svg('g', { class: 'pt ' + (on ? 'on' : 'off') + (selected ? ' sel' : ''), tabindex: '0', role: 'button', 'aria-label': label, 'data-key': 'pt:' + r.key + ':' + xKey });
+      g.appendChild(svg('circle', { cx: sx(r[xKey]), cy: sy(r.quality), r: 6 }));
+      var tip = svg('title');
+      tip.textContent = label;
+      g.appendChild(tip);
+      g.addEventListener('click', function () { chooseRun(r, xKey); });
+      g.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chooseRun(r, xKey); }
+      });
+      root.appendChild(g);
+    });
+    var box = h('div', { class: 'chart' }, [h('h3', { text: title }), root]);
+    box.appendChild(h('p', { class: 'legend', text: t('chartSummary', { n: plotted.length, m: fr.length }) }));
+    var missing = total - plotted.length;
+    if (missing > 0) box.appendChild(h('p', { class: 'legend', text: t('notPlotted', { n: missing }) }));
+    if (plotted.length === 0) box.appendChild(msg(t('noPlot'), false));
+    return box;
+  }
+
+  function chartsSection(runs, total) {
+    return h('section', null, [
+      h('h2', { text: t('chartsTitle') }),
+      h('div', { class: 'charts' }, [
+        chart(runs, 'tokens', model.frontT, t('chartTokensTitle'), t('axisTokens'), 1, total),
+        chart(runs, 'seconds', model.frontM, t('chartTimeTitle'), t('axisTime'), 60, total)
+      ]),
+      h('p', { class: 'legend', text: t('frontierLegend') })
+    ]);
+  }
+
+  function glossary() {
+    return h('section', null, [h('details', null, [
+      h('summary', { text: t('glossaryTitle') }),
+      h('p', { text: t('glossaryPending') }),
+      h('p', { text: t('glossaryNames') })
+    ])]);
+  }
+
+  function render() {
+    document.documentElement.lang = lang;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (n) {
+      n.textContent = t(n.getAttribute('data-i18n'));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-aria]'), function (n) {
+      n.setAttribute('aria-label', t(n.getAttribute('data-i18n-aria')));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-lang-btn]'), function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-lang-btn') === lang));
+    });
+    document.getElementById('raw').textContent = t('linkRaw');
+    var content = document.getElementById('content');
+    var meta = document.getElementById('meta');
+    content.textContent = '';
+    meta.textContent = '';
+    if (model.error) { content.appendChild(msg(t(model.error.key, model.error.vars), true)); return; }
+    var data = model.data;
+    if (!data || typeof data !== 'object' || !Array.isArray(data.rows)) {
+      content.appendChild(msg(t('badShape'), true));
+      return;
+    }
+    meta.textContent = t('task') + ': ' + (data.problem || '—') + '. ' +
+      t('measured', { ddl: data.ddl || '—', generated: data.generated || '—' });
+    var rows = data.rows;
+    if (rows.length === 0) { content.appendChild(msg(t('noModels'), false)); return; }
+    var order = effortOrder(rows);
+    var sorted = sortedRows(rows, order);
+    var runs = runsOf(rows);
+    model.frontT = keySet(frontierOf(runs, 'tokens'));
+    model.frontM = keySet(frontierOf(runs, 'seconds'));
+    if (!model.sel) {
+      var first = sorted.filter(function (s) { return s.pass; })[0] || sorted[0];
+      model.sel = first ? { model: first.row.model, effort: first.pass ? first.pass.effort : null } : null;
+    }
+    content.appendChild(answerSection(sorted));
+    content.appendChild(tableSection(sorted, order));
+    content.appendChild(detailSection(rows, order));
+    content.appendChild(chartsSection(runs, pairTotal(rows)));
+    content.appendChild(glossary());
+    if (Array.isArray(data.notCallable) && data.notCallable.length) {
+      content.appendChild(h('p', { class: 'muted', text: t('notCallable', { list: data.notCallable.join(', ') }) }));
+    }
+    if (model.focus) {
+      var target = document.querySelector('[data-key="' + model.focus + '"]');
+      if (target && target.focus) target.focus();
+      model.focus = null;
+    }
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-lang-btn]'), function (b) {
+    b.addEventListener('click', function () {
+      lang = b.getAttribute('data-lang-btn');
+      history.replaceState(null, '', lang === 'ja' ? '?lang=ja' : location.pathname);
+      render();
+    });
+  });
+
+  fetch('results.json', { cache: 'no-store' }).then(function (res) {
+    if (!res.ok) { model.error = { key: 'loadFailedStatus', vars: { status: res.status } }; return null; }
+    return res.text();
+  }).then(function (text) {
+    if (text === null) return;
+    try { model.data = JSON.parse(text); } catch (e) { model.error = { key: 'badJson', vars: { message: e.message } }; }
+  }).catch(function () {
+    if (!model.data && !model.error) model.error = { key: 'loadFailed' };
+  }).then(render);
+}
+
+if (typeof document !== 'undefined' && document.getElementById('content')) { startPage(); }
+</script>
+</body>
+</html>

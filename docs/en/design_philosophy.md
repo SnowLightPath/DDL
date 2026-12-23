@@ -191,7 +191,7 @@ A Symphony project's day starts with the principal: pitches in the morning, the 
 
 ### Morning Brief
 
-The principal decides in one morning brief, one per principal across every project on this machine, the same whichever conversation they return to. It lists the pitches waiting (Try) and the questions that choose (Choose), each line with its project's name, and asks for every one of them: recurrences first, then pitches other work builds on, build pitches, proposal pitches, and last a rule question. The number is the principal's own: with `brief --most <n>` the brief asks for at most that many, and the rest wait for the next morning in one line (`brief --most none` removes the number). A decision is recorded on the Card, and that project's conversation carries it out.
+The principal decides in one morning brief, one per principal across every project on this machine, the same whichever conversation they return to. It lists the pitches waiting and the questions that choose, their Cards labeled Choose, each line with its project's name, and asks for every one of them: recurrences first, then pitches other work builds on, build pitches, proposal pitches, and last a rule question. The number is the principal's own: with `brief --most <n>` the brief asks for at most that many, and the rest wait for the next morning in one line (`brief --most none` removes the number). A decision is recorded on the Card, and that project's conversation carries it out.
 
 ```
 Morning brief (4 pitches waiting · 2 projects)
