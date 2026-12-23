@@ -2649,6 +2649,29 @@ class TableTest(ResourceTest):
         self.assertIn(said[2], lines[missing])
         self.assertEqual(ddl_run.table_day_cost(row)[:2], (3000, 15))  # the judgements are the walk's, not the row's
 
+    def test_the_time_of_a_stalled_steps_judge_is_the_walks_and_never_the_rows(self):
+        clock, fixture = [1000.0], ddl_run.table_fixture
+
+        def fixtures(name, directory):
+            if name == "session":
+                return mock.Mock(Owner=lambda copy: mock.Mock(session=None, card=1))
+            walk = fixture(name, directory)
+            return mock.Mock(Project=lambda **options: walk.Project(**dict(options, codex_source=None)))
+
+        def fake_play(copy, owner, result, project, minutes, no_judge, judge_rows):
+            clock[0] += 10 + 600  # the model's work, then the judge's
+            result["prospects"].append({"step": "build", "decision": "stop", "tokens": 1000, "seconds": 600})
+            result.update(result="fail", step="build", reason="The build did not include the results page.")
+
+        with mock.patch.object(ddl_run, "table_fixture", side_effect=fixtures), \
+                mock.patch.object(ddl_run, "table_install_driver",
+                                  side_effect=lambda copy: setattr(copy, "driver", "fake")), \
+                mock.patch.object(ddl_run, "table_play", side_effect=fake_play), \
+                mock.patch.object(ddl_run, "table_keep_work", return_value=None), \
+                mock.patch.object(time, "monotonic", side_effect=lambda: clock[0]):
+            result, _ = ddl_run.table_run_day(self.project, self.row(), "medium", "fixture", 1, no_judge=True)
+        self.assertEqual((result["seconds"], result["seconds"] + ddl_run.table_day_cost(result)[1]), (10, 610))
+
     def test_a_codex_model_s_question_in_symphony_is_answered_by_choosing_and_no_pitch_is(self):
         copy = ddl_run.table_fixture("walk", "sentinels").Project(turn=True, benchmark=True)
         self.addCleanup(copy.close)
@@ -4746,6 +4769,24 @@ class ValidateTest(RunFixture):
         code, lines = self.validate("V102")
         self.assertRegex(lines[0], r"^Ran 1 \(\d+\.\d s\): V102 B_OK$")
         self.assertEqual((code, lines[1], self.ran_now()), (0, "  V102: data/shared.txt, src/b.txt changed", ["b", "b"]))
+
+    def test_a_module_a_check_read_from_its_cached_bytecode_opens_it_when_the_module_changes(self):
+        """The check imports a module no scope declares. Its second run opens the module's bytecode alone, beside the
+        module or under a prefix outside the project (as macOS keeps it); a change of the module still opens it."""
+        tools = self.project / "tools"
+        (tools / "check_a.py").write_text("import kit\n" + (tools / "check_a.py").read_text())
+        for name, prefix in (("beside", ""), ("prefix", str(self.tmp / "bytecode"))):
+            with self.subTest(bytecode=name):
+                self.env["PYTHONPYCACHEPREFIX"] = prefix
+                self.env.pop("PYTHONDONTWRITEBYTECODE", None)
+                (tools / "kit.py").write_text("SEEN = {!r}\n".format(name))
+                self.validate("V101")  # writes the bytecode
+                (self.project / "data" / "shared.txt").write_text(name + "\n")
+                self.validate("V101")  # reads it
+                self.assertEqual(self.ran_now(), ["a", "a"])
+                (tools / "kit.py").write_text("SEEN = {!r}  # changed\n".format(name))
+                code, lines = self.validate("V101")
+                self.assertEqual((code, lines[1:2], self.ran_now()), (0, ["  V101: tools/kit.py changed"], ["a"]))
 
     def test_output_without_the_expected_value_fails_and_a_new_expected_value_runs_again(self):
         notebook = self.project / "design.md"
@@ -7166,11 +7207,66 @@ class CardsSideBySideTest(TurnFixture):
         with mock.patch.dict(os.environ, self.env, clear=True), \
                 mock.patch.object(ddl_gate_core, "verification", lambda project, head: {
                     "recordedAt": ddl_gate_core.utc_stamp(time.time() - cleared[head])} if head in cleared else None), \
-                mock.patch.object(ddl_gate_core, "turn_cleared", lambda root, record: True):
+                mock.patch.object(ddl_gate_core, "turn_cleared", lambda root, record, card: True):
             found = ddl_run.watch_collisions(self.root, time.time())
         self.assertEqual([order["pulls"] for order in found["orders"]], [[171, 161], [141, 156], [156, 161]])
         self.assertEqual([(number, holder["session"], behind) for number, holder, behind in found["idle"]],
                          [(141, "A", [156])])
+
+    def test_a_cleared_fix_that_waits_for_the_principals_answer_enters_no_order(self):
+        """Four pull requests change one file, each cleared by a Turn's review: the one whose Card the principal said in
+        that Turn enters main; one taken in by its number, one Watch raised and one said again wait for an answer, so
+        they stand before nobody. Answered Merge, the taken one enters too."""
+        self.commit("main", {"design.md": self.GITHUB})
+        heads = {card: self.commit("card/{}-x".format(card), {"tools/gate.py": str(card)}) for card in (140, 155, 160, 170)}
+        self.fake_gh(pulls=[{"number": card + 1, "headRefName": "card/{}-x".format(card), "baseRefName": "main",
+                             "isDraft": False} for card in heads])
+        run = "N-" + "d" * 12
+        place = pathlib.Path(self.root, ".ddl", "runs", run)
+        place.mkdir(parents=True)
+        (place / "run.json").write_text(json.dumps({"id": run, "items": [], "turn": {"repo": "acme/app"}}))
+
+        def entering():
+            with mock.patch.dict(os.environ, self.env, clear=True), \
+                    mock.patch.object(ddl_gate_core, "verification", lambda project, head: {
+                        "recordedAt": ddl_gate_core.utc_stamp(), "run": run}):
+                model = ddl_gate_core.collide_model(self.root, time.time(), refresh=True)
+                return sorted(ddl_gate_core.entering_pulls(ddl_gate_core.project_decision(str(self.project)), self.root,
+                                                           model, "acme/app"))
+
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            for card, came in ((140, {"made": True}), (155, {}), (160, {"watch": True}), (170, {"made": True})):
+                ddl_gate_core.ledger_event(self.root, None, None, "card", run=run, item="c{}".format(card), card=card,
+                                           **came)
+            ddl_gate_core.ledger_event(self.root, None, None, "again", run=run, item="c170")
+        self.assertEqual(entering(), [141])
+        self.answer(156, heads[155], 5)
+        self.assertEqual(entering(), [141, 156])
+
+    def test_a_closed_cards_leftover_branch_is_no_overlap_until_the_card_is_open_again(self):
+        """Card 140 closed when another pull request took its work in, and its branch stayed: it overlaps with nobody.
+        Reopened, or with a pull request open again, it does."""
+        self.commit("main", {"design.md": self.GITHUB})
+        for card, text in ((140, "a\n"), (155, "b\n")):
+            self.commit("card/{}-x".format(card), {"tools/gate.py": text})
+
+        def pairs(pulls=()):
+            self.fake_gh(pulls=[{"number": card + 1, "headRefName": "card/{}-x".format(card), "baseRefName": "main",
+                                 "isDraft": False} for card in pulls])
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                model = ddl_gate_core.collide_model(self.root, time.time(), refresh=True)
+            return [pair["cards"] for pair in model["pairs"]]
+
+        self.hold(140, "A", 'Turn · Claude "a"')
+        self.hold(155, "B", 'Turn · Claude "b"')
+        self.assertEqual(pairs(), [[140, 155]])
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", "B", "closed", card=140, repo="acme/app")
+        self.assertEqual(pairs(), [])
+        self.assertEqual(pairs(pulls=(140,)), [[140, 155]])
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", "B", "reopen", card=140, repo="acme/app")
+        self.assertEqual(pairs(), [[140, 155]])
 
     def test_a_pull_request_stacked_on_another_card_overlaps_only_by_what_it_adds(self):
         self.two_answered()  # 140 and 155 both change tools/gate.py
@@ -7227,6 +7323,25 @@ class CardsSideBySideTest(TurnFixture):
         self.assertEqual(model["cards"][160]["files"], ["docs/c.md"])
         self.assertEqual([(pair["cards"], pair["files"]) for pair in model["pairs"]],
                          [([140, 170], ["tools/gate.py"]), ([155, 170], ["tools/gate.py"]), ([160, 170], ["docs/c.md"])])
+
+    def test_what_a_stacked_branch_adds_is_read_once_and_kept_until_the_branch_moves(self):
+        self.commit("main", {"design.md": self.GITHUB})
+        heads, _ = self.piled(({"tools/a.py": "a\n"}, {"tools/b.py": "b\n"}, {"tools/c.py": "c\n"}))
+
+        def kept():
+            state = json.loads(pathlib.Path(self.root, ".ddl", "collide.json").read_text(encoding="utf-8"))
+            self.assertEqual(set(state["files"]), set(state["scenes"]))
+            return state["files"]
+        stacked = "{}@{}".format(heads[155], heads[140])
+        self.assertEqual(kept(), {heads[140]: ["tools/a.py"], stacked: ["tools/b.py"],
+                                  "{}@{}".format(heads[160], heads[155]): ["tools/c.py"]})
+        with mock.patch.dict(os.environ, self.env, clear=True), \
+                mock.patch.object(ddl_gate_core, "change_since") as read:
+            ddl_gate_core.collide_model(self.root, time.time())
+        read.assert_not_called()
+        self.commit("card/155-x", {"tools/b.py": "b2\n"})
+        self.look()
+        self.assertNotIn(stacked, kept())
 
     def test_the_lower_card_of_a_pile_goes_in_first_whatever_was_answered_first_or_changed(self):
         self.commit("main", {"design.md": self.GITHUB})
@@ -7496,6 +7611,64 @@ class CommandsStartWorkTest(TurnFixture):
         moved, _ = self.turn_run(repo="acme/new-cards")
         self.assertEqual((self.run_record(moved)["items"], self.run_record(renewed)["turn"]["renewedBy"]), ([], moved))
         self.assertEqual(self.started["left"], [{"run": renewed, "repo": "acme/app-cards", "cards": [42, 43]}])
+
+    def test_turn_open_begins_the_run_of_a_mandate_approved_before_and_asks_no_second_time(self):
+        """The contract changed, ME asked the new mandate, the principal approved it, and the conversation was reopened
+        before its Run began: the next /turn begins it, with the open Cards and the mail ME had not read. While ME is
+        live elsewhere, or for a mandate made for an older contract, one is asked as before; a used one is used up."""
+        run, _ = self.turn_run()
+        self.rewrite(run, lead="ME", items=[{"id": "c42", "kind": "write", "files": [], "after": [], "card": 42,
+                                             "status": "ready"}])
+        self.ok("mail", "send", "--run", run, "--as", "watch", "--to", "lead", "--text", "The save button moved")
+        notebook = self.project / "design.md"
+        notebook.write_text(TURN_CONTRACT.replace("src/**; 7 days", "src/**, docs/**; 7 days"), encoding="utf-8")
+        digest = ddl_gate_core.turn_contract(notebook.read_text(encoding="utf-8"))[2]
+        old, new = self.prepared(), self.prepared()
+        for report, contract in ((old, "0" * 64), (new, digest)):
+            self.grant([], commands=("card",), ident=report, paths=("src/**",), turn=dict(TURN, contract=contract),
+                       expires=ddl_gate_core.utc_stamp(time.time() + 86400))
+        record = next(self.grants.glob("*/grants/{}.json".format(new)))
+        record.write_text(json.dumps(dict(json.loads(record.read_text()), session="ME", host="claude")))
+        self.said("ME", minutes=1)
+        self.rewrite(run, lead="GONE", items=self.run_record(run)["items"])
+        self.assertEqual(self.opened("X")["state"], "ask")
+        self.said("ME", "session-end", rule="clear")
+        opened = self.opened("X")
+        self.assertEqual((opened["state"], opened["took"], opened["started"], opened["takenOver"]),
+                         ("led", False, new, [{"run": run, "items": ["c42"]}]))
+        self.assertEqual(self.opened("Y")["state"], "refused")  # X's seat before its run-join, though ME asked
+        self.assertEqual(self.ok(*shlex.split(opened["join"])[2:])["lead"], "claude-turn")
+        self.assertEqual(self.opened("Y")["state"], "refused")  # and after it, not bound yet
+        self.assertEqual(self.run_record(run)["turn"]["renewedBy"], opened["run"])
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            mail = [message for _, message in ddl_run.mail_messages(self.root, opened["run"])]
+        self.assertEqual([(message["to"], message["text"]) for message in mail], [("lead", "The save button moved")])
+        self.no("mail", "send", "--run", run, "--as", "watch", "--to", "lead", "--text", "Late",
+                says="went on as Run {}".format(opened["run"]))
+        self.assertEqual(self.call("mail", "send", "--run", run, "--as", "lead", "--to", "all", "--text", "To everyone",
+                                   CLAUDE_CODE_SESSION_ID="GONE")[0], 0)  # a member of the ended Turn
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            self.assertEqual([ddl_run.mail_messages(self.root, ident)[-1][1]["text"] for ident in (run, opened["run"])],
+                             ["To everyone"] * 2)
+        self.rewrite(opened["run"], lead="X")
+        notebook.write_text(TURN_CONTRACT, encoding="utf-8")
+        self.assertEqual(self.opened("X")["state"], "ask")
+
+    def test_a_leads_seat_nobody_sat_on_is_the_conversations_that_asked_or_the_nexts_once_it_closed(self):
+        """A Turn's Run was joined and its nonce lost: `turn open` gives the conversation that asked the mandate a join
+        that binds; another one is refused while that one is open, and takes the seat once it closed."""
+        run, report = self.turn_run()
+        record = next(self.grants.glob("*/grants/{}.json".format(report)))
+        record.write_text(json.dumps(dict(json.loads(record.read_text()), session="ME", host="claude")))
+        self.said("ME")
+        self.ok("run-join", run, "--peer", "claude-lead", "--runtime", "claude", "--lead")
+        self.assertEqual(self.opened("X")["state"], "refused")
+        mine = self.opened("ME")
+        self.assertEqual((mine["state"], mine["took"]), ("led", False))
+        self.assertIn("--peer claude-lead ", mine["join"])
+        self.assertEqual(self.ok(*shlex.split(mine["join"])[2:])["lead"], "claude-lead")
+        self.said("ME", "session-end", rule="clear")
+        self.assertTrue(self.opened("X")["took"])
 
     def test_turn_open_leads_asks_or_refuses_and_takes_over_a_turn_whose_lead_is_gone(self):
         self.assertEqual(self.opened(""), {"state": "refused", "reason": ddl_run.TURN_OPEN_TEXT["en"]["session"].format(
@@ -7875,6 +8048,39 @@ class WatchTest(TurnFixture):
         self.refused_watch("open", "--projects", "other", session="X",
                            says="a Watch is open in this project already: claude W")
 
+    def test_queue_from_a_watchs_conversation_makes_no_card_that_carries_a_watched_project(self):
+        """`queue` in the conversation of a Watch is read as its `gh issue create` is: a title or a body that carries
+        the name, the path or the conversation of a project it watches is refused in the same words, before any Card
+        is made. A clean one makes its Card, and so does the same text from a conversation with no Watch."""
+        self.watching("open", "--projects", "{},{}".format(self.project, self.other))
+        copied = "The cherry ledger moves its harvest totals into the cellar sheet before noon."
+        self.conversation(self.other, "s-b", [context_reply("m1", 10, {"type": "text", "text": copied})])
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(str(self.other), "claude", "s-b", "session-start", transcript=str(
+                self.home / ".claude" / "projects" / ddl_run.claude_folder(str(self.other)) / "s-b.jsonl"))
+        (self.project / "design.md").write_text(TURN_CONTRACT, encoding="utf-8")
+        bin_dir = self.tmp / "fakebin"
+        self.write(bin_dir / "gh", "#!/bin/sh\necho \"$@\" >> {}/gh.calls\ncase \"$1\" in repo) echo "
+                   "'{{\"visibility\":\"PRIVATE\"}}';; issue) echo https://github.com/acme/app-cards/issues/47;; "
+                   "esac\n".format(shlex.quote(str(bin_dir))))
+
+        def queued(title, body, session="W"):
+            (self.project / "card.md").write_text(body + "\n", encoding="utf-8")
+            return self.call("queue", "--title", title, "--body-file", "card.md", CLAUDE_CODE_SESSION_ID=session)
+        clean = "An approved edit was refused, then asked again."
+        for title, body, kinds in (("Seen in other", clean, "name"),
+                                   ("Asked again", "Seen at {}/src/app.py.".format(self.other), "name, path"),
+                                   ("Asked again", "> " + copied, "conversation text")):
+            with self.subTest(title=title, body=body):
+                self.assertEqual(queued(title, body), (
+                    2, "", "DDL queue: " + ddl_gate_core.WATCH_SCAN_REASON.format(kinds) + "\n"))
+        self.assertNotIn("issue create", (bin_dir / "gh.calls").read_text() if (bin_dir / "gh.calls").exists() else "")
+        self.assertEqual(self.events("queued"), [])
+        for title, body, session in (("Asked again", clean, "W"), ("Seen in other", "> " + copied, "X")):
+            with self.subTest(session=session):
+                code, stdout, stderr = queued(title, body, session)
+                self.assertEqual((code, stderr, json.loads(stdout)["card"]), (0, "", 47))
+
     def test_watch_scan_names_a_ddl_and_a_project_finding_by_made_up_names_and_counts_a_closed_cards_finding(self):
         self.watching("open", "--projects", "{},{}".format(self.project, self.other))
         self.conversation(self.project, "s-a", [user_text("PR を開いて見せて")] * 3)
@@ -8127,6 +8333,36 @@ class WatchTest(TurnFixture):
         self.assertEqual(said(self.watching("live")), [
             "project A · claude-N (new):", "  principal: A conversation that started after the last reading.",
             "project B · claude-L:", "  principal: Build it again."])
+
+    def test_watch_live_reports_a_codex_call_that_failed_after_the_reading_that_saw_the_call(self):
+        """A call is in the record at one reading, its failed result at the next: that reading reports the failure and
+        says that the call is not in it. A call read with its result is named, and one that passed is no line."""
+        def rows(*payloads):
+            return "".join(json.dumps({"type": "response_item", "timestamp": ddl_gate_core.utc_stamp(),
+                                       "payload": payload}) + "\n" for payload in payloads)
+
+        def call(ident, command):
+            return {"type": "function_call", "name": "exec_command", "call_id": ident,
+                    "arguments": json.dumps({"cmd": command})}
+
+        def result(ident, code, said):
+            return {"type": "function_call_output", "call_id": ident,
+                    "output": json.dumps({"output": said, "metadata": {"exit_code": code}})}
+        self.watching("open", "--projects", str(self.project))
+        path = self.tmp / "records" / "rollout-k.jsonl"
+        path.parent.mkdir()
+        path.write_text(rows(call("c1", "make test"), call("c2", "make docs")), encoding="utf-8")
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "codex", "K", "session-start", transcript=str(path))
+        told = lambda: [line.split(" ", 3)[3] for line in self.watching("live")
+                        if re.match(r"  [0-9]{2}:[0-9]{2} ", line)]
+        self.assertEqual(told(), [])
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(rows(result("c1", 2, "2 tests failed\n"), result("c2", 0, "built\n"), call("c3", "make lint"),
+                          result("c3", 1, "one line too long\n")))
+        self.assertEqual(told(), ["error (its call is not in this reading): 2 tests failed",
+                                  "error: make lint · one line too long"])
+        self.assertEqual(told(), [])
 
     def test_watch_live_counts_a_record_live_by_its_last_timed_line_not_by_its_file_time(self):
         """A conversation that stopped two hours ago, whose record the host still appends lines without a time to (its
@@ -9064,6 +9300,25 @@ class NoteCommandTest(ResourceTest):
         self.assertEqual(lines[2:], ["For the person's review (prepare-git-review), the exact call:",
                                      "gh issue comment 12 --repo SnowLightPath/DDL --body " + shlex.quote(lines[1])])
         self.assertEqual(ddl_gate_core.note_form(lines[3])[:2], ("comment", 12))
+
+    def test_a_finding_whose_count_line_was_sent_is_not_offered_again_on_a_later_day(self):
+        """The reviewed count line goes to the finding's open issue: its sent line names the finding, which the comment
+        itself does not, and the next day `note show` has nothing to send."""
+        self.issues([{"number": 12, "state": "OPEN", "stateReason": "", "title": "The gate refuses a commit",
+                      "body": "Seen elsewhere.\n<!-- ddl-note key=realize/git-review v=v5 -->", "comments": []}])
+        command = self.shown("show").splitlines()[-1]
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            op, _ = ddl_gate_core.note_operation("claude", {"command": command, "cwd": str(self.project)})
+            self.assertNotIn("realize/git-review", op["body"])
+            with mock.patch.object(ddl_gate_core, "approved_git_review", return_value={"id": "1", "operations": [op]}):
+                state, found = ddl_gate_core.note_review("claude", {}, ddl_gate_core.note_form(command))
+            self.assertEqual(state, "matches")
+            ddl_gate_core.note_passed({"session_id": "s-1", "cwd": str(self.project),
+                                       "tool_input": {"command": command}}, found["sent"])
+        (sent,) = map(json.loads, (self.grants / "note" / "sent.jsonl").read_text(encoding="utf-8").splitlines())
+        self.assertEqual((sent["key"], sent["number"], sent["kind"]), ("realize/git-review", 12, "count"))
+        (self.grants / "note" / "day.json").unlink()  # the next day
+        self.assertEqual(self.shown("show").splitlines(), [ddl_run.NOTE_TEXT["nothing"]])
 
     def test_link_prints_the_new_issue_page_of_the_public_repository_with_the_title_encoded(self):
         import urllib.parse

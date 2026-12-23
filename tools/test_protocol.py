@@ -1344,6 +1344,43 @@ class ProtocolTest(unittest.TestCase):
         with mock.patch.object(check_ddl, "check_labels", return_value=[planted]):
             self.assertIn(planted, check_ddl.check_docs())
 
+    def test_private_patterns_stop_a_published_file_before_the_edition_does(self):
+        """A line or a path of a published file that a private pattern matches fails by file, line and pattern, in
+        any letter case, also in a binary file; a file the include list leaves out is never read, an export without
+        patterns checks nothing, and the docs mode runs the check."""
+        write(self.repo / check_ddl.PRIVATE_PATTERNS, "# names\nblue-heron\n\n(broken\n")
+        files = {"README.md": "# Tool\n\nMade for Blue-Heron.\n", "tools/blue-heron.py": "pass\n",
+                 "tools/a.bin": b"\0\nblue-heron\n", "design.md": "blue-heron\n", "tools/.DS_Store": "blue-heron\n"}
+        self.label_errors(files)
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            errors = check_ddl.check_private_patterns()
+            self.assertIn("private: .public-edition/private-patterns:4: invalid regular expression", errors[0])
+            self.assertEqual(sorted(errors[1:]), [
+                "private: README.md:3: matches the private pattern blue-heron",
+                "private: tools/a.bin:2: matches the private pattern blue-heron",
+                "private: tools/blue-heron.py: its path matches the private pattern blue-heron"])
+            (self.repo / check_ddl.PRIVATE_PATTERNS).unlink()
+            self.assertEqual(check_ddl.check_private_patterns(), [])
+        with mock.patch.object(check_ddl, "check_private_patterns", return_value=["planted"]):
+            self.assertIn("planted", check_ddl.check_docs())
+
+    def test_private_patterns_read_a_key_and_leave_a_word(self):
+        """This repository's own patterns: a made-up key fails at a word's start, after an escape or a percent code
+        and glued to a word; a word that merely ends in the key's first letters does not. An export has none."""
+        listed = check_ddl.ROOT / check_ddl.PRIVATE_PATTERNS
+        if not listed.is_file():
+            self.skipTest("an export of the edition holds no patterns")
+        patterns = [line for line in listed.read_text(encoding="utf-8").splitlines()
+                    if line.strip() and not line.startswith("#")]
+        key = "s" + "k-proj-Ab1cD2eF3gH4iJ5kL6mN7"
+        letters = "s" + "k-" + "abcdefghijklmnopqrstuvwxyz"
+        for text in (f"KEY={key}", f'"text\\n{key}"', f"q%3D{key}", f"token{key}", f"'{letters}'", f"_{letters}"):
+            with self.subTest(text=text):
+                self.assertTrue(any(re.search(p, text, re.IGNORECASE) for p in patterns))
+        for text in ("disk-as-a-shared-notebook-for-everyone", "a task-that-waits-for-a-human-answer"):
+            with self.subTest(text=text):
+                self.assertFalse(any(re.search(p, text, re.IGNORECASE) for p in patterns))
+
     def test_docs_rejects_replaced_words(self):
         """A reader document that still uses a word a newer term replaced fails by path and line, with the word to
         use; `presentation` only where it names a pull request. The glossary's column of translations not to use

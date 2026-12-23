@@ -3977,7 +3977,9 @@ def note_operation(runtime, request):
     """(operation, b"") of a review request whose command is a Field note (note_form): the issue the person opens on
     DDL's public repository (NOTE_REPOSITORY) or the count line they add to one there, under their own GitHub account,
     once they read it whole. The operation binds the verb, the number, the title and the body, which the question
-    and the report show whole, and the finding's key its body's last line names (NOTE_MARK), if any. ValueError for
+    and the report show whole, and the finding's key, if any: the one its body's last line names (NOTE_MARK), else,
+    for a count line, which does not show it, the one `note` composed the line of that issue for (note_count_keys);
+    it goes into the sent line alone (note_passed). ValueError for
     another form, in a project whose instruction file says `→ DDL-NOTE: off` (note_opted_out), when the person sent a
     note or a count line already on their day (note_day), and for a text that carries the project's name,
     repository, a path, a file name or a line of this conversation (note_scan: the kinds are named, never the text)."""
@@ -4012,8 +4014,11 @@ def note_operation(runtime, request):
         raise ValueError("this note carries the project's {}: write it again in DDL's words, with a made-up name where "
                          "one is needed.".format(", ".join(kinds)))
     mark = NOTE_MARK.search(body)
+    key = mark[1] if mark else None
+    if key is None and verb == "comment" and body.startswith(NOTE_LABELS["seen"]):
+        key = note_count_keys().get(str(number))
     return {"kind": "note", "repo": cwd, "cwd": cwd, "github": NOTE_REPOSITORY, "verb": verb, "number": number,
-            "title": title, "body": body, "key": mark[1] if mark else None}, b""
+            "title": title, "body": body, "key": key}, b""
 
 
 def note_review(runtime, payload, form):
@@ -5484,10 +5489,12 @@ def prepare_report(runtime, data):
         raise ValueError("grant takes no turn: a Turn grant is built from the notebook's ## Turn (turn: true).")
     if isinstance(grant, dict) and "github" in grant:
         raise ValueError("grant takes no github: the gate reads the repository from the notebook's ## GitHub.")
+    if data.get("turn") is True:
+        data = dict({"kind": "turn"}, **data)  # a Turn's mandate has one kind: an input that leaves it out means it
     if turn or data.get("kind") == "turn":
         if data.get("turn") is not True or data.get("kind") != "turn" or grant is not None:
-            raise ValueError("turn is true, with kind turn and no grant: the gate builds the Turn grant from the "
-                             "notebook's ## Turn.")
+            raise ValueError("turn is true, with no grant and no other kind than turn: the gate builds the Turn grant "
+                             "from the notebook's ## Turn.")
         if project is None:
             raise ValueError("a Turn belongs to a DDL project; prepare the report from inside the project.")
         grant, visibility, github = turn_grant(created)
@@ -6541,12 +6548,12 @@ def commit_fault(command, cwd):
         return COMMIT_FAULT["unknown"]
 # A push of a Card's branch inside a grant with `pr`, or inside the /draft mandate, that the gate refuses for its shell
 # form alone (push_form): the same for a push, the part that left the form (push_fault), and the call that passes with
-# the remote and the branch of the push.
+# the remote and the branch of the push; for a push that deletes the branch there (push_deletes), the deletion's call.
 PUSH_FORM = ("DDL Git review: this push is refused for its form, not for where it goes: inside {} the gate reads "
-             "a push of a Card's branch as `git push <remote> card/<issue>-<slug>` (with `-q`), after nothing but "
+             "{} of a Card's branch as `git push <remote> {}card/<issue>-<slug>` (with `-q`), after nothing but "
              "commands that only read or `cd <dir> &&`, and before nothing but `2>&1` or a pipe into a reader such as "
-             "`| tail`; no other option such as `-u`, and no command after it. {}Send `git push {} {}` as a call of its "
-             "own.")
+             "`| tail`; no other option such as `-u`, and no command after it. {}Send `git push {} {}{}` as a call of "
+             "its own.")
 # PUSH_FORM's sentence before the call to send (push_fault): the part of the command that left the form, by its own
 # words; none when the reading cannot tell which part it was.
 PUSH_FAULT = {
@@ -6557,15 +6564,18 @@ PUSH_FAULT = {
     "after": "Here `{}` runs after the push: send it as a call of its own after the push.",
     "literal": "Here the command is not literal words (a here-document, a variable, or a quote the gate cannot read).",
     "options": "Here the push's own words `{}` are not the plain push: leave out every option but `-q`.",
+    "deletion": "Here the push's own words `{}` are not the plain deletion: write `--delete` after the remote, and "
+                "leave out every other option but `-q`.",
 }
 
 
-def push_fault(command):
+def push_fault(command, deletes=False):
     """PUSH_FORM's sentence before the call to send, with a space after it, for the shell command `command`: the
     first part, read as mandate_git_command reads it, that leaves the form a mandate reads a push in (PUSH_FAULT):
     what comes before the push when a part of it is a command that may write, a chain other than `&&` (or `;` after
     reads), or a `cd` not followed by `&&`; a command after the push other than a pipe into readers; a command that
-    is not literal words; or the push's own words. "" when the push is not found or the reading fails."""
+    is not literal words; or the push's own words, told as a deletion's with `deletes` (push_deletes). "" when the
+    push is not found or the reading fails."""
     def pushes(said):
         index = git_command(said[1:])[0] if said[:1] == ["git"] else None
         return index is not None and said[1 + index:2 + index] == ["push"]
@@ -6595,7 +6605,7 @@ def push_fault(command):
         for i in range(at, len(segments) - 1):
             if segments[i][2] != "|" or not segment_is_read_only(*segments[i + 1][:2]):
                 return PUSH_FAULT["after"].format(shown(segments[i + 1][0].strip() or segments[i][2], 80)) + " "
-        return PUSH_FAULT["options"].format(shown(segments[at][0].strip(), 80)) + " "
+        return PUSH_FAULT["deletion" if deletes else "options"].format(shown(segments[at][0].strip(), 80)) + " "
     except Exception:
         return ""
 # A protected file the grant names, staged in a work tree other than the one the call runs in (commit_allow).
@@ -6665,14 +6675,29 @@ def commit_form(runtime, payload, project, command):
     return ""
 
 
+def push_deletes(command):
+    """True when the first `git push` of the shell command `command` that names a Card's branch (PR_BRANCH) deletes it
+    on its remote: the branch is written `:card/<issue>-<slug>`, or `--delete` or `-d` (also joined with other flags,
+    `-qd`) is among that push's own words, never those of a command beside it. False when no push names one."""
+    for raw in split_segments(command)[0]:
+        words = shlex.split(raw)
+        at = next((i for i in range(len(words) - 1) if words[i:i + 2] == ["git", "push"]), len(words))
+        own = words[at + 2:]
+        named = next((word for word in own if PR_BRANCH.fullmatch(word.lstrip(":"))), None)
+        if named:
+            return named.startswith(":") or any(re.fullmatch(r"--delete|-[qvnfu46]*d[qvnfu46]*", word) for word in own)
+    return False
+
+
 def push_form(runtime, payload, project, command):
     """PUSH_FORM, naming the mandate, the part that left the form (push_fault), the remote and the branch, when the
     command holds a `git push` of a Card's branch (PR_BRANCH) that is not a plain one as a mandate reads it (chained
     beyond mandate_git_command's forms, or with an option or argument pull_push_allow does not read) and the plain
     one would be inside a mandate: an active grant for this conversation with the class `pr` and a `## GitHub`
     repository, else the conversation's /draft mandate for a branch that changes nothing but the notebook and its
-    history (draft_push). Else an empty string: a push no mandate covers keeps the Git review's text. Any failure
-    gives an empty string."""
+    history, or for a deletion it lets pass (draft_push). A push that deletes the branch on its remote (push_deletes)
+    gets the deletion to send, `git push <remote> --delete <branch>`, never the push that publishes it. Else an empty
+    string: a push no mandate covers keeps the Git review's text. Any failure gives an empty string."""
     try:
         words = shlex.split(command) if project and isinstance(command, str) and "push" in command.split() else []
         at = next((i for i in range(len(words) - 1) if words[i:i + 2] == ["git", "push"]), None)
@@ -6689,25 +6714,33 @@ def push_form(runtime, payload, project, command):
         except Exception:
             pass
         remote = next((word for word in rest[:index] if not word.startswith("-")), "origin")
-        branch = rest[index].lstrip(":")
+        branch, deletes = rest[index].lstrip(":"), push_deletes(command)
         grant = granting([record for record in active_grants(project, payload, runtime)
                           if record["grant"].get("github")], "pr")
-        mandate = "grant " + grant if grant else draft_push(runtime, payload, project, remote, branch)
-        return PUSH_FORM.format(mandate, push_fault(command), shlex.quote(remote), branch) if mandate else ""
+        mandate = "grant " + grant if grant else draft_push(runtime, payload, project, remote, branch, deletes)
+        option = "--delete " if deletes else ""
+        return PUSH_FORM.format(mandate, "the deletion" if deletes else "a push", option, push_fault(command, deletes),
+                                shlex.quote(remote), option, branch) if mandate else ""
     except Exception:
         pass
     return ""
 
 
-def draft_push(runtime, payload, project, remote, branch):
+def draft_push(runtime, payload, project, remote, branch, deletes=False):
     """The words `the /draft mandate` for PUSH_FORM when the conversation's /draft mandate (draft_mandate) is in
     force and `branch`, pushed to `remote`, changes nothing but the notebook and its history (draft_branch), so that
-    its plain push passes; else None."""
+    its plain push passes, or with `deletes` when its plain deletion there passes (`remote` pushes to the `## GitHub`
+    repository, and branch_delete: after the person's answer Pass to its tip); else None."""
     record = draft_mandate(runtime, payload, project)
-    if record is None or draft_branch(call_cwd(payload), record["grant"]["github"], branch,
-                                      Place(project, project_root(project)), remote):
+    if record is None:
         return None
-    return "the /draft mandate"
+    here, github = call_cwd(payload), record["grant"]["github"]
+    if deletes:
+        refused = (github_repo(push_target(here, remote)) or "").lower() != github.lower() or branch_delete(
+            here, remote, branch, github, project, (runtime, payload.get("session_id")), "", "", passed=True)
+    else:
+        refused = draft_branch(here, github, branch, Place(project, project_root(project)), remote)
+    return None if refused else "the /draft mandate"
 
 
 def git_review_guard(runtime, payload, note=None, project=None):
@@ -8922,9 +8955,10 @@ def watch_verb(verb, standing, left="live"):
 # one Watch.
 # From a Watch that has not expired, a `gh issue create|comment|edit` is refused when its text carries what the Watch
 # read in a project it watches besides its own, or when the gate cannot read that text or finish reading for it
-# (watch_guard, watch_scan_text); while the Watch is open, and not from the Turn's lead, so is a `gh issue edit` that
-# changes a Card's role label: the Card's holder or the Turn moves it (watch_card_label). An issue it created is added
-# to `<grant store>/watch/cards.jsonl`
+# (watch_guard, watch_scan_text), and the gate's `queue` refuses such a text itself, before it makes its Card
+# (tools/ddl_run.py's queue_carried); while the Watch is open, and not from the Turn's lead, so is a `gh issue edit`
+# that changes a Card's role label: the Card's holder or the Turn moves it (watch_card_label). An issue it
+# created is added to `<grant store>/watch/cards.jsonl`
 # (watch_card_line). What it asks a running conversation, or tells a project's Turn, waits in that project's ledger
 # (`.ddl/messages/<host>-<session>.jsonl`, `.ddl/messages/turn-next.jsonl`) until the hook hands it over (messages_for).
 WATCH_DIR = "watch"
@@ -9653,6 +9687,30 @@ def note_shown_add(text):
         pass
 
 
+def note_count_keys():
+    """{public issue number, as text: the key of the finding it holds} of the count lines `note` composed
+    (NOTE_COUNT_KEYS), the latest last; empty without the file."""
+    try:
+        with open(os.path.join(state_base(), NOTE_COUNT_KEYS), encoding="utf-8") as fh:
+            kept = json.load(fh)
+    except (OSError, ValueError):
+        kept = {}
+    return {number: key for number, key in kept.items() if isinstance(key, str)} if isinstance(kept, dict) else {}
+
+
+def note_count_keys_add(number, key):
+    """Keep that the count line composed for public issue `number` counts the finding `key`, the latest ARMED_LIMIT: the
+    line itself does not name it, and its review reads it here (note_operation). It never raises."""
+    try:
+        kept = note_count_keys()
+        kept.pop(str(number), None)
+        kept[str(number)] = key
+        state_directory()
+        write_whole(os.path.join(state_base(), NOTE_COUNT_KEYS), json.dumps(dict(list(kept.items())[-ARMED_LIMIT:])))
+    except Exception:
+        pass
+
+
 def watch_live_file(watch):
     """Where `watch live` keeps what it read and printed for the Watch `watch` (WATCH_LIVE); nothing is created."""
     return os.path.join(grant_store(), WATCH_DIR, WATCH_LIVE, str(watch.get("id")) + ".json")
@@ -10353,6 +10411,7 @@ NOTE_OWN_NAMES = frozenset(name.casefold() for name in ("CLAUDE.md", "AGENTS.md"
 NOTE_PENDING = "note-trouble.json"  # under the state directory: the latest trouble event no line has told of yet
 NOTE_SHOWN = "note-lines.json"  # under the state directory: watch_hash of the lines of the notes the gate prepared
 NOTE_SHOWN_LIMIT = 400
+NOTE_COUNT_KEYS = "note-counts.json"  # under the state directory: the finding of each issue a count line was made for
 NOTE_RELEASE_FILE = "RELEASE"  # beside the gate's files, what tools/build.py writes: the release it was built from
 NOTE_REFUSALS = ".refusals"  # a session's state file: {"<rule> <shape>": refusals since that shape last passed}
 _troubled = []  # the trouble events this process wrote: their line is said at a later prompt, not this one
@@ -15331,18 +15390,29 @@ def gh_refusal(command, parts, pulls, cards, child, grants):
 
 
 # A Card or pull request call whose words are not literal because the shell would expand some of them (a `$` or a
-# backquote outside single quotes, escaped ones too, since the gate does not read escapes) is refused with the first
-# such piece named and the two ways to write a body that the gate reads (GH_EXPANDED, expanded_hint).
+# backquote outside single quotes) is refused with the first such piece named and the two ways to write a body that the
+# gate reads (GH_EXPANDED, expanded_hint). An escaped one, which the shell leaves alone, is refused too, since the gate
+# does not read escapes: GH_ESCAPED says that. A call beside a here-document is refused for that alone, since the gate
+# reads one only at a command's end: GH_APART says so.
 GH_EXPANDED = ("; here `{}` would be expanded by the shell: write the text in single quotes, or put it in a "
                "`--body-file` inside the root")
+GH_ESCAPED = ("; the gate does not read the `\\` in `{}`: put the text in a file inside the root and pass it with "
+              "`--body-file`, or write it in single quotes without the `\\`")
+GH_APART = ("; here it follows a here-document in one command: write the file in a call of its own, then run `gh` in "
+            "another")
 
 
 def expanded_hint(text):
-    """GH_EXPANDED naming the first `$` or backquote of the command `text` outside single quotes, with a little of what
-    follows it; "" when there is none or no text."""
-    quote, escaped = None, False
-    for at, char in enumerate(text or ""):
-        if escaped and char in '"\\':  # `\"` and `\\` stay literal; an escaped `$` or backquote is still named
+    """GH_EXPANDED naming the first `$` or backquote of the command `text` outside single quotes and outside the body
+    of a here-document with a quoted delimiter (quoted_bodies: the shell expands nothing there), with a little of what
+    follows it; else GH_ESCAPED naming the first one behind a `\\`; else GH_APART when such a body was read past; ""
+    otherwise."""
+    text, passed = quoted_bodies(text or "")
+    quote, escaped, kept = None, False, None
+    for at, char in enumerate(text):
+        if escaped:
+            if char in "$`" and kept is None:
+                kept = shown(text[at - 1:at + 16].split("\n")[0], 40)
             escaped = False
             continue
         escaped = char == "\\" and quote != "'"
@@ -15353,9 +15423,28 @@ def expanded_hint(text):
         elif char == '"':
             quote = None if quote == '"' else '"'
         elif char in "$`":
-            start = at - 1 if at and text[at - 1] == "\\" else at
-            return GH_EXPANDED.format(shown(text[start:at + 16].split("\n")[0], 40))
-    return ""
+            return GH_EXPANDED.format(shown(text[at:at + 16].split("\n")[0], 40))
+    return GH_ESCAPED.format(kept) if kept else GH_APART if passed else ""
+
+
+def quoted_bodies(text):
+    """(the command `text` without the bodies of its here-documents whose delimiter is quoted, their closing lines
+    too, whether it had one). The operator is one the shell reads (here_operator), a line's last word; a body that
+    never ends is left as it is."""
+    lines, kept, passed, quote, at = text.split("\n"), [], False, None, 0
+    while at < len(lines):
+        line = lines[at]
+        kept.append(line)
+        at += 1
+        match = re.fullmatch(r"(.*?)<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\3[ \t]*", line)
+        if match and here_operator(line, len(match[1]), quote):
+            ends = [end for end in range(at, len(lines))
+                    if (lines[end].lstrip("\t") if match[2] else lines[end]) == match[4]]
+            if ends:
+                at, passed = ends[0] + 1, True
+                continue
+        quote = shell_quote(line, quote)
+    return "\n".join(kept), passed
 
 
 def card_repository(record):
@@ -17013,6 +17102,26 @@ def merge_said(project, grants, runtime, payload, branch):
     return "yes", {"grant": said[0], "card": said[1], "reason": None}
 
 
+def card_came(root, card, runs):
+    """(the `card` ledger lines of Card `card` in the Turn Runs `runs`, what holds its pull request for the build pitch
+    by the ledger alone: unsaid without such a line, again when the principal said it again, watch when Watch raised
+    it, else None). A line without `made` is a Card taken in by its number, which waits for the pitch too."""
+    events = ledger_rows(root, ('"kind":"card"', '"kind":"again"', '"kind":"watch"', '"kind":"owner"'))
+    items = {(event.get("run"), event.get("item")): event.get("card") for event in events if event.get("kind") == "card"}
+    taken = [event for event in events
+             if event.get("kind") == "card" and event.get("card") == card and event.get("run") in runs]
+    if not taken:
+        return taken, "unsaid"
+    if any(event.get("kind") == "again" and items.get((event.get("run"), event.get("item"))) == card
+           for event in events):
+        return taken, "again"
+    if any(event.get("watch") is True for event in taken) or any(
+            event.get("card") == card and (event.get("kind") == "watch" or event.get("kind") == "owner"
+                                           and event.get("work") == "Watch") for event in events):
+        return taken, "watch"
+    return taken, None
+
+
 def said_in_turn(project, grants, runtime, payload, branch):
     """(grant record, Card) when `branch` is the `card/<n>-<slug>` branch of a Card the principal said in the live Turn
     whose Run the caller leads (a Run of one of the Turn grants `grants`): a `card` ledger line of that Run names Card n
@@ -17033,19 +17142,9 @@ def said_in_turn(project, grants, runtime, payload, branch):
                 runs[name] = data
         except (OSError, ValueError):
             continue
-    events = ledger_rows(root, ('"kind":"card"', '"kind":"again"', '"kind":"watch"', '"kind":"owner"'))
-    items = {(event.get("run"), event.get("item")): event.get("card") for event in events if event.get("kind") == "card"}
-    taken = [event for event in events
-             if event.get("kind") == "card" and event.get("card") == card and event.get("run") in runs]
-    if not taken:
-        return MERGE_UNSEEN["unsaid"].format(card)
-    if any(event.get("kind") == "again" and items.get((event.get("run"), event.get("item"))) == card
-           for event in events):
-        return MERGE_UNSEEN["again"].format(card)
-    if any(event.get("watch") is True for event in taken) or any(
-            event.get("card") == card and (event.get("kind") == "watch" or event.get("kind") == "owner"
-                                           and event.get("work") == "Watch") for event in events):
-        return MERGE_UNSEEN["watch"].format(card)
+    taken, held = card_came(root, card, runs)
+    if held:
+        return MERGE_UNSEEN[held].format(card)
     made = [event for event in taken if event.get("made") is True]
     run = runs[(made or taken)[-1]["run"]]
     issue = gh_list(("issue", "view", str(card), "--repo", str(run["turn"].get("repo")), "--json", "labels"), dict)
@@ -23690,7 +23789,8 @@ def collide_repo(root):
 
 def collide_state(root):
     """What the gate read and told of the Cards side by side (`.ddl/collide.json`): {refs, files (per head), scenes
-    (per head), merge (per pair of heads: 1 conflict, 0 clean), gh {at, ok, pulls}, mainSeen, sent ({kind:key: state
+    (per head; of a branch stacked on others, both per `<head>@<the heads it is read against>`), merge (per pair of
+    heads: 1 conflict, 0 clean), gh {at, ok, pulls}, mainSeen, sent ({kind:key: state
     key})}, each part empty when it is missing or cannot be read."""
     try:
         with open(os.path.join(root, LEDGER, COLLIDE_FILE), encoding="utf-8") as fh:
@@ -23757,7 +23857,9 @@ def collide_model(root, now, refresh=False, state=None, read=None, pairs=True):
     against: main, and the uppermost of those, else the head of the Card branch its pull request targets), files,
     scenes, tree, holder {host, session, line} | None, pr {number, draft, state, answered} | None}}, pairs
     [{cards [a, b], files, conflict (True, False, None when Git cannot tell), key}]}, or None when Git cannot read
-    them. Open Cards (card_branches) are read against main (origin's default branch, else the local one); the files of
+    them. Open Cards (card_branches, less those whose branch has no open pull request and that closed after their latest
+    holder line, not reopened since: closed_since; such a branch, left when another pull request took its work in,
+    enters main no more) are read against main (origin's default branch, else the local one); the files of
     each since it left main are kept per head in `state` (collide_state, loaded when not given) with the notebook's
     scenes, and Git's merge of two heads per pair. A pair is two Cards that change a file in common (shared_files)
     and hold neither the other;
@@ -23780,8 +23882,11 @@ def collide_model(root, now, refresh=False, state=None, read=None, pairs=True):
     if cards is None:
         return None
     notebook, history = notebook_pair(root)
-    holders = card_holder_lines(root, now) if cards else {}
     pulls = {pull["headRefName"]: pull for pull in state["gh"]["pulls"] if isinstance(pull, dict)}
+    rows = live_rows(root, now) if cards else []
+    told = card_history(rows, card_places(root)) if cards else None
+    cards = {card: found for card, found in cards.items() if found[0] in pulls or not closed_since(told, card)}
+    holders = card_holder_lines(root, now, rows) if cards else {}
     heads = {branch: head for branch, _, head in cards.values()}
     inside = heads_inside(root, {card: head for card, (_, _, head) in cards.items()}, main) if main else {}
     for card, (branch, _, head) in cards.items():  # just cut from another Card's branch, nothing added: it holds that one
@@ -24011,8 +24116,8 @@ def collide_refresh(root, now, merged=False):
                     {other.get("number") for other in state["gh"]["pulls"]}]
             tidy_up(root, now, state, model, gone)
         heads = {entry["head"] for entry in model["cards"].values()}
-        for part in ("files", "scenes"):
-            state[part] = {head: value for head, value in state[part].items() if head in heads}
+        for part in ("files", "scenes"):  # a stacked branch's key is `<head>@<the heads it is read against>`
+            state[part] = {key: value for key, value in state[part].items() if key.partition("@")[0] in heads}
         state["merge"] = {pair: value for pair, value in state["merge"].items() if set(pair.split("|")) <= heads}
         write_whole(os.path.join(root, LEDGER, COLLIDE_FILE), json.dumps(state, sort_keys=True))
     finally:
@@ -24252,7 +24357,7 @@ def side_by_side(runtime, event, payload):
 
 # --- one merge order: overlapping pull requests enter main one at a time ----------------------------------------------
 # The pull requests entering main (open, with the person's answer Merge, unexpired, to their head or one it holds, or
-# a fix another model's review cleared at its head in a Turn, which changes no notebook file) that change one file
+# a fix said in a Turn that another model's review cleared at its head and that changes no notebook file) that change one file
 # enter it in one order, the same for every conversation: a stacked one's lower first (by its base or by the commits
 # its branch holds, whether or not both change a file), then the answered ones by the
 # time of the answer (a batch in the question's order, as recorded), then the cleared fixes by the time the review
@@ -24351,12 +24456,17 @@ def latest_answers(project, repo):
     return {number: record for number, (_, record) in found.items()}
 
 
-def turn_cleared(root, record):
-    """True when the verification record `record` comes from a review in a Turn Run of the project at `root`: a fix
-    its lead may merge unasked."""
+def turn_cleared(root, record, card):
+    """True when the verification record `record` comes from a review in a Turn Run of the project at `root`, and Card
+    `card` is one that Turn made from the principal's words, not said again nor raised by Watch (card_came): a fix its
+    lead may merge unasked. Any other Card's pull request waits for the principal's answer, and enters no order
+    before it."""
     try:
         with open(run_paths(root, record["run"])[1], encoding="utf-8") as fh:
-            return isinstance(json.load(fh).get("turn"), dict)
+            if not isinstance(json.load(fh).get("turn"), dict):
+                return False
+        taken, held = card_came(root, card, (record["run"],))
+        return not held and any(event.get("made") is True for event in taken)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return False
 
@@ -24365,8 +24475,8 @@ def entering_pulls(project, root, model, repo, forced=None):
     """{number: (how it enters, its Card)} of the pull requests of the side-by-side `model` (collide_model) that enter
     main: `forced` ({number: how it enters}); else the latest answer Merge to its head, or to an earlier head its head
     adds only merges of main to (latest_answers, main_merges: answered, entering_status), not one its own commits came
-    after; else, with no other answer to its head, a fix another model's review cleared in a Turn at its head
-    (turn_cleared) that changes no notebook file (cleared, the time it was cleared)."""
+    after; else, with no other answer to its head, a fix the principal said in a Turn, which another model's review
+    cleared there at its head (turn_cleared), that changes no notebook file (cleared, the time it was cleared)."""
     forced, answers = forced or {}, latest_answers(project, repo) if repo else {}
     notebook, history = notebook_pair(root)
     entering, tip = {}, None
@@ -24386,7 +24496,7 @@ def entering_pulls(project, root, model, repo, forced=None):
                 path.casefold() in (notebook, history) for held in [card] + entry["inside"]
                 for path in model["cards"][held]["files"]):
             record = verification(project, entry["head"])
-            if record and turn_cleared(root, record):
+            if record and turn_cleared(root, record, card):
                 entering[number] = (("cleared", str(record["recordedAt"]), "", ""), card)
     return entering
 

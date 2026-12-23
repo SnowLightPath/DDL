@@ -14,6 +14,7 @@ Inside a mandate the gate reads a push of a Card's branch in one form: `git push
 | `git log -1 && git diff --check && git push origin card/12-args` under a Turn grant with `pr` or under `/draft`, Claude or Codex | refused, naming `git log -1 && git diff --check &&`, `git diff --check` and `git push origin card/12-args` to send alone | `test_a_refused_push_names_what_came_before_it_and_the_push_to_send_alone` in `TurnPullRequestTest`, tools/test_ddl_gate.py |
 | `git push origin card/12-args && git rev-parse HEAD` | refused, naming the command after the push | the same test |
 | `git push -u origin card/12-args` | refused, naming the push's own words | the same test |
+| `git push origin --delete card/12-args && git status`, `git push origin :card/12-args`: a push that deletes the branch on its remote | refused, naming `git push origin --delete card/12-args` to send alone, never the push that publishes the branch | `test_a_refused_deletion_of_a_card_branch_names_the_deletion_to_send_and_no_push_that_publishes_it` in the same class |
 | `git log -1 && git push origin main`, a push to main | must keep the Git review's text | the same test |
 | `git log -1 && git push origin card/13-unmade` under `/draft`, a branch Git cannot read | must keep the Git review's text | the same test |
 | a chained push of a `/draft` branch that changes more than the notebook | must keep the Git review's text | none: draft_branch answers it before the text, as for the branch Git cannot read |

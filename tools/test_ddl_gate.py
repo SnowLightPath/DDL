@@ -9194,9 +9194,13 @@ class TurnGrantTest(GrantFlowTest):
         self.assertEqual(ddl_gate.turn_contract(both)[:2], ddl_gate.turn_contract(TURN_NOTEBOOK)[:2])
 
     def test_the_turn_input_has_one_shape_and_a_plan_names_no_turn_class(self):
-        for fields in ({"kind": None}, {"turn": None, "kind": "turn"}, {"turn": False}, {"grant": grant()}):
+        for fields in ({"kind": "plan"}, {"turn": None, "kind": "turn"}, {"turn": False}, {"grant": grant()},
+                       {"kind": None, "grant": grant()}):
             with self.subTest(fields=fields):
-                self.assertIn("turn is true, with kind turn and no grant", self.refused(**fields))
+                self.assertIn("turn is true, with no grant and no other kind than turn", self.refused(**fields))
+        proc = self.subcommand(["prepare-report", "--runtime", "claude"], dict(PrepareReportTest.BASE, turn=True),
+                               self.cwd)
+        self.assertEqual(proc.returncode, 0, proc.stderr)  # `turn: true` alone says the kind
         turned = grant(turn={"repo": "acme/app-cards", "delivery": "x", "rollback": "y", "contract": "0" * 64})
         for given, said in ((turned, "grant takes no turn"), (grant(commands=["test", "deliver"]), "'deliver' is not one of"),
                             (grant(commands=["test", "pr"], github="acme/app-prs"), "grant takes no github")):
@@ -10967,6 +10971,42 @@ class TurnPullRequestTest(GrantAnswers):
             told(runtime, "the /draft mandate", kept + ["git log -1 && git push origin card/13-unmade"],
                  self.drafted(runtime))
 
+    def test_a_refused_deletion_of_a_card_branch_names_the_deletion_to_send_and_no_push_that_publishes_it(self):
+        """On either host, the deletion of a Card's branch on its remote, refused for its form, is answered with the
+        deletion to send as a call of its own, and that call passes; `-d` of another command beside a push does not
+        make the push a deletion. Under a /draft, whose deletion passes only after the answer Pass, one without that
+        answer keeps the Git review's text."""
+        delete = "git push origin --delete card/12-args"
+        cases = ((delete + " && git fetch origin", ddl_gate.PUSH_FAULT["after"].format("git fetch origin"), delete),
+                 ("git push origin :card/12-args && git rev-parse HEAD",
+                  ddl_gate.PUSH_FAULT["after"].format("git rev-parse HEAD"), delete),
+                 ("git push -d origin card/12-args",
+                  ddl_gate.PUSH_FAULT["deletion"].format("git push -d origin card/12-args"), delete),
+                 ("git push origin card/12-args\ngit branch -d card/9-old",
+                  ddl_gate.PUSH_FAULT["after"].format("git branch -d card/9-old"), "git push origin card/12-args"))
+        for runtime in ("claude", "codex"):
+            self.turn_grant(lead=runtime)
+            for command, fault, send in cases:
+                with self.subTest(command=command, runtime=runtime):
+                    said = self.refusal(runtime, command)
+                    self.assertTrue(said.startswith("DDL Git review: this push is refused for its form"), said)
+                    self.assertTrue(said.endswith("{} Send `{}` as a call of its own.".format(fault, send)), said)
+                    self.assertEqual(self.outcome(runtime, self.shell(runtime, send))[0], "allow")
+        self.draft_project()
+        self.git("commit", "-q", "-m", "Write the proposal")
+        tip = subprocess.run(["git", "-C", str(self.root), "rev-parse", "card/12-args"], capture_output=True,
+                             text=True).stdout.strip()
+        self.git("update-ref", "refs/remotes/origin/card/12-args", tip)
+        self.pull(31, files=("design.md",), head=tip)
+        record = self.drafted("claude")
+        self.assertTrue(self.refusal("claude", cases[0][0], transcript=record).startswith(ddl_gate.GIT_REVIEW_REASON))
+        self.assert_allowed(self.approve("claude", self.proposal(number=31, head=tip), 2, session="claude"))
+        self.assertTrue(self.refusal("claude", cases[0][0], transcript=record).endswith(
+            "Send `{}` as a call of its own.".format(delete)))
+        self.assertEqual(self.outcome("claude", self.shell("claude", delete), record)[0], "allow")
+        self.assertTrue(self.refusal("claude", cases[0][0].replace("origin", "other", 1), transcript=record).startswith(
+            ddl_gate.GIT_REVIEW_REASON))  # a remote of another repository: its deletion alone needs the review too
+
     def test_every_other_push_keeps_its_git_review(self):
         self.git("config", "remote.two.url", "git@github.com:acme/app-prs.git")
         self.git("config", "--add", "remote.two.pushurl", "git@github.com:acme/app-prs.git")
@@ -11085,13 +11125,25 @@ class TurnPullRequestTest(GrantAnswers):
     def test_a_body_the_shell_would_expand_is_refused_with_the_word_and_the_way_to_write_it(self):
         for command, word in (('gh pr create --repo acme/app-prs --head card/12-args --title t --body "costs $HOME"',
                                "`$HOME"),
-                              ('gh pr edit 31 --repo acme/app-prs --body "uses \\`wait\\` now"', "`\\`wait"),
+                              ('gh pr edit 31 --repo acme/app-prs --body "uses \\`wait\\` at $5"', "`$5"),
                               ('gh issue comment 12 --repo acme/app-cards --body "said \\"no\\" at $5"', "`$5")):
             with self.subTest(command=command):
                 reason = self.refusal("claude", command)
                 self.assertIn("would be expanded by the shell: write the text in single quotes, or put it in a "
                               "`--body-file` inside the root", reason)
                 self.assertIn("here " + word, reason)
+        # The shell leaves an escaped one alone, and so the refusal says: the gate is what does not read it.
+        reason = self.refusal("claude", 'gh pr edit 31 --repo acme/app-prs --body "uses \\`wait\\` now"')
+        self.assertIn("the gate does not read the `\\` in `\\`wait\\` now", reason)
+        self.assertNotIn("would be expanded", reason)
+        # A here-document with a quoted delimiter expands nothing: the refusal says to write the file apart, and names
+        # what the shell would expand after it.
+        body = "cat > {}/b.md <<'EOF'\n`/turn` costs $5\nEOF\n".format(shlex.quote(str(self.root)))
+        create = "gh pr create --repo acme/app-prs --head card/12-args --title {} --body-file b.md"
+        reason = self.refusal("claude", body + create.format("t"))
+        self.assertIn("write the file in a call of its own, then run `gh` in another", reason)
+        self.assertNotIn("would be expanded", reason)
+        self.assertIn("here `$HOME", self.refusal("claude", body + create.format('"$HOME"')))
         # In single quotes the same text is read as it is, and passes; a refusal for another reason names no word.
         self.allowed_on_both("gh pr create --repo acme/app-prs --head card/12-args --title t --body 'costs $HOME'")
         self.assertNotIn("would be expanded", self.refusal("claude", "env gh pr list --repo acme/app-prs"))

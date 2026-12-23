@@ -130,13 +130,18 @@ conversation becomes the Run's lead with no question and its open Cards carry on
 <nonce>`, the path of the gate that ran; a conversation that is a bound peer already needs none). Two conversations
 that take it over at once leave it to the first: the takeover is decided again under the Run's lock, and the later
 is refused, naming the first. A lead still live is never replaced, and the gate's hook refuses `turn open` in a
-child agent.
+child agent. A lead's seat held for this conversation (it asked the mandate, or took the Turn over) and not bound yet
+is this conversation's at once: `join` binds it, with a new nonce.
+A Turn mandate the principal approved that no Run started from yet, still in force and made for the contract as it is,
+is not asked again: `turn open` starts its Run (`started`, that mandate's ID; run-start's `takenOver` and `left` when
+it renews an older Turn) and prints `led` with the `join` to run, in the conversation that asked it or, once that one
+is gone, in another.
 `{"state": "ask"}` when the project has no Turn Run whose mandate lasts: the command asks the Turn mandate
 once (prepare-report with `turn: true`), then run-start with `"turn": true` and run-join `--lead`. It asks too, with
 `renews` (that Run) and `why` (one line in `--language`), when the lasting Run is this conversation's or its lead is
 gone, and its mandate is older than the contract: `## GitHub` names a repository its mandate holds no `pr` for, or
 `## Turn` changed since. run-start then carries the open Cards of the Run it renews into the new one, which ends the
-old Turn (its `turn.renewedBy`); when the contract names another Card repository now, none goes over and `left` names
+old Turn (its `turn.renewedBy`), and the mail its lead had not read; when the contract names another Card repository now, none goes over and `left` names
 them ([{run, repo, cards}]), for the lead to say. `{"state":
 "refused", "reason"}`, one line in `--language`, when the host names no session, the notebook has no valid `## Turn`
 (it says to write the Turn contract with /draft), a Turn's lead is live in another conversation (named, with its
@@ -621,7 +626,8 @@ the check as decided by exit status alone. A check's inputs are the files of the
 declares none) less the programs the notebook's other checks run (check_files) that its own words do not name, the
 files its words name, and, for python3 running a script or a module, the files it opened with read access and the
 directories it listed under the work tree's top, recorded by an audit hook (TRACE; not its child processes, nor
-`.git`, `.ddl` or `__pycache__`; `traced: false` when the process ended without writing the record), so a check
+`.git`, `.ddl` or `__pycache__`, but a module it read from its cached bytecode counts as its source read; `traced:
+false` when the process ended without writing the record), so a check
 that runs another check's program only in a child process (doctor running the gate tests) can stand unchanged when
 that program alone changed, until the `--all` run before a release. Each input is recorded as the check saw it: a
 traced read as it was when read, the others as they were before the run, so a change made while the check ran opens
@@ -868,7 +874,8 @@ lead's `--what` or a sentence from the ledger; Where in DDL; Counts; Versions; t
 closing lines; last `<!-- ddl-note key=<key> v=<release or commit> -->`). What the gate's scan finds of the project in
 it refuses it in one line that names the kinds (exit 2); else it prints the note, a Japanese line with `--language
 ja`, and the exact `gh issue create` the lead prepares for the person's review, and keeps what it printed so that the
-scan does not take it for a copied line of the conversation. `note link` prints the same text and the address of
+scan does not take it for a copied line of the conversation, and which finding a count line counts, so that its sent
+line names it and it is not offered again. `note link` prints the same text and the address of
 GitHub's new-issue page with it filled in, for a host whose question does not arrive or a person without gh, and in
 an Aria folder, which keeps no record, a note of the lead's `--what` and the person's words alone. `note
 quiet` keeps `{"quiet": true}` in `note/settings.json`: the gate's daily line stops, and a note is still shown when
@@ -1916,6 +1923,7 @@ def run_start(data, runtime=None):
             if plan["run"] in renews:  # the older Turn ends here: one lasts in a project at a time
                 update_run(root, plan["run"], lambda old: old["turn"].update(renewedBy=run_id) is None)
                 carry_cards(root, plan, run_id)
+                carry_mail(root, plan["run"], run_id)
         left = [dict({"run": plan["run"]}, **plan["left"]) for plan in taken if plan.get("left", {}).get("cards")]
         if left:  # Cards of the repository the contract named before: they stay open there, and no item here is theirs
             started["left"] = left
@@ -1952,14 +1960,49 @@ def lead_last_call(root, run_id, events):
         raise ValueError("Run {}: {}".format(run_id, exc)) from None
     lead = peers["peers"].get(peers["lead"]) if peers["lead"] else None
     session = lead.get("session") if isinstance(lead, dict) else None
-    if not isinstance(session, str) or not session:
-        return None
+    last, ended = session_last_call(session, events)
+    return None if ended else last
+
+
+def session_last_call(session, events):
+    """(when the session last wrote a ledger event, in seconds, or None when it wrote none; whether that event is the
+    end of its conversation)."""
     last, ended = None, False
-    for event in events:
+    for event in events if isinstance(session, str) and session else ():
         moment = stamp_seconds(event.get("ts")) if event.get("session") == session else None
         if moment is not None and (last is None or moment >= last):  # the later line of one moment is the latest
             last, ended = moment, event.get("kind") == gate.SESSION_END
-    return None if ended else last
+    return last, ended
+
+
+def seat_holder(root, run, name, events):
+    """(host, session) of the conversation the lead's seat `name` of the Turn Run `run`, joined and not bound yet, is
+    held for: the one that took the Turn over, or began it from a mandate approved before, under that name last (its
+    `lead-takeover` line), else the one that asked the Run's mandate; (None, None) when neither is on record."""
+    took = next((event for event in reversed(events) if event.get("kind") == "lead-takeover"
+                 and (event.get("run"), event.get("to")) == (run["id"], name) and event.get("session")), None)
+    if took:
+        return took.get("host"), took["session"]
+    ident = run.get("grant") or run.get("report")
+    record = gate.read_grant(gate.grant_file(gate.project_key(root), ident), ident) if isinstance(ident, str) else None
+    return (record.get("host"), record.get("session")) if record else (None, None)
+
+
+def unused_mandate(root, host, session, events, now):
+    """The record of the newest Turn mandate the principal approved for this project that no Run started from, or None:
+    one still in force and made for the contract as it is now (gate.turn_outgrown), asked by this conversation (host,
+    session) or by one that is gone. While the conversation that asked it is live elsewhere, it is that one's to use."""
+    project = gate.project_decision(root)
+    used = {run.get(name) for run in ledger_runs(root) for name in ("report", "grant")}
+    for record in reversed(gate.active_grants(project)):
+        if not isinstance(record["grant"].get("turn"), dict) or record["id"] in used \
+                or gate.turn_outgrown(project, record["grant"]):
+            continue
+        last, ended = session_last_call(record.get("session"), events)
+        if (record.get("host"), record.get("session")) == (host, session) or ended or last is None \
+                or now - last >= LEAD_GONE:
+            return record
+    return None
 
 
 def open_turn(root, asker):
@@ -2020,12 +2063,14 @@ def turn_open(argv):
     the principal's Open to the question that equals it, so the
     Run and its open Cards carry on here with no question (take_turn; `join` then holds the run-join call, the gate's
     path first (gate_call), that binds this conversation as the lead). A second conversation that read the same gone
-    lead and comes to the Run's lock after the first took it is refused, named as live (TurnTaken). {state: ask} only
-    when the project has no Turn Run whose mandate lasts: the command asks the Turn mandate once (prepare-report with
+    lead and comes to the Run's lock after the first took it is refused, named as live (TurnTaken). A seat held for this
+    conversation that never bound is led too, with a new join (seat_holder). Where a mandate would be asked and one the
+    principal approved has started no Run yet, that Run begins now: {state: led, started, join, …} (start_unused).
+    {state: ask} only when the project has no Turn Run whose mandate lasts: the command asks the Turn mandate once (prepare-report with
     turn: true, then run-start with turn: true and run-join --lead). {state: refused, reason} (TURN_OPEN_TEXT) when
     the host names no session, the notebook has no valid ## Turn, this conversation is in the middle of other work
     (middle_of_work), or a Turn's lead is live in another conversation (named): a live lead is never replaced. The
-    gate's hook refuses it in a child agent. It asks nothing; only a takeover writes.
+    gate's hook refuses it in a child agent. It asks nothing; only a takeover and such a start write.
 
     `also` (only when there is one) lists the other DDL projects on this machine (the morning brief's
     `brief/projects.json`) whose notebook has a valid ## Turn on the same Card repository, so that this conversation
@@ -2079,12 +2124,18 @@ def turn_also(root, card, host, session, language):
 
 
 def turn_state(root, host, session, language, call):
-    """turn_open's state of the project at `root` for the conversation (host, session): led (taken over, with the
-    run-join `join` that `call`, the words that run the gate for that project, begins), ask or refused, as turn_open
+    """turn_open's state of the project at `root` for the conversation (host, session): led (taken over or begun, with
+    the run-join `join` that `call`, the words that run the gate for that project, begins), ask or refused, as turn_open
     says."""
     import time
     text = TURN_OPEN_TEXT[language]
-    now, lasting = time.time(), []
+    now, lasting, events = time.time(), [], ledger_lines(root) or []
+
+    def ask(run_id=None, why=None):
+        """The Turn a new mandate opens: begun now from one the principal approved already (start_unused), else ask."""
+        return start_unused(root, host, session, events, now, call) or dict(
+            {"state": "ask"}, **({"renews": run_id, "why": text["why " + why]} if run_id else {}))
+
     for run in ledger_runs(root):
         expires = gate.turn_expiry(root, run) if isinstance(run.get("turn"), dict) else None
         if expires is None or now >= expires:
@@ -2095,10 +2146,9 @@ def turn_state(root, host, session, language, call):
             continue
         if gate.bound_lead(peers, host, session):
             why = run_outgrown(root, run)
-            return {"state": "ask", "renews": run["id"], "why": text["why " + why]} if why else \
+            return ask(run["id"], why) if why else \
                 {"state": "led", "run": run["id"], "expires": gate.utc_stamp(expires), "took": False}
         lasting.append((run, peers, expires))
-    events = ledger_lines(root) or []
     busy = middle_of_work(root, host, session, language, "Turn", events)
     if busy:
         return {"state": "refused", "reason": busy}
@@ -2117,27 +2167,52 @@ def turn_state(root, host, session, language, call):
             continue
         lead = peers["peers"].get(peers["lead"]) if peers.get("lead") else None
         lead = lead if isinstance(lead, dict) else {}
-        if last is None and lead.get("session") is None and lead.get("bind"):
-            last = stamp_seconds(lead.get("joinedAt"))  # a takeover whose run-join has not bound yet is never undone
+        own = False
+        if last is None and lead.get("session") is None and lead.get("bind"):  # joined, and its run-join not bound yet
+            holder = seat_holder(root, run, peers["lead"], events)
+            own = holder == (host, session)
+            if not own and not session_last_call(holder[1], events)[1]:
+                last = stamp_seconds(lead.get("joinedAt"))  # a takeover in progress elsewhere is never undone
         if last is not None and now - last < LEAD_GONE:
             return live(run["id"], peers["lead"], lead, last)
-        gone.append((str(run.get("startedAt") or ""), run["id"], expires, peers.get("lead")))
+        gone.append((str(run.get("startedAt") or ""), run["id"], expires, peers.get("lead"), own))
     if not gone:
-        return {"state": "ask"}
-    _, run_id, expires, was = max(gone)
+        return ask()
+    _, run_id, expires, was, own = max(gone)
     why = run_outgrown(root, load_run(root, run_id))
     if why:  # its mandate would refuse what the contract asks for: a new one is asked, and carries its Cards on
-        return {"state": "ask", "renews": run_id, "why": text["why " + why]}
+        return ask(run_id, why)
     try:
-        name, nonce = take_turn(root, run_id, host, session, was)
+        name, nonce = take_turn(root, run_id, host, session, was, own)
     except TurnTaken as taken:  # another conversation took it over on the same reading a moment before
         name, lead = taken.args
         return live(run_id, name, lead, stamp_seconds(lead.get("joinedAt")) or now)
-    opened = {"state": "led", "run": run_id, "expires": gate.utc_stamp(expires), "took": True}
+    opened = {"state": "led", "run": run_id, "expires": gate.utc_stamp(expires), "took": not own}
     if nonce:
         opened["join"] = "{} run-join {} --peer {} --runtime {} --lead --bind {}".format(
             call, run_id, name, host, nonce)
     return opened
+
+
+def start_unused(root, host, session, events, now, call):
+    """turn_state's answer once the Turn Run of an approved mandate no Run used (unused_mandate) began: led, with
+    `started` (that mandate's ID), the `join` that makes this conversation its lead, and run-start's `takenOver` and
+    `left` when it renews an older Turn. None when there is no such mandate, or run-start refuses it: the mandate is
+    asked as if there were none."""
+    record = unused_mandate(root, host, session, events, now)
+    if record is None:
+        return None
+    try:
+        with contextlib.chdir(root):  # run-start reads the project it runs in
+            started = run_start({"report": record["id"], "items": [], "turn": True})
+        # the lead's seat is this conversation's from here, before its run-join, whoever asked the mandate
+        name, nonce = take_turn(root, started["run"], host, session, None)
+    except (OSError, ValueError, TurnTaken):
+        return None
+    return dict({"state": "led", "run": started["run"], "expires": gate.utc_stamp(gate.iso_seconds(
+        record["grant"]["expires"])), "took": False, "started": record["id"],
+        "join": "{} run-join {} --peer {} --runtime {} --lead --bind {}".format(call, started["run"], name, host, nonce)},
+        **{part: started[part] for part in ("takenOver", "left") if part in started})
 
 
 def gate_call(host):
@@ -2158,10 +2233,11 @@ class TurnTaken(Exception):
     """take_turn's word that the Turn Run has another lead than the one judged gone: (its name, its peers entry)."""
 
 
-def take_turn(root, run_id, host, session, was):
+def take_turn(root, run_id, host, session, was, own=False):
     """Make the conversation (host, session) the lead of the Turn Run `run_id`, whose lead `was` is gone, under the
-    Run's lock: its peer of that host and session when it is one, bound, already; else a new peer (TURN_LEAD_PEER, its
-    host's) with a one-time bind nonce that this conversation's `run-join … --lead --bind <nonce>` binds (the gate's
+    Run's lock: its peer of that host and session when it is one, bound, already; else `was` itself when that seat is
+    held for this conversation and not bound yet (`own`: seat_holder), else a new peer (TURN_LEAD_PEER, its host's),
+    either with a new one-time bind nonce that this conversation's `run-join … --lead --bind <nonce>` binds (the gate's
     bind_session), reading the Run's mail from where the old lead stopped. The old lead stays a peer. A
     `lead-takeover` ledger line {run, from, to} of this conversation records it. (the peer's name, the nonce or
     None). TurnTaken, with nothing written, when under the lock the Run's lead is no longer `was`: the takeover is
@@ -2180,8 +2256,9 @@ def take_turn(root, run_id, host, session, was):
             data["lead"] = mine[0]
             return old, mine[0], None
         base = TURN_LEAD_PEER.format(host)
-        name = next(candidate for candidate in [base] + ["{}-{}".format(base, n) for n in range(2, 1000)]
-                    if candidate not in data["peers"])
+        name = old if own and before.get("bind") and before.get("runtime") == host else next(
+            candidate for candidate in [base] + ["{}-{}".format(base, n) for n in range(2, 1000)]
+            if candidate not in data["peers"])
         nonce = secrets.token_hex(16)
         cursor = before.get("cursor") if isinstance(before, dict) and type(before.get("cursor")) is int else 0
         data["peers"][name] = {"runtime": host, "session": None, "cursor": cursor, "joinedAt": gate.utc_stamp(),
@@ -2190,8 +2267,20 @@ def take_turn(root, run_id, host, session, was):
         return old, name, nonce
 
     old, name, nonce = update_peers(root, run_id, change)
-    gate.ledger_event(root, host, session, "lead-takeover", run=run_id, to=name, **{"from": old})
+    if name != old:
+        gate.ledger_event(root, host, session, "lead-takeover", run=run_id, to=name, **{"from": old})
     return name, nonce
+
+
+def carry_mail(root, old, run_id):
+    """Copy the mail to the lead of the renewed Turn `old` that this lead had not read into the Run `run_id` that
+    carries it on, as mail to its lead: the same ID, sender, time and text."""
+    peers = read_peers(root, old)
+    lead = peers["peers"].get(peers["lead"]) if peers["lead"] else None
+    cursor = lead.get("cursor") if isinstance(lead, dict) and type(lead.get("cursor")) is int else 0
+    for _, message in mail_messages(root, old, max(cursor, 0)):
+        if peers["lead"] is None or addressed(message, peers["lead"], peers["lead"]):
+            append_mail(root, dict(message, run=run_id, to="lead"))
 
 
 def middle_of_work(root, host, session, language, work, events=None):
@@ -4484,7 +4573,7 @@ TABLE_SHEET = {
            "departs": "保たれなかった点: {}。", "fails": "「{}」で終わりました。{}",
            "unread": "1日は通りましたが、読みが返りませんでした。",
            "host": "1日が終わる前にホストが止まりました。", "also_helped": "一言も{}回かけています。",
-           "how": "升の読み方",
+           "how": "表の読み方",
            "legend": ["動く: 1日を通り、ClaudeとOpenAIのモデルが1人ずつ読んで、5つの点がどれも保たれていました。5つの点は、{}、です。"
                       "人が何も失わない小さな外れは、保たれたと数えます。",
                       "一言かけると動く: 進まなくなった所で別のモデルが記録を読み、人が普通に言う一言をかけると、最後まで動きました。"
@@ -5982,8 +6071,10 @@ def table_run_day(root, row, effort, project, step_minutes, no_judge=False, judg
         if copy:
             gate.append_line(copy.tmp / "conversation.jsonl", {"error": str(exc)})
     finally:
-        # the pair's whole time, less the grader's, when its steps say less (a copy that stopped before them)
-        elapsed = int(time.monotonic() - started) - (table_grader(result).get("seconds") or 0)
+        # the pair's whole time, less the grader's and that of what judged its stalled steps, when its steps say less
+        # (a copy that stopped before them)
+        elapsed = int(time.monotonic() - started) - sum(
+            part.get("seconds") or 0 for part in (table_grader(result), *table_prospects(result)))
         result["seconds"] = max(result["seconds"], elapsed)
         if talk:
             talk.close()
@@ -10336,8 +10427,11 @@ def mail_command(argv):
     root, _ = gate.cwd_ledger()
     if not root:
         raise ValueError("a Run belongs to a DDL project; send and read its mail from inside the project.")
-    load_run(root, run_id)
+    renewed = went_on(root, load_run(root, run_id))
     peers = read_peers(root, run_id)
+    if argv[0] == "send" and renewed and options.get("--to") in ("lead", peers["lead"]):
+        raise ValueError("Run {} went on as Run {}, whose lead reads no mail here now; send it there (--run {}).".format(
+            run_id, renewed, renewed))
     if argv[0] == "read":
         peer = options.get("--peer")
         if peer is None:
@@ -10375,6 +10469,24 @@ def mail_command(argv):
         raise ValueError("--kind is one of {}.".format(", ".join(MAIL_KINDS)))
     message = {"id": "M-" + secrets.token_hex(6), "at": gate.utc_stamp(), "run": run_id, "from": sender, "to": to,
                "kind": kind, "text": mail_text(options)}
+    append_mail(root, message)
+    if renewed and to == "all":  # its lead reads the mail of the Run that went on
+        append_mail(root, dict(message, run=renewed, to="lead"))
+    return [json.dumps({key: message[key] for key in ("id", "run", "from", "to", "kind")})]
+
+
+def went_on(root, run):
+    """The ID of the Turn Run that carries the Turn Run `run` on now (its `renewedBy`, and that one's, …), or None."""
+    found, seen = None, set()
+    while (run.get("turn") or {}).get("renewedBy") and run["turn"]["renewedBy"] not in seen:
+        found = run["turn"]["renewedBy"]
+        seen.add(found)
+        run = load_run(root, found)
+    return found
+
+
+def append_mail(root, message):
+    """Append `message` to the mail of the Run it names, in one synced write; ValueError when `.ddl/mail` is a link."""
     directory = os.path.join(gate.ledger_directory(root), "mail")
     if os.path.islink(directory):
         raise ValueError(".ddl/mail is a symbolic link; mail stays in the project's own ledger.")
@@ -10382,7 +10494,7 @@ def mail_command(argv):
         os.mkdir(directory, 0o700)
     except FileExistsError:
         pass
-    fd = os.open(mail_file(root, run_id), os.O_RDWR | os.O_APPEND | os.O_CREAT | gate.NOFOLLOW, 0o600)
+    fd = os.open(mail_file(root, message["run"]), os.O_RDWR | os.O_APPEND | os.O_CREAT | gate.NOFOLLOW, 0o600)
     try:
         size = os.fstat(fd).st_size
         os.lseek(fd, max(size - 1, 0), os.SEEK_SET)
@@ -10392,7 +10504,6 @@ def mail_command(argv):
         os.fsync(fd)
     finally:
         os.close(fd)
-    return [json.dumps({key: message[key] for key in ("id", "run", "from", "to", "kind")})]
 
 
 def mail_line(language, root, run):
@@ -11271,10 +11382,17 @@ RULES_UNPROVEN = re.compile(r"Waiting for their family (\d+)|族を待つ規則 
 # it: what the check saw, so that a change made while it runs opens it again next time; None for a path that is not
 # there), written to <record> as JSON {opened, listed} when the process ends as Python ends (never after os._exit or
 # a signal), then the script or module as `python3` would run it, with the same argv and the same first entry of the
-# import path. What it imports itself comes first, so that none of its own imports lists a directory of the work tree.
-TRACE = """import atexit, hashlib, json, os, pkgutil, runpy, sys
+# import path. A module's cached bytecode, wherever this Python keeps it, is noted as the module's source: an import
+# opens the bytecode alone while the source is as it was. What it imports itself comes first, so that none of its own
+# imports lists a directory of the work tree.
+TRACE = """import atexit, hashlib, importlib.util, json, os, pkgutil, runpy, sys
 record, top, kind, target = sys.argv[1:5]
 opened, listed, busy = {}, {}, []
+def source(path):
+    try:
+        return importlib.util.source_from_cache(path) if path.endswith(".pyc") else path
+    except (ValueError, NotImplementedError):
+        return path  # bytecode that is no module's cache
 def seen(path):
     busy.append(1)
     try:
@@ -11296,7 +11414,7 @@ def heard(event, args):
     try:
         if event == "open" and not isinstance(args[0], int) and (
                 (args[2] or 0) & getattr(os, "O_ACCMODE", 3) != os.O_WRONLY):
-            path, table = os.path.abspath(os.fsdecode(args[0])), opened
+            path, table = os.path.abspath(source(os.fsdecode(args[0]))), opened
         elif event in ("os.listdir", "os.scandir") and not isinstance(args[0], int):
             path, table = os.path.abspath(os.fsdecode("." if args[0] is None else args[0])), listed
         else:
@@ -11473,7 +11591,8 @@ def traced_words(words, record, top):
 
 def traced_reads(record, top):
     """{path relative to `top`: its content when the check read it} of the record TRACE wrote, for the paths below
-    `top` (the top itself as `.`), but those in VALIDATE_UNREAD and under `__pycache__`; None without a record."""
+    `top` (the top itself as `.`), but those in VALIDATE_UNREAD and under `__pycache__` (a module read from its
+    bytecode there is in the record as its source); None without a record."""
     try:
         with open(record, encoding="utf-8") as fh:
             found = json.load(fh)
@@ -15385,7 +15504,8 @@ def queue_command(argv):
     the conversation its host names (watch_caller) follows. Prints {card, repo, turn}: turn is the live Turn
     conversation's name as the live line gives it (gate.live_names, in `--language`), else None. A Card made so is
     not made in a Turn: when a Turn takes it in (`turn <N-id> card <item> --ref <n>`), its pull request waits for
-    the build pitch. A usage error or a refusal raises ValueError: nothing was made."""
+    the build pitch. From the conversation of a Watch, its title and body carry nothing of the projects it watches
+    (queue_carried). A usage error or a refusal raises ValueError: nothing was made."""
     import time
     options = word_options(argv, ("--title", "--body-file", "--language"), (), QUEUE_USAGE)
     language, title, body = options.get("--language", "en"), options.get("--title"), options.get("--body-file")
@@ -15416,14 +15536,33 @@ def queue_command(argv):
     if visibility != "PRIVATE":
         raise ValueError("{} is {}: a Queued Card goes only to a private Card repository.".format(
             repo, visibility or "unreadable (gh repo view failed)"))
-    card = gh_card(repo, title, body, (contract.get("Labels") or {}).get("Queued", "Queued"))
     host, session = watch_caller()
+    queue_carried(gate.session_watch(host, session), title, body)
+    card = gh_card(repo, title, body, (contract.get("Labels") or {}).get("Queued", "Queued"))
     gate.ledger_event(root, host if session else None, session, "queued", card=card, repo=repo)
     now, text = time.time(), CONVERSATIONS_TEXT[language]
     turns = [entry for entry in gate.live_conversations(root, gate.live_rows(root, now), now, session)
              if entry["kind"] == "Turn"]
     return {"card": card, "repo": repo,
             "turn": gate.live_names(turns[:1], text["held"], text["comma"], text["more"]) if turns else None}
+
+
+def queue_carried(watch, title, body):
+    """ValueError when a `queue` of the Watch `watch`'s conversation (gate.session_watch; None for a conversation with
+    no Watch, whose text is not read) has a `title` or a body (the file `body`) that the gate would refuse in that
+    conversation's `gh issue create`, in the same words: it carries what the Watch read in a project it watches, or
+    it, or the records it is compared with, could not be read (gate.watch_card_text)."""
+    if watch is None:
+        return
+    words = ["gh", "issue", "create", "--title", title, "--body-file", os.path.abspath(body)]
+    found, (unread, kinds) = gate.watch_card_text((watch, [words], "", os.getcwd()))
+    if found == "unread":
+        raise ValueError(gate.WATCH_UNREAD_REASON.format(", ".join(unread)))
+    if found == "carries-watched":
+        raise ValueError(gate.WATCH_SCAN_REASON.format(", ".join(
+            kind for kind in kinds if kind != gate.WATCH_UNCHECKED)))
+    if found != "clean":
+        raise ValueError(gate.WATCH_UNCHECKED_REASON)
 
 
 def night_cap(run, card):
@@ -15832,6 +15971,7 @@ WATCH_WORDS = {
            "liveleft": "（終わりまで読めていない記録 {} 件。次の読みで続きを読みます）",
            "conversation": "{} · {}{}:", "new": "（新しい会話）", "worker": "{} のワーカー {}", "ledger": "{} · 台帳:",
            "principal": "Principal", "asked": "Principal への質問", "refused": "ゲートが断った（{}）", "error": "エラー",
+           "uncalled": "エラー（呼び出しはこの読みに無い）",
            "turn": "Turn", "earlier": "  ほか前の {} 行",
            "next": "次の読み: {} 分後（見ている会話が動いています）", "rest": "次の読み: {} 分後（見ている会話は動いていません）",
            "collisions": "{} · ぶつかり: 重なり {} 組、順 {}{}:", "same": "  前の回と同じ {} 行は並べない", "offline": "（GitHub に届かず、PR は最後に見たとおり）",
@@ -15907,6 +16047,7 @@ WATCH_WORDS = {
            "liveleft": " ({} records not read to their end yet; the next reading goes on)",
            "conversation": "{} · {}{}:", "new": " (new)", "worker": "{} worker {}", "ledger": "{} · ledger:",
            "principal": "principal", "asked": "asked the principal", "refused": "refused ({})", "error": "error", "turn": "Turn",
+           "uncalled": "error (its call is not in this reading)",
            "earlier": "  +{} earlier lines",
            "next": "Next reading: in {} minutes (a watched conversation is live)",
            "rest": "Next reading: in {} minutes (no watched conversation is live)",
@@ -16471,7 +16612,8 @@ def live_said(host, entries, since, denied, worker):
     found is taken out of it; the text, what the record says) and `error` for one that failed (Claude: a result marked
     an error; Codex: codex_failed), with its command (live_failure). An entry without a time or before `since`
     (seconds since the epoch; None for none) is passed over, but each call is remembered so that its result can name
-    it. A Claude worker's entries in its lead's record (a sidechain) are not the lead's."""
+    it. A failed Codex result whose call is not among `entries` (an earlier reading took it) is `uncalled`, unless it
+    carries a name itself. A Claude worker's entries in its lead's record (a sidechain) are not the lead's."""
     found, calls = [], {}
     for entry in entries:
         moment = gate.iso_seconds(entry.get("timestamp"))
@@ -16493,8 +16635,11 @@ def live_said(host, entries, since, denied, worker):
                     and counted and isinstance(ident, str):
                 if ident in denied:
                     found.append((moment, ("refused", denied.pop(ident)[1]), live_output(payload.get("output"))))
-                elif calls.get(ident) and codex_failed(payload.get("output")):
-                    found.append((moment, "error", live_failure(calls[ident], live_output(payload.get("output")))))
+                elif (calls.get(ident) or ident not in calls and part == "function_call_output") \
+                        and codex_failed(payload.get("output")):
+                    named = calls.get(ident) or payload.get("name")
+                    found.append((moment, "error" if named else "uncalled",
+                                  live_failure(named, live_output(payload.get("output")))))
             continue
         if entry.get("isSidechain") and not worker:
             continue
@@ -18705,6 +18850,7 @@ def note_command(argv):
     import urllib.parse
     page = "https://github.com/{}/issues/".format(gate.NOTE_REPOSITORY)
     if number is not None:
+        gate.note_count_keys_add(number, finding["key"])  # the line does not name its finding; its sent line will
         lines += [told, body] + ([NOTE_TEXT["ja-count"].format(number)] if language == "ja" else [])
         lines += [NOTE_TEXT["comment-page"], page + str(number)] if verb == "link" else [
             NOTE_TEXT["review"], shlex.join(["gh", "issue", "comment", str(number), "--repo", gate.NOTE_REPOSITORY,

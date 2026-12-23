@@ -2943,6 +2943,38 @@ def check_labels():
     return errors
 
 
+# The private patterns: the regular expressions no line and no path of the edition may match. The edition's build
+# reads the same file and stops at a hit; reading it here finds the hit before a merge, not at a release.
+PRIVATE_PATTERNS = ".public-edition/private-patterns"
+
+
+def check_private_patterns():
+    """Every line and path of a published file that a private pattern matches, by its file, its line and the pattern,
+    read as the edition's build reads them; an export has no patterns and checks nothing."""
+    listed = ROOT / PRIVATE_PATTERNS
+    if not listed.is_file():
+        return []
+    errors, patterns = [], []
+    for number, line in enumerate(listed.read_text(encoding="utf-8").splitlines(), 1):
+        pattern = line.strip()
+        if pattern and not pattern.startswith("#"):
+            try:
+                patterns.append((pattern, re.compile(pattern, re.IGNORECASE)))
+            except re.error as exc:
+                errors.append(f"private: {PRIVATE_PATTERNS}:{number}: invalid regular expression: {exc}")
+    for relative in published_files():
+        if PurePosixPath(relative).name in DIST_JUNK:
+            continue
+        errors += [f"private: {relative}: its path matches the private pattern {pattern}"
+                   for pattern, found in patterns if found.search(relative)]
+        data = (ROOT / relative).read_bytes()
+        text = data.decode("latin-1") if b"\0" in data else data.decode("utf-8", "replace")
+        for number, line in enumerate(text.split("\n"), 1):
+            errors += [f"private: {relative}:{number}: matches the private pattern {pattern}"
+                       for pattern, found in patterns if found.search(line.rstrip("\r"))]
+    return errors
+
+
 # What a reader opens, in UTF-8 bytes: a document over its budget fails, so a new rule replaces an old sentence or
 # goes to the protocol behind a link. design.md is not in the public copy:
 # where it is missing its budget is skipped.
@@ -3063,7 +3095,7 @@ def check_docs():
         for found in sorted({m[0] for m in obsolete_codex.finditer(text)}):
             errors.append(f"{path.relative_to(ROOT)}: obsolete reference {found!r}")
         errors += replaced_word_errors(path.relative_to(ROOT).as_posix(), text)
-    return errors + check_doc_budgets() + check_labels()
+    return errors + check_doc_budgets() + check_labels() + check_private_patterns()
 
 
 # The experience page: experience/ holds a private static page that shows the scenes of design.md's Experience
