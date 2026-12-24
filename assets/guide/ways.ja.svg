@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 484" width="1032" height="484" lang="ja" role="img" data-figure="ways">
+<title>Aria、Sonata、Symphonyが備えるものを積み上げた図。Ariaは設計書だけ。Sonataは履歴のファイル、Gitとゲート、終わりに1回のレビュアーを足す。SymphonyはGitHubのCardとPR、並ぶ会話とワーカー、Turn、Watchを足し、レビュアーは項目ごとに確かめる。流れと、あなたの番が3回あることは、どれも同じである。</title>
+<style>
+:root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
+@media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
+.dd-back{fill:var(--md-sys-color-surface)}
+/* The figures: color, type and line for the classes of the inline SVGs, and nothing else.
+* One unit of a figure is one pixel at its own size, so a type size of the tokens keeps its size here. */
+.f-t {
+font-family: var(--md-ref-typeface-plain); font-size: var(--md-sys-typescale-body-medium-size);
+font-weight: var(--md-sys-typescale-body-medium-weight); letter-spacing: var(--md-sys-typescale-display-medium-tracking);
+fill: var(--md-sys-color-on-surface);
+}
+.f-h { font-size: var(--md-sys-typescale-title-medium-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+.f-b { font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
+.f-mid { text-anchor: middle; }
+.f-end { text-anchor: end; }
+.f-sub { fill: var(--md-sys-color-on-surface-variant); }
+.f-pri { fill: var(--md-sys-color-primary); }
+.f-ter { fill: var(--md-sys-color-tertiary); }
+.f-on { fill: var(--md-sys-color-on-primary); }
+.f-card { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.f-you { fill: var(--dd-layer-you); fill-opacity: 0.15; stroke: var(--dd-layer-you); stroke-width: 1.5; }
+.f-ddl { fill: var(--dd-layer-ddl-container); fill-opacity: 0.28; }
+.f-git { fill: var(--dd-layer-git-container); fill-opacity: 0.6; }
+.f-field { fill: var(--dd-layer-field-container); fill-opacity: 0.7; }
+.f-band-you { fill: var(--dd-layer-you); fill-opacity: 0.15; }
+.f-solid { fill: var(--md-sys-color-primary); }
+.f-l { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 1.5; }
+.f-l-pri { fill: none; stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.f-l-ter { fill: none; stroke: var(--md-sys-color-tertiary); stroke-width: 2; }
+.f-dash { stroke-dasharray: 5 4; }
+.f-head { fill: var(--md-sys-color-outline); }
+.f-head-pri { fill: var(--md-sys-color-primary); }
+.f-head-ter { fill: var(--md-sys-color-tertiary); }
+.f-dot { fill: var(--md-sys-color-primary); }
+.f-num circle { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-primary); stroke-width: 1.5; }
+.f-num text { fill: var(--md-sys-color-primary); }
+.f-num.is-on circle { fill: var(--md-sys-color-primary); stroke-width: 6; stroke-opacity: 0.35; }
+.f-num.is-on text { fill: var(--md-sys-color-on-primary); }
+.f-card.is-lit { stroke: var(--md-sys-color-primary); stroke-width: 3; }
+</style>
+<rect class="dd-back" x="-16" y="-16" width="1032" height="484" rx="16"/>
+<defs><marker id="h-ways-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<text class="f-t f-h f-pri" x="16" y="286">Aria</text>
+<text class="f-t f-sub" x="16" y="306">設計書だけで、作る</text>
+<rect class="f-solid" x="12" y="318" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-on f-b" x="166" y="338">設計書</text>
+<text class="f-t f-h f-pri" x="350" y="184">Sonata</text>
+<text class="f-t f-sub" x="350" y="204">リード1人が、コミット1つまで運ぶ</text>
+<rect class="f-solid" x="346" y="318" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-on f-b" x="500" y="338">設計書</text>
+<rect class="f-ddl" x="346" y="284" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-b" x="500" y="304">履歴のファイル</text>
+<rect class="f-ddl" x="346" y="250" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-b" x="500" y="270">Gitとゲート</text>
+<rect class="f-ddl" x="346" y="216" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-b" x="500" y="236">終わりに1回のレビュアー</text>
+<text class="f-t f-h f-pri" x="684" y="48">Symphony</text>
+<text class="f-t f-sub" x="684" y="68">会話を並べて、毎日回す</text>
+<rect class="f-solid" x="680" y="318" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-on f-b" x="834" y="338">設計書</text>
+<rect class="f-card" x="680" y="284" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-sub" x="834" y="304">履歴のファイル</text>
+<rect class="f-card" x="680" y="250" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-sub" x="834" y="270">Gitとゲート</text>
+<rect class="f-card" x="680" y="216" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-sub" x="834" y="236">項目ごとのレビュアー</text>
+<rect class="f-ddl" x="680" y="182" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-b" x="834" y="202">GitHubのCardとPR</text>
+<rect class="f-ddl" x="680" y="148" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-b" x="834" y="168">並ぶ会話とワーカー</text>
+<rect class="f-ddl" x="680" y="114" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-b" x="834" y="134">Turn: 使って直す</text>
+<rect class="f-ddl" x="680" y="80" width="308" height="30" rx="8"/>
+<text class="f-t f-mid f-b" x="834" y="100">Watch: フィールドを見る</text>
+<rect class="f-card" x="12" y="366" width="976" height="74" rx="20"/>
+<text class="f-t f-h" x="30" y="398">どれも</text>
+<text class="f-t f-h" x="30" y="420">同じ流れ</text>
+<rect class="f-card" x="130" y="386" width="88" height="36" rx="18"/>
+<text class="f-t f-mid" x="174" y="409">下書き</text>
+<path class="f-l" d="M220 404 H233" marker-end="url(#h-ways-ja)"/>
+<rect class="f-you" x="235" y="386" width="100" height="36" rx="18"/>
+<text class="f-t f-mid f-b f-ter" x="285" y="409">①いいね</text>
+<path class="f-l" d="M337 404 H350" marker-end="url(#h-ways-ja)"/>
+<rect class="f-card" x="352" y="386" width="80" height="36" rx="18"/>
+<text class="f-t f-mid" x="392" y="409">計画</text>
+<path class="f-l" d="M434 404 H447" marker-end="url(#h-ways-ja)"/>
+<rect class="f-you" x="449" y="386" width="100" height="36" rx="18"/>
+<text class="f-t f-mid f-b f-ter" x="499" y="409">②いいね</text>
+<path class="f-l" d="M551 404 H564" marker-end="url(#h-ways-ja)"/>
+<rect class="f-card" x="566" y="386" width="80" height="36" rx="18"/>
+<text class="f-t f-mid" x="606" y="409">作る</text>
+<path class="f-l" d="M648 404 H661" marker-end="url(#h-ways-ja)"/>
+<rect class="f-card" x="663" y="386" width="88" height="36" rx="18"/>
+<text class="f-t f-mid" x="707" y="409">見せる</text>
+<path class="f-l" d="M753 404 H766" marker-end="url(#h-ways-ja)"/>
+<rect class="f-card" x="768" y="386" width="112" height="36" rx="18"/>
+<text class="f-t f-mid" x="824" y="409">言えば直る</text>
+<path class="f-l" d="M882 404 H895" marker-end="url(#h-ways-ja)"/>
+<rect class="f-you" x="897" y="386" width="80" height="36" rx="18"/>
+<text class="f-t f-mid f-b f-ter" x="937" y="409">③OK</text>
+</svg>

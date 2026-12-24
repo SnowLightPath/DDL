@@ -2,6 +2,10 @@
 
 Which models carry one small working day of DDL as intended, in each of its three ways. Every pair walked at xhigh: 2026-12-23, DDL c172f56 – b21cb8f.
 
+**The same day every model walks**
+
+![Every model gets the same task and the same words for a day: write the experience, build it, take two corrections. Then a Claude and an OpenAI model each read five points, and another model scores the quality. When the day stalls, another model reads the record and decides whether to go on or stop.](../assets/benchmark/walk.en.svg)
+
 | Model | Aria | Sonata | Symphony |
 | --- | --- | --- | --- |
 | Claude Fable 5.2 | **works** | **works** | **works** |
@@ -44,7 +48,7 @@ Of the walked model alone. Most tokens are context read again from the cache; th
 | OpenAI gpt-6.1-terra | 5,360,970 / 241,256, 24 min | 3,297,420 / 166,866, 15 min | 28,566,316 / 366,202, 31 min |
 | OpenAI gpt-6-luna | 4,930,835 / 255,963, 12 min | 5,061,081 / 286,088, 14 min | 45,356,472 / 1,496,970, 1 h 2 min |
 
-[Open the results page](benchmarks/results-page/index.html)
+[Open the results page](https://snowlightpath.github.io/DDL/experience/benchmark.html#lang=en)
 
 [The pages the models built](benchmarks/results-page/README.md)
 

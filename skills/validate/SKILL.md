@@ -56,7 +56,7 @@ Outcome: the overall PASS/FAIL result and every unresolved failure or blocker, w
 Recommendation: the next command selected below with a short reason, or, when every check passes, that nothing remains.
 Consequence: choosing that command starts its workflow, not an automatic fix or a waiver of its approval gates; when nothing remains, no choice is offered.
 Review detail: each scope or gate's check ID, Status (run or unchanged, and PASS, FAIL or NOT RUN), exit code and result line or saved path, with the corresponding detection code where applicable.
-Choices: when next direction is needed, request it for the complete proposed next action through Approval, without per-check approval; otherwise state that no approval is required and end the turn.
+Choices: when next direction is needed, request it for the complete proposed next action through Approval, without per-check approval; otherwise none, and end the turn.
 
 If any FAIL or detection target fired, list it explicitly with the corresponding D-code.
 Choose the suggested next command before emitting the STOP report — `/validate` itself never edits:

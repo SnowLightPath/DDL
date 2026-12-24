@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 336" width="1032" height="336" lang="en" role="img" data-figure="day">
+<title>The principal’s day. In the morning, decide the pitches in one brief; in the daytime, use it and say what you find; answer a release with one check; at night, rest. Meanwhile the conversations carry out the answers, fix in minutes, send the release out and prepare the morning’s pitches.</title>
+<style>
+:root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
+@media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
+.dd-back{fill:var(--md-sys-color-surface)}
+/* The figures: color, type and line for the classes of the inline SVGs, and nothing else.
+* One unit of a figure is one pixel at its own size, so a type size of the tokens keeps its size here. */
+.f-t {
+font-family: var(--md-ref-typeface-plain); font-size: var(--md-sys-typescale-body-medium-size);
+font-weight: var(--md-sys-typescale-body-medium-weight); letter-spacing: var(--md-sys-typescale-display-medium-tracking);
+fill: var(--md-sys-color-on-surface);
+}
+.f-h { font-size: var(--md-sys-typescale-title-medium-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+.f-b { font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
+.f-mid { text-anchor: middle; }
+.f-end { text-anchor: end; }
+.f-sub { fill: var(--md-sys-color-on-surface-variant); }
+.f-pri { fill: var(--md-sys-color-primary); }
+.f-ter { fill: var(--md-sys-color-tertiary); }
+.f-on { fill: var(--md-sys-color-on-primary); }
+.f-card { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.f-you { fill: var(--dd-layer-you); fill-opacity: 0.15; stroke: var(--dd-layer-you); stroke-width: 1.5; }
+.f-ddl { fill: var(--dd-layer-ddl-container); fill-opacity: 0.28; }
+.f-git { fill: var(--dd-layer-git-container); fill-opacity: 0.6; }
+.f-field { fill: var(--dd-layer-field-container); fill-opacity: 0.7; }
+.f-band-you { fill: var(--dd-layer-you); fill-opacity: 0.15; }
+.f-solid { fill: var(--md-sys-color-primary); }
+.f-l { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 1.5; }
+.f-l-pri { fill: none; stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.f-l-ter { fill: none; stroke: var(--md-sys-color-tertiary); stroke-width: 2; }
+.f-dash { stroke-dasharray: 5 4; }
+.f-head { fill: var(--md-sys-color-outline); }
+.f-head-pri { fill: var(--md-sys-color-primary); }
+.f-head-ter { fill: var(--md-sys-color-tertiary); }
+.f-dot { fill: var(--md-sys-color-primary); }
+.f-num circle { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-primary); stroke-width: 1.5; }
+.f-num text { fill: var(--md-sys-color-primary); }
+.f-num.is-on circle { fill: var(--md-sys-color-primary); stroke-width: 6; stroke-opacity: 0.35; }
+.f-num.is-on text { fill: var(--md-sys-color-on-primary); }
+.f-card.is-lit { stroke: var(--md-sys-color-primary); stroke-width: 3; }
+</style>
+<rect class="dd-back" x="-16" y="-16" width="1032" height="336" rx="16"/>
+<defs><marker id="h-day-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<text class="f-t f-h f-ter" x="12" y="92">You</text>
+<text class="f-t f-h f-pri" x="12" y="184">Conver-</text>
+<text class="f-t f-h f-pri" x="12" y="204">sations</text>
+<text class="f-t f-h" x="12" y="272">What stays</text>
+<text class="f-t f-mid f-h" x="220" y="26">Morning</text>
+<rect class="f-you" x="120" y="46" width="200" height="70" rx="16"/>
+<text class="f-t f-mid f-b" x="220" y="75">Decide the pitches</text>
+<text class="f-t f-mid f-b" x="220" y="97">in one brief</text>
+<rect class="f-ddl" x="120" y="138" width="200" height="70" rx="16"/>
+<text class="f-t f-mid" x="220" y="167">Carry out the answers:</text>
+<text class="f-t f-mid" x="220" y="189">merge, start building</text>
+<rect class="f-git" x="120" y="236" width="200" height="48" rx="24"/>
+<text class="f-t f-mid" x="220" y="265">reaches main</text>
+<path class="f-l" d="M220 118 V 135" marker-end="url(#h-day-en)"/>
+<path class="f-l" d="M220 210 V 233" marker-end="url(#h-day-en)"/>
+<path class="f-l" d="M322 81 H337" marker-end="url(#h-day-en)"/>
+<text class="f-t f-mid f-h" x="440" y="26">Daytime</text>
+<rect class="f-you" x="340" y="46" width="200" height="70" rx="16"/>
+<text class="f-t f-mid f-b" x="440" y="75">Use it, and say</text>
+<text class="f-t f-mid f-b" x="440" y="97">what you find</text>
+<rect class="f-ddl" x="340" y="138" width="200" height="70" rx="16"/>
+<text class="f-t f-mid" x="440" y="167">Turn fixes it in minutes</text>
+<text class="f-t f-mid" x="440" y="189">and says so in a line</text>
+<rect class="f-git" x="340" y="236" width="200" height="48" rx="24"/>
+<text class="f-t f-mid" x="440" y="265">a small version</text>
+<path class="f-l" d="M440 118 V 135" marker-end="url(#h-day-en)"/>
+<path class="f-l" d="M440 210 V 233" marker-end="url(#h-day-en)"/>
+<path class="f-l" d="M542 81 H557" marker-end="url(#h-day-en)"/>
+<text class="f-t f-mid f-h" x="660" y="26">Release</text>
+<rect class="f-you" x="560" y="46" width="200" height="70" rx="16"/>
+<text class="f-t f-mid f-b" x="660" y="75">“Release it”:</text>
+<text class="f-t f-mid f-b" x="660" y="97">one check</text>
+<rect class="f-ddl" x="560" y="138" width="200" height="70" rx="16"/>
+<text class="f-t f-mid" x="660" y="167">Run the checks, tag it</text>
+<text class="f-t f-mid" x="660" y="189">and send it out</text>
+<rect class="f-git" x="560" y="236" width="200" height="48" rx="24"/>
+<text class="f-t f-mid" x="660" y="265">reaches the public</text>
+<path class="f-l" d="M660 118 V 135" marker-end="url(#h-day-en)"/>
+<path class="f-l" d="M660 210 V 233" marker-end="url(#h-day-en)"/>
+<path class="f-l" d="M762 81 H777" marker-end="url(#h-day-en)"/>
+<text class="f-t f-mid f-h" x="880" y="26">Night</text>
+<rect class="f-card f-dash" x="780" y="46" width="200" height="70" rx="16"/>
+<text class="f-t f-mid f-sub" x="880" y="86">Rest</text>
+<rect class="f-ddl" x="780" y="138" width="200" height="70" rx="16"/>
+<text class="f-t f-mid" x="880" y="167">Watch finds, Turn</text>
+<text class="f-t f-mid" x="880" y="189">builds up to a PR</text>
+<rect class="f-git" x="780" y="236" width="200" height="48" rx="24"/>
+<text class="f-t f-mid" x="880" y="265">pitches for the morning</text>
+<path class="f-l" d="M880 118 V 135" marker-end="url(#h-day-en)"/>
+<path class="f-l" d="M880 210 V 233" marker-end="url(#h-day-en)"/>
+</svg>

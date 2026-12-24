@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 452" width="1032" height="452" lang="en" role="img" data-figure="loop">
+<title>The flow of Design-Doc Loop. You say what you want, the agent writes the experience, and your “Looks good” puts it in design.md. At your “Looks good” to the plan it builds; you use it and say what bothers you, it fixes that, and your OK closes the work. Every conversation starts from design.md. A project runs as Aria, Sonata or Symphony.</title>
+<style>
+:root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
+@media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
+.dd-back{fill:var(--md-sys-color-surface)}
+/* The figures: color, type and line for the classes of the inline SVGs, and nothing else.
+* One unit of a figure is one pixel at its own size, so a type size of the tokens keeps its size here. */
+.f-t {
+font-family: var(--md-ref-typeface-plain); font-size: var(--md-sys-typescale-body-medium-size);
+font-weight: var(--md-sys-typescale-body-medium-weight); letter-spacing: var(--md-sys-typescale-display-medium-tracking);
+fill: var(--md-sys-color-on-surface);
+}
+.f-h { font-size: var(--md-sys-typescale-title-medium-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+.f-b { font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
+.f-mid { text-anchor: middle; }
+.f-end { text-anchor: end; }
+.f-sub { fill: var(--md-sys-color-on-surface-variant); }
+.f-pri { fill: var(--md-sys-color-primary); }
+.f-ter { fill: var(--md-sys-color-tertiary); }
+.f-on { fill: var(--md-sys-color-on-primary); }
+.f-card { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.f-you { fill: var(--dd-layer-you); fill-opacity: 0.15; stroke: var(--dd-layer-you); stroke-width: 1.5; }
+.f-ddl { fill: var(--dd-layer-ddl-container); fill-opacity: 0.28; }
+.f-git { fill: var(--dd-layer-git-container); fill-opacity: 0.6; }
+.f-field { fill: var(--dd-layer-field-container); fill-opacity: 0.7; }
+.f-band-you { fill: var(--dd-layer-you); fill-opacity: 0.15; }
+.f-solid { fill: var(--md-sys-color-primary); }
+.f-l { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 1.5; }
+.f-l-pri { fill: none; stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.f-l-ter { fill: none; stroke: var(--md-sys-color-tertiary); stroke-width: 2; }
+.f-dash { stroke-dasharray: 5 4; }
+.f-head { fill: var(--md-sys-color-outline); }
+.f-head-pri { fill: var(--md-sys-color-primary); }
+.f-head-ter { fill: var(--md-sys-color-tertiary); }
+.f-dot { fill: var(--md-sys-color-primary); }
+.f-num circle { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-primary); stroke-width: 1.5; }
+.f-num text { fill: var(--md-sys-color-primary); }
+.f-num.is-on circle { fill: var(--md-sys-color-primary); stroke-width: 6; stroke-opacity: 0.35; }
+.f-num.is-on text { fill: var(--md-sys-color-on-primary); }
+.f-card.is-lit { stroke: var(--md-sys-color-primary); stroke-width: 3; }
+</style>
+<rect class="dd-back" x="-16" y="-16" width="1032" height="452" rx="16"/>
+<defs><marker id="h-loop-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-loop-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<text class="f-t f-h f-ter" x="12" y="60">You</text>
+<text class="f-t f-h f-pri" x="12" y="156">The agent</text>
+<text class="f-t f-h" x="12" y="246">The shared</text>
+<text class="f-t f-h" x="12" y="268">design doc</text>
+<rect class="f-you" x="130" y="28" width="150" height="54" rx="27"/>
+<text class="f-t f-mid f-b" x="205" y="50">Say what</text>
+<text class="f-t f-mid f-b" x="205" y="70">you want</text>
+<rect class="f-you" x="298" y="28" width="116" height="54" rx="27"/>
+<text class="f-t f-mid f-b f-ter" x="356" y="60">1 Looks good</text>
+<rect class="f-you" x="548" y="28" width="116" height="54" rx="27"/>
+<text class="f-t f-mid f-b f-ter" x="606" y="60">2 Looks good</text>
+<rect class="f-you" x="700" y="28" width="168" height="54" rx="27"/>
+<text class="f-t f-mid f-b" x="784" y="50">Use it, and say</text>
+<text class="f-t f-mid f-b" x="784" y="70">what bothers you</text>
+<rect class="f-you" x="886" y="28" width="102" height="54" rx="27"/>
+<text class="f-t f-mid f-b f-ter" x="937" y="60">3 OK</text>
+<rect class="f-ddl" x="130" y="124" width="150" height="54" rx="18"/>
+<text class="f-t f-mid f-b" x="205" y="146">Writes the</text>
+<text class="f-t f-mid f-b" x="205" y="166">experience</text>
+<rect class="f-ddl" x="432" y="124" width="98" height="54" rx="18"/>
+<text class="f-t f-mid f-b" x="481" y="146">Shows</text>
+<text class="f-t f-mid f-b" x="481" y="166">the plan</text>
+<rect class="f-ddl" x="548" y="124" width="134" height="54" rx="18"/>
+<text class="f-t f-mid f-b" x="615" y="146">Builds it,</text>
+<text class="f-t f-mid f-b" x="615" y="166">shows it</text>
+<rect class="f-ddl" x="700" y="124" width="168" height="54" rx="18"/>
+<text class="f-t f-mid f-b" x="784" y="156">Fixes it</text>
+<path class="f-l" d="M205 84 V 120" marker-end="url(#h-loop-en)"/>
+<path class="f-l" d="M356 122 V 86" marker-end="url(#h-loop-en)"/>
+<path class="f-l" d="M606 84 V 120" marker-end="url(#h-loop-en)"/>
+<path class="f-l" d="M784 84 V 120" marker-end="url(#h-loop-en)"/>
+<path class="f-l" d="M282 151 H356 V 122"/>
+<path class="f-l" d="M414 55 H481 V 120" marker-end="url(#h-loop-en)"/>
+<path class="f-l" d="M532 151 H540 V 55 H545" marker-end="url(#h-loop-en)"/>
+<path class="f-l" d="M684 151 H691 V 55 H697" marker-end="url(#h-loop-en)"/>
+<path class="f-l" d="M870 151 H937 V 86" marker-end="url(#h-loop-en)"/>
+<rect class="f-solid" x="130" y="216" width="858" height="52" rx="26"/>
+<text class="f-t f-mid f-on f-b" x="559" y="247">design.md: the experience, the decisions that bind it, what must hold. Every conversation starts from it</text>
+<path class="f-l-pri" d="M356 178 V 212" marker-end="url(#p-loop-en)"/>
+<path class="f-l-pri" d="M937 178 V 212" marker-end="url(#p-loop-en)"/>
+<rect class="f-card" x="130" y="306" width="278" height="86" rx="20"/>
+<text class="f-t f-h f-pri" x="152" y="340">Aria</text>
+<text class="f-t f-sub" x="152" y="366">a folder and its design doc</text>
+<rect class="f-card" x="420" y="306" width="278" height="86" rx="20"/>
+<text class="f-t f-h f-pri" x="442" y="340">Sonata</text>
+<text class="f-t f-sub" x="442" y="366">Git: one lead, one commit</text>
+<rect class="f-card" x="710" y="306" width="278" height="86" rx="20"/>
+<text class="f-t f-h f-pri" x="732" y="340">Symphony</text>
+<text class="f-t f-sub" x="732" y="366">GitHub: side by side, every day</text>
+<text class="f-t f-h" x="12" y="344">Three ways</text>
+<text class="f-t f-h" x="12" y="366">to run it</text>
+</svg>

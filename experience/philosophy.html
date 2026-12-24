@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-title-ja="Design-Doc Loopの考え方" data-title-en="The ideas behind Design-Doc Loop">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -27,6 +27,7 @@
   --md-ref-typeface-brand: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
   --md-ref-typeface-plain: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
   --dd-icon-font: "Material Symbols Rounded";
+  --dd-mono-font: ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK JP", monospace;
 
   /* Type scale: one role per kind of text; the emphasized weights below are M3 Expressive's */
   --md-sys-typescale-display-large-font: var(--md-ref-typeface-brand);
@@ -285,6 +286,17 @@
   --md-sys-color-shadow: #000000;
   --dd-fill-you: #367eff;
   --dd-on-fill-you: #ffffff;
+  /* The states of a day a model walked: the word and its ground */
+  --dd-state-works: #0b5a32;
+  --dd-state-works-container: #d6f1de;
+  --dd-state-helped: #1b4788;
+  --dd-state-helped-container: #d9e7ff;
+  --dd-state-departs: #744000;
+  --dd-state-departs-container: #fde7c6;
+  --dd-state-fails: #9b0f36;
+  --dd-state-fails-container: #ffdce1;
+  --dd-state-unmeasured: #434a53;
+  --dd-state-unmeasured-container: #e4e9f0;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -329,6 +341,16 @@
     --md-sys-color-shadow: #000000;
     --dd-fill-you: #367eff;
     --dd-on-fill-you: #ffffff;
+    --dd-state-works: #8fdcaa;
+    --dd-state-works-container: #12331f;
+    --dd-state-helped: #a9cbff;
+    --dd-state-helped-container: #17304f;
+    --dd-state-departs: #ffc77d;
+    --dd-state-departs-container: #3d2a0d;
+    --dd-state-fails: #ffa9b5;
+    --dd-state-fails-container: #4a1622;
+    --dd-state-unmeasured: #c3cad2;
+    --dd-state-unmeasured-container: #232c35;
   }
 }
 
@@ -373,6 +395,16 @@
   --md-sys-color-shadow: #000000;
   --dd-fill-you: #367eff;
   --dd-on-fill-you: #ffffff;
+  --dd-state-works: #8fdcaa;
+  --dd-state-works-container: #12331f;
+  --dd-state-helped: #a9cbff;
+  --dd-state-helped-container: #17304f;
+  --dd-state-departs: #ffc77d;
+  --dd-state-departs-container: #3d2a0d;
+  --dd-state-fails: #ffa9b5;
+  --dd-state-fails-container: #4a1622;
+  --dd-state-unmeasured: #c3cad2;
+  --dd-state-unmeasured-container: #232c35;
 }
 
 /* you-blue: clear blue (chosen) */
@@ -542,7 +574,7 @@
 .f-num.is-on text { fill: var(--md-sys-color-on-primary); }
 .f-card.is-lit { stroke: var(--md-sys-color-primary); stroke-width: 3; }
 </style>
-<script>
+<script id="dd-start">
 /* Language, theme and the script mark are set before the first paint, so the page never flashes in the other language. */
 (function () {
   var r = document.documentElement, h = {};
@@ -558,7 +590,43 @@
   if (t === 'dark' || t === 'light') r.setAttribute('data-theme', t);
 })();
 </script>
-<style>
+<style id="dd-site">
+/* The bar on top of every page: the name, the four pages, language and theme. Then the way to the other pages. */
+.site-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: var(--dd-top-bar); max-width: 1280px; margin: 0 auto; padding: 8px 24px; }
+.site-name { color: inherit; text-decoration: none; white-space: nowrap; }
+.site-nav { display: inline-flex; gap: 2px; margin-right: auto; }
+.site-nav a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--dd-button); padding: 0 16px; border-radius: var(--md-sys-shape-corner-small); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); text-decoration: none; white-space: nowrap; }
+.site-nav a:first-child { border-top-left-radius: var(--dd-button-corner-rest); border-bottom-left-radius: var(--dd-button-corner-rest); }
+.site-nav a:last-child { border-top-right-radius: var(--dd-button-corner-rest); border-bottom-right-radius: var(--dd-button-corner-rest); }
+.site-nav a[aria-current] { border-radius: var(--dd-button-corner-rest); background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+.site-tools { display: flex; align-items: center; gap: 12px; }
+.site-tools .bgroup > button { min-width: var(--dd-button); padding: 0 14px; }
+
+.site-pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin: 24px 0 0; }
+.site-pages a { display: block; height: 100%; padding: 20px 24px 24px; border-radius: var(--md-sys-shape-corner-large-increased); background: var(--md-sys-color-surface-container-lowest); box-shadow: var(--md-sys-elevation-level1); color: inherit; text-decoration: none; }
+.site-pages b { display: flex; align-items: center; gap: 8px; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-title-medium-size); line-height: var(--md-sys-typescale-title-medium-line-height); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+.site-pages a > span { display: block; margin-top: 4px; color: var(--md-sys-color-on-surface-variant); line-height: var(--md-sys-typescale-title-medium-line-height); }
+
+@media (max-width: 899px) {
+  .site-name { margin-right: auto; }
+  .site-nav { order: 3; width: 100%; }
+  .site-nav a { flex: 1 1 0; min-width: 0; }
+  .site-nav .icon { display: none; }
+}
+@media (max-width: 719px) {
+  .site-bar { gap: 8px; padding: 8px 16px; }
+  .site-nav a { padding: 0 4px; }
+  .site-tools { gap: 8px; }
+  .site-tools .bgroup > button { padding: 0 10px; }
+}
+@media (max-width: 419px) {
+  .site-name { font-size: var(--md-sys-typescale-title-medium-size); }
+  .site-nav a { font-size: var(--md-sys-typescale-label-medium-size); }
+  .site-tools .bgroup > button { min-width: 36px; padding: 0 8px; }
+}
+</style>
+<style id="dd-page">
+/* The style of the pages that read from top to bottom: the guide, the ideas and the benchmark. */
 *, *::before, *::after { box-sizing: border-box; }
 html[lang="ja"] [lang="en"], html[lang="en"] [lang="ja"] { display: none !important; }
 [hidden] { display: none !important; }
@@ -631,7 +699,7 @@ html:not(.js) .icon { display: none; }
 .bgroup > button:last-child { border-top-right-radius: var(--dd-button-corner-rest); border-bottom-right-radius: var(--dd-button-corner-rest); }
 .bgroup > button[aria-pressed="true"] { border-radius: var(--dd-button-corner-rest); background: var(--md-sys-color-secondary); color: var(--md-sys-color-on-secondary); }
 @media (prefers-reduced-motion: no-preference) {
-  .btn, .bgroup > button, .chip, .num, .chapters a {
+  .btn, .bgroup > button, .chip, .num, .tile, .chapters a {
     transition: border-radius var(--dd-spring-fast-spatial-duration) var(--dd-spring-fast-spatial),
       background-color var(--dd-effects-default-duration) var(--dd-effects-default),
       color var(--dd-effects-default-duration) var(--dd-effects-default),
@@ -640,10 +708,7 @@ html:not(.js) .icon { display: none; }
   .btn:active, .bgroup > button:active { border-radius: var(--dd-button-corner-pressed); }
 }
 
-/* Header: the name of the page and its switches; the chapters stay in reach below it */
-.top-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: var(--dd-top-bar); max-width: 1280px; margin: 0 auto; padding: 8px 24px; }
-.brand-title { flex: 1 1 auto; color: inherit; text-decoration: none; }
-.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+/* The chapters of the page stay in reach below the bar */
 .chapters {
   position: sticky; top: 0; z-index: 5;
   background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 92%, transparent);
@@ -686,6 +751,23 @@ blockquote cite { display: block; font-style: normal; color: var(--md-sys-color-
 .toc a { display: block; height: 100%; padding: 16px 20px 20px; border-radius: var(--md-sys-shape-corner-large-increased); background: var(--md-sys-color-surface-container-lowest); box-shadow: var(--md-sys-elevation-level1); text-decoration: none; color: inherit; }
 .toc b { display: block; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-title-medium-size); line-height: var(--md-sys-typescale-title-medium-line-height); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
 .toc span > span { display: block; margin-top: 4px; color: var(--md-sys-color-on-surface-variant); line-height: var(--md-sys-typescale-title-medium-line-height); }
+.col b { font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+.points { margin: 0 0 20px; }
+.points li { position: relative; margin: 0 0 10px; padding-left: 20px; font-size: var(--md-sys-typescale-body-large-size); line-height: var(--md-sys-typescale-title-large-line-height); letter-spacing: var(--md-sys-typescale-body-medium-tracking); }
+.points li::before { content: ""; position: absolute; left: 4px; top: 11px; width: 6px; height: 6px; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-primary); }
+
+/* What DDL shares with earlier work, beside the text that says what DDL does */
+.aside { margin: 24px 0; padding: 20px 24px 8px; border-radius: var(--md-sys-shape-corner-large-increased); background: color-mix(in srgb, var(--md-sys-color-primary-container) 16%, var(--md-sys-color-surface-container-lowest)); }
+.aside p { margin: 0 0 12px; line-height: var(--md-sys-typescale-title-medium-line-height); }
+.aside .kicker { margin: 0 0 8px; }
+
+/* Code, and what folds away */
+code { font-family: var(--dd-mono-font); font-size: var(--md-sys-typescale-body-medium-size); }
+p code, li code, td code { padding: 1px 6px; border-radius: var(--md-sys-shape-corner-extra-small); background: color-mix(in srgb, var(--md-sys-color-primary-container) 18%, transparent); overflow-wrap: anywhere; }
+.aside code, td code { font-size: var(--md-sys-typescale-body-small-size); }
+pre { margin: 4px 0 20px; padding: 16px 20px; overflow-x: auto; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container-low); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-sys-color-outline-variant) 50%, transparent); line-height: var(--md-sys-typescale-title-medium-line-height); }
+details { margin: 0 0 20px; }
+summary { margin-bottom: 12px; color: var(--md-sys-color-primary); font-weight: var(--md-sys-typescale-emphasized-label-large-weight); cursor: pointer; }
 
 /* Links to the parts of a long chapter */
 .jump { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 0; }
@@ -700,6 +782,9 @@ html[lang="en"] .fig-title::before { content: "Figure " counter(fig) "\2002"; }
 .fig figcaption { max-width: 54rem; margin-top: 16px; color: var(--md-sys-color-on-surface-variant); line-height: var(--md-sys-typescale-title-medium-line-height); }
 .fig figcaption + .btn { margin-top: 8px; }
 .scroll { overflow-x: auto; scrollbar-width: thin; }
+.scroll.goes-on { mask-image: linear-gradient(to right, black calc(100% - 40px), transparent); }
+.sideways { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 8px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); }
+.tbl .sideways { padding: 0 0 8px; }
 .fig svg { display: block; width: 100%; max-width: 1080px; min-width: 920px; height: auto; }
 
 /* Tables */
@@ -715,10 +800,50 @@ html[lang="en"] .fig-title::before { content: "Figure " counter(fig) "\2002"; }
 .note { display: block; margin-top: 4px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); line-height: var(--md-sys-typescale-label-large-line-height); font-weight: var(--md-sys-typescale-body-small-weight); letter-spacing: var(--md-sys-typescale-body-small-tracking); }
 .note q { quotes: none; }
 html[lang="en"] .note q { quotes: "“" "”"; }
+
+/* What opens under a table or a map when one of its parts is pressed */
+.work { margin-top: 16px; padding: 20px 24px; border-radius: var(--md-sys-shape-corner-large-increased); background: var(--md-sys-color-surface-container-low); }
+.work-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 12px; }
+.work-head h3 { margin: 0; }
+.work-head .lane-of { color: var(--md-sys-color-on-surface-variant); }
+.work-head .btn { margin: -8px -8px -8px auto; }
+.work dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px 28px; }
+.work dt, .key { color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
+.work dd { margin-top: 4px; line-height: var(--md-sys-typescale-title-medium-line-height); word-break: auto-phrase; }
+.work dl + dl { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.work a { overflow-wrap: anywhere; }
+
+@media (max-width: 899px) {
+  .fig { padding: 20px; }
+}
+@media (max-width: 719px) {
+  main { padding: 0 16px 64px; }
+  .bgroup > button { padding: 0 12px; }
+  .js .chap-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 48px; padding: 0 16px; }
+  .js .chapters:not(.is-open) ul { display: none; }
+  .chapters ul { flex-direction: column; padding: 0 8px 8px; }
+  .chapters a { display: flex; }
+  section { padding-top: 64px; }
+  h1 { margin: 32px 0 16px; font-size: var(--md-sys-typescale-headline-large-size); line-height: var(--md-sys-typescale-headline-large-line-height); }
+  h2 { font-size: var(--md-sys-typescale-headline-medium-size); line-height: var(--md-sys-typescale-headline-medium-line-height); }
+  .part { margin-top: 56px; padding-top: 32px; }
+  .part > h3:first-of-type { font-size: var(--md-sys-typescale-headline-small-size); line-height: var(--md-sys-typescale-headline-small-line-height); }
+  .col > .thesis { font-size: var(--md-sys-typescale-title-medium-size); line-height: var(--md-sys-typescale-title-large-line-height); }
+  .fig { margin: 24px 0; padding: 16px; border-radius: var(--md-sys-shape-corner-large-increased); }
+  .work { padding: 16px; }
+  .work-head .btn { margin: 0 0 0 -12px; }
+}
+@media (max-width: 359px) {
+  .bgroup > button { padding: 0 8px; min-width: 36px; }
+}
+</style>
+<style>
+/* The map of the research, the chains from idea to count, and the works cited */
 .cover td b { display: block; width: fit-content; margin-bottom: 4px; padding: 2px 10px; border-radius: var(--md-sys-shape-corner-full); font-size: var(--md-sys-typescale-label-medium-size); line-height: var(--md-sys-typescale-label-medium-line-height); font-weight: var(--md-sys-typescale-emphasized-label-medium-weight); }
 .cover td b.y { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
 .cover td b.p { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .cover td b.n { box-shadow: inset 0 0 0 1px var(--md-sys-color-outline); color: var(--md-sys-color-on-surface-variant); font-weight: var(--md-sys-typescale-label-medium-weight); }
+
 
 /* The map of the research */
 #map, #chains { margin: 0 -6px; }
@@ -742,17 +867,6 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 .chip.gh { border-color: var(--md-sys-color-secondary); box-shadow: inset 0 0 0 1px var(--md-sys-color-secondary); }
 .chip[aria-pressed="true"] { background: var(--md-sys-color-primary); border-color: var(--md-sys-color-primary); box-shadow: none; color: var(--md-sys-color-on-primary); }
 .chip[aria-pressed="true"] .yr { color: inherit; }
-
-.work { margin-top: 16px; padding: 20px 24px; border-radius: var(--md-sys-shape-corner-large-increased); background: var(--md-sys-color-surface-container-low); }
-.work-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 12px; }
-.work-head h3 { margin: 0; }
-.work-head .lane-of { color: var(--md-sys-color-on-surface-variant); }
-.work-head .btn { margin: -8px -8px -8px auto; }
-.work dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px 28px; }
-.work dt, .key { color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
-.work dd { margin-top: 4px; line-height: var(--md-sys-typescale-title-medium-line-height); word-break: auto-phrase; }
-.work dl + dl { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--md-sys-color-outline-variant); }
-.work a, .refs a { overflow-wrap: anywhere; }
 
 /* The chains from idea to count */
 .scroll > table.chains { min-width: 1120px; table-layout: fixed; border-collapse: separate; border-spacing: 6px; }
@@ -778,53 +892,19 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 .refs li { margin-bottom: 8px; break-inside: avoid; }
 
 .refs-more { margin-top: 8px; }
-
-@media (max-width: 899px) {
-  .fig { padding: 20px; }
-}
-@media (max-width: 719px) {
-  main { padding: 0 16px 64px; }
-  .top-bar { gap: 8px; padding: 8px 16px; }
-  .brand-title { flex: 1 1 100%; }
-  .tools { width: 100%; justify-content: space-between; gap: 8px; }
-  .tools .btn { width: var(--dd-button); padding: 0; }
-  .tools .btn .bname, .tname { display: none; }
-  .bgroup > button { padding: 0 12px; }
-  .js .chap-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 48px; padding: 0 16px; }
-  .js .chapters:not(.is-open) ul { display: none; }
-  .chapters ul { flex-direction: column; padding: 0 8px 8px; }
-  .chapters a { display: flex; }
-  section { padding-top: 64px; }
-  h1 { margin: 32px 0 16px; font-size: var(--md-sys-typescale-headline-large-size); line-height: var(--md-sys-typescale-headline-large-line-height); }
-  h2 { font-size: var(--md-sys-typescale-headline-medium-size); line-height: var(--md-sys-typescale-headline-medium-line-height); }
-  .part { margin-top: 56px; padding-top: 32px; }
-  .part > h3:first-of-type { font-size: var(--md-sys-typescale-headline-small-size); line-height: var(--md-sys-typescale-headline-small-line-height); }
-  .col > .thesis { font-size: var(--md-sys-typescale-title-medium-size); line-height: var(--md-sys-typescale-title-large-line-height); }
-  .fig { margin: 24px 0; padding: 16px; border-radius: var(--md-sys-shape-corner-large-increased); }
-  .work { padding: 16px; }
-  .work-head .btn { margin: 0 0 0 -12px; }
-  .refs { columns: auto; }
-}
-@media (max-width: 359px) {
-  .tools { gap: 4px; }
-  .bgroup > button { padding: 0 8px; min-width: 36px; }
-}
+.refs a { overflow-wrap: anywhere; }
+@media (max-width: 719px) { .refs { columns: auto; } }
 </style>
 </head>
 <body>
-<header class="top-bar">
-  <a class="brand-title t-tl" href="#top"><span lang="ja">DDLの考え方</span><span lang="en">The ideas behind DDL</span></a>
-  <div class="tools">
-    <a class="btn btn-tonal sl t-ll" id="to-workflow" href="index.html" data-label-ja="ワークフローのページ" data-label-en="The workflow page" aria-label="ワークフローのページ"><span class="icon" aria-hidden="true">account_tree</span><span class="bname"><span lang="ja">ワークフロー</span><span lang="en">Workflow</span></span></a>
-    <div class="bgroup js-only" role="group" data-label-ja="言語" data-label-en="Language" aria-label="言語">
-      <button type="button" class="sl t-ll" data-lang="ja" aria-pressed="true">日本語</button>
-      <button type="button" class="sl t-ll" data-lang="en" aria-pressed="false">English</button>
-    </div>
-    <div class="bgroup js-only" role="group" data-label-ja="テーマ" data-label-en="Theme" aria-label="テーマ">
-      <button type="button" class="sl t-ll" data-theme-choice="light" aria-pressed="false" data-label-ja="ライト" data-label-en="Light" aria-label="ライト"><span class="icon" aria-hidden="true">light_mode</span><span class="tname"><span lang="ja">ライト</span><span lang="en">Light</span></span></button>
-      <button type="button" class="sl t-ll" data-theme-choice="dark" aria-pressed="false" data-label-ja="ダーク" data-label-en="Dark" aria-label="ダーク"><span class="icon" aria-hidden="true">dark_mode</span><span class="tname"><span lang="ja">ダーク</span><span lang="en">Dark</span></span></button>
-    </div>
-  </div>
+<header>
+<!-- dd: bar -->
+<div class="site-bar">
+  <a class="site-name t-tl" href="guide.html">Design-Doc Loop</a>
+  <nav class="site-nav" data-label-ja="ページ" data-label-en="Pages" aria-label="ページ"><a class="sl t-ll" href="guide.html"><span class="icon" aria-hidden="true">menu_book</span><span lang="ja">ガイド</span><span lang="en">Guide</span></a><a class="sl t-ll" href="index.html"><span class="icon" aria-hidden="true">account_tree</span><span lang="ja">ワークフロー</span><span lang="en">Workflow</span></a><a class="sl t-ll" href="#top" aria-current="page"><span class="icon" aria-hidden="true">lightbulb</span><span lang="ja">考え方</span><span lang="en">Ideas</span></a><a class="sl t-ll" href="benchmark.html"><span class="icon" aria-hidden="true">monitoring</span><span lang="ja">ベンチマーク</span><span lang="en">Benchmark</span></a></nav>
+  <div class="site-tools js-only"><div class="bgroup" role="group" data-label-ja="言語" data-label-en="Language" aria-label="言語"><button type="button" class="sl t-ll" data-lang="ja" aria-pressed="true">日本語</button><button type="button" class="sl t-ll" data-lang="en" aria-pressed="false">English</button></div><div class="bgroup" role="group" data-label-ja="テーマ" data-label-en="Theme" aria-label="テーマ"><button type="button" class="sl t-ll" data-theme-choice="light" aria-pressed="false" data-label-ja="ライト" data-label-en="Light" aria-label="ライト"><span class="icon" aria-hidden="true">light_mode</span></button><button type="button" class="sl t-ll" data-theme-choice="dark" aria-pressed="false" data-label-ja="ダーク" data-label-en="Dark" aria-label="ダーク"><span class="icon" aria-hidden="true">dark_mode</span></button></div></div>
+</div>
+<!-- /dd: bar -->
 </header>
 <nav class="chapters" aria-label="このページの章" data-label-ja="このページの章" data-label-en="Chapters of this page">
   <button type="button" class="chap-btn sl t-ll" aria-expanded="false" aria-controls="chapter-list"><span class="chap-now"><span lang="ja">章</span><span lang="en">Chapters</span></span><span class="icon" aria-hidden="true">menu</span></button>
@@ -3833,6 +3913,16 @@ html[lang="en"] .note q { quotes: "“" "”"; }
   </ul></div>
 </section>
 
+<!-- dd: pages -->
+<section>
+<div class="col"><h2><span lang="ja">ほかのページ</span><span lang="en">The other pages</span></h2></div>
+<ul class="site-pages">
+  <li><a class="sl" href="guide.html"><b><span class="icon" aria-hidden="true">menu_book</span><span lang="ja">ガイド</span><span lang="en">Guide</span></b><span><span lang="ja">DDLが何で、どう回るか。はじめに読むページです</span><span lang="en">What DDL is and how it runs. Start here</span></span></a></li>
+  <li><a class="sl" href="index.html"><b><span class="icon" aria-hidden="true">account_tree</span><span lang="ja">ワークフロー</span><span lang="en">Workflow</span></b><span><span lang="ja">プロジェクトの1日を、1歩ずつ押してたどります</span><span lang="en">Walk through a project’s day, step by step</span></span></a></li>
+  <li><a class="sl" href="benchmark.html"><b><span class="icon" aria-hidden="true">monitoring</span><span lang="ja">ベンチマーク</span><span lang="en">Benchmark</span></b><span><span lang="ja">どのモデルが、DDLの1日を意図どおりに通せるか</span><span lang="en">Which models get through a day of DDL as intended</span></span></a></li>
+</ul>
+</section>
+<!-- /dd: pages -->
 </main>
 
 <script type="application/json" id="dd-lanes">
@@ -3942,13 +4032,6 @@ html[lang="en"] .note q { quotes: "“" "”"; }
   const root = document.documentElement;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
-  const KEY_LANG = 'ddl-experience-lang';
-  const KEY_THEME = 'ddl-experience-theme';
-  const store = {
-    // A browser that refuses storage still switches; the choice only lasts for this visit.
-    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* see above */ } }
-  };
-  const darkMq = matchMedia('(prefers-color-scheme: dark)');
   const data = id => JSON.parse($('#' + id).textContent);
   const { eras, lanes } = data('dd-lanes');
   const works = data('dd-works');
@@ -4096,19 +4179,30 @@ html[lang="en"] .note q { quotes: "“" "”"; }
     const items = works.filter(w => w.lane === lane.id).flatMap(w => w.refs.map(r => make('li', '', source(r))));
     $('#refs').append(make('div', '', make('h3', '', both(lane.name)), make('ul', '', items)));
   });
+})();
+</script>
+<script id="dd-page-script">
+/* The switches, the chapters and the frames of a page that reads from top to bottom. It runs after the page's own script,
+ * so what that script drew is there; `dd-lang` tells that script when the language changes. */
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  // A browser that refuses storage still switches; the choice then goes along in the links between the pages.
+  const keep = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* see above */ } };
+  const darkMq = matchMedia('(prefers-color-scheme: dark)');
 
-  /* Language and theme: the same switches, keys and link words as the workflow page */
   function setLang(l, save) {
     root.lang = l;
-    if (save) store.set(KEY_LANG, l);
+    if (save) keep('ddl-experience-lang', l);
     $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === l)));
     const k = l === 'en' ? 'En' : 'Ja';
     $$('[data-label-ja]').forEach(el => el.setAttribute('aria-label', el.dataset['label' + k]));
-    document.title = l === 'en' ? 'The ideas behind Design-Doc Loop' : 'Design-Doc Loopの考え方';
-    linkWorkflow();
+    document.title = root.dataset['title' + k];
+    document.dispatchEvent(new Event('dd-lang'));
     frames();
   }
-  const linkWorkflow = () => { $('#to-workflow').href = 'index.html#lang=' + root.lang + (root.dataset.theme ? '&theme=' + root.dataset.theme : ''); };
   const markTheme = () => {
     const now = root.dataset.theme || (darkMq.matches ? 'dark' : 'light');
     $$('[data-theme-choice]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeChoice === now)));
@@ -4116,15 +4210,28 @@ html[lang="en"] .note q { quotes: "“" "”"; }
   $$('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang, true)));
   $$('[data-theme-choice]').forEach(b => b.addEventListener('click', () => {
     root.dataset.theme = b.dataset.themeChoice;
-    store.set(KEY_THEME, b.dataset.themeChoice);
+    keep('ddl-experience-theme', b.dataset.themeChoice);
     markTheme();
-    linkWorkflow();
   }));
   darkMq.addEventListener('change', markTheme);
 
-  /* A frame that scrolls sideways can be reached and named from the keyboard; one that fits is left alone */
+  /* A frame that scrolls sideways says so, and can be reached and named from the keyboard; one that fits is left alone */
+  const hints = new Map();
+  const goesOn = s => s.classList.toggle('goes-on', s.scrollWidth - s.clientWidth - s.scrollLeft > 8);
+  const sideways = s => {
+    const p = document.createElement('p');
+    p.className = 'sideways';
+    p.innerHTML = '<span lang="ja">横に続きます</span><span lang="en">Goes on to the side</span><span class="icon" aria-hidden="true">arrow_forward</span>';
+    s.after(p);
+    s.addEventListener('scroll', () => goesOn(s), { passive: true });
+    return p;
+  };
   function frames() {
     $$('.scroll').forEach(s => {
+      const wide = s.scrollWidth > s.clientWidth + 1;
+      if (wide && !hints.has(s)) hints.set(s, sideways(s));
+      if (hints.has(s)) hints.get(s).hidden = !wide;
+      goesOn(s);
       if (s.scrollWidth > s.clientWidth + 1) {
         const box = s.closest('.fig');
         const title = box && $('.fig-title [lang="' + root.lang + '"]', box);
@@ -4146,6 +4253,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
   const opener = $('.chap-btn');
   const links = $$('.chapters a');
   const chapters = links.map(a => $(a.getAttribute('href')));
+  const top = Array.from($('.chap-now').childNodes, n => n.cloneNode(true));
   const openNav = on => { nav.classList.toggle('is-open', on); opener.setAttribute('aria-expanded', String(on)); };
   opener.addEventListener('click', () => openNav(!nav.classList.contains('is-open')));
   links.forEach(a => a.addEventListener('click', () => openNav(false)));
@@ -4157,7 +4265,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
     if (at === reading) return;
     reading = at;
     links.forEach((a, i) => { if (i === at) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
-    $('.chap-now').replaceChildren(...(at < 0 ? both({ ja: '章', en: 'Chapters' }) : Array.from(links[at].childNodes, n => n.cloneNode(true))));
+    $('.chap-now').replaceChildren(...(at < 0 ? top : Array.from(links[at].childNodes)).map(n => n.cloneNode(true)));
   };
   let marking = 0;
   addEventListener('scroll', () => { cancelAnimationFrame(marking); marking = requestAnimationFrame(markChapter); }, { passive: true });
@@ -4174,6 +4282,28 @@ html[lang="en"] .note q { quotes: "“" "”"; }
       if (faces && faces.length) root.classList.add('icons-ready');
     }, () => {});
   }
+})();
+</script>
+<script id="dd-carry">
+/* The language and the theme go along in the link to another of the pages, for a browser that keeps nothing between files.
+ * An address that names them follows a later choice, so that a reload keeps what was chosen last. */
+(() => {
+  const PAGES = ['guide.html', 'index.html', 'philosophy.html', 'benchmark.html'];
+  document.addEventListener('click', ev => {
+    const a = ev.target.closest('a[href]');
+    const page = a && a.getAttribute('href').split('#')[0];
+    if (!PAGES.includes(page)) return;
+    const { lang, dataset } = document.documentElement;
+    a.setAttribute('href', page + '#lang=' + lang + (dataset.theme ? '&theme=' + dataset.theme : ''));
+  }, true);
+  document.addEventListener('click', ev => {
+    if (!ev.target.closest('[data-lang], [data-theme-choice]')) return;
+    const { lang, dataset } = document.documentElement;
+    const now = { lang, theme: dataset.theme };
+    const old = location.hash.slice(1);
+    const next = old.split('&').map(p => { const key = p.split('=')[0]; return p.includes('=') && now[key] ? key + '=' + now[key] : p; }).join('&');
+    if (next !== old) try { history.replaceState(null, '', '#' + next); } catch (e) { /* a file page may refuse it; the choice is kept */ }
+  });
 })();
 </script>
 </body>

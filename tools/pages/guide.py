@@ -1,0 +1,248 @@
+"""The guide's text as the guide page shows it: docs/ja and docs/en/design_philosophy.md, block by block, side by side.
+
+The two documents hold the same blocks in the same order, so each block of the page holds both languages. What the page
+draws in a way of its own:
+  a picture of assets/guide/   the drawing itself, with the bold line above it as its title and a `<sub>` line below as
+                               its caption
+  a quote that opens with a bold line alone
+                               a panel beside the text
+  a text block with `[A / B]`  the screen it stands for, each choice a button
+  `**Intent:** …`              the line under a heading that says what the part is for
+The title and the first section of the documents are left out: the page opens with its own.
+"""
+import re
+from html import escape
+
+DOCUMENT = "docs/{lang}/design_philosophy.md"
+PICTURE = re.compile(r"!\[([^\]]+)\]\(\.\./\.\./assets/guide/([\w-]+)\.(ja|en)\.svg\)")
+TITLE = re.compile(r"\*\*([^*]+)\*\*")
+CAPTION = re.compile(r"<sub>(.+)</sub>")
+CHOICES = re.compile(r"^(.*?)\s*\[([^\[\]]+ / [^\[\]]+)\]$")
+INTENT = re.compile(r"\*\*Intent:\*\*\s*(.+)")
+PUBLIC = "https://github.com/SnowLightPath/DDL/blob/main/"
+SITE = "https://snowlightpath.github.io/DDL/experience/"  # where the documents link to the pages
+PAGES = {"design_philosophy_extended.md": "philosophy.html"}
+# The chapters of the page: each second-level heading of the documents after the first, in order; the name of a chapter
+# in the list of chapters, or none for one the list leaves out.
+CHAPTERS = (("why", ("なぜ要るか", "Why")), ("doc", ("設計書", "Design doc")), ("ways", ("Aria、Sonata、Symphony", "Aria, Sonata, Symphony")),
+            ("loop", ("ループ", "The loop")), ("shape", ("同じ形", "One shape")), ("day", ("1日", "A day")),
+            ("card", ("Cardとピッチ", "Cards")), ("budget", ("注意と委任", "Mandates")), ("always", ("いつも", "Always")),
+            ("roles", ("役割", "Roles")), ("avoid", ("避けること", "Avoid")), ("summary", None), ("references", None))
+
+
+class GuideError(Exception):
+    """What keeps the documents from being shown, one message a line."""
+
+
+def blocks(text):
+    """(kind, detail, text, line) of each block of a Markdown document: heading, code, html, table, list, quote or
+    paragraph."""
+    found, lines, at = [], text.split("\n"), 0
+    while at < len(lines):
+        line, start = lines[at], at
+        if not line.strip():
+            at += 1
+            continue
+        heading = re.fullmatch(r"(#+) (.+)", line)
+        if line.startswith("```"):
+            at += 1
+            while at < len(lines) and not lines[at].startswith("```"):
+                at += 1
+            found.append(("code", line[3:].strip(), "\n".join(lines[start + 1:at]), start + 1))
+            at += 1
+        elif heading:
+            found.append(("heading", len(heading[1]), heading[2], start + 1))
+            at += 1
+        elif re.match(r"</?(details|summary)\b", line):
+            found.append(("html", "", line, start + 1))
+            at += 1
+        else:
+            while at < len(lines) and lines[at].strip() and not re.match(r"```|#+ |</?(details|summary)\b", lines[at]):
+                at += 1
+            kind = {"|": "table", "-": "list", ">": "quote"}.get(line[0], "paragraph")
+            found.append((kind, "", "\n".join(lines[start:at]), start + 1))
+    return found
+
+
+def inline(text):
+    """A line of Markdown as HTML: code, links, bold and italic."""
+    held = []
+
+    def hold(markup):
+        held.append(markup)
+        return f"\0{len(held) - 1}\0"
+
+    def link(found):
+        path, _, _ = found[2].partition("#")
+        name = path.rsplit("/", 1)[-1]
+        if path.startswith(SITE):
+            url = name  # the page beside this one
+        elif found[2].startswith("http"):
+            url = found[2]
+        elif name in PAGES:
+            url = PAGES[name]
+        else:
+            url = PUBLIC + re.sub(r"^(\.\./)+", "", path)
+        return hold(f'<a href="{escape(url)}">') + found[1] + hold("</a>")
+
+    text = re.sub(r"`([^`]+)`", lambda found: hold(f"<code>{escape(found[1], quote=False)}</code>"), text)
+    text = re.sub(r"\[([^\[\]]+)\]\(([^)\s]+)\)", link, text)
+    text = escape(text, quote=False)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    text = re.sub(r"\*(.+?)\*", r"<i>\1</i>", text)
+    while "\0" in text:
+        text = re.sub(r"\0(\d+)\0", lambda found: held[int(found[1])], text)
+    return text
+
+
+def both(texts, shown=inline):
+    return "".join(f'<span lang="{lang}">{shown(text)}</span>' for lang, text in zip(("ja", "en"), texts))
+
+
+def paragraphs(texts):
+    return "\n".join(f'<p lang="{lang}">{inline(text)}</p>' for lang, text in zip(("ja", "en"), texts))
+
+
+def points(texts):
+    out = []
+    for lang, text in zip(("ja", "en"), texts):
+        items = re.split(r"\n(?=- )", text)
+        out.append(f'<ul class="points" lang="{lang}">' + "".join(f"<li>{inline(item[2:])}</li>" for item in items) + "</ul>")
+    return "\n".join(out)
+
+
+def table(texts):
+    out = []
+    for lang, text in zip(("ja", "en"), texts):
+        rows = [[cell.strip() for cell in row.strip().strip("|").split("|")] for row in text.split("\n")]
+        head = "".join(f'<th scope="col">{inline(cell)}</th>' for cell in rows[0])
+        body = "\n".join("<tr>" + "".join(f"<td>{inline(cell)}</td>" for cell in row) + "</tr>" for row in rows[2:])
+        out.append(f'<table lang="{lang}"><thead><tr>{head}</tr></thead>\n<tbody>\n{body}\n</tbody></table>')
+    return '<div class="tbl"><div class="scroll">\n' + "\n".join(out) + "\n</div></div>"
+
+
+def quote(texts):
+    """A quote as it is, or, when a bold line alone opens it, a panel with that line as its name."""
+    parts = [[part.strip() for part in re.sub(r"(?m)^> ?", "", text).split("\n\n")] for text in texts]
+    names = [TITLE.fullmatch(part[0]) for part in parts]
+    if all(names):
+        inner = "\n".join(paragraphs(pair) for pair in zip(*(part[1:] for part in parts)))
+        return f'<div class="aside">\n<p class="kicker">{both([name[1] for name in names])}</p>\n{inner}\n</div>'
+    return "\n".join(f'<blockquote lang="{lang}">' + "".join(f"<p>{inline(line)}</p>" for line in part) + "</blockquote>"
+                     for lang, part in zip(("ja", "en"), parts))
+
+
+def screen(text, lang):
+    """The screen a text block stands for: its first line, a row for each line with choices, and what is left."""
+    rows = []
+    for place, line in enumerate(text.split("\n")):
+        choices = CHOICES.match(line)
+        if not choices:
+            rows.append(f'<p class="{"screen-title" if not place else "screen-text"}">{escape(line, quote=False)}</p>')
+            continue
+        words = [escape(part, quote=False) for part in re.split(r"\s{2,}", choices[1].strip()) if part]
+        said = "".join(f"<b>{part}</b>" if not n else f"<span>{part}</span>" for n, part in enumerate(words))
+        picks = "".join(f'<span class="pick-one{"" if n else " first"}">{escape(pick.strip(), quote=False)}</span>'
+                        for n, pick in enumerate(choices[2].split(" / ")))
+        rows.append(f'<div class="screen-row">{said}<span class="picks">{picks}</span></div>')
+    turn = "あなたの番" if lang == "ja" else "Your turn"
+    return (f'<div class="screen" lang="{lang}"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>'
+            f"{turn}</p>\n" + "\n".join(rows) + "</div>")
+
+
+def code(texts):
+    if any(CHOICES.match(line) for text in texts for line in text.split("\n")):
+        return "\n".join(screen(text, lang) for lang, text in zip(("ja", "en"), texts))
+    return "\n".join(f'<pre lang="{lang}"><code>{escape(text, quote=False)}</code></pre>'
+                     for lang, text in zip(("ja", "en"), texts))
+
+
+def page(root, figures):
+    """(the list of chapters, the chapters) as HTML; `figures` are the guide's drawings by name."""
+    names = [DOCUMENT.format(lang=lang) for lang in ("ja", "en")]
+    pair = [blocks((root / name).read_text(encoding="utf-8")) for name in names]
+    for ja, en in zip(*pair):
+        if (ja[0], ja[1] if ja[0] == "heading" else "") != (en[0], en[1] if en[0] == "heading" else ""):
+            raise GuideError(f"{names[0]}:{ja[3]}: a {ja[0]} stands where {names[1]}:{en[3]} has a {en[0]}: give both "
+                             "documents the same blocks")
+    if len(pair[0]) != len(pair[1]):
+        raise GuideError(f"{names[0]}: {len(pair[0])} blocks, {names[1]}: {len(pair[1])}: give both the same blocks")
+    out, chapter, wide, seen = [], -1, True, []
+    rows = list(zip(*pair))
+
+    def column(on):
+        """Prose stands in the reading column, a figure, a table or a screen on the page's full width."""
+        nonlocal wide
+        if on == wide:
+            out.append('<div class="col">' if on else "</div>")
+            wide = not on
+
+    at = 0
+    while at < len(rows):
+        (kind, detail, ja, line), (_, _, en, _) = rows[at]
+        texts, at = (ja, en), at + 1
+        if kind == "heading" and detail == 1:
+            continue
+        if kind == "heading" and detail == 2:
+            chapter += 1
+            if chapter > len(CHAPTERS):
+                raise GuideError(f"{names[0]}:{line}: a chapter the page does not know: name it in CHAPTERS in "
+                                 "tools/pages/guide.py")
+            if chapter:
+                column(False)
+                out.append(("</section>\n" if chapter > 1 else "") + f'<section id="{CHAPTERS[chapter - 1][0]}">')
+                column(True)
+                out.append(f"<h2>{both(texts)}</h2>")
+            continue
+        if chapter < 1:
+            continue
+        following = rows[at] if at < len(rows) else None
+        title = [TITLE.fullmatch(text) for text in texts]
+        pictures = [PICTURE.fullmatch(block[2]) for block in following] if following else [None]
+        if all(title) and all(pictures):
+            name = pictures[0][2]
+            if name not in figures or [found[2] for found in pictures] != [name, name]:
+                raise GuideError(f"{names[0]}:{following[0][3]}: no figure {name} in tools/pages/figures.py")
+            drawn = [figures[name](lang) for lang in ("ja", "en")]
+            for found, figure, document, block in zip(pictures, drawn, names, following):
+                if found[1] != figure.alt or found[3] != figure.lang:
+                    raise GuideError(f"{document}:{block[3]}: the words or the file of the picture {name} are not "
+                                     f"tools/pages/figures.py's: ![{figure.alt}](../../assets/guide/{name}.{figure.lang}.svg)")
+            seen.append(name)
+            at += 1
+            captions = [CAPTION.fullmatch(block[2]) for block in rows[at]] if at < len(rows) else [None]
+            caption = ""
+            if all(captions):
+                at += 1
+                caption = f"\n<figcaption>{both([found[1] for found in captions])}</figcaption>"
+            column(False)
+            out.append(f'<figure class="fig">\n<p class="fig-title">{both([found[1] for found in title])}</p>\n'
+                       '<div class="scroll">\n' + "\n".join(figure.svg() for figure in drawn) + f"\n</div>{caption}\n</figure>")
+        elif kind == "heading":
+            column(True)
+            out.append(f"<h{detail}>{both(texts)}</h{detail}>")
+        elif kind == "html":
+            column(True)
+            named = [re.fullmatch(r"<summary>(.+)</summary>", text) for text in texts]
+            out.append(f"<summary>{both([found[1] for found in named])}</summary>" if all(named) else ja)
+        elif kind == "table":
+            column(False)
+            out.append(table(texts))
+        elif kind == "code":
+            shown = code(texts)
+            column('class="screen"' not in shown)
+            out.append(shown)
+        else:
+            column(True)
+            intents = [INTENT.fullmatch(text) for text in texts]
+            out.append(f'<p class="kicker">{both([found[1] for found in intents])}</p>' if all(intents) else
+                       {"list": points, "quote": quote}.get(kind, paragraphs)(texts))
+    column(False)
+    out.append("</section>")
+    if chapter != len(CHAPTERS):
+        raise GuideError(f"{names[0]}: {chapter} chapters after the first section, and {len(CHAPTERS)} in CHAPTERS in "
+                         "tools/pages/guide.py")
+    if missing := [name for name in figures if name not in seen]:
+        raise GuideError(f"{names[0]}: no picture of {', '.join(missing)}")
+    listed = "\n".join(f'    <li><a class="sl t-ll" href="#{name}">{both(words)}</a></li>' for name, words in CHAPTERS if words)
+    return listed, "\n".join(out)

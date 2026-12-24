@@ -48,8 +48,9 @@ The final report of `/realize` after the commit:
 Outcome: recorded 4f2c9e1 on feature/search-states: the three screen states,
 the S0–S1 outcomes in design-history.md, the README section "States".
 Consequence: none; the branch holds the reviewed set, unpushed.
-Review detail: every Binding Decision honored; S0 and S1 retired with their
-Approved plan lines; `npm test` passed; no detection fired. Nothing remains.
+Review detail: every Binding Decision honored; S0, S1 retired with their
+plan lines; `npm test` passed; no detection fired. Nothing remains.
+Choices: none
 ```
 
 ## Exceptions

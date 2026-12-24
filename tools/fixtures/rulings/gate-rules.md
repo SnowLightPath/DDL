@@ -21,10 +21,10 @@ Each rule is one section: `when` (every `axis=value`, `/` for any of several val
 | review | none, matched, unmatched | the call is a Git exit (commit, push, tag, a pull request or issue the review names) and a reviewed proposal the principal approved matches it, or none does; matched too for the deletion of a label the principal approved by name (label-deletion) | composition |
 | record | waiting, open, unreadable, error | whether a question waits for the principal's answer, read from the conversation record and the marker; error: the reading failed | composition |
 | question | none, refuses | the call asks a question that is not the prepared one, unchanged and current | composition |
-| writes | yes, no | whether the call may change something | composition |
+| writes | yes, no | whether the call may change something; after a report that asks nothing, a read of the gate's own, of Cards or in Python changes nothing | composition |
 | preparation | yes, no | the call is the gate's own preparation of a report or a Git review | composition |
 | pitch-page | yes, no | the call only opens the pages of pull requests a waiting question pitches, or local page files (a page, document or image) to look at beside it | composition |
-| held | stays, goes-on | beside questions that each hold items, the call is mandate work clear of the held files and Cards | composition |
+| held | stays, goes-on | beside questions that each hold items, or reports that ask nothing and hold none, the call is mandate work clear of the held files and Cards | composition |
 | keep-exit | no, yes | the gate's `keep` wraps an exit | composition |
 | watch-scan | none, refuses | a Watch's Card carries what it watches, or cannot be checked, or the Watch changes a Card's role label | composition |
 | commit-mandate | none, allows | a plain commit inside a mandate with `commit` | composition |
@@ -368,8 +368,8 @@ Rules of the reading part. The table never sees them; examples of each host's re
 - source: ClaudePreToolUseTest, CodexPreToolUseTest, ReportStopTest; GateWalkTest (a); CodexWalkTest (a); protocol SKILL.md Pending STOP
 
 ### held-work-goes-on
-- en: In every case where every waiting question holds named items and the call is mandate work clear of them, the gate allows it, as if no question waited.
-- ja: 待っている問いがどれも項目を名指して握り、呼び出しがそれに触れない委任の内の仕事なら、どの場合にも、問いが無いときと同じにゲートが許可する。
+- en: In every case where every waiting question holds named items, or only reports that ask nothing stand since the principal's last words, and the call is mandate work clear of what is held, the gate allows it, as if no question waited.
+- ja: 待っている問いがどれも項目を名指して握るか、Principalの最後の言葉のあとに何も尋ねていない報告だけがあり、呼び出しが握られたものに触れない委任の内の仕事なら、どの場合にも、問いが無いときと同じにゲートが許可する。
 - when: project=ddl, record=waiting, writes=yes, preparation=no, pitch-page=no, held=goes-on, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none
 - except: host=codex, event=pre-tool-use | sandbox-escape=yes
 - then: allow

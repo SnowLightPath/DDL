@@ -29,6 +29,7 @@ Usage:
   python3 tools/test_ddl_run.py
   python3 -I tools/test_ddl_run.py
 """
+import base64
 import contextlib
 import importlib.util
 import inspect
@@ -2146,6 +2147,7 @@ class TableTest(ResourceTest):
         with mock.patch.object(ddl_run, "table_root", return_value=str(self.project)), \
                 mock.patch.object(ddl_run, "table_keyless_project", return_value=("fixture", None)), \
                 mock.patch.object(ddl_run, "table_hosts", return_value=([row], [], [])), \
+                mock.patch.object(ddl_run, "table_pages", return_value=self.pages()), \
                 mock.patch.object(ddl_run.os, "getcwd", return_value=str(self.project)):
             ddl_run.table_command(["publish", "--task", "results-page"])
         output = self.project / "docs/benchmarks/results-page"
@@ -2162,7 +2164,8 @@ class TableTest(ResourceTest):
         page = (output / cell["run"] / "index.html").read_text(encoding="utf-8")
         self.assertIn('<script id="ddl-embedded-results">', page)
         self.assertIn(json.dumps('{"rows": []}'), page)
-        self.assertIn("- OpenAI gpt-6-astra: [Symphony](runs/codex-gpt-6-astra-xhigh/index.html) "
+        self.assertIn("- OpenAI gpt-6-astra: [Symphony](https://snowlightpath.github.io/DDL/docs/benchmarks/"
+                      "results-page/runs/codex-gpt-6-astra-xhigh/index.html) "
                       "([picture](runs/codex-gpt-6-astra-xhigh/screen.png))",
                       (output / "README.md").read_text(encoding="utf-8").splitlines())
 
@@ -2185,8 +2188,10 @@ class TableTest(ResourceTest):
         with mock.patch.object(ddl_run, "table_root", return_value=str(self.project)), \
                 mock.patch.object(ddl_run, "table_keyless_project", return_value=("fixture", None)), \
                 mock.patch.object(ddl_run, "table_hosts", return_value=([row], [], [])), \
+                mock.patch.object(ddl_run, "table_pages", return_value=self.pages()) as pages, \
                 mock.patch.object(ddl_run.os, "getcwd", return_value=str(linked)):
             ddl_run.table_command(["publish", "--task", "results-page"])
+        pages.return_value.write.assert_called_once_with(linked.resolve(), {})
         self.assertTrue((linked / "docs/benchmarks/results-page/results.json").is_file())
         self.assertTrue((linked / "docs/model-table.md").is_file())
         self.assertFalse((self.project / "docs/benchmarks").exists())
@@ -3183,14 +3188,21 @@ class TableTest(ResourceTest):
         self.assertEqual([(record["model"], record["result"], record["tokens"]) for record in records],
                          [("gpt-6-luna", "pass", 1_200_000), ("gpt-6-terra", "pass", 600_000)])
 
+    def pages(self, **held):
+        """The build of the pages with the benchmark page stood in for, since the project here has none: it holds the
+        pictures `held`, and takes what it is given."""
+        module = ddl_run.table_pages()
+        module.read_shots, module.write = mock.Mock(return_value=held), mock.Mock(return_value=["wrote the page"])
+        module.build = mock.Mock(return_value={})
+        return module
+
     def test_publishing_writes_both_sheets_both_readmes_and_the_pages_data_from_one_reading(self):
-        rows = self.a_table()
+        rows, pages = self.a_table(), self.pages()
         output = self.project / "docs/benchmarks/results-page"
-        output.mkdir(parents=True)
-        (output / "index.html").write_text("<html><head></head><body></body></html>", encoding="utf-8")
         with mock.patch.object(ddl_run, "table_root", return_value=str(self.project)), \
                 mock.patch.object(ddl_run, "table_keyless_project", return_value=("fixture", None)), \
                 mock.patch.object(ddl_run, "table_hosts", return_value=(rows, [], [])), \
+                mock.patch.object(ddl_run, "table_pages", return_value=pages), \
                 mock.patch.object(ddl_run.os, "getcwd", return_value=str(self.project)):
             ddl_run.table_command(["publish"])
         text = (output / "results.json").read_text(encoding="utf-8")
@@ -3199,18 +3211,69 @@ class TableTest(ResourceTest):
                          ["Claude Opus 5.6", "OpenAI gpt-6.3-astra", "OpenAI gpt-6.2-sol", "OpenAI gpt-6-luna"])
         self.assertEqual(data["models"][3]["ways"]["aria"]["notHeld"], [3, 5])
         self.assertIsNone(data["models"][3]["ways"]["symphony"])
-        self.assertIn(json.dumps(text).replace("</", "<\\/"), (output / "index.html").read_text(encoding="utf-8"))
+        self.assertFalse((output / "index.html").exists())  # the results have one page, the benchmark page
         english, japanese = ((self.project / path).read_text(encoding="utf-8")
                              for path in ("docs/model-table.md", "docs/ja/model-table.md"))
         self.assertEqual([line.count("|") for line in english.splitlines() if line.startswith("|")],
                          [line.count("|") for line in japanese.splitlines() if line.startswith("|")])
         self.assertIn("[日本語](ja/model-table.md)", english.splitlines())
-        self.assertIn("[結果のページを開く](../benchmarks/results-page/index.html)", japanese.splitlines())
+        self.assertIn("[結果のページを開く](https://snowlightpath.github.io/DDL/experience/benchmark.html#lang=ja)", japanese.splitlines())
+        # the figure of the walked day stands after the first paragraph, said in the words of its drawing
+        for language, sheet, title, folder in (("en", english, "The same day every model walks", "../"),
+                                               ("ja", japanese, "どのモデルも歩く、同じ1日", "../../")):
+            self.assertEqual(sheet.splitlines()[3:7], ["", "**{}**".format(title), "", "![{}]({}assets/benchmark/walk.{}.svg)"
+                                                       .format(pages.figures.walk(language).alt, folder, language)])
         for name, row in (("README.md", "| OpenAI gpt-6-luna | departs from intent | does not work | not walked yet |"),
                           ("README.ja.md", "| OpenAI gpt-6-luna | 意図から外れる | 動かない | まだ歩いていない |")):
             self.assertIn(row, (output / name).read_text(encoding="utf-8").splitlines())
         for words in (english, japanese, text):
             self.assertNotIn("A reader opens the page.", words)
+
+    def test_publishing_hands_a_small_picture_of_each_run_to_the_benchmark_page(self):
+        row, new, old = self.row("gpt-6-sol", ("xhigh",)), b"RIFF\x07\0\0\0WEBPnew", b"RIFF\x07\0\0\0WEBPold".hex()
+        for way in ("aria", "sonata"):
+            ddl_run.table_write_pair(self.project, self.walked(row, way, work="sol-" + way))
+            work = pathlib.Path(ddl_run.table_directory(self.project), "works", "sol-" + way)
+            work.mkdir(parents=True)
+            (work / "index.html").write_text("<html></html>", encoding="utf-8")
+            (work / "screen.png").write_bytes(b"screen")
+        # a browser that makes a small picture of one run, and of the other something that is no picture
+        browser = self.tmp / "browser"
+        browser.write_text("#!{}\nimport pathlib, sys, urllib.request\nif '--dump-dom' not in sys.argv:\n    sys.exit(1)\n"
+                           "page = urllib.request.urlopen(sys.argv[-1]).read().decode()\n"
+                           "print('<body>data:image/webp;base64,' + ('{}' if 'sol-aria/screen.png' in page else '{}'))\n"
+                           .format(sys.executable, *(base64.b64encode(made).decode() for made in (new, b"no picture at all"))),
+                           encoding="utf-8")
+        browser.chmod(0o755)
+
+        def publish(pages, found):
+            with mock.patch.object(ddl_run, "table_root", return_value=str(self.project)), \
+                    mock.patch.object(ddl_run, "table_keyless_project", return_value=("fixture", None)), \
+                    mock.patch.object(ddl_run, "table_hosts", return_value=([row], [], [])), \
+                    mock.patch.object(ddl_run, "table_pages", return_value=pages), \
+                    mock.patch.object(ddl_run, "table_browser", return_value=found), \
+                    mock.patch.object(ddl_run.os, "getcwd", return_value=str(self.project)):
+                return ddl_run.table_command(["publish"])
+
+        held = {"sol-aria": old, "sol-sonata": old}
+        for found, first, missed in ((str(browser), new.hex(), "sol-sonata"),
+                                     (None, old, "sol-aria, sol-sonata")):  # no browser: the page keeps what it has
+            pages = self.pages(**held)
+            said = publish(pages, found)
+            pages.write.assert_called_once_with(self.project.resolve(), {"sol-aria": first, "sol-sonata": old})
+            self.assertEqual(said[1:], ["No small picture could be made, so the page keeps the one it had, if any: " + missed,
+                                        "wrote the page"])
+        # a page that cannot be built is said; one that cannot be read stops the publish before it writes anything
+        pages = self.pages()
+        pages.write.side_effect = pages.SourceError("experience/guide.html: missing")
+        with self.assertRaisesRegex(ddl_run.Refused, "benchmark page was not: experience/guide.html: missing"):
+            publish(pages, None)
+        results = self.project / "docs/benchmarks/results-page/results.json"
+        results.unlink()
+        pages.read_shots.side_effect = pages.SourceError("experience/benchmark.html: missing")
+        with self.assertRaisesRegex(ddl_run.Refused, "nothing was published.*benchmark.html: missing"):
+            publish(pages, None)
+        self.assertFalse(results.exists())
 
     # A stand-in for `claude -p` with stream-json both ways: each typed line picks one of the scenes below by its first
     # word, and what it is sent is written beside it.
@@ -7738,6 +7801,58 @@ class CommandsStartWorkTest(TurnFixture):
         self.assertEqual(self.ok(*shlex.split(mine["join"])[2:])["lead"], "claude-lead")
         self.said("ME", "session-end", rule="clear")
         self.assertTrue(self.opened("X")["took"])
+
+    def test_two_conversations_that_type_turn_at_once_leave_it_to_the_first(self):
+        """A asks the mandate, B types /turn: B is told so and asks nothing, while A's question waits, and after the
+        approval until A's Run began and A joined it. A question answered with another option, left for a typed message
+        or closed with its conversation, is B's to ask."""
+        asks = lambda session, ident: self.said(None, "prepared", id=ident, turn=True, by=session)
+        refused = lambda opened: (opened["state"], "another conversation (Claude A)" in opened.get("reason", ""))
+        asks("A", "R-" + "0" * 16)
+        asks("A", "R-" + "1" * 16)  # prepared anew: the first no longer counts
+        self.assertEqual(refused(self.opened("B")), ("refused", True))
+        self.assertEqual(self.opened("A"), {"state": "ask"})
+        self.said("A", "answered", id="R-" + "1" * 16, choice=1, timeout=False)
+        self.assertEqual(self.opened("B"), {"state": "ask"})
+        self.said(None, "prepared", id="R-" + "3" * 16, turn=True, by="A", minutes=11)  # Claude's waits half an hour,
+        self.assertEqual(refused(self.opened("B")), ("refused", True))
+        with mock.patch.object(ddl_gate_core, "LIVE_SECONDS", ddl_gate_core.TURN_ASKED_CODEX):
+            self.assertIsNone(ddl_gate_core.turn_mandate_elsewhere(self.root, ("claude", "B")))  # Codex's ten minutes
+        asks("A", "R-" + "2" * 16)
+        self.said("A", "prompt")  # the person typed there instead
+        self.assertEqual(self.opened("B"), {"state": "ask"})
+        asks("A", "R-" + "4" * 16)
+        self.said("A", "answered", id="R-" + "4" * 16, choice=0, timeout=False)
+        self.assertEqual(refused(self.opened("B")), ("refused", True))  # approved: A is starting it
+        self.said("A", "prompt")  # A went on to other work instead
+        self.assertEqual(self.opened("B"), {"state": "ask"})
+        run, report = self.turn_run()
+        self.rewrite(run, turn=None)
+        asks("A", report)
+        self.said("A", "answered", id=report, choice=0, timeout=False)
+        self.assertEqual(self.opened("B"), {"state": "ask"})  # its Run began: no mandate waits any more
+
+    def test_a_turn_just_begun_is_kept_for_the_conversation_that_began_it_and_a_seat_can_be_given_back(self):
+        run, report = self.turn_run()
+        record = next(self.grants.glob("*/grants/{}.json".format(report)))
+        record.write_text(json.dumps(dict(json.loads(record.read_text()), session="A", host="claude")))
+        self.said("A")
+        refused = self.opened("B")
+        self.assertEqual((refused["state"], "(Claude A, Run {}, ".format(run) in refused["reason"]), ("refused", True))
+        self.assertEqual(self.call("run-leave", run, CLAUDE_CODE_SESSION_ID="B")[0], 2)
+        self.assertEqual(json.loads(self.call("run-leave", run, CLAUDE_CODE_SESSION_ID="A")[1])["run"], run)
+        peers = json.loads((self.run_dir(run) / "peers.json").read_text())
+        self.assertEqual((peers["lead"], peers["peers"]), (None, {}))  # nobody joined: the seat alone is given back
+        self.assertTrue(self.opened("B")["took"])  # B's now: A's giving it back stands, though A is live
+        self.assertEqual(self.call("run-leave", run, CLAUDE_CODE_SESSION_ID="B")[0], 0)
+        self.assertEqual(self.opened("A")["state"], "led")
+        self.assertEqual(self.opened("B")["state"], "refused")  # A took the seat and has not joined yet
+        self.assertEqual(self.call("run-leave", run, CLAUDE_CODE_SESSION_ID="B")[0], 2)  # it is not B's to give
+        code, stdout, _ = self.call("run-leave", run, CLAUDE_CODE_SESSION_ID="A")
+        self.assertEqual((code, json.loads(stdout)), (0, {"run": run, "left": "claude-turn"}))
+        took = self.opened("B")
+        self.assertEqual((took["state"], took["took"]), ("led", True))
+        self.assertEqual(self.ok(*shlex.split(took["join"])[2:])["lead"], "claude-turn")
 
     def test_turn_open_leads_asks_or_refuses_and_takes_over_a_turn_whose_lead_is_gone(self):
         self.assertEqual(self.opened(""), {"state": "refused", "reason": ddl_run.TURN_OPEN_TEXT["en"]["session"].format(

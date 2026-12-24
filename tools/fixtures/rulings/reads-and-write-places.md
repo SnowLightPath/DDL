@@ -56,9 +56,17 @@ Which way the judgement errs:
 - then: the rest is refused or passes by its own rules; one call that writes (`keep`, `turn`, `run-item`) in the same command is refused as before and told to run alone
 - tolerable: a harmless function or setting beside a read is refused too: the gate does not follow what it changes
 
+### a-read-beside-other-work-is-judged-apart
+- en: In every case where a whole pipeline of a member's command only reads, what its words are built from is no question of the rest of the command.
+- when: a script written and run, then `sed -n "$(grep -n … | cut -d: -f1),+32p" <file>` of what it changed, then a test; the line number a search gives stands for a number in a `sed` script
+- except: a pipeline that sets a variable, moves the shell, takes a here-document or stands in a loop, a test or a group; a function, an alias or a setting of `PATH` and its like anywhere in the command
+- then: the rest is judged as if the read were not there; in every excepted case the command is judged whole, as before
+- also: a `sed -i` whose script only changes text, of any file but the script written in the same call, runs nothing: it stands beside such a script like `cp`
+- tolerable: another substitution in a `sed` script (`$(cat x)`) is refused, though most of them give a number too
+
 ### a-members-python-that-only-changes-files-passes
 - en: In every case where the Python a member's call carries only reads, computes and changes files, or tries the gate's own functions without running a subcommand, the gate takes that code for no gate call, though it names the gate's files.
-- when: the code stands in a quoted here-document that Python takes on its input, or that `cat` writes to a `.py` file which nothing but Python runs in the same call, or in `-c`; it imports only modules of a fixed list of the standard library (`pathlib`, `re`, `json`, `os`, `shutil` and the like) and the gate's own two (`ddl_run`, `ddl_gate_core`), uses no name that starts a program or loads code (`system`, `exec`, `subprocess`, `importlib`, a `__name__` but the plain ones) and parses; beside it, any program, `python3 -m` of a module named literally, and `py_compile`, `pyflakes` and other checkers over the gate's files; a script in a directory a variable names
+- when: the code stands in a quoted here-document that Python takes on its input, or that `cat` writes to a `.py` file which nothing but Python runs in the same call, or in `-c`; it imports only modules of a fixed list of the standard library (`pathlib`, `re`, `json`, `os`, `shutil`, `traceback`, `contextlib` and the like; not `operator`, `types` nor `inspect`, which reach a name given as text) and the gate's own two (`ddl_run`, `ddl_gate_core`), uses no name that starts a program or loads code (`system`, `exec`, `subprocess`, `importlib`, a `__name__` but the plain ones) and parses; beside it, any program, `python3 -m` of a module named literally, and `py_compile`, `pyflakes` and other checkers over the gate's files; a script in a directory a variable names
 - except: an import of the gate's entry `ddl_gate`; beside an import of its modules, a name of theirs that runs a subcommand, answers a hook or writes the ledger, the state, the store or a Card (`main`, `turn_command`, `ledger_event`, `write_whole` and the like, one fixed list); a path of the ledger (but its work trees), the state or the store in a string of its own, a program it starts, code the gate cannot parse, a body the shell expands, a script that a shell or `xargs` takes, a script whose own name the shell builds
 - then: refused as before; the refusal names the first such word of the code and its line, or, where no such code is the reason, the first command the gate cannot read
 - tolerable: a script written by one call and run by the next is not read, nor is a path that code builds from parts, nor a function of the gate's modules that writes by way of another: a changed function is tried on real input so, and two calls would run the same script unread; code that does not name the gate's files is no question of this rule; a file of the project that has a library module's name is taken for the library's
@@ -84,12 +92,25 @@ Which way the judgement errs:
 - then: refused as before, with what passes
 - tolerable: a file on the disk whose name holds a blank and then an option of `find` (`x -delete`), met by a loop over `$(ls …)` or a glob, is taken for one path; nobody names a file so by accident, and loops over folders are ordinary reads
 
+### the-gates-own-input-is-data
+- en: In every case where a member's command is one literal call of the gate that takes its input from a quoted here-document (`prepare-report`, `prepare-git-review`, `run-start`), no word of that input names the gate's places.
+- when: a question or a review whose text speaks of `TMPDIR`, the state or the store
+- except: another program with the same here-document; a second command beside the call
+- then: the call is judged by its first line; in every excepted case as before
+
 ### a-use-of-the-temporary-folder-names-the-state-only-where-it-reaches-it
 - en: In every case where a member's command uses the temporary folder's variable in a way that reaches neither the gate's state nor its store, the gate takes that use for an ordinary temporary path.
 - when: `$TMPDIR/<name>…` whose name of its own is literal and neither is nor begins the name of what holds the state or the store there (`"$TMPDIR/x.py"` written, run or removed); `TMPDIR=<literal path>` before a program or alone, the path no such place nor above or below one, also given by a variable set once, in a command that names none of the gate's files
 - except: the folder itself, a glob or an unread word right below it (`$TMPDIR/*`, `$TMPDIR/$x`), a `..` in the word, a path the gate cannot read (`TMPDIR=$OTHER`), an assignment in a command that names the gate's files (a gate it runs would keep its state elsewhere); code in a here-document that reads the environment or starts a program
 - then: the command is judged as with a plain path there; in every excepted case it is refused as before, with what passes
 - tolerable: a program started with another `TMPDIR` may run a gate of its own, whose state is then its own: a trial in a throwaway folder is ordinary work, and this conversation's hook keeps its state where it was
+
+### a-report-that-asks-nothing-holds-nothing
+- en: In every case where only reports that ask nothing stand since the principal's last words, a call that only reads runs, and work inside an active mandate goes on as if they were not there; a call that changes something outside a mandate is stopped as at any STOP.
+- when: the text after `+++DDL_REPORT` says so itself: it begins `Outcome:` (`結果:`), its `Choices:` (`選択肢:`) is `none` (`無し`), and no `Decision:`, question or request to decide stands in it; reads: the wait's own list, the gate's reading subcommands, `gh issue` and `gh pr` `view` and `list`, Python carried in the call that starts no program and writes no file; Claude or Codex alike
+- except: any other report, one without that `Choices:` line among them; a question of any kind, with or without an ID, or a preparation beside it; a record that cannot be read
+- then: in every excepted case stopped as before, until the principal's own input; a message from another conversation approves nothing, before and after
+- tolerable: a report that only tells is stopped as one that asks when it does not say its choices are none, or when words of it look like a request and are no known way to deny one (`nothing waits for your decision`, `判断を待つものはありません`): the principal then types one more word, while one that asks and was let through would be work nobody approved. What a text means is never guessed: of 26 real reports that opened with their outcome, words alone told one apart. The other way, one whose own line says none while its words ask in a way the gate does not know is let through: what goes on is then work inside a mandate the principal approved, or a read
 
 ### a-wait-reads-by-the-same-list
 - en: In every case where a question waits and each command of a call only reads, the wait lets the call run, whatever pipes, sequences, globs, variables, loops, `~` paths and `sed` ranges it is written with.

@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 332" width="1032" height="332" lang="en" role="img" data-figure="turn">
+<title>The path of one finding. What you find in use becomes a Card, is fixed from the record of use, passes checks of a few minutes and a review by another model, and arrives as a small version. Silence means solved. Said again, the same Card reopens. A fixed finding becomes a Sentinel and joins every later check.</title>
+<style>
+:root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
+@media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
+.dd-back{fill:var(--md-sys-color-surface)}
+/* The figures: color, type and line for the classes of the inline SVGs, and nothing else.
+* One unit of a figure is one pixel at its own size, so a type size of the tokens keeps its size here. */
+.f-t {
+font-family: var(--md-ref-typeface-plain); font-size: var(--md-sys-typescale-body-medium-size);
+font-weight: var(--md-sys-typescale-body-medium-weight); letter-spacing: var(--md-sys-typescale-display-medium-tracking);
+fill: var(--md-sys-color-on-surface);
+}
+.f-h { font-size: var(--md-sys-typescale-title-medium-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+.f-b { font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
+.f-mid { text-anchor: middle; }
+.f-end { text-anchor: end; }
+.f-sub { fill: var(--md-sys-color-on-surface-variant); }
+.f-pri { fill: var(--md-sys-color-primary); }
+.f-ter { fill: var(--md-sys-color-tertiary); }
+.f-on { fill: var(--md-sys-color-on-primary); }
+.f-card { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.f-you { fill: var(--dd-layer-you); fill-opacity: 0.15; stroke: var(--dd-layer-you); stroke-width: 1.5; }
+.f-ddl { fill: var(--dd-layer-ddl-container); fill-opacity: 0.28; }
+.f-git { fill: var(--dd-layer-git-container); fill-opacity: 0.6; }
+.f-field { fill: var(--dd-layer-field-container); fill-opacity: 0.7; }
+.f-band-you { fill: var(--dd-layer-you); fill-opacity: 0.15; }
+.f-solid { fill: var(--md-sys-color-primary); }
+.f-l { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 1.5; }
+.f-l-pri { fill: none; stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.f-l-ter { fill: none; stroke: var(--md-sys-color-tertiary); stroke-width: 2; }
+.f-dash { stroke-dasharray: 5 4; }
+.f-head { fill: var(--md-sys-color-outline); }
+.f-head-pri { fill: var(--md-sys-color-primary); }
+.f-head-ter { fill: var(--md-sys-color-tertiary); }
+.f-dot { fill: var(--md-sys-color-primary); }
+.f-num circle { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-primary); stroke-width: 1.5; }
+.f-num text { fill: var(--md-sys-color-primary); }
+.f-num.is-on circle { fill: var(--md-sys-color-primary); stroke-width: 6; stroke-opacity: 0.35; }
+.f-num.is-on text { fill: var(--md-sys-color-on-primary); }
+.f-card.is-lit { stroke: var(--md-sys-color-primary); stroke-width: 3; }
+</style>
+<rect class="dd-back" x="-16" y="-16" width="1032" height="332" rx="16"/>
+<defs><marker id="h-turn-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-turn-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker><marker id="t-turn-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-ter" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<text class="f-t f-sub" x="12" y="24">Minutes after you say it</text>
+<rect class="f-you" x="12" y="40" width="146" height="72" rx="18"/>
+<text class="f-t f-mid f-b" x="85" y="70">Say what</text>
+<text class="f-t f-mid f-b" x="85" y="92">you found</text>
+<rect class="f-git" x="176" y="40" width="146" height="72" rx="18"/>
+<text class="f-t f-mid" x="249" y="70">It becomes</text>
+<text class="f-t f-mid" x="249" y="92">a Card</text>
+<path class="f-l" d="M160 76 H173" marker-end="url(#h-turn-en)"/>
+<rect class="f-ddl" x="340" y="40" width="146" height="72" rx="18"/>
+<text class="f-t f-mid" x="413" y="70">Fixed from the</text>
+<text class="f-t f-mid" x="413" y="92">record of use</text>
+<path class="f-l" d="M324 76 H337" marker-end="url(#h-turn-en)"/>
+<rect class="f-ddl" x="504" y="40" width="146" height="72" rx="18"/>
+<text class="f-t f-mid" x="577" y="70">Checks of a</text>
+<text class="f-t f-mid" x="577" y="92">few minutes</text>
+<path class="f-l" d="M488 76 H501" marker-end="url(#h-turn-en)"/>
+<rect class="f-ddl" x="668" y="40" width="146" height="72" rx="18"/>
+<text class="f-t f-mid" x="741" y="70">Another model</text>
+<text class="f-t f-mid" x="741" y="92">reads it</text>
+<path class="f-l" d="M652 76 H665" marker-end="url(#h-turn-en)"/>
+<rect class="f-solid" x="832" y="40" width="146" height="72" rx="18"/>
+<text class="f-t f-mid f-on f-b" x="905" y="70">A small version</text>
+<text class="f-t f-mid f-on f-b" x="905" y="92">arrives</text>
+<path class="f-l" d="M816 76 H829" marker-end="url(#h-turn-en)"/>
+<path class="f-l f-dash" d="M866 114 V 140 H249 V 116" marker-end="url(#h-turn-en)"/>
+<text class="f-t f-mid f-sub" x="400" y="134">Said again, the same Card reopens</text>
+<path class="f-l-ter" d="M905 114 V 166" marker-end="url(#t-turn-en)"/>
+<rect class="f-you" x="700" y="170" width="278" height="48" rx="24"/>
+<text class="f-t f-mid f-b" x="839" y="199">Silence means solved</text>
+<path class="f-l-pri" d="M839 220 V 260 H654" marker-end="url(#p-turn-en)"/>
+<rect class="f-card" x="340" y="236" width="310" height="48" rx="24"/>
+<text class="f-t f-mid f-b" x="495" y="265">Sentinel: a check so it stays fixed</text>
+<path class="f-l-pri" d="M577 234 V 116" marker-end="url(#p-turn-en)"/>
+<text class="f-t f-pri" x="664" y="284">a fixed finding joins every later check</text>
+</svg>

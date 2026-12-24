@@ -466,7 +466,7 @@ INTERNAL = "DDL gate: internal error ({}: {}); the call was allowed (fail-open).
 
 READ_ONLY_TOOLS = {"Read", "Grep", "Glob", "WebFetch", "WebSearch", "ToolSearch", "ListAgents", "ReadNotifications",
                    "LS", "NotebookRead"}
-SAFE_TOOLS = {"claude": READ_ONLY_TOOLS | {"TaskGet", "TaskList", "AskUserQuestion"},
+SAFE_TOOLS = {"claude": READ_ONLY_TOOLS | {"TaskGet", "TaskList", "CronList", "AskUserQuestion"},
               "codex": {"view_image", "list_agents", "collaborationlist_agents", "request_user_input",
                         "request_user_input_async"}}
 SHELL_TOOLS = {"claude": {"Bash"}, "codex": {"Bash", "shell", "exec_command", "local_shell", "shell_command"}}
@@ -1441,12 +1441,16 @@ PEER_UNREAD = (" This command names the gate's files where they may run: in code
                "gate, call it alone in literal words.")
 PEER_CODE = "; this one does not pass, for {}"  # what code_acts names of the Python the call carries
 PEER_PART = "; here the gate cannot read `{}`"  # the first part of any other such command that gate_run cannot read
-# Python the gate reads as only reading, computing and changing files (code_acts): the modules it may import, the
+# Python the gate reads as only reading, computing and changing files (code_acts): the modules it may import (not
+# `operator`, `types` nor `inspect`, which reach a name given as text, as `getattr` does), the
 # names of a module's or an object's that start a program or load code, and the built-in names that run a text.
-CODE_MODULES = frozenset(("__future__", "ast", "base64", "collections", "copy", "csv", "dataclasses", "datetime",
-                          "difflib", "enum", "fnmatch", "functools", "glob", "hashlib", "html", "io", "itertools", "json",
-                          "math", "os", "pathlib", "random", "re", "shlex", "shutil", "statistics", "string", "sys",
-                          "tempfile", "textwrap", "time", "tokenize", "tomllib", "typing", "unicodedata"))
+CODE_MODULES = frozenset(("__future__", "abc", "ast", "base64", "bisect", "calendar", "collections", "contextlib", "copy",
+                          "csv", "dataclasses", "datetime", "decimal", "difflib", "enum", "fnmatch", "fractions",
+                          "functools", "glob", "hashlib", "heapq", "html", "io", "itertools", "json", "keyword",
+                          "math", "numbers", "os", "pathlib", "pprint", "random", "re", "reprlib", "secrets",
+                          "shlex", "shutil", "statistics", "string", "struct", "sys", "tempfile", "textwrap", "time",
+                          "tokenize", "tomllib", "traceback", "typing", "unicodedata", "warnings",
+                          "zoneinfo"))
 CODE_ACTS = _Pattern("CODE_ACTS", r"system|popen\w*|_?exec[lv]\w*|_?spawn\w*|posix_spawn\w*|fork\w*|startfile|modules|"
                                   r"builtins|importlib|subprocess|runpy|sys|os|__(?!name__|file__|doc__|init__|post_init__|"
                                   r"str__|repr__|eq__|hash__|lt__|len__|iter__|enter__|exit__)\w+")
@@ -5430,6 +5434,42 @@ def preparing_conversation(runtime):
     return {"host": runtime, "session": session} if session else {}
 
 
+TURN_ASKED = ("another conversation of this project ({} {}) is asking the principal for the Turn mandate now, or starting "
+              "the Turn they approved there: one conversation asks it. Say so in one line instead of asking: the principal "
+              "answers there, or types anything else there to let it go and then /turn here.")
+TURN_ASKED_CODEX = 10 * 60  # how long a Codex conversation's question counts: Codex tells no one when one closes
+
+
+def turn_mandate_elsewhere(root, caller, now=None):
+    """(host, session) of another live conversation than `caller` (host, session) that asks the principal for this
+    project's Turn mandate, or was given it and has started no Run of it yet, else None. Read from the `prepared` lines
+    of Turn mandate questions of the last LIVE_SECONDS, which name their conversation (`turn`, `by`): one is over once
+    it was answered with anything but its first option, once the person typed anything else there since, once its
+    conversation closed, and for a Codex one after TURN_ASKED_CODEX; an approved one, once a Run started from it."""
+    now, asked = time.time() if now is None else now, {}
+    for event in ledger_rows(root, ('"kind":"prepared"', '"kind":"answered"', '"kind":"prompt"',
+                                    '"kind":"' + SESSION_END + '"')):
+        kind, ident, session = event.get("kind"), event.get("id"), event.get("session")
+        moment = iso_seconds(event.get("ts"))
+        if moment is None:
+            continue
+        if kind == "prepared":
+            if event.get("turn") is True and event.get("by"):
+                asked[event.get("host"), event["by"]] = {"id": ident, "at": moment, "state": "waits"}  # the newest alone
+        else:
+            for who, one in asked.items():
+                if kind == "answered" and one["id"] == ident:
+                    one.update(at=moment, state="approved" if event.get("choice") == 0 and not event.get("timeout") else "over")
+                elif who[1] == session and (kind == SESSION_END or kind == "prompt" and event.get("rule") is None):
+                    one["state"] = "over"
+    used = {run.get(name) for _, run in project_runs(root) for name in ("report", "grant")}
+    for who, one in sorted(asked.items(), key=lambda pair: -pair[1]["at"]):
+        if one["state"] != "over" and one["id"] not in used and who != tuple(caller) \
+                and now - one["at"] < (TURN_ASKED_CODEX if who[0] == "codex" else LIVE_SECONDS):
+            return who
+    return None
+
+
 def draft_question(runtime, root):
     """Refuses (DRAFT_UNPITCHED) a question prepared without `pr` by a draft in a project that keeps its work on
     GitHub, so that the draft is asked as its pull request's pitch: the project runs as Symphony (its instruction file
@@ -5642,6 +5682,9 @@ def prepare_report(runtime, data):
                              "from the notebook's ## Turn.")
         if project is None:
             raise ValueError("a Turn belongs to a DDL project; prepare the report from inside the project.")
+        other = turn_mandate_elsewhere(ledger, (runtime, preparing_conversation(runtime).get("session")))
+        if other:
+            raise ValueError(TURN_ASKED.format(HOST_NAMES.get(other[0], other[0]), other[1][:8]))
         grant, visibility, github = turn_grant(created)
     if grant is not None:
         validated_grant(grant, created)
@@ -9921,18 +9964,23 @@ def heredoc_text(command):
 def watch_literal(command):
     """True when the shell runs `command` as the gate reads it: literal words (literal_shell; of a command that ends
     with a quoted here-document, the line that takes it, the document being data) and no backslash outside single
-    quotes, which the shell would read otherwise than as written."""
+    quotes, which the shell would read otherwise than as written, but one between double quotes before `$`, a
+    backquote, `"` or another backslash: that sign alone is what the shell sends and what the gate reads there."""
     head = heredoc_head(command)
     text = command if head is None else head
     if not literal_shell(text):
         return False
-    quote = None
-    for ch in text:
-        if quote:
+    quote, passed = None, False  # passed: the sign after a backslash that was read with it
+    for at, ch in enumerate(text):
+        if passed:
+            passed = False
+        elif quote:
             if ch == quote:
                 quote = None
             elif ch == "\\" and quote == '"':
-                return False
+                passed = text[at + 1:at + 2] in ("$", "`", '"', "\\")
+                if not passed:
+                    return False
         elif ch in "'\"":
             quote = ch
         elif ch == "\\":
@@ -10090,6 +10138,14 @@ RECEIPT_ONLY = ("DDL grant: `{}` is refused under grant {}: on DDL's public repo
                 "writes one thing, the receipt label of an issue it took in, `" + RECEIPT_LABEL + "`; no other label, "
                 "option, comment or close (a reply goes through a Git review). A Turn's lead reads the issue its Card "
                 "was raised from with the gate's `watch public --read <n>`.")
+
+
+# What `gh issue --json` takes of an issue that no one outside wrote (reads_no_text), and what a read that takes more of
+# DDL's public repository is told.
+PUBLIC_FIELDS = ("number", "state", "stateReason", "closed", "closedAt", "createdAt", "updatedAt", "labels", "isPinned", "url")
+PUBLIC_READ = ("DDL grant: `{}` is refused under grant {}: it brings what other people wrote on {} into the conversation. "
+               "The gate's `watch public` lists its open issues and `watch public --read <n>` prints one as data; a read of "
+               "`--json " + ",".join(PUBLIC_FIELDS[:3]) + ",labels` alone, which holds no such text, passes.")
 
 
 def receipt_label_form(words):
@@ -11977,11 +12033,15 @@ SED_PRINT = _Pattern("SED_PRINT", r"\s*(?:(?:\d+|\$|/(?:[^/\\\n]|\\.)*/I?)(?:\s*
 AWK_QUOTED = _Pattern("AWK_QUOTED", r"\"(?:[^\"\\]|\\.)*\"|((?:^|[~!({&|,;}\n])\s*)/(?:[^/\\\n]|\\.)+/")
 
 
+# `$(grep -n … | cut -d: -f1)`: the number of the lines found, whatever stands between that only reads (script_prints).
+LINE_FOUND = _Pattern("LINE_FOUND", r"\$\(\s*grep(?=[^|]*\s-\w*n)[^`$]*?\|\s*cut\s+-d\s*['\"]?:['\"]?\s+-f\s*1\s*\)")
+
+
 def script_prints(name, script):
     """True for a script of `sed` or `awk` that only prints: each sed command one of SED_PRINT; no awk `system`,
-    pipe, `@` or output into a file. An expansion in it stands for a number; a script that is one expansion alone is
-    not read."""
-    numbered = re.sub(r"\$\{\w+\}|\$[A-Za-z_]\w*", "1", script)
+    pipe, `@` or output into a file. An expansion in it stands for a number, a substitution only when it looks a line's
+    number up (LINE_FOUND); a script that is one expansion alone is not read."""
+    numbered = re.sub(r"\$\{\w+\}|\$[A-Za-z_]\w*", "1", LINE_FOUND.sub("1", script))
     if re.fullmatch(r"\s*1?\s*", numbered) and numbered != script:
         return False
     if name == "sed":
@@ -13686,6 +13746,22 @@ def stands_alone(at, masked, ends):
         and ends[at] not in ("|", "&")
 
 
+def single_quotes_out(text):
+    """The shell text with what stands between single quotes blanked, where the shell reads no sign; the text as it
+    stands when a quote does not close."""
+    out, quote, i = [], None, 0
+    while i < len(text):
+        step = 2 if text[i] == "\\" and quote != "'" else 1
+        if quote == "'" and text[i] != "'":
+            out.append("\n" if text[i] == "\n" else " ")
+        else:
+            if step == 1 and text[i] in "'\"" and quote in (None, text[i]):
+                quote = None if quote else text[i]
+            out.append(text[i:i + step])
+        i += step
+    return text if quote else "".join(out)
+
+
 def variable_settings(text, parts, ends, told=None):
     """What literal_values asks of the shell text `text` (its bodies out; `parts` and `ends`: split_segments'): None
     when something in it may set a variable the text does not name (`told`, a list, then gets that command's word as
@@ -13764,7 +13840,7 @@ def variable_settings(text, parts, ends, told=None):
         followed = False
     if not followed and not trusted:
         return None
-    return {"counts": counts if followed else {}, "bare": not followed or re.search(r"\(\(|\$\[", text) is not None}
+    return {"counts": counts if followed else {}, "bare": not followed or re.search(r"\(\(|\$\[", single_quotes_out(text)) is not None}
 
 
 def literal_values(words, text, known, settings):
@@ -15910,17 +15986,28 @@ def gh_kind(words):
     return {"pr": "pr", "issue": "card", "label": "card"}.get(verb)
 
 
+def reads_no_text(words):
+    """True for the words of a `gh issue view` or `gh issue list` that takes nothing other people wrote: its `--json`
+    names only fields of PUBLIC_FIELDS, and no option prints a page or opens the browser."""
+    options, _ = gh_options(words)
+    fields = [field.strip() for value in options.get("--json") or () for field in value.split(",")]
+    return words[1:2] == ["issue"] and gh_reads(words) and bool(fields) and set(fields) <= set(PUBLIC_FIELDS) \
+        and not {"--web", "-w", "--comments", "-c"} & set(options)
+
+
 def reads_elsewhere(words, records):
     """True for the words of a gh call that only reads issues, labels or pull requests (gh_reads) of a repository it
     names by one literal `--repo` that is neither a repository of the grants `records` (card_repository,
-    `## GitHub`) nor, for its issues, DDL's public one, whose issues are read by `watch public` alone. Such a call is
-    no Card or pull request call of theirs: the host decides it, as it does without a mandate."""
+    `## GitHub`) nor, for its issues, DDL's public one, whose issues' words are read by `watch public` alone: a call
+    that takes none of them (reads_no_text) is as any other repository's. Such a call is no Card or pull request call of
+    theirs: the host decides it, as it does without a mandate."""
     repo = repo_named(words)
     if not repo or not REPO_NAME.fullmatch(repo) or not gh_reads(words) or gh_kind(words) not in ("pr", "card"):
         return False
     own = {str(name).casefold() for record in records for name in (card_repository(record), record["grant"].get("github"))
            if name}
-    return repo not in own and not (gh_kind(words) == "card" and repo == NOTE_REPOSITORY.casefold())
+    return repo not in own and not (gh_kind(words) == "card" and repo == NOTE_REPOSITORY.casefold()
+                                    and not reads_no_text(words))
 
 
 def gh_plain(tokens, depth=0):
@@ -15938,7 +16025,7 @@ def gh_plain(tokens, depth=0):
         parts = split_segments(words[2])
         if parts and len(parts[0]) == 1 and not re.search(r"[<>]", parts[1][0]):
             try:
-                return gh_plain(shlex.split(parts[0][0]), depth + 1)
+                return gh_plain(shell_split(parts[0][0]), depth + 1)
             except ValueError:
                 return None
     return None
@@ -15973,7 +16060,7 @@ def gh_calls(command, parts):
         built = built_command(text, reject_call=seen) or next((one for one in again if one), None) or built
         del again[:]
         try:
-            plain = gh_plain(strip_redirect_tokens(shlex.split(text))) if parts else None
+            plain = gh_plain(strip_redirect_tokens(shell_split(text))) if parts else None
         except ValueError:
             plain = None
         for words in found:
@@ -16023,13 +16110,10 @@ def gh_refusal(command, parts, pulls, cards, child, grants):
 
 # A Card or pull request call whose words are not literal because the shell would expand some of them (a `$` or a
 # backquote outside single quotes) is refused with the first such piece named and the two ways to write a body that the
-# gate reads (GH_EXPANDED, expanded_hint). An escaped one, which the shell leaves alone, is refused too, since the gate
-# does not read escapes: GH_ESCAPED says that. A call beside a here-document is refused for that alone, since the gate
-# reads one only at a command's end: GH_APART says so.
+# gate reads (GH_EXPANDED, expanded_hint); an escaped one is the character itself (shell_split). A call beside a
+# here-document is refused for that alone, since the gate reads one only at a command's end: GH_APART says so.
 GH_EXPANDED = ("; here `{}` would be expanded by the shell: write the text in single quotes, or put it in a "
                "`--body-file` inside the root")
-GH_ESCAPED = ("; the gate does not read the `\\` in `{}`: put the text in a file inside the root and pass it with "
-              "`--body-file`, or write it in single quotes without the `\\`")
 GH_BESIDE = ("; what the gate cannot read here is `{}` beside it: send that as a call of its own")
 GH_APART = ("; here it follows a here-document in one command: write the file in a call of its own, then run `gh` in "
             "another")
@@ -16038,14 +16122,11 @@ GH_APART = ("; here it follows a here-document in one command: write the file in
 def expanded_hint(text):
     """GH_EXPANDED naming the first `$` or backquote of the command `text` outside single quotes and outside the body
     of a here-document with a quoted delimiter (quoted_bodies: the shell expands nothing there), with a little of what
-    follows it; else GH_ESCAPED naming the first one behind a `\\`; else GH_APART when such a body was read past; ""
-    otherwise."""
+    follows it; else GH_APART when such a body was read past; "" otherwise."""
     text, passed = quoted_bodies(text or "")
-    quote, escaped, kept = None, False, None
+    quote, escaped = None, False
     for at, char in enumerate(text):
         if escaped:
-            if char in "$`" and kept is None:
-                kept = shown(text[at - 1:at + 16].split("\n")[0], 40)
             escaped = False
             continue
         escaped = char == "\\" and quote != "'"
@@ -16057,7 +16138,7 @@ def expanded_hint(text):
             quote = None if quote == '"' else '"'
         elif char in "$`":
             return GH_EXPANDED.format(shown(text[at:at + 16].split("\n")[0], 40))
-    return GH_ESCAPED.format(kept) if kept else GH_APART if passed else ""
+    return GH_APART if passed else ""
 
 
 def quoted_bodies(text):
@@ -16223,6 +16304,8 @@ def card_shape(words, cards, resolved, place, plain, text, names):
         return None, refuse(text or " ".join(words[:3]))[1] + ("" if gh_reads(words) else expanded_hint(text))
     if repo_named(words) == NOTE_REPOSITORY.casefold():  # DDL's public repository: the receipt label alone
         receipts = receipt_grants(cards) if receipt_label_form(words) else []
+        if gh_reads(words):
+            return None, PUBLIC_READ.format(shown(text or " ".join(words), 80), names, NOTE_REPOSITORY)
         return (receipts[0]["id"], None) if receipts else (None, RECEIPT_ONLY.format(
             shown(text or " ".join(words), 80), names, NOTE_REPOSITORY, NOTE_REPOSITORY, NOTE_LABEL))
     if len(words) < 3 or words[2] not in CARD_OPTIONS.get(words[1], {}):
@@ -18237,6 +18320,49 @@ def home_out(command):
     return "".join(out)
 
 
+def gh_read_alone(raws, masks):
+    """The words of the `gh` call a pipeline's segments (`raws`, their `masks`) are: a read of issues, pull requests or
+    labels in literal words, piped into nothing but readers, no output going to a file; None for any other."""
+    try:
+        call = gh_plain(strip_redirect_tokens(shell_split(raws[0]))) if literal_shell(raws[0]) else None
+    except ValueError:
+        return None
+    return call if call and gh_reads(call) and call[1:2] in (["issue"], ["pr"], ["label"]) \
+        and redirects_are_harmless(raws[0], masks[0]) and not network_redirect(raws[0], masks[0]) \
+        and all(literal_shell(raw) and segment_is_read_only(raw, masked) for raw, masked in zip(raws[1:], masks[1:])) else None
+
+
+def gh_reads_out(command, cards, pulls, child):
+    """`command` without its `gh` reads that the grants `cards` and `pulls` let pass alone (card_call, pr_call), each a
+    pipeline of its own (gh_read_alone) at no loop, test or group, written as `true`: the rest, whatever it does, is
+    judged as if it were sent without them. `command` as it stands when what is left only reads (gh_apart's part) or
+    names gh, or when something in it may change what a call's words run (CALL_CHANGERS)."""
+    found = []
+
+    def passes(call):
+        records = pulls if call[1] == "pr" else cards
+        return bool(records) and (pr_call if call[1] == "pr" else card_call)(call, records, child, None, None)[1] is None
+
+    def change(text):
+        ends, out, nested, k = [], [], 0, 0
+        parts = split_segments(text, ends) if not CALL_CHANGERS.search(text) else None
+        while parts and k < len(ends):
+            last, before = k, nested
+            while ends[last] == "|" and last + 1 < len(ends):
+                last += 1
+            raws, masks = parts[0][k:last + 1], parts[1][k:last + 1]
+            for masked in masks:
+                nested = shell_nesting(masked, nested)
+            call = gh_read_alone(raws, masks) if before == nested == 0 and "\n" not in "".join(raws) else None
+            read = bool(call) and passes(call)
+            found.append(read)
+            out.append((" true " if read else "|".join(raws)) + (ends[last] or ""))
+            k = last + 1
+        return "".join(out) if parts else text
+    rest = beside_bodies(command, change) if GH_WORD.search(command) else command
+    return rest if any(found) and not GH_WORD.search(rest) and not only_reads(rest) else command
+
+
 def gh_apart(command):
     """`command` without what stands beside its `gh` reads, when each is a pipeline of its own, in literal words, at no
     loop, test or group (`gh issue|pr|label view|list …`, piped into nothing but readers), and all the rest only reads
@@ -18254,13 +18380,7 @@ def gh_apart(command):
         raws, masks, before = parts[0][k:last + 1], parts[1][k:last + 1], nested
         for masked in masks:
             nested = shell_nesting(masked, nested)
-        try:
-            call = gh_plain(strip_redirect_tokens(shlex.split(raws[0]))) if literal_shell(raws[0]) else None
-        except ValueError:
-            call = None
-        if call and before == nested == 0 and gh_reads(call) and call[1:2] in (["issue"], ["pr"], ["label"]) \
-                and redirects_are_harmless(raws[0], masks[0]) and not network_redirect(raws[0], masks[0]) \
-                and all(literal_shell(raw) and segment_is_read_only(raw, masked) for raw, masked in zip(raws[1:], masks[1:])):
+        if before == nested == 0 and gh_read_alone(raws, masks):
             calls.append("|".join(raws))
             rest.append(" : " + (ends[last] or ""))
         elif not all(redirects_are_harmless(raw, masked) for raw, masked in zip(raws, masks)):
@@ -18318,7 +18438,8 @@ def command_grant(command, cwd, place, grants, note, held=False, child=False, ca
     working_place, validation_text, command_parts and gh_refused read."""
     cards = [record for record in grants if "card" in record["grant"]["commands"] and card_repository(record)]
     pulls = [record for record in grants if "pr" in record["grant"]["commands"] and record["grant"].get("github")]
-    written = gh_apart(view_loops(home_out(command))) if pulls or cards else command  # gh calls, segments: read from it
+    written = gh_reads_out(gh_apart(view_loops(home_out(command))), cards, pulls, child) if pulls or cards \
+        else command  # gh calls, segments: read from it
     return table_decision(Facts(None, None, None, note, {"beside-hold": ("yes" if held else "no", None)}, readers={
         "turn-command": lambda f: turn_call(command, grants, child, cwd, held, caller),
         "read-only": lambda f: whole_read(command),
@@ -18729,7 +18850,7 @@ def segment_form(raw, masked, cards, pulls):
     if not raw.strip():
         return "blank", None
     try:
-        tokens = strip_redirect_tokens(shlex.split(raw))
+        tokens = strip_redirect_tokens(shell_split(raw))
     except ValueError:
         return "unparsable", None
     words = gh_plain(tokens) if pulls or cards else None
@@ -19136,13 +19257,13 @@ def marked_pitch_answered(runtime, payload):
         and {tuple(entry["id"].split("-")) for entry in armed_questions(payload.get("session_id"))} <= marked
 
 
-def record_signals(runtime, path, stats):
+def record_signals(runtime, path, stats, every=False):
     """(the IDs its questions ask, the ID its preparation output names, its reports' texts: report_texts) of each
     entry of the record, from the last back to the principal's last input, as scan_claude and scan_codex walk it, a
     queued preparation named too. IDs are (kind, hex), None for a question without an ID line; a call that asks no
-    question with an ID line asks none."""
+    question with an ID line asks none, but with `every` it is one None: any call of the question tool counts."""
     for entry, exec_turn in record_rows(runtime, path, stats):
-        asked, prepared, text = [], None, []
+        asked, prepared, text, called = [], None, [], False
         if runtime == "claude":
             if entry.get("isSidechain"):
                 continue
@@ -19151,6 +19272,7 @@ def record_signals(runtime, path, stats):
             if entry.get("type") == "assistant":
                 for block in entry_blocks(entry):
                     if block.get("type") == "tool_use" and block.get("name") in QUESTION_TOOLS["claude"]:
+                        called = True
                         asked += [question_id(line) for line in question_texts("claude", block.get("input"))]
                 text = report_texts(claude_text(entry))
             elif entry.get("type") == "user":
@@ -19171,6 +19293,7 @@ def record_signals(runtime, path, stats):
                     return
                 continue
             if kind == "response_item" and ptype == "function_call" and item.get("name") in QUESTION_TOOLS["codex"]:
+                called = True
                 asked = [question_id(line) for line in question_texts("codex", item.get("arguments"))]
             elif kind == "response_item" and ptype in ("function_call_output", "custom_tool_call_output"):
                 prepared = prepared_output(item.get("output"))
@@ -19178,7 +19301,7 @@ def record_signals(runtime, path, stats):
                 text = report_texts(codex_text(item))
             elif kind == "event_msg" and ptype == "agent_message":
                 text = report_texts(item.get("message"))
-        yield (asked if any(asked) else []), prepared, text
+        yield (asked if any(asked) else [None] if every and called else []), prepared, text
 
 
 def answered_pitch(runtime, payload, ident, memo):
@@ -19212,6 +19335,85 @@ def question_texts(runtime, request):
     key = "question" if runtime == "claude" else "title"
     return [q.get(key) if isinstance(q, dict) and isinstance(q.get(key), str) else None
             for q in questions] if isinstance(questions, list) else []
+
+
+# A report that asks nothing says so (asks_nothing): it opens with its outcome and its choices are none (Approval
+# Formats). A question, or a request to decide, in one that says so makes it one that asks all the same.
+NOTICE_OPENS = _Pattern("NOTICE_OPENS", r"\W{0,6}(?:Outcome|結果)\W{0,3}[:：]")
+NOTICE_CHOICES = _Pattern("NOTICE_CHOICES", r"(?:Choices|選択肢)\W{0,3}[:：]\W{0,3}(none\b|(?:無し|なし)(?!\w))?")
+NOTICE_ASKS = _Pattern("NOTICE_ASKS", r"(?i)(?:Decision|決めること)\W{0,3}[:：]|[?？]|(?:ます|です|でしょう|ません)か(?!\w)"
+                       r"|(?:教え|決め|選ん|判断し|承認し|許可し)(?:て|で)(?:くだ|ほし|欲し|もら|いただ|頂)|お願い(?:し|いた|致|でき)"
+                       r"|(?:判断|承認|決定|回答|返事|許可|指示|確認)(?:して|を|が)?(?:待|求|要|必要|くだ|いただ|頂|ほし|欲し|もら)"
+                       r"|\blet me know (?:which|whether|if|when)\b|\bplease (?:choose|decide|confirm|approve|tell)\b"
+                       r"|\b(?:needs?|awaits?|waits? for|waiting for|requires?|pending) your\b")
+
+
+# The same words where they say that nothing is asked: `nothing waits for your decision`, `判断を待つものはありません`.
+NOTICE_DENIES = _Pattern("NOTICE_DENIES", r"(?i)\b(?:nothing|none|no)\b[^.;:!\n]{0,30}?\b(?:needs?|awaits?|waits? for|waiting for|requires?"
+                         r"|pending) your\b|(?:判断|承認|決定|回答|返事|許可|指示|確認)(?:を|が|は)?(?:"
+                         r"(?:待つ|待っている|要る|要する|必要な|求める)[^。、，．:：\s]{0,10}?(?:は|が|も)?(?:ありません|無い|ない|無し|なし|いません)"
+                         r"|待たず|要りません|要らない|不要|必要(?:は|が)?(?:ありません|無い|ない))")
+
+
+def asks_nothing(report):
+    """True for the text of a +++DDL_REPORT (report_texts) that says it asks nothing, its addresses and code spans left
+    out: it begins `Outcome:` (`結果:`), each `Choices:` (`選択肢:`) line of it, one at least, says none (`無し`), and it
+    holds no `Decision:`, no question and no request to decide (NOTICE_ASKS) but where its words deny one (NOTICE_DENIES). Any other is a report that asks: what a text
+    means is not guessed at."""
+    report = re.sub(r"`[^`]*`|https?://[!-~]+", " ", report)
+    choices = NOTICE_CHOICES.findall(report)
+    return bool(NOTICE_OPENS.match(report)) and bool(choices) and all(choices) \
+        and not NOTICE_ASKS.search(NOTICE_DENIES.sub(" ", report))
+
+
+def waits_on_notices(runtime, payload):
+    """True when all that keeps the STOP pending since the principal's last input is reports that ask nothing
+    (asks_nothing): no question of any kind, no preparation and no other report stands beside them in the record
+    (record_signals, `every`), and the session armed no question. False when the record cannot be read."""
+    path, stats, told = payload.get("transcript_path"), {"lines": 0, "parsed": 0}, False
+    try:
+        if not isinstance(path, str) or not path or armed_questions(payload.get("session_id")):
+            return False
+        for asked, prepared, reports in record_signals(runtime, path, stats, every=True):
+            if asked or prepared or not all(map(asks_nothing, reports)):
+                return False
+            told = told or bool(reports)
+    except Exception:
+        return False
+    return told and bool(stats["parsed"])
+
+
+def reads_after_notice(command):
+    """True when a shell command only reads as a wait takes it (reads_while_waiting) once what else only reads is left
+    out: the gate's own reads (without_own_reads), a pipeline of `gh issue` or `gh pr` calls that only view (gh_views;
+    of DDL's public repository only what holds nobody's words), and Python carried in the call that starts no program,
+    writes no file (code_only_reads) and does not name the gate's own code, whose functions may write."""
+    import ast
+
+    def writes(code):
+        return code_acts(code) or (None if code_only_reads(list(ast.walk(ast.parse(code)))) and not GATE_NAMED.search(
+            code) else "a file it writes")
+
+    def views(text):
+        ends, out, k = [], [], 0
+        parts = split_segments(text, ends)
+        while parts and k < len(ends):
+            last = k
+            while ends[last] == "|" and last + 1 < len(ends):
+                last += 1
+            chunk = "|".join(parts[0][k:last + 1])
+            words = chunk.split()
+            read = "\n" not in chunk and words[:1] == ["gh"] and gh_views(chunk) and (
+                NOTE_REPOSITORY.casefold() not in chunk.casefold() or reads_no_text(shell_split(parts[0][k])))
+            out.append((" true " if read else chunk) + (ends[last] or ""))
+            k = last + 1
+        return "".join(out) if parts else text
+    try:
+        text = short_code_out(edit_code_out(command, writes)[0], writes)
+        text = re.sub(r"(?<![\w./-])python3?(?:\.\d+)?(?:[ \t]+-[IBu]+)*[ \t]+" + re.escape(CODE_STAND_IN), "true", text)
+        return reads_while_waiting(beside_bodies(without_own_reads(text) or text, views))[0]
+    except Exception:
+        return False
 
 
 def pending_signals(runtime, path):
@@ -19278,14 +19480,15 @@ def held_scope(runtime, payload, project):
     files holds no path but its Card's work tree (card_trees), and one without a Card either holds no path. A pitch
     without `holds` holds its own Cards' items (pitch_holds). `push` is true when any is a queued Git review, asked and
     waiting. An item hold alongside it contributes its owner globs while the Exit gate keeps other in-grant work open.
-    None for a total stop (a question without `holds` that is no such pitch, any other Git review, a +++DDL_REPORT, a
-    STOP only the marker shows)."""
+    Reports that ask nothing (waits_on_notices) hold no item, and `notice` says so. None for a total stop (a question without `holds` that is
+    no such pitch, any other Git review, any other +++DDL_REPORT, a STOP only the marker shows)."""
     path = payload.get("transcript_path")
     if not isinstance(path, str) or not path:
         return None
     signals = pending_signals(runtime, path)  # None also when only the marker shows the STOP
-    if not signals:
-        return None
+    if not signals:  # a report that asks nothing holds nothing: what an open record allows goes on, and nothing else
+        return {"ids": [], "globs": [], "cards": [], "push": True, "notice": True} \
+            if waits_on_notices(runtime, payload) else None
     root, held = ledger_root(project), {}
     try:
         for kind, hexid in sorted(signals):
@@ -19987,7 +20190,8 @@ def exit_gate_allow(runtime, payload, project, note, scope, git_review, allowed=
     Delivery, a gate call), from the session or its child, so that it goes on while the human decides; None (the STOP
     denial) for every push, reviewed or not (a pull request branch's too: `pushed`), every other exit (remote-run
     among them) and whatever an OPEN record does not allow: only the send waits. Beside an item hold in a Turn the
-    same, for the kinds `allowed` (TURN_HELD_KINDS). Either way nothing that touches a held owner file, lies in a
+    same, for the kinds `allowed` (TURN_HELD_KINDS). After a report that asks nothing (`notice` of the scope) every kind
+    goes on that an OPEN record itself allows, a push inside the mandate too. Either way nothing that touches a held owner file, lies in a
     held Card's work tree or changes a held Card or its pull request (held_card_call). OPEN_WORK_TABLE over the
     OPEN record's answer and what held_kind and held_open_paths read."""
     scratch = {}
@@ -19997,7 +20201,7 @@ def exit_gate_allow(runtime, payload, project, note, scope, git_review, allowed=
         return facts.answer("open-answer")
     return table_decision(Facts(runtime, payload, project, note, readers={
         "open-answer": lambda f: as_allowed(open_answer(runtime, payload, project, scratch, False, git_review)),
-        "held-kind": lambda f: held_kind(note, scratch, git_review, allowed),
+        "held-kind": lambda f: held_kind(note, scratch, git_review, None if scope.get("notice") else allowed),
         "held-path": lambda f: (held_open_paths(runtime, payload, project, scope, f.answer("held-kind"), scratch,
                                                  note), None)}), OPEN_WORK_TABLE, {"nothing": no_answer, "allow": allow})
 
@@ -20009,11 +20213,11 @@ def as_allowed(answer):
 
 def held_kind(note, scratch, git_review, allowed):
     """(held-kind, the kinds) of what an OPEN record allows a call beside the hold: allows when every kind the allowing
-    answer noted (`scratch`; for a reviewed exit, the kind `note` holds) is one of `allowed` and it pushes nothing;
-    none otherwise."""
+    answer noted (`scratch`; for a reviewed exit, the kind `note` holds) is one of `allowed` and it pushes nothing, and
+    whatever it allows with `allowed` None; none otherwise."""
     reviewed = (note.get("allowed") or {}).get("kind") if verdict(git_review) == "allow" else None
     kinds = set(str((scratch.get("allowed") or {}).get("kind") or reviewed).split(","))
-    return ("none" if not kinds <= allowed or scratch.get("pushed") else "allows"), kinds
+    return ("none" if allowed is not None and (not kinds <= allowed or scratch.get("pushed")) else "allows"), kinds
 
 
 def held_open_paths(runtime, payload, project, scope, kinds, scratch, note):
@@ -21538,7 +21742,7 @@ def draft_request(payload):
     if len(segments) != 1:
         return "none", None
     raw, masked = segments[0]
-    words = gh_plain(strip_redirect_tokens(shlex.split(raw)))
+    words = gh_plain(strip_redirect_tokens(shell_split(raw)))
     kind = gh_kind(words) if words else None
     if kind not in ("pr", "card", "merge"):
         return "none", None
@@ -22580,14 +22784,15 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
      "error: the reading failed", "pending_scan", "composition"),
     ("question", ("none", "refuses"),
      "the call asks a question that is not the prepared one, unchanged and current", "question_guard", "composition"),
-    ("writes", ("yes", "no"), "whether the call may change something", "is_mutating", "composition"),
+    ("writes", ("yes", "no"), "whether the call may change something; after a report that asks nothing, a read of the gate's own, of Cards or in Python changes nothing",
+     "is_mutating", "composition"),
     ("preparation", ("yes", "no"), "the call is the gate's own preparation of a report or a Git review",
      "gate_preparation", "composition"),
     ("pitch-page", ("yes", "no"), "the call only opens the pages of pull requests a waiting question pitches, or "
      "local page files (a page, document or image) to look at beside it",
      "pitch_pages", "composition"),
     ("held", ("stays", "goes-on"),
-     "beside questions that each hold items, the call is mandate work clear of the held files and Cards",
+     "beside questions that each hold items, or reports that ask nothing and hold none, the call is mandate work clear of the held files and Cards",
      "held_answer", "composition"),
     ("keep-exit", ("no", "yes"), "the gate's `keep` wraps an exit", "kept_exit", "composition"),
     ("watch-scan", ("none", "refuses"), "a Watch's Card carries what it watches, or cannot be checked, or the Watch "
@@ -22882,8 +23087,12 @@ def fact_record(facts):
 
 
 def fact_writes(facts):
-    """is_mutating's (whether the call may change something, the shell segment that does)."""
+    """is_mutating's (whether the call may change something, the shell segment that does); after a report that asks
+    nothing (waits_on_notices), a command that reads as reads_after_notice has it changes nothing either."""
     mutating, segment = is_mutating(facts.runtime, facts.payload.get("tool_name"), facts.payload.get("tool_input"))
+    if mutating and segment and facts["record"] == "waiting" and waits_on_notices(facts.runtime, facts.payload) \
+            and reads_after_notice(shell_command(facts.payload.get("tool_input"))):
+        mutating, segment = False, ""
     return ("yes" if mutating else "no"), (mutating, segment)
 
 
@@ -26001,6 +26210,25 @@ def starts_workers(command):
     return False
 
 
+def shell_split(text):
+    """The words of a literal command as the shell reads them: shlex.split, but that a backslash between double quotes
+    goes from before a `$`, a backquote and a line's end too, as it does in the shell, where shlex keeps it."""
+    out, quote, i = [], None, 0
+    while i < len(text):
+        ch, after = text[i], text[i + 1:i + 2]
+        if ch == "\\" and quote != "'":
+            out.append("" if quote and after == "\n" else after if quote and after in ("$", "`") else ch + after)
+            i += 2
+            continue
+        if quote:
+            quote = None if ch == quote else quote
+        elif ch in "'\"":
+            quote = ch
+        out.append(ch)
+        i += 1
+    return shlex.split("".join(out))
+
+
 def shell_words(command):
     """The shell-split words of each segment of a literal command, or None when it cannot be read so."""
     if not literal_shell(command):
@@ -26021,7 +26249,8 @@ def gate_call(words):
 
 def code_only_reads(nodes):
     """Whether Python code, whose syntax nodes are `nodes`, writes no file by any way its modules (CODE_MODULES) give:
-    `open`, as a call alone, in a mode written out that only reads (CODE_READ_MODE), and a path's `open` alike; no
+    `open`, as a call alone, in a mode written out that only reads (CODE_READ_MODE), and a path's `open` and
+    `io.open` alike (another module's, whose first word names a file, counts as writing); no
     method that writes, moves or removes a file (CODE_WRITES), no `replace` of a path (one operand, where a text's
     takes two) and no `copy` with an operand; nothing of the modules in CODE_WRITERS, and of `os`, by its own name,
     only what reads (CODE_OS_READS). Without a file open for writing, `write` and `dump` reach the terminal alone."""
@@ -26029,6 +26258,17 @@ def code_only_reads(nodes):
     def reads(mode):
         return isinstance(mode, ast.Constant) and isinstance(mode.value, str) and bool(CODE_READ_MODE.fullmatch(mode.value))
     called = {id(node.func): node for node in nodes if isinstance(node, ast.Call)}
+    # `io` is the module only where it is imported under that name and nothing else ever takes the name
+    streams = any(isinstance(node, ast.Import) and any(alias.name == "io" and not alias.asname for alias in node.names)
+                  for node in nodes) and not any(
+        isinstance(node, ast.Name) and node.id == "io" and not isinstance(node.ctx, ast.Load)
+        or isinstance(node, ast.arg) and node.arg == "io"
+        or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler)) and node.name == "io"
+        or isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name == "io"
+        or isinstance(node, ast.MatchMapping) and node.rest == "io"
+        or isinstance(node, (ast.Import, ast.ImportFrom)) and any(
+            (alias.asname or alias.name.partition(".")[0]) == "io" and not (
+                isinstance(node, ast.Import) and alias.name == "io") for alias in node.names) for node in nodes)
     for node in nodes:
         name = node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else None
         call = called.get(id(node))
@@ -26036,8 +26276,10 @@ def code_only_reads(nodes):
             if call is None or any(isinstance(word, ast.Starred) for word in call.args) \
                     or any(word.arg is None or word.arg == "opener" for word in call.keywords):
                 return False
-            at = 0 if isinstance(node, ast.Attribute) else 1
-            modes = call.args[at:at + 1] + [word.value for word in call.keywords if word.arg == "mode"]
+            at = 0 if isinstance(node, ast.Attribute) and not (  # a path's `open` begins with its mode, `io.open` with the file
+                streams and isinstance(node.value, ast.Name) and node.value.id == "io") else 1
+            modes = call.args[at:at + 1]
+            modes += [word.value for word in call.keywords if word.arg == "mode"]
             if not all(map(reads, modes)):
                 return False
         elif isinstance(node, ast.Attribute):
@@ -26046,7 +26288,7 @@ def code_only_reads(nodes):
                     or isinstance(node.value, ast.Name) and node.value.id == "os" and name not in CODE_OS_READS:
                 return False
         elif isinstance(node, ast.Import):
-            if any(alias.name.partition(".")[0] in CODE_WRITERS or alias.asname and alias.name.partition(".")[0] == "os"
+            if any(alias.name.partition(".")[0] in CODE_WRITERS or alias.asname and alias.name.partition(".")[0] in ("os", "io")
                    for alias in node.names):
                 return False
         elif isinstance(node, ast.ImportFrom):
@@ -26129,7 +26371,7 @@ def edit_code_out(command, acts=code_acts):
             continue
         head = re.split(r"&&|\|\||[;|&(]", line[:one.start()])[-1]
         tail = re.match(r"[^;|&)]*", line[one.end():])[0]
-        run = re.fullmatch(r"(\s*(?:(?:then|do|else|time|\{|!)\s+)*)(python3?(?:\.\d+)?(?:\s+-[IBu]+)*)(\s+-(?=\s|$))?"
+        run = re.fullmatch(r"(\s*(?:(?:then|do|else|time|\{|!)\s+)*(?:PYTHON(?:DONTWRITEBYTECODE|UNBUFFERED|UTF8)=1\s+)*)(python3?(?:\.\d+)?(?:\s+-[IBu]+)*)(\s+-(?=\s|$))?"
                            r"((?:\s+[\w./:=@%+,$\"{}-]+)*\s*)", head)
         kept = re.fullmatch(r"\s*(?:(?:then|do|else|\{)\s+)*cat\s*(?:>>?\s*(\"?)([^\s\"'<>]+\.py)\1\s*)?", head)
         target = kept[2] if kept and kept[2] else None
@@ -26152,8 +26394,10 @@ def edit_code_out(command, acts=code_acts):
 
     def takes(argv):  # another program than Python runs the script the command wrote, or may
         name = os.path.basename(argv[0])
+        named = any(one in word for one in written for word in argv)
         return not re.fullmatch(r"python(?:3(?:\.\d+)?)?", name) and name not in DATA_PROGRAMS and not argv_reads(argv) \
-            and (name in ("awk", "sed") or any(one in word for one in written for word in argv))
+            and (named or name == "awk" or name == "sed" and (  # in place, all its words as written, it runs nothing
+                in_place_files(argv) is None or any(re.search(r"[$`{]", word) for word in argv)))
     if written and (built_command(sums_out(text), reject_call=lambda argv: argvs.append(argv)) or any(map(takes, argvs))):
         return command, why
     return text, why
@@ -26270,6 +26514,28 @@ def set_once_out(text):
     return "".join(out)
 
 
+def reads_out(command):
+    """The command with each whole pipeline of it that only reads (only_reads) written as `true`, so that what a read's
+    words are built from is no question of the rest: an edit in Python, then `sed -n "$(grep -n … | cut …),+9p"` of the
+    file. One that sets a variable, moves the shell, has a here-document or stands in a loop, a test or a group stays;
+    and so does everything beside what may change what words run (CALL_CHANGERS)."""
+    def change(text):
+        ends, chunks = [], []
+        parts = split_segments(text, ends) if not CALL_CHANGERS.search(text) else None
+        for raw, end in zip(parts[0], ends) if parts else ():
+            if chunks and chunks[-1][1] in ("|", "|&"):
+                chunks[-1] = chunks[-1][0] + chunks[-1][1] + raw, end
+            else:
+                chunks.append((raw, end))
+        return "".join((" true " if plain(raw) else raw) + (end or "") for raw, end in chunks) if parts else text
+
+    def plain(raw):
+        words = raw.split()
+        return bool(words) and not re.search(r"\n|<<|(?:^|[\s;(])[A-Za-z_]\w*=", raw) and words[0] not in (
+            *SHELL_WORDS, *SHELL_HEADS, "cd", "pushd", "popd", "read", "set", "export") and only_reads(raw)
+    return beside_bodies(command, change)
+
+
 def gate_run(command, part=None):
     """How `command`, which names the gate's files, runs one of them, read where its words stand as the shell runs
     them (built_command: past reserved words, assignments and wrappers, into a shell's `-c`, `eval` and
@@ -26291,7 +26557,7 @@ def gate_run(command, part=None):
         return "unread"
     if only_reads(command):
         return None
-    argvs, command = [], set_once_out(sums_out(kept_text_out(command), SUM_STAND_IN))
+    argvs, command = [], set_once_out(sums_out(kept_text_out(reads_out(command)), SUM_STAND_IN))
     try:
         built = built_command(command, reject_call=lambda argv: argvs.append(argv))
         if built:
@@ -26447,6 +26713,18 @@ def mail_calls(segments):
     return found
 
 
+def gate_input_out(command, cwd):
+    """The first line of a command that is one literal call of the gate that takes its input from a quoted
+    here-document (a question, a review or a Run's plan), without that input, which the gate reads as data; any other
+    command as it stands, one of another script of the same name among them (is_gate_file, from `cwd`)."""
+    head = input_head(command)
+    spelled = own_gate_spelled(head) if head else None
+    segments = shell_words(spelled) if head else None
+    at = script_index(segments[0]) if segments and len(segments) == 1 else None
+    return head if at is not None and (is_gate_file(segments[0][at], cwd) or spelled != head and segments[0][at] == GATE_FILES[0]) \
+        and segments[0][at + 1:at + 2] in (["prepare-report"], ["prepare-git-review"], ["run-start"]) else command
+
+
 def temporary_uses_out(command, places):
     """The command without the uses of TMPDIR that reach none of the gate's `places` (its state, its store), the
     here-documents' bodies as they stand: `$TMPDIR/<name>…`, whose name cannot be or begin the name of what holds one
@@ -26493,6 +26771,7 @@ def gate_dirs_hit(runtime, payload, member):
         command = shell_command(payload.get("tool_input"))
         places = {os.path.realpath(state_base()), os.path.realpath(grant_store()), state_base(), grant_store()}
         harms = lambda code: code_acts(code) or code_places(code, places)
+        command = gate_input_out(command, call_cwd(payload)) if isinstance(command, str) else command
         text = MESSAGE_VALUE.sub(r"\1\2''", temporary_uses_out(short_code_out(edit_code_out(command, harms)[0], harms),
                                                              places)) if isinstance(command, str) else None
         named = re.compile(r"\b(?:{})\b|{}".format("|".join(GATE_DIR_VARIABLES), "|".join(
@@ -29776,7 +30055,10 @@ def main(argv) -> int:
             extra = {} if not isinstance(data, dict) else {
                 key: value for key, value in (("queued", data.get("queue")),
                                               ("holds", data.get("holds") or result.get("holds")),
-                                              ("provisional", True if data.get("provisional") else None))
+                                              ("provisional", True if data.get("provisional") else None),
+                                              ("turn", True if data.get("turn") is True else None),
+                                              ("by", preparing_conversation(runtime).get("session")
+                                               if data.get("turn") is True else None))
                 + ((("number", pull.get("number")), ("head", pull.get("head")),
                     ("pitch", pull.get("pitch") if pull.get("pitch") != "build" else None))
                    if pull and "project" not in pull else ())

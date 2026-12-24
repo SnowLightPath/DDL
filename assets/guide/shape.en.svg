@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 388" width="1032" height="388" lang="en" role="img" data-figure="shape">
+<title>The same shape, nested in two levels: a project above, DDL below. Both run from the principal to the conversations, the private source, the public release and the field, where Watch reads and raises Cards. The project’s conversation records and Field notes are DDL’s field, and the versions DDL releases reach the project’s conversations.</title>
+<style>
+:root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
+@media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
+.dd-back{fill:var(--md-sys-color-surface)}
+/* The figures: color, type and line for the classes of the inline SVGs, and nothing else.
+* One unit of a figure is one pixel at its own size, so a type size of the tokens keeps its size here. */
+.f-t {
+font-family: var(--md-ref-typeface-plain); font-size: var(--md-sys-typescale-body-medium-size);
+font-weight: var(--md-sys-typescale-body-medium-weight); letter-spacing: var(--md-sys-typescale-display-medium-tracking);
+fill: var(--md-sys-color-on-surface);
+}
+.f-h { font-size: var(--md-sys-typescale-title-medium-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+.f-b { font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
+.f-mid { text-anchor: middle; }
+.f-end { text-anchor: end; }
+.f-sub { fill: var(--md-sys-color-on-surface-variant); }
+.f-pri { fill: var(--md-sys-color-primary); }
+.f-ter { fill: var(--md-sys-color-tertiary); }
+.f-on { fill: var(--md-sys-color-on-primary); }
+.f-card { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.f-you { fill: var(--dd-layer-you); fill-opacity: 0.15; stroke: var(--dd-layer-you); stroke-width: 1.5; }
+.f-ddl { fill: var(--dd-layer-ddl-container); fill-opacity: 0.28; }
+.f-git { fill: var(--dd-layer-git-container); fill-opacity: 0.6; }
+.f-field { fill: var(--dd-layer-field-container); fill-opacity: 0.7; }
+.f-band-you { fill: var(--dd-layer-you); fill-opacity: 0.15; }
+.f-solid { fill: var(--md-sys-color-primary); }
+.f-l { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 1.5; }
+.f-l-pri { fill: none; stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.f-l-ter { fill: none; stroke: var(--md-sys-color-tertiary); stroke-width: 2; }
+.f-dash { stroke-dasharray: 5 4; }
+.f-head { fill: var(--md-sys-color-outline); }
+.f-head-pri { fill: var(--md-sys-color-primary); }
+.f-head-ter { fill: var(--md-sys-color-tertiary); }
+.f-dot { fill: var(--md-sys-color-primary); }
+.f-num circle { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-primary); stroke-width: 1.5; }
+.f-num text { fill: var(--md-sys-color-primary); }
+.f-num.is-on circle { fill: var(--md-sys-color-primary); stroke-width: 6; stroke-opacity: 0.35; }
+.f-num.is-on text { fill: var(--md-sys-color-on-primary); }
+.f-card.is-lit { stroke: var(--md-sys-color-primary); stroke-width: 3; }
+</style>
+<rect class="dd-back" x="-16" y="-16" width="1032" height="388" rx="16"/>
+<defs><marker id="h-shape-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-shape-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker><marker id="t-shape-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-ter" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<text class="f-t f-h" x="12" y="82">A project</text>
+<rect class="f-you" x="118" y="48" width="110" height="72" rx="16"/>
+<text class="f-t f-mid f-h" x="173" y="80">Principal</text>
+<text class="f-t f-mid f-sub" x="173" y="102">you</text>
+<rect class="f-ddl" x="246" y="48" width="200" height="72" rx="16"/>
+<text class="f-t f-mid f-h" x="346" y="80">Conversations</text>
+<text class="f-t f-mid f-sub" x="346" y="102">Turn, Draft, Stage, Watch</text>
+<path class="f-l" d="M231 84 H243" marker-end="url(#h-shape-en)"/>
+<rect class="f-git" x="472" y="48" width="180" height="72" rx="16"/>
+<text class="f-t f-mid f-h" x="562" y="80">Private source</text>
+<text class="f-t f-mid f-sub" x="562" y="102">code, design doc, Cards</text>
+<path class="f-l" d="M449 84 H469" marker-end="url(#h-shape-en)"/>
+<rect class="f-git" x="678" y="48" width="130" height="72" rx="16"/>
+<text class="f-t f-mid f-h" x="743" y="80">Public</text>
+<text class="f-t f-mid f-sub" x="743" y="102">its releases</text>
+<path class="f-l" d="M655 84 H675" marker-end="url(#h-shape-en)"/>
+<rect class="f-field" x="830" y="48" width="158" height="72" rx="16"/>
+<text class="f-t f-mid f-h" x="909" y="80">Field</text>
+<text class="f-t f-mid f-sub" x="909" y="102">where it is used</text>
+<path class="f-l" d="M811 84 H827" marker-end="url(#h-shape-en)"/>
+<text class="f-t f-h f-pri" x="12" y="268">DDL</text>
+<rect class="f-you" x="118" y="234" width="110" height="72" rx="16"/>
+<text class="f-t f-mid f-h" x="173" y="266">Principal</text>
+<text class="f-t f-mid f-sub" x="173" y="288">you</text>
+<rect class="f-ddl" x="246" y="234" width="200" height="72" rx="16"/>
+<text class="f-t f-mid f-h" x="346" y="266">Conversations</text>
+<text class="f-t f-mid f-sub" x="346" y="288">DDL’s conversations</text>
+<path class="f-l" d="M231 270 H243" marker-end="url(#h-shape-en)"/>
+<rect class="f-git" x="472" y="234" width="180" height="72" rx="16"/>
+<text class="f-t f-mid f-h" x="562" y="266">Private source</text>
+<text class="f-t f-mid f-sub" x="562" y="288">DDL’s own source</text>
+<path class="f-l" d="M449 270 H469" marker-end="url(#h-shape-en)"/>
+<rect class="f-git" x="678" y="234" width="130" height="72" rx="16"/>
+<text class="f-t f-mid f-h" x="743" y="266">Public</text>
+<text class="f-t f-mid f-sub" x="743" y="288">DDL’s releases</text>
+<path class="f-l" d="M655 270 H675" marker-end="url(#h-shape-en)"/>
+<rect class="f-field" x="830" y="234" width="158" height="72" rx="16"/>
+<text class="f-t f-mid f-h" x="909" y="266">Field</text>
+<text class="f-t f-mid f-sub" x="909" y="288">projects at work</text>
+<path class="f-l" d="M811 270 H827" marker-end="url(#h-shape-en)"/>
+<path class="f-l f-dash" d="M909 46 V 22 H346 V 44" marker-end="url(#h-shape-en)"/>
+<text class="f-t f-mid f-sub" x="620" y="16">Watch reads it and raises Cards</text>
+<path class="f-l f-dash" d="M909 308 V 334 H346 V 310" marker-end="url(#h-shape-en)"/>
+<text class="f-t f-mid f-sub" x="620" y="352">DDL’s Watch reads it and raises Cards</text>
+<path class="f-l-ter" d="M380 124 V 158 H909 V 230" marker-end="url(#t-shape-en)"/>
+<text class="f-t f-mid f-ter" x="640" y="150">conversation records, Field notes</text>
+<path class="f-l-pri" d="M743 232 V 196 H310 V 124" marker-end="url(#p-shape-en)"/>
+<text class="f-t f-mid f-pri" x="530" y="188">the released version arrives</text>
+</svg>

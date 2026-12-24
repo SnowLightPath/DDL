@@ -2,6 +2,10 @@
 
 どのモデルが、DDLの小さな1日を意図どおりに通せるかを、3つの形ごとに示します。強さはどれもxhighです。2026-12-23に、DDL c172f56 – b21cb8fで歩かせました。
 
+**どのモデルも歩く、同じ1日**
+
+![どのモデルにも同じ課題と同じ言葉を渡し、体験を書く、作る、直しを2つ受ける、という1日を歩かせる。終わると、ClaudeとOpenAIのモデルが1人ずつ5つの点を読み、別のモデルが品質を採点する。途中で止まると、別のモデルが記録を読み、続けるか終わるかを決める。](../../assets/benchmark/walk.ja.svg)
+
 | モデル | Aria | Sonata | Symphony |
 | --- | --- | --- | --- |
 | Claude Fable 5.2 | **動く** | **動く** | **動く** |
@@ -44,7 +48,7 @@
 | OpenAI gpt-6.1-terra | 536万 / 24万、24分 | 330万 / 17万、15分 | 2,857万 / 37万、31分 |
 | OpenAI gpt-6-luna | 493万 / 26万、12分 | 506万 / 29万、14分 | 4,536万 / 150万、1時間2分 |
 
-[結果のページを開く](../benchmarks/results-page/index.html)
+[結果のページを開く](https://snowlightpath.github.io/DDL/experience/benchmark.html#lang=ja)
 
 [モデルが作ったページ](../benchmarks/results-page/README.ja.md)
 

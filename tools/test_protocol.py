@@ -10,7 +10,8 @@ structure checks run against a minimal conforming source tree (skills/, protocol
 eighty-two mutations of it (negative tests), so each check is shown to fail on the unit it counts.
 The label check reads a small published tree of its own: the notebook's labels planted there fail,
 the examples a published file may show pass, and a path the edition leaves out is not read.
-The figures' build and the checks of its files run on a small philosophy page and two guides in the same tree.
+The figures' build and the checks of its files run on a small philosophy page and two guides in the same tree, the
+check of the pages' build on a copy of the repository's pages and their sources.
 Installation checks build dist/ in a fixture repository and exercise the installer with disposable
 homes and projects; they do not claim that either host loaded a skill, trusted a hook or displayed
 a native UI.
@@ -1585,10 +1586,10 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(self.page_errors("other.html", tokens + rule), [])
         self.assertEqual(self.page_errors("other.html", "\n" + tokens.replace("a4", "a5") + rule),
                          ["page: experience/other.html:2: the style block dd-tokens differs from "
-                          "experience/index.html's: copy that block"])
+                          "experience/index.html's: run python3 tools/pages/build.py"])
         self.assertEqual(self.page_errors("other.html", rule),
                          ["page: experience/other.html: the style block dd-tokens is missing, unlike "
-                          "experience/index.html's: copy that block"])
+                          "experience/index.html's: write an empty one and run python3 tools/pages/build.py"])
 
     def test_page_tells_a_link_from_a_load(self):
         """The page mode: the target of `<a href>` is opened by the reader and passes; a script, a stylesheet, an
@@ -1615,6 +1616,63 @@ class ProtocolTest(unittest.TestCase):
                          ["page: experience/other.html:4: a JSON block is not valid: Expecting ':' delimiter"])
         self.assertEqual(self.page_errors("other.html", tokens + "<script type=\"application/json\"></script>\n"),
                          ["page: experience/other.html:2: a JSON block is not valid: Expecting value"])
+
+    def test_page_links_point_at_a_file_and_an_id(self):
+        """The page mode: a relative link whose file is missing and a fragment no element's id carries fail by their
+        line; a link to a page beside it, to an id, to another host and one a script writes pass."""
+        tokens = "<style id=\"dd-tokens\">:root { --dd-tone: #6750a4; }</style>\n"
+        good = ("<p id=\"1日\"><a href=\"index.html#any\">A</a><a href=\"#1日\">B</a><a href=\"#1%e6%97%a5\">C</a>"
+                "<a href=\"https://example.org/x#y\">D</a></p>\n"
+                "<script>const link = '<a href=\"gone.html\">';</script>\n")
+        self.assertEqual(self.page_errors("other.html", tokens + good), [])
+        self.assertEqual(self.page_errors("other.html", tokens + good + "<a href=\"gone.html#x\">A</a>\n"
+                                                                        "<a href=\"#gone\">B</a>\n"),
+                         ["page: experience/other.html:4: no file at gone.html: correct the path or add the file",
+                          "page: experience/other.html:5: no element with the id gone: correct the link"])
+
+    def test_page_holds_each_text_in_both_languages(self):
+        """The page mode: a text without its counterpart beside it in the other language fails by its line, in either
+        language; the pairs pass, and so does a quote in its original English, in a Japanese text's pair or alone."""
+        tokens = "<style id=\"dd-tokens\">:root { --dd-tone: #6750a4; }</style>\n"
+        good = ("<p><span lang=\"ja\">図<br>と表</span> <span lang=\"en\">A figure</span></p>\n"
+                "<div><p lang=\"ja\">1</p><p lang=\"en\">1</p><ul lang=\"ja\"></ul><ul lang=\"en\"></ul></div>\n"
+                "<div><p lang=\"ja\">引用</p><p lang=\"en-US\">A quote</p></div><q lang=\"en-US\">Q</q>\n")
+        self.assertEqual(self.page_errors("other.html", tokens + good), [])
+        self.assertEqual(self.page_errors("other.html", tokens + good + "<p><span lang=\"ja\">図</span></p>\n"
+                                                                        "<p><span lang=\"en\">A figure</span></p>\n"),
+                         ["page: experience/other.html:5: a text in Japanese only: write its English after it, a span "
+                          "with lang=en",
+                          "page: experience/other.html:6: a text in English only: write its Japanese before it, a span "
+                          "with lang=ja"])
+
+    def test_page_holds_the_pages_and_their_figures_to_the_build(self):
+        """The page mode: a shared block changed in one page, the guide's document changed without a build, a changed
+        figure file and a file that is no figure each fail by file, with what to do; the tree as the build writes it
+        passes."""
+        shutil.copytree(ROOT / "experience", self.repo / "experience")
+        guide = "docs/en/design_philosophy.md"
+        for name in (guide, "docs/ja/design_philosophy.md", "docs/benchmarks/results-page/results.json"):
+            write(self.repo / name, (ROOT / name).read_text(encoding="utf-8"))
+        check_ddl.load_pages().write(self.repo)
+        page, figure = "experience/benchmark.html", "assets/guide/day.en.svg"
+        run = "differs from its sources: run python3 tools/pages/build.py"
+        cases = {"a shared block": (page, "<style id=\"dd-site\">", "<style id=\"dd-site\"> ", f"{page}: {run}"),
+                 "the guide's document": (guide, "\n## References\n", "\n## Works\n", f"experience/guide.html: {run}"),
+                 "a figure": (figure, "</svg>", " </svg>", f"{figure}: {run}")}
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_page_build(), [])
+            for case, (name, old, new, error) in cases.items():
+                with self.subTest(case):
+                    text = (self.repo / name).read_text(encoding="utf-8")
+                    self.assertIn(old, text)
+                    write(self.repo / name, text.replace(old, new))
+                    self.assertEqual(check_ddl.check_page_build(), [f"page: {error}"])
+                    write(self.repo / name, text)
+            write(self.repo / "assets/guide/old.svg", "<svg/>")
+            self.assertEqual(check_ddl.check_page_build(),
+                             ["page: assets/guide/old.svg: belongs to no figure: remove it"])
+        with mock.patch.object(check_ddl, "check_page_build", return_value=["planted"]):
+            self.assertIn("planted", check_ddl.MODES["page"][0]())
 
     # The figures' build, on a small page and two guides in the temporary tree.
 
@@ -1801,10 +1859,14 @@ class ProtocolTest(unittest.TestCase):
     def test_docs_links_point_at_a_file_and_a_heading(self):
         """The docs mode: a relative link or image whose file is missing, an anchor that names no heading of its
         Markdown file and an image without an alt text fail by document and line; an anchor in Japanese, a repeated
-        heading's `-1`, a directory and a URL pass, and code and the benchmark's results page are not read."""
+        heading's `-1`, a directory, a URL and a page's address on the public site pass, and code is not read. A
+        relative link to an HTML file, whose source GitHub would show, fails, and so does an address on the site with
+        no file here."""
         write(self.repo / "docs/ja/b.md", "# 1日と Turn（昼）\n\n## Same\n\n## Same\n")
         write(self.repo / "assets/a.svg", "<svg/>")
-        write(self.repo / "docs/benchmarks/results-page/README.md", "[a](./gone.md)\n")
+        write(self.repo / "experience/guide.html", "<!doctype html>")
+        site = "https://snowlightpath.github.io/DDL/"
+        write(self.repo / "README.md", f"[a]({site}experience/guide.html#lang=ja) [b]({site})\n")
         good = ("[a](./b.md#1日と-turn昼) [b](b.md#same-1) [c](../ja/) [d](#here) [e](https://example.org/x#y) "
                 "[f](b.md#1%e6%97%a5%e3%81%a8-turn%e6%98%bc)\n![図](../../assets/a.svg)\n`[g](gone.md)`\n"
                 "```\n![](gone.svg)\n```\n")
@@ -1820,6 +1882,13 @@ class ProtocolTest(unittest.TestCase):
                 "link: docs/ja/a.md:11: no heading for #there in this document: correct the anchor",
                 "link: docs/ja/a.md:12: an image has no alt text: say what it shows",
                 "link: docs/ja/a.md:12: no file at gone.html: correct the path or add the file"])
+            write(self.repo / "docs/ja/a.md", "# Here\n")
+            write(self.repo / "README.md", f"[a](./experience/guide.html)\n[b]({site}experience/gone.html#lang=en)\n"
+                                            f"[c]({site}experience/)\n")
+            self.assertEqual(check_ddl.check_doc_links(), [
+                f"link: README.md:1: GitHub shows the source of ./experience/guide.html: link to it under {site}",
+                f"link: README.md:2: no file here for {site}experience/gone.html: correct the path or add the file",
+                f"link: README.md:3: no file here for {site}experience/: correct the path or add the file"])
         with mock.patch.object(check_ddl, "check_doc_links", return_value=["planted"]):
             self.assertIn("planted", check_ddl.check_docs())
 

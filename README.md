@@ -4,9 +4,9 @@
 
 Design-Doc Loop (DDL) gives people and coding agents a shared `design.md`: the experience to build, the decisions that bind it, and the checks that show it works. Use the loop wherever it helps; the commands are optional.
 
-To see the whole workflow and a day of a project and of DDL, open [`experience/index.html`](./experience/index.html) in a browser on a computer; the page is not made for phone screens. To see where the ideas come from and how they became rules and mechanisms, open [`experience/philosophy.html`](./experience/philosophy.html), or read the [extended guide](./docs/en/design_philosophy_extended.md).
+![You say what you want, the agent writes the experience, and what you agree to goes into design.md; it builds from an approved plan, fixes what bothers you, and your OK closes the work](./assets/loop.en.svg)
 
-![Design-Doc Loop overview](./assets/main.webp)
+Four pages show the rest: the [guide](https://snowlightpath.github.io/DDL/experience/guide.html), the [workflow](https://snowlightpath.github.io/DDL/experience/index.html) step by step (on a computer), the [ideas](https://snowlightpath.github.io/DDL/experience/philosophy.html), and the [benchmark](https://snowlightpath.github.io/DDL/experience/benchmark.html).
 
 ## Install
 
@@ -19,7 +19,7 @@ bash DDL/bin/install.sh
 
 In the Codex GUI, DDL keeps its question open and waits for your answer.
 
-DDL's model table ([English](./docs/model-table.md), [日本語](./docs/ja/model-table.md)) says which models work as Aria, Sonata and Symphony; see [the pages they built](./docs/benchmarks/results-page/).
+DDL's model table ([English](./docs/model-table.md), [日本語](./docs/ja/model-table.md)) says which models work as Aria, Sonata and Symphony; the benchmark page shows what they built.
 
 ## First command
 

@@ -75,7 +75,7 @@ Only DDL's Watch builds the model table ([English](../model-table.md), [日本�
 4. A step that used its window or three lines is judged from the record by a model of the other host: it goes on, takes one line (counted in the table), or ends.
 5. That host also reads a passed day, read-only, and answers five points, each quoting a line kept in `.ddl/table/` (`table show`): works when all held, else departs from intent. Word checks only count.
 6. Open one Card per DDL cause; after its fix, walk again only the pairs it failed.
-7. `table publish` writes both sheets and `docs/benchmarks/results-page/`: a row per model, a column per way, no quote.
+7. `table publish` writes both sheets, `docs/benchmarks/results-page/` and `experience/benchmark.html`: a row per model, a column per way, no quote.
 
 ## Runtime boundaries
 
@@ -141,10 +141,11 @@ Checks run through the gate's `validate`, skipping one whose inputs (its scopes'
 |---|---|---|
 | `python3 -I tools/check_ddl.py source` | The maintained sources: commands, Phase 0 lines, directives, the entry and Reading map, the fixed sections of operations and implementations, literal strings, tool names outside `hosts/`, repeated sentences, and the pinned rules and adapter lines (core rules compared word for word; a rule changed on purpose changes its pin in the same commit) | `SOURCE_OK` |
 | `python3 -I tools/check_ddl.py dist` | The generated trees, built in memory: the folded Host and Implementation sections, no `hosts/` directory, links resolving inside each skill, gate copies equal to `tools/`, pinned adapter lines, byte budgets and each command's derived reading lists, the Turn route and the execution total, and Aria's copy (whole parts only) within its budgets; `dist/` on disk equals them | `DIST_OK` |
-| `python3 -I tools/check_ddl.py docs` | Language pairs, glossary, current names and paths, byte budgets, links and pictures inside `docs/`, each cited work's kind and date checked, the figures (next row); in published files, labels and private patterns | `DOCUMENTS_OK` |
-| `python3 tools/figures/build.py --check` | `assets/philosophy/` and the extended guides' tables of works and ideas equal what `experience/philosophy.html` generates (without `--check` it writes them) | exit 0 |
-| `python3 -I tools/check_ddl.py page` | The pages under `experience/`: colour and type only in the `dd-tokens` style block both share, no notebook label; in `index.html` every scene title, a Sentinel (`data-sentinel`) for every step without a roadmap mark, its dictionary's pairs in the Japanese glossary | `PAGE_OK` |
-| `python3 tools/build.py --check` | `dist/` matches what the sources generate, file by file | exit 0 |
+| `python3 -I tools/check_ddl.py docs` | Language pairs, glossary, current names and paths, byte budgets, links and pictures (`README.md` too), each cited work's kind and date checked, the figures (next row); in published files, labels and private patterns | `DOCUMENTS_OK` |
+| `python3 tools/figures/build.py --check` | `assets/philosophy/` and the extended guides' tables equal what `experience/philosophy.html` generates | exit 0 |
+| `python3 tools/pages/build.py --check` | The pages' shared parts, the guide's text, the benchmark's results and the other figures equal their sources | exit 0 |
+| `python3 -I tools/check_ddl.py page` | The pages under `experience/`: the previous row, links, both languages, colour and type only in the shared `dd-tokens` block, no notebook label; in `index.html` every scene title, a Sentinel (`data-sentinel`) for every step without a roadmap mark, its dictionary's pairs in the Japanese glossary | `PAGE_OK` |
+| `python3 tools/build.py --check` | `dist/` matches what the sources generate | exit 0 |
 | `python3 -I tools/test_protocol.py` | The check scripts themselves: link walks, build and install round-trips, a minimal conforming tree, and a negative case for each structure, `run`, `flow`, `turn` and pinned-rule check | all tests OK |
 | `python3 -I tools/test_ddl_gate.py` | The gate through simulated dispatch and throwaway repositories: reading records, preparing and proving questions, ledger events, `report` lines, the outline, a seeded random walk (`DDL_WALK_SEEDS` replaces the seeds) | all tests OK |
 | `python3 tools/ddl_gate.py validate --rules --diff main` | The gate's rules (`tools/fixtures/rulings/gate-rules.md`) in every case of its decision table, with each break's smallest case and each decision unlike main's | `RULES_OK` |
@@ -158,10 +159,10 @@ Doctor's start-up section prints one line per material with its bytes and limit;
 
 The static checks count the specification's units; they do not show that content is complete or that a model follows the protocol. The pins and reading lists are a tripwire for the core rules, not a proof: a contradicting sentence outside a closed section, a reading sentence deleted or reworded into a citation, or finer negation and quotation pass them, and show in the Git review's diff for the adversarial reviewer.
 
-Confirm a change to a command, the protocol or the gate on both real hosts: `python3 tools/walk_hosts.py` types your lines there and records the result. Read [what they taught](real-hosts.md) before building and before testing.
+Confirm a change to a command, the protocol or the gate on both real hosts: `python3 tools/walk_hosts.py` types your lines there and records the result. Read [what they taught](real-hosts.md) before building and testing.
 
 ## Documentation and translation
 
-Keep the English/Japanese philosophy pairs aligned in meaning, heading structure and examples. Each document links to its Git history, which is the public edition's: one commit per publication after the inherited history; do not duplicate it in the text. Maintainers and translation agents use the [Japanese terminology reference](../ja/GLOSSARY.md); command and skill instructions remain English except for literal artifact text, examples and glossary data.
+Keep the English/Japanese philosophy pairs aligned in meaning, headings and examples. GitHub shows HTML as source: link to a page on the public DDL's Pages site (`main`, root; a release updates it). Each document links to its Git history, the public edition's (one commit per publication); do not repeat it. Use the [Japanese terminology reference](../ja/GLOSSARY.md); command and skill instructions remain English except for literal artifact text, examples and glossary data.
 
 [Documentation](../README.md) · [Project README](../../README.md)

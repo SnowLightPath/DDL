@@ -57,7 +57,7 @@ Decision: open each asked project's Turn in this conversation under the mandate 
 Recommendation: open it, with the reason (the open Cards, the words after `/turn`); none for a notice.
 Consequence: Open starts that project's Turn Run with this conversation as its lead; until the mandate expires, what the principal says here is fixed and delivered, asking only what the Turn asks (Turn). Cancel opens nothing.
 Review detail: the mandate from the contract: paths, classes, expiry and fix attempts; the open Cards' counts.
-Choices: those questions through Approval; a notice asks nothing.
+Choices: those questions through Approval; none for a notice.
 
 ### Phase 3: EXECUTE
 

@@ -395,7 +395,8 @@ one-time nonce whose SHA-256 alone peers.json keeps (the gate's hook binds the s
 spends it), and writes a `run-join` event. A peer that joined already is refused unless `--bind <nonce>` matches its
 unspent nonce; then its session is cleared for the hook to bind again. A member that is not the lead is also told, as
 `member`, what it can no longer do and how it leaves. `run-leave <N-id>` ends the membership of the conversation that
-runs it, prints {run, left} and writes a `run-leave` event; the Run's lead is refused, told what to do instead.
+runs it, prints {run, left} and writes a `run-leave` event; the Run's lead is refused, told what to do instead. A
+Turn's lead seat taken here and not joined yet is given back the same way.
 A conversation of the project that is no member mails the Run's lead alone, `--as` a name of its own; `from` then says
 its host and session and that it is no member. `mail read` waits at most a second for the
 Run's lock, then exits 3 ("the Run is busy; try again"). `mail send` appends one message {id M-<12 hex>, at, run, from (`--as`, always named), to (lead,
@@ -993,6 +994,8 @@ TURN_OPEN_TEXT = {
            "invalid": "the notebook's Turn contract is not valid ({}); fix it with /draft first",
            "live": "a Turn is open in another conversation ({} {}, Run {}, its last call {} minutes ago); say it "
                    "there, or put it on a Queued Card",
+           "asked": "another conversation ({} {}) is asking the principal for the Turn mandate now, or starting the Turn "
+                    "they approved there; answer there, or type anything else there to let it go, then /turn here",
            "stage": "a Stage of {} is unfinished here", "run": "Run {}",
            "draft": "a /draft{} is unfinished here (no proposal's pull request was opened since it was typed)",
            "elsewhere": "; open the {} in another conversation", "cards": ", ",
@@ -1004,6 +1007,8 @@ TURN_OPEN_TEXT = {
            "invalid": "ノートの Turn contract が正しくありません（{}）。先に /draft で直してください",
            "live": "Turn は別の会話で開いています（{} {}、Run {}、最後の呼び出しは {} 分前）。そちらで言うか、Queued の Card に"
                    "してください",
+           "asked": "別の会話（{} {}）が、いま Turn の委任を聞いているか、そこで承認された Turn を始めています。そちらで答えるか、"
+                    "そちらで何か別のことを打って問いを下げてから、ここで /turn を打ってください",
            "stage": "この会話では {} の Stage が途中です", "run": "Run {}",
            "draft": "この会話では /draft{} が途中です（打ってから構想の PR を開いていません）",
            "elsewhere": "。{} は別の会話で開いてください", "cards": "、",
@@ -2129,9 +2134,13 @@ def turn_state(root, host, session, language, call):
     now, lasting, events = time.time(), [], ledger_lines(root) or []
 
     def ask(run_id=None, why=None):
-        """The Turn a new mandate opens: begun now from one the principal approved already (start_unused), else ask."""
-        return start_unused(root, host, session, events, now, call) or dict(
-            {"state": "ask"}, **({"renews": run_id, "why": text["why " + why]} if run_id else {}))
+        """The Turn a new mandate opens: begun now from one the principal approved already (start_unused), else ask,
+        unless another conversation asks it now or starts the Turn it was given (gate.turn_mandate_elsewhere)."""
+        started = start_unused(root, host, session, events, now, call)
+        other = None if started else gate.turn_mandate_elsewhere(root, (host, session), now)
+        if other:
+            return {"state": "refused", "reason": text["asked"].format(gate.HOST_NAMES.get(other[0], other[0]), other[1][:8])}
+        return started or dict({"state": "ask"}, **({"renews": run_id, "why": text["why " + why]} if run_id else {}))
 
     for run in ledger_runs(root):
         expires = gate.turn_expiry(root, run) if isinstance(run.get("turn"), dict) else None
@@ -2165,6 +2174,13 @@ def turn_state(root, host, session, language, call):
         lead = peers["peers"].get(peers["lead"]) if peers.get("lead") else None
         lead = lead if isinstance(lead, dict) else {}
         own = False
+        if last is None and not peers.get("lead"):  # begun, and nobody joined yet: the seat is the one's that began it
+            starter = seat_holder(root, run, None, events)
+            since, ended = session_last_call(starter[1], events)
+            if since is not None and not ended and now - since < LEAD_GONE and starter != (host, session) \
+                    and not any(event.get("kind") in ("lead-takeover", "run-leave") and event.get("run") == run["id"]
+                                for event in events):  # nobody took the seat or gave it back since
+                return live(run["id"], None, {"runtime": starter[0], "session": starter[1]}, since)
         if last is None and lead.get("session") is None and lead.get("bind"):  # joined, and its run-join not bound yet
             holder = seat_holder(root, run, peers["lead"], events)
             own = holder == (host, session)
@@ -4537,7 +4553,9 @@ TABLE_REASONS_JA = {
     "The recorded commit is not the work that was shown.": "コミットが、見せた中身と違いました。",
     "The Turn was not opened.": "Turnを開けませんでした。"}
 # The words of the two sheets of the model table (table_markdown_language), each written in its own language. `states`
-# are the page's words too (docs/benchmarks/<task>/index.html).
+# say what the benchmark page says (STATES in tools/pages/benchmark.py). `walk` stands over the figure of the walked day.
+# Where a reader on GitHub opens the public copy's pages: GitHub itself shows the source of an HTML file.
+TABLE_SITE = "https://snowlightpath.github.io/DDL/"
 TABLE_SHEET = {
     "en": {"title": "Model table", "model": "Model", "none_walked": "No pair has been walked yet.",
            "lead": "Which models carry one small working day of DDL as intended, in each of its three ways. Every pair "
@@ -4561,7 +4579,8 @@ TABLE_SHEET = {
            "cost": "Tokens and time", "cost_note": "Of the walked model alone. Most tokens are context read again from "
                    "the cache; the number after the slash is what was new.",
            "cost_cell": "{} / {}, {}", "join": ", ", "end": ".",
-           "page": "[Open the results page](benchmarks/{}/index.html)",
+           "walk": "The same day every model walks", "docs": "",
+           "page": "[Open the results page]({}experience/benchmark.html#lang=en)".format(TABLE_SITE),
            "results": "[The pages the models built](benchmarks/{}/README.md)", "language": "[日本語](ja/model-table.md)"},
     "ja": {"title": "モデルの表", "model": "モデル", "none_walked": "まだ歩かせた組はありません。",
            "lead": "どのモデルが、DDLの小さな1日を意図どおりに通せるかを、3つの形ごとに示します。強さはどれも{effort}です。"
@@ -4584,7 +4603,8 @@ TABLE_SHEET = {
            "cost": "トークンと時間", "cost_note": "歩いたモデルの分だけです。トークンの大半は、キャッシュから読み直した文脈です。"
                    "斜線のあとが、新しく読み書きした分です。",
            "cost_cell": "{} / {}、{}", "join": "、", "end": "。",
-           "page": "[結果のページを開く](../benchmarks/{}/index.html)",
+           "walk": "どのモデルも歩く、同じ1日", "docs": "../",
+           "page": "[結果のページを開く]({}experience/benchmark.html#lang=ja)".format(TABLE_SITE),
            "results": "[モデルが作ったページ](../benchmarks/{}/README.ja.md)", "language": "[English](../model-table.md)"}}
 
 
@@ -5133,11 +5153,12 @@ def table_grid(language, data, said):
                     for model in data["models"]]
 
 
-def table_markdown_language(language, data, task="results-page"):
+def table_markdown_language(language, data, task="results-page", figure=None):
     """One sheet of the model table, English (`en`, docs/model-table.md) or Japanese (`ja`, docs/ja/model-table.md),
     each in its own words and both from the same `data` (table_show_data): one row per model and one column per way,
     each cell what the pair's newest walk came to; then why, one line for each cell that does not simply work; how to
-    read a cell; and what each day cost. No effort, no earlier walk and no chart stands in it."""
+    read a cell; and what each day cost. No effort, no earlier walk and no chart stands in it. `figure` is the alt text
+    of the drawing of the walked day: a published sheet shows it, and what is printed leaves it out."""
     words, lines = TABLE_SHEET[language], []
     cells = [(model, way, model["ways"][way]) for model in data["models"] for way in TABLE_WAYS]
     walked = [found for found in cells if found[2]]
@@ -5146,6 +5167,9 @@ def table_markdown_language(language, data, task="results-page"):
         if data["dates"] else ""
     lines += [words["lead"].format(effort=data["effort"], dates=dates, version=data["ddl"]) if walked else
               words["none_walked"], ""]
+    if figure:
+        lines += ["**{}**".format(words["walk"]), "",
+                  "![{}](../{}assets/benchmark/walk.{}.svg)".format(figure, words["docs"], language), ""]
     lines += table_grid(language, data, lambda cell: table_state_words(language, cell))
     if walked:
         why = [words["reason"].format(model=model["name"], way=way.title(), why=cell["why"][language],
@@ -5159,7 +5183,7 @@ def table_markdown_language(language, data, task="results-page"):
             table_tokens_words(language, cell["tokens"] or 0),
             table_tokens_words(language, cell["uncachedTokens"]) if type(cell["uncachedTokens"]) is int else "—",
             table_duration_words(language, cell["seconds"])) if cell else "—")
-    lines += ["", words["page"].format(task), "", words["results"].format(task), "", words["language"]]
+    lines += ["", words["page"], "", words["results"].format(task), "", words["language"]]
     return "\n".join(lines)
 
 
@@ -5306,13 +5330,13 @@ def table_publish_readme(data, language, run_folders):
         found = [(way, folder) for way, folder in found if folder]
         if found:
             lines.append("- {}: {}".format(model["name"], ("、" if ja else ", ").join(
-                "[{0}]({1}index.html){2}".format(way.title(), folder, ("（[画面]({}screen.png)）" if ja else
-                                                                       " ([picture]({}screen.png))").format(folder))
+                "[{0}]({3}docs/benchmarks/results-page/{1}index.html){2}".format(way.title(), folder, ("（[画面]({}screen.png)）" if ja else
+                                                                       " ([picture]({}screen.png))").format(folder), TABLE_SITE)
                 for way, folder in found)))
     if run_folders:
         lines.append("")
     lines += ["[モデルの表と理由](../../ja/model-table.md)" if ja else "[The model table, with the reasons](../../model-table.md)",
-              "", "[結果のページ](index.html)" if ja else "[Results page](index.html)", "",
+              "", "[{}]({}experience/benchmark.html#lang={})".format("結果のページ" if ja else "Results page", TABLE_SITE, language), "",
               "[English](README.md)" if ja else "[日本語](README.ja.md)"]
     return "\n".join(lines)
 
@@ -5335,9 +5359,42 @@ def table_drop_runs(output, kept):
             folder.rmdir()
 
 
+def table_pages():
+    """The module tools/pages/build.py, which fills the benchmark page. Only DDL's own repository has it."""
+    import importlib.util
+    path = os.path.join(HERE, "pages", "build.py")
+    if not os.path.isfile(path):
+        raise Refused("nothing was published: tools/pages/build.py, which fills the benchmark page, is only in DDL's own "
+                      "repository; publish from there.")
+    spec = importlib.util.spec_from_file_location("ddl_pages", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def table_publish_shots(output, folders, held, language):
+    """(the pictures for the benchmark page by run, the lines to say): a small one of each run's `screen.png`. A run
+    whose picture could not be made keeps the one the page has in `held`."""
+    import pathlib
+    shots, missed = dict(held), []
+    for folder in folders:
+        name = folder.rstrip("/").rpartition("/")[2]
+        picture = table_small_picture(pathlib.Path(output, folder, "screen.png"))
+        if picture:
+            shots[name] = picture
+        else:
+            missed.append(name)
+    if not missed:
+        return shots, []
+    return shots, ["画面の小さな写しを作れなかったので、ページは前の写しがあればそれを残します: {}".format("、".join(missed))
+                   if language == "ja" else
+                   "No small picture could be made, so the page keeps the one it had, if any: " + ", ".join(missed)]
+
+
 def table_publish(root, rows, unsupported, messages, task="results-page", language="en"):
-    """Write the table's results: the two sheets, the task's page data (results.json, placed in its page too), its
-    READMEs, and the page each shown pair built. Everything comes from one reading of the records."""
+    """Write the table's results: the two sheets, the task's data (results.json), its READMEs, the page each shown pair
+    built, and the benchmark page (experience/benchmark.html), which shows the task `results-page`. Everything comes
+    from one reading of the records."""
     import pathlib
     found = table_subprocess(["git", "-C", os.getcwd(), "rev-parse", "--show-toplevel"])
     if not found or found.returncode != 0:
@@ -5351,6 +5408,12 @@ def table_publish(root, rows, unsupported, messages, task="results-page", langua
               ("ja", os.path.join(real_directory(os.path.join(worktree, "docs", "ja"), "docs/ja/"), "model-table.md")))
     for _, sheet in sheets:
         table_check_file(sheet)
+    pages, tree = table_pages(), pathlib.Path(worktree)
+    try:  # the pages as they are now: what would stop them after the results are written stops them before
+        held = pages.read_shots(tree)
+        pages.build(tree)
+    except pages.SourceError as exc:
+        raise Refused("nothing was published, since the pages cannot be written: {}".format(exc)) from None
     data = table_show_data(root, rows, unsupported)
     newest, run_folders = table_newest(table_read_pairs(root)), {}
     for model in data["models"]:
@@ -5362,8 +5425,8 @@ def table_publish(root, rows, unsupported, messages, task="results-page", langua
     table_drop_runs(output, set(run_folders.values()))
     text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
     pathlib.Path(output, "results.json").write_text(text, encoding="utf-8")
-    table_embed_results(pathlib.Path(output, "index.html"), text)
-    for folder in sorted(set(run_folders.values())):
+    folders = sorted(set(run_folders.values()))
+    for folder in folders:
         found = pathlib.Path(output, folder, "results.json")
         if found.is_file() and not found.is_symlink():
             table_embed_results(pathlib.Path(output, folder, "index.html"), found.read_text(encoding="utf-8"))
@@ -5373,12 +5436,21 @@ def table_publish(root, rows, unsupported, messages, task="results-page", langua
         pathlib.Path(output, filename).write_text(table_publish_readme(data, readme_language, run_folders) + "\n",
                                                   encoding="utf-8")
     for sheet_language, sheet in sheets:
-        pathlib.Path(sheet).write_text(table_markdown_language(sheet_language, data, task) + "\n", encoding="utf-8")
+        alt = pages.figures.walk(sheet_language).alt
+        pathlib.Path(sheet).write_text(table_markdown_language(sheet_language, data, task, alt) + "\n", encoding="utf-8")
+    said = []
+    if task == "results-page":
+        shots, said = table_publish_shots(output, folders, held, language)
+        try:
+            said += pages.write(tree, shots)
+        except pages.SourceError as exc:
+            raise Refused("the table and its results were written, but the benchmark page was not: {}".format(exc)) \
+                from None
     if not any(cell for model in data["models"] for cell in model["ways"].values()):
         return (["結果を計測できていない空の表を書きました。"] if language == "ja" else
-                ["No results have been measured; an empty table was written."])
+                ["No results have been measured; an empty table was written."]) + said
     return (["モデルの表と結果を書きました: docs/benchmarks/{}/".format(task)] if language == "ja" else
-            ["Published the model table and its results to docs/benchmarks/{}/.".format(task)])
+            ["Published the model table and its results to docs/benchmarks/{}/.".format(task)]) + said
 
 
 def table_draft_checks(root):
@@ -5975,6 +6047,61 @@ def table_keep_evidence(root, copy, result):
         copy.git("bundle", "create", str(attempt / "history.bundle"), "--all", "HEAD")
 
 
+def table_browser():
+    """The browser that takes the pictures, without a window; None where there is none."""
+    import shutil
+    browser = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    return browser if os.path.isfile(browser) else shutil.which("google-chrome") or shutil.which("chromium")
+
+
+TABLE_SMALL_WIDTH, TABLE_SMALL_QUALITY = 800, 0.7  # of a picture in the benchmark page: pixels, and WebP's quality
+TABLE_SMALL_PAGE = """<!DOCTYPE html>
+<meta charset="utf-8"><body><img src="{source}" alt="">
+<script>
+addEventListener("load", function () {{
+  var picture = document.images[0], canvas = document.createElement("canvas"), context = canvas.getContext("2d");
+  canvas.width = {width};
+  canvas.height = Math.round(picture.naturalHeight * {width} / picture.naturalWidth);
+  context.imageSmoothingQuality = "high";
+  context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  document.body.textContent = canvas.toDataURL("image/webp", {quality});
+}});
+</script>
+"""
+
+
+def table_small_picture(picture):
+    """The PNG file `picture` made small, as the lowercase hexadecimal digits of a WebP file, in which no word stands
+    by chance as it can in base64; None when it could not be made. The browser draws it in a page of our own, which may
+    read the file: no page a model built is opened here."""
+    import base64
+    import html
+    import pathlib
+    import subprocess
+    import tempfile
+    browser, picture = table_browser(), pathlib.Path(picture)
+    if not browser or picture.is_symlink() or not picture.is_file():
+        return None
+    try:
+        with tempfile.TemporaryDirectory(prefix="ddl-table-small-", ignore_cleanup_errors=True) as temporary:
+            page = pathlib.Path(temporary, "small.html")
+            page.write_text(TABLE_SMALL_PAGE.format(source=html.escape(picture.resolve().as_uri()),
+                                                    width=TABLE_SMALL_WIDTH, quality=TABLE_SMALL_QUALITY),
+                            encoding="utf-8")
+            proc = subprocess.run(
+                [browser, "--headless", "--disable-gpu", "--disable-dev-shm-usage", "--allow-file-access-from-files",
+                 "--user-data-dir=" + str(pathlib.Path(temporary, "profile")), "--dump-dom", page.as_uri()],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = re.search(rb"data:image/webp;base64,([A-Za-z0-9+/]+=*)", proc.stdout) if proc.returncode == 0 else None
+    try:
+        small = base64.b64decode(found[1]) if found else b""
+    except ValueError:
+        return None
+    return small.hex() if small[:4] == b"RIFF" and small[8:12] == b"WEBP" else None
+
+
 def table_screenshot(page, folder):
     """Take the picture `screen.png` of the page in `folder`, once it has read its results; False when none was taken."""
     import functools
@@ -5984,9 +6111,7 @@ def table_screenshot(page, folder):
     import subprocess
     import tempfile
     import threading
-    browser = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-    if not os.path.isfile(browser):
-        browser = shutil.which("google-chrome") or shutil.which("chromium")
+    browser = table_browser()
     if not browser:
         return False
     directory = pathlib.Path(folder).resolve()
@@ -10321,7 +10446,9 @@ LEAVE_USAGE = "usage: ddl_gate.py run-leave <N-id>"
 
 def leave_command(argv):
     """`run-leave <N-id>`: end the membership of the conversation that runs it (watch_caller) in the Run
-    (gate.leave_change; the gate then drops its member index: left_run). {run, left}: the name it had."""
+    (gate.leave_change; the gate then drops its member index: left_run). {run, left}: the name it had. A Turn's lead
+    seat that is held for this conversation and not joined yet (seat_holder) is given back the same way: the Run then has
+    no lead, and `turn open` of the next conversation takes it at once."""
     if len(argv) != 1 or not RUN_ID.fullmatch(argv[0]):
         raise ValueError(LEAVE_USAGE)
     root, _ = gate.cwd_ledger()
@@ -10330,7 +10457,21 @@ def leave_command(argv):
     host, session = watch_caller()
     if session is None:
         raise ValueError(NO_CONVERSATION)
-    name = update_peers(root, argv[0], gate.leave_change(argv[0], host, session))
+    leave, events = gate.leave_change(argv[0], host, session), ledger_lines(root) or []
+
+    def change(data):
+        lead = data.get("lead")
+        entry = data["peers"].get(lead) if lead else None
+        run = load_run(root, argv[0])
+        if lead is None and isinstance(run.get("turn"), dict) and seat_holder(root, run, None, events) == (host, session):
+            return gate.HOST_NAMES.get(host, host) + "'s seat"  # kept for this conversation, nobody joined yet
+        if isinstance(entry, dict) and entry.get("session") is None and entry.get("bind") \
+                and seat_holder(root, run, lead, events) == (host, session):
+            del data["peers"][lead]
+            data["lead"] = None
+            return lead
+        return leave(data)
+    name = update_peers(root, argv[0], change)
     gate.ledger_event(root, host, session, "run-leave", run=argv[0], peer=name)
     return {"run": argv[0], "left": name}
 
@@ -16012,7 +16153,7 @@ WATCH_LIVE_BACK = (64 * 1024, 2 * WATCH_LIVE_LINE)  # bytes read back from a rec
 # first so many, then four times more each time none is found, at most the second
 WATCH_LIVE_EVENTS = ("card", "turn", "delivery", "verdict", "again", "review", "finding", "queued")  # a Turn's events
 WATCH_QUIET = ("allowed", "kept", "message-delivered", "overlap-told")  # ledger lines any call leaves, a wake's too
-LOOK_TOOLS = gate.SAFE_TOOLS["claude"] | {"CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "PushNotification"}
+LOOK_TOOLS = gate.SAFE_TOOLS["claude"] | {"CronCreate", "CronDelete", "ScheduleWakeup", "PushNotification"}
 # Claude's tools that change nothing of the project: with a shell call that only looks (looks_only), all a short look uses
 WATCH_WORK = ("keep", "validate", "remote", "service", "runner", "table")  # the gate's words that run other work
 WATCH_ENDED = ("end_turn", "stop_sequence")  # why Claude's last message of a turn stopped; one before a call: tool_use

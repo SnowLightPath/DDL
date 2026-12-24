@@ -6,7 +6,7 @@ AI coding tools now have memories of their own. Even so, what a tool remembers i
 
 The rows are six streams of research and the columns are the periods. The column at the right edge is what DDL takes from that stream.
 
-The main content of §1 to §6 is on [the page on the ideas behind DDL](../../experience/philosophy.html), opened in a browser, where you follow it by pressing the figures. The detailed explanations of the state model, of design-code alignment, and of the day and the Turn are in this guide.
+The main content of §1 to §6 is on [the page on the ideas behind DDL](https://snowlightpath.github.io/DDL/experience/philosophy.html#lang=en), opened in a browser, where you follow it by pressing the figures. The detailed explanations of the state model, of design-code alignment, and of the day and the Turn are in this guide.
 
 For everyday use, start with the [core guide](./design_philosophy.md) or the [Claude](../../hosts/claude/README.md) and [Codex](../../hosts/codex/README.md) setup guides.
 
@@ -1322,11 +1322,11 @@ Every project fixes its product from its own field. DDL fixes the workflow itsel
 Between the layers, six things always hold. Each has a Sentinel that is run before DDL is delivered.
 
 1. Conversations and approvals never leave this machine. Code and the design doc are kept in the private source and on this machine. A remote machine is handed only a throwaway copy of the code, and only when the plan names it.
-2. Only what the principal released reaches the public.
+2. Only what the principal released, and the Field notes a person read in full and sent under their own name, reach the public.
 3. A project's Watch reads the records of use and the project's own conversations, and writes Cards only in its own private source.
-4. DDL's Watch only reads the projects' conversations and the Field notes people send, as data. On the public repository Watch writes only a receipt label. That DDL's Cards carry no project's content is a rule, and the gate's scan helps to keep it.
+4. DDL's Watch only reads, as data, the conversations of the projects it names on the same machine and the Field notes people send. On the public repository Watch writes only a receipt label. That DDL's Cards carry no project's content is a rule, and the gate's scan helps to keep it.
 5. Except on the machine where DDL is made, the DDL a project's conversations receive is only a released version.
-6. What goes out from a project to the public DDL is only a Field note that the project's person read in full and sent under their own name. On the same machine, DDL's Watch also reads the conversations of the projects it names.
+6. Every conversation knows the time in the principal's clock.
 
 ### 5.2 Three Loops
 
@@ -1354,7 +1354,7 @@ When the principal, using the result, tells the Turn "this is wrong here", the r
 
 ### 5.4 The Day and the Turn
 
-Every project that runs on DDL has the same day: in the morning the principal decides pitches, in the daytime the principal's Turn fixes what the principal says, the principal releases when ready, and at night Watch and the Turn prepare the next morning's pitches. The [experience page](../../experience/index.html), opened in a browser, shows this day step by step.
+Every project that runs on DDL has the same day: in the morning the principal decides pitches, in the daytime the principal's Turn fixes what the principal says, the principal releases when ready, and at night Watch and the Turn prepare the next morning's pitches. The [experience page](https://snowlightpath.github.io/DDL/experience/index.html#lang=en), opened in a browser, shows this day step by step.
 
 The Turn is DDL's second loop. A Stage writes and then builds; a Turn learns by use. A machine check shows only that the work agrees with its maker's premises, so what use teaches stays unknown until use. The Turn's concepts keep their English names in every language ([glossary](../ja/GLOSSARY.md)). A Turn's Stage is not a Direction stage, and a Turn, capitalized, is not an agent's turn. The detailed rules are in the [Turn operation](../../protocol/turn.md); this section gives the flow of the day and the reasons for it.
 
@@ -1448,7 +1448,7 @@ What DDL got wrong does not become the project's Card, since the project cannot 
 
 Watch is a conversation left open, woken by the host's scheduling. There is no resident program. Codex cannot wake itself, so a Claude conversation holds the standing Turn and Watch.
 
-The night Turn takes Queued Cards and carries each through a branch, commits, review and checks up to its pull request, but it does not merge and does not ask. Everything waits for the morning brief, and the day begins again. When too many pull requests wait, it takes no new Card and only keeps bringing main into the waiting ones and checking them again.
+The night Turn takes Queued Cards and carries each through a branch, commits, review and checks up to its pull request, but it does not merge and does not ask. Everything waits for the morning brief, and the day begins again. However many pull requests wait, it takes the next Card, and puts small related fixes in one pull request.
 
 #### The Turn Contract
 

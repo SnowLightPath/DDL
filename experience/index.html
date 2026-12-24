@@ -27,6 +27,7 @@
   --md-ref-typeface-brand: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
   --md-ref-typeface-plain: "Google Sans Flex", "Roboto", "Noto Sans JP", system-ui, -apple-system, "Hiragino Sans", sans-serif;
   --dd-icon-font: "Material Symbols Rounded";
+  --dd-mono-font: ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK JP", monospace;
 
   /* Type scale: one role per kind of text; the emphasized weights below are M3 Expressive's */
   --md-sys-typescale-display-large-font: var(--md-ref-typeface-brand);
@@ -285,6 +286,17 @@
   --md-sys-color-shadow: #000000;
   --dd-fill-you: #367eff;
   --dd-on-fill-you: #ffffff;
+  /* The states of a day a model walked: the word and its ground */
+  --dd-state-works: #0b5a32;
+  --dd-state-works-container: #d6f1de;
+  --dd-state-helped: #1b4788;
+  --dd-state-helped-container: #d9e7ff;
+  --dd-state-departs: #744000;
+  --dd-state-departs-container: #fde7c6;
+  --dd-state-fails: #9b0f36;
+  --dd-state-fails-container: #ffdce1;
+  --dd-state-unmeasured: #434a53;
+  --dd-state-unmeasured-container: #e4e9f0;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -329,6 +341,16 @@
     --md-sys-color-shadow: #000000;
     --dd-fill-you: #367eff;
     --dd-on-fill-you: #ffffff;
+    --dd-state-works: #8fdcaa;
+    --dd-state-works-container: #12331f;
+    --dd-state-helped: #a9cbff;
+    --dd-state-helped-container: #17304f;
+    --dd-state-departs: #ffc77d;
+    --dd-state-departs-container: #3d2a0d;
+    --dd-state-fails: #ffa9b5;
+    --dd-state-fails-container: #4a1622;
+    --dd-state-unmeasured: #c3cad2;
+    --dd-state-unmeasured-container: #232c35;
   }
 }
 
@@ -373,6 +395,16 @@
   --md-sys-color-shadow: #000000;
   --dd-fill-you: #367eff;
   --dd-on-fill-you: #ffffff;
+  --dd-state-works: #8fdcaa;
+  --dd-state-works-container: #12331f;
+  --dd-state-helped: #a9cbff;
+  --dd-state-helped-container: #17304f;
+  --dd-state-departs: #ffc77d;
+  --dd-state-departs-container: #3d2a0d;
+  --dd-state-fails: #ffa9b5;
+  --dd-state-fails-container: #4a1622;
+  --dd-state-unmeasured: #c3cad2;
+  --dd-state-unmeasured-container: #232c35;
 }
 
 /* you-blue: clear blue (chosen) */
@@ -655,9 +687,7 @@ a.btn { text-decoration: none; }
 .js body { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
 .js .app { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh; height: 100dvh; }
 
-.top-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: var(--dd-top-bar); padding: 8px 16px 8px 24px; }
-.brand { display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; }
-.brand-title { white-space: nowrap; }
+.top-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 16px 8px 24px; }
 .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
 .tool-label { color: var(--md-sys-color-on-surface-variant); margin-right: 4px; }
 .tgroup { display: inline-flex; align-items: center; gap: 4px; }
@@ -796,7 +826,7 @@ a.btn { text-decoration: none; }
 .js .view.leaving { pointer-events: none; }
 
 /* Japanese breaks between phrases, never inside a word; headings balance their lines */
-.st-title, .hero-title, .hero-sum, .ll p, .glist h3, .msg, .brand-title { word-break: auto-phrase; }
+.st-title, .hero-title, .hero-sum, .ll p, .glist h3, .msg { word-break: auto-phrase; }
 .st-title, .hero-sum, .glist h3 { text-wrap: balance; }
 .hero-sum .ph { white-space: nowrap; }
 
@@ -929,10 +959,8 @@ html:not(.js) .sheet { display: flex; flex-direction: column; gap: 8px; margin: 
   .js .view { zoom: 1.16; }
 }
 
-/* Narrower: the scenario icons and the theme names give way first, then the link keeps only its icon */
+/* Narrower: the scenario icons give way first, then the link keeps only its icon */
 @media (max-width: 1719px) {
-  .theme-g .tname { display: none; }
-  .theme-g > button { padding: 0 12px; }
   .scen-g .tool-label { display: none; }
   .scen-g .icon { display: none; }
   .scen-g .bgroup > button { padding: 0 12px; }
@@ -968,8 +996,7 @@ html:not(.js) .sheet { display: flex; flex-direction: column; gap: 8px; margin: 
   .keys, .brief-more, .more { display: none; }
 }
 @media (max-width: 599px) {
-  .top-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; padding: 8px 12px; }
-  .brand-title { font-size: var(--md-sys-typescale-title-medium-size); line-height: var(--md-sys-typescale-title-medium-line-height); }
+  .top-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; padding: 0 12px 8px; }
   .tools { display: contents; }
   .pswitch { grid-column: 1; grid-row: 2; margin: 0; }
   .pswitch .psn { display: none; }
@@ -977,10 +1004,7 @@ html:not(.js) .sheet { display: flex; flex-direction: column; gap: 8px; margin: 
   .scen-g { grid-column: 1 / -1; grid-row: 3; min-width: 0; }
   .scen-g .bgroup { display: flex; width: 100%; }
   .scen-g .bgroup > button { flex: 1; padding: 0 8px; }
-  .lang-g { grid-column: 2 / 4; grid-row: 2; justify-self: end; }
-  .lang-g .bgroup > button { padding: 0 10px; }
-  .theme-g { grid-column: 2; grid-row: 1; }
-  .gl-btn { grid-column: 3; grid-row: 1; justify-self: end; }
+  .gl-btn { grid-column: 3; grid-row: 2; justify-self: end; }
   .gl-btn .gname { display: none; }
   .gl-btn.btn { width: 40px; padding: 0; }
   .fs-btn { display: none; }
@@ -1235,7 +1259,6 @@ html:not(.js) .sh { min-width: 980px; }
 
 /* The top bar: one row, the three and beside them Symphony's own pages (the projects DDL watches, DDL's day, the project's
    day), so any page is one press away; inside Symphony, Symphony stays marked as the place you are in. */
-a.brand-title { color: inherit; text-decoration: none; }
 .pswitch { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 /* Where the bar is too narrow for one line, the tools go to a second line on the right, the same in every view */
 .tools { margin-left: auto; }
@@ -1328,20 +1351,17 @@ a.brand-title { color: inherit; text-decoration: none; }
 @media (min-width: 600px) and (max-width: 1899px) {
   .pswitch { gap: 4px; }
   .pswitch a { padding: 0 10px; }
-  .lang-g .bgroup > button, .scen-g .bgroup > button { padding: 0 10px; }
+  .scen-g .bgroup > button { padding: 0 10px; }
   .scen-g .tool-label { display: none; }
 }
 @media (min-width: 600px) and (max-width: 1719px) {
   .scen-g .bgroup > button { padding: 0 8px; }
 }
 @media (max-width: 599px) {
-  .brand { overflow: hidden; }
-  .brand-title { display: block; overflow: hidden; text-overflow: ellipsis; }
   /* On a phone the switch never runs into the languages: its links take the smaller label size and tighten, and on the
      narrowest screens it scrolls sideways as the layer row does */
   .pswitch { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
   .pswitch a { padding: 0 6px; font-size: var(--md-sys-typescale-label-medium-size); letter-spacing: var(--md-sys-typescale-label-medium-tracking); }
-  .lang-g .bgroup > button { padding: 0 8px; }
 }
 
 /* The three ways, side by side: rows are who works and what is kept, columns are the seven steps. A row is a quiet
@@ -1414,13 +1434,54 @@ a.brand-title { color: inherit; text-decoration: none; }
   .sc-num { transition: border-radius var(--dd-spring-fast-spatial-duration) var(--dd-spring-fast-spatial); }
 }
 </style>
+<style id="dd-site">
+/* The bar on top of every page: the name, the four pages, language and theme. Then the way to the other pages. */
+.site-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: var(--dd-top-bar); max-width: 1280px; margin: 0 auto; padding: 8px 24px; }
+.site-name { color: inherit; text-decoration: none; white-space: nowrap; }
+.site-nav { display: inline-flex; gap: 2px; margin-right: auto; }
+.site-nav a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--dd-button); padding: 0 16px; border-radius: var(--md-sys-shape-corner-small); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); text-decoration: none; white-space: nowrap; }
+.site-nav a:first-child { border-top-left-radius: var(--dd-button-corner-rest); border-bottom-left-radius: var(--dd-button-corner-rest); }
+.site-nav a:last-child { border-top-right-radius: var(--dd-button-corner-rest); border-bottom-right-radius: var(--dd-button-corner-rest); }
+.site-nav a[aria-current] { border-radius: var(--dd-button-corner-rest); background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+.site-tools { display: flex; align-items: center; gap: 12px; }
+.site-tools .bgroup > button { min-width: var(--dd-button); padding: 0 14px; }
+
+.site-pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin: 24px 0 0; }
+.site-pages a { display: block; height: 100%; padding: 20px 24px 24px; border-radius: var(--md-sys-shape-corner-large-increased); background: var(--md-sys-color-surface-container-lowest); box-shadow: var(--md-sys-elevation-level1); color: inherit; text-decoration: none; }
+.site-pages b { display: flex; align-items: center; gap: 8px; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-title-medium-size); line-height: var(--md-sys-typescale-title-medium-line-height); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+.site-pages a > span { display: block; margin-top: 4px; color: var(--md-sys-color-on-surface-variant); line-height: var(--md-sys-typescale-title-medium-line-height); }
+
+@media (max-width: 899px) {
+  .site-name { margin-right: auto; }
+  .site-nav { order: 3; width: 100%; }
+  .site-nav a { flex: 1 1 0; min-width: 0; }
+  .site-nav .icon { display: none; }
+}
+@media (max-width: 719px) {
+  .site-bar { gap: 8px; padding: 8px 16px; }
+  .site-nav a { padding: 0 4px; }
+  .site-tools { gap: 8px; }
+  .site-tools .bgroup > button { padding: 0 10px; }
+}
+@media (max-width: 419px) {
+  .site-name { font-size: var(--md-sys-typescale-title-medium-size); }
+  .site-nav a { font-size: var(--md-sys-typescale-label-medium-size); }
+  .site-tools .bgroup > button { min-width: 36px; padding: 0 8px; }
+}
+</style>
 </head>
 <body>
 <div class="app" id="app">
-  <header class="top-bar">
-    <h1 class="brand">
-      <a class="brand-title t-tl" href="#top" data-go="top"><span lang="ja">Design-Doc Loopワークフロー</span><span lang="en">Design-Doc Loop Workflow</span></a>
-    </h1>
+  <header>
+    <h1 class="visually-hidden"><span lang="ja">Design-Doc Loopワークフロー</span><span lang="en">Design-Doc Loop Workflow</span></h1>
+    <!-- dd: bar -->
+<div class="site-bar">
+  <a class="site-name t-tl" href="guide.html">Design-Doc Loop</a>
+  <nav class="site-nav" data-label-ja="ページ" data-label-en="Pages" aria-label="ページ"><a class="sl t-ll" href="guide.html"><span class="icon" aria-hidden="true">menu_book</span><span lang="ja">ガイド</span><span lang="en">Guide</span></a><a class="sl t-ll" href="#top" aria-current="page" data-go="top"><span class="icon" aria-hidden="true">account_tree</span><span lang="ja">ワークフロー</span><span lang="en">Workflow</span></a><a class="sl t-ll" href="philosophy.html"><span class="icon" aria-hidden="true">lightbulb</span><span lang="ja">考え方</span><span lang="en">Ideas</span></a><a class="sl t-ll" href="benchmark.html"><span class="icon" aria-hidden="true">monitoring</span><span lang="ja">ベンチマーク</span><span lang="en">Benchmark</span></a></nav>
+  <div class="site-tools js-only"><div class="bgroup" role="group" data-label-ja="言語" data-label-en="Language" aria-label="言語"><button type="button" class="sl t-ll" data-lang="ja" aria-pressed="true">日本語</button><button type="button" class="sl t-ll" data-lang="en" aria-pressed="false">English</button></div><div class="bgroup" role="group" data-label-ja="テーマ" data-label-en="Theme" aria-label="テーマ"><button type="button" class="sl t-ll" data-theme-choice="light" aria-pressed="false" data-label-ja="ライト" data-label-en="Light" aria-label="ライト"><span class="icon" aria-hidden="true">light_mode</span></button><button type="button" class="sl t-ll" data-theme-choice="dark" aria-pressed="false" data-label-ja="ダーク" data-label-en="Dark" aria-label="ダーク"><span class="icon" aria-hidden="true">dark_mode</span></button></div></div>
+</div>
+<!-- /dd: bar -->
+    <div class="top-bar">
     <nav class="pswitch" aria-label="表示" data-label-ja="表示" data-label-en="View">
       <div class="bgroup fsw" role="group" data-label-ja="Aria、Sonata、Symphony" data-label-en="Aria, Sonata, Symphony" aria-label="Aria、Sonata、Symphony">
         <a class="sl t-ll" href="#aria" data-go="aria">Aria</a>
@@ -1444,20 +1505,9 @@ a.brand-title { color: inherit; text-decoration: none; }
           <button type="button" class="sl t-ll" data-scen="night" aria-pressed="false" data-label-ja="夜: WatchがIssueを上げ、TurnがPRまで作る" data-label-en="Night: Watch raises Issues, Turn builds to a PR" aria-label="夜: WatchがIssueを上げ、TurnがPRまで作る"><span class="icon" aria-hidden="true">bedtime</span><span lang="ja">夜</span><span lang="en">Night</span></button>
         </div>
       </div>
-      <div class="tgroup lang-g">
-        <div class="bgroup" role="group" data-label-ja="言語" data-label-en="Language" aria-label="言語">
-          <button type="button" class="sl t-ll" data-lang="ja" aria-pressed="true">日本語</button>
-          <button type="button" class="sl t-ll" data-lang="en" aria-pressed="false">English</button>
-        </div>
-      </div>
-      <div class="tgroup theme-g">
-        <div class="bgroup" role="group" data-label-ja="テーマ" data-label-en="Theme" aria-label="テーマ">
-          <button type="button" class="sl t-ll" data-theme-choice="light" aria-pressed="false" data-label-ja="ライト" data-label-en="Light" aria-label="ライト"><span class="icon" aria-hidden="true">light_mode</span><span class="tname"><span lang="ja">ライト</span><span lang="en">Light</span></span></button>
-          <button type="button" class="sl t-ll" data-theme-choice="dark" aria-pressed="false" data-label-ja="ダーク" data-label-en="Dark" aria-label="ダーク"><span class="icon" aria-hidden="true">dark_mode</span><span class="tname"><span lang="ja">ダーク</span><span lang="en">Dark</span></span></button>
-        </div>
-      </div>
       <button type="button" class="btn btn-tonal lead-icon sl t-ll gl-btn" data-open="glossary" data-label-ja="用語" data-label-en="Glossary" aria-label="用語"><span class="icon" aria-hidden="true">menu_book</span><span class="gname"><span lang="ja">用語</span><span lang="en">Glossary</span></span></button>
       <button type="button" class="ibtn sl fs-btn" id="fs" aria-pressed="false" data-label-ja="全画面" data-label-en="Full screen" aria-label="全画面"><span class="icon" aria-hidden="true">fullscreen</span></button>
+    </div>
     </div>
   </header>
 
@@ -1489,7 +1539,7 @@ a.brand-title { color: inherit; text-decoration: none; }
           <p class="hero-how t-bm"><span lang="ja">行は働く人と記録、列は7つのステップで、時間は左から右へ進む。3つを縦に並べると、あなたの番（青い印）は同じ列に来て、違いは行の数に出る。1つを押すと、それだけが開き、ここにその概要が出る。Symphonyは、その概要から詳しいワークフローに入る。</span><span lang="en">Rows are who works and what is kept; columns are the seven steps, and time runs left to right. Set one above another, the three put your turns (the blue mark) in the same columns and differ in how many rows they have. Press one and it alone stays open, with its overview here; from Symphony's overview you go into the detailed workflow.</span></p>
           <div class="sstatic-wrap nojs-only" aria-hidden="true">
 <!-- static-score:forms:start -->
-<div class="score"><div class="sc-head sc-grid"><span class="sc-bar" data-n="1" style="grid-column: 2;"><span class="sc-num t-ll">1</span><span class="sc-name"><span lang="ja">設計を書く</span></span></span><span class="sc-bar" data-n="2" style="grid-column: 3;"><span class="sc-num t-ll">2</span><span class="sc-name"><span lang="ja">設計を承認する</span></span></span><span class="sc-bar" data-n="3" style="grid-column: 4;"><span class="sc-num t-ll">3</span><span class="sc-name"><span lang="ja">計画を出す</span></span></span><span class="sc-bar" data-n="4" style="grid-column: 5;"><span class="sc-num t-ll">4</span><span class="sc-name"><span lang="ja">作る</span></span></span><span class="sc-bar" data-n="5" style="grid-column: 6;"><span class="sc-num t-ll">5</span><span class="sc-name"><span lang="ja">できたものを見せる</span></span></span><span class="sc-bar" data-n="6" style="grid-column: 7;"><span class="sc-num t-ll">6</span><span class="sc-name"><span lang="ja">言えば直る</span></span></span><span class="sc-bar" data-n="7" style="grid-column: 8;"><span class="sc-num t-ll">7</span><span class="sc-name"><span>Close</span></span></span></div><section class="sys" data-form="aria"><header class="sys-h"><a class="sys-pick sl t-ll" href="#aria"><span>Aria</span></a><p class="sys-sub t-bm"><span lang="ja">設計書だけで、すぐ作る</span></p></header><div class="sys-b sc-grid"><div class="sc-row L-you" data-l="you"><p class="sc-row-n t-ll"><span lang="ja">あなた</span></p><span class="it say" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span>/draft</span></span></span><span class="it cue" style="grid-column: 3 / span 1;"><span class="yt">1</span><span class="it-l t-lm"><span lang="ja">いいね</span></span></span><span class="it say" style="grid-column: 4 / span 1;"><span class="it-l t-lm"><span>/realize</span></span></span><span class="it cue" style="grid-column: 5 / span 1;"><span class="yt">2</span><span class="it-l t-lm"><span lang="ja">いいね</span></span></span><span class="it say" style="grid-column: 7 / span 1;"><span class="it-l t-lm"><span lang="ja">言う</span></span></span><span class="it cue" style="grid-column: 8 / span 1;"><span class="yt">3</span><span class="it-l t-lm"><span>OK</span></span></span></div><div class="sc-row L-ddl" data-l="conv"><p class="sc-row-n t-ll"><span lang="ja">リード</span></p><span class="it seg" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span lang="ja">書く</span></span></span><span class="it seg" style="grid-column: 4 / span 1;"><span class="it-l t-lm"><span lang="ja">計画</span></span></span><span class="it seg" style="grid-column: 5 / span 1;"><span class="it-l t-lm"><span lang="ja">作る</span></span></span><span class="it seg" style="grid-column: 6 / span 1;"><span class="it-l t-lm"><span lang="ja">見せる</span></span></span><span class="it seg" style="grid-column: 7 / span 1;"><span class="it-l t-lm"><span lang="ja">直す</span></span></span></div><div class="sc-row L-git" data-l="private"><p class="sc-row-n t-ll"><span>design.md</span></p><span class="it rec" style="grid-column: 3 / span 1;"><span class="it-l t-lm"><span lang="ja">設計が入る</span></span></span><span class="it rec" style="grid-column: 8 / span 1;"><span class="it-l t-lm"><span lang="ja">作りと合う</span></span></span></div></div></section><section class="sys" data-form="sonata"><header class="sys-h"><a class="sys-pick sl t-ll" href="#sonata"><span>Sonata</span></a><p class="sys-sub t-bm"><span lang="ja">リード1人が、コミット1つまで</span></p></header><div class="sys-b sc-grid"><div class="sc-row L-you" data-l="you"><p class="sc-row-n t-ll"><span lang="ja">あなた</span></p><span class="it say" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span>/draft</span></span></span><span class="it cue" style="grid-column: 3 / span 1;"><span class="yt">1</span><span class="it-l t-lm"><span lang="ja">いいね</span></span></span><span class="it say" style="grid-column: 4 / span 1;"><span class="it-l t-lm"><span>/realize</span></span></span><span class="it cue" style="grid-column: 5 / span 1;"><span class="yt">2</span><span class="it-l t-lm"><span lang="ja">いいね</span></span></span><span class="it say" style="grid-column: 7 / span 1;"><span class="it-l t-lm"><span lang="ja">言う</span></span></span><span class="it cue" style="grid-column: 8 / span 1;"><span class="yt">3</span><span class="it-l t-lm"><span>OK</span></span></span></div><div class="sc-row L-ddl" data-l="conv"><p class="sc-row-n t-ll"><span lang="ja">リード</span></p><span class="it seg" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span lang="ja">書く</span></span></span><span class="it seg" style="grid-column: 4 / span 1;"><span class="it-l t-lm"><span lang="ja">計画</span></span></span><span class="it seg" style="grid-column: 5 / span 1;"><span class="it-l t-lm"><span lang="ja">作る</span></span></span><span class="it seg" style="grid-column: 6 / span 1;"><span class="it-l t-lm"><span lang="ja">見せる</span></span></span><span class="it seg" style="grid-column: 7 / span 1;"><span class="it-l t-lm"><span lang="ja">直す</span></span></span></div><div class="sc-row L-ddl" data-l="conv"><p class="sc-row-n t-ll"><span lang="ja">レビュアー</span></p><span class="it seg" style="grid-column: 4 / span 1;"><span class="it-l t-lm"><span lang="ja">読む</span></span></span><span class="it seg" style="grid-column: 6 / span 1;"><span class="it-l t-lm"><span lang="ja">確かめる</span></span></span></div><div class="sc-row L-git" data-l="private"><p class="sc-row-n t-ll"><span>design.md</span></p><span class="it rec" style="grid-column: 3 / span 1;"><span class="it-l t-lm"><span lang="ja">保存</span></span></span><span class="it rec" style="grid-column: 8 / span 1;"><span class="it-l t-lm"><span lang="ja">作りと合う</span></span></span></div><div class="sc-row L-git" data-l="private"><p class="sc-row-n t-ll"><span>Git</span></p><span class="it seg open" style="grid-column: 5 / span 3;"><span class="it-l t-lm"><span lang="ja">コミットはまだ</span></span></span><span class="it rec" style="grid-column: 8 / span 1;"><span class="it-l t-lm"><span lang="ja">コミット</span></span></span></div></div></section><section class="sys" data-form="symphony"><header class="sys-h"><a class="sys-pick sl t-ll" href="#symphony"><span>Symphony</span></a><p class="sys-sub t-bm"><span lang="ja">会話が並んで、毎日回る</span></p></header><div class="sys-b sc-grid"><div class="sc-row L-you" data-l="you"><p class="sc-row-n t-ll"><span lang="ja">あなた</span></p><span class="it say" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span lang="ja">話す</span></span></span><span class="it cue" style="grid-column: 3 / span 1;"><span class="yt">1</span><span class="it-l t-lm"><span lang="ja">進める</span></span></span><span class="it cue in" style="grid-column: 5 / span 1;"><span class="yt in">2</span><span class="it-l t-lm"><span lang="ja">「進める」の内</span></span></span><span class="it say" style="grid-column: 7 / span 1;"><span class="it-l t-lm"><span lang="ja">言う</span></span></span><span class="it cue" style="grid-column: 8 / span 1;"><span class="yt">3</span><span class="it-l t-lm"><span lang="ja">マージ</span></span></span></div><div class="sc-row L-ddl" data-l="conv"><p class="sc-row-n t-ll"><span>Draft</span></p><span class="it seg" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span lang="ja">書く</span></span></span></div><div class="sc-row L-ddl" data-l="conv"><p class="sc-row-n t-ll"><span>Stage</span></p><span class="it seg" style="grid-column: 4 / span 1;"><span class="it-l t-lm"><span lang="ja">計画</span></span></span><span class="it seg" style="grid-column: 5 / span 1;"><span class="it-l t-lm"><span lang="ja">作る</span></span></span><span class="it seg" style="grid-column: 6 / span 1;"><span class="it-l t-lm"><span lang="ja">見せる</span></span></span></div><div class="sc-row L-ddl" data-l="conv"><p class="sc-row-n t-ll"><span>Turn</span></p><span class="it seg" style="grid-column: 7 / span 1;"><span class="it-l t-lm"><span lang="ja">直す</span></span></span></div><div class="sc-row L-git" data-l="private"><p class="sc-row-n t-ll"><span>design.md</span></p><span class="it seg open" style="grid-column: 2 / span 6;"><span class="it-l t-lm"><span lang="ja">ブランチの上</span></span></span><span class="it rec" style="grid-column: 8 / span 1;"><span class="it-l t-lm"><span lang="ja">mainへ</span></span></span></div><div class="sc-row L-git" data-l="private"><p class="sc-row-n t-ll"><span lang="ja">CardとPR</span></p><span class="it rec" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span>Card</span></span></span><span class="it seg open" style="grid-column: 3 / span 3;"><span class="it-l t-lm"><span lang="ja">ドラフトPR</span></span></span><span class="it rec" style="grid-column: 6 / span 1;"><span class="it-l t-lm"><span lang="ja">レビュー可</span></span></span><span class="it rec" style="grid-column: 8 / span 1;"><span class="it-l t-lm"><span lang="ja">マージ</span></span></span></div></div></section></div>
+<div class="score"><div class="sc-head sc-grid"><span class="sc-bar" data-n="1" style="grid-column: 2;"><span class="sc-num t-ll">1</span><span class="sc-name"><span lang="ja">設計を書く</span></span></span><span class="sc-bar" data-n="2" style="grid-column: 3;"><span class="sc-num t-ll">2</span><span class="sc-name"><span lang="ja">設計を承認する</span></span></span><span class="sc-bar" data-n="3" style="grid-column: 4;"><span class="sc-num t-ll">3</span><span class="sc-name"><span lang="ja">計画を出す</span></span></span><span class="sc-bar" data-n="4" style="grid-column: 5;"><span class="sc-num t-ll">4</span><span class="sc-name"><span lang="ja">作る</span></span></span><span class="sc-bar" data-n="5" style="grid-column: 6;"><span class="sc-num t-ll">5</span><span class="sc-name"><span lang="ja">できたものを見せる</span></span></span><span class="sc-bar" data-n="6" style="grid-column: 7;"><span class="sc-num t-ll">6</span><span class="sc-name"><span lang="ja">言えば直る</span></span></span><span class="sc-bar" data-n="7" style="grid-column: 8;"><span class="sc-num t-ll">7</span><span class="sc-name"><span>Close</span></span></span></div><section class="sys" data-form="aria"><header class="sys-h"><a class="sys-pick sl t-ll" href="#aria"><span>Aria</span></a><p class="sys-sub t-bm"><span lang="ja">設計書だけで、すぐ作る</span></p></header><div class="sys-b sc-grid"><div class="sc-row L-you" data-l="you"><p class="sc-row-n t-ll"><span lang="ja">あなた</span></p><span class="it say" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span>/draft</span></span></span><span class="it cue" style="grid-column: 3 / span 1;"><span class="yt">1</span><span class="it-l t-lm"><span lang="ja">いいね</span></span></span><span class="it say" style="grid-column: 4 / span 1;"><span class="it-l t-lm"><span>/realize</span></span></span><span class="it cue" style="grid-column: 5 / span 1;"><span class="yt">2</span><span class="it-l t-lm"><span lang="ja">いいね</span></span></span><span class="it say" style="grid-column: 7 / span 1;"><span class="it-l t-lm"><span lang="ja">言う</span></span></span><span class="it cue" style="grid-column: 8 / span 1;"><span class="yt">3</span><span class="it-l t-lm"><span>OK</span></span></span></div><div class="sc-row L-ddl" data-l="conv"><p class="sc-row-n t-ll"><span lang="ja">リード</span></p><span class="it seg" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span lang="ja">書く</span></span></span><span class="it seg" style="grid-column: 4 / span 1;"><span class="it-l t-lm"><span lang="ja">計画</span></span></span><span class="it seg" style="grid-column: 5 / span 1;"><span class="it-l t-lm"><span lang="ja">作る</span></span></span><span class="it seg" style="grid-column: 6 / span 1;"><span class="it-l t-lm"><span lang="ja">見せる</span></span></span><span class="it seg" style="grid-column: 7 / span 1;"><span class="it-l t-lm"><span lang="ja">直す</span></span></span></div><div class="sc-row L-git" data-l="private"><p class="sc-row-n t-ll"><span>design.md</span></p><span class="it rec" style="grid-column: 3 / span 1;"><span class="it-l t-lm"><span lang="ja">設計が入る</span></span></span><span class="it rec" style="grid-column: 8 / span 1;"><span class="it-l t-lm"><span lang="ja">作りと合う</span></span></span></div></div></section><section class="sys" data-form="sonata"><header class="sys-h"><a class="sys-pick sl t-ll" href="#sonata"><span>Sonata</span></a><p class="sys-sub t-bm"><span lang="ja">リード1人が、コミット1つまで</span></p></header><div class="sys-b sc-grid"><div class="sc-row L-you" data-l="you"><p class="sc-row-n t-ll"><span lang="ja">あなた</span></p><span class="it say" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span>/draft</span></span></span><span class="it cue" style="grid-column: 3 / span 1;"><span class="yt">1</span><span class="it-l t-lm"><span lang="ja">いいね</span></span></span><span class="it say" style="grid-column: 4 / span 1;"><span class="it-l t-lm"><span>/realize</span></span></span><span class="it cue" style="grid-column: 5 / span 1;"><span class="yt">2</span><span class="it-l t-lm"><span lang="ja">いいね</span></span></span><span class="it say" style="grid-column: 7 / span 1;"><span class="it-l t-lm"><span lang="ja">言う</span></span></span><span class="it cue" style="grid-column: 8 / span 1;"><span class="yt">3</span><span class="it-l t-lm"><span>OK</span></span></span></div><div class="sc-row L-ddl" data-l="conv"><p class="sc-row-n t-ll"><span lang="ja">リード</span></p><span class="it seg" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span lang="ja">書く</span></span></span><span class="it seg" style="grid-column: 4 / span 1;"><span class="it-l t-lm"><span lang="ja">計画</span></span></span><span class="it seg" style="grid-column: 5 / span 1;"><span class="it-l t-lm"><span lang="ja">作る</span></span></span><span class="it seg" style="grid-column: 6 / span 1;"><span class="it-l t-lm"><span lang="ja">見せる</span></span></span><span class="it seg" style="grid-column: 7 / span 1;"><span class="it-l t-lm"><span lang="ja">直す</span></span></span></div><div class="sc-row L-ddl" data-l="conv"><p class="sc-row-n t-ll"><span lang="ja">レビュアー</span></p><span class="it seg" style="grid-column: 6 / span 1;"><span class="it-l t-lm"><span lang="ja">確かめる</span></span></span></div><div class="sc-row L-git" data-l="private"><p class="sc-row-n t-ll"><span>design.md</span></p><span class="it rec" style="grid-column: 3 / span 1;"><span class="it-l t-lm"><span lang="ja">保存</span></span></span><span class="it rec" style="grid-column: 8 / span 1;"><span class="it-l t-lm"><span lang="ja">作りと合う</span></span></span></div><div class="sc-row L-git" data-l="private"><p class="sc-row-n t-ll"><span>Git</span></p><span class="it seg open" style="grid-column: 5 / span 3;"><span class="it-l t-lm"><span lang="ja">コミットはまだ</span></span></span><span class="it rec" style="grid-column: 8 / span 1;"><span class="it-l t-lm"><span lang="ja">コミット</span></span></span></div></div></section><section class="sys" data-form="symphony"><header class="sys-h"><a class="sys-pick sl t-ll" href="#symphony"><span>Symphony</span></a><p class="sys-sub t-bm"><span lang="ja">会話が並んで、毎日回る</span></p></header><div class="sys-b sc-grid"><div class="sc-row L-you" data-l="you"><p class="sc-row-n t-ll"><span lang="ja">あなた</span></p><span class="it say" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span lang="ja">話す</span></span></span><span class="it cue" style="grid-column: 3 / span 1;"><span class="yt">1</span><span class="it-l t-lm"><span lang="ja">進める</span></span></span><span class="it cue in" style="grid-column: 5 / span 1;"><span class="yt in">2</span><span class="it-l t-lm"><span lang="ja">「進める」の内</span></span></span><span class="it say" style="grid-column: 7 / span 1;"><span class="it-l t-lm"><span lang="ja">言う</span></span></span><span class="it cue" style="grid-column: 8 / span 1;"><span class="yt">3</span><span class="it-l t-lm"><span lang="ja">マージ</span></span></span></div><div class="sc-row L-ddl" data-l="conv"><p class="sc-row-n t-ll"><span>Draft</span></p><span class="it seg" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span lang="ja">書く</span></span></span></div><div class="sc-row L-ddl" data-l="conv"><p class="sc-row-n t-ll"><span>Stage</span></p><span class="it seg" style="grid-column: 4 / span 1;"><span class="it-l t-lm"><span lang="ja">計画</span></span></span><span class="it seg" style="grid-column: 5 / span 1;"><span class="it-l t-lm"><span lang="ja">作る</span></span></span><span class="it seg" style="grid-column: 6 / span 1;"><span class="it-l t-lm"><span lang="ja">見せる</span></span></span></div><div class="sc-row L-ddl" data-l="conv"><p class="sc-row-n t-ll"><span>Turn</span></p><span class="it seg" style="grid-column: 7 / span 1;"><span class="it-l t-lm"><span lang="ja">直す</span></span></span></div><div class="sc-row L-git" data-l="private"><p class="sc-row-n t-ll"><span>design.md</span></p><span class="it seg open" style="grid-column: 2 / span 6;"><span class="it-l t-lm"><span lang="ja">ブランチの上</span></span></span><span class="it rec" style="grid-column: 8 / span 1;"><span class="it-l t-lm"><span lang="ja">mainへ</span></span></span></div><div class="sc-row L-git" data-l="private"><p class="sc-row-n t-ll"><span lang="ja">CardとPR</span></p><span class="it rec" style="grid-column: 2 / span 1;"><span class="it-l t-lm"><span>Card</span></span></span><span class="it seg open" style="grid-column: 3 / span 3;"><span class="it-l t-lm"><span lang="ja">ドラフトPR</span></span></span><span class="it rec" style="grid-column: 6 / span 1;"><span class="it-l t-lm"><span lang="ja">レビュー可</span></span></span><span class="it rec" style="grid-column: 8 / span 1;"><span class="it-l t-lm"><span lang="ja">マージ</span></span></span></div></div></section></div>
 <!-- static-score:forms:end -->
           </div>
           <div class="hero-actions js-only">
@@ -1534,7 +1584,7 @@ a.brand-title { color: inherit; text-decoration: none; }
                 <tr><th scope="row"><span lang="ja">前提</span><span lang="en">Needs</span></th><td><span lang="ja">フォルダだけ</span><span lang="en">A folder</span></td><td><span lang="ja">Gitのリポジトリ</span><span lang="en">A Git repository</span></td><td><span lang="ja">GitHubの非公開のリポジトリと、Turnの設定</span><span lang="en">A private GitHub repository, and how Turn runs</span></td></tr>
                 <tr><th scope="row"><span lang="ja">会話</span><span lang="en">Conversations</span></th><td><span lang="ja">1つ</span><span lang="en">One</span></td><td><span lang="ja">1つ。設計1本を進める</span><span lang="en">One, taking one design through</span></td><td><span lang="ja">並ぶ（Draft、Stage、Turn、Watch）</span><span lang="en">Side by side (Draft, Stage, Turn, Watch)</span></td></tr>
                 <tr><th scope="row"><span lang="ja">書くのは</span><span lang="en">Who writes</span></th><td><span lang="ja">リード1人</span><span lang="en">One lead</span></td><td><span lang="ja">リード1人</span><span lang="en">One lead</span></td><td><span lang="ja">ワーカーが並ぶ</span><span lang="en">Workers side by side</span></td></tr>
-                <tr><th scope="row"><span lang="ja">付くのは</span><span lang="en">Alongside</span></th><td><span lang="ja">無し</span><span lang="en">No one</span></td><td><span lang="ja">レビュアー（計画と、終わりに1回）</span><span lang="en">Reviewers (the plan, and once at the end)</span></td><td><span lang="ja">レビュアー（計画と、項目ごと）</span><span lang="en">Reviewers (the plan, and each item)</span></td></tr>
+                <tr><th scope="row"><span lang="ja">付くのは</span><span lang="en">Alongside</span></th><td><span lang="ja">無し</span><span lang="en">No one</span></td><td><span lang="ja">レビュアー（終わりに1回）</span><span lang="en">A reviewer (once at the end)</span></td><td><span lang="ja">レビュアー（項目ごと）</span><span lang="en">A reviewer (for each item)</span></td></tr>
                 <tr><th scope="row"><span lang="ja">確かめ</span><span lang="en">Checks</span></th><td><span lang="ja">体験どおりに動かす</span><span lang="en">Run it as the experience says</span></td><td><span lang="ja">チェックと、終わりに1回のレビュアー</span><span lang="en">Checks, and a reviewer once at the end</span></td><td><span lang="ja">項目ごとの確かめ、Impact review、Sentinel</span><span lang="en">A check per item, Impact review, Sentinel</span></td></tr>
                 <tr><th scope="row"><span lang="ja">言えば直る</span><span lang="en">Say it, it is fixed</span></th><td><span lang="ja">同じ会話で</span><span lang="en">In the same conversation</span></td><td><span lang="ja">同じ会話で</span><span lang="en">In the same conversation</span></td><td><span lang="ja">Turn。Closeのあとも、夜も続く</span><span lang="en">Turn, even after Close and through the night</span></td></tr>
                 <tr><th scope="row"><span lang="ja">記録</span><span lang="en">Record</span></th><td><span lang="ja">設計書</span><span lang="en">The design doc</span></td><td><span lang="ja">コミット1つ</span><span lang="en">One commit</span></td><td><span lang="ja">CardとPR</span><span lang="en">Cards and pull requests</span></td></tr>
@@ -1549,7 +1599,7 @@ a.brand-title { color: inherit; text-decoration: none; }
             <p class="t-bm"><span lang="ja">上へは、いまあるものに足すだけ。設計書は書き直さない。Ariaで作ったものは、そのままSonataの出発点になる。</span><span lang="en">Moving up only adds to what is there; the design doc is not rewritten. What you built with Aria is where Sonata starts.</span></p>
             <ol class="fclimb">
               <li class="frung" data-form="aria"><p class="frung-h"><span class="t-tm">Aria</span><span class="fsay t-lm"><span lang="ja">/ddl（または、いきなり/draft）</span><span lang="en">/ddl (or just /draft)</span></span></p><ul class="t-bs"><li><span class="icon i14" aria-hidden="true">check</span><span><span lang="ja">設計書（design.md）</span><span lang="en">The design doc (design.md)</span></span></li><li><span class="icon i14" aria-hidden="true">check</span><span><span lang="ja">短い指示ファイル</span><span lang="en">A short instruction file</span></span></li></ul></li>
-              <li class="frung" data-form="sonata"><p class="frung-h"><span class="t-tm">Sonata</span><span class="fsay t-lm">/ddl sonata</span></p><ul class="t-bs"><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">Git（無ければ、最初のコミットを1回の確認で）</span><span lang="en">Git (if there is none, a first commit with one confirmation)</span></span></li><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">あなたの番を守るゲート</span><span lang="en">A gate that keeps your turns</span></span></li><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">レビュアー（計画と、終わりに1回）</span><span lang="en">Reviewers (the plan, and once at the end)</span></span></li><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">履歴ファイル（design-history.md）と、設計書に足りない節</span><span lang="en">The history file (design-history.md), and any sections the design doc lacks</span></span></li></ul></li>
+              <li class="frung" data-form="sonata"><p class="frung-h"><span class="t-tm">Sonata</span><span class="fsay t-lm">/ddl sonata</span></p><ul class="t-bs"><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">Git（無ければ、最初のコミットを1回の確認で）</span><span lang="en">Git (if there is none, a first commit with one confirmation)</span></span></li><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">あなたの番を守るゲート</span><span lang="en">A gate that keeps your turns</span></span></li><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">レビュアー（終わりに1回）</span><span lang="en">A reviewer (once at the end)</span></span></li><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">履歴ファイル（design-history.md）と、設計書に足りない節</span><span lang="en">The history file (design-history.md), and any sections the design doc lacks</span></span></li></ul></li>
               <li class="frung" data-form="symphony"><p class="frung-h"><span class="t-tm">Symphony</span><span class="fsay t-lm">/ddl symphony</span></p><ul class="t-bs"><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">GitHubの非公開のリポジトリ</span><span lang="en">A private GitHub repository</span></span></li><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">CardとPR、2回のピッチ</span><span lang="en">Cards and pull requests, two pitches</span></span></li><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">TurnとWatch</span><span lang="en">Turn and Watch</span></span></li><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">並ぶワーカー</span><span lang="en">Workers side by side</span></span></li><li><span class="icon i14" aria-hidden="true">add</span><span><span lang="ja">GitHubとTurnの設定は、設計として見せて承認を受ける</span><span lang="en">The GitHub and Turn settings are shown as a design for your approval</span></span></li></ul></li>
             </ol>
             <p class="t-bm"><span lang="ja">DDLは、自分では上げない。仕事が収まらなくなったら、理由を1行で言って、上げるかを勧める。</span><span lang="en">DDL never moves a project up on its own. When the work outgrows it, DDL says why in one line and suggests moving up.</span></p>
@@ -1592,7 +1642,7 @@ a.brand-title { color: inherit; text-decoration: none; }
           </section>
           <section class="fsec" aria-labelledby="aria-up-t">
             <h3 class="fsec-t t-tm" id="aria-up-t"><span lang="ja">上がり方</span><span lang="en">Moving up</span></h3>
-            <p class="t-bm"><span lang="ja">Ariaで作ったものは、そのままSonataの出発点になる。/ddl sonataで、Git、ゲート、レビュアー、履歴ファイルが足され、設計書は書き直さない。「コミットして」と言われたら、AriaはGitを使わないと1行で言い、Sonataに上げるかを聞く。</span><span lang="en">What you built with Aria is where Sonata starts. /ddl sonata adds Git, the gate, reviewers and the history file, and the design doc is not rewritten. Ask Aria to commit, and it says in one line that it does not use Git, and asks whether to move up to Sonata.</span></p>
+            <p class="t-bm"><span lang="ja">Ariaで作ったものは、そのままSonataの出発点になる。/ddl sonataで、Git、ゲート、レビュアー、履歴ファイルが足され、設計書は書き直さない。「コミットして」と言われたら、AriaはGitを使わないと1行で言い、Sonataに上げるかを聞く。</span><span lang="en">What you built with Aria is where Sonata starts. /ddl sonata adds Git, the gate, a reviewer and the history file, and the design doc is not rewritten. Ask Aria to commit, and it says in one line that it does not use Git, and asks whether to move up to Sonata.</span></p>
             <div class="hero-actions"><a class="btn btn-tonal end-icon sl t-ll" href="#sonata" data-go="sonata"><span lang="ja">Sonataへ</span><span lang="en">On to Sonata</span><span class="icon" aria-hidden="true">arrow_forward</span></a></div>
           </section>
           <p class="keys t-bs js-only"><span lang="ja"><kbd>←</kbd><kbd>→</kbd>か<kbd>Space</kbd>で進む・戻る、<kbd>Esc</kbd>で1つ上へ</span><span lang="en"><kbd>←</kbd><kbd>→</kbd> or <kbd>Space</kbd> to walk, <kbd>Esc</kbd> to go up a level</span></p>
@@ -1611,7 +1661,7 @@ a.brand-title { color: inherit; text-decoration: none; }
             <li class="srow"><span class="snum-t t-lm"><span lang="ja">前提</span><span lang="en">Needs</span></span><span class="smain"><span lang="ja">Gitのリポジトリ</span><span lang="en">A Git repository</span></span></li>
             <li class="srow"><span class="snum-t t-lm"><span lang="ja">会話</span><span lang="en">Conversations</span></span><span class="smain"><span lang="ja">1つ。設計1本を進める</span><span lang="en">One, taking one design through</span></span></li>
             <li class="srow"><span class="snum-t t-lm"><span lang="ja">書くのは</span><span lang="en">Who writes</span></span><span class="smain"><span lang="ja">リード1人</span><span lang="en">One lead</span></span></li>
-            <li class="srow"><span class="snum-t t-lm"><span lang="ja">確かめ</span><span lang="en">Checks</span></span><span class="smain"><span lang="ja">チェックと、計画と終わりに1回のレビュアー</span><span lang="en">Checks, and a reviewer on the plan and once at the end</span></span></li>
+            <li class="srow"><span class="snum-t t-lm"><span lang="ja">確かめ</span><span lang="en">Checks</span></span><span class="smain"><span lang="ja">チェックと、終わりに1回のレビュアー</span><span lang="en">Checks, and a reviewer once at the end</span></span></li>
             <li class="srow"><span class="snum-t t-lm"><span lang="ja">記録</span><span lang="en">Record</span></span><span class="smain"><span lang="ja">コミット1つ。設計書と履歴ファイル</span><span lang="en">One commit; the design doc and the history file</span></span></li>
             <li class="srow"><span class="snum-t t-lm"><span lang="ja">ゲート</span><span lang="en">Gate</span></span><span class="smain"><span lang="ja">問いのときだけ。プッシュは言われたときだけ</span><span lang="en">Only for a question; push only when asked</span></span></li>
           </ul></div>
@@ -1783,9 +1833,8 @@ a.brand-title { color: inherit; text-decoration: none; }
             </div>
             <div class="fbox"><h3 class="fbox-t t-ts"><span lang="ja">起きること</span><span lang="en">What happens</span></h3><ul class="fnotes t-bm">
               <li><span class="icon i14" aria-hidden="true">arrow_forward</span><span><span lang="ja">計画は、確かめ方と終わり（コミット1つ）まで言う</span><span lang="en">The plan says how it is checked and how it ends: one commit</span></span></li>
-              <li><span class="icon i14" aria-hidden="true">arrow_forward</span><span><span lang="ja">レビュアーが、先に並んで計画を読む</span><span lang="en">A reviewer reads the plan alongside, first</span></span></li>
             </ul></div>
-            <div class="fbox"><h3 class="fbox-t t-ts"><span lang="ja">働くのは</span><span lang="en">Who works</span></h3><p class="running t-lm"><span class="rchip me"><span class="icon i14" aria-hidden="true">person</span><span lang="ja">あなた</span><span lang="en">You</span></span><span class="rchip"><span class="icon i14" aria-hidden="true">hub</span><span lang="ja">リード</span><span lang="en">Lead</span></span><span class="rchip"><span class="icon i14" aria-hidden="true">fact_check</span><span lang="ja">レビュアー</span><span lang="en">Reviewer</span></span></p></div>
+            <div class="fbox"><h3 class="fbox-t t-ts"><span lang="ja">働くのは</span><span lang="en">Who works</span></h3><p class="running t-lm"><span class="rchip me"><span class="icon i14" aria-hidden="true">person</span><span lang="ja">あなた</span><span lang="en">You</span></span><span class="rchip"><span class="icon i14" aria-hidden="true">hub</span><span lang="ja">リード</span><span lang="en">Lead</span></span></p></div>
             <div class="fbox"><h3 class="fbox-t t-ts"><span lang="ja">記録</span><span lang="en">Record</span></h3><ul class="slist t-bm">
               <li class="srow"><span class="icon" aria-hidden="true">description</span><span class="snum-t t-lm">design.md</span><span class="smain"><span lang="ja">Experience、Binding Decisions、Direction</span><span lang="en">Experience, Binding Decisions and Direction</span></span></li>
               <li class="srow"><span class="icon" aria-hidden="true">commit</span><span class="snum-t t-lm">Git</span><span class="smain"><span lang="ja">作業ツリーに変更1</span><span lang="en">1 change in the working tree</span></span></li>
@@ -3088,8 +3137,8 @@ window.DDL_GLOSSARY = [
     def: { ja: "設計書だけで回る進め方。Gitを使わず、ゲートは何も言いません。リード1人が書いて、体験どおりに動かして見せます。",
            en: "The way that runs on the design doc alone: no Git, and the gate says nothing. One lead writes it and runs it the way the experience says." } },
   { id: "sonata", kind: "name", ja: "Sonata", en: "Sonata",
-    def: { ja: "Gitを使う進め方。1つの会話が設計1本をコミット1つまで進め、リード1人が書きます。レビュアーが計画を読み、終わりに1回確かめます。",
-           en: "The way that uses Git: one conversation takes one design to one commit, and one lead writes. A reviewer reads the plan and checks once at the end." } },
+    def: { ja: "Gitを使う進め方。1つの会話が設計1本をコミット1つまで進め、リード1人が書きます。終わりに1回、レビュアーが確かめます。",
+           en: "The way that uses Git: one conversation takes one design to one commit, and one lead writes. A reviewer checks once, at the end." } },
   { id: "symphony", kind: "name", ja: "Symphony", en: "Symphony",
     def: { ja: "GitHubを使う進め方。CardとPR、TurnとWatchを持ち、会話とワーカーが並んで作ります。このページの詳しいワークフローはSymphonyのものです。",
            en: "The way that runs on GitHub: Cards and pull requests, Turn and Watch, with conversations and workers side by side. The detailed workflow on this page is Symphony's." } },
@@ -4249,7 +4298,7 @@ window.DDL_GLOSSARY = [
           [4, 'cue', 'いいね', 'Looks good'], [6, 'say', '言う', 'Say it'], [7, 'cue', 'OK', 'OK']] },
         { id: 'lead', l: 'conv', icon: 'hub', ja: 'リード', en: 'Lead', items: [
           [1, 'seg', '書く', 'Writes'], [3, 'seg', '計画', 'Plans'], [4, 'seg', '作る', 'Builds'], [5, 'seg', '見せる', 'Shows'], [6, 'seg', '直す', 'Fixes']] },
-        { id: 'rev', l: 'conv', icon: 'fact_check', ja: 'レビュアー', en: 'Reviewer', items: [[3, 'seg', '読む', 'Reads'], [5, 'seg', '確かめる', 'Checks']] },
+        { id: 'rev', l: 'conv', icon: 'fact_check', ja: 'レビュアー', en: 'Reviewer', items: [[5, 'seg', '確かめる', 'Checks']] },
         { id: 'doc', l: 'private', icon: 'description', ja: 'design.md', en: 'design.md', items: [
           [2, 'rec', '保存', 'Saved'], [7, 'rec', '作りと合う', 'Matches']] },
         { id: 'git', l: 'private', icon: 'commit', ja: 'Git', en: 'Git', items: [
@@ -4626,7 +4675,7 @@ window.DDL_GLOSSARY = [
   ovBtn.addEventListener('click', () => go({ v: S.view, p: S.proj, f: S.form, n: 0 }));
   $('#start').addEventListener('click', () => { step(1); nextBtn.focus({ preventScroll: true }); });
   $('#restart').addEventListener('click', () => { go({ v: 'shape' }); $('#start').focus({ preventScroll: true }); });
-  /* The brand leads to the top; the three (in the top bar, as cards and as the names of the three sets of rows) pick Aria, Sonata or
+  /* The name of this page in the bar leads to the top; the three (in the top bar, as cards and as the names of the three sets of rows) pick Aria, Sonata or
      Symphony; Symphony's overview goes into its detailed workflow, and the way back returns to that overview; Symphony's
      group and the shape's columns enter a day. Without script they are page links. */
   const placeOf = g => g === 'top' ? { v: 'top' } : LEVELS.includes(g) ? { v: 'forms', f: g, n: 0 } : g === 'shape' ? { v: 'shape' } : { v: 'day', p: g, n: 0 };
@@ -4922,6 +4971,28 @@ window.DDL_GLOSSARY = [
       if (faces && faces.length) root.classList.add('icons-ready');
     }, () => {});
   }
+})();
+</script>
+<script id="dd-carry">
+/* The language and the theme go along in the link to another of the pages, for a browser that keeps nothing between files.
+ * An address that names them follows a later choice, so that a reload keeps what was chosen last. */
+(() => {
+  const PAGES = ['guide.html', 'index.html', 'philosophy.html', 'benchmark.html'];
+  document.addEventListener('click', ev => {
+    const a = ev.target.closest('a[href]');
+    const page = a && a.getAttribute('href').split('#')[0];
+    if (!PAGES.includes(page)) return;
+    const { lang, dataset } = document.documentElement;
+    a.setAttribute('href', page + '#lang=' + lang + (dataset.theme ? '&theme=' + dataset.theme : ''));
+  }, true);
+  document.addEventListener('click', ev => {
+    if (!ev.target.closest('[data-lang], [data-theme-choice]')) return;
+    const { lang, dataset } = document.documentElement;
+    const now = { lang, theme: dataset.theme };
+    const old = location.hash.slice(1);
+    const next = old.split('&').map(p => { const key = p.split('=')[0]; return p.includes('=') && now[key] ? key + '=' + now[key] : p; }).join('&');
+    if (next !== old) try { history.replaceState(null, '', '#' + next); } catch (e) { /* a file page may refuse it; the choice is kept */ }
+  });
 })();
 </script>
 </body>

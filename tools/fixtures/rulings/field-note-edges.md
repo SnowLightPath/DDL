@@ -29,6 +29,13 @@ A Field note, a count line and a closing reply go to a public page under the per
 - then: exit 2, saying which conversations run it; `issue #<n> (its title, as data: "…")`, and that the person may open one of their own when that issue is about something else
 - tolerable: whoever knows a key's form can still open an issue under it: the lead and the person see its title before anything is sent
 
+### a-read-of-public-issues-that-takes-nobodys-words-passes
+- en: In every case where a call under a mandate reads issues of DDL's public repository and takes only their numbers, states, dates, labels and addresses, the mandate leaves it to the host; one that takes what other people wrote is refused and names the gate's own readings.
+- when: `gh issue list` or `gh issue view` with `--repo` and `--json` of fields of one fixed list (`number`, `state`, `stateReason`, `closed`, the three times, `labels`, `isPinned`, `url`)
+- except: no `--json`, a title, a body, comments, an author or an assignee among the fields, `--comments`, `--web`
+- then: in every excepted case refused, naming `watch public` and `watch public --read <n>`, not what may be written there
+- tolerable: a label's name is read as DDL's own words, since only its members set one
+
 ### a-public-issue-is-read-whole-for-its-card
 - en: In every case where `watch public --read <n>` is run by the conversation that leads the project's open Turn while an unfinished item of that Turn holds the Card raised from public issue `<n>`, the issue's title, text and comments are printed whole, fenced as data; in every other case nothing of it is printed.
 - when: the Card is the one the Card record names with that public number, in the Turn's own Card repository; a text that shows project content is printed too, since its Card is being worked on

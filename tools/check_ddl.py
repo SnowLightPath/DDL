@@ -36,16 +36,19 @@ Four modes, one line of output on success:
                         from experience/philosophy.html, whose cited works carry every key, and a table for each
                         stream and for the ideas in each guide (figures), and every relative link and image of the
                         documents at a file, every `#fragment` at a heading, and an alt text on every image (link)
-  page    PAGE_OK       the private experience page under experience/ (page): every scene title of design.md's
-                        Experience section in the visible text of experience/index.html, no colour literal and no
-                        raw type value outside the page's tokens (the style block of index.html with the id
-                        dd-tokens), no load from a host but Google Fonts, no notebook label in the visible text, a
-                        Sentinel under tools/fixtures/sentinels/ named by every step without a roadmap mark (a note
-                        counts the marked steps), and every pair of the page's dictionary in docs/ja/GLOSSARY.md;
-                        without design.md (the public copy) every check but the scene titles, and a note that the
-                        scene check was skipped; every other page there with a dd-tokens block equal to
-                        index.html's, a link (`<a href>`) being no load, and each JSON block valid and free of
-                        notebook labels
+  page    PAGE_OK       the four pages under experience/ (page): index.html (the workflow, whose tokens are the
+                        source), guide.html, philosophy.html (the ideas) and benchmark.html. In each, no colour
+                        literal and no raw type value outside its tokens (the style block with the id dd-tokens,
+                        equal to index.html's), no load from a host but Google Fonts, a link (`<a href>`) being no
+                        load, no notebook label in the visible text, each JSON block valid and free of notebook
+                        labels, every relative link at a file and every `#fragment` of the page itself at an id, and,
+                        but in index.html, every text in Japanese and in English. In index.html, every scene title of
+                        design.md's Experience section in the visible text, a Sentinel under
+                        tools/fixtures/sentinels/ named by every step without a roadmap mark (a note counts the
+                        marked steps), and every pair of its dictionary in docs/ja/GLOSSARY.md; without design.md
+                        (the public copy) every check but the scene titles, and a note that the scene check was
+                        skipped. The pages, and the figures of the guide, the benchmark and the README, as
+                        tools/pages/build.py writes them
 
 An error of the protocol checks starts with the name of the check that found it:
 
@@ -383,9 +386,9 @@ PINS = {
             "| Interface unavailable or not permitted for this purpose (available: answerable throughout the "
             "wait, not mere tool presence or a receipt) | State the limitation and that the work stays "
             "unapproved, then end the turn; no typed-choice fallback, no permission-mode switch |",
-            "| Informational report (completed or read-only work) | Request no approval: say none is needed, "
-            "end the turn at the STOP. Name a next command only when work this command cannot do remains, with "
-            "the reason. A next action needing direction is named in the choice; a selected next command starts "
+            "| Informational report (completed or read-only work) | End the turn, `Choices: none`; one mail or a "
+            "schedule begins may read and do mandate work. Name a next command only for work left, "
+            "why. A next action needing direction is named in the choice; a selected next command starts "
             "its own workflow and waives none of its STOPs |",
             "| A STOP that collects input (a file name, a folder) | The decision line names the input; likely "
             "values become options |",
@@ -3154,31 +3157,37 @@ def check_figures():
     return errors
 
 
-# The links of docs/: relative ones only, since a check opens no network. The benchmark's results page is left as the
-# benchmark made it.
-LINKS_UNREAD = "docs/benchmarks/results-page/"
+# The links of README.md and docs/: relative ones and those to the public copy's site, whose files are the ones here,
+# since a check opens no network. GitHub shows the source of an HTML file, so a link to one goes to the site.
+PAGES_SITE = "https://snowlightpath.github.io/DDL/"
+URL_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 DOC_TARGET = re.compile(r"\]\(\s*<?([^\s)>]+)>?(?:\s+[^)]*)?\)")
 DOC_IMAGE = re.compile(r"!\[([^\]]*)\]\(")
 
 
 def check_doc_links():
-    """Each inline link or image of a document whose relative path is no file, each `#fragment` that names no heading
-    of a Markdown file, and each image without an alt text, by the document and its line; code is not read."""
+    """Each inline link or image of README.md or a document whose relative path, or path on PAGES_SITE, is no file, each
+    relative link to an HTML file, each `#fragment` that names no heading of a Markdown file, and each image without an
+    alt text, by the document and its line; code is not read."""
     errors, slugs = [], {}
-    for path in sorted((ROOT / "docs").rglob("*.md")):
+    for path in [*ROOT.glob("README.md"), *sorted((ROOT / "docs").rglob("*.md"))]:
         relative = path.relative_to(ROOT).as_posix()
-        if relative.startswith(LINKS_UNREAD):
-            continue
         text = INLINE_CODE.sub(blanked, "\n".join(visible_lines(path.read_text(encoding="utf-8"))))
         found = [(line_at(text, image.start()), "an image has no alt text: say what it shows")
                  for image in DOC_IMAGE.finditer(text) if not image[1].strip()]
         for link in DOC_TARGET.finditer(text):
             line, (name, _, fragment) = line_at(text, link.start()), link[1].partition("#")
-            if name.startswith("/") or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", name):
+            if name.startswith(PAGES_SITE):
+                if name != PAGES_SITE and not (ROOT / unquote(name[len(PAGES_SITE):])).is_file():
+                    found.append((line, f"no file here for {name}: correct the path or add the file"))
+                continue
+            if name.startswith("/") or URL_SCHEME.match(name):
                 continue
             target = (path.parent / unquote(name) if name else path).resolve()
             if not target.exists():
                 found.append((line, f"no file at {name}: correct the path or add the file"))
+            elif target.suffix == ".html":
+                found.append((line, f"GitHub shows the source of {name}: link to it under {PAGES_SITE}"))
             elif fragment and target.suffix == ".md":
                 if target not in slugs:
                     slugs[target] = heading_slugs(target.read_text(encoding="utf-8"))
@@ -3189,16 +3198,18 @@ def check_doc_links():
     return errors
 
 
-# The experience page: experience/ holds a private static page that shows the scenes of design.md's Experience
-# section, in one file. Its tokens, the style block of index.html with the id PAGE_TOKENS, alone write a colour or
-# a type value and every other style and script reads their variables; the page loads nothing from another host but
-# Google Fonts, names every scene by its title and shows no label only the notebook defines. design.md is not in the
-# public copy: where it is missing the scene titles are not checked and every other check runs. Another page there
-# carries a copy of index.html's tokens, since each page is one file that opens on its own, and may hold data as JSON
-# blocks, which are read for notebook labels only.
+# The pages: experience/ holds four static pages, each one file that opens on its own: index.html (the workflow, which
+# shows the scenes of design.md's Experience section), guide.html, philosophy.html (the ideas) and benchmark.html. The
+# tokens, the style block of index.html with the id PAGE_TOKENS, alone write a colour or a type value and every other
+# style and script reads their variables; the other pages carry a copy of that block. A page loads nothing from another
+# host but Google Fonts and shows no label only the notebook defines; its JSON blocks are data, read for notebook labels
+# only. The workflow names every scene by its title. design.md is not in the public copy: where it is missing the scene
+# titles are not checked and every other check runs. PAGES_BUILD writes what the pages share, the text of the guide, the
+# results of the benchmark and the figures of assets/, and says itself what differs from its sources.
 PAGE_DIR = "experience"
 PAGE_INDEX = "experience/index.html"
 PAGE_TOKENS = "dd-tokens"
+PAGES_BUILD = "tools/pages/build.py"
 PAGE_SUFFIXES = (".html", ".css", ".js")
 PAGE_DATA = "application/json"  # the type of a script element that holds data
 PAGE_FONT_ORIGINS = ("https://fonts.googleapis.com", "https://fonts.gstatic.com")
@@ -3248,6 +3259,11 @@ PAGE_ROADMAP_FLAG = {"tk": 4, "pill": 4, "chip": 5, "dot": 2, "badge": 4, "boff"
 # The page's dictionary, the list a script of index.html assigns to this name: each of its (en, ja) pairs is a row
 # of the Japanese glossary.
 PAGE_GLOSSARY = "DDL_GLOSSARY"
+# A page holds each text in both languages, side by side in one element: the Japanese, then the English with the same
+# tag. A quote in its original English (PAGE_ORIGINAL) is shown in both languages: it may stand as the English of the
+# Japanese before it, and needs no Japanese of its own. index.html is not held to this: its drawings for a browser
+# without scripts, and a translation beside a form that is sent in English, are in Japanese only.
+PAGE_ORIGINAL = "en-US"
 # The page writes no half-width space between a Japanese character and a Latin letter or digit; the notebook and the
 # glossary may. Their words are compared without that space.
 JA_CHARACTER = "[\u3040-\u30ff\u3400-\u9fff\u3000-\u303f\uff00-\uffef]"
@@ -3259,9 +3275,10 @@ JS_TOKEN = re.compile(r"\s+|//[^\n]*|/\*.*?(?:\*/|\Z)|('(?:[^'\\\n]|\\.)*'|\"(?:
 class PageParser(HTMLParser):
     """The parts of one HTML file the page mode reads, each by its line: the visible text (the text outside
     script, style and template, and the attributes a reader sees), the style blocks and attributes, the scripts,
-    the JSON blocks, the URLs the markup loads (a link's target is none), the attributes of each article, and each
-    style or script block by its id."""
+    the JSON blocks, the URLs the markup loads (a link's target is none), the attributes of each article and of each
+    link, the ids, the elements in a language beside each other, and each style or script block by its id."""
     HIDDEN = ("script", "style", "template")
+    VOID = ("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr")
     SHOWN = ("aria-label", "alt", "title", "placeholder")
     LOADS = ("href", "src", "action", "poster", "data")
 
@@ -3271,12 +3288,24 @@ class PageParser(HTMLParser):
         self.block = None  # the open style, script or JSON element: [kind, its first line, its text parts, its id]
         self.text, self.shown, self.styles, self.scripts, self.loads, self.articles = [], [], [], [], [], []
         self.data = []     # the JSON blocks
+        self.links, self.ids = [], set()
+        self.beside = [[]]  # for each element, its children with a lang: (line, tag, lang), in order
+        self.open = [(None, self.beside[0])]  # the open elements: (tag, its list in `beside`)
         self.named = {}    # (tag, id) of a style or script block: its entries in styles or scripts, in order
 
     def handle_starttag(self, tag, attrs):
-        line = self.getpos()[0]
+        line, named = self.getpos()[0], dict(attrs)
         if tag == "article":
-            self.articles.append((line, dict(attrs)))
+            self.articles.append((line, named))
+        if tag == "a" and named.get("href") is not None:
+            self.links.append((line, named))
+        if named.get("id"):
+            self.ids.add(named["id"])
+        if named.get("lang") and tag != "html":  # html's is the language the page opens in
+            self.open[-1][1].append((line, tag, named["lang"]))
+        if tag not in self.VOID:
+            self.beside.append([])
+            self.open.append((tag, self.beside[-1]))
         for name, value in attrs:
             if value is None:
                 continue
@@ -3291,10 +3320,13 @@ class PageParser(HTMLParser):
         if tag in self.HIDDEN:
             self.hidden.append(tag)
             if tag in ("style", "script"):
-                data = tag == "script" and (dict(attrs).get("type") or "").strip().lower() == PAGE_DATA
-                self.block = ["data" if data else tag, None, [], dict(attrs).get("id")]
+                data = tag == "script" and (named.get("type") or "").strip().lower() == PAGE_DATA
+                self.block = ["data" if data else tag, None, [], named.get("id")]
 
     def handle_endtag(self, tag):
+        if any(tag == name for name, _ in self.open):
+            while self.open.pop()[0] != tag:
+                pass
         if tag not in self.hidden:
             return
         while self.hidden.pop() != tag:
@@ -3458,6 +3490,37 @@ def label_findings(line, text):
             for number, part in enumerate(text.split("\n")) for found in NOTEBOOK_LABEL.finditer(part)]
 
 
+def link_findings(relative, parser):
+    """(line, finding) for each relative link of a page whose file is missing, and each `#fragment` of the page itself
+    that no element's id carries; a link to another host is not opened. index.html leads some of its fragments by
+    script: a fragment there with data-go is left out."""
+    findings = []
+    for line, attrs in parser.links:
+        target, _, fragment = attrs["href"].strip().partition("#")
+        name = target.partition("?")[0]
+        if name.startswith("/") or URL_SCHEME.match(name):
+            continue
+        if name and not ((ROOT / relative).parent / unquote(name)).is_file():
+            findings.append((line, f"no file at {name}: correct the path or add the file"))
+        elif not name and fragment and unquote(fragment) not in parser.ids \
+                and not (relative == PAGE_INDEX and "data-go" in attrs):
+            findings.append((line, f"no element with the id {unquote(fragment)}: correct the link"))
+    return findings
+
+
+def language_findings(parser):
+    """(line, finding) for each element in one language that has no counterpart with the same tag beside it: the English
+    comes next after the Japanese among the elements with a lang."""
+    findings = []
+    for found in parser.beside:
+        for before, (line, tag, lang), after in zip([None, *found], found, [*found[1:], None]):
+            if lang == "ja" and not (after and after[1] == tag and after[2] in ("en", PAGE_ORIGINAL)):
+                findings.append((line, f"a text in Japanese only: write its English after it, a {tag} with lang=en"))
+            elif lang == "en" and not (before and before[1:] == (tag, "ja")):
+                findings.append((line, f"a text in English only: write its Japanese before it, a {tag} with lang=ja"))
+    return findings
+
+
 def unspaced(text):
     """A text with its whitespace collapsed and no half-width space between Japanese and Latin letters or digits."""
     return JA_LATIN_SPACE.sub("", " ".join(text.split()))
@@ -3574,12 +3637,12 @@ def page_glossary(parser):
 
 
 def check_page():
-    """The experience page: every scene's title shown, no colour or type value outside its tokens, no load from
-    another host than Google Fonts, no notebook label shown, every step without a roadmap mark walked by a
-    Sentinel and every pair of the page's dictionary in the Japanese glossary, each finding by its file and, where
-    it has one, its line; a note counts the steps with a roadmap mark. Another page's block of tokens is equal to
-    index.html's, and one finding says when it is not. Without design.md (the public copy) the scene titles are not
-    checked and a note says so; every other check runs."""
+    """What the pages hold, each finding by its file and, where it has one, its line. Every page: no colour or type
+    value outside its tokens, no load from another host than Google Fonts, no notebook label shown, no link that leads
+    nowhere and, but in index.html, no text in one language only; its block of tokens is equal to index.html's, and one
+    finding says when it is not. index.html: every scene's title shown, every step without a roadmap mark walked by a
+    Sentinel and every pair of its dictionary in the Japanese glossary; a note counts the steps with a roadmap mark.
+    Without design.md (the public copy) the scene titles are not checked and a note says so; every other check runs."""
     scenes = (ROOT / "design.md").is_file()
     if not scenes:
         NOTES.append("note: design.md is missing (the public copy): the scene titles of the page are not checked")
@@ -3609,8 +3672,9 @@ def check_page():
             for line, _ in again:  # one block holds the tokens: a second with its id is checked like any other style
                 found.append((line, f"a second style block with the id {PAGE_TOKENS}"))
             if tokens and (own is None or own[1] != tokens[1]):  # its own colours would only repeat this finding
-                state = "differs from" if own else "is missing, unlike"
-                found.append((own and own[0], f"the style block {PAGE_TOKENS} {state} {PAGE_INDEX}'s: copy that block"))
+                state, first = ("differs from", "") if own else ("is missing, unlike", "write an empty one and ")
+                found.append((own and own[0], f"the style block {PAGE_TOKENS} {state} {PAGE_INDEX}'s: {first}"
+                                              f"run python3 {PAGES_BUILD}"))
             for entry in parser.styles:
                 found += css_findings(entry[1], entry[0], None if tokens and entry is own else defined)
             for line, script in parser.scripts:
@@ -3620,6 +3684,9 @@ def check_page():
             found += [(line, f"external load {url}") for line, url in parser.loads if page_load(url)]
             for line, shown in parser.text + parser.shown:
                 found += label_findings(line, shown)
+            found += link_findings(relative, parser)
+            if relative != PAGE_INDEX:
+                found += language_findings(parser)
         elif relative.lower().endswith(".css"):
             found += css_findings(text, 1, defined)
         else:
@@ -3639,10 +3706,37 @@ def check_page():
     return errors
 
 
+def load_pages():
+    """The module tools/pages/build.py, from this file's own directory."""
+    spec = importlib.util.spec_from_file_location("ddl_pages", TOOLS / "pages/build.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def check_page_build():
+    """Each page and figure file that is not as its sources have it, and each thing a page or a source lacks."""
+    try:
+        build = load_pages()
+    except Exception as exc:  # noqa: BLE001 - a broken script is reported, not raised
+        return [f"page: {PAGES_BUILD}: failed to import: {exc}"]
+    try:
+        return [f"page: {message}" for message in build.check(ROOT)]
+    except build.SourceError as exc:
+        return [f"page: {message}" for message in str(exc).splitlines()]
+
+
+def check_experience():
+    """The page mode: what the pages hold, and that each is as the build writes it; a page neither can read is named
+    once."""
+    errors = check_page()
+    return errors + [message for message in check_page_build() if message not in errors]
+
+
 MODES = {"source": (check_source, "SOURCE_OK"),
          "dist": (check_dist, "DIST_OK"),
          "docs": (check_docs, "DOCUMENTS_OK"),
-         "page": (check_page, "PAGE_OK")}
+         "page": (check_experience, "PAGE_OK")}
 
 
 def main(argv=None):
@@ -3655,7 +3749,7 @@ def main(argv=None):
                              "(prints SOURCE_OK); dist: the trees tools/build.py generates, in memory, and the "
                              "freshness of dist/ (prints DIST_OK); docs: the documents, their links and the figures and "
                              "tables made from the philosophy page (prints DOCUMENTS_OK); page: the pages under "
-                             "experience/ (prints PAGE_OK)")
+                             "experience/ and the figures made with them (prints PAGE_OK)")
     args = parser.parse_args(argv)
     check, success = MODES[args.mode]
     errors = check()
