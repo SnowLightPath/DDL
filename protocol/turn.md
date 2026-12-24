@@ -47,7 +47,7 @@ A Turn answers findings with one small version, solved unless said again; it is 
    - Projects sharing these Cards (`turn open`'s `also`) are led here, mandates in this dialog, a refusal in a line; a call there is theirs, a gate subcommand after `--cwd <dir>`.
    - At each break (a command's end, the human's return), fix label drift (an open Card, not reopened since, with no label or two, its closing pull request merged, or Building, its branch merged) in a line; with open Cards and no Turn, say their counts, asking once a day to open it here (`/turn`).
 2. **Take:** Within minutes, a Card per symptom said (chat, voice, comment; many, unsorted): the human's words verbatim, evidence with made-up names and numbers, no Field record body or names. Take open Cards unasked, Queued to Building: what was just said, then defects, then small features.
-   - Waiting pitches stop no lead (a Turn, a night, a Stage building a Go): it takes a Queued Card no one holds, writing the holder line and `Builds: <what>` (`作るもの:`); past 6 pull requests waiting, stacked too, it takes none. The Turn ends a turn only with none it can take left, or for a restart said plainly (「再起動して」) with what to type; one it leaves (needing a Draft or a costly walk) gets a line why and the label of who moves next. With `## GitHub` (else only as a Run's items), Cards go side by side, the gate telling both holders a file they share; one needing a waiting pull request's change stacks on it: cut from its branch, targeting it, 2 levels at most (beyond: wait, or an independent Card), reviewed from where it left that branch. Side by side or stacked is Lead's call, the other way on the Card; much stacked work lost to a Pass: one level only.
+   - Waiting pitches stop no lead (a Turn, a night, a Stage building a Go): it takes a Queued Card no one holds, writing the holder line and `Builds: <what>` (`作るもの:`), however many wait: small related fixes share one pull request and pitch. The Turn ends a turn only with none it can take left, or for a restart said plainly (「再起動して」) with what to type; one it leaves (needing a Draft or a costly walk) gets a line why and the label of who moves next. With `## GitHub` (else only as a Run's items), Cards go side by side, the gate telling both holders a file they share; one needing a waiting pull request's change stacks on it: cut from its branch, targeting it, 2 levels at most (beyond: wait, or an independent Card), reviewed from where it left that branch. Side by side or stacked is Lead's call, the other way on the Card; much stacked work lost to a Pass: one level only.
 3. **Fix:** Record, not reproduce: a failing test from the Field record, then the fix. Cards are the units of Parallel work. A version takes 10–20 minutes, its longest Card's; a Card not fitting moves to the next version, reason on it, any estimate from records.
    - Lead's call: decide build, tests, wording (Reader's words) and edge cases by the recommendation, a line on the Card, alternatives too where experiences diverge; a human "no" reverts it next version.
    - Choose: stop before building only to change a Binding Decision or an existing Experience sentence, or for the irreversible: label it Choose, queue its question holding that Card alone (Approval).
@@ -71,11 +71,11 @@ A Turn answers findings with one small version, solved unless said again; it is 
 ## Formats
 
 - Turn mandate: preparation `turn: true` (Approval Formats); from the contract the gate builds its paths, classes `build`, `test`, `check`, `snapshot`, `commit`, `card`, `deliver`, `rollback`, days, 3 fix attempts. The lead may edit a notebook file it covers, never `## Turn`.
-- Classes (Run Formats): `card`: `gh issue create|comment|edit|close|reopen|view|list`, `gh label create|edit|list`, `--repo <the contract's>`, a body by `--body-file <root|temp path>` or `--body`, no `GH_REPO`, `GH_HOST` or `gh api`, the lead's own conversation only; `deliver`, `rollback`: the contract's command, whitespace collapsed. Other `gh` stays an exit.
+- Classes (Run Formats): `card`: `gh issue create|comment|edit|close|reopen|view|list`, `gh label create|edit|list`, `--repo <the contract's>`, a body by `--body-file <root|temp path>` or `--body`, no `GH_REPO`, `GH_HOST` or `gh api`, the lead's own conversation only; `deliver`, `rollback`: the contract's command, whitespace collapsed. Other `gh` is an exit; deleting a label: `confirm` (Flow).
 - `pr`, with a private `## GitHub` repository `<R>`: pushing (scanned: Git review) or deleting `card/<issue>-<slug>` there, `gh pr create|edit|ready|close|view|list --repo <R>` (`--base` main, or on `create` a Card branch whose pull request targets main), the merge (Solved), bringing main in (`git fetch`, `merge --ff-only` on main, `merge --no-edit` of main on a Card branch; with a commit or merge hook, the host asks); a pitch closed or its branch deleted only after Pass or once in main, never a branch an open pull request targets (`--delete-branch` too); `gh api` refused; while an Exit gate waits, `gh pr` goes on; pushes wait.
-- Run: `run-start` with `"turn": true` (Run Formats); the gate's `turn <N-id>` verbs write events: `card <item> (--new <title> --body-file <path> | --ref <issue>) [--files <glob>…] [--after <item>…] [--watch]` (`--new`: the principal's Card (Solved); `--ref` takes one in, `--watch` marks Watch's: each waits for the pitch), `begin <item>…`, `version <x.y.z> <item>…`, `verdict <item> ok|ng|wait`, `again <item>` (ready again), `review <x.y.z>`, `finding <x.y.z> <F-id> true|false …`; a Rollback is an allowed `rollback` call.
+- Run: `run-start` with `"turn": true` (Run Formats); the gate's `turn <N-id>` verbs write events: `card <item> (--new <title> --body-file <path> | --ref <issue>) [--files '<glob>'…] [--after <item>…] [--watch]` (`--new`: the principal's Card (Solved); `--ref` takes one in, `--watch` marks Watch's: each waits for the pitch), `begin <item>…`, `version <x.y.z> <item>…`, `verdict <item> ok|ng|wait`, `again <item>` (ready again), `review <x.y.z>`, `finding <x.y.z> <F-id> true|false …`; a Rollback is an allowed `rollback` call.
 - Triage by `finding`: `true` if it holds, `--fixed <x.y.z>` (its fix's version) or `--kept <item>` (its Card), `--rare` if rare, `--reverses <x.y.z>:<F-id>` if it would undo the previous review's true, fixed finding (a Reversal); `false` if not or on the side a Ruling lets err, never a Reversal.
-- Report lines after `Records`; calls stopped: the Run's calls denied while an Exit gate waited:
+- Report lines after `Records` (calls stopped: denied while an Exit gate waited):
 
   ```
   Versions 14 · said→version median 24 min · version→closed median 40 min
@@ -86,7 +86,7 @@ A Turn answers findings with one small version, solved unless said again; it is 
 
 ## Example
 
-A finding said again (made up):
+Said again (made up):
 
 ```
 human  The practice answers in English.
@@ -103,10 +103,10 @@ lead   #41 reopened, said again 1
 | No Field record of a use | Say so; the human's words and screenshots alone decide |
 | A non-local Delivery (deploy, publish) | An Exit gate: a passed one ends locally, Rollback undoing it |
 | Away run (a Card pointed at, or Away) | Fixed alike past the Background gate, back as one version with Card comments, or as pull requests |
-| A night, with `## GitHub` | The human labels Cards Away before sleep; the lead schedules its session, keeps the machine awake (host) and builds them, then Queued Cards as Away (defects first), what Watch told it and proposals decided Go no one holds, to pull requests by the morning time, never merging or asking; past 6 waiting (Take), only bringing main in and checking |
+| A night, with `## GitHub` | The human labels Cards Away before sleep; the lead schedules its session, keeps the machine awake (host) and builds them, then Queued Cards as Away (defects first), what Watch told it and proposals decided Go no one holds, to pull requests by the morning time, never merging or asking |
 | The mandate (or a Watch's) expired, or a path outside it | No new Card; ask once to renew; widening is an exit (Run) |
 | A commit hook | Commits are asked (Run Formats): versions stay snapshots; at a break one ordinary, unqueued Git review records and sends them |
-| Cards unreachable | Say so, go on in chat, copy to Cards later |
+| Cards unreachable | Say so, go on in chat, copy later |
 | OK in a Card comment | A Verdict; approves no Exit gate |
 | Direction work, or a Stage's Run open | A `/realize` Stage, beyond Turn rules; with a contract, versions by Delivery |
 | Too large for a version (a new scene or mode) | Say so; a `/draft` Stage the Card points to |

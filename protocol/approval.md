@@ -24,19 +24,20 @@ Read when a `+++STOP` fires or a command reaches a design.md human gate (Operand
 Run these steps in order:
 
 1. **Present.** Prepare the complete report into its file (Formats; none: Exceptions), then emit `+++DDL_REPORT` on its own line and a short report:
-   - Lead with the decision, the recommended action and why, and what the selection authorizes or changes; material downsides, open questions and blockers stay beside it, the rest goes into the file.
-   - Plain prose in Reader's words, only what helps decide; invent nothing to fill a template.
+   - Lead with the decision, the recommendation and why, and what the selection authorizes or changes; downsides, open questions and blockers beside it, the rest in the file.
+   - Plain prose in Reader's words, only what helps decide.
    - Batch approval is the default: stable IDs, a brief shared purpose, a numbered list of recommended actions with their material effects; incompatible alternatives become separate complete plans or the unresolved part stays pending; never bundle contradictory actions into approve all.
    - Name every design.md human gate whose evidence is ready, with the evidence, and every detection that needs a STOP here; one submission passes them all. Never postpone a prerequisite gate to bundle it with a later one whose evidence is not ready.
 2. **Ask.** Ask the prepared question unchanged, once for the whole current review set, by an available, permitted native choice with its actions (Formats); its five lines alone suffice to decide:
    - Free text is optional, a typed selection or ID list never required.
-   - Open item selection only on request, as a native checklist, multi-select or grouped form submitted once where supported, else as complete compatible subsets; never a serial question per proposal.
+   - Open item selection only on request: a native checklist, multi-select or grouped form submitted once, else complete compatible subsets; never a serial question per proposal.
    - A sample or screen judged by looking: open it for the person, name it in the decision line, ask it alone and first; no other answer approves it.
    - Re-prepare materially changed proposals, keeping unaffected IDs and valid approval.
-   - Queue independent decisions arising together (`queue: true`) and ask them 2–4 per native call where allowed (only queued ones batch) when the human is back or no unheld work is left (notify once).
+   - Queue independent decisions arising together (`queue: true`), asked 2–4 per native call where allowed (only queued ones, never a Git review) when the human is back or no unheld work is left (notify once).
+   - List no decisions in prose for an answer; say only when the question comes.
 3. **Wait and resume.** Make the native question the final tool interaction while waiting, except a wait the implementation names and the work the entry's Pending STOP lets go on:
    - Synchronous: wait for the actual human answer. Asynchronous: keep the question answerable: as the implementation says, hold the turn open or end it once the request is accepted; a host-required final message holds only the same report and the pending status.
-   - A synchronous answer is an input boundary even within the same turn; never ask the user to retype it.
+   - A synchronous answer is an input boundary within the same turn too; never ask to retype it.
    - Resume only when a submitted answer to the current report authorizes the work and scope now proposed: verify the question/report association and the selected action, not an approval word; a voluntary, unambiguous written `approve`, `yes` or `OK` stays valid for the report it clearly addresses.
    - Advance approval covers only design.md human gates listed in the report, when the answer names them or says they need not stop: they do not fire; mark each at once (Formats), pass them without ending the turn, and list each in the REPORT with what it would have shown.
    - Apply only the approved scope, writing each approval at once where it lives (Notebook): one approve all (Formats) needs no further question per proposal, file, section, language or state; it covers no hidden or future item and changes no Binding Decision silently. A general approval (`approve`, `OK`, `approve all`) waives no gate; never waived: a command-file STOP, an outward action (push, publish, send, deploy) the reviewed choice did not name, a destructive action, a gate absent from the approved report.

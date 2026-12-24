@@ -198,11 +198,11 @@
 | superproject / submodule / gitlink | 親リポジトリ / サブモジュール / サブモジュールの参照 |  |  |
 | `close` item | `close` の項目 |  | Run の項目の種類 |
 | the commit to undo them to | 戻す先のコミット |  | push しない Close の報告がコミットの一覧とともに示す |
-| Principles of a Run（§3.7 の見出し） | Run の原則 |  |  |
+| stream（研究の6つの） | 流れ |  | 詳細ガイドの§2。それぞれの文献の表は「この流れの文献」（Works of this stream） |
 | head count | 人数 |  | 「人数ではなく直列の部分を減らす」 |
-| integrator | 統合する役 |  | integration は「統合」の行に従う |
+| integrator | 統合役 |  | integrationは「統合」の行に従う |
 | utilization | 稼働率 |  | 目標にはしない |
-| Flow（アンチパターンの分野） | 流し方 |  | 数の行のラベル `Flow`（`稼働`）とも、操作の名の Flow とも別 |
+| Flow（避ける進め方の分野） | 流し方 |  | 数の行のラベル `Flow`（`稼働`）とも、操作の名の Flow とも別 |
 | named teammate（Claude の） | 名前つきの teammate |  | teammate は英字のまま |
 | message（Run の会話どうしの） | メッセージ | 便り | 前の英語は mail。`mail send` は英字のまま |
 | peer / member（Run の） | 参加する会話 |  | `run-join` で Run に参加した会話 |
@@ -292,11 +292,11 @@
 | threshold（1 つの値の境目） | 境目 | しきい値、閾値 | 一般の語で、Turn の名前ではない |
 | standard（直しの正しさを決める、書いたもの） | 基準 |  |  |
 | break（人間がいる） | 切れ目 |  |  |
-| Tool-Assisted Option（短い文書の末尾のラベル） | ツール支援の選択肢 |  | §7 の見出し「選択肢4: ツールの支援」はそのまま |
+| Tool-Assisted Option（短い文書の末尾のラベル） | ツール支援の選択肢 |  | §10の見出し「選択肢4: ツールの支援」はそのまま |
 | stream / streaming | 書きながら伸びる / ストリーミング |  | 例文の中では状況に合わせる |
-| Distributed Cognition | 分散認知 |  | 見出しでは英語を添える |
-| Cognitive Foundations（§1 の見出し） | 認知の基盤 | 認知科学的基盤 | 本文は哲学も含む |
-| Nonaka's SECI model | 野中の SECI モデル |  | 文献欄は Nonaka & Takeuchi のまま |
+| Distributed Cognition | 分散した認知 | 分散認知 | 2.2の見出し |
+| endorse / endorsement（ノートの中身を） | 是認する / 是認 |  | approvalの「承認」とは別の語 |
+| Nonaka's model / the knowledge spiral | 野中のモデル / 知識のらせん |  | 文献欄は原文のまま |
 | persist / persistence | 永続させる / 永続化 |  | 表の見出し Persistence は「永続性」 |
 | runtime（実行時の意味。runtime checks） | 実行時 |  | Claude Code や Codex を指す runtime は「実行環境」 |
 | design policy | 設計方針 |  | principle の「原則」とは別の語 |

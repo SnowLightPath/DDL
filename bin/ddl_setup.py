@@ -2434,7 +2434,7 @@ def doctor_project(keys, report, strict=False):
     for index, line in enumerate(lines):
         host = caught.get(index)
         if line == WATCH_OFF_LINE and index and PROJECT_LINE.fullmatch(lines[0]):
-            report.good("Watch will not read this project (→ DDL-WATCH: off)")  # the project's own choice, never a problem
+            report.good("Another project's Watch will not read this project (→ DDL-WATCH: off)")  # its choice, no problem
         elif host is None:
             report.info(line)
         elif not host or host in keys:

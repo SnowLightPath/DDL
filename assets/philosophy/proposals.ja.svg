@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 386" width="1032" height="386" lang="ja" role="img" data-figure="proposals">
+<title>3つの流れを並べた図。PEPは下書きをPRで出し、議論し、受け入れられ、参照実装が入り、Finalになる。Shape Upは形を整え、ピッチを書き、ベッティングテーブルで賭け、6週間で作り、クールダウンに入る。DDLはCard、ドラフトPR、構想のピッチ、同じブランチで作る、同じPRをレビュー可にする、実装のピッチ、mainの順に進み、人間が2回判断する。</title>
+<style>
+:root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
+@media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
+.dd-back{fill:var(--md-sys-color-surface)}
+/* The figures: color, type and line for the classes of the inline SVGs, and nothing else.
+* One unit of a figure is one pixel at its own size, so a type size of the tokens keeps its size here. */
+.f-t {
+font-family: var(--md-ref-typeface-plain); font-size: var(--md-sys-typescale-body-medium-size);
+font-weight: var(--md-sys-typescale-body-medium-weight); letter-spacing: var(--md-sys-typescale-display-medium-tracking);
+fill: var(--md-sys-color-on-surface);
+}
+.f-h { font-size: var(--md-sys-typescale-title-medium-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+.f-b { font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
+.f-mid { text-anchor: middle; }
+.f-end { text-anchor: end; }
+.f-sub { fill: var(--md-sys-color-on-surface-variant); }
+.f-pri { fill: var(--md-sys-color-primary); }
+.f-ter { fill: var(--md-sys-color-tertiary); }
+.f-on { fill: var(--md-sys-color-on-primary); }
+.f-card { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.f-you { fill: var(--dd-layer-you); fill-opacity: 0.15; stroke: var(--dd-layer-you); stroke-width: 1.5; }
+.f-ddl { fill: var(--dd-layer-ddl-container); fill-opacity: 0.28; }
+.f-git { fill: var(--dd-layer-git-container); fill-opacity: 0.6; }
+.f-field { fill: var(--dd-layer-field-container); fill-opacity: 0.7; }
+.f-band-you { fill: var(--dd-layer-you); fill-opacity: 0.15; }
+.f-solid { fill: var(--md-sys-color-primary); }
+.f-l { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 1.5; }
+.f-l-pri { fill: none; stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.f-l-ter { fill: none; stroke: var(--md-sys-color-tertiary); stroke-width: 2; }
+.f-dash { stroke-dasharray: 5 4; }
+.f-head { fill: var(--md-sys-color-outline); }
+.f-head-pri { fill: var(--md-sys-color-primary); }
+.f-head-ter { fill: var(--md-sys-color-tertiary); }
+.f-dot { fill: var(--md-sys-color-primary); }
+.f-num circle { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-primary); stroke-width: 1.5; }
+.f-num text { fill: var(--md-sys-color-primary); }
+.f-num.is-on circle { fill: var(--md-sys-color-primary); stroke-width: 6; stroke-opacity: 0.35; }
+.f-num.is-on text { fill: var(--md-sys-color-on-primary); }
+.f-card.is-lit { stroke: var(--md-sys-color-primary); stroke-width: 3; }
+</style>
+<rect class="dd-back" x="-16" y="-16" width="1032" height="386" rx="16"/>
+<defs><marker id="ah-proposals-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<text class="f-t f-h" x="12" y="51">PEP</text>
+<rect class="f-card" x="100" y="20" width="150" height="50" rx="25"/>
+<text class="f-t f-mid" x="175" y="50">下書きをPRで出す</text>
+<path class="f-l" d="M252 45 H271" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-card" x="274" y="20" width="100" height="50" rx="25"/>
+<text class="f-t f-mid" x="324" y="50">議論</text>
+<path class="f-l" d="M376 45 H395" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-you" x="398" y="20" width="120" height="50" rx="25"/>
+<text class="f-t f-mid f-b" x="458" y="50">受け入れ</text>
+<path class="f-l" d="M520 45 H539" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-card" x="542" y="20" width="150" height="50" rx="25"/>
+<text class="f-t f-mid" x="617" y="50">参照実装が入る</text>
+<path class="f-l" d="M694 45 H713" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-card" x="716" y="20" width="216" height="50" rx="25"/>
+<text class="f-t f-mid" x="824" y="50">Final: 歴史的な文書になる</text>
+<text class="f-t f-ter f-mid" x="458" y="92">評議会か、任された人が決める</text>
+<text class="f-t f-h" x="12" y="165">Shape Up</text>
+<rect class="f-card" x="100" y="134" width="130" height="50" rx="25"/>
+<text class="f-t f-mid" x="165" y="164">形を整える</text>
+<path class="f-l" d="M232 159 H251" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-card" x="254" y="134" width="130" height="50" rx="25"/>
+<text class="f-t f-mid" x="319" y="164">ピッチを書く</text>
+<path class="f-l" d="M386 159 H405" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-you" x="408" y="134" width="180" height="50" rx="25"/>
+<text class="f-t f-mid f-b" x="498" y="164">ベッティングテーブル</text>
+<path class="f-l" d="M590 159 H609" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-card" x="612" y="134" width="140" height="50" rx="25"/>
+<text class="f-t f-mid" x="682" y="164">6週間で作る</text>
+<path class="f-l" d="M754 159 H773" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-card" x="776" y="134" width="190" height="50" rx="25"/>
+<text class="f-t f-mid" x="871" y="164">クールダウン（2週間）</text>
+<text class="f-t f-ter f-mid" x="498" y="206">賭けたら、2回目の承認は無い</text>
+<text class="f-t f-h f-pri" x="12" y="279">DDL</text>
+<rect class="f-card" x="100" y="248" width="60" height="50" rx="25"/>
+<text class="f-t f-mid" x="130" y="278">Card</text>
+<path class="f-l" d="M162 273 H179" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-card" x="182" y="248" width="102" height="50" rx="25"/>
+<text class="f-t f-mid" x="233" y="278">ドラフトPR</text>
+<path class="f-l" d="M286 273 H303" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-you" x="306" y="248" width="126" height="50" rx="25"/>
+<text class="f-t f-mid f-b" x="369" y="278">構想のピッチ</text>
+<path class="f-l" d="M434 273 H451" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-card" x="454" y="248" width="140" height="50" rx="25"/>
+<text class="f-t f-mid" x="524" y="278">同じブランチで作る</text>
+<path class="f-l" d="M596 273 H613" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-card" x="616" y="248" width="158" height="50" rx="25"/>
+<text class="f-t f-mid" x="695" y="278">同じPRをレビュー可に</text>
+<path class="f-l" d="M776 273 H793" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-you" x="796" y="248" width="112" height="50" rx="25"/>
+<text class="f-t f-mid f-b" x="852" y="278">実装のピッチ</text>
+<path class="f-l" d="M910 273 H927" marker-end="url(#ah-proposals-ja)"/>
+<rect class="f-solid" x="930" y="248" width="60" height="50" rx="25"/>
+<text class="f-t f-mid f-on f-b" x="960" y="278">main</text>
+<text class="f-t f-sub f-mid" x="233" y="322">設計書と</text>
+<text class="f-t f-sub f-mid" x="233" y="340">履歴だけ</text>
+<text class="f-t f-ter f-mid" x="369" y="322">進める、修正、</text>
+<text class="f-t f-ter f-mid" x="369" y="340">見送り、保留</text>
+<text class="f-t f-ter f-mid" x="852" y="322">マージ、修正、</text>
+<text class="f-t f-ter f-mid" x="852" y="340">見送り、保留</text>
+</svg>

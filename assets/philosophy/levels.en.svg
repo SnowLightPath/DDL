@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 338" width="1032" height="338" lang="en" role="img" data-figure="levels">
+<title>The three levels of spec-driven development drawn as stairs. From the bottom: spec-first writes the spec first and uses it for the task; spec-anchored keeps the spec after the task for evolution and maintenance; in spec-as-source people edit only the spec and never touch the code. DDL writes first, as spec-first does, and differs from the upper two in that it can move the body of a design that became code from the design doc to the history and takes the code as the source of truth.</title>
+<style>
+:root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
+@media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
+.dd-back{fill:var(--md-sys-color-surface)}
+/* The figures: color, type and line for the classes of the inline SVGs, and nothing else.
+* One unit of a figure is one pixel at its own size, so a type size of the tokens keeps its size here. */
+.f-t {
+font-family: var(--md-ref-typeface-plain); font-size: var(--md-sys-typescale-body-medium-size);
+font-weight: var(--md-sys-typescale-body-medium-weight); letter-spacing: var(--md-sys-typescale-display-medium-tracking);
+fill: var(--md-sys-color-on-surface);
+}
+.f-h { font-size: var(--md-sys-typescale-title-medium-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+.f-b { font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
+.f-mid { text-anchor: middle; }
+.f-end { text-anchor: end; }
+.f-sub { fill: var(--md-sys-color-on-surface-variant); }
+.f-pri { fill: var(--md-sys-color-primary); }
+.f-ter { fill: var(--md-sys-color-tertiary); }
+.f-on { fill: var(--md-sys-color-on-primary); }
+.f-card { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.f-you { fill: var(--dd-layer-you); fill-opacity: 0.15; stroke: var(--dd-layer-you); stroke-width: 1.5; }
+.f-ddl { fill: var(--dd-layer-ddl-container); fill-opacity: 0.28; }
+.f-git { fill: var(--dd-layer-git-container); fill-opacity: 0.6; }
+.f-field { fill: var(--dd-layer-field-container); fill-opacity: 0.7; }
+.f-band-you { fill: var(--dd-layer-you); fill-opacity: 0.15; }
+.f-solid { fill: var(--md-sys-color-primary); }
+.f-l { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 1.5; }
+.f-l-pri { fill: none; stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.f-l-ter { fill: none; stroke: var(--md-sys-color-tertiary); stroke-width: 2; }
+.f-dash { stroke-dasharray: 5 4; }
+.f-head { fill: var(--md-sys-color-outline); }
+.f-head-pri { fill: var(--md-sys-color-primary); }
+.f-head-ter { fill: var(--md-sys-color-tertiary); }
+.f-dot { fill: var(--md-sys-color-primary); }
+.f-num circle { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-primary); stroke-width: 1.5; }
+.f-num text { fill: var(--md-sys-color-primary); }
+.f-num.is-on circle { fill: var(--md-sys-color-primary); stroke-width: 6; stroke-opacity: 0.35; }
+.f-num.is-on text { fill: var(--md-sys-color-on-primary); }
+.f-card.is-lit { stroke: var(--md-sys-color-primary); stroke-width: 3; }
+</style>
+<rect class="dd-back" x="-16" y="-16" width="1032" height="338" rx="16"/>
+<defs><marker id="ah-pri-levels-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<rect class="f-card" x="92" y="12" width="366" height="86" rx="14"/>
+<text class="f-t f-h" x="110" y="41">spec-as-source</text>
+<text class="f-t f-sub" x="110" y="64">People edit only the spec</text>
+<text class="f-t f-sub" x="110" y="83">and never touch the code</text>
+<path class="f-l f-dash" d="M460 55 H543"/>
+<rect class="f-field" x="548" y="12" width="440" height="86" rx="14"/>
+<text class="f-t f-h" x="566" y="41">DDL is the reverse</text>
+<text class="f-t" x="566" y="64">The source of truth is the code. People use what was</text>
+<text class="f-t" x="566" y="83">built and have it fixed</text>
+<rect class="f-card" x="52" y="110" width="366" height="86" rx="14"/>
+<text class="f-t f-h" x="70" y="139">spec-anchored</text>
+<text class="f-t f-sub" x="70" y="162">The spec is kept after the task, for</text>
+<text class="f-t f-sub" x="70" y="181">evolution and maintenance</text>
+<path class="f-l f-dash" d="M420 153 H543"/>
+<rect class="f-field" x="548" y="110" width="440" height="86" rx="14"/>
+<text class="f-t f-h" x="566" y="139">DDL does not require keeping it</text>
+<text class="f-t" x="566" y="162">The body of a design that became code can move</text>
+<text class="f-t" x="566" y="181">from the design doc to the history</text>
+<rect class="f-card" x="12" y="208" width="366" height="86" rx="14"/>
+<text class="f-t f-h" x="30" y="237">spec-first</text>
+<text class="f-t f-sub" x="30" y="260">A well-considered spec comes first and</text>
+<text class="f-t f-sub" x="30" y="279">is used for the task</text>
+<path class="f-l-pri" d="M380 251 H543" marker-end="url(#ah-pri-levels-en)"/>
+<rect class="f-ddl" x="548" y="208" width="440" height="86" rx="14"/>
+<text class="f-t f-h f-pri" x="566" y="237">DDL does the same</text>
+<text class="f-t" x="566" y="260">Before the code, the user's experience and the binding</text>
+<text class="f-t" x="566" y="279">decisions are written</text>
+</svg>

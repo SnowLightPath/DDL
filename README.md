@@ -4,7 +4,7 @@
 
 Design-Doc Loop (DDL) gives people and coding agents a shared `design.md`: the experience to build, the decisions that bind it, and the checks that show it works. Use the loop wherever it helps; the commands are optional.
 
-To see the whole workflow and a day of a project and of DDL, open [`experience/index.html`](./experience/index.html) in a browser on a computer; the page is not made for phone screens.
+To see the whole workflow and a day of a project and of DDL, open [`experience/index.html`](./experience/index.html) in a browser on a computer; the page is not made for phone screens. To see where the ideas come from and how they became rules and mechanisms, open [`experience/philosophy.html`](./experience/philosophy.html), or read the [extended guide](./docs/en/design_philosophy_extended.md).
 
 ![Design-Doc Loop overview](./assets/main.webp)
 

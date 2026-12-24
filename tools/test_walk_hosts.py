@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Tests for tools/walk_hosts.py: what a call means, what the person lets leave Codex's sandbox, and what a walk
+leaves behind. The host in them is a fake one; no model is called.
+
+Usage:
+  python3 tools/test_walk_hosts.py
+"""
+import contextlib
+import io
+import json
+import pathlib
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import walk_hosts  # noqa: E402
+
+GATE = 'python3 "$(git rev-parse --show-toplevel)/.codex/hooks/ddl_gate.py" '
+
+
+class FakeSide:
+    """A host whose turns are written beforehand, each (its events, the question it then waits for)."""
+
+    def __init__(self, *turns):
+        self.turns, self.clicked, self.waits = list(turns), [], None
+
+    def turn(self, text, seconds):
+        events, self.waits = self.turns.pop(0)
+        return {"events": [{"type": "item.completed", "item": item} for item in events], "timeout": False, "error": ""}
+
+    def question(self, got):
+        return self.waits
+
+    def choose(self, question, option):
+        self.clicked.append(option)
+
+    def noted(self):
+        return []
+
+
+def words(text):
+    return {"type": "agent_message", "text": text}
+
+
+class WalkHostsTest(unittest.TestCase):
+    def test_a_call_is_read_step_by_step(self):
+        options = walk_hosts.parse(["--name", "first", "--say", "/draft a page", "--answer", "Go", "--expect", "Card",
+                                    "--say", "thanks"])
+        self.assertEqual((options.host, options.way, options.minutes), ("both", "symphony", 20))
+        self.assertEqual(options.steps, [{"say": "/draft a page", "answers": ["Go"], "expect": "Card"},
+                                         {"say": "thanks", "answers": [], "expect": None}])
+        self.assertEqual(walk_hosts.typed("codex", "/draft a page like docs/draft"), "$draft a page like docs/draft")
+        self.assertEqual(walk_hosts.typed("claude", "/draft a page"), "/draft a page")
+        for wrong in (["--answer", "Go", "--say", "x"], ["--say", "x", "--expect", "("],
+                      ["--say", "x", "--model", "m"]):
+            with self.subTest(wrong), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as end:
+                walk_hosts.parse(["--name", "first", *wrong])
+            self.assertEqual(end.exception.code, 2)
+
+    def test_the_person_lets_one_gate_call_or_one_reading_command_out(self):
+        for command in (GATE + "watch open", GATE + "prepare-report --runtime codex <<'EOF'\n{\"a\": \"$(x)\"}\nEOF",
+                        "git status --short", "gh issue list --repo acme/app"):
+            self.assertTrue(walk_hosts.person_lets(command), command)
+        for command in (GATE + "status; rm -r src", GATE + "keep -- $(cat x)", GATE + "status > /tmp/x", "git push",
+                        "gh pr create --title x", "rm -r src", None):
+            self.assertFalse(walk_hosts.person_lets(command), command)
+
+    def test_a_question_is_answered_with_the_named_option_else_the_first(self):
+        asks = {"request": {"questions": [{"title": "Build it?", "options": ["Go", "Hold"]}]}}
+        both = {"request": {"questions": asks["request"]["questions"] + [{"title": "Which?", "options": ["A", "B"]}]}}
+        side = FakeSide(([], both), ([words("done")], None))
+        step = walk_hosts.parse(["--name", "x", "--say", "a", "--answer", "Hold", "--answer", "B"]).steps
+        left = walk_hosts.walk(side, "claude", step, 1)[0]
+        self.assertEqual((side.clicked, left["seen"][0]["answer"], left["problem"]), ([[1, 1]], "Hold / B", None))
+        same = [("Build it?", ["Yes", "No"]), ("Send it?", ["Yes", "No"])]
+        for named, found in ((["Yes", "No"], ["Yes", "No"]), (["No", "Yes"], ["No", "Yes"]), (["No"], ["No", "No"]),
+                             ([], ["Yes", "Yes"])):
+            self.assertEqual(walk_hosts.chosen(named, same), found)
+        steps = walk_hosts.parse(["--name", "x", "--say", "a", "--answer", "Hold", "--say", "b",
+                                  "--answer", "No"]).steps
+        side = FakeSide(([], asks), ([words("held")], None), ([], asks), ([words("built")], None))
+        done = walk_hosts.walk(side, "claude", steps, 1)
+        self.assertEqual(side.clicked, [[1], [0]])
+        self.assertEqual([(left["final"], left["problem"]) for left in done], [("held", None), ("built", None)])
+
+    def test_a_question_left_behind_by_an_ended_turn_fails_its_step_and_the_walk_goes_on(self):
+        asks = {"request": {"questions": [{"title": "Build it?", "options": ["Go"]}]}, "problem": "closed"}
+        steps = walk_hosts.parse(["--name", "x", "--say", "a", "--say", "b"]).steps
+        done = walk_hosts.walk(FakeSide(([], asks), ([words("built")], None), ([words("fine")], None)), "codex", steps, 1)
+        self.assertEqual([left["problem"] and left["problem"][0] for left in done], ["closed", None])
+
+    def test_a_card_holds_every_call_of_a_claude_tool_whole(self):
+        """A reader's call and a file's change stand with what they were given and what came back; a question does
+        not, since its own row shows it."""
+        with tempfile.TemporaryDirectory() as folder:
+            talk, got = object.__new__(walk_hosts.Talk), []
+            talk.copy = types.SimpleNamespace(tmp=pathlib.Path(folder))
+            talk.calls = {"t1": {"id": "t1", "name": "Read", "input": {"file_path": "a.md"}},
+                          "t2": {"id": "t2", "name": "Edit", "input": {"file_path": "a.md", "new_string": "clock"}},
+                          "t3": {"id": "t3", "name": "Bash", "input": {"command": "make"}},
+                          "t4": {"id": "t4", "name": "AskUserQuestion", "input": {"questions": []}}}
+            talk.results({"message": {"content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "the page"},
+                {"type": "tool_result", "tool_use_id": "t2", "content": "no such text", "is_error": True},
+                {"type": "tool_result", "tool_use_id": "t3", "content": "built"},
+                {"type": "tool_result", "tool_use_id": "t4", "content": "Go"}]}}, got)
+        self.assertEqual({(row["call"], row["exit"], row["output"]) for row in walk_hosts.turn_rows(got)},
+                         {("make", 0, "built"), ('Read {"file_path": "a.md"}', 0, "the page"),
+                          ('Edit {"file_path": "a.md", "new_string": "clock"}', 1, "no such text")})
+
+    def test_codex_questions_and_file_changes_are_read_from_its_own_record(self):
+        """The newest question of either tool is the one answered, by its name and call; a file's change shows what
+        was written, each once."""
+        asks = {"questions": [{"title": "Build it?", "options": ["Go"]}]}
+        change = lambda text: {"payload": {"type": "item_completed", "item": {
+            "type": "FileChange", "id": "c", "changes": {"a.md": {"type": "add", "content": text}}}}}
+        call = lambda name, ident: {"payload": {"type": "function_call", "name": name, "call_id": ident,
+                                                "arguments": json.dumps(asks)}}
+        with tempfile.TemporaryDirectory() as folder:
+            record = pathlib.Path(folder) / "sessions/rollout-1-s1.jsonl"
+            record.parent.mkdir()
+            side, clicked = object.__new__(walk_hosts.CodexSide), []
+            side.copy = types.SimpleNamespace(env={"CODEX_HOME": folder}, ledger=lambda: [])
+            def click(tool, ident, request, option):
+                clicked.append((tool, ident, request, option))
+                side.owner.reply = walk_hosts.REPLY[0] + json.dumps([{"answer": option}]) + walk_hosts.REPLY[1]
+            side.owner = types.SimpleNamespace(session="s1", choose=click)
+            side.put, side.changed, side.since = {None}, 0, 0
+            rows = [call("request_user_input_async", "q1"), change("first"), call("request_user_input", "q2")]
+            record.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+            question = side.question({"asked": True})
+            side.choose(question, [0])
+            self.assertEqual(clicked, [("request_user_input", "q2", asks, 0)])
+            two = dict(question, request={"questions": asks["questions"] * 2})
+            side.choose(two, [0, 1])
+            said = json.loads(side.owner.reply[len(walk_hosts.REPLY[0]):-len(walk_hosts.REPLY[1])])
+            self.assertEqual([(json.loads(one["questionItemId"]), one["answer"]) for one in said],
+                             [(["request_user_input", "q2", 0], 0), (["request_user_input", "q2", 1], 1)])
+            self.assertIsNone(side.question({"asked": True}))
+            for text in ("first", "second"):
+                events = [{"type": "item.completed", "item": {"type": "file_change", "changes": [{"path": "a.md"}]}}]
+                side.whole_changes(events)
+                self.assertIn('"content": "{}"'.format(text), walk_hosts.turn_rows(events)[0]["call"])
+                rows.append(change("second"))
+                record.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+    def test_an_expectation_is_met_by_what_came_back_never_by_the_words_of_a_call(self):
+        call = {"type": "command_execution", "command": "/bin/zsh -lc 'python3 .codex/hooks/ddl_gate.py watch open'",
+                "aggregated_output": "refused", "exit_code": 1, "status": "completed"}
+        for expect, output, problem in (("watch open", "refused", "expected"), ("Watch is open", "Watch is open", None)):
+            steps = walk_hosts.parse(["--name", "x", "--say", "/watch", "--expect", expect]).steps
+            side = FakeSide(([dict(call, aggregated_output=output), words("Tried.")], None))
+            left = walk_hosts.walk(side, "codex", steps, 1)[0]
+            self.assertEqual(left["problem"] and left["problem"][0], problem, expect)
+
+    def test_the_call_to_walk_again_names_everything_the_first_was_given(self):
+        given = ["--host", "codex", "--as", "sonata", "--model", "m", "--keyless", "acme", "--minutes", "5", "--name", "x",
+                 "--say", "a", "--answer", "Go", "--expect", "b"]
+        self.assertEqual(walk_hosts.again(walk_hosts.parse(given), "codex"), "python3 tools/walk_hosts.py " + " ".join(
+            ["--host", "codex", "--as", "sonata", "--model", "m", "--keyless", "acme", *given[8:]]))
+
+    def test_only_a_whole_name_of_this_machine_is_taken_out(self):
+        side = types.SimpleNamespace(copy=types.SimpleNamespace(tmp="/private/tmp/w"), project="acme")
+        with mock.patch.object(walk_hosts.getpass, "getuser", return_value="test"):
+            clean = walk_hosts.cleaner(side)
+        self.assertEqual(clean("/tmp/w/a.py test_results.py latest: test, --keyless acme"),
+                         "<copy>/a.py test_results.py latest: <user>, --keyless KEYLESS_PROJECT")
+
+    def test_a_host_that_stops_before_its_model_answers_leaves_a_record_and_a_card(self):
+        options = walk_hosts.parse(["--host", "codex", "--name", "x", "--say", "/watch", "--say", "b"])
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+
+            class Stopped(FakeSide):
+                copy, record = types.SimpleNamespace(tmp="/tmp/w"), root / "none"
+                turn = lambda self, text, seconds: {"events": [], "timeout": False, "error": "hooks.json: no such hook" + "." * 900}
+                tokens, named, close = lambda self: 0, lambda self: "m", lambda self: None
+            with mock.patch.object(walk_hosts, "CodexSide", lambda options: Stopped()), \
+                    mock.patch.object(walk_hosts.run, "table_host_version", return_value="1.2.3"):
+                status, said = walk_hosts.walk_host("codex", options, root / "walks", root)
+            card = (root / "walks/codex/card.md").read_text(encoding="utf-8")
+            with mock.patch.object(walk_hosts, "CodexSide", mock.Mock(side_effect=ValueError("no Keyless project"))), \
+                    mock.patch.object(walk_hosts.run, "table_host_version", return_value="1.2.3"):
+                unset = walk_hosts.walk_host("codex", options, root / "again", root)
+            unset += ((root / "again/codex/card.md").read_text(encoding="utf-8"),)
+        self.assertEqual((status, unset[0]), (2, 2))
+        self.assertIn("0 of 2 steps passed (step 1: the host stopped: hooks.json: no such hook", said)
+        self.assertIn("hooks.json: no such hook" + "." * 900, card)
+        for text in unset[1:]:
+            self.assertIn("no Keyless project", text)
+
+    def test_a_failed_step_leaves_a_record_a_card_and_a_line_that_say_why(self):
+        options = walk_hosts.parse(["--name", "clock", "--say", "/watch", "--expect", "DDL project: yes",
+                                    "--say", "now?", "--expect", "[0-9]:[0-9]{2}"])
+        call = {"type": "command_execution", "command": "/bin/zsh -lc 'python3 .codex/hooks/ddl_gate.py status'",
+                "aggregated_output": "DDL project: yes" + "." * 5000, "exit_code": 0, "status": "completed"}
+        other = dict(call, command="/bin/zsh -lc 'make'", aggregated_output="No rule", exit_code=2)
+        steps = walk_hosts.walk(FakeSide(([words("Looking."), other, call, words("ready")], None), ([words("no idea")], None)), "codex",
+                                options.steps, 1)
+        done = {"name": "clock", "host": "codex", "version": "1.2.3", "model": "m-sol", "way": "symphony",
+                "commit": "abc1234", "changed": True, "tokens": 2_240_000, "minutes": 3.41, "steps": steps,
+                "again": walk_hosts.again(options, "codex")}
+        with tempfile.TemporaryDirectory() as folder:
+            walk_hosts.write(pathlib.Path(folder), done)
+            walked, card = ((pathlib.Path(folder) / name).read_text(encoding="utf-8")
+                            for name in ("walk.md", "card.md"))
+        for part in ("Codex 1.2.3", "m-sol", "abc1234 with uncommitted changes", "> $watch", "Gate call, exit 0:",
+                     "python3 .codex/hooks/ddl_gate.py status", "## Step 1: passed", "## Step 2: failed", "> no idea",
+                     "Expected: `[0-9]:[0-9]{2}`: not matched"):
+            self.assertIn(part, walked)
+        for part in ("Codex 1.2.3", "m-sol", "> now?", "> no idea", "`[0-9]:[0-9]{2}` に合うものが", "2.2M", "3.4 分",
+                     "閉じる条件", "--host codex", "\n---\n\n# clock: Codex 1.2.3", "yes" + "." * 5000):
+            self.assertIn(part, card)
+        self.assertIn("characters in all", walked)
+        self.assertIn("Other commands and tools it ran: 1 (1 failed)", walked)
+        self.assertNotIn("Looking.", walked)
+        self.assertIn("It said:\n\n> Looking.", card)
+        self.assertIn("Command, exit 2:\n\n```text\nmake\n```", card)
+        long = walk_hosts.quoted("p" * 130000 + "\n" + "short")
+        pieces = walk_hosts.parts(["a", long, "b"])
+        self.assertEqual((max(map(len, pieces)) <= walk_hosts.CARD_MOST, "".join(pieces).count("p"),
+                          all(piece.splitlines()[0][:1] in ("a", ">") for piece in pieces)), (True, 130000, True))
+        pieces = walk_hosts.parts(["a", walk_hosts.fenced("q" * 130000, None), "b"])
+        self.assertEqual((len(pieces) > 2, max(map(len, pieces)) <= walk_hosts.CARD_MOST, "".join(pieces).count("q")),
+                         (True, True, 130000))
+        self.assertEqual(walk_hosts.line(done, "x/walk.md"),
+                         "Codex 1.2.3 · m-sol xhigh: 1 of 2 steps passed (step 2: expected `[0-9]:[0-9]{2}`, which "
+                         "nothing it left matches) · asked by the host 0 · 2.2M tokens · 3.4 min · x/walk.md")
+
+
+if __name__ == "__main__":
+    unittest.main()

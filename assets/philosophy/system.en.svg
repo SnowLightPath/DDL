@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 784" width="1032" height="784" lang="en" role="img" data-figure="system">
+<title>The system of DDL in five layers. From the top: you, the principal; the conversations (Draft, Stage, Turn, Watch); what DDL stands on (the shared design doc, the protocol and commands, the gate, the harness); Git and GitHub (Card, branch, PR, main, release, public edition); and the field. A loop runs from the public edition, used in the field, through Watch, which reads from the field.</title>
+<style>
+:root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
+@media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
+.dd-back{fill:var(--md-sys-color-surface)}
+/* The figures: color, type and line for the classes of the inline SVGs, and nothing else.
+* One unit of a figure is one pixel at its own size, so a type size of the tokens keeps its size here. */
+.f-t {
+font-family: var(--md-ref-typeface-plain); font-size: var(--md-sys-typescale-body-medium-size);
+font-weight: var(--md-sys-typescale-body-medium-weight); letter-spacing: var(--md-sys-typescale-display-medium-tracking);
+fill: var(--md-sys-color-on-surface);
+}
+.f-h { font-size: var(--md-sys-typescale-title-medium-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+.f-b { font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
+.f-mid { text-anchor: middle; }
+.f-end { text-anchor: end; }
+.f-sub { fill: var(--md-sys-color-on-surface-variant); }
+.f-pri { fill: var(--md-sys-color-primary); }
+.f-ter { fill: var(--md-sys-color-tertiary); }
+.f-on { fill: var(--md-sys-color-on-primary); }
+.f-card { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.f-you { fill: var(--dd-layer-you); fill-opacity: 0.15; stroke: var(--dd-layer-you); stroke-width: 1.5; }
+.f-ddl { fill: var(--dd-layer-ddl-container); fill-opacity: 0.28; }
+.f-git { fill: var(--dd-layer-git-container); fill-opacity: 0.6; }
+.f-field { fill: var(--dd-layer-field-container); fill-opacity: 0.7; }
+.f-band-you { fill: var(--dd-layer-you); fill-opacity: 0.15; }
+.f-solid { fill: var(--md-sys-color-primary); }
+.f-l { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 1.5; }
+.f-l-pri { fill: none; stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.f-l-ter { fill: none; stroke: var(--md-sys-color-tertiary); stroke-width: 2; }
+.f-dash { stroke-dasharray: 5 4; }
+.f-head { fill: var(--md-sys-color-outline); }
+.f-head-pri { fill: var(--md-sys-color-primary); }
+.f-head-ter { fill: var(--md-sys-color-tertiary); }
+.f-dot { fill: var(--md-sys-color-primary); }
+.f-num circle { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-primary); stroke-width: 1.5; }
+.f-num text { fill: var(--md-sys-color-primary); }
+.f-num.is-on circle { fill: var(--md-sys-color-primary); stroke-width: 6; stroke-opacity: 0.35; }
+.f-num.is-on text { fill: var(--md-sys-color-on-primary); }
+.f-card.is-lit { stroke: var(--md-sys-color-primary); stroke-width: 3; }
+</style>
+<rect class="dd-back" x="-16" y="-16" width="1032" height="784" rx="16"/>
+<defs><marker id="ah-system-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="ah-pri-system-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker><marker id="ah-ter-system-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-ter" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<rect class="f-band-you" x="130" y="14" width="820" height="78" rx="20"/>
+<text class="f-t f-h" x="8" y="48">You</text>
+<text class="f-t f-sub" x="8" y="69">the principal</text>
+<rect class="f-card" x="146" y="30" width="252" height="46" rx="23" data-chains="2"/>
+<text class="f-t f-mid" x="272" y="58">Morning: hear pitches, decide</text>
+<rect class="f-card" x="410" y="30" width="236" height="46" rx="23"/>
+<text class="f-t f-mid" x="528" y="58">Daytime: use it, tell the Turn</text>
+<rect class="f-card" x="658" y="30" width="276" height="46" rx="23"/>
+<text class="f-t f-mid" x="796" y="58">When ready: say “release it”</text>
+<rect class="f-ddl" x="130" y="136" width="820" height="138" rx="20"/>
+<text class="f-t f-h" x="8" y="190">Conversations</text>
+<text class="f-t f-sub" x="8" y="211">each the lead of</text>
+<text class="f-t f-sub" x="8" y="229">its own work</text>
+<rect class="f-card" x="146" y="152" width="191" height="106" rx="12"/>
+<text class="f-t f-h" x="160" y="178">Draft</text>
+<text class="f-t f-sub" x="160" y="201">Writes the experience,</text>
+<text class="f-t f-sub" x="160" y="220">pitches the proposal</text>
+<rect class="f-card" x="345" y="152" width="191" height="106" rx="12" data-chains="4"/>
+<text class="f-t f-h" x="359" y="178">Stage</text>
+<text class="f-t f-sub" x="359" y="201">Builds a proposal</text>
+<text class="f-t f-sub" x="359" y="220">decided Go, with two</text>
+<text class="f-t f-sub" x="359" y="239">to four writers</text>
+<rect class="f-card" x="544" y="152" width="191" height="106" rx="12" data-chains="5"/>
+<text class="f-t f-h" x="558" y="178">Turn</text>
+<text class="f-t f-sub" x="558" y="201">Fixes what is said,</text>
+<text class="f-t f-sub" x="558" y="220">delivers it in small</text>
+<text class="f-t f-sub" x="558" y="239">versions</text>
+<rect class="f-card" x="743" y="152" width="191" height="106" rx="12" data-chains="6"/>
+<text class="f-t f-h" x="757" y="178">Watch</text>
+<text class="f-t f-sub" x="757" y="201">Looks at the field,</text>
+<text class="f-t f-sub" x="757" y="220">raises Cards</text>
+<rect class="f-ddl" x="130" y="318" width="820" height="162" rx="20"/>
+<text class="f-t f-h" x="8" y="404">Foundation</text>
+<rect class="f-card" x="146" y="334" width="256" height="88" rx="12" data-chains="1 7"/>
+<text class="f-t f-h" x="160" y="360">Shared design doc</text>
+<text class="f-t f-sub" x="160" y="384">design.md: the current design</text>
+<text class="f-t f-sub" x="160" y="403">history: the human's words</text>
+<rect class="f-card" x="412" y="334" width="256" height="88" rx="12" data-chains="8"/>
+<text class="f-t f-h" x="426" y="360">Protocol and commands</text>
+<text class="f-t f-sub" x="426" y="384">the instruction set, nine</text>
+<text class="f-t f-sub" x="426" y="403">operations, eleven commands</text>
+<rect class="f-card" x="678" y="334" width="256" height="88" rx="12" data-chains="2 8"/>
+<text class="f-t f-h" x="692" y="360">The gate</text>
+<text class="f-t f-sub" x="692" y="384">stops, checks, allows, counts;</text>
+<text class="f-t f-sub" x="692" y="403">ledger, mandates</text>
+<rect class="f-card" x="146" y="432" width="788" height="34" rx="10"/>
+<text class="f-t f-mid f-sub" x="540" y="454">Harness: Claude Code, Codex (hooks, instruction-file imports, agent definitions)</text>
+<rect class="f-git" x="130" y="524" width="820" height="90" rx="20"/>
+<text class="f-t f-h" x="8" y="564">Git, GitHub</text>
+<text class="f-t f-sub" x="8" y="585">private source</text>
+<rect class="f-card" x="146" y="543" width="118" height="52" rx="26"/>
+<text class="f-t f-mid" x="205" y="574">Card (Issue)</text>
+<path class="f-l" d="M265.5 569 H283.5" marker-end="url(#ah-system-en)"/>
+<rect class="f-card" x="286" y="543" width="92" height="52" rx="26"/>
+<text class="f-t f-mid" x="332" y="574">Branch</text>
+<path class="f-l" d="M379.5 569 H397.5" marker-end="url(#ah-system-en)"/>
+<rect class="f-card" x="400" y="543" width="172" height="52" rx="26" data-chains="3"/>
+<text class="f-t f-mid" x="486" y="564.5">PR: proposal pitch,</text>
+<text class="f-t f-mid" x="486" y="583.5">build pitch</text>
+<path class="f-l" d="M573.5 569 H591.5" marker-end="url(#ah-system-en)"/>
+<rect class="f-card" x="594" y="543" width="76" height="52" rx="26"/>
+<text class="f-t f-mid" x="632" y="574">main</text>
+<path class="f-l" d="M671.5 569 H689.5" marker-end="url(#ah-system-en)"/>
+<rect class="f-card" x="692" y="543" width="96" height="52" rx="26"/>
+<text class="f-t f-mid" x="740" y="574">Release</text>
+<path class="f-l" d="M789.5 569 H807.5" marker-end="url(#ah-system-en)"/>
+<rect class="f-card" x="810" y="543" width="124" height="52" rx="26" data-chains="6"/>
+<text class="f-t f-mid" x="872" y="574">Public edition</text>
+<rect class="f-field" x="130" y="658" width="820" height="80" rx="20"/>
+<text class="f-t f-h" x="8" y="693">Field</text>
+<text class="f-t f-sub" x="8" y="714">where it is used</text>
+<rect class="f-card" x="146" y="673" width="372" height="50" rx="12"/>
+<text class="f-t f-mid" x="332" y="703">Records of the product in use (Field record)</text>
+<rect class="f-card" x="530" y="673" width="404" height="50" rx="12"/>
+<text class="f-t f-mid" x="732" y="693.5">Conversations of projects that run on DDL,</text>
+<text class="f-t f-mid" x="732" y="712.5">Field notes people send</text>
+<path class="f-l-ter" d="M272 95 V133" marker-start="url(#ah-ter-system-en)" marker-end="url(#ah-ter-system-en)"/>
+<text class="f-t f-ter" x="284" y="119">pitches and decisions</text>
+<path class="f-l-ter" d="M640 95 V133" marker-end="url(#ah-ter-system-en)"/>
+<text class="f-t f-ter" x="652" y="119">says what is wrong</text>
+<path class="f-l" d="M272 277 V315" marker-start="url(#ah-system-en)" marker-end="url(#ah-system-en)"/>
+<text class="f-t f-sub" x="284" y="301">read the outline, write agreements</text>
+<path class="f-l" d="M540 315 V277" marker-end="url(#ah-system-en)"/>
+<text class="f-t f-sub" x="552" y="301">read an operation</text>
+<path class="f-l" d="M806 277 V315" marker-start="url(#ah-system-en)" marker-end="url(#ah-system-en)"/>
+<text class="f-t f-sub" x="818" y="301">pass every call</text>
+<path class="f-l" d="M205 483 V540" marker-end="url(#ah-system-en)"/>
+<text class="f-t f-sub" x="217" y="507">take a Card, build on a branch</text>
+<path class="f-l" d="M736 483 V521" marker-end="url(#ah-system-en)"/>
+<text class="f-t f-sub" x="748" y="507">check pushes and merges</text>
+<path class="f-l-pri" d="M872 598 V655" marker-end="url(#ah-pri-system-en)"/>
+<text class="f-t f-pri" x="884" y="641">used</text>
+<path class="f-l-pri" d="M936 698 H968 V205 H938" marker-end="url(#ah-pri-system-en)"/>
+<text class="f-t f-pri f-b f-mid" transform="translate(980 452) rotate(90)">Read from the field</text>
+<g class="f-num" data-chain="1" transform="translate(366 334)"><circle r="12"/><text class="f-t f-b f-mid" y="5">1</text></g>
+<g class="f-num" data-chain="7" transform="translate(392 334)"><circle r="12"/><text class="f-t f-b f-mid" y="5">7</text></g>
+<g class="f-num" data-chain="2" transform="translate(376 30)"><circle r="12"/><text class="f-t f-b f-mid" y="5">2</text></g>
+<g class="f-num" data-chain="2" transform="translate(894 334)"><circle r="12"/><text class="f-t f-b f-mid" y="5">2</text></g>
+<g class="f-num" data-chain="3" transform="translate(560 543)"><circle r="12"/><text class="f-t f-b f-mid" y="5">3</text></g>
+<g class="f-num" data-chain="4" transform="translate(514 152)"><circle r="12"/><text class="f-t f-b f-mid" y="5">4</text></g>
+<g class="f-num" data-chain="5" transform="translate(713 152)"><circle r="12"/><text class="f-t f-b f-mid" y="5">5</text></g>
+<g class="f-num" data-chain="6" transform="translate(912 152)"><circle r="12"/><text class="f-t f-b f-mid" y="5">6</text></g>
+<g class="f-num" data-chain="6" transform="translate(906 543)"><circle r="12"/><text class="f-t f-b f-mid" y="5">6</text></g>
+<g class="f-num" data-chain="8" transform="translate(646 334)"><circle r="12"/><text class="f-t f-b f-mid" y="5">8</text></g>
+<g class="f-num" data-chain="8" transform="translate(920 334)"><circle r="12"/><text class="f-t f-b f-mid" y="5">8</text></g>
+</svg>

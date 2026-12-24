@@ -13,7 +13,7 @@ The gate refuses a shell command it cannot read, because what it cannot read cou
 - en: In every case where a command sets a variable once, outside any loop, conditional or subshell, to a literal path, the gate reads each write after it at that path.
 - when: `NAME=<path>` (or `export NAME=<path>`) as a command of its own, also after a closed loop or after `cd … &&` (then for the rest of that `&&` chain); whatever else the command holds: `$(…)`, the words read, export or eval in a string or as another program's argument, a program's `-S`, `echo "S=$S"`, a function `name() { …; }` whose body leaves the variable alone, a program that a variable names, set once before it, on its own, to a plain program or a path (`export A=1; PY=python3; $PY -m pytest`)
 - except: the variable set twice, in a loop, a test or a subshell, by `read`, from a substitution or from a value the gate does not know; `eval`, `source`, `.`, `trap`, `alias`, a function defined by the word `function`, a builtin that sets a variable whose name the shell builds, or, beside a word such as `export`, a command whose name the shell builds in any other way (a variable not set in the command, set twice, in a loop or a test, from a substitution, or to a builtin), anywhere in the command: any of them may set it again unseen
-- then: refused where the place could be the ledger's, the state's or the store's, naming the word and why it cannot be read, and the command beside it that may set it again
+- then: refused where the place could be the ledger's, the state's or the store's, naming the word and why it cannot be read, and the command beside it that may set it again; a place that begins in a temporary directory is judged by its beginning (a-write-that-begins-in-a-temporary-place-is-judged-by-its-beginning)
 - tolerable: a variable set by another call is not known to this one
 
 ### a-write-in-a-loop-or-a-group-is-read-where-its-path-is-plain
@@ -21,7 +21,26 @@ The gate refuses a shell command it cannot read, because what it cannot read cou
 - when: behind `do`, `then`, `else`, `if`, `while`, `{`, `(`, `!`, `time`; the path literal, or held by a variable set once to a literal path; or built from the variable of a `for` over words written out, which is read with each of its words, for a redirect too
 - except: a path built from the variable of any other loop (words from `$(…)`, a glob, `while read`), from one that the text sets in another way too, from a substitution or a variable the gate does not know
 - then: refused where the place is the ledger's, the state's or the store's, in the words the same command gets alone
-- tolerable: such a built path is not read there and passes, though it could be the ledger's: loops over files are ordinary work, and the ledger is never written by one; a redirect's built target is refused as everywhere
+- tolerable: such a built path is not read there and passes, though it could be the ledger's: loops over files are ordinary work, and the ledger is never written by one; a redirect's built target is judged as everywhere, by the next rule
+
+### a-write-that-begins-in-a-temporary-place-is-judged-by-its-beginning
+- en: In every case where the gate cannot read a write's place to the end, it judges the place by its beginning alone: one that begins in a folder or a name of its own below a temporary directory reaches no ledger, and the rest need not be read.
+- when: the beginning is literal and lies below `/tmp` or `$TMPDIR` (`/tmp/out/$x`, `/tmp/o-$x`), or is what `mktemp` made (`T=$(mktemp -d)`, read as the path its template names), or the path is relative and the last `cd` went to such a place; the beginning may come from a variable, when every value the command gives it, by plain assignments or as a `for` loop's word, begins there, in a subshell, a test or a chain too, and from a function's `$1`, when every call in the command gives it such an operand
+- except: the cells the table below keeps refused
+- then: the write passes; in every excepted case it is refused as before, naming the word and why it cannot be read
+- tolerable: a value the gate cannot see climbs out of the place with `..`: nobody reaches the ledger so by accident, while every loop that writes its results into a scratch folder would be refused for it
+
+Which way the judgement errs:
+
+| The beginning of the place | The rest | Judged | Why |
+|---|---|---|---|
+| a folder or a name of its own in a temporary place | unread | passes | it reaches no ledger; a hidden `..` is the tolerated error |
+| the same | holds a `..` the gate can read, or a glob that matches one | refused | it leaves the place in plain sight |
+| a temporary directory itself (`$TMPDIR/$x`, `/tmp/$x/a`), or the first letters of the state directory's name (`$TMPDIR/d$x`) | unread | refused | the unread part could name the gate's own state, `$TMPDIR/ddl-gate` |
+| the project, the state or the store, also where one of them lies in a temporary place | unread | refused | it could reach what only the gate writes |
+| a literal place elsewhere (`/x/work/$x`) | unread | refused | no rule says what lies there; the literal path passes |
+| a variable or an operand the gate cannot follow, set or given in another way too, or used before it is set | any | refused | the beginning is not read |
+| relative, the last `cd` into such a place | unread | passes, unless it could reach the ledger from a directory the command was in before | a `cd` in a test may not hold; one in a subshell ends with it |
 
 ### a-members-reads-of-the-gates-files-pass
 - en: In every case where each command of a Run member's call only reads, or writes a here-document into a file that nothing in the same call runs, the gate takes it for no gate call, though it names the gate's files.
@@ -30,12 +49,19 @@ The gate refuses a shell command it cannot read, because what it cannot read cou
 - then: refused as before, `a peer runs the gate's subcommands as literal words only`
 - tolerable: a check beside such a written script is refused too: the gate cannot tell what it loads; send it as the next call
 
+### a-members-call-is-judged-without-the-gates-own-reads
+- en: In every case where a Run member's command holds calls of the gate that only read, chained to other commands, the gate judges the command as if those calls were not there.
+- when: each such call is one command of literal words, `$?` among them: `status`, `clock`, `cards`, `conversations`, `brief`, `report`, `resources`, `remarks`, `context`, `watch open`, without the options that keep a setting or a record; beside it anything: a pipe into a reader, `; echo "exit $?"`, `git fetch`, an edit in Python and then `context --check`
+- except: its output going to a file; a function, an alias, `eval`, `source` or a setting of `PATH`, `HOME` or their like beside it, which may change what its words run
+- then: the rest is refused or passes by its own rules; one call that writes (`keep`, `turn`, `run-item`) in the same command is refused as before and told to run alone
+- tolerable: a harmless function or setting beside a read is refused too: the gate does not follow what it changes
+
 ### a-members-python-that-only-changes-files-passes
-- en: In every case where the Python a member's call carries only reads, computes and changes files, the gate takes that code for no gate call, though it names the gate's files.
-- when: the code stands in a quoted here-document that Python takes on its input, or that `cat` writes to a `.py` file which nothing but Python runs in the same call, or in `-c`; it imports only modules of a fixed list of the standard library (`pathlib`, `re`, `json`, `os`, `shutil` and the like), uses no name that starts a program or loads code (`system`, `exec`, `subprocess`, `importlib`, a `__name__` but the plain ones) and parses; beside it, any program, `python3 -m` of a module named literally, and `py_compile`, `pyflakes` and other checkers over the gate's files; a script in a directory a variable names
-- except: an import of the gate's modules, a path of the ledger (but its work trees), the state or the store in a string of its own, a program it starts, code the gate cannot parse, a body the shell expands, a script that a shell or `xargs` takes, a script whose own name the shell builds
+- en: In every case where the Python a member's call carries only reads, computes and changes files, or tries the gate's own functions without running a subcommand, the gate takes that code for no gate call, though it names the gate's files.
+- when: the code stands in a quoted here-document that Python takes on its input, or that `cat` writes to a `.py` file which nothing but Python runs in the same call, or in `-c`; it imports only modules of a fixed list of the standard library (`pathlib`, `re`, `json`, `os`, `shutil` and the like) and the gate's own two (`ddl_run`, `ddl_gate_core`), uses no name that starts a program or loads code (`system`, `exec`, `subprocess`, `importlib`, a `__name__` but the plain ones) and parses; beside it, any program, `python3 -m` of a module named literally, and `py_compile`, `pyflakes` and other checkers over the gate's files; a script in a directory a variable names
+- except: an import of the gate's entry `ddl_gate`; beside an import of its modules, a name of theirs that runs a subcommand, answers a hook or writes the ledger, the state, the store or a Card (`main`, `turn_command`, `ledger_event`, `write_whole` and the like, one fixed list); a path of the ledger (but its work trees), the state or the store in a string of its own, a program it starts, code the gate cannot parse, a body the shell expands, a script that a shell or `xargs` takes, a script whose own name the shell builds
 - then: refused as before; the refusal names the first such word of the code and its line, or, where no such code is the reason, the first command the gate cannot read
-- tolerable: a script written by one call and run by the next is not read, nor is a path that code builds from parts; code that does not name the gate's files is no question of this rule; a file of the project that has a library module's name is taken for the library's
+- tolerable: a script written by one call and run by the next is not read, nor is a path that code builds from parts, nor a function of the gate's modules that writes by way of another: a changed function is tried on real input so, and two calls would run the same script unread; code that does not name the gate's files is no question of this rule; a file of the project that has a library module's name is taken for the library's
 
 ### python-that-writes-no-file-reads-what-only-the-gate-writes
 - en: In every case where Python a command carries starts no program and writes no file by any way its modules give, a path of the ledger, the gate's state or the grant store in it is a path it reads, as `cat` would.
@@ -54,9 +80,16 @@ The gate refuses a shell command it cannot read, because what it cannot read cou
 ### a-members-reads-of-the-store-and-the-state-pass
 - en: In every case where each command of a member's call that names the grant store, the state directory or the variables that place them only reads, and every other command there takes nothing from it, the gate lets it name them.
 - when: the same list of readers as above; an unquoted glob, options after the path, loops over words or a glob; a redirect only to /dev/null, a descriptor, or a literal place, which is then judged as any write is; before or after such reads, a plain command of any program that would pass alone
-- except: a write there, `find -delete` or `-exec` of a program that is no reader, an assignment of TMPDIR, HOME, PATH, DDL_GATE_GRANT_DIR and their like, or any assignment before a program; beside such reads, another program that shares a pipe, a variable, a substitution, a loop, a group or a `cd` with them, or whose here-document names the place
+- except: a write there, `find -delete` or `-exec` of a program that is no reader, an assignment of HOME, PATH, DDL_GATE_GRANT_DIR and their like, one of TMPDIR but for the next rule, or any assignment before a program; beside such reads, another program that shares a pipe, a variable, a substitution, a loop, a group or a `cd` with them, or whose here-document names the place
 - then: refused as before, with what passes
 - tolerable: a file on the disk whose name holds a blank and then an option of `find` (`x -delete`), met by a loop over `$(ls …)` or a glob, is taken for one path; nobody names a file so by accident, and loops over folders are ordinary reads
+
+### a-use-of-the-temporary-folder-names-the-state-only-where-it-reaches-it
+- en: In every case where a member's command uses the temporary folder's variable in a way that reaches neither the gate's state nor its store, the gate takes that use for an ordinary temporary path.
+- when: `$TMPDIR/<name>…` whose name of its own is literal and neither is nor begins the name of what holds the state or the store there (`"$TMPDIR/x.py"` written, run or removed); `TMPDIR=<literal path>` before a program or alone, the path no such place nor above or below one, also given by a variable set once, in a command that names none of the gate's files
+- except: the folder itself, a glob or an unread word right below it (`$TMPDIR/*`, `$TMPDIR/$x`), a `..` in the word, a path the gate cannot read (`TMPDIR=$OTHER`), an assignment in a command that names the gate's files (a gate it runs would keep its state elsewhere); code in a here-document that reads the environment or starts a program
+- then: the command is judged as with a plain path there; in every excepted case it is refused as before, with what passes
+- tolerable: a program started with another `TMPDIR` may run a gate of its own, whose state is then its own: a trial in a throwaway folder is ordinary work, and this conversation's hook keeps its state where it was
 
 ### a-wait-reads-by-the-same-list
 - en: In every case where a question waits and each command of a call only reads, the wait lets the call run, whatever pipes, sequences, globs, variables, loops, `~` paths and `sed` ranges it is written with.
@@ -76,6 +109,9 @@ The gate refuses a shell command it cannot read, because what it cannot read cou
 | `for k in old new; do … > /x/work/$k.txt; done` | placed at both files | the same test |
 | `for d in x mail; do rm .ddl/$d; done`: one of the words reaches the ledger | must stay refused, as the ledger's | the same test |
 | `for t in $(ls); do … > /x/work/$t; done`, the variable set again in the loop | must stay refused, as not read | the same test |
+| `T=$(mktemp -d)`, then `> $T/$f.log`; `show() { … > $1; }; show /tmp/out/new.html`; `cd /tmp/out`, then `> o-$n`; `cd <project> && S=/tmp/out; (… > $S/new.log)`; `> /tmp/out/old/$(basename $f)` in a loop | passes | `test_a_write_that_begins_in_a_temporary_place_is_judged_by_its_beginning` in `GrantAnswerTest` |
+| `> $X/a`, `> /tmp/out/$X/../y`, `> $TMPDIR/$X`, `> /tmp/$X/a`, a function one of whose calls gives a place elsewhere, `mktemp -d .ddl/mail/x.XXXX`, `> /x/work/$X` | must stay refused | `test_a_write_whose_beginning_could_reach_what_only_the_gate_writes_stays_refused` in `GrantAnswerTest` |
+| `(cd /tmp/out && ls); rm .ddl/mail`: a subshell's `cd` ends with it | must stay refused, as the ledger's | the same test |
 | `S=/x/work; export A=1; PY=python3; $PY -m pytest; cp a $S/out` | placed at `/x/work/out` | `test_a_variable_set_once_places_every_write_after_it_and_a_refusal_says_why_not` in `GrantAnswerTest` |
 | `n(){ date +%s; }; (cd $T && ls >/dev/null 2>&1)`, `cd $(…) && ls > /x/work/b` | placed where the absolute path says, whatever directory the `cd` leaves | the same test |
 | the same with `PY=eval`, `PY=$(which python3)`, `for PY in …`, `[ -x a ] && PY=python3` | must stay refused, naming `$PY` | `test_a_variable_set_once_places_every_write_after_it_and_a_refusal_says_why_not` in `GrantAnswerTest` |
@@ -84,7 +120,9 @@ The gate refuses a shell command it cannot read, because what it cannot read cou
 | an edit of a gate file in Python: `cat > $S/edit.py <<'EOF' …; python3 $S/edit.py && python3 -m unittest …`, `python3 - <<'EOF' …`, `python3 -m py_compile tools/ddl_gate_core.py; echo "$?"` | passes | `test_a_member_runs_python_that_only_changes_files_in_the_call_that_carries_it` in `PeerMailTest` |
 | `python3 - <<'EOF'` with `json.load(open('.ddl/runs/…/report.json'))`, a loop over `open('.ddl/table/pairs.jsonl')`, beside a `grep` of a gate file | passes | the same test |
 | the same with a mode that writes or is built, `os.replace`, `shutil`, `open` or `os` under another name | must stay refused, naming the path | the same test |
-| the same with `import subprocess`, `import ddl_gate_core`, `os.system`, `exec`, `pathlib.os`, a body that does not parse | must stay refused, naming the word and its line | the same test |
+| a trial of a changed function: `cat > /tmp/s/look.py <<'EOF'` with `import ddl_run` and `print(ddl_run.only_woken(…))`, run in the same call, on Python's input or by `-c` | passes, as in two calls | the same test |
+| the same with `import ddl_gate`, `ddl_run.main([…])`, `from ddl_run import turn_command`, `ledger_event` | must stay refused, naming the word and its line | the same test |
+| an edit with `import subprocess`, `os.system`, `exec`, `pathlib.os`, a body that does not parse | must stay refused, naming the word and its line | the same test |
 | `grep -l "R-1" -r <store> --include=R-*.json`, a loop of `echo`, `ls`, `jq`, `grep` over the store | passes | `test_a_members_reads_of_the_store_pass_in_any_shape_and_its_writes_do_not` in `PeerMailTest` |
 | `sleep 45; ls "$TMPDIR"`, `for d in $(ls -td "$TMPDIR"x-*); do find $d/p -name "*.jsonl" \| head; done`, `find "$D/p" -type f` | passes | `test_a_wait_and_a_find_below_a_loops_word_only_read` in `PeerMailTest` |
 | `find $d -type f`, `D=$(cat a); find $D/p`, `for d in "$(cat a)"; do find $d/p; done`: the word may hold a blank or be an option of `find` | must stay refused | the same test |
@@ -102,7 +140,9 @@ The gate refuses a shell command it cannot read, because what it cannot read cou
 | the same loop with `rm`, `find -delete`, or `DDL_GATE_GRANT_DIR=/x ls` | must stay refused | the same test |
 | `cd <store> && python3 x.py`, `D=<store>; python3 x.py $D`, `ls <store> \| python3 x.py` | must stay refused | the same test |
 | `cat > $S/edit.py <<'EOF' …; python3 $S/edit.py tree`, `python3 - <<'EOF' …`: an edit whose text speaks of `TMPDIR` and `DDL_GATE_STATE_DIR` | passes | `test_a_script_that_edits_files_may_speak_of_the_gates_variables` in `PeerMailTest` |
-| the same with `os.environ["TMPDIR"]`, `from os import environ`, `os.path.expandvars("$TMPDIR/x")`, the store's path in a string, `subprocess`; with `TMPDIR=/x` before `python3` | must stay refused | the same test |
+| the same with `os.environ["TMPDIR"]`, `from os import environ`, `os.path.expandvars("$TMPDIR/x")`, the store's path in a string, `subprocess`; with `TMPDIR=/x` before a `python3` whose here-document speaks of the variables | must stay refused | the same test |
+| `cat > "$TMPDIR/tests.py" <<'EOF' …; python3 "$TMPDIR/tests.py"`, `TMPDIR=/x/copy python3 /x/probe.py`, `python3 -m json.tool <store>/a/answers/R-1.json \| head` | passes | `test_a_use_of_the_temporary_folder_that_reaches_no_place_of_the_gate_passes` in `PeerMailTest` |
+| `rm -rf "$TMPDIR/ddl-gate"`, `$TMPDIR/*`, `$TMPDIR/$x`, `TMPDIR=<the store>`, `json.tool` with two files | must stay refused | the same test |
 | while a question waits: `grep -rn x --include=*.py tools \| head`, `grep -n x ~/a.md \| cut -c1-900`, `sed -n '/^a/,/^b/p' x`, `git diff -U0` | passes | `test_a_command_that_only_reads_passes_while_a_question_waits_in_any_shape` in `ToolClassificationTest`, tools/test_ddl_gate.py |
 | while a question waits: `grep x $(cat list)`, `sed -n '/a/,/b/p' x > y`, `for f in *.md; do rm $f; done`, `git diff -U --output=x`, `uniq *.txt` | must stay refused | the same test |
 

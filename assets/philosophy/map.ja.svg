@@ -1,0 +1,305 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1000 1757" width="1000" height="1757" lang="ja" role="img">
+<title>研究の地図。行は6つの流れ、列は年代、右端の列はDDLが受け継いだこと。</title>
+<style>
+:root{--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-primary-container:#9696fb;--md-sys-color-secondary:#3e5e80;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-low:#eaf1fb;--md-sys-color-surface-container-lowest:#ffffff;}
+@media (prefers-color-scheme: dark){:root{--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-secondary:#b4d4fd;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-low:#0d141b;--md-sys-color-surface-container-lowest:#000000;}}
+.dd-back{fill:var(--md-sys-color-surface)}
+text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;fill:var(--md-sys-color-on-surface)}
+.m-name{font-weight:700}
+.m-head,.m-sub,.m-year{fill:var(--md-sys-color-on-surface-variant)}
+.m-ddl{fill:var(--md-sys-color-primary);font-weight:700}
+.m-cell{fill:var(--md-sys-color-surface-container-low)}
+.m-takes{fill:color-mix(in srgb,var(--md-sys-color-primary-container) 26%,var(--md-sys-color-surface-container-lowest))}
+.m-take{font-weight:500}
+.m-chip{fill:var(--md-sys-color-surface-container-lowest);stroke:var(--md-sys-color-outline-variant)}
+.m-github{stroke:var(--md-sys-color-secondary);stroke-width:2.5}
+</style>
+<rect class="dd-back" x="-16" y="-16" width="1000" height="1757" rx="16"/>
+<text class="m-head" x="132" y="15" font-size="14">1960〜80年代</text>
+<text class="m-head" x="238.3" y="15" font-size="14">1990年代</text>
+<text class="m-head" x="333.9" y="15" font-size="14">2000年代</text>
+<text class="m-head" x="449.2" y="15" font-size="14">2010年代</text>
+<text class="m-head" x="599.1" y="15" font-size="14">2025年</text>
+<text class="m-head" x="699.4" y="15" font-size="14">2026年</text>
+<text class="m-ddl" x="814" y="15" font-size="14">DDLが受け継いだこと</text>
+<text class="m-name" x="0" y="49" font-size="15">改善の仕方を改</text>
+<text class="m-name" x="0" y="69" font-size="15">善する</text>
+<text class="m-sub" x="0" y="90" font-size="14">ブートストラッ</text>
+<text class="m-sub" x="0" y="109" font-size="14">プ、自己改善</text>
+<rect class="m-cell" x="126" y="25" width="100.3" height="138" rx="12"/>
+<rect class="m-cell" x="232.3" y="25" width="89.7" height="138" rx="12"/>
+<rect class="m-cell" x="327.9" y="25" width="109.3" height="138" rx="12"/>
+<rect class="m-cell" x="443.2" y="25" width="143.9" height="138" rx="12"/>
+<rect class="m-cell" x="593.1" y="25" width="94.3" height="138" rx="12"/>
+<rect class="m-cell" x="693.4" y="25" width="108.6" height="138" rx="12"/>
+<rect class="m-takes" x="808" y="25" width="160" height="138" rx="12"/>
+<text class="m-take" x="820" y="50" font-size="14">DDLはDDLで作り、</text>
+<text class="m-take" x="820" y="69" font-size="14">フィールドでの使わ</text>
+<text class="m-take" x="820" y="88" font-size="14">れ方から自分のワー</text>
+<text class="m-take" x="820" y="107" font-size="14">クフローを直す</text>
+<rect class="m-chip" x="130" y="29" width="92.3" height="44" rx="8"/>
+<text class="m-work" x="136" y="46" font-size="13">Engelbart</text>
+<text class="m-work" x="136" y="64" font-size="13"><tspan class="m-year">1962</tspan></text>
+<rect class="m-chip" x="130" y="79" width="92.3" height="62" rx="8"/>
+<text class="m-work" x="136" y="96" font-size="13">Engelbart &amp;</text>
+<text class="m-work" x="136" y="114" font-size="13">English</text>
+<text class="m-work" x="136" y="132" font-size="13"><tspan class="m-year">1968</tspan></text>
+<rect class="m-chip" x="236.3" y="29" width="81.7" height="80" rx="8"/>
+<text class="m-work" x="242.3" y="46" font-size="13">Engelbart</text>
+<text class="m-work" x="242.3" y="64" font-size="13">&amp;</text>
+<text class="m-work" x="242.3" y="82" font-size="13">Engelbart</text>
+<text class="m-work" x="242.3" y="100" font-size="13"><tspan class="m-year">1991</tspan></text>
+<rect class="m-chip" x="236.3" y="115" width="81.7" height="44" rx="8"/>
+<text class="m-work" x="242.3" y="132" font-size="13">Engelbart</text>
+<text class="m-work" x="242.3" y="150" font-size="13"><tspan class="m-year">1992</tspan></text>
+<rect class="m-chip" x="447.2" y="29" width="135.9" height="26" rx="8"/>
+<text class="m-work" x="453.2" y="46" font-size="13">Crater（Rust）</text>
+<rect class="m-chip" x="597.1" y="29" width="86.3" height="44" rx="8"/>
+<text class="m-work" x="603.1" y="46" font-size="13">Zhang et</text>
+<text class="m-work" x="603.1" y="64" font-size="13">al. <tspan class="m-year">2025</tspan></text>
+<rect class="m-chip m-github" x="697.4" y="29" width="100.6" height="44" rx="8"/>
+<text class="m-work" x="703.4" y="46" font-size="13">Dreaming、学</text>
+<text class="m-work" x="703.4" y="64" font-size="13">ぶ自動化 <tspan class="m-year">2026</tspan></text>
+<text class="m-name" x="0" y="193" font-size="15">記憶を外に置く</text>
+<text class="m-sub" x="0" y="214" font-size="14">認知の理論</text>
+<rect class="m-cell" x="126" y="169" width="100.3" height="256" rx="12"/>
+<rect class="m-cell" x="232.3" y="169" width="89.7" height="256" rx="12"/>
+<rect class="m-cell" x="327.9" y="169" width="109.3" height="256" rx="12"/>
+<rect class="m-cell" x="443.2" y="169" width="143.9" height="256" rx="12"/>
+<rect class="m-cell" x="593.1" y="169" width="94.3" height="256" rx="12"/>
+<rect class="m-cell" x="693.4" y="169" width="108.6" height="256" rx="12"/>
+<rect class="m-takes" x="808" y="169" width="160" height="256" rx="12"/>
+<text class="m-take" x="820" y="194" font-size="14">設計書を、人間が是</text>
+<text class="m-take" x="820" y="213" font-size="14">認した共有の記憶に</text>
+<text class="m-take" x="820" y="232" font-size="14">する</text>
+<rect class="m-chip" x="236.3" y="173" width="81.7" height="62" rx="8"/>
+<text class="m-work" x="242.3" y="190" font-size="13">Flor &amp;</text>
+<text class="m-work" x="242.3" y="208" font-size="13">Hutchins</text>
+<text class="m-work" x="242.3" y="226" font-size="13"><tspan class="m-year">1991</tspan></text>
+<rect class="m-chip" x="236.3" y="241" width="81.7" height="44" rx="8"/>
+<text class="m-work" x="242.3" y="258" font-size="13">Hutchins</text>
+<text class="m-work" x="242.3" y="276" font-size="13"><tspan class="m-year">1995</tspan></text>
+<rect class="m-chip" x="236.3" y="291" width="81.7" height="62" rx="8"/>
+<text class="m-work" x="242.3" y="308" font-size="13">Nonaka &amp;</text>
+<text class="m-work" x="242.3" y="326" font-size="13">Takeuchi</text>
+<text class="m-work" x="242.3" y="344" font-size="13"><tspan class="m-year">1995</tspan></text>
+<rect class="m-chip" x="236.3" y="359" width="81.7" height="62" rx="8"/>
+<text class="m-work" x="242.3" y="376" font-size="13">Clark &amp;</text>
+<text class="m-work" x="242.3" y="394" font-size="13">Chalmers</text>
+<text class="m-work" x="242.3" y="412" font-size="13"><tspan class="m-year">1998</tspan></text>
+<rect class="m-chip" x="331.9" y="173" width="101.3" height="44" rx="8"/>
+<text class="m-work" x="337.9" y="190" font-size="13">Nonaka et al.</text>
+<text class="m-work" x="337.9" y="208" font-size="13"><tspan class="m-year">2000</tspan></text>
+<rect class="m-chip" x="331.9" y="223" width="101.3" height="26" rx="8"/>
+<text class="m-work" x="337.9" y="240" font-size="13">Gourlay <tspan class="m-year">2006</tspan></text>
+<rect class="m-chip" x="331.9" y="255" width="101.3" height="26" rx="8"/>
+<text class="m-work" x="337.9" y="272" font-size="13">Clark <tspan class="m-year">2008</tspan></text>
+<rect class="m-chip" x="597.1" y="173" width="86.3" height="44" rx="8"/>
+<text class="m-work" x="603.1" y="190" font-size="13">Sabbah &amp;</text>
+<text class="m-work" x="603.1" y="208" font-size="13">Li <tspan class="m-year">2025</tspan></text>
+<rect class="m-chip m-github" x="697.4" y="173" width="100.6" height="26" rx="8"/>
+<text class="m-work" x="703.4" y="190" font-size="13">Chopin <tspan class="m-year">2026</tspan></text>
+<text class="m-name" x="0" y="455" font-size="15">作る前に書く</text>
+<text class="m-sub" x="0" y="476" font-size="14">説明、契約、テス</text>
+<text class="m-sub" x="0" y="495" font-size="14">ト、提案、ピッチ</text>
+<rect class="m-cell" x="126" y="431" width="100.3" height="148" rx="12"/>
+<rect class="m-cell" x="232.3" y="431" width="89.7" height="148" rx="12"/>
+<rect class="m-cell" x="327.9" y="431" width="109.3" height="148" rx="12"/>
+<rect class="m-cell" x="443.2" y="431" width="143.9" height="148" rx="12"/>
+<rect class="m-cell" x="593.1" y="431" width="94.3" height="148" rx="12"/>
+<rect class="m-cell" x="693.4" y="431" width="108.6" height="148" rx="12"/>
+<rect class="m-takes" x="808" y="431" width="160" height="148" rx="12"/>
+<text class="m-take" x="820" y="456" font-size="14">体験を先に書き、同</text>
+<text class="m-take" x="820" y="475" font-size="14">じPRをピッチとして</text>
+<text class="m-take" x="820" y="494" font-size="14">2回判断する</text>
+<rect class="m-chip" x="130" y="435" width="92.3" height="26" rx="8"/>
+<text class="m-work" x="136" y="452" font-size="13">Knuth <tspan class="m-year">1984</tspan></text>
+<rect class="m-chip" x="236.3" y="435" width="81.7" height="44" rx="8"/>
+<text class="m-work" x="242.3" y="452" font-size="13">Meyer</text>
+<text class="m-work" x="242.3" y="470" font-size="13"><tspan class="m-year">1992</tspan></text>
+<rect class="m-chip" x="236.3" y="485" width="81.7" height="26" rx="8"/>
+<text class="m-work" x="242.3" y="502" font-size="13">Beck <tspan class="m-year">1999</tspan></text>
+<rect class="m-chip" x="331.9" y="435" width="101.3" height="26" rx="8"/>
+<text class="m-work" x="337.9" y="452" font-size="13">PEP 1 <tspan class="m-year">2000</tspan></text>
+<rect class="m-chip" x="331.9" y="467" width="101.3" height="26" rx="8"/>
+<text class="m-work" x="337.9" y="484" font-size="13">Vogels <tspan class="m-year">2006</tspan></text>
+<rect class="m-chip" x="447.2" y="435" width="135.9" height="26" rx="8"/>
+<text class="m-work" x="453.2" y="452" font-size="13">Nygard <tspan class="m-year">2011</tspan></text>
+<rect class="m-chip m-github" x="447.2" y="467" width="135.9" height="26" rx="8"/>
+<text class="m-work" x="453.2" y="484" font-size="13">GitHub <tspan class="m-year">2019</tspan></text>
+<rect class="m-chip" x="447.2" y="499" width="135.9" height="26" rx="8"/>
+<text class="m-work" x="453.2" y="516" font-size="13">Singer, Shape Up</text>
+<rect class="m-chip" x="447.2" y="531" width="135.9" height="44" rx="8"/>
+<text class="m-work" x="453.2" y="548" font-size="13">Dependabot、</text>
+<text class="m-work" x="453.2" y="566" font-size="13">Renovate</text>
+<rect class="m-chip m-github" x="597.1" y="435" width="86.3" height="62" rx="8"/>
+<text class="m-work" x="603.1" y="452" font-size="13">Copilot</text>
+<text class="m-work" x="603.1" y="470" font-size="13">cloud</text>
+<text class="m-work" x="603.1" y="488" font-size="13">agent <tspan class="m-year">2025</tspan></text>
+<rect class="m-chip m-github" x="697.4" y="435" width="100.6" height="44" rx="8"/>
+<text class="m-work" x="703.4" y="452" font-size="13">PDD Kit</text>
+<text class="m-work" x="703.4" y="470" font-size="13"><tspan class="m-year">2026</tspan></text>
+<text class="m-name" x="0" y="609" font-size="15">人間に尋ねる</text>
+<text class="m-sub" x="0" y="630" font-size="14">期待効用、自動化</text>
+<text class="m-sub" x="0" y="649" font-size="14">の水準、割り込み</text>
+<rect class="m-cell" x="126" y="585" width="100.3" height="202" rx="12"/>
+<rect class="m-cell" x="232.3" y="585" width="89.7" height="202" rx="12"/>
+<rect class="m-cell" x="327.9" y="585" width="109.3" height="202" rx="12"/>
+<rect class="m-cell" x="443.2" y="585" width="143.9" height="202" rx="12"/>
+<rect class="m-cell" x="593.1" y="585" width="94.3" height="202" rx="12"/>
+<rect class="m-cell" x="693.4" y="585" width="108.6" height="202" rx="12"/>
+<rect class="m-takes" x="808" y="585" width="160" height="202" rx="12"/>
+<text class="m-take" x="820" y="610" font-size="14">注意深さに頼らず、</text>
+<text class="m-take" x="820" y="629" font-size="14">操作の種類で尋ね方</text>
+<text class="m-take" x="820" y="648" font-size="14">を決めて、質問を減</text>
+<text class="m-take" x="820" y="667" font-size="14">らす</text>
+<rect class="m-chip" x="236.3" y="589" width="81.7" height="44" rx="8"/>
+<text class="m-work" x="242.3" y="606" font-size="13">Horvitz</text>
+<text class="m-work" x="242.3" y="624" font-size="13"><tspan class="m-year">1999</tspan></text>
+<rect class="m-chip" x="331.9" y="589" width="101.3" height="44" rx="8"/>
+<text class="m-work" x="337.9" y="606" font-size="13">Parasuraman</text>
+<text class="m-work" x="337.9" y="624" font-size="13">et al. <tspan class="m-year">2000</tspan></text>
+<rect class="m-chip" x="331.9" y="639" width="101.3" height="44" rx="8"/>
+<text class="m-work" x="337.9" y="656" font-size="13">Scerri et al.</text>
+<text class="m-work" x="337.9" y="674" font-size="13"><tspan class="m-year">2002</tspan></text>
+<rect class="m-chip" x="331.9" y="689" width="101.3" height="44" rx="8"/>
+<text class="m-work" x="337.9" y="706" font-size="13">Iqbal &amp;</text>
+<text class="m-work" x="337.9" y="724" font-size="13">Horvitz <tspan class="m-year">2007</tspan></text>
+<rect class="m-chip" x="331.9" y="739" width="101.3" height="44" rx="8"/>
+<text class="m-work" x="337.9" y="756" font-size="13">Iqbal &amp;</text>
+<text class="m-work" x="337.9" y="774" font-size="13">Bailey <tspan class="m-year">2008</tspan></text>
+<rect class="m-chip" x="447.2" y="589" width="135.9" height="44" rx="8"/>
+<text class="m-work" x="453.2" y="606" font-size="13">Parasuraman &amp;</text>
+<text class="m-work" x="453.2" y="624" font-size="13">Manzey <tspan class="m-year">2010</tspan></text>
+<rect class="m-chip" x="447.2" y="639" width="135.9" height="26" rx="8"/>
+<text class="m-work" x="453.2" y="656" font-size="13">DORA <tspan class="m-year">2019</tspan></text>
+<rect class="m-chip" x="597.1" y="589" width="86.3" height="44" rx="8"/>
+<text class="m-work" x="603.1" y="606" font-size="13">Dworken</text>
+<text class="m-work" x="603.1" y="624" font-size="13"><tspan class="m-year">2025</tspan></text>
+<rect class="m-chip" x="697.4" y="589" width="100.6" height="26" rx="8"/>
+<text class="m-work" x="703.4" y="606" font-size="13">Hughes <tspan class="m-year">2026</tspan></text>
+<rect class="m-chip" x="697.4" y="621" width="100.6" height="44" rx="8"/>
+<text class="m-work" x="703.4" y="638" font-size="13">TraceLab</text>
+<text class="m-work" x="703.4" y="656" font-size="13"><tspan class="m-year">2026</tspan></text>
+<rect class="m-chip m-github" x="697.4" y="671" width="100.6" height="26" rx="8"/>
+<text class="m-work" x="703.4" y="688" font-size="13">lever <tspan class="m-year">2026</tspan></text>
+<text class="m-name" x="0" y="817" font-size="15">並べて走らせる</text>
+<text class="m-sub" x="0" y="838" font-size="14">スケジューリン</text>
+<text class="m-sub" x="0" y="857" font-size="14">グ、エージェント</text>
+<text class="m-sub" x="0" y="876" font-size="14">のチーム</text>
+<rect class="m-cell" x="126" y="793" width="100.3" height="366" rx="12"/>
+<rect class="m-cell" x="232.3" y="793" width="89.7" height="366" rx="12"/>
+<rect class="m-cell" x="327.9" y="793" width="109.3" height="366" rx="12"/>
+<rect class="m-cell" x="443.2" y="793" width="143.9" height="366" rx="12"/>
+<rect class="m-cell" x="593.1" y="793" width="94.3" height="366" rx="12"/>
+<rect class="m-cell" x="693.4" y="793" width="108.6" height="366" rx="12"/>
+<rect class="m-takes" x="808" y="793" width="160" height="366" rx="12"/>
+<text class="m-take" x="820" y="818" font-size="14">直列の部分を減ら</text>
+<text class="m-take" x="820" y="837" font-size="14">し、書き手を少なく</text>
+<text class="m-take" x="820" y="856" font-size="14">保ち、確かめを書き</text>
+<text class="m-take" x="820" y="875" font-size="14">手から離す</text>
+<rect class="m-chip" x="130" y="797" width="92.3" height="44" rx="8"/>
+<text class="m-work" x="136" y="814" font-size="13">Graham</text>
+<text class="m-work" x="136" y="832" font-size="13"><tspan class="m-year">1966</tspan></text>
+<rect class="m-chip" x="130" y="847" width="92.3" height="44" rx="8"/>
+<text class="m-work" x="136" y="864" font-size="13">Amdahl</text>
+<text class="m-work" x="136" y="882" font-size="13"><tspan class="m-year">1967</tspan></text>
+<rect class="m-chip" x="236.3" y="797" width="81.7" height="62" rx="8"/>
+<text class="m-work" x="242.3" y="814" font-size="13">Blumofe &amp;</text>
+<text class="m-work" x="242.3" y="832" font-size="13">Leiserson</text>
+<text class="m-work" x="242.3" y="850" font-size="13"><tspan class="m-year">1999</tspan></text>
+<rect class="m-chip" x="447.2" y="797" width="135.9" height="44" rx="8"/>
+<text class="m-work" x="453.2" y="814" font-size="13">Ananthanarayanan</text>
+<text class="m-work" x="453.2" y="832" font-size="13">et al. <tspan class="m-year">2010</tspan></text>
+<rect class="m-chip" x="447.2" y="847" width="135.9" height="44" rx="8"/>
+<text class="m-work" x="453.2" y="864" font-size="13">Ananthanarayanan</text>
+<text class="m-work" x="453.2" y="882" font-size="13">et al. <tspan class="m-year">2019</tspan></text>
+<rect class="m-chip" x="597.1" y="797" width="86.3" height="44" rx="8"/>
+<text class="m-work" x="603.1" y="814" font-size="13">Kim et al.</text>
+<text class="m-work" x="603.1" y="832" font-size="13"><tspan class="m-year">2025</tspan></text>
+<rect class="m-chip" x="697.4" y="797" width="100.6" height="44" rx="8"/>
+<text class="m-work" x="703.4" y="814" font-size="13">Khatua et al.</text>
+<text class="m-work" x="703.4" y="832" font-size="13"><tspan class="m-year">2026</tspan></text>
+<rect class="m-chip" x="697.4" y="847" width="100.6" height="44" rx="8"/>
+<text class="m-work" x="703.4" y="864" font-size="13">Geng &amp;</text>
+<text class="m-work" x="703.4" y="882" font-size="13">Neubig <tspan class="m-year">2026</tspan></text>
+<rect class="m-chip" x="697.4" y="897" width="100.6" height="26" rx="8"/>
+<text class="m-work" x="703.4" y="914" font-size="13">Lin <tspan class="m-year">2026</tspan></text>
+<rect class="m-chip" x="697.4" y="929" width="100.6" height="44" rx="8"/>
+<text class="m-work" x="703.4" y="946" font-size="13">Kumar &amp;</text>
+<text class="m-work" x="703.4" y="964" font-size="13">Pandey <tspan class="m-year">2026</tspan></text>
+<rect class="m-chip" x="697.4" y="979" width="100.6" height="26" rx="8"/>
+<text class="m-work" x="703.4" y="996" font-size="13">Yan <tspan class="m-year">2026</tspan></text>
+<rect class="m-chip" x="697.4" y="1011" width="100.6" height="44" rx="8"/>
+<text class="m-work" x="703.4" y="1028" font-size="13">Rajasekaran</text>
+<text class="m-work" x="703.4" y="1046" font-size="13"><tspan class="m-year">2026</tspan></text>
+<rect class="m-chip m-github" x="697.4" y="1061" width="100.6" height="26" rx="8"/>
+<text class="m-work" x="703.4" y="1078" font-size="13">squad <tspan class="m-year">2026</tspan></text>
+<rect class="m-chip m-github" x="697.4" y="1093" width="100.6" height="62" rx="8"/>
+<text class="m-work" x="703.4" y="1110" font-size="13">Rubber Duck</text>
+<text class="m-work" x="703.4" y="1128" font-size="13">（Copilot</text>
+<text class="m-work" x="703.4" y="1146" font-size="13">CLI） <tspan class="m-year">2026</tspan></text>
+<text class="m-name" x="0" y="1189" font-size="15">AIに開発を任</text>
+<text class="m-name" x="0" y="1209" font-size="15">せる</text>
+<text class="m-sub" x="0" y="1230" font-size="14">仕様、ハーネス、</text>
+<text class="m-sub" x="0" y="1249" font-size="14">コンテキスト</text>
+<rect class="m-cell" x="126" y="1165" width="100.3" height="528" rx="12"/>
+<rect class="m-cell" x="232.3" y="1165" width="89.7" height="528" rx="12"/>
+<rect class="m-cell" x="327.9" y="1165" width="109.3" height="528" rx="12"/>
+<rect class="m-cell" x="443.2" y="1165" width="143.9" height="528" rx="12"/>
+<rect class="m-cell" x="593.1" y="1165" width="94.3" height="528" rx="12"/>
+<rect class="m-cell" x="693.4" y="1165" width="108.6" height="528" rx="12"/>
+<rect class="m-takes" x="808" y="1165" width="160" height="528" rx="12"/>
+<text class="m-take" x="820" y="1190" font-size="14">セッションの先へ残</text>
+<text class="m-take" x="820" y="1209" font-size="14">すのは、人間が合意</text>
+<text class="m-take" x="820" y="1228" font-size="14">したことだけにする</text>
+<rect class="m-chip" x="597.1" y="1169" width="86.3" height="62" rx="8"/>
+<text class="m-work" x="603.1" y="1186" font-size="13">仕様駆動開</text>
+<text class="m-work" x="603.1" y="1204" font-size="13">発（SDD）</text>
+<text class="m-work" x="603.1" y="1222" font-size="13"><tspan class="m-year">2025</tspan></text>
+<rect class="m-chip" x="597.1" y="1237" width="86.3" height="44" rx="8"/>
+<text class="m-work" x="603.1" y="1254" font-size="13">Marmelab</text>
+<text class="m-work" x="603.1" y="1272" font-size="13"><tspan class="m-year">2025</tspan></text>
+<rect class="m-chip" x="597.1" y="1287" width="86.3" height="62" rx="8"/>
+<text class="m-work" x="603.1" y="1304" font-size="13">AI-DLC</text>
+<text class="m-work" x="603.1" y="1322" font-size="13">（AWS）</text>
+<text class="m-work" x="603.1" y="1340" font-size="13"><tspan class="m-year">2025</tspan></text>
+<rect class="m-chip" x="597.1" y="1355" width="86.3" height="62" rx="8"/>
+<text class="m-work" x="603.1" y="1372" font-size="13">Anthropic</text>
+<text class="m-work" x="603.1" y="1390" font-size="13">（ハーネ</text>
+<text class="m-work" x="603.1" y="1408" font-size="13">ス） <tspan class="m-year">2025</tspan></text>
+<rect class="m-chip" x="597.1" y="1423" width="86.3" height="80" rx="8"/>
+<text class="m-work" x="603.1" y="1440" font-size="13">Anthropic</text>
+<text class="m-work" x="603.1" y="1458" font-size="13">（コンテキ</text>
+<text class="m-work" x="603.1" y="1476" font-size="13">スト）</text>
+<text class="m-work" x="603.1" y="1494" font-size="13"><tspan class="m-year">2025</tspan></text>
+<rect class="m-chip" x="597.1" y="1509" width="86.3" height="62" rx="8"/>
+<text class="m-work" x="603.1" y="1526" font-size="13">Agent</text>
+<text class="m-work" x="603.1" y="1544" font-size="13">Skills</text>
+<text class="m-work" x="603.1" y="1562" font-size="13"><tspan class="m-year">2025</tspan></text>
+<rect class="m-chip" x="597.1" y="1577" width="86.3" height="62" rx="8"/>
+<text class="m-work" x="603.1" y="1594" font-size="13">Ji</text>
+<text class="m-work" x="603.1" y="1612" font-size="13">（Manus）</text>
+<text class="m-work" x="603.1" y="1630" font-size="13"><tspan class="m-year">2025</tspan></text>
+<rect class="m-chip m-github" x="597.1" y="1645" width="86.3" height="44" rx="8"/>
+<text class="m-work" x="603.1" y="1662" font-size="13">Spec Kit</text>
+<text class="m-work" x="603.1" y="1680" font-size="13"><tspan class="m-year">2025</tspan></text>
+<rect class="m-chip" x="697.4" y="1169" width="100.6" height="44" rx="8"/>
+<text class="m-work" x="703.4" y="1186" font-size="13">Lopopolo</text>
+<text class="m-work" x="703.4" y="1204" font-size="13"><tspan class="m-year">2026</tspan></text>
+<rect class="m-chip" x="697.4" y="1219" width="100.6" height="44" rx="8"/>
+<text class="m-work" x="703.4" y="1236" font-size="13">Claude Code</text>
+<text class="m-work" x="703.4" y="1254" font-size="13">の文書 <tspan class="m-year">2026</tspan></text>
+<rect class="m-chip" x="697.4" y="1269" width="100.6" height="44" rx="8"/>
+<text class="m-work" x="703.4" y="1286" font-size="13">Codexの文書</text>
+<text class="m-work" x="703.4" y="1304" font-size="13"><tspan class="m-year">2026</tspan></text>
+<rect class="m-chip m-github" x="697.4" y="1319" width="100.6" height="44" rx="8"/>
+<text class="m-work" x="703.4" y="1336" font-size="13">Copilot</text>
+<text class="m-work" x="703.4" y="1354" font-size="13">Memory <tspan class="m-year">2026</tspan></text>
+<rect class="m-chip m-github" x="697.4" y="1369" width="100.6" height="62" rx="8"/>
+<text class="m-work" x="703.4" y="1386" font-size="13">Agentic</text>
+<text class="m-work" x="703.4" y="1404" font-size="13">Workflows</text>
+<text class="m-work" x="703.4" y="1422" font-size="13"><tspan class="m-year">2026</tspan></text>
+<rect class="m-chip m-github" x="128" y="1707" width="30" height="18" rx="8"/>
+<text class="m-head" x="168" y="1721" font-size="14">縁の太い文献: GitHubが出しているもの</text>
+</svg>

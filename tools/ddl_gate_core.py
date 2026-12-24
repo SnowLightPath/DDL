@@ -118,8 +118,10 @@ It adds a `Confirm` (`確認`) line after the grant's and a block to report.md, 
 once as `<project key>/confirmations/R-<id>.json` {id, projectKey, root, items [{resource, action, digest?,
 schemaDigest?, approve?, used: null}], approvedAt, session, host}; tools/ddl_run.py finds the unused items
 with confirmation_items (the first with confirmation_item) and marks one used with mark_confirmation_used
-before anything is sent. `holds` {run, items} names 1 to 16 items of a Run in the ledger that the question stops
-(report.md shows them; the five lines stay); `queue: true` prepares it for a later batch, so its preparation makes
+before anything is sent. An entry {repo, labels} confirms the deletion of labels of the project's Card repository
+instead: each label is an item {repo, label, used: null}, and its `gh label delete <name> --repo <repo> --yes` passes
+once from the conversation that asked (label_deletion). `holds` {run, items} names 1 to 16 items of a Run in the
+ledger that the question stops (report.md shows them; the five lines stay); `queue: true` prepares it for a later batch, so its preparation makes
 no STOP pending (the `prepared` line carries `queued`, `holds` and `provisional`); `provisional` {snapshot}, with
 both, goes ahead as if its first option were chosen: the snapshot ref must exist under refs/ddl/snapshots/, no
 other unanswered provisional question of the Run may hold an item it holds or one depending on them, and its
@@ -657,6 +659,9 @@ BATCH_UNCHANGED = "DDL STOP: a batch carries 2 to 4 queued prepared questions, e
 # A batch that holds reports prepared without `queue` (unqueued_reports): each is named, with what to do.
 BATCH_UNQUEUED = ('DDL STOP: only reports prepared with "queue": true are asked together; not prepared so: {}. Prepare '
                   'each of them again with "queue": true and ask the batch under the new IDs, or ask each alone')
+# A Git review among several questions of one call.
+BATCH_GIT = ("DDL STOP: a Git review is asked alone, in a question call of its own ({}); ask the other prepared "
+             "questions before or after it, those prepared with \"queue\": true 2 to 4 together")
 SETTLED_REPLACEMENT = ("DDL STOP: {} asks {} again, which is answered already; prepare the question anew, without "
                        "replaces, if it is still open")
 PROVISIONAL_EXIT = ("DDL provisional: {} is not answered yet; a provisional decision never leaves this machine, so no "
@@ -868,9 +873,11 @@ PREVIOUS_WORDS = {
                                 "Git の確認に回る。",
                           "en": "The second git directory {} runs a commit hook, so a commit inside this grant there "
                                 "is not allowed and goes to a Git review."}}
-# A report's confirmations: 1 to 4 {resource, action} for resources that ask each run, each used once.
-CONFIRM_ITEMS, CONFIRM_ACTION_LIMIT = (1, 4), 200
+# A report's confirmations: 1 to 4 {resource, action} for resources that ask each run, each used once, or
+# {repo, labels} for the deletion of labels of the project's Card repository (CONFIRM_DELETED of them), each label once.
+CONFIRM_ITEMS, CONFIRM_ACTION_LIMIT, CONFIRM_DELETED = (1, 4), 200, (1, 32)
 CONFIRM_LABELS = {"ja": "確認", "en": "Confirm"}
+CONFIRM_DELETE = {"ja": "{} のラベルを削除（元に戻せない）: {}", "en": "delete labels of {} (cannot be undone): {}"}
 # A service's confirmation names the prompt it sends: a file of at most PROMPT_BYTES, whose text the report shows
 # and whose SHA-256 the record keeps, so that what runs is what the human read. An ssh resource's action is the
 # exact command (the run lane compares it).
@@ -898,7 +905,8 @@ NOT_COMPUTE = "DDL grant: `{}` is not a compute resource in the resource table; 
 # What a Turn grant refuses (card_call, turn_command, turn_notes): a Card call, a Delivery or a Rollback from a child
 # agent or another member of the Run, a Card call of another shape than the Turn operation's Formats give, and an edit
 # that changes the contract the grant was made from.
-CARD_LEAD = "DDL grant: only the Run's lead conversation operates a Card (grant {}); a worker puts the need on its `Needs` line"
+CARD_LEAD = ("DDL grant: only the Run's lead conversation operates a Card (grant {}); a worker reads one with `gh issue "
+             "view` and puts the need on its `Needs` line")
 TURN_LEAD = "DDL grant: only the Run's lead conversation runs the {} of grant {}; a worker puts the need on its `Needs` line"
 # Said instead of a lead-only refusal (CARD_LEAD, PR_LEAD, MAIN_LEAD) to the conversation that asked the plan's grant
 # covering the call's repository and leads none of its Runs (lead_refusal): when no Run of that grant has started yet
@@ -984,7 +992,7 @@ LEAD_JOINING = ("DDL grant: Run {0} of grant {1}, which this conversation asked,
 CARD_READ = {"--json", "--jq", "-q", "--template", "-t", "--web", "-w"}
 CARD_OPTIONS = {
     "issue": {"create": {"--title", "--body", "--body-file", "--label", "-l", "--assignee"},
-              "comment": {"--body", "--body-file"},
+              "comment": {"--body", "--body-file", "--edit-last"},
               "edit": {"--title", "--body", "--body-file", "--add-label", "--remove-label"},
               "close": {"--comment", "--reason"}, "reopen": {"--comment"},
               "view": CARD_READ | {"--comments", "-c"},
@@ -993,12 +1001,23 @@ CARD_OPTIONS = {
     "label": {"create": {"--color", "--description"}, "edit": {"--color", "--description", "--name"},
               "list": CARD_READ | {"--limit", "-L", "--search", "-S", "--order", "--sort"}},
 }
-CARD_FLAGS = {"--comments", "-c", "--web", "-w"}
+CARD_FLAGS = {"--comments", "-c", "--web", "-w", "--edit-last"}
+# `gh issue comment --edit-last` changes the latest comment of the GitHub account, which every conversation here and the
+# person share: it passes only where that comment is one this conversation wrote (own_last_comment).
+CARD_LAST = ("DDL grant: `{}` is refused under grant {}: `--edit-last` changes the latest comment of this GitHub account, "
+             "and the one on Card #{} is not known to be this conversation's own, so it may be another's or the person's. "
+             "Leave `--edit-last` out: add a line that begins with what it corrects")
 CARD_SEVERAL = {"--repo", "--add-label", "--remove-label"}
 CARD_FORM = ("DDL grant: `{}` is no Card call of grant {}: `gh issue` create, comment, edit, close, reopen, view or list, "
              "or `gh label` create, edit or list, with literal words and nothing before `gh` but `command`, `exec`, "
              "`time` or `sh -c`, `--repo {}`, no environment assignment, no redirection to a file, and a body in "
              "`--body` or a `--body-file` in the temporary directory or inside the project")
+# Said after CARD_FORM to a deletion of a label: how one passes (label_deletion), and the allow of one that does.
+CARD_LABEL_DELETE = (". A label is deleted only once the person approved it by name: ask a prepared question "
+                     "(`prepare-report`) whose `confirm` names the repository and the labels, `[{\"repo\": "
+                     "\"<owner>/<repo>\", \"labels\": [\"<name>\", …]}]`, then send each `gh label delete <name> --repo "
+                     "<owner>/<repo> --yes` alone, in these words")
+LABEL_DELETE_ALLOW = "DDL: the person approved deleting the label {} of {} ({})"
 # A read (view, list) refused for its shape: what a read is, and nothing about a body it has none of.
 CARD_READ_FORM = ("DDL grant: `{}` is no Card call of grant {}: a read of Cards is literal words with `--repo {}` and no "
                   "redirection to a file. Send one `gh issue view <number>` for each, or one `gh issue list` with "
@@ -1079,7 +1098,7 @@ CARDS_USAGE = "usage: ddl_gate.py cards [--check] [--language en|ja]"
 # or is slow lets the turn end.
 TURN_LEFT = ("DDL Turn: Queued Cards no Run item or holder takes: {}. Take each (`turn {} card <item> --ref <n>`), or "
              "relabel it to the role of whoever moves next with one line on the Card saying why it is not Turn work. "
-             "End the turn only after that, when none can be taken (past 6 pull requests waiting), or when a restart "
+             "End the turn only after that, however many pull requests wait, or when a restart "
              "is needed, saying so plainly with what to type.")
 TURN_LEFT_KIND, TURN_GH_SECONDS = "cards-left", 4
 # A pull request marked ready is pitched before the turn ends. In a project that runs as Symphony and keeps its work in
@@ -1299,13 +1318,20 @@ DRAFT_ARGS = _Pattern("DRAFT_ARGS", r"(?s)\s*<command-args>(.*?)</command-args>"
 # one typed before it; only the person's own typing names a conversation's work.
 TYPED_WORK = {"draft": "Draft", "turn": "Turn", "watch": "Watch"}
 # The gate's `queue` (tools/ddl_run.py): what the principal said, put on a Card labeled Queued in the Turn contract's
-# Card repository. It is the one call the gate lets pass with no mandate (queue_call), from the conversation the
-# principal speaks in; a child agent's is refused.
-QUEUE_OPTIONS = {"--title": None, "--body-file": None, "--language": ("en", "ja")}
+# Card repository. The gate lets it pass with no mandate (queue_call), from the conversation the principal speaks in; a
+# child agent's is refused.
+QUEUE_OPTIONS = {"--title": None, "--card": None, "--body-file": None, "--language": ("en", "ja")}
+QUEUE_WITHDRAW = "--withdraw"  # its one option without a value
 QUEUE_ALLOW = "DDL: what the principal said goes on a Queued Card (queue)"
 QUEUE_CHILD = ("DDL: `queue` is refused in a child agent: only the conversation the principal speaks in puts what the "
                "principal said on a Queued Card; hand it to that conversation instead")
 QUEUE_SHELL = _Pattern("QUEUE_SHELL", r"[<>|&;$`()*?\[\]{}~!#\\]")  # a character the shell may read in a word
+# The gate's subcommands that only read or only prepare a question, which pass with no mandate too (own_reading), each
+# with the options under which it does more: it keeps a setting of the person's or a record, or opens a Watch.
+OWN_READINGS = {"status": (), "clock": ("--morning", "--zone"), "cards": (), "conversations": (), "brief": ("--most",),
+                "report": (), "resources": (), "remarks": (), "context": ("--observe",), "watch": ("--projects",),
+                "prepare-report": (), "prepare-git-review": ()}
+READING_ALLOW = "DDL: the gate's own call, which only reads or prepares a question"
 TURN_OPEN_CHILD = ("DDL: `turn open` is refused in a child agent: only the conversation the principal speaks in opens the "
                    "Turn or takes it over; put the need on your `Needs` line")
 DRAFT_ALLOW = "DDL: inside the /draft mandate ({})"
@@ -1346,6 +1372,12 @@ LEDGER_REASON = "DDL gate: only the gate writes the ledger ({}); use the gate's 
 # The variables that place the gate's state directory and its grant store: a peer's command that names one and may
 # write, or sets one, is refused (gate_dirs_hit).
 GATE_DIR_VARIABLES = ("TMPDIR", *(("TEMP", "TMP") if WINDOWS else ()), "DDL_GATE_STATE_DIR", "DDL_GATE_GRANT_DIR", "XDG_STATE_HOME")
+# Python's `-c` with its code between quotes, no expansion or escape in it (short_code_out).
+SHORT_CODE = _Pattern("SHORT_CODE", r"""(?P<python>(?<![\w./-])python3?(?:\.\d+)?(?:[ \t]+-[IBu]+)*[ \t]+)-c[ \t]+"""
+                                    r"""(?P<code>'[^']*'|"[^"$`\\]*")(?![^\s;|&)])""")
+# A path below `$TMPDIR` that begins with a name of its own, and an assignment of a literal path to it (temporary_uses_out).
+TEMPORARY_USE = _Pattern("TEMPORARY_USE", r"\$(?:\{TMPDIR\}|TMPDIR(?!\w))(?P<quote>\"?)/*(?P<name>[\w.-]+)(?P<rest>[^\s;|&<>()]*)")
+TEMPORARY_SET = _Pattern("TEMPORARY_SET", r"(?<![\w$./-])TMPDIR=(?P<quote>[\"']?)(?P<path>/[\w./@%+-]+)(?P=quote)(?=[\s;&|)]|$)")
 # A message option's value quoted with no expansion in it (`--body '…'`, `-m "…"`): text the program gets, which
 # names nothing the gate's directories are (gate_dirs_hit reads the command without it).
 MESSAGE_VALUE = _Pattern("MESSAGE_VALUE", r"""(?<!\S)(--body|--title|--message|--comment|-b|-t|-m)(=|[ \t]+)"""
@@ -1357,11 +1389,13 @@ LEDGER_SCRIPT_HINT = (". A command that only reads them passes (ls, cat, grep, w
 # A write whose target the gate cannot read, and which could land in the ledger or the gate's own files (ledger_guard).
 UNPLACED_REASON = ("DDL gate: the gate cannot read where this command writes{}, so it could be the ledger, which only "
                    "the gate writes. Name each file it writes by a literal path (a variable counts when the same "
-                   "command first sets it to one, once and outside any loop or test), and run it again.")
+                   "command first sets it to one, once and outside any loop or test), or below a folder of its own in "
+                   "a temporary directory (`/tmp/out/$x`, or `$T/$x` after `T=$(mktemp -d)`), and run it again.")
 # What a `$`, a backtick or a backslash the shell takes as a plain character stands for while a command's words are
 # read (quoted_literally): a character no command holds, so that it reads as literal and an expansion stays one.
 LITERAL_MARKS = {"$": "\ue000", "`": "\ue001", "\\": "\ue002"}
-UNMARKED = {ord(mark): char for char, mark in LITERAL_MARKS.items()}
+SUBSTITUTED = "\ue003"  # behind a `$`: a substitution read as one part of its word (substitutions_closed)
+UNMARKED = {ord(SUBSTITUTED): "(…)", **{ord(mark): char for char, mark in LITERAL_MARKS.items()}}
 # Claude's editing tools and the key that names the file each writes; Codex edits with apply_patch.
 EDIT_KEYS = {"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 # A patch's file headers; an indented one counts too (Codex's own parser may accept it).
@@ -1392,6 +1426,8 @@ GATE_STAND_IN = "/ddl-gate-spelled/own"
 PEER_LITERAL = "DDL Run {}: a peer runs the gate's subcommands as literal words only."
 PEER_ALONE = (" This call is chained to other commands: run the gate's call as a command of its own, with nothing "
               "before or after it (no `cd`, `;`, `&&`, `|` or second line).")
+# What a call alone is told of its first word the shell would expand (an owner glob, unquoted).
+PEER_GLOB = " The shell expands its word `{}` before the gate sees it: write it in single quotes, `{}`."
 # What a peer's `cd <dir>` chained before the gate's `keep` or `validate` is told instead: either takes the directory
 # itself (the subcommand, the directory, and what follows the option).
 PEER_KEEP_CWD = (" This call is chained to `cd`: give {0} the directory instead, `{0} --cwd {1} {2}`, as a command of "
@@ -1399,8 +1435,9 @@ PEER_KEEP_CWD = (" This call is chained to `cd`: give {0} the directory instead,
 PEER_CWD_REST = {"keep": "-- <command>", "validate": "[<check ID>…]"}
 PEER_UNREAD = (" This command names the gate's files where they may run: in code a program takes from `-c`, `-e`, "
                "`-m`, its input or a here-document, or in a word the shell builds, so the gate cannot tell whether "
-               "it runs them. Python that only reads and changes files passes, also written to a `.py` file and run "
-               "in one call{}. To read or change a file another way, use the reading or editing tools; to run the "
+               "it runs them. Python that only reads and changes files passes, and so does a trial of the gate's own "
+               "functions that runs no subcommand and writes nothing only the gate writes, also written to a `.py` "
+               "file and run in one call{}. To read or change a file another way, use the reading or editing tools; to run the "
                "gate, call it alone in literal words.")
 PEER_CODE = "; this one does not pass, for {}"  # what code_acts names of the Python the call carries
 PEER_PART = "; here the gate cannot read `{}`"  # the first part of any other such command that gate_run cannot read
@@ -1413,6 +1450,22 @@ CODE_MODULES = frozenset(("__future__", "ast", "base64", "collections", "copy", 
 CODE_ACTS = _Pattern("CODE_ACTS", r"system|popen\w*|_?exec[lv]\w*|_?spawn\w*|posix_spawn\w*|fork\w*|startfile|modules|"
                                   r"builtins|importlib|subprocess|runpy|sys|os|__(?!name__|file__|doc__|init__|post_init__|"
                                   r"str__|repr__|eq__|hash__|lt__|len__|iter__|enter__|exit__)\w+")
+# The gate's own modules, which such code may load to try a function on real input (never its entry, the launcher), and
+# what it may not name of them then: what runs a subcommand or answers a hook, and what writes the ledger, the state,
+# the store or a Card.
+CODE_GATE_MODULES = frozenset(("ddl_gate_core", "ddl_run"))
+CODE_GATE_ACTS = frozenset((
+    "main", "sonata_main", "hook_answer", "handle_session_start", "handle_stop", "handle_user_prompt_submit",
+    "project_status", "project_cards", "show_command", "record_command", "prepare_report", "prepare_git_review",
+    "report_command", "turn_command", "turn_open", "turn_review", "run_start", "run_item", "run_child", "run_kept",
+    "snapshot", "table_command", "measure_command", "remote_command", "service_command", "runner_command",
+    "restore_command", "join_command", "leave_command", "mail_command", "keep_command", "validate_command",
+    "rules_command", "context_command", "observe_command", "conversations_command", "queue_command", "queue_change",
+    "release_command", "remarks_command", "watch_command", "brief_command", "clock_command", "note_command",
+    "ledger_event", "append_line", "append_mail", "append_message", "write_whole", "write_marker", "write_members",
+    "store_once", "store_private", "private_directory", "private_file", "remove_file", "remove_tree", "disarm",
+    "mark_confirmation_used", "settle_provisional", "withdraw_markers", "update_run", "update_peers", "field_save",
+    "validated_append", "import_report"))
 CODE_ENVIRONMENT = {"environ", "environb", "getenv", "getenvb", "expandvars", "putenv", "unsetenv"}  # reads or sets a variable
 CODE_RUNS = frozenset(("exec", "eval", "compile", "getattr", "globals", "locals", "vars", "breakpoint", "__import__",
                        "__builtins__", "__loader__", "__spec__"))
@@ -1430,6 +1483,8 @@ CODE_READ_MODE = _Pattern("CODE_READ_MODE", r"[rbt]{0,2}")
 # here-document that code_acts read: the script that Python runs there.
 CODE_CHECKERS = frozenset(("py_compile", "compileall", "pyflakes", "tabnanny", "tokenize", "ast", "json.tool"))
 CODE_STAND_IN = "/ddl-read/code.py"
+# Files whose text no program runs unless it is given the file by name (kept_text_out).
+DOCUMENT_FILE = _Pattern("DOCUMENT_FILE", r"(?i).*\.(?:md|markdown|rst|txt|html?|csv|tsv|jsonl|log|diff|patch)")
 SSH_OPTION = _Pattern("SSH_OPTION", r"BatchMode=yes|ConnectTimeout=\d+")
 # A remote command is literal words only: nothing a shell on either side would read as quoting or syntax.
 SSH_SYNTAX = _Pattern("SSH_SYNTAX", r"['\"\\$`<>]")
@@ -4370,20 +4425,26 @@ def needs_basis(grant):
 def validated_confirm(confirm, stored=False):
     """The confirmations unchanged once their shape passed: 1 to 4 different {resource, action}, with `prompt` (a
     file's path) for a service; the resource a table name, the action one printable line of at most
-    CONFIRM_ACTION_LIMIT characters (an ssh resource's exact command, a service's summary). ValueError names the
-    first problem. The preparation checks each resource against the table and reads each prompt
-    (confirm_resources); `stored` checks the form the report keeps, where a prompt also has its text and digest."""
+    CONFIRM_ACTION_LIMIT characters (an ssh resource's exact command, a service's summary); or {repo, labels}, the
+    deletion of labels (validated_deletion). ValueError names the first problem. The preparation checks each resource
+    against the table and reads each prompt (confirm_resources); `stored` checks the form the report keeps, where a
+    prompt also has its text and digest."""
     low, high = CONFIRM_ITEMS
     if not isinstance(confirm, list) or not low <= len(confirm) <= high:
-        raise ValueError("confirm must be a list of {} to {} {{resource, action}} objects.".format(low, high))
+        raise ValueError("confirm must be a list of {} to {} {{resource, action}} or {{repo, labels}} objects.".format(
+            low, high))
+    named = []  # what each entry confirms: no two confirm the same
     for item in confirm:
+        if isinstance(item, dict) and "labels" in item:
+            named += validated_deletion(item)
+            continue
         extra = set(item) - {"resource", "action"} if isinstance(item, dict) else None
         if extra is None or not {"resource", "action"} <= set(item) or extra and "prompt" not in extra \
                 or not extra <= (STORED_SERVICE_KEYS if stored else SERVICE_KEYS) \
                 or stored and extra and not {"text", "digest", "approve"} <= extra \
                 or stored and ("schema" in extra) != ("schemaText" in extra) or ("schemaText" in extra) != ("schemaDigest" in extra):
-            raise ValueError("each confirm entry is {resource, action}, and {resource, action, prompt, schema?, approve?} "
-                             "for a service.")
+            raise ValueError("each confirm entry is {resource, action}, {resource, action, prompt, schema?, approve?} for "
+                             "a service, or {repo, labels} for the deletion of labels.")
         for key in ("prompt", "schema"):
             if key in item and not one_line(item[key]):
                 raise ValueError("confirm: a {} is the path of a file.".format(key))
@@ -4400,25 +4461,53 @@ def validated_confirm(confirm, stored=False):
                 or len(action) > CONFIRM_ACTION_LIMIT:
             raise ValueError("confirm: each action is one printable line of at most {} characters, without surrounding "
                              "spaces: what will run.".format(CONFIRM_ACTION_LIMIT))
-    if len({(item["resource"], item["action"]) for item in confirm}) != len(confirm):
+        named.append((item["resource"], action))
+    if len(set(named)) != len(named):
         raise ValueError("confirm entries must differ.")
     return confirm
 
 
+def validated_deletion(item):
+    """[(repository, label)] in one letter case, as GitHub tells them apart, of the entry `item` that confirms the
+    deletion of labels: {repo: <owner>/<repo>, labels: CONFIRM_DELETED names}, each name one printable line that gh
+    takes for no option. ValueError otherwise; the preparation checks the repository (confirm_resources)."""
+    low, high = CONFIRM_DELETED
+    if set(item) != {"repo", "labels"} or not isinstance(item["repo"], str) or not REPO_NAME.fullmatch(item["repo"]) \
+            or not isinstance(item["labels"], list) or not low <= len(item["labels"]) <= high:
+        raise ValueError("confirm: a deletion of labels is {{repo: <owner>/<repo>, labels: a list of {} to {} "
+                         "names}}.".format(low, high))
+    for name in item["labels"]:
+        if not one_line(name) or name != name.strip() or not name.isprintable() or name.startswith("-") \
+                or len(name) > CONFIRM_ACTION_LIMIT:
+            raise ValueError("confirm: each label is one printable line of at most {} characters, without surrounding "
+                             "spaces and with no `-` first.".format(CONFIRM_ACTION_LIMIT))
+    return [(item["repo"].casefold(), name.casefold()) for name in item["labels"]]
+
+
+def confirm_text(language, item):
+    """One confirmation as the person reads it: `resource: action`, or the deletion of labels, with their repository
+    and each of their names, and that it cannot be undone."""
+    lang = "ja" if is_japanese(language) else "en"
+    if "labels" in item:
+        return CONFIRM_DELETE[lang].format(item["repo"], "".join("「{}」".format(name) for name in item["labels"])
+                                           if lang == "ja" else ", ".join('"{}"'.format(name) for name in item["labels"]))
+    return "{}: {}{}".format(item["resource"], item["action"], MAY_WRITE[lang] if item.get("approve") else "")
+
+
 def confirm_line(language, confirm):
-    """The value of the question's confirmation line: `resource: action` pairs, cut to one question line."""
-    write = MAY_WRITE["ja" if is_japanese(language) else "en"]
-    return fit_line(("、" if is_japanese(language) else "; ").join(
-        "{}: {}{}".format(item["resource"], item["action"], write if item.get("approve") else "") for item in confirm))
+    """The value of the question's confirmation line: `resource: action` pairs, cut to one question line, then each
+    deletion of labels, never cut: the person approves the names read there."""
+    join = "、" if is_japanese(language) else "; "
+    runs = fit_line(join.join(confirm_text(language, item) for item in confirm if "labels" not in item))
+    return join.join([runs] * bool(runs) + [confirm_text(language, item) for item in confirm if "labels" in item])
 
 
 def confirm_block(language, confirm):
     """The confirmations in full, as report.md shows them after the grant's block: one line each in a code fence,
     then each service's prompt, whole, under its SHA-256, in a fence longer than any run of backticks it holds."""
     ja = is_japanese(language)
-    label, write = CONFIRM_LABELS["ja" if ja else "en"], MAY_WRITE["ja" if ja else "en"]
-    parts = ["```\n" + "\n".join("{}: {}: {}{}".format(label, item["resource"], item["action"],
-                                                    write if item.get("approve") else "") for item in confirm) + "\n```"]
+    label = CONFIRM_LABELS["ja" if ja else "en"]
+    parts = ["```\n" + "\n".join("{}: {}".format(label, confirm_text(language, item)) for item in confirm) + "\n```"]
     heads = {"text": ("{} の依頼（sha256 {}）:", "Prompt for {} (sha256 {}):", "digest"),
              "schemaText": ("{} の答えの形（sha256 {}）:", "Schema for {} (sha256 {}):", "schemaDigest")}
     for item in confirm:
@@ -5001,15 +5090,24 @@ def confirm_resources(confirm):
     """The confirmations as the report keeps them: each service's prompt read, with its text and SHA-256 added.
 
     ValueError when a resource is not a compute resource of the table (without a table, or with one that is
-    invalid, there is nothing to confirm), a service names no prompt, an ssh resource names one, or a prompt file
-    is not one confirm_prompt reads."""
-    table, problem = read_resource_table()
-    if problem:
-        raise ValueError("confirm: the resource table is invalid ({}); correct it before confirming.".format(problem))
-    if not table:
-        raise ValueError("confirm names resources of the resource table, and there is none.")
+    invalid, there is nothing to confirm), a service names no prompt, an ssh resource names one, a prompt file
+    is not one confirm_prompt reads, or labels are to be deleted in a repository the notebook does not name for the
+    project's Cards (card_places)."""
+    table = None
+    if any("labels" not in item for item in confirm):
+        table, problem = read_resource_table()
+        if problem:
+            raise ValueError("confirm: the resource table is invalid ({}); correct it before confirming.".format(problem))
+        if not table:
+            raise ValueError("confirm names resources of the resource table, and there is none.")
     stored = []
     for item in confirm:
+        if "labels" in item:
+            if item["repo"].casefold() not in card_places(os.getcwd()):
+                raise ValueError("confirm: labels are deleted only in the project's own Card repository, the one the "
+                                 "notebook's `## Turn` Card line or `## GitHub` names, not in {}.".format(item["repo"]))
+            stored.append(dict(item))
+            continue
         entry = table.get(item["resource"])
         if entry is None:
             raise ValueError("confirm: `{}` is not declared in the resource table.".format(item["resource"]))
@@ -6810,9 +6908,10 @@ def git_review_guard(runtime, payload, note=None, project=None):
     project that has no remote and holds no submodule (outside_commit); else a deny, or the allow for exactly the
     reviewed operation the human approved (`note` then gets `allowed`: the operation's kind and the review ID). A plain
     `gh pr create` is a reviewed operation only where an approved review holds one (pull_create_guard), and so are
-    `gh issue close` with its reply (issue_close_guard) and `git tag <name> <commit>` (tag_snapshot). The decision is
-    GIT_REVIEW_TABLE over what exit_kind and review_state read. On Codex the gate's `record` of a Git review that
-    `show` prepared is that review's commit, allowed after the person's OK to it (shown_record)."""
+    `gh issue close` with its reply (issue_close_guard) and `git tag <name> <commit>` (tag_snapshot). The deletion of a
+    label passes here too, by the report's confirmation that names it (label_deletion). The decision is GIT_REVIEW_TABLE
+    over what exit_kind, label_deletion and review_state read. On Codex the gate's `record` of a Git review that `show`
+    prepared is that review's commit, allowed after the person's OK to it (shown_record)."""
     if runtime == "codex":
         shown = shown_record(runtime, payload, note)
         if shown is not None:
@@ -6827,9 +6926,10 @@ def exit_kind(payload, runtime=None):
     note on DDL's public repository (note_form) and for a write there in a form no review holds
     (public_write_refused), git-write for a
     visible Git write (visible_git_write: a commit, a push and their low-level forms), tag for a command with none of
-    these that names `tag`; other, no Git exit, otherwise, and for a Git write that is one commit in a repository
-    outside every DDL project that has no remote and holds no submodule (outside_commit): no project's exit, as
-    outside a DDL project. The call: {command, form}, the options or the reply read."""
+    these that names `tag`, but the deletion of a label of that name (label_delete_form); other, no Git exit,
+    otherwise, and for a Git write that is one commit in a repository outside every DDL project that has no remote and
+    holds no submodule (outside_commit): no project's exit, as outside a DDL project. The call: {command, form}, the
+    options or the reply read."""
     command = shell_command(payload.get("tool_input"))
     form = pull_create_form(command)
     if form is not None:
@@ -6847,7 +6947,7 @@ def exit_kind(payload, runtime=None):
         if outside_commit(payload, command):
             return "other", None
         return "git-write", {"command": command, "form": None}
-    if isinstance(command, str) and re.search(r"(?<![\w-])tag(?![\w-])", command):
+    if isinstance(command, str) and re.search(r"(?<![\w-])tag(?![\w-])", command) and label_delete_form(command) is None:
         return "tag", {"command": command, "form": None}
     return "other", None
 
@@ -8307,7 +8407,7 @@ LIVE_MARKS = ('"kind":"owner"', '"kind":"reopen"', '"kind":"watch"', '"kind":"wa
 HOLDER_LINE = _Pattern("HOLDER_LINE", r"[ \t]*(?:持ち主[ \t]*[:：]|Owner:)[ \t]*(\S.*?)[ \t]*")
 HOLDER_VERBS = {"issue": ("edit", "close", "reopen", "comment"), "pr": ("create", "edit", "ready", "close")}
 HOLDER_FLAGS = {"--draft", "-d", "--delete-branch", "--undo", "--web", "-w", "--fill", "-f", "--fill-first",
-                "--fill-verbose", "--yes", "--dry-run", "--no-maintainer-edit", "--editor", "-e"}  # take no value
+                "--fill-verbose", "--yes", "--edit-last", "--dry-run", "--no-maintainer-edit", "--editor", "-e"}  # take no value
 HOLDER_ALIASES = {"-R": "--repo", "-b": "--body", "-F": "--body-file", "-H": "--head"}
 CARD_HELD = ("DDL: Card #{} is held by another conversation ({}, its last call {} ago): only the conversation that "
              "holds a Card relabels or closes it, and opens, edits or closes the pull request of its branch; any "
@@ -9884,13 +9984,17 @@ def watch_issue_calls(runtime, payload, verbs, api=False, turn=False):
     for one of `verbs`, or with `api` a `gh api` call that names issues or GraphQL (calls: each one's words from gh
     on; a command the gate cannot read stands as one call `gh issue`, and so with `api` does one where the reading
     finds no such call but the command, when it is not literal, or the here-document it ends with names one), else
-    None. With `turn`, the same for the lead of an open Turn of the call's project (leads_turn), its watch None: that
+    None. So is a command that only reads (only_reads), and one that names such a call only in a here-document no
+    program it runs takes (kept_text_out): a script or a Card's body written to a file, code that counts records. With `turn`, the same for the lead of an open Turn of the call's project (leads_turn), its watch None: that
     lead takes DDL's public issues in when no Watch does (watch_card_line)."""
     if payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()):
         return None
     command = shell_command(payload.get("tool_input"))
     if not isinstance(command, str) or not GH_WORD.search(command) \
             or not re.search(r"(?i)issue|(?<![\w-])api(?![\w-])", command):
+        return None
+    text = kept_text_out(command)
+    if not GH_WORD.search(text) or only_reads(command):
         return None
     watch = session_watch(runtime, payload.get("session_id"))
     if watch is None and not (turn and not payload.get("agent_id") and turn_lead_here(runtime, payload)):
@@ -9903,7 +10007,7 @@ def watch_issue_calls(runtime, payload, verbs, api=False, turn=False):
         calls = [words for _, words, _ in gh_calls(command, parts)[0] if wanted(words)]
     except Exception:
         calls = [["gh", "issue"]]  # a command the gate cannot read
-    hidden = command if not watch_literal(command) else heredoc_text(command) or ""
+    hidden = text if not watch_literal(command) else heredoc_text(text) or ""
     if api and not calls and re.search(
             r"(?i)(?<![\w-])issue\s+(?:{})(?![\w-])|(?<![\w.-])gh\s+api(?![\w-])".format("|".join(verbs)), hidden):
         calls = [["gh", "issue"]]  # as in a here-document a shell runs, which the reading does not look into
@@ -10961,14 +11065,19 @@ def proved_grant(runtime, payload, root, ident, approved_at=None):
 
 def proved_confirmation(runtime, payload, root, ident, approved_at=None):
     """The record of the confirmations the human just approved under `ident`, ready for the store: each item
-    unused. The proof is the grant's (proved_report); it raises when it does not hold."""
+    unused, a deletion of labels as one item {repo, label} for each label. The proof is the grant's (proved_report);
+    it raises when it does not hold."""
     record, own, key = proved_report(runtime, payload, root, ident)
     if not record["confirm"]:
         raise ValueError("the report carries no confirmation.")
-    return {"id": ident, "projectKey": key, "root": own,
-            "items": [dict({"resource": item["resource"], "action": item["action"], "used": None},
-                           **{key: item[key] for key in ("digest", "schemaDigest", "approve") if key in item})
-                      for item in record["confirm"]],
+    items = []
+    for item in record["confirm"]:
+        if "labels" in item:
+            items += [{"repo": item["repo"], "label": name, "used": None} for name in item["labels"]]
+        else:
+            items.append(dict({"resource": item["resource"], "action": item["action"], "used": None},
+                              **{key: item[key] for key in ("digest", "schemaDigest", "approve") if key in item}))
+    return {"id": ident, "projectKey": key, "root": own, "items": items,
             "approvedAt": approved_at or utc_stamp(), "session": payload.get("session_id"), "host": runtime}
 
 
@@ -11084,8 +11193,8 @@ def confirmation_file(key, ident):
 
 
 def read_confirmation(path, ident):
-    """The confirmation record in `path`, or None unless it parses as one that carries `ident`: items of a resource,
-    an action, and `used` (null, or when it was used)."""
+    """The confirmation record in `path`, or None unless it parses as one that carries `ident`: items of a resource
+    and an action, or of a repository and a label to delete there, and `used` (null, or when it was used)."""
     try:
         with open(path, encoding="utf-8") as fh:
             record = json.load(fh)
@@ -11095,7 +11204,8 @@ def read_confirmation(path, ident):
         return None
     items = record.get("items")
     if not isinstance(items, list) or not items or not all(
-            isinstance(item, dict) and isinstance(item.get("resource"), str) and isinstance(item.get("action"), str)
+            isinstance(item, dict) and any(all(isinstance(item.get(key), str) for key in keys)
+                                           for keys in (("resource", "action"), ("repo", "label")))
             and (item.get("used") is None or isinstance(item.get("used"), str))
             and all(key not in item or HEX64.fullmatch(str(item[key])) for key in ("digest", "schemaDigest"))
             and ("approve" not in item or type(item["approve"]) is bool) for item in items):
@@ -11392,7 +11502,7 @@ def confirmation_items(project_root, report_id, resource):
     record = read_confirmation(path, report_id)
     if record is None or record.get("projectKey") != key:
         raise ValueError("{} is no confirmation the human approved in this project.".format(report_id))
-    named = [(index, item) for index, item in enumerate(record["items"]) if item["resource"] == resource]
+    named = [(index, item) for index, item in enumerate(record["items"]) if item.get("resource") == resource]
     if not named:
         raise ValueError("the confirmation {} does not name {}.".format(report_id, resource))
     unused = [(path, index, dict(item)) for index, item in named if item["used"] is None]
@@ -11442,6 +11552,66 @@ def mark_confirmation_used(path, index):
         return stamp
     finally:
         os.close(lock)  # which releases the lock
+
+
+def label_delete_form(command):
+    """(repository, label) of a standalone literal `gh label delete <name> --repo <owner>/<repo> --yes`, in these words
+    and this order; None for any other command or form."""
+    if not isinstance(command, str) or not re.match(r"gh[ \t]+label[ \t]+delete[ \t]", command):
+        return None
+    parts = split_segments(command)
+    if not parts or len(parts[0]) != 1 or not native_linear_shell(command, parts):
+        return None
+    words = shlex.split(command)
+    return (words[5], words[3]) if len(words) == 7 and (words[4], words[6]) == ("--repo", "--yes") else None
+
+
+def label_deletion(runtime, payload, project):
+    """(label-deletion, {repo, label, ident, path, index}) of a shell call: approved when it deletes one label
+    (label_delete_form, through a standard shell) that a report's `confirm` named with its repository, that the
+    principal approved in this conversation (no child agent) and that was not deleted under that approval yet: the
+    unused item of the recorded confirmation. An answer just given is recorded first (observe_answers), so that the
+    call that acts on it passes. None for any other call, and while the conversation's record cannot be read."""
+    form = label_delete_form(shell_command(payload.get("tool_input")))
+    if form is None or payload.get("agent_id") or not ordinary_shell(payload):
+        return "none", None
+    try:
+        root, session = ledger_root(project), payload.get("session_id")
+        if os.path.exists(asked_marker(session)):
+            observe_answers(runtime, payload, root)
+        if pending_scan(runtime, payload)[0] is None:
+            return "none", None
+        directory = os.path.join(grant_store(), project_key(root), "confirmations")
+        for name in sorted(os.listdir(directory)):
+            path, (ident, kind) = os.path.join(directory, name), os.path.splitext(name)
+            record = read_confirmation(path, ident) if kind == ".json" else None
+            if record is None or (record.get("host"), record.get("session")) != (runtime, session):
+                continue
+            for index, item in enumerate(record["items"]):
+                if (item.get("repo"), item.get("label"), item["used"]) == (*form, None):
+                    return "approved", {"repo": form[0], "label": form[1], "ident": ident, "path": path, "index": index}
+    except Exception:
+        pass  # no approval can be read: the call is judged as any other
+    return "none", None
+
+
+def label_deleted(runtime, payload):
+    """After an approved deletion of a label ran (label_deletion), that label of the approval is used, so that the same
+    approval deletes it once, and a `confirmation-used` ledger line says so. A call that failed, as its exit code or
+    the host says, uses nothing: it may be sent again. It never raises."""
+    try:
+        if payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()) \
+                or label_delete_form(shell_command(payload.get("tool_input"))) is None \
+                or any(response_parts(payload.get("tool_response"))[1]) or isinstance(payload.get("error"), str):
+            return
+        project = session_project(payload)
+        state, found = label_deletion(runtime, payload, project)
+        if state == "approved":
+            mark_confirmation_used(found["path"], found["index"])
+            ledger_event(ledger_root(project), runtime, payload.get("session_id"), "confirmation-used",
+                         id=found["ident"], repo=found["repo"], label=found["label"])
+    except Exception:
+        pass
 
 
 # --- shell allowlist --------------------------------------------------------------------------
@@ -11791,8 +11961,14 @@ def segment_is_read_only(raw, masked) -> bool:
 # and the names no command it takes for a read may set (they move the gate's files or what a program runs).
 MORE_READERS = {"nl", "fold", "column", "paste", "comm", "basename", "dirname", "realpath", "tac", "rev", "shasum",
                 "strings", "false", ":", "break", "continue", "exit", "ps", "sleep"}
+JSON_TOOL_OPTIONS = ("--no-ensure-ascii", "--sort-keys", "--json-lines", "--compact", "--tab", "--no-indent")
 MOVING_NAME = _Pattern("MOVING_NAME", r"TMPDIR|DDL_\w*|XDG_\w*|HOME|PATH|SHELL|ENV|BASH_\w*|ZDOTDIR|FPATH|CDPATH|IFS"
                                       r"|GIT_\w*|GH_\w*|LD_\w*|DYLD_\w*|\w*PAGER|LESS\w*|RIPGREP_\w*|GREP_OPTIONS|JQ\w*|fpath|path")
+# What, standing beside a call, may change what its words run (without_own_reads): a function, a word that names or loads
+# commands anew, and a setting of one of MOVING_NAME.
+CALL_CHANGERS = _Pattern("CALL_CHANGERS", r"\(\s*\)|(?:^|[;&|\n({])\s*(?:(?:then|do|else|builtin|command)\s+)*"
+                                          r"(?:function|alias|eval|source|\.|trap|hash|enable)(?=\s|$)|(?<![\w$-])(?:"
+                                          + MOVING_NAME._source + r")\+?=")
 # One command of a sed script that only prints, after its addresses: no `e`, `r`, `w`, no `s///e` or `s///w`.
 SED_PRINT = _Pattern("SED_PRINT", r"\s*(?:(?:\d+|\$|/(?:[^/\\\n]|\\.)*/I?)(?:\s*,\s*[+~]?(?:\d+|\$|/(?:[^/\\\n]|\\.)*/I?))?)?"
                                   r"\s*!?\s*(?:[pdqlnNDPgGhHx=]|s([/|#,@])(?:(?!\1)[^\\\n]|\\.)*\1(?:(?!\1)[^\\\n]|\\.)*\1[gpI\d]*)"
@@ -11823,12 +11999,31 @@ def script_prints(name, script):
     return not re.search(r"\bsystem\b|[|@`]|\bprintf?\b[^;}\n]*>|\$\(|>>", bare) and not re.search(r">\s*\"", script)
 
 
+def json_tool_reads(args):
+    """True for the words after Python that run its `json.tool` on its input or on one file named literally: it prints
+    what it reads, and writes only to a second file, which a word the shell builds could bring."""
+    while args and PYTHON_FLAGS.fullmatch(args[0]):
+        args = args[1:]
+    files, rest = 0, list(args[2:])
+    if args[:2] != ["-m", "json.tool"] or any(re.search(r"[*?\[{$`]", word) for word in rest):
+        return False
+    while rest:
+        word = rest.pop(0)
+        if word == "--indent" and rest and rest[0].isdigit():
+            rest.pop(0)
+        elif word not in JSON_TOOL_OPTIONS and not re.fullmatch(r"--indent=\d+", word):
+            files += 1
+            if word.startswith("-") and word != "-" or files > 1:
+                return False
+    return True
+
+
 def argv_reads(argv):
     """True when a command of these words only reads, writes to the terminal, or is a shell word that does nothing
     else: the one list of readers a Run member's calls are read by (only_reads, gate_run). READ_ONLY_PROGRAMS in
     their bounded forms (program_is_read_only), MORE_READERS, a find that only reads (find_reads), `sed` and `awk`
-    whose script only prints (script_prints), `read`, `set` with plain options, and `xargs` before such a program
-    that takes no option that writes."""
+    whose script only prints (script_prints), `read`, `set` with plain options, Python's `json.tool` on one file
+    (json_tool_reads), and `xargs` before such a program that takes no option that writes."""
     name, args = argv[0], list(argv[1:])
     if name.startswith(("/bin/", "/usr/bin/")):
         name = name.rsplit("/", 1)[-1]
@@ -11856,6 +12051,8 @@ def argv_reads(argv):
             and not any(arg.startswith("-") and arg != "-" for arg in args)
     if name == "env":
         return not args
+    if PYTHON.fullmatch(argv[0]):
+        return json_tool_reads(args)
     return name in MORE_READERS or name == "read" or name in READ_ONLY_PROGRAMS and program_is_read_only(name, args)
 
 
@@ -12413,6 +12610,14 @@ def folds_case(root):
         return False
 
 
+def temporary_places():
+    """The resolved directories that hold temporary files alone: the user's own (temporary_folder) and /tmp. A TMPDIR
+    set to the home directory, or to one that holds it, is none: what lies there is the person's, and none of it is
+    read or written as temporary."""
+    named, home = os.path.realpath(temporary_folder()), os.path.realpath(os.path.expanduser("~"))
+    return unique(([] if inside(home, [named]) else [named]) + [os.path.realpath("/tmp")])
+
+
 class Place:
     """Where one call looks: the project root, whether its file system ignores case, the temporary
     directories, and the notebook the guidance names (as root-relative, case-compared parts)."""
@@ -12435,10 +12640,7 @@ class Place:
     @property
     def temporary(self):
         if self._temporary is False:
-            # A TMPDIR set to the home directory, or to one that holds it, is no place for temporary files alone: what
-            # lies there is the person's, and none of it is read or written as temporary.
-            named, home = os.path.realpath(temporary_folder()), os.path.realpath(os.path.expanduser("~"))
-            self._temporary = unique(([] if inside(home, [named]) else [named]) + [os.path.realpath("/tmp")])
+            self._temporary = temporary_places()
         return self._temporary
 
     def fold(self, name):
@@ -12660,7 +12862,7 @@ def quoted_literally(raw):
         elif ch == '"' or ch == "'" and quote is None:
             quote = None if quote == ch else ch
             out.append(ch)
-        elif ch == "$" and not re.match(r"[A-Za-z0-9_{(@*#?$!'\"-]", raw[i + 1:i + 2]):
+        elif ch == "$" and not re.match(r"[A-Za-z0-9_{(@*#?$!'\"" + SUBSTITUTED + "-]", raw[i + 1:i + 2]):
             out.append(LITERAL_MARKS["$"])
         else:
             out.append(ch)
@@ -12793,26 +12995,38 @@ def write_landing(runtime, payload, project):
 
 
 def unread_place(place):
-    """True for a place write_places could not read whole: (the directory it lands below, None, the target)."""
+    """True for a place write_places could not read whole: (the directory it lands below or None, the letters its path
+    begins with when it is judged by them (temporary_beginnings) or None, the target)."""
     return isinstance(place, tuple) and len(place) == 3
 
 
 def unread_reach(places, roots):
-    """The target of the first unread place (unread_place) that could land in what only the gate writes: one with no
-    directory, or whose directory is a project root of `roots`, the state directory or the grant store, lies inside
-    one or holds one (case folded where the file system ignores it); None when each lies apart from all of them."""
-    bases = [os.path.realpath(base) for base in list(roots) + [state_base(), grant_store()]]
+    """The target of the first unread place (unread_place) that could land in what only the gate writes: one with
+    neither a directory nor a beginning; one whose directory is a project root of `roots`, the state directory or the
+    grant store, lies inside one or holds one; one judged by its beginning, when its directory lies inside a root, or
+    the beginning lies inside a root's ledger directory, the state directory or the grant store or may go on into one
+    (case folded where the file system ignores it). None when each lies apart from all of them."""
+    owned = [os.path.realpath(base) for base in (state_base(), grant_store())]
+    roots = [os.path.realpath(root) for root in roots]
+
+    def meets(letters, base, holds=True):
+        """True when a path that begins with `letters` lies in the directory `base` or, with `holds`, may go on there."""
+        fold = str.casefold if folds_case(base) else str
+        letters, base = fold(letters), fold(base.rstrip(os.sep) + os.sep)
+        return letters.startswith(base) or holds and base.startswith(letters)
+
     for place in places:
         if not unread_place(place):
             continue
-        if place[0] is None:
-            return place[2]
-        for base in bases:
-            fold = str.casefold if folds_case(base) else str
-            folder, other = fold(place[0]), fold(base)
-            if folder == other or folder.startswith(other.rstrip(os.sep) + os.sep) \
-                    or other.startswith(folder.rstrip(os.sep) + os.sep):
-                return place[2]
+        folder, begins, target = place
+        below = folder and folder.rstrip(os.sep) + os.sep
+        if begins is None:
+            reached = below is None or any(meets(below, base) for base in owned + roots)
+        else:
+            reached = any(meets(begins, base) for base in owned + [os.path.join(root, LEDGER) for root in roots]) \
+                or below is not None and any(meets(below, root, holds=False) for root in roots)
+        if reached:
+            return target
     return None
 
 
@@ -12842,7 +13056,7 @@ def unread_why(target, command):
             return "`{}` is not set in this command".format(name)
         if len(values) > 1:
             return "`{}` is set more than once".format(name)
-        if re.search(r"\$\(|`", values[0]):
+        if re.search(r"\$\(|`", values[0]) and not re.match(r"\"?(?:\$\(|`)\s*mktemp\b", values[0]):
             return "`{}` is set from a substitution".format(name)
         ends, told = [], []
         parts = split_segments(text.replace(">|", "> "), ends)
@@ -12852,6 +13066,10 @@ def unread_why(target, command):
                 if "$" in told[0][:2] and told[0] != "${" else "write the path out"))
         return ("`{}` is set where the gate cannot follow it: to no literal path, in a loop, a test or a subshell, "
                 "or after `&&` in another list".format(name))
+    operand = re.search(r"\$\{?([1-9])", target)
+    if operand:
+        return ("`${}` is read only in a function, when every call of it here gives a path that begins below a folder "
+                "in a temporary directory".format(operand[1]))
     return "the shell builds a part of it, or of a `cd` before it"
 
 
@@ -12908,22 +13126,41 @@ def text_places(text, cwd):
     (glob_places, each match resolved), and besides: with the glob in a directory, an unread place below the
     literal directory before it (unread_place: that directory, None, the target as written) that ledger_guard
     weighs; with the glob in the last part, its pattern in its directory. One whose rest may climb out (climbs), or
-    whose matches are too many to read, has no directory. Nor has a target that cannot be read whole, whatever its
-    literal start, nor a relative one after a cd the gate could not follow: the rest is unread and may climb anywhere. A
-    writer behind the shell's own words (`do rm x`, `{ rm x; }`: behind_shell_words) is read where its target is plain;
-    one built from a loop's variable is none."""
+    whose matches are too many to read, has no directory. A target that cannot be read whole, or a relative one after
+    a cd the gate could not follow, is judged by its beginning alone when that lies in a temporary place
+    (temporary_beginnings), and else has no directory either: the rest is unread and may climb anywhere. A
+    substitution is one part of its word (substitutions_closed), and a cd holds up to the end of its subshell. A writer
+    behind the shell's own words (`do rm x`, `{ rm x; }`: behind_shell_words) is read where its target is plain; one
+    built from a loop's variable is none."""
     ends = []
     parts = split_segments(text.replace(">|", "> "), ends)
     if parts is None:
         return [], not shell_write_targets(text)
+    settings = variable_settings(text, parts, ends)
+    folder = temporary_folder() if settings and not settings["counts"].get("TMPDIR") and \
+        not re.search(r"TMPDIR\+?=", text) else None  # what `$TMPDIR` holds here, unless the text may set it
+    closed, closed_ends = substitutions_closed(text, folder), []
+    closed_parts = split_segments(closed.replace(">|", "> "), closed_ends) if closed != text else None
+    if closed_parts:
+        parts, ends = closed_parts, closed_ends
     here, stack, lost, places, readable = os.path.realpath(cwd), [], False, [], True
     literal = lambda word: bool(word) and not re.search(r"[$`\\]|^~[^/]", word)
     path_of = lambda word: os.path.join(here, os.path.expanduser(word.translate(UNMARKED)))
     astray = lambda word: lost and not os.path.isabs(path_of(word) if word.startswith("~") else word)
     known, nested, lent = {}, 0, set()  # lent: the names an assignment after `&&` sets, for the rest of its list
     looped, loops = {}, {}  # looped: a loop's name -> the literal words it takes (loop_words); loops: how many set it
-    settings = variable_settings(text, parts, ends)
+    # dirs: each directory the command was in so far, the present one last: (its path, True), (the letters it begins
+    # with, False) for one below a temporary place, None for one the gate does not know.
+    dirs, groups, shut = [(here, True)], [], 0  # groups: where each open parenthesis began; shut: how many just closed
+    values = CommandValues(text, parts, settings, folder)
+    begun = lambda target, at: temporary_beginnings(target, at, dirs, values)
     for at, (raw, masked) in enumerate(zip(*parts)):
+        for _ in range(min(shut, len(groups)) if nested is not None else 0):  # a subshell's cd ends with it
+            here, lost, last = groups.pop()
+            dirs.append(last)
+        shape = FUNCTION_NAME.sub(" ", masked)
+        groups += [(here, lost, dirs[-1])] * shape.count("(")
+        shut = shape.count(")")
         words = segment_words(raw)
         before, nested = nested, shell_nesting(masked, nested)
         name, taken = loop_words(raw)
@@ -12942,16 +13179,22 @@ def text_places(text, cwd):
             words = expanded(words[0], known).split() + words[1:]
         if words[:1] in (["cd"], ["pushd"], ["popd"]):
             if words[0] == "popd":
-                here = stack.pop() if stack else here
+                here, last = stack.pop() if stack else (here, None)
+                dirs.append(last)
                 continue
             target = words[1] if len(words) > 1 and words[1] != "--" else (words[2] if len(words) > 2 else "~")
             target = expanded(target, known)
             if not literal(target) or target == "-" or re.search(r"[*?\[]", target):
-                lost = True
+                lost, whole = True, values.whole(target, at)
+                found = [(os.path.realpath(whole), True)] if whole else [
+                    (place[1], False) for place in begun(target, at) or ()]
+                dirs += found or [None]
                 continue
             if words[0] == "pushd":
-                stack.append(here)
+                stack.append((here, dirs[-1]))
+            below = astray(target)  # below a directory that is not known whole
             here = os.path.realpath(path_of(target))
+            dirs.append((here, True) if not below else None if ".." in target.split("/") else dirs[-1])
             continue
         targets = (shell_write_targets(raw) if words or raw.strip() else []) + find_targets(words)
         inner = behind_shell_words(raw, masked)
@@ -12967,7 +13210,7 @@ def text_places(text, cwd):
         for target in [one for target in targets if target  # `sed -i ''`: a suffix, no file
                        for one in each_word(expanded(target, known), looped, loops, settings)]:
             if astray(target) or not literal(target):  # what the rest holds is unread: it may climb out with `..`
-                places.append((None, None, target.translate(UNMARKED)))
+                places += begun(target, at) or [(None, None, target.translate(UNMARKED))]
                 continue
             path = path_of(target)
             if re.search(r"[*?\[]", target):  # a glob: what it matches now, each through its links
@@ -12985,6 +13228,249 @@ def text_places(text, cwd):
                 continue
             places.append(os.path.realpath(path))
     return places, readable
+
+
+def temporary_beginnings(target, at, dirs, values):
+    """The unread places (unread_place) of a target that cannot be read whole, at the segment `at`, judged by its
+    beginning alone (CommandValues.starts): (its directory, the letters its path begins with, the target) for each
+    text it may begin with. A relative one is placed below the present directory and, without a directory of its own
+    (None), below each other of `dirs` (text_places), since a cd in a test may not hold. None, and the target stays
+    unread, when a beginning cannot be read, does not lie below a temporary place, or leaves the name in the temporary
+    directory itself open, which could be the state directory's."""
+    try:
+        texts = [text.translate(UNMARKED) for text, _ in values.starts(target, at)]
+    except Unread:
+        return None
+    temporary, found = temporary_places(), []
+    for text in texts:
+        path = os.path.expanduser(text)
+        absolute = os.path.isabs(path)
+        if not text or text.startswith("~") and not absolute or not absolute and dirs[-1] is None:
+            return None
+        for folder in [("", True)] if absolute else dirs:
+            if folder is None:  # a directory not known: only a name of the ledger's own could reach it from there
+                parts = text.casefold().split("/")
+                if LEDGER in parts or LEDGER.startswith(parts[-1] or "/"):
+                    return None
+                continue
+            begins, present = folder[0], absolute or folder is dirs[-1]
+            above = os.path.dirname(begins)
+            if folder[1]:
+                above, name = os.path.split(os.path.join(begins, path))
+                above = os.path.realpath(above)
+                begins = os.path.join(above, name)
+                if present and not (inside(above, temporary) and (name or above not in temporary)):
+                    return None
+            found.append((above if present else None, begins, target.translate(UNMARKED)))
+    return found
+
+
+class CommandValues:
+    """What the words of one shell text may begin with (starts): its variables by every value the text gives them, a
+    function's operands by every call of it. Read from the text's segments (`parts`, split_segments') on first use;
+    `settings` are the text's variable_settings, `folder` what `$TMPDIR` holds in it, or None."""
+
+    def __init__(self, text, parts, settings, folder):
+        self.text, self.parts, self.settings, self.folder = text, parts, settings, folder
+        self.given, self.asked = None, 0  # asked: how many words one answer of starts has read
+
+    def read(self):
+        """Fill `given` (a name: its values, (word, segment) each) and `setters` (how many commands give them), `within`
+        (each segment's function, None outside one) and `calls` (a function: its calls, (operands, segment) each;
+        None for one whose operands move, or that a call the segments do not show may reach)."""
+        self.given, self.setters, self.calls, self.within = {}, {}, {}, [None] * len(self.parts[0])
+        nested, bodies, moved = 0, [], set()  # bodies: the functions open here, (name, count before, its body began)
+        for at, (raw, masked) in enumerate(zip(*self.parts)):
+            made = re.match(r"\s*(?:(?:then|do|else)\s+|[{(]\s*)*([\w.-]+)\s*\(\s*\)", masked)
+            before, nested = nested, shell_nesting(masked, nested)
+            if nested is None:  # a `case`: what holds from here on is not followed
+                self.given, self.calls = {}, {}
+                return
+            skip = made.end() if made else 0
+            if made:
+                bodies.append([made[1], before, masked[skip:].lstrip().startswith(("{", "("))])
+                self.calls.setdefault(made[1], [])
+            self.within[at] = bodies[-1][0] if bodies else None
+            try:
+                words = shell_commands(quoted_literally(behind_shell_words(raw[skip:], masked[skip:])))[0][:1]
+            except Unread:
+                words = []
+            self.command(words[0][0] if words else [], at, moved)
+            if bodies and nested > bodies[-1][1]:
+                bodies[-1][2] = True
+            while bodies and bodies[-1][2] and nested <= bodies[-1][1]:
+                bodies.pop()
+        shown = self.every_call()
+        for name, calls in self.calls.items():
+            if name in moved or shown.get(name) != len(calls):
+                self.calls[name] = None
+
+    def command(self, words, at, moved):
+        """Take one command's words (shell_commands') into `given`, `setters` and `calls`, and into `moved` each
+        function whose operands it moves or that it hands to another shell."""
+        plain, names = [word[1] for word in words], []
+        said = plain[:1] and plain[0] in ("export", "local", "declare", "typeset", "readonly")
+        if plain[:1] == ["for"] and plain[2:3] == ["in"]:
+            names = [(plain[1], plain[3:])]
+        elif said or all(ASSIGNMENT.match(word) for word in plain):
+            names = [(name, [value]) for name, equal, value in (word.partition("=") for word in plain) if equal]
+        if said and any(re.match(r"-\w*f", word) for word in plain[1:]):
+            moved.update(plain[1:])
+        for name, values in names:
+            self.setters[name] = self.setters.get(name, 0) + 1
+            self.given.setdefault(name, []).extend((value, at) for value in values)
+        if plain[:1] == ["shift"] or plain[:1] == ["set"] and any(not re.match(r"[-+]\w", word) for word in plain[1:]):
+            moved.add(self.within[at])
+        if plain and self.calls.get(plain[0]) is not None:
+            self.calls[plain[0]].append((words[1:], at))
+
+    def every_call(self):
+        """How many commands of the whole text, those its substitutions run among them, run each function."""
+        found, texts = {}, [HERE_OTHER.sub(" ", HERE_DOCUMENT.sub(" ", self.text))]
+        try:
+            while texts:
+                commands, inner = shell_commands(texts.pop())
+                texts += [body for body, _ in inner]
+                for words, operator, _ in commands:
+                    while words and (words[0][0] in SHELL_WORDS or ASSIGNMENT.match(words[0][0])):
+                        words = words[1:]
+                    if words and not (operator == "(" and len(words) == 1):  # `name()` makes it
+                        found[words[0][1]] = found.get(words[0][1], 0) + 1
+        except Unread:
+            return {}
+        return found
+
+    def starts(self, word, at, depth=0):
+        """[(text, whole)]: what `word` at the segment `at` may begin with, once for each value of its variables: its
+        letters up to the first expansion that cannot be read, a glob or a brace; `whole` when nothing stopped it.
+        Unread when a part of it that can be read may climb (`..`, or a glob that matches it), when a substitution
+        was cut out of it, or when the values are too many."""
+        if self.given is None:
+            self.read()
+        self.asked = self.asked + 1 if depth else 0
+        word = re.sub(r"\$\{TMPDIR:?-/tmp/?\}", "$TMPDIR", word)  # its value or /tmp, as temporary_folder reads it
+        plain = re.sub(r"\$\{[^{}]*\}|\$\w+|\$.", "", word)
+        if depth > COMMAND_DEPTH or self.asked > LOOP_PLACES or re.search(r"\$\(|\$$|[`\\]|\$\{[^}]*$", word) \
+                or ".." in plain.split("/") or re.search(r"[*?\[]", word) and climbs(word):
+            raise Unread()
+        found = [("", True)]
+        for piece in re.findall(r"\$(?:\{\w+\}|[A-Za-z_]\w*(?!\w)|\d)(?!:[A-Za-z])|[$*?\[{]|[^$*?\[{]+", word):
+            more = [(piece, True)] if piece[0] not in "$*?[{" else \
+                self.values(piece.strip("${}"), at, depth) if len(piece) > 1 else None
+            more = more or [("", False)]
+            found = unique([(text + new, going) for text, whole in found if whole for new, going in more]
+                           + [one for one in found if not one[1]])
+            if len(found) > LOOP_PLACES:
+                raise Unread()
+        return found
+
+    def whole(self, word, at):
+        """The one absolute path `word` stands for at the segment `at`, or None."""
+        try:
+            found = self.starts(word, at)
+        except Unread:
+            return None
+        return found[0][0] if len(found) == 1 and found[0][1] and os.path.isabs(found[0][0]) else None
+
+    def values(self, name, at, depth):
+        """starts' answer for each value that the variable `name`, or a function's operand of that number, may hold at
+        the segment `at`; None when one of them is not known: another command may set the variable (`settings`' counts
+        and `bare`, as literal_values asks them), it is set only later, or a value holds a blank, which may end the
+        word there."""
+        if name.isdigit():
+            words = self.operands(int(name), at)
+        elif name == "TMPDIR" and self.folder and name not in self.setters:
+            return [(self.folder, True)]
+        else:
+            words, count = self.given.get(name), (self.settings or {"counts": {}})["counts"].get(name)
+            if not words or name in SHELL_SETS or count != self.setters[name] or self.settings["bare"] and count != len(
+                    re.findall(r"(?<![\w$])(?<!\$\{)" + name + r"(?!\w)", self.text)):
+                return None
+            if self.within[at] is None and words[0][1] >= at:  # a function's body runs later than it stands
+                return None
+        found = [one for word, where in words or () for one in self.starts(word, where, depth + 1)]
+        return None if any(re.search(r"\s", text) for text, _ in found) else found or None
+
+    def operands(self, number, at):
+        """[(word, segment)]: the operand `number` of each call of the function whose body holds the segment `at`; None
+        when there is none, a call gives none, or a word before it may stand for more than one or for none."""
+        calls = self.calls.get(self.within[at]) if number else None
+        one = lambda word: word[2] or re.fullmatch(r'"[^"]*"', word[0]) and "@" not in word[0]
+        if not calls or not self.settings or any(len(words) < number or not all(
+                one(word) for word in words[:number - 1]) for words, _ in calls):
+            return None
+        return [(words[number - 1][1], where) for words, where in calls]
+
+
+def substitutions_closed(text, folder):
+    """The shell text `text` with each substitution outside single quotes as one part of the word it stands in (`$` and
+    SUBSTITUTED), so that blanks, quotes and pipes inside it split no word. One that runs `mktemp` alone is the path it
+    makes (made_by_mktemp; `folder`: what `$TMPDIR` holds, or None). One that names a write of its own stays, and is
+    read among the commands of the text. The text as it stands when a quote or a substitution does not close."""
+    if "$(" not in text and "`" not in text:
+        return text
+    out, i, double = [], 0, False
+    try:
+        while i < len(text):
+            end = i + 1
+            if text[i] == "\\":
+                end = i + 2
+            elif text[i] == "'" and not double:
+                end = text.index("'", i + 1) + 1
+            elif text[i] == '"':
+                double = not double
+            elif text[i] == "`" or text.startswith("$(", i):
+                start = i + 1 if text[i] == "`" else i + 2
+                end = closing(text, start, "(", ")") if text[i] == "$" else text.index("`", start)
+                body = text[start:end]
+                made = made_by_mktemp(body, folder)
+                out.append(made if made and not (double and "'" in made) else text[i:start] + substitutions_closed(
+                    body, folder) + text[end] if names_a_write(body) else "$" + SUBSTITUTED)
+                i = end + 1
+                continue
+            out.append(text[i:end])
+            i = end
+    except ValueError:  # Unread is one
+        return text
+    return "".join(out)
+
+
+def names_a_write(text):
+    """True when a command of the shell text `text` names a file it writes, /dev/null aside, or the text cannot be
+    split."""
+    parts = split_segments(text.replace(">|", "> "))
+    return parts is None or any(target != "/dev/null" for raw, masked in zip(*parts) for one in (
+        raw, behind_shell_words(raw, masked)) for target in shell_write_targets(one) + find_targets(segment_words(one)))
+
+
+def made_by_mktemp(text, folder):
+    """The word, as written, of the path the shell text `text` prints when it is one plain `mktemp`: its template, or a
+    name of mktemp's own in the directory `-p` names or in `folder` (None: not known). None for any other text."""
+    if "mktemp" not in text:
+        return None
+    commands, inner = shell_commands(text)
+    words = commands[0][0] if len(commands) == 1 and not inner else []
+    if not words or words[0][1] != "mktemp":
+        return None
+    own, place, template, rest = "tmp.XXXXXXXXXX", None, None, words[1:]
+    while rest:
+        (raw, plain, _), rest = rest[0], rest[1:]
+        if re.fullmatch(r"-[dq]*[pt]", plain) and rest:  # `-t` gives the letters its name begins with
+            if plain[-1] == "p":
+                place = rest[0][0]
+            elif "/" in rest[0][1]:
+                return None
+            rest = rest[1:]
+        elif plain in ("--directory", "--quiet") or re.fullmatch(r"-[dq]+", plain):
+            continue
+        elif plain.startswith("-") or template:
+            return None
+        else:
+            template = raw
+    if template and not place:
+        return template
+    place = place or folder and shlex.quote(folder) == folder and folder
+    return place.rstrip("/") + "/" + (template or own) if place else None
 
 
 def loop_words(raw):
@@ -13120,7 +13606,7 @@ def shell_nesting(masked, nested):
     close parentheses none opened)."""
     if nested is None:
         return None
-    text = re.sub(r"[\w.-]+\s*\(\s*\)", " ", re.sub(r"\$\{\w+\}", "", masked))  # `name() {` opens a group
+    text = FUNCTION_NAME.sub(" ", re.sub(r"\$\{\w+\}", "", masked))  # `name() {` opens a group
     nested += text.count("(") - text.count(")")
     for word in text.split():
         word = word.strip("()")
@@ -13141,6 +13627,9 @@ def shell_nesting(masked, nested):
 NAME_SETTERS = {"read", "declare", "typeset", "local", "export", "readonly", "mapfile", "readarray", "getopts", "let",
                 "vared", "zparseopts", "unset", "integer", "float"}
 ANY_SETTERS = {"eval", "source", ".", "trap", "alias", "enable", "autoload", "zmodload"}
+# The variables the shell sets itself.
+SHELL_SETS = {"PWD", "OLDPWD", "REPLY", "MAPFILE", "OPTARG", "OPTIND", "RANDOM", "SECONDS"}
+FUNCTION_NAME = _Pattern("FUNCTION_NAME", r"[\w.-]+\s*\(\s*\)")  # `name()`, which makes a function
 # A word that makes a variable's value no plain program: one of those, or one before which another command may stand.
 NO_PROGRAM = NAME_SETTERS | ANY_SETTERS | {"printf", "print", "command", "builtin", "exec", "noglob", "nocorrect", "-p",
                                            "function", "coproc", "cd", "pushd", "popd"}
@@ -13296,8 +13785,7 @@ def literal_values(words, text, known, settings):
         once = len(re.findall(r"(?<![\w$])(?<!\$\{)" + name + r"(?!\w)", text)) == 1 \
             and not re.search(r"\$\{[#!]?" + name + r"[^}\w]", text) or \
             not settings["bare"] and settings["counts"].get(name) == 1
-        once = once and name not in ("PWD", "OLDPWD", "REPLY", "MAPFILE", "OPTARG", "OPTIND", "RANDOM", "SECONDS")
-        if once and value and not re.search(r"[$`\\*?\[]|^~", value):
+        if name not in SHELL_SETS and once and value and not re.search(r"[$`\\*?\[]|^~", value):
             known[name] = value
         else:
             known.pop(name, None)
@@ -13340,6 +13828,17 @@ def heredoc_bodies_out(command, quoted=False, alone=False, seen=None):
             if seen is not None:
                 seen.append((at, one, body, i))
     return "\n".join(out), readable
+
+
+def beside_bodies(command, change):
+    """The command with its text outside the here-documents' bodies as `change` gives it, which keeps the number of
+    lines, and each body as it stood; the command unchanged when a body cannot be placed (heredoc_bodies_out)."""
+    seen = []
+    text, readable = heredoc_bodies_out(command, seen=seen)
+    if not readable:
+        return command
+    kept, bodies = iter(change(text).split("\n")), {at for one in seen for at in range(one[2], one[3])}
+    return "\n".join(line if at in bodies else next(kept) for at, line in enumerate(command.split("\n")))
 
 
 def ansi_string(text, at):
@@ -15588,7 +16087,7 @@ def card_repository(record):
     return grant["turn"].get("repo") if grant.get("turn") else grant.get("github")
 
 
-def card_call(words, cards, child, resolved, place, plain=True, text=None):
+def card_call(words, cards, child, resolved, place, plain=True, text=None, caller=None):
     """(grant ID, None) for a Card call (class card, the Turn operation's Formats) inside the active grants `cards`,
     else (None, the reason it is refused): `gh issue` or `gh label` with a verb of CARD_OPTIONS (one target, or a
     label edit of several issues: CARD_SEVERAL, each held as holder_guard reads it), from the grant's lead
@@ -15604,22 +16103,31 @@ def card_call(words, cards, child, resolved, place, plain=True, text=None):
     door and is refused too. A word that only looks like such an option (a title `-Fix`) is refused alike: the
     reading errs toward refusing. `words` run from the word that names gh on; `plain` False (gh_refusal) for a call
     that does not run as gh_plain reads it, unchanged (an environment assignment, GH_REPO or GH_HOST, would move it;
-    xargs would add words), which is refused after the lead's check, shown as `text`. `resolved(word)` gives the paths
-    a word names from every working directory."""
+    xargs would add words), which is refused after the lead's check, shown as `text`. A read (card_read) in that shape
+    passes for a caller that leads nothing too, a child agent among them. A comment changed by `--edit-last` is one the
+    conversation `caller` (runtime, session) wrote itself (own_last_comment). `resolved(word)` gives the paths a word
+    names from every working directory."""
     names, words, given = ", ".join(record["id"] for record in cards), list(words), cards
 
     def covering():  # the grants whose Card repository the call names
         repo = repo_named(words)
         return [record for record in given if repo and str(card_repository(record)).casefold() == repo]
     return gh_lead_call(CARD_CALL_TABLE, given, child, covering, lambda records: card_form(
-        words, records, resolved, place, plain, text, names), CARD_LEAD.format(names))
+        words, records, resolved, place, plain, text, names, caller), CARD_LEAD.format(names), read=lambda: card_read(words))
 
 
-def gh_lead_call(rows, given, child, covering, form, reason, merge=None):
+def card_read(words):
+    """(card-read, None) of a Card call's words (from the word that names gh on): yes for a view or a list of issues or
+    labels, which changes nothing; no for any other."""
+    return ("yes" if words[1:2] in (["issue"], ["label"]) and gh_reads(words) else "no"), None
+
+
+def gh_lead_call(rows, given, child, covering, form, reason, merge=None, read=None):
     """card_call's and pr_call's answer, (grant ID, None) or (None, the reason), by `rows` over who calls (lead_records,
     the `child` given, taken_lead over the grants `covering()` gives), the call's shape from the lead of its records
-    (`form`: card_form, pr_form) and, for a pull request call, `merge` (pr_merge_call's reading); `reason` is the
-    lead-only refusal lead_refusal says to a caller that leads none."""
+    (`form`: card_form, pr_form) and, for a pull request call, `merge` (pr_merge_call's reading), for a Card call
+    `read` (card_read's: its shape is then read under the grants it is covered by when the caller leads none); `reason`
+    is the lead-only refusal lead_refusal says to a caller that leads none."""
     kept = {}
 
     def taken(facts):
@@ -15627,9 +16135,12 @@ def gh_lead_call(rows, given, child, covering, form, reason, merge=None):
         return taken_lead(kept["covering"], child)
 
     def lead(facts):  # the records of the call's lead: a grant it leads, else the Run the call made it lead
-        return facts.answer("grant-lead") if facts["grant-lead"] == "yes" and not child else facts.answer("lead-taken")
+        if facts["grant-lead"] == "yes" and not child:
+            return facts.answer("grant-lead")
+        return facts.answer("lead-taken") or (kept["covering"] if read and facts["card-read"] == "yes" else [])
     facts = Facts(None, None, None, None, {"child-agent": as_yes(child)}, readers={
-        "pr-merge": lambda f: merge(), "grant-lead": lambda f: lead_records(given), "lead-taken": taken,
+        "pr-merge": lambda f: merge(), "card-read": lambda f: read(), "grant-lead": lambda f: lead_records(given),
+        "lead-taken": taken,
         "form": lambda f: form(lead(f))})
     outcome = table_row(facts, rows)[3]
     if outcome == "merge-refusal":
@@ -15646,21 +16157,56 @@ CARD_CALL_TABLE = (
     ("a-card-call-of-the-lead", {"grant-lead": "yes", "child-agent": "no", "form": "allows"}, "allows", "allow"),
     ("a-card-call-of-the-lead-in-another-shape", {"grant-lead": "yes", "child-agent": "no"}, "refuses",
      "form-refusal"),
+    ("a-read-of-cards-is-any-callers", {"lead-taken": "none", "card-read": "yes", "form": "allows"}, "allows", "allow"),
+    ("a-read-of-cards-in-another-shape", {"lead-taken": "none", "card-read": "yes"}, "refuses", "form-refusal"),
     ("a-card-call-is-the-leads", {"lead-taken": "none"}, "refuses", "lead-refusal"),
     ("the-asker-becomes-the-lead", {"form": "allows"}, "allows", "allow"),
     ("the-askers-card-call-in-another-shape", {}, "refuses", "form-refusal"),
 )
 PR_CALL_TABLE = (
     ("gh-api-and-gh-pr-merge-are-refused", {"pr-merge": "yes"}, "refuses", "merge-refusal"),
-) + CARD_CALL_TABLE
+) + tuple(row for row in CARD_CALL_TABLE if "card-read" not in row[1])
 
 
-def card_form(words, cards, resolved, place, plain, text, names):
+def card_form(words, cards, resolved, place, plain, text, names, caller=None):
     """(card-form, (grant ID, reason)) of a Card call from the lead of the grants `cards` (card_call's shape, `names`
     the grants' IDs as the refusal shows them): allows for the one shape its verb takes, refuses with the reason
-    otherwise."""
+    otherwise, and for a comment changed by `--edit-last` that is not known to be the conversation `caller`'s own."""
     shaped = card_shape(words, cards, resolved, place, plain, text, names)
+    if not shaped[1] and words[2:3] == ["comment"] and "--edit-last" in words and not own_last_comment(
+            words, caller, place):
+        shaped = None, CARD_LAST.format(shown(text or " ".join(words[:4]), 80), names, next(
+            (word for word in words[3:] if word.isdigit()), "?"))
     return ("refuses" if shaped[1] else "allows"), shaped
+
+
+COMMENT_URL = _Pattern("COMMENT_URL", r"https://github\.com/([^/\s]+/[^/\s]+)/issues/([1-9][0-9]{0,8})#issuecomment-([0-9]+)")
+
+
+def own_last_comment(words, caller, place):
+    """True when the latest comment of the GitHub account on the issue `gh issue comment <n> --repo <repo>` names (its
+    shape read: card_shape) is one the conversation `caller` wrote: gh tells that comment's address now, and the ledger
+    has it as the conversation's (`comment` lines, note_comment). False when either cannot tell."""
+    if not caller or not caller[1]:
+        return False
+    options, targets = gh_options(words)
+    issue = gh_list(("issue", "view", targets[0], "--repo", options["--repo"][-1], "--json", "comments"), dict)
+    mine = [comment for comment in (issue.get("comments") or [] if isinstance(issue, dict) else [])
+            if isinstance(comment, dict) and comment.get("viewerDidAuthor") is True]
+    found = COMMENT_URL.fullmatch(str(mine[-1].get("url"))) if mine else None
+    root = ledger_root(place.project)
+    return bool(found and root) and any(
+        event.get("kind") == "comment" and (event.get("host"), event.get("session")) == tuple(caller)
+        and event.get("comment") == int(found[3]) for event in ledger_rows(root, ('"kind":"comment"',)))
+
+
+def note_comment(root, runtime, session, words, texts):
+    """After a `gh issue comment` that succeeded: a `comment` ledger line {card, repo, comment} of the conversation for
+    the comment's address gh printed among `texts`, which own_last_comment reads."""
+    options, targets = gh_options(words)
+    for repo, card, comment in COMMENT_URL.findall("\n".join(text for text in texts if isinstance(text, str))):
+        if targets and targets[0].rpartition("/")[2].lstrip("#") == card:
+            ledger_event(root, runtime, session, "comment", card=int(card), repo=repo, comment=int(comment))
 
 
 def card_shape(words, cards, resolved, place, plain, text, names):
@@ -15671,7 +16217,8 @@ def card_shape(words, cards, resolved, place, plain, text, names):
     def refuse(what):
         if gh_reads(words) and words[1:2] == ["issue"]:
             return None, CARD_READ_FORM.format(shown(what, 80), names, shown_repo)
-        return None, CARD_FORM.format(shown(what, 80), names, shown_repo)
+        return None, CARD_FORM.format(shown(what, 80), names, shown_repo) + (
+            CARD_LABEL_DELETE if words[1:3] == ["label", "delete"] else "")
     if not plain or words[0] != "gh":
         return None, refuse(text or " ".join(words[:3]))[1] + ("" if gh_reads(words) else expanded_hint(text))
     if repo_named(words) == NOTE_REPOSITORY.casefold():  # DDL's public repository: the receipt label alone
@@ -17471,12 +18018,24 @@ TURN_NOTES_TABLE = (
 def turn_notebook(compared, place, grants):
     """(turn-notebook, those grants) of a protected file an edit names (`compared`, as Place compares it): named when
     it is the notebook or its history and a Turn grant's paths name it literally (Place.notes; the contract the grant
-    was made from is never among what it covers); none otherwise."""
+    was made from is never among what it covers) or, for the project's own history, cover it (covers_history); none
+    otherwise."""
     if not place.notes(compared):
         return "none", []
     named = [record for record in grants if record["grant"].get("turn")
-             and any(place.fold(glob) == "/".join(compared) for glob in record["grant"]["paths"])]
+             and any(place.fold(glob) == "/".join(compared) for glob in record["grant"]["paths"])
+             or covers_history(record, compared, place)]
     return ("named" if named else "none"), named
+
+
+def covers_history(record, compared, place):
+    """True when the grant `record` is a Turn's and a glob of its paths covers the protected file `compared` (as Place
+    compares it), the project's own history: the one file notebook_and_history gives, wherever the guidance puts it.
+    A Turn's Rolling close writes there each time a Card closes. No glob covers another protected file."""
+    if not record["grant"].get("turn") or not compared:
+        return False
+    history = place.locate(os.path.normpath(os.path.join(place.root, notebook_names(place)[1])))[1]
+    return compared == history and any(glob_matches(place.fold(glob), compared) for glob in record["grant"]["paths"])
 
 
 def turn_edit(runtime, payload, path):
@@ -18051,7 +18610,9 @@ def turn_call(command, grants, child, cwd, held, caller=None):
     for it from the lead; refused for it from a child agent or another conversation, in another interpreter or with
     an exit inside, and for a lead-only command a pipeline or `keep` runs; held for such a command without a reason
     beside a held question (`held`), the host's; gathering for the command that gathers the records of use of the
-    Watch the conversation `caller` has open (watch_gathers); none for any other command."""
+    Watch the conversation `caller` has open (watch_gathers); none for any other command. What follows a `cd` into a
+    directory that is there is read from that directory alone (cd_first): in a Card's work tree the same text builds
+    that tree and delivers nothing."""
     named, turns = turn_grants(grants)
     turned = turn_command(command, turns, child, cwd) if named == "named" else None
     if turned:
@@ -18061,6 +18622,10 @@ def turn_call(command, grants, child, cwd, held, caller=None):
         return "gathering", ("gather", ident, None)
     if named == "none":
         return "none", None
+    moved = cd_first(command, cwd)
+    if moved:  # all the rest runs there; the lead's own Delivery stands alone, so nothing here is one
+        found = turn_call(moved[1], grants, child, moved[0], held)
+        return found if found[0] in ("refused", "held") else ("none", None)
     # A pipeline or keep may still run a lead-only command as a generic test or check.
     directories, reserved = [cwd], []
 
@@ -18081,6 +18646,17 @@ def turn_call(command, grants, child, cwd, held, caller=None):
     if reserved:
         return ("refused" if reserved[0][2] else "held"), reserved[0]
     return "none", None
+
+
+def cd_first(command, cwd):
+    """(directory, rest) of a shell command that begins with `cd <dir>`, a literal path of a directory that is there,
+    before `&&`, `;` or a newline: the rest runs in that directory. None for any other command, and for one that goes
+    back later (`cd -`, a bare `cd`, pushd, popd)."""
+    found = re.match(r"\s*cd[ \t]+('[^'\n]*'|\"[^\"$`\\\n]*\"|[\w./:=@%+,][\w./:=@%+,-]*)[ \t]*(?:&&|;|\n)\s*(?=\S)(.*)",
+                     command, re.S)
+    place = os.path.realpath(os.path.join(cwd, found[1].strip("'\""))) if found else None
+    back = found and re.search(r"(?<![\w./-])(?:cd(?=[ \t]+-|[ \t]*(?:[;&|\n)]|$))|pushd|popd)(?![\w./-])", found[2])
+    return (place, found[2]) if place and os.path.isdir(place) and not back else None
 
 
 def turn_grants(grants):
@@ -18171,8 +18747,7 @@ def gh_call_answer(kind, words, records, child, resolved, place, raw, masked, ca
     allows, or refuses with the reason."""
     plain = redirects_are_harmless(raw, masked) and not network_redirect(raw, masked)
     ident, reason = (pr_call if kind == "pr" else card_call)(words, records, child, resolved, place, plain=plain,
-                                                              text=raw.strip(),
-                                                              **({"caller": caller} if kind == "pr" else {}))
+                                                              text=raw.strip(), caller=caller)
     return ("refuses" if reason else "allows"), (ident, reason)
 
 
@@ -19585,11 +20160,14 @@ def question_prepared(runtime, payload, request, ident):
     """(prepared, what) of a question asked under the ID `ident`, against the request prepared under it in this state
     directory: unchanged ({record, expected}); otherwise {reason}, the refusal's text: unknown (nothing prepared under
     it can be read), stale (prepared before the session's last epoch), changed (another request; for Claude's batch led
-    by a report prepared without `queue`, naming each such report: unqueued_reports), superseded (a queued Git review
+    by a report prepared without `queue`, naming each such report: unqueued_reports; for one with a Git review among
+    its questions, that a review is asked alone: batched_review), superseded (a queued Git review
     that is no longer the current open one) or settled (it asks again a queued question answered meanwhile:
     settled_replacement)."""
     kind, prepared_id = ident
-    label = kind + "-" + prepared_id
+    label, review = kind + "-" + prepared_id, batched_review(runtime, request)
+    if review:
+        return "changed", {"reason": BATCH_GIT.format(review)}
     try:
         if kind == "R":
             record = load_report(prepared_id, runtime)
@@ -19656,10 +20234,13 @@ def batch_prepared(runtime, payload, request, first):
     different report prepared with `queue: true`, none older than the session's epoch nor asking again a question
     answered meanwhile; otherwise {reason}, the refusal naming the first question that is not such a one: unknown,
     stale, changed (any other shape, ID or question; for a report prepared without `queue`, every such report of the
-    batch: unqueued_reports) or settled, as question_prepared reads them."""
+    batch: unqueued_reports; for a Git review among them, that it is asked alone) or settled, as question_prepared
+    reads them."""
     low, high = BATCH_QUESTIONS
     questions = request.get("questions") if isinstance(request, dict) else None
-    entries = []
+    entries, review = [], batched_review(runtime, request)
+    if review:
+        return "changed", {"reason": BATCH_GIT.format(review)}
     if not isinstance(request, dict) or set(request) != {"questions"} or not isinstance(questions, list) \
             or not low <= len(questions) <= high:
         return "changed", {"reason": BATCH_UNCHANGED.format(first)}
@@ -19684,6 +20265,14 @@ def batch_prepared(runtime, payload, request, first):
             return "settled", {"reason": SETTLED_REPLACEMENT.format(label, record["replaces"])}
         entries.append(asked_entry(label, {"questions": [question]}, record))
     return "unchanged", {"entries": entries}
+
+
+def batched_review(runtime, request):
+    """The ID of the first Git review among Claude's two or more questions in one call, or None: its answer stands for
+    the commit or push it shows alone, so it shares its call with no other question."""
+    texts = question_texts(runtime, request) if runtime == "claude" else []
+    found = [question_id(text) for text in texts if isinstance(text, str)] if len(texts) > 1 else []
+    return next(("-".join(ident) for ident in found if ident and ident[0] == "G"), None)
 
 
 def unqueued_reports(runtime, request):
@@ -20139,28 +20728,47 @@ def tool_decision(runtime, payload, project, note, lets_out=None):
 
 
 # The classes of a call a mandate allows that may leave the sandbox on Codex's confirmation step (sandbox_exit): a check
-# (keep and validate name the classes of what they run), and a Card or pull request call (gh_call), which needs the
-# network the sandbox keeps from it.
-SANDBOX_CLASSES = frozenset(KEEP_CLASSES + GITHUB_COMMANDS)
+# (keep and validate name the classes of what they run), a Card or pull request call (gh_call), which needs the
+# network the sandbox keeps from it, and the command that gathers an open Watch's records of use (watch_gathers).
+SANDBOX_CLASSES = frozenset(KEEP_CLASSES + GITHUB_COMMANDS + (TURN_KINDS["gathering"],))
+
+
+def own_watch(runtime, payload, project):
+    """(own-watch, None) of a shell command the mandates allow as the gate's own call: own for one call of its `watch`
+    with nothing beside it, from the conversation itself, no child agent, whose Watch is open in the project
+    (open_watches), or, for `watch open`, that asked a Watch's mandate still active there (card alone, no path:
+    card_only); none for any other. The Watch's record lies in the gate's store, which Codex's sandbox closes."""
+    form, found = command_parts(shell_command(payload.get("tool_input")))
+    words = shlex.split(found["parts"][0][0]) if form == "literal" and len(found["parts"][0]) == 1 else []
+    at, caller = script_index(words), (runtime, payload.get("session_id"))
+    if at is None or words[at + 1:at + 2] != ["watch"] or child_agent(payload):
+        return "none", None
+    own = open_watches(*caller, ledger_root(project)) or words[at + 2:at + 3] == ["open"] and any(
+        (record.get("host"), record.get("session")) == caller and card_only(record["grant"])
+        and record["grant"]["paths"] == [] for record in active_grants(project))
+    return ("own" if own else "none"), None
 
 
 def sandbox_exit(facts):
     """Whether Codex's confirmation step lets the table's allow of a call that asks to leave the sandbox stand: the call
     asks for nothing more (asks_more_than_leaving), and the allow is one the same call inside the sandbox gets as the
-    gate's `record` of a Git review after the person's OK to it (the Git review's allow of kind `record`), a commit or a
+    gate's `record` of a Git review after the person's OK to it (the Git review's allow of kind `record`), the deletion of
+    a label the person approved by name (kind `label-delete`), a commit or a
     Card push a mandate allows (commit-mandate, card-push), a commit or push of the proposal a typed `/draft` allows
     (draft-exit; never the deletion of its branch, which draft_git marks), a Card or pull request call of that proposal
-    (draft-mandate), a check or a Card or pull request call a mandate allows (every class it names is one of
-    SANDBOX_CLASSES; `gh pr merge` is none: the person's answer to it lets it through, not the mandate) with the gate's
-    own words that only read GitHub (GATE_READS), or a Git step a commit or push needs that a mandate allows only here (its `step`:
-    sandbox_git_step). It reads only what the table read already."""
+    (draft-mandate), a check, a Card or pull request call or an open Watch's gathering command a mandate allows (every
+    class it names is one of SANDBOX_CLASSES; `gh pr merge` is none: the person's answer to it lets it through, not the
+    mandate) with the gate's own words that only read GitHub (GATE_READS), a call of the gate's that only reads or
+    prepares a question, with a mandate or without one (own_reading), a Watch's own `watch` call (own_watch), or a
+    Git step a commit or push needs that a mandate allows only here (its `step`: sandbox_git_step). It reads only what
+    the table read already, and for a call of the gate's alone a mandate allows whether it is one of those two."""
     if asks_more_than_leaving(facts.payload):
         return False
     read, given = facts.values, facts.note.get("allowed") if isinstance(facts.note, dict) else None
     kinds = given.get("kind") if isinstance(given, dict) else None
     kinds = set(kinds.split(",")) if isinstance(kinds, str) and kinds else set()
     if read.get("review") == "matched":
-        return kinds == {"record"}
+        return kinds in ({"record"}, {"label-delete"})
     if "allows" in (read.get("commit-mandate"), read.get("card-push")):
         return True
     if read.get("draft-exit") == "allows":
@@ -20171,6 +20779,10 @@ def sandbox_exit(facts):
         return True
     if "gate" in kinds and all(word in GATE_READS for word in facts.note.get("gateWords") or [None]):
         kinds = kinds - {"gate"} | {"check"}  # it reads, as a check does
+    if kinds == {"reading"}:
+        return True
+    if read.get("mandate") == "allows" and kinds == {"gate"}:
+        return own_watch(facts.runtime, facts.payload, facts.project)[0] == "own" or facts["own-reading"] == "yes"
     return read.get("mandate") == "allows" and bool(kinds) and kinds <= SANDBOX_CLASSES
 
 
@@ -20968,12 +21580,12 @@ def queue_call(runtime, payload, project, note):
     """The answer to a call of this gate's `queue` alone in its command, by the path the protocol writes
     (spelled_gate_call) or the gate's path written out, or None (judged on as before): the deny for a child agent
     (QUEUE_CHILD), whatever its words; the allow (QUEUE_ALLOW) for the conversation itself in a DDL project whose
-    notebook has a valid Turn contract, when the words after `queue` are `--title <title>`, `--body-file <path>` (a
-    file inside the root and not protected, as a Card call's body file) and `--language en|ja`, each once, the first
-    two required. The command is literal words alone: none but the gate's path holds a character the shell may read
+    notebook has a valid Turn contract, when the words after `queue` are `--title <title>` or `--card <n>` (with
+    `--withdraw` or without), `--body-file <path>` (a file inside the root and not protected, as a Card call's body
+    file) and `--language en|ja`, each once, the first two required. The command is literal words alone: none but the gate's path holds a character the shell may read
     (QUEUE_SHELL: a redirect, a pipe, a substitution, a glob, quoted or not, `--title=` forms too), so what runs is
     what the words show; anything else is the host's. The subcommand puts the Card in that contract's Card repository
-    with the Queued label and nothing else, so this is the one call the gate lets pass with no mandate. Any failure
+    with the Queued label, or adds to or withdraws a Card the same conversation put there, and nothing else, so it needs no mandate. Any failure
     is None. QUEUE_TABLE over what queue_request, queue_contract and queue_body read."""
     def child(facts):
         note["rule"] = "queue-child"
@@ -21007,8 +21619,8 @@ QUEUE_TABLE = (
 def queue_request(payload):
     """(queue-request, its options) of a shell command as the gate's `queue`: queue for a call of it alone in its
     command, by the path the protocol writes (spelled_gate_call) or the gate's path written out, in literal words none
-    of which but the gate's path holds a character the shell may read (QUEUE_SHELL), with `--title` and `--body-file`
-    and at most `--language en|ja`, each once; child for such a call in a child agent, whatever its words; other for
+    of which but the gate's path holds a character the shell may read (QUEUE_SHELL), with `--body-file`, either
+    `--title` or `--card <n>`, `--withdraw` only beside `--card`, and at most `--language en|ja`, each once; child for such a call in a child agent, whatever its words; other for
     one whose words the gate does not read so; none for a call outside the sandbox or through another shell, and
     anything else."""
     if escalated(payload) or not ordinary_shell(payload):
@@ -21035,12 +21647,17 @@ def queue_request(payload):
     given, rest = {}, words[at + 2:]
     while rest:
         name, equal, value = rest.pop(0).partition("=")
+        if name == QUEUE_WITHDRAW and not equal and name not in given:
+            given[name] = True
+            continue
         if name not in QUEUE_OPTIONS or name in given or not equal and not rest:
             return "other", None
         given[name] = value if equal else rest.pop(0)
         if QUEUE_OPTIONS[name] and given[name] not in QUEUE_OPTIONS[name]:
             return "other", None
-    if not given.get("--title") or not given.get("--body-file"):
+    if not given.get("--body-file") or bool(given.get("--title")) == bool(given.get("--card")) \
+            or given.get("--card") and not re.fullmatch(r"[1-9][0-9]{0,8}", given["--card"]) \
+            or given.get(QUEUE_WITHDRAW) and not given.get("--card"):
         return "other", None
     return "queue", given
 
@@ -21061,6 +21678,91 @@ def queue_body(given, payload, project, root):
     place = Place(project, root)
     body = os.path.realpath(os.path.join(call_cwd(payload), given["--body-file"]))
     return ("inside" if body_place(body, place) else "other"), body
+
+
+def reads_the_gate(words):
+    """True for the words of one gate call, from the program on, that only reads: Python and its flags or the gate's file
+    itself, then a word of OWN_READINGS that prepares no question, without the options named there, `watch` only as
+    `watch open`; or such a word with `--help` alone."""
+    at = script_index(words)
+    if at is None or os.path.basename(words[at]) not in GATE_FILES or len(words) < at + 2 \
+            or at and not (PYTHON.fullmatch(words[0]) and all(PYTHON_FLAGS.fullmatch(flag) for flag in words[1:at])):
+        return False
+    word, rest = words[at + 1], words[at + 2:]
+    if word not in OWN_READINGS or word.startswith("prepare-"):
+        return False
+    return rest == ["--help"] or not {one.partition("=")[0] for one in rest} & set(OWN_READINGS[word]) \
+        and (word != "watch" or rest[:1] == ["open"])
+
+
+def without_own_reads(command):
+    """The command with each call of this gate in it that only reads (reads_the_gate) written as `true`, each spelling
+    of the gate's path read as the gate; None when it holds no such call, or when what stands beside one could change
+    what it runs (CALL_CHANGERS: a function, an alias, a variable that moves programs or the gate's files). Such a call
+    is one command of literal words, `$?` among them, with no output going to a file. What is left is judged as if the
+    reads were not there: `cards | head -20`, `context --check; echo "exit $?"`, an edit and then `context --check`."""
+    reads = []
+
+    def without(text):
+        ends, out = [], []
+        parts = split_segments(text, ends) if not CALL_CHANGERS.search(text) else None
+        for k, (raw, masked) in enumerate(zip(*parts) if parts else ()):
+            plain = raw.replace("$?", "0")
+            try:
+                reading = "\n" not in raw and bool(GATE_NAMED.search(raw)) and literal_shell(plain) \
+                    and redirects_are_harmless(raw, masked) and reads_the_gate(strip_redirect_tokens(shlex.split(plain)))
+            except ValueError:
+                reading = False
+            reads.append(reading)
+            out.append((" true " if reading else raw) + (ends[k] or ""))
+        return "".join(out) if any(reads) else text
+    command = beside_bodies(own_gate_spelled(command), without)
+    return command if any(reads) else None
+
+
+def own_reading(runtime, payload, project):
+    """True for a shell command that is one call of this gate and nothing else, by the path the protocol writes
+    (spelled_gate_call) or the gate's path written out, that only reads or only prepares a question: a subcommand of
+    OWN_READINGS without the options named there, `watch` only as `watch open`, or one with `--help` alone. It runs inside the project
+    (Place.usable) through a standard shell, comes from the conversation itself, never a child agent, and asks for
+    nothing more than to leave Codex's sandbox. Its words are literal: none but the gate's path holds a character the
+    shell may read (QUEUE_SHELL), so a redirect, a pipe or a second command is none. `prepare-report` and
+    `prepare-git-review` read their input from a quoted here-document (input_head), and no other word has one. A `prepare-git-review` of an edition (`project`) writes a Git tree in the
+    project's repository, and one outside the sandbox would run there the programs the repository's own Git settings
+    name to reach a remote (`core.sshCommand`): neither is one. False when any of this cannot be read."""
+    try:
+        command = shell_command(payload.get("tool_input")) \
+            if payload.get("tool_name") in SHELL_TOOLS.get(runtime, set()) else None
+        if not isinstance(command, str) or not GATE_NAMED.search(command) or child_agent(payload) \
+                or not ordinary_shell(payload) or asks_more_than_leaving(payload) \
+                or not Place(project, project_root(project)).usable(os.path.realpath(call_cwd(payload))):
+            return False
+        head = input_head(command)
+        line = command if head is None else head
+        words = spelled_gate_call(line)
+        if words is not None:
+            at = words.index(GATE_FILES[0])
+        else:
+            segments = shell_words(line)
+            words = segments[0] if segments and len(segments) == 1 else []
+            at = script_index(words)
+            if at is None or os.path.realpath(os.path.join(call_cwd(payload), words[at])) not in gate_files():
+                return False
+        word, rest = words[at + 1], words[at + 2:]
+        if not at or not PYTHON.fullmatch(words[0]) or not all(PYTHON_FLAGS.fullmatch(flag) for flag in words[1:at]) \
+                or any(QUEUE_SHELL.search(one) for k, one in enumerate(words) if k != at) \
+                or word not in OWN_READINGS:
+            return False
+        if rest == ["--help"]:
+            return head is None
+        if word.startswith("prepare-") != (head is not None) \
+                or {one.partition("=")[0] for one in rest} & set(OWN_READINGS[word]) \
+                or word == "watch" and rest[:1] != ["open"]:
+            return False
+        return word != "prepare-git-review" or not escalated(payload) and not any(
+            "project" in operation for operation in json.loads(heredoc_text(command)).get("operations") or ())
+    except Exception:
+        return False
 
 
 def main_intake(runtime, payload, project, note):
@@ -21245,7 +21947,8 @@ def commit_noted(note, hit, call, found):
     note["allowed"] = {"kind": "commit", "id": hit, "grants": None}
     note["touched"] = [os.path.join(top, name) for name in staged]
     note["committed"] = {"top": top, "gitDir": git_dir if call["second"] else None, "second": call["second"],
-                         "own": top == call["root"], "globs": found["globs"], "id": hit,
+                         "own": call.get("own", top == call["root"]), "globs": found["globs"], "id": hit,
+                         **({"named": found["named"]} if found.get("named") else {}),
                          **({"merged": call["merged"]} if call["merged"] else {}), "head": found["head"]}
     note["commit"] = {"repo": os.path.relpath(git_dir, main) if git_dir.startswith(main) else os.path.basename(git_dir),
                       "branch": call["branch"].removeprefix("refs/heads/"), "files": len(staged),
@@ -21261,7 +21964,9 @@ def commit_call(project, payload, drafted, hit):
     branch's tip (merged_default) or, with `commit`, of another Card branch's (merged_card; a merge of anything else
     answers MERGING, which the refusal names), also as `git commit --no-edit` (the message Git prepared, MERGE_MSG), never under the
     /draft mandate (`drafted`). other for anything else. The commit: {here, ctx, adds, message, root, main, top,
-    git_dir, second, branch, merged, brought (what is merged is the default branch's)}."""
+    git_dir, second, own (it commits a protected file as its own: the second Git directory's, the tree the call runs in,
+    or a Card's work tree below the ledger, which `git -C` names as well as a `cd` does), branch, merged, brought (what
+    is merged is the default branch's)}."""
     command, cwd, adds = shell_command(payload.get("tool_input")), call_cwd(payload), []
     here, kind, args, ctx = mandate_git_command(command, cwd, adds)
     if kind != "commit" or adds and ctx:
@@ -21307,6 +22012,7 @@ def commit_call(project, payload, drafted, hit):
         if not message.strip() or "\0" in message:
             return "other", None
     return "plain", {"here": here, "ctx": ctx, "adds": adds, "message": message, "root": root, "main": main,
+                     "own": second or top == root or card_tree(top, main) == top and tree_card(top) is not None,
                      "top": top, "git_dir": git_dir, "second": second, "branch": branch, "merged": merged, "brought": brought}
 
 
@@ -21323,11 +22029,12 @@ def staged_paths(project, call, grants):
     """(staged, what) of the commit `call` (commit_call's) against the path globs of `grants`: inside when each path it
     stages (git diff --cached), and each file a `git add` right before it stages (a file inside the work tree), is
     covered by a glob, a protected file (the notebook, its history, an instruction or settings file) only where a grant
-    names it literally and from its own work tree or the second Git directory; a merge's path staged with exactly what
+    names it literally, or a Turn's covers the project's own history (covers_history), and as its own (commit_call's `own`); a merge's path staged with exactly what
     the merged commit holds there came from main unchanged and passes ({staged, globs, head}: HEAD as it is now).
     outside otherwise: nothing staged, a directory or a path outside the work tree added, a path that cannot be placed;
     a protected file a grant names, staged in another work tree (`own`: that tree, which the refusal names); the staged
-    paths no glob covers, each with whether it is protected (`uncovered`, which the refusal names)."""
+    paths no glob covers, each with whether it is protected (`uncovered`, which the refusal names). `named`: the
+    protected files that passed."""
     top, here, ctx, adds = call["top"], call["here"], call["ctx"], call["adds"]
     merged = call["merged"] if call["brought"] else None
     outside = {"own": None, "uncovered": []}
@@ -21348,9 +22055,9 @@ def staged_paths(project, call, grants):
     unchanged = set(staged) - set(added) - {name.decode("utf-8", "surrogateescape") for name in git_read(
         top, "diff", "--cached", "--no-relative", "--name-only", "-z", "--no-renames", merged).split(b"\0")
         if name} if merged else set()
-    place = Place(project, top)
+    place = Place(project if top == call["root"] or not call["own"] else project_decision(top), top)
     globs = [glob for record in grants for glob in record["grant"]["paths"]]
-    uncovered = []  # (staged path, protected) that no glob covers
+    uncovered, passed = [], []  # (staged path, protected) that no glob covers; the protected files that pass
     for name in staged:
         if name in unchanged:
             continue
@@ -21359,15 +22066,15 @@ def staged_paths(project, call, grants):
         if compared is None:
             return "outside", outside
         if place.protected(compared):  # the notebook, its history, an instruction or settings file: named literally
-            if name in globs and not (call["second"] or top == call["root"]):
+            named = name in globs or any(covers_history(record, compared, place) for record in grants)
+            if named and not call["own"]:
                 return "outside", {"own": top, "uncovered": []}
-            if name not in globs:
-                uncovered.append((name, True))
+            (passed if named else uncovered).append(name if named else (name, True))
         elif not any(glob_matches(glob, parts) for glob in globs):
             uncovered.append((name, False))
     if uncovered:
         return "outside", {"own": None, "uncovered": uncovered}
-    return "inside", {"staged": staged, "globs": globs,
+    return "inside", {"staged": staged, "globs": globs, "named": passed,
                       "head": git_text(str(here), "rev-parse", "--verify", "--quiet", "HEAD", optional=True, ctx=ctx)}
 
 
@@ -21866,7 +22573,8 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
      "provisional_guard", "composition"),
     ("review", ("none", "matched", "unmatched"),
      "the call is a Git exit (commit, push, tag, a pull request or issue the review names) and a reviewed proposal "
-     "the principal approved matches it, or none does", "git_review_guard", "composition"),
+     "the principal approved matches it, or none does; matched too for the deletion of a label the principal approved "
+     "by name", "git_review_guard", "composition"),
     ("record", ("waiting", "open", "unreadable", "error"),
      "whether a question waits for the principal's answer, read from the conversation record and the marker; "
      "error: the reading failed", "pending_scan", "composition"),
@@ -21912,6 +22620,8 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
      "composition"),
     ("draft-mandate", ("none", "allows", "refuses"), "what a typed `/draft` says of a call no mandate allows",
      "draft_call", "composition"),
+    ("own-reading", ("no", "yes"), "one call of the gate alone that only reads or prepares a question, from the "
+     "conversation itself", "own_reading", "composition"),
     ("sandbox-escape", ("no", "yes"), "the call asks to run outside the host's sandbox or with more permissions",
      "escalated", "composition"),
     # The questions and the STOP: the axes their guards' own tables read (QUESTION_TABLE, PROVISIONAL_TABLE,
@@ -21950,6 +22660,8 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
      "every DDL project that has no remote and holds no submodule among them)", "exit_kind", "exit"),
     ("review-state", ("matches", "differs", "absent", "unreadable"),
      "the call against the Git review the principal approved", "review_state, pull_review, issue_review", "exit"),
+    ("label-deletion", ("none", "approved"), "the deletion of one label the principal approved by name in this "
+     "conversation, not done yet", "label_deletion", "exit"),
     ("push-shape", ("plain", "other"), "on Codex, a push in a form its own confirmation cannot read", "push_shape",
      "exit"),
     ("pin-call", ("none", "step"), "a step between a reviewed push and its pinned commit", "pin_call", "exit"),
@@ -22051,6 +22763,9 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
     ("turn-contract", ("valid", "none"), "the notebook has a `## Turn` contract with no problem", "queue_contract",
      "run"),
     ("queue-body", ("inside", "other"), "the file a `queue` call's `--body-file` names", "queue_body", "mandate"),
+    # Read by sandbox_exit, for a call a mandate allows as the gate's own alone.
+    ("own-watch", ("none", "own"), "one call of the gate's `watch` alone from the conversation whose Watch is open, or "
+     "`watch open` from the one that asked its mandate", "own_watch", "mandate"),
     # A Run's members and a Card's holder: the axes their guards' own tables read (PEER_TABLE, TURN_EVENT_TABLE,
     # WATCH_CALL_TABLE, HOLDER_TABLE), and the insides of the run's rules the other families read through one reader
     # each (ROLE_TABLE, CARD_CALL_TABLE, PR_CALL_TABLE, LEAD_REFUSAL_TABLE, TURN_COMMAND_TABLE, TURN_NOTES_TABLE).
@@ -22076,6 +22791,8 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
     ("child-agent", ("no", "yes"), "the call is a child agent's", "call_child", "run"),
     ("lead-asked", ("join", "other-lead", "none"), "a plan's grant the caller asked: its Runs name no lead, or another "
      "conversation leads one", "lead_asked", "run"),
+    ("card-read", ("no", "yes"), "a Card call that only reads: `gh issue` or `gh label` view or list", "card_read",
+     "run"),
     ("card-form", ("allows", "refuses"), "a Card call from the lead in the one shape its verb takes", "card_form",
      "run"),
     ("pr-merge", ("no", "yes"), "a pull request call that is `gh api` or `gh pr merge`", "pr_merge_call", "run"),
@@ -22225,6 +22942,7 @@ FACT_READERS = {
     "queue-call": lambda f: as_answer(queue_call(f.runtime, f.payload, f.project, f.note)),
     "mandate": fact_mandate,
     "draft-mandate": lambda f: as_answer(draft_call(f.runtime, f.payload, f.project, f.note)),
+    "own-reading": lambda f: as_yes(own_reading(f.runtime, f.payload, f.project)),
 }
 
 
@@ -22343,6 +23061,12 @@ def mandate_answer(facts):
     return granted
 
 
+def own_reading_allow(facts):
+    """The allow of the gate's own call that only reads or only prepares a question (own_reading)."""
+    facts.note["allowed"] = {"kind": "reading", "id": None, "grants": None}
+    return permission("allow", READING_ALLOW)
+
+
 def no_answer(facts):
     """Nothing: the host decides."""
     return None
@@ -22352,7 +23076,7 @@ def no_answer(facts):
 TABLE_DECISIONS = {"the-stop": stop_refusal, "keep-refusal": keep_refusal, "review-refusal": review_refusal,
                    "review-refusal-with-hint": review_refusal_with_hint, "push-form-refusal": push_form_refusal,
                    "reading-error": reading_error, "unreadable-warning": unreadable_warning,
-                   "mandate-answer": mandate_answer, "nothing": no_answer}
+                   "mandate-answer": mandate_answer, "own-reading-allow": own_reading_allow, "nothing": no_answer}
 
 # (name, conditions {axis: value, or values written `a/b`}, verdict, outcome). The first row whose conditions all
 # hold decides; its conditions are checked in the order written, and an axis is read when a condition first asks
@@ -22402,8 +23126,8 @@ GATE_TABLE = (
     ("an-unreadable-record-allows-nothing", {"record": "unreadable"}, "host", "nothing"),
     # The record is open from here: a Card another live conversation holds stays its holder's; the principal's
     # answer Merge lets its one merge form pass, grant or no grant; bringing main in and the gate's `queue` answer
-    # for themselves; then the active grants, and a typed /draft for what no grant allows; everything else is the
-    # host's.
+    # for themselves; then the active grants, a typed /draft for what no grant allows, and the gate's own calls that
+    # only read or prepare a question; everything else is the host's.
     ("a-held-card-stays-with-its-holder", {"holder": "refuses"}, "deny", "holder"),
     ("a-merge-answer-needs-no-mandate", {"merge-answer": "allows"}, "allow", "merge-answer"),
     ("a-merge-without-its-answer-is-refused", {"merge-answer": "refuses"}, "deny", "merge-answer"),
@@ -22417,7 +23141,10 @@ GATE_TABLE = (
     ("a-draft-answers-only-what-no-mandate-allows", {"mandate": "none/refuses", "draft-mandate": "refuses"}, "deny",
      "draft-mandate"),
     ("a-mandate-refusal-stands", {"mandate": "refuses", "draft-mandate": "none"}, "deny", "mandate-answer"),
-    ("nothing-answers-then-the-host-decides", {"mandate": "none", "draft-mandate": "none"}, "host", "mandate-answer"),
+    ("the-gates-own-reading-needs-no-mandate", {"mandate": "none", "draft-mandate": "none", "own-reading": "yes"},
+     "allow", "own-reading-allow"),
+    ("nothing-answers-then-the-host-decides", {"mandate": "none", "draft-mandate": "none", "own-reading": "no"}, "host",
+     "mandate-answer"),
 )
 
 # What an open record answers to a call no waiting question refused: the table from its first row after the STOP.
@@ -22624,6 +23351,15 @@ def reviewed_refusal(facts):
     return deny(facts.answer("review-state")["reason"])
 
 
+def label_delete_allow(facts):
+    """The allow for the deletion of one label the person approved by name; the note keeps the kind and the report's
+    ID."""
+    found = facts.answer("label-deletion")
+    if facts.note is not None:
+        facts.note["allowed"] = {"kind": "label-delete", "id": found["ident"]}
+    return permission("allow", LABEL_DELETE_ALLOW.format(found["label"], found["repo"], found["ident"]))
+
+
 def held_review_allow(facts, kind):
     """The allow for the pull request or issue reply (`kind`) an approved Git review holds; the note keeps the kind and
     the review's ID."""
@@ -22651,11 +23387,16 @@ GIT_REVIEW_READERS = {
                                                                 f.note if f.note is not None else {})),
     "review-state": lambda f: review_state(f.runtime, f.payload, f.project, f.answer("exit-kind"),
                                            f["exit-kind"] == "tag"),
+    "label-deletion": lambda f: label_deletion(f.runtime, f.payload, f.project),
 }
-GIT_REVIEW_DECISIONS = {"nothing": no_answer, "allow": reviewed_allow, "refusal": reviewed_refusal}
-# git_review_guard's table: a pull request and an issue reply are their own guards' answers.
+GIT_REVIEW_DECISIONS = {"nothing": no_answer, "allow": reviewed_allow, "refusal": reviewed_refusal,
+                        "label-allow": label_delete_allow}
+# git_review_guard's table: a pull request and an issue reply are their own guards' answers. The deletion of a label is
+# no Git exit: the approval that lets it through is a report's confirmation, no Git review.
 GIT_REVIEW_TABLE = (
     ("a-call-that-is-no-shell-command", {"shell": "no"}, "none", "nothing"),
+    ("a-label-the-principal-approved-by-name-is-deleted-once", {"exit-kind": "other", "label-deletion": "approved"},
+     "matched", "label-allow"),
     ("a-call-that-is-no-git-exit", {"exit-kind": "other"}, "none", "nothing"),
     ("a-pull-request-is-what-its-review-answers", {"exit-kind": "pull-request"}, "none/matched/unmatched",
      "pull-request-answer"),
@@ -22889,9 +23630,11 @@ def open_answer(runtime, payload, project, note, state, git_review):
     """The answer to a call no pending STOP denied, as decide_call gives it: what a pending STOP lets through (`state`
     True), the warning of an unreadable record (None), or what an OPEN record answers (False), which a call beside a
     queued Git review asked and waiting gets too (exit_gate_allow). It is the gate's table from its first row after
-    the STOP (OPEN_ROWS), with the record's `state` and git_review_guard's answer `git_review` given."""
+    the STOP (OPEN_ROWS), with the record's `state` and git_review_guard's answer `git_review` given, and without
+    the gate's own readings (own_reading), which pass only while nothing waits."""
     facts = Facts(runtime, payload, project, note, {"record": (record_value(state), (state, None)),
-                                                    "review": as_review(git_review)})
+                                                    "review": as_review(git_review),
+                                                    "own-reading": ("no", False)})
     return table_decision(facts, OPEN_ROWS)
 
 
@@ -25045,6 +25788,8 @@ def tell_after_call(runtime, payload):
             elif words[1:3] == ["pr", "ready"] and not failed:
                 told += readied_next(runtime, payload, project, root, words)
             elif not failed:
+                if words[1:3] == ["issue", "comment"]:
+                    note_comment(root, runtime, session, words, texts)
                 said = comment_said(words, call_cwd(payload))
                 if said:
                     tell_card_line(root, runtime, session, *said)
@@ -25316,25 +26061,30 @@ def code_only_reads(nodes):
 
 def code_acts(code):
     """Why the Python text `code` may do more than read, compute and change files, as the refusal names it: the line
-    and the name of an import outside CODE_MODULES, of an attribute that starts a program or loads code (CODE_ACTS), of
-    a built-in that runs a text (CODE_RUNS), or, unless the code writes no file at all (code_only_reads), of a path only
-    the gate writes (CODE_KEPT); or that it is no Python this gate parses. None when it holds none: such code starts no
-    program and loads no file of the gate, whatever files it names."""
+    and the name of an import outside CODE_MODULES and the gate's own (CODE_GATE_MODULES), of an attribute that starts a
+    program or loads code (CODE_ACTS), or, in code that loads those, that runs a subcommand or writes what only the gate
+    writes (CODE_GATE_ACTS), of a built-in that runs a text (CODE_RUNS), or, unless the code writes no file at all
+    (code_only_reads), of a path only the gate writes (CODE_KEPT); or that it is no Python this gate parses. None when it
+    holds none: such code starts no program and runs no subcommand, whatever files it names."""
     import ast
     try:
         nodes = list(ast.walk(ast.parse(code)))
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return "it is no Python the gate can read"
-    reads = code_only_reads(nodes)
+    reads, known = code_only_reads(nodes), CODE_MODULES | CODE_GATE_MODULES
+    loads = {(name or "").partition(".")[0] for node in nodes for name in (
+        [alias.name for alias in node.names] if isinstance(node, ast.Import) else
+        [node.module] if isinstance(node, ast.ImportFrom) else [])}
+    kept = CODE_GATE_ACTS if loads & CODE_GATE_MODULES else ()
     for node in nodes:
         names = [alias.name for alias in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else []
         if isinstance(node, ast.ImportFrom):
-            wrong = node.module if node.level or (node.module or "").partition(".")[0] not in CODE_MODULES else next(
-                (name for name in names if CODE_ACTS.fullmatch(name) or name == "*"), None)
+            wrong = node.module if node.level or (node.module or "").partition(".")[0] not in known else next(
+                (name for name in names if CODE_ACTS.fullmatch(name) or name == "*" or name in kept), None)
         elif isinstance(node, ast.Import):
-            wrong = next((name for name in names if name.partition(".")[0] not in CODE_MODULES), None)
+            wrong = next((name for name in names if name.partition(".")[0] not in known), None)
         elif isinstance(node, ast.Attribute):
-            wrong = node.attr if CODE_ACTS.fullmatch(node.attr) else None
+            wrong = node.attr if CODE_ACTS.fullmatch(node.attr) or node.attr in kept else None
         elif isinstance(node, ast.Constant):
             wrong = node.value if isinstance(node.value, str) and not reads and CODE_KEPT.fullmatch(node.value) else None
         else:
@@ -25409,6 +26159,64 @@ def edit_code_out(command, acts=code_acts):
     return text, why
 
 
+def short_code_out(command, acts):
+    """The command without the Python its calls carry in `-c`, quoted with nothing the shell expands, for which `acts`
+    says nothing (edit_code_out's reading of the same code in a here-document): CODE_STAND_IN stands for it."""
+    def read(found):
+        return found[0] if acts(found["code"][1:-1]) else found["python"] + CODE_STAND_IN
+    if "<<" not in command:
+        return SHORT_CODE.sub(read, command)
+    return beside_bodies(command, lambda text: SHORT_CODE.sub(  # which keeps the number of lines
+        lambda found: found[0] if "\n" in found[0] else read(found), text))
+
+
+def body_target(command, seen, one):
+    """The path the here-document `one` (heredoc_bodies_out's `seen`) of `command` is written to and nothing else takes
+    it: `cat` or `tee` alone before its operator, one file named literally, one here-document on its line, and no
+    substitution in a body the shell expands. None for any other."""
+    at, found, body, after = one
+    lines = command.split("\n")
+    line = lines[at]
+    if sum(1 for other in seen if other[0] == at) > 1 or "\\" in line \
+            or not found[2] and re.search(r"\$\(|`", "\n".join(lines[body:after - 1])):
+        return None
+    head = re.split(r"&&|\|\||[;|&(]", line[:found.start()])[-1]
+    tail = re.match(r"[^;|&)]*", line[found.end():])[0]
+    given = re.fullmatch(r"\s*(?:(?:then|do|else|\{)\s+)*(cat|tee(?:\s+-a)?)\b(.*)", head + " " + tail)
+    if not given:
+        return None
+    files = re.fullmatch(r"\s*(?:>>?\s*)?([\"']?)([\w./:=@%+,~-]+)\1\s*(?:>\s*/dev/null\s*)?", given[2]) \
+        if given[1] != "cat" or ">" in given[2] else None
+    return files[2] if files else None
+
+
+def kept_text_out(command):
+    """The command without the here-document bodies that no program it runs takes, whatever they say: Python that only
+    reads and changes files (edit_code_out), and a text written to one file (body_target) that no other program of the
+    command is given. A program is given a document (DOCUMENT_FILE) when one of its words holds the file's name or is
+    one the shell builds; any other file it may load unnamed, so it counts as given it. A program of DATA_PROGRAMS or a
+    known reader (argv_reads) runs no file. Where the rest of the command cannot be read, every body stays."""
+    command, seen = edit_code_out(command)[0], []
+    if "<<" not in command or not heredoc_bodies_out(command, seen=seen)[1]:
+        return command
+    written = [(one, body_target(command, seen, one)) for one in seen]
+    if not any(target for _, target in written):
+        return command
+    argvs, lines = [], command.split("\n")
+    try:
+        if built_command(set_once_out(sums_out(command)), reject_call=lambda argv: argvs.append(argv)):
+            return command
+    except Exception:
+        return command
+    words = [word for argv in argvs if os.path.basename(argv[0]) not in DATA_PROGRAMS and not argv_reads(argv)
+             for word in argv]
+    for (at, _, body, after), target in reversed(written):
+        if target and not (words if not DOCUMENT_FILE.fullmatch(target) else [
+                word for word in words if os.path.basename(target) in word or re.search(r"[$`*?\[]", word)]):
+            del lines[body:after - 1]
+    return "\n".join(lines)
+
+
 def runs_unseen(argv, command):
     """True when the words of one command may run code the gate does not see: an interpreter's code from `-e`, its
     input, or `-c`, except Python's `-c` with code that only reads and changes files (code_acts); Python's `-m` with a
@@ -25473,7 +26281,8 @@ def gate_run(command, part=None):
     one: the files are another program's operands (a search, a read, a test's script), a body only programs of
     DATA_PROGRAMS and known readers (argv_reads) take, so that writing a script runs nothing, Python that only reads
     and changes files, given to Python there or written to a `.py` file that nothing but Python runs (edit_code_out),
-    or every command of the text only reads (only_reads). A variable set once to a plain path is read as that path
+    a text written to a file that no program of the command is given (kept_text_out), or every command of the text only
+    reads (only_reads). A variable set once to a plain path is read as that path
     (set_once_out), so a test's file named by one is that file. A plain sum in an operand is read as a number (sums_out);
     one in the name of a program or a script is a word the shell builds. For "unread", the first part that cannot be read is added to the list `part`, when given."""
     def cannot(found):
@@ -25482,7 +26291,7 @@ def gate_run(command, part=None):
         return "unread"
     if only_reads(command):
         return None
-    argvs, command = [], set_once_out(sums_out(edit_code_out(command)[0], SUM_STAND_IN))
+    argvs, command = [], set_once_out(sums_out(kept_text_out(command), SUM_STAND_IN))
     try:
         built = built_command(command, reject_call=lambda argv: argvs.append(argv))
         if built:
@@ -25638,6 +26447,37 @@ def mail_calls(segments):
     return found
 
 
+def temporary_uses_out(command, places):
+    """The command without the uses of TMPDIR that reach none of the gate's `places` (its state, its store), the
+    here-documents' bodies as they stand: `$TMPDIR/<name>…`, whose name cannot be or begin the name of what holds one
+    of them there and whose word holds no `..`, as a plain temporary path; and, in a command that names none of the
+    gate's files, an assignment of a literal path that is no such place, nor above or below one (`TMPDIR=/tmp/w python3
+    x.py`; one a variable set once gives is read as it), since only a gate the command runs would look for its state
+    there. Unchanged where the folder lies in one of the places."""
+    folder = os.path.realpath(temporary_folder())
+    places = {os.path.realpath(place) for place in places}
+    inside = lambda path, top: path == top or path.startswith(top.rstrip(os.sep) + os.sep)
+    if any(inside(folder, place) for place in places):
+        return command
+    firsts = {os.path.relpath(place, folder).split(os.sep)[0].lower() for place in places if inside(place, folder)}
+
+    def used(found):
+        own = found["name"].strip(".") and not any(first.startswith(found["name"].lower()) for first in firsts)
+        return "/ddl-temporary" + found["quote"] + "/" + found["name"] + found["rest"] if own and ".." not in found[0] else found[0]
+
+    def assigned(found):
+        path = os.path.realpath(found["path"])
+        apart = not any(inside(path, one) or inside(one, path) for one in places)
+        return "DDL_ELSEWHERE=" + found["quote"] + found["path"] + found["quote"] if apart else found[0]
+
+    def change(text):
+        if "TMPDIR=" in text and not GATE_NAMED.search(command):
+            moved = TEMPORARY_SET.sub(assigned, set_once_out(text))
+            text = moved if moved.count("\n") == text.count("\n") else text
+        return TEMPORARY_USE.sub(used, text)
+    return beside_bodies(command, change)
+
+
 def gate_dirs_hit(runtime, payload, member):
     """For a peer anywhere, (rule, reason) for a write that reaches the gate's state directory or the grant store
     (with the membership index), or a parent of either (write_places, following each literal cd), or any shell
@@ -25645,15 +26485,16 @@ def gate_dirs_hit(runtime, payload, member):
     (writes_nothing: an assignment of one of them in front of a command among it), unless the commands that name them
     only read and the rest stand apart (reads_apart): rule `ledger`, and the refusal says what passes
     (LEDGER_SCRIPT_HINT); or for one the gate cannot place that could reach them (written_unread,
-    rule `write-unread`). Python the command carries in a here-document that only reads and changes files, reads no
+    rule `write-unread`). Python the command carries in a here-document or, quoted, in `-c` (short_code_out) that only reads and changes files, reads no
     environment and names neither path (code_acts, code_places) names nothing here either: a variable's name there is
-    text of the files it changes. A quoted message value (MESSAGE_VALUE: a pull request's or a Card's body, a commit
+    text of the files it changes. Nor does a use of TMPDIR that reaches neither place (temporary_uses_out). A quoted message value (MESSAGE_VALUE: a pull request's or a Card's body, a commit
     message) is text another program gets, and names nothing here. None otherwise."""
     if payload.get("tool_name") in SHELL_TOOLS.get(runtime, set()):
         command = shell_command(payload.get("tool_input"))
         places = {os.path.realpath(state_base()), os.path.realpath(grant_store()), state_base(), grant_store()}
-        text = MESSAGE_VALUE.sub(r"\1\2''", edit_code_out(command, lambda code: code_acts(code) or code_places(
-            code, places))[0]) if isinstance(command, str) else None
+        harms = lambda code: code_acts(code) or code_places(code, places)
+        text = MESSAGE_VALUE.sub(r"\1\2''", temporary_uses_out(short_code_out(edit_code_out(command, harms)[0], harms),
+                                                             places)) if isinstance(command, str) else None
         named = re.compile(r"\b(?:{})\b|{}".format("|".join(GATE_DIR_VARIABLES), "|".join(
             re.escape(place) for place in sorted(places, key=len, reverse=True))))
         if isinstance(text, str) and named.search(text) and not writes_nothing(text) and not reads_apart(text, named):
@@ -26110,7 +26951,8 @@ def peer_state_write(runtime, payload, member):
 def peer_gate_words(command, member, payload):
     """(gate-words, what) of a shell command that names the gate's files or `mail`: none for any other call; unliteral
     for a peer's command that runs the gate and is no literal words (gate_run, where its words stand), with what the
-    refusal tells (`told`: to run the call alone, to give keep the directory, or why it cannot be read); read
+    refusal tells (but a chain that runs none of the gate's words but its own reads, which passes when the rest would pass
+    without them: without_own_reads; `told`: to run the call alone, to give keep the directory, to quote a glob, or why it cannot be read); read
     otherwise, with the segments the mail rules read (a here-document's body is data; a spelled path read as the
     written one wherever it stands, which only refuses more) and the command as the rest of the rules read it (for a
     peer, one of the four stdin calls with the path written out: spelled_stdin_call)."""
@@ -26126,6 +26968,9 @@ def peer_gate_words(command, member, payload):
         part = []
         run = gate_run(command, part) if member is not None and whole is None and GATE_NAMED.search(command) \
             and not shell_is_read_only(re.sub(r"[*?]", "x", command))[0] else None
+        rest = without_own_reads(command) if run == "chained" else None
+        if rest is not None and not (GATE_NAMED.search(rest) and gate_run(rest)):
+            run = None
         if run is not None:
             moved = cd_before_keep(text) if run == "chained" else None
             told = PEER_KEEP_CWD.format(moved[0], shlex.quote(moved[1]), PEER_CWD_REST[moved[0]]) if moved else \
@@ -26133,6 +26978,9 @@ def peer_gate_words(command, member, payload):
             if run == "unread":
                 why = edit_code_out(command)[1]
                 told = told.format(PEER_CODE.format(why) if why else PEER_PART.format(part[0]) if part else "")
+            elif run == "alone":
+                word = next((word for word in command.split() if re.fullmatch(r"[^\s'\"$`\\]*[*?\[][^\s'\"$`\\]*", word)), None)
+                told = PEER_GLOB.format(shown(word, 80), shown(shlex.quote(word), 80)) if word else ""
             return "unliteral", {"segments": None, "told": told, "command": command}
         segments = [whole] if whole is not None else shell_words(own_gate_spelled(text)) or []
     return "read", {"segments": segments, "told": None, "command": command}
@@ -26243,8 +27091,9 @@ def handle_post_tool_use(runtime, payload):
     from a public issue, goes into the Watch record (watch_card_line), and one made with a holder line to its maker
     (created_holder_line). A merge GitHub refused is told to this conversation, and a plain line added to another's Card
     to its holder (tell_after_call); a pull request marked ready gets its next step (READIED_NEXT). Main brought into a
-    Card branch is counted (note_main_intake). A reviewed Field note's sent line gets the issue gh named (note_after). A
-    shell put in the background gets WAIT_WAKE. It never decides anything."""
+    Card branch is counted (note_main_intake). A reviewed Field note's sent line gets the issue gh named (note_after), and
+    an approved deletion of a label is used (label_deleted). A shell put in the background gets WAIT_WAKE. It never
+    decides anything."""
     joined = None
     try:
         joined = bind_session(runtime, payload)
@@ -26253,6 +27102,7 @@ def handle_post_tool_use(runtime, payload):
     look_after_commit(runtime, payload)
     note_after(runtime, payload)
     issue_closed(runtime, payload)
+    label_deleted(runtime, payload)
     lines = card_closed(runtime, payload)
     watch_card_line(runtime, payload)
     created_holder_line(runtime, payload)
@@ -26342,7 +27192,8 @@ def look_after_commit(runtime, payload):
             outside = set()
             for name in names:
                 compared = place.locate(os.path.normpath(os.path.join(top, name)))[1]
-                literal = name in checked["globs"] and (checked.get("second") or checked.get("own"))
+                literal = name in checked.get("named", ()) or name in checked["globs"] and (
+                    checked.get("second") or checked.get("own"))
                 if compared is None or (place.protected(compared) and not literal) or not place.protected(compared) \
                         and not any(glob_matches(glob, name.split("/")) for glob in checked["globs"]):
                     outside.add(name)

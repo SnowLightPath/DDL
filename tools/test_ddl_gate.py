@@ -5809,9 +5809,9 @@ class ConfirmationTest(GrantFlowTest):
                     self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (2, "", "DDL STOP: " + reason + "\n"))
                     self.assertEqual(sorted(pathlib.Path(self.state).rglob("report.*")), before)
 
-        shape = "confirm must be a list of 1 to 4 {resource, action} objects."
-        entry = ("each confirm entry is {resource, action}, and {resource, action, prompt, schema?, approve?} for a "
-                 "service.")
+        shape = "confirm must be a list of 1 to 4 {resource, action} or {repo, labels} objects."
+        entry = ("each confirm entry is {resource, action}, {resource, action, prompt, schema?, approve?} for a "
+                 "service, or {repo, labels} for the deletion of labels.")
         name = "confirm: a resource is a name of the resource table (lowercase letters, digits, hyphens)."
         action = ("confirm: each action is one printable line of at most 200 characters, without surrounding spaces: "
                   "what will run.")
@@ -5946,8 +5946,8 @@ class ConfirmationTest(GrantFlowTest):
             if reason is None:  # beside the root, in the temporary directory: read, so only a missing file fails
                 reason = "confirm: the prompt file cannot be read."
             refused(reason, item(prompt=prompt))
-        entry = ("each confirm entry is {resource, action}, and {resource, action, prompt, schema?, approve?} for a "
-                 "service.")
+        entry = ("each confirm entry is {resource, action}, {resource, action, prompt, schema?, approve?} for a "
+                 "service, or {repo, labels} for the deletion of labels.")
         for changes in ({"digest": "0" * 64}, {"schemaDigest": "0" * 64}, {"text": "x"}):  # the gate computes these
             refused(entry, item(**changes))
         refused(entry, [{"resource": "svc", "action": "x", "schema": "prompts/job.md"}])  # no prompt
@@ -7812,7 +7812,7 @@ class GrantAnswers(GrantFlowTest):
         self.outside.mkdir()
 
     def granted(self, ident="R-" + "a" * 16, days=30, approved="2026-11-20T00:00:00.000Z", session="plan",
-                members=("claude", "codex"), lead=None, **changes):
+                members=("claude", "codex"), lead=None, host="claude", **changes):
         """A grant record as the gate stores it (the form read_grant accepts), approved in `session`, and the Run its
         report started, which the conversations `members` joined (decide's, one per host; `lead` the one that leads
         it, or none): a grant reaches only its asker and its Run's conversations. Its ID."""
@@ -7820,7 +7820,7 @@ class GrantAnswers(GrantFlowTest):
         fields = dict({"paths": ["tools/**", "skills/*.md"], "commands": ["test", "check"]}, **changes)
         record = {"id": ident, "projectKey": project_key(self.root), "root": os.path.realpath(self.root),
                   "grant": grant(expires=expires.isoformat(), **fields), "approvedAt": approved, "session": session,
-                  "host": "claude"}
+                  "host": host}
         self.store.mkdir(parents=True, exist_ok=True)
         (self.store / (ident + ".json")).write_text(json.dumps(record), encoding="utf-8")
         if members:
@@ -8535,6 +8535,109 @@ class GrantAnswerTest(GrantAnswers):
             path.unlink()
         self.assertIsNone(self.outcome("codex", ("exec_command", dict(out, cmd="make"))))
 
+    GATHER = "python3 tools/read_runs.py --days 14"
+
+    def watched(self, session="codex", **changes):
+        """The mandate the Codex conversation `session` asked for a Watch, and its Watch record with `changes`."""
+        mandate = self.granted("R-" + "c" * 16, session=session, host="codex", members=(), paths=[], commands=["card"],
+                               github="acme/app-cards")
+        root, directory = os.path.realpath(str(self.root)), pathlib.Path(self.grants) / "watch"
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "W-1.json").write_text(json.dumps(dict({
+            "id": "W-1", "host": "codex", "session": session, "project": root, "projects": [root], "mandate": mandate,
+            "opened": ddl_gate.utc_stamp(), "expires": ddl_gate.utc_stamp(time.time() + 86400),
+            "collect": self.GATHER}, **changes)))
+
+    def leaving(self, command, **extra):
+        """What Codex gets for `command` asking only to leave the sandbox: allow, deny or host (no answer)."""
+        out = {"sandbox_permissions": "require_escalated", "justification": "the record lies outside"}
+        return (self.outcome("codex", ("exec_command", dict(out, cmd=command)), **extra) or ("host",))[0]
+
+    WATCH = 'python3 "$HOME/.codex/hooks/ddl_gate.py" watch '
+
+    def test_codex_lets_a_watchs_own_calls_leave_the_sandbox(self):
+        """The Watch's record lies where Codex's sandbox writes nothing: `watch open` leaves it unasked under the
+        mandate its conversation asked, and every `watch` call does while that conversation's Watch is open."""
+        self.watched(closed=ddl_gate.utc_stamp())
+        self.assertEqual(self.leaving(self.WATCH + "open --projects ."), "allow")
+        self.watched()
+        for words in ("open --projects .", "scan", "live --language ja", "ask --to s-1 --text 'Is it done?'", "close"):
+            with self.subTest(words=words):
+                self.assertEqual(self.leaving(self.WATCH + words), "allow")
+
+    def test_codex_lets_a_watchs_gathering_command_leave_the_sandbox(self):
+        """The one command the open Watch's question named leaves the sandbox unasked, as it passes inside it."""
+        self.watched()
+        self.assertEqual(self.outcome("codex", self.shell("codex", self.GATHER)), ("allow", None))
+        self.assertEqual(self.leaving(self.GATHER), "allow")
+
+    def test_codex_lets_no_call_out_of_the_sandbox_for_another_conversation_or_a_closed_watch(self):
+        """Under a mandate that lets the gate's words pass inside the sandbox, a Watch's calls stay in it for a
+        conversation whose Watch is another's, closed or past its expiry, and for a child agent."""
+        self.granted(commands=["check"])
+        past = ddl_gate.utc_stamp(time.time() - 60)
+        for case, changes, extra in (("another conversation", {"session": "codex-2"}, {}),
+                                     ("closed", {"closed": ddl_gate.utc_stamp()}, {}),
+                                     ("expired", {"expires": past}, {}), ("child agent", {}, {"agent_id": "a-1"})):
+            self.watched(**changes)
+            for command in (self.WATCH + "scan", self.WATCH + "live", self.WATCH + "close", self.GATHER):
+                with self.subTest(case=case, command=command):
+                    self.assertNotEqual(self.leaving(command, **extra), "allow")
+        self.assertEqual(self.outcome("codex", self.shell("codex", self.WATCH + "scan")), ("allow", None))
+        self.watched(session="codex-2")
+        self.assertEqual(self.leaving(self.WATCH + "open --projects ."), "host")
+
+    def test_codex_lets_no_other_command_of_a_watch_leave_the_sandbox(self):
+        """From the open Watch's own conversation, words beside its call, another word of the gate's, another command
+        and a call that asks for more get no answer."""
+        self.watched()
+        for command in (self.WATCH + "live | head -5", "cd tools && " + self.WATCH + "live",
+                        self.WATCH + "scan; " + self.WATCH + "live", self.WATCH + "live &", self.GATHER + " --all",
+                        self.WATCH.replace("watch", "release"), "python3 tools/other.py", "git status"):
+            with self.subTest(command=command):
+                self.assertEqual(self.leaving(command), "host")
+        self.assertIsNone(self.outcome("codex", ("exec_command", {
+            "cmd": self.WATCH + "live", "sandbox_permissions": "require_escalated",
+            "additional_permissions": ["network"]})))
+
+    SPELLED = 'python3 "$HOME/.codex/hooks/ddl_gate.py"'
+
+    def test_the_gates_own_readings_pass_without_a_mandate_on_both_hosts(self):
+        """The gate's calls before a question (`watch open`, `conversations`, `prepare-report` and the like) pass with
+        no mandate, by the protocol's spelling or the path written out; on Codex also outside the sandbox, but for a
+        Git review's preparation, and under a mandate alike."""
+        report = " prepare-report --runtime codex <<'EOF'\n{\"decision\": \"Open > close?\"}\nEOF"
+        review = " prepare-git-review --runtime codex <<'EOF'\n{\"operations\": [{\"command\": \"git push\"}]}\nEOF"
+        calls = [gate + words for gate in (GATE_CALL, self.SPELLED) for words in (
+            " status", " clock --at +10m", " cards --language ja", " conversations --session s-1", " brief", " resources",
+            " report --session s-1", " remarks 31", " context --session s-1", " watch open --language ja", " watch --help", " prepare-report --help",
+            report)]
+        for command in calls + [GATE_CALL + review]:
+            self.expect(lambda rt, c=command: self.shell(rt, c), ("allow", ddl_gate.READING_ALLOW))
+        for mandate in (False, True):
+            if mandate:
+                self.granted()
+            for command in calls:
+                with self.subTest(command=command, mandate=mandate):
+                    self.assertEqual(self.leaving(command), "allow")
+            self.assertEqual(self.leaving(GATE_CALL + review), "host")
+
+    def test_what_is_no_reading_of_the_gates_own_alone_is_decided_as_before(self):
+        """Without a mandate, a chain, a pipe, a redirect to a file, a here-document whose text could run, a call that
+        keeps a setting or a record, opens a Watch, starts work or builds an edition, another file of the gate's name
+        and a child agent's call get no answer."""
+        edition = " prepare-git-review --runtime codex <<'EOF'\n{\"operations\": [{\"project\": {}}]}\nEOF"
+        for words in (" status; make", " status && " + GATE_CALL + " clock", " cards | head -5", " status > notes.txt",
+                      " status <<'EOF'\nx\nEOF", " prepare-report --runtime codex", " watch open --projects .",
+                      " watch open --projects=.", " watch scan", " clock --morning 8:00", " clock --zone machine",
+                      " brief --most 3", " context --observe", " turn open", " turn --help", " watch close --help", " release --prepare", edition):
+            self.expect(lambda rt, c=GATE_CALL + words: self.shell(rt, c), None)
+            self.assertEqual(self.leaving(GATE_CALL + words), "host", words)
+        (self.root / "tools" / "ddl_gate.py").write_text("")
+        self.expect(lambda rt: self.shell(rt, "python3 tools/ddl_gate.py status"), None)
+        for runtime in ("claude", "codex"):
+            self.assertIsNone(self.outcome(runtime, self.shell(runtime, GATE_CALL + " status"), agent_id="a-1"))
+
     def test_symlinks_tests_packages_and_jobs_stay_inside_their_bounds(self):
         ident = self.granted(commands=["build", "test", "check"])
         os.symlink(str(self.outside), str(self.root / "tools" / "outlink"))
@@ -8577,7 +8680,7 @@ class GrantAnswerTest(GrantAnswers):
         return [self.edit(runtime, path) for path in ("tools/x.py", "design.md", ".ddl/notes.md")] + [
             self.shell(runtime, command) for command in (
                 "git status", "python3 tools/test_x.py", "python3 tools/build.py", "ssh build-1 ls", "ssh x git push",
-                'python3 "$HOME/.claude/hooks/ddl_gate.py" status', "git diff --check",
+                'python3 "$HOME/.claude/hooks/ddl_gate.py" release', "git diff --check",
                 'python3 "$HOME/.claude/hooks/ddl_gate.py" keep -- python3 tools/test_x.py',
                 "python3 {} keep --run N-0123456789ab -- touch tools/x.py".format(shlex.quote(GATE)))]
 
@@ -8682,8 +8785,9 @@ class GrantAnswerTest(GrantAnswers):
     def test_a_write_that_cannot_reach_the_ledger_is_no_ledger_write(self):
         """Only a write that lands in the ledger is refused as one. A variable the same command first sets to a literal
         path is read as that path, `sed -i` writes its files and not its script, and a glob in a directory lands below
-        the literal directory before it. A target the gate cannot read whole, whatever its literal start (the rest
-        may climb out with `..`), could reach the ledger and is refused for that, in words that say so."""
+        the literal directory before it. A target the gate cannot read whole, whatever its literal start outside a
+        temporary place (the rest may climb out with `..`), could reach the ledger and is refused for that, in words
+        that say so."""
         out = shlex.quote(str(self.outside))
         for command in ('D={0}/x; rm -rf "$D"; mkdir -p "$D"; cp tools/test_x.py "${{D}}/y.py"'.format(out),
                         "sed -i '' 's/a$/b/' {0}/a.md {0}/b.md".format(out),
@@ -8693,8 +8797,8 @@ class GrantAnswerTest(GrantAnswers):
                         "cd $(git rev-parse x) && ls > {0}/b 2>/dev/null".format(out)):
             with self.subTest(command=command):
                 self.expect(lambda rt, c=command: self.shell(rt, c), None)
-        for command, target in (('rm -rf {0}/"$RUN"/x'.format(out), str(self.outside) + "/$RUN/x"),
-                                ('echo x > {0}/"$DEST"'.format(out), str(self.outside) + "/$DEST"),
+        for command, target in (('rm -rf /x/work/"$RUN"/x', "/x/work/$RUN/x"),
+                                ('echo x > /x/work/"$DEST"', "/x/work/$DEST"),
                                 ("rm -rf {0}/.*/x".format(out), str(self.outside) + "/.*/x"),
                                 ('rm -rf "$X"', "$X"), ('rm -rf tools/"$X"', "tools/$X"),
                                 ('D={0}/x; if true; then D=.ddl; fi; rm -rf "$D"'.format(out), "$D"),
@@ -8772,8 +8876,8 @@ class GrantAnswerTest(GrantAnswers):
                              ("S={0}; PY=; $PY export S=b; cp a $S/b", ""),
                              ('S={0}; N=S; read -r "$N" < a; cp a $S/b', ""), ("S={0}; read -r S < a; cp a $S/b", ""),
                              ("S={0}; (( S = 1 )); cp a $S/b", ""), ("S={0}; trap 'eval \"$x\"' EXIT; cp a $S/b", "")):
-            with self.subTest(command=command):
-                verdict, reason = self.outcome("claude", self.shell("claude", command.format(out)))
+            with self.subTest(command=command):  # in no temporary place, where the beginning alone would do
+                verdict, reason = self.outcome("claude", self.shell("claude", command.format("/x/work")))
                 self.assertEqual(verdict, "deny")
                 self.assertIn("cannot read where this command writes", reason)
                 self.assertIn(why, reason)
@@ -8802,9 +8906,9 @@ class GrantAnswerTest(GrantAnswers):
                         "for t in a; do (( t = 1 )); echo x > {0}/$t; done", "echo x > {0}/$t; for t in a; do ls; done",
                         "for t in {0}/a; do echo x > $t:h/b; done", "S={0}/a; echo x > $S:h/b",  # zsh takes a part of it
                         "for t in a; do echo x > {0}/$t$u; done", "for t in a; do eval $x; echo x > {0}/$t; done"):
-            with self.subTest(command=command):
+            with self.subTest(command=command):  # in no temporary place, where the beginning alone would do
                 self.assertIn("cannot read where this command writes", json.dumps(self.outcome("claude", self.shell(
-                    "claude", command.format(out)))))
+                    "claude", command.format("/x/work")))))
         for command in ("for t in a b; do python3 x_$t.py > {0}/t-$t.log 2>&1; done", "S={0}; for f in a.py 'b c'; do cp $f $S/$f; done",
                         "for k in old new; do {{ cat x.md; cat y-$k.md; }} > {0}/$k.prompt; done",
                         "cd {0} && for a in x y; do for b in 1 2; do echo $a > ${{a}}_$b.txt; done; done",
@@ -8813,6 +8917,53 @@ class GrantAnswerTest(GrantAnswers):
                         "echo '(' do rm .ddl/mail"):
             with self.subTest(command=command):
                 self.assertNotIn("DDL gate", json.dumps(self.outcome("claude", self.shell("claude", command.format(out)))))
+
+    def test_a_write_that_begins_in_a_temporary_place_is_judged_by_its_beginning(self):
+        """A write whose place begins in a folder or a name of its own below a temporary directory reaches no ledger,
+        whatever the rest of its name holds: the beginning alone is read."""
+        out, root = shlex.quote(str(self.outside)), shlex.quote(str(self.root))
+        for shape, command in (
+                ("below what mktemp made", "T=$(mktemp -d); for f in $(ls); do echo x > $T/$f.log; done"),
+                ("a function's operand", "show() {{ echo x > $1; }}; show {0}/new.html"),
+                ("relative after a cd", "cd {0}; for n in $(seq 3); do echo x > o-$n; done"),
+                ("a variable in a subshell", "cd {1} && S={0}; (echo a; echo x > $S/new.log)"),
+                ("a name from a substitution",
+                 "for f in a.html ../b.html; do sed s/a/b/ $f > {0}/old/$(basename $f); done"),
+                ("the same, quoted and piped", 'cp a.html "{0}/$(basename "$f" .html | tr / _).txt"'),
+                ("a template of mktemp's", 'T=$(mktemp -d "{0}/x.XXXX") && cp a "$T/$f"'),
+                ("a name of its own in /tmp", "echo x > /tmp/o-$n; echo x > /tmp/out/$n")):
+            with self.subTest(shape=shape):
+                self.expect(lambda rt, c=command.format(out, root): self.shell(rt, c), None)
+
+    def test_a_write_whose_beginning_could_reach_what_only_the_gate_writes_stays_refused(self):
+        out, root, state = (shlex.quote(str(path)) for path in (self.outside, self.root, self.state))
+        for cell, command in (
+                ("the beginning is not read", "echo x > $X/a"),
+                ("the beginning is not read after a cd", "cd {0}; echo x > $X"),
+                ("a value set in another way too", "S={0}; read S < a; echo x > $S/$X"),
+                ("one value begins elsewhere", "if a; then S={0}; else S=.ddl; fi; echo x > $S/$X"),
+                ("one call begins elsewhere", "show() {{ echo x > $1; }}; show {0}/a; show .ddl/mail/a"),
+                ("a call in a substitution", "show() {{ echo x > $1; }}; show {0}/a; y=$(show .ddl/mail/a)"),
+                ("the operands move", "show() {{ shift; echo x > $1; }}; show {0}/a .ddl/mail/a"),
+                ("a part that is read climbs", "echo x > {0}/$X/../y"),
+                ("a part behind a substitution climbs", "echo x > {0}/$(basename $X)/../../y"),
+                ("a glob that may climb", "rm -rf {0}/.*/$X"),
+                ("the first name in a temporary directory is open", "echo x > /tmp/$X/a"),
+                ("the same, by its variable", 'echo x > "$TMPDIR/$X"'),
+                ("the letters of the state directory's name", "echo x > {2}$X"),
+                ("the state directory", "echo x > {2}/$X"),
+                ("the project in a temporary place", "echo x > {1}/$X"),
+                ("the ledger, by a relative path", "cd {0}; echo x > .ddl/$X"),
+                ("the ledger, after a subshell's cd", "(cd {0} && ls); echo x > .ddl/$X"),
+                ("the ledger, written plainly after a subshell's cd", "(cd {0} && ls); rm .ddl/mail"),
+                ("mktemp in the ledger", "T=$(mktemp -d .ddl/mail/x.XXXX); echo x > $T/$X"),
+                ("mktemp where the command puts it", "export TMPDIR=.ddl; T=$(mktemp -d); echo x > $T/$X"),
+                ("a literal place elsewhere", "echo x > /x/work/$X")):
+            for runtime in ("claude", "codex"):
+                with self.subTest(cell=cell, runtime=runtime):
+                    verdict, reason = self.outcome(runtime, self.shell(runtime, command.format(out, root, state)))
+                    self.assertEqual(verdict, "deny")
+                    self.assertIn("only the gate writes", reason)
 
     def test_each_answer_writes_its_ledger_line(self):
         ident = self.granted()
@@ -10024,6 +10175,70 @@ class TurnCardTest(GrantAnswers):
                     self.assertEqual(self.refusal(runtime, "gh issue comment 41 --repo acme/app-cards --body-file " + value),
                                      host_text(runtime, ddl_gate.BODY_FILE_PROTECTED.format(value, self.ident)))
 
+    LABELS = [{"repo": "acme/app-cards", "labels": ["old a", "tag"]}]  # `tag` alone reads as a Git tag elsewhere
+    DELETE = "gh label delete {} --repo acme/app-cards --yes"
+
+    def test_each_label_the_person_approved_by_name_is_deleted_once(self):
+        """The question names each label, its repository and that it cannot be undone. Once approved, each deletion
+        passes in the conversation that asked, with a mandate or without one, until it ran without failing; another
+        label, repository, form or caller is judged as before."""
+        for runtime, language, line in (
+                ("claude", "en", 'Confirm: delete labels of acme/app-cards (cannot be undone): "old a", "tag"'),
+                ("codex", "ja", "確認: acme/app-cards のラベルを削除（元に戻せない）: 「old a」「tag」")):
+            with self.subTest(runtime=runtime):
+                grant_file = self.store / (self.turn_grant(lead=runtime) + ".json")
+                prepared = self.prepare_report(runtime, cwd=self.cwd, language=language, confirm=self.LABELS)
+                self.assertEqual(prepared["question"].split("\n")[5], line)
+                self.ask(runtime, prepared, runtime)
+                if runtime == "codex":
+                    self.reply(prepared, 0, runtime)
+
+                def delete(command, **extra):
+                    return self.outcome(runtime, self.shell(runtime, command), **extra)
+
+                def ran(command, code):
+                    self.decide(runtime, self.shell(runtime, command), event="post-tool-use",
+                                tool_response={"stdout": "", "stderr": "", "exit_code": code})
+                first, second = self.DELETE.format("'old a'"), self.DELETE.format("tag")
+                # The first call after the answer passes: it records the approval it acts on.
+                self.assertEqual(delete(first, transcript=self.flow(runtime, prepared, "answered"))[0], "allow")
+                ran(first, 1)  # GitHub refused it: the approval still holds
+                self.assertEqual(delete(first)[0], "allow")
+                if runtime == "codex":  # gh needs the network: outside the sandbox it passes unasked too, and that alone
+                    out = {"sandbox_permissions": "require_escalated", "justification": "gh needs the network"}
+                    self.assertEqual([self.outcome("codex", ("exec_command", dict(out, cmd=command)))[0] for command in (
+                        first, self.DELETE.format("todo"))], ["allow", "deny"])
+                ran(first, 0)
+                for command, extra in ((first, {}), (self.DELETE.format("todo"), {}), (second, {"agent_id": "worker"}),
+                                       (second.replace("app-cards", "other"), {}), ("gh label delete tag --yes", {}),
+                                       (second + " && ls", {}), ("GH_HOST=example.com " + second, {})):
+                    self.assertEqual(delete(command, **extra)[0], "deny", command)
+                grant_file.unlink()  # no mandate: the approval alone lets the other label's deletion pass
+                self.assertIsNone(delete(second, session_id="another"))
+                self.assertEqual(delete(second)[0], "allow")
+                ran(second, 0)
+                self.assertIsNone(delete(second))  # the host's again
+
+    def test_no_label_is_deleted_without_the_persons_approval_of_its_name(self):
+        for repo, labels, reason in (
+                ("acme/other", ["old-a"], "only in the project's own Card repository"), ("acme/app-cards", [], "1 to 32"),
+                ("acme/app-cards", ["old-a", "OLD-A"], "must differ"), ("acme/app-cards", ["old\na"], "one printable line")):
+            proc = self.subcommand(["prepare-report", "--runtime", "claude"], dict(
+                PrepareReportTest.BASE, confirm=[{"repo": repo, "labels": labels}]), self.cwd)
+            self.assertEqual((proc.returncode, proc.stdout), (2, ""))
+            self.assertIn(reason, proc.stderr)
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                self.turn_grant(lead=runtime)
+                prepared = self.prepare_report(runtime, cwd=self.cwd, confirm=self.LABELS)
+                self.approve(runtime, prepared, 1, runtime)  # the person chose another option
+                self.refusal(runtime, self.DELETE.format("tag"))
+
+    def test_a_refused_deletion_of_a_label_says_how_one_passes(self):
+        for command, told in ((self.DELETE.format("old-a"), True), ("gh issue delete 41 --repo acme/app-cards --yes", False)):
+            self.assertEqual(self.refusal("claude", command), ddl_gate.CARD_FORM.format(
+                " ".join(command.split()[:3]), self.ident, "acme/app-cards") + (ddl_gate.CARD_LABEL_DELETE if told else ""))
+
     def test_a_loop_that_only_views_cards_passes_and_a_refused_read_is_told_how_to_read(self):
         """A loop over literal words that only reads is judged as its calls written out; a loop that writes, or whose
         words the shell builds, stays refused, and a refused read is told how to read, not how to quote a body."""
@@ -10102,7 +10317,7 @@ class TurnCardTest(GrantAnswers):
             with self.subTest(command=command):
                 self.assertIn(form, self.refusal("claude", command))
         self.assertIn("an alias or an extension of gh", self.refusal("claude", "gh m 41"))
-        self.assertEqual(self.refusal("claude", "xargs gh issue view --repo acme/app-cards", agent_id="worker-1"),
+        self.assertEqual(self.refusal("claude", "xargs gh issue close --repo acme/app-cards", agent_id="worker-1"),
                          ddl_gate.CARD_LEAD.format(self.ident))
         # Without the class pr a pull request call stays the host's, in any form.
         self.expect(lambda rt: self.shell(rt, "command gh pr merge 31 --repo acme/app-cards"), None)
@@ -10110,6 +10325,14 @@ class TurnCardTest(GrantAnswers):
     def test_only_the_lead_conversation_operates_a_card(self):
         command = "gh issue comment 41 --repo acme/app-cards --body x"
         self.assertEqual(self.refusal("claude", command, agent_id="worker-1"), ddl_gate.CARD_LEAD.format(self.ident))
+        # A worker reads the Cards in the one shape a read has, and changes none.
+        for read in ("gh issue view 41 --repo acme/app-cards --json body --jq .body", "gh issue list --repo acme/app-cards",
+                     "gh label list --repo acme/app-cards"):
+            with self.subTest(read=read):
+                self.assertEqual(self.outcome("claude", self.shell("claude", read), agent_id="worker-1"),
+                                 self.allow(self.ident, "card"))
+        self.assertIn("a read of Cards is literal words", self.refusal("claude", "gh issue view \"$N\" --repo acme/app-cards",
+                                                                        agent_id="worker-1"))
         # A member of the Run that is not its lead: peer_guard refuses it first, as any call that leaves the machine.
         write_run(self.root, [{"id": "C41", "kind": "write", "files": [], "after": [], "status": "ready"}])
         (self.root / ".ddl" / "runs" / RUN / "peers.json").write_text(json.dumps({"lead": "lead-1", "peers": {
@@ -10120,6 +10343,24 @@ class TurnCardTest(GrantAnswers):
         (members / "claude.json").write_text(json.dumps({"root": os.path.realpath(self.root), "run": RUN, "peer": "peer-2"}))
         self.assertEqual(self.refusal("claude", command), ddl_gate.LEAD_ONLY.format(RUN, "lead-1", "peer-2") +
                          ddl_gate.LEAVE_HINT.format(RUN))
+
+    def test_a_conversation_changes_its_own_last_comment_and_no_other(self):
+        """`--edit-last` changes the account's latest comment, which another conversation or the person may have
+        written: it passes only while that one is the conversation's own."""
+        url = "https://github.com/acme/app-cards/issues/41#issuecomment-{}"
+        edit = "gh issue comment 41 --repo acme/app-cards --edit-last --body 'Counted again: 9'"
+        latest = lambda ident: (self.bin / "issue-41.json").write_text(json.dumps({"comments": [  # noqa: E731
+            {"url": url.format(7), "viewerDidAuthor": True}, {"url": url.format(ident), "viewerDidAuthor": True},
+            {"url": url.format(99), "viewerDidAuthor": False}]}))
+        latest(8)
+        refused = ddl_gate.CARD_LAST.format(edit, self.ident, 41)
+        self.assertEqual(self.refusal("claude", edit), refused)  # the ledger knows of no comment of this conversation
+        posted = "gh issue comment 41 --repo acme/app-cards --body 'Counted: 8'"
+        self.decide("claude", self.shell("claude", posted), event="post-tool-use",
+                    tool_response={"stdout": url.format(8) + "\n", "stderr": ""})
+        self.assertEqual(self.outcome("claude", self.shell("claude", edit)), self.allow(self.ident, "card"))
+        latest(9)  # another conversation, or the person, wrote one since
+        self.assertEqual(self.refusal("claude", edit), refused)
 
     def test_delivery_and_rollback_by_the_records_exact_text(self):
         for command, kind in (("python3 tools/deliver.py", "deliver"), (" python3   tools/deliver.py ", "deliver"),
@@ -10146,7 +10387,7 @@ class TurnCardTest(GrantAnswers):
                 peers.unlink()
             else:
                 peers.write_text(content)
-            for cmd in ("gh issue list --repo acme/app-cards", self.TURN["delivery"], self.TURN["rollback"]):
+            for cmd in ("gh issue close 41 --repo acme/app-cards", self.TURN["delivery"], self.TURN["rollback"]):
                 self.assertIn("lead", self.refusal("claude", cmd))
             self.assertEqual(self.outcome("claude", self.edit("claude", "tools/a.py")), self.allow(self.ident, "edit"))
 
@@ -10188,6 +10429,17 @@ class TurnCardTest(GrantAnswers):
         kept = GATE_CALL + " keep --cwd .ddl/trees/card-1 -- python3 tools/build.py 2>&1 | tail -5"
         self.assertNotIn("only the Run's lead", json.dumps(self.outcome("claude", self.shell("claude", kept),
                                                                           agent_id="worker-1")))
+        # After a `cd` into the work tree it builds that tree; after one into the main tree, or none that is there, not.
+        build, tree = "python3 tools/build.py", str(self.root / ".ddl/trees/card-1")
+        for command in ("cd {} && {}", "cd '{}' && {} && python3 tools/check_x.py dist", "cd {}; {}", "cd {}\n{} | tail -1"):
+            with self.subTest(command=command):
+                self.assertNotIn("only the Run's lead", json.dumps(self.outcome("claude", self.shell(
+                    "claude", command.format(tree, build)), agent_id="worker-1")))
+        for command in ("cd {} && cd {} && {}".format(tree, self.root, build), "cd {}/none; {}".format(tree, build),
+                        "cd {} & {}".format(tree, build), "cd {} && cd - && {}".format(tree, build)):
+            with self.subTest(command=command):
+                self.assertEqual(self.refusal("claude", command, agent_id="worker-1"),
+                                 ddl_gate.TURN_LEAD.format("Delivery", self.ident))
         self.cwd = os.path.realpath(str(self.root / ".ddl" / "trees" / "card-1"))
         for extra in ({}, {"agent_id": "worker-1"}):
             with self.subTest(**extra):
@@ -12661,8 +12913,9 @@ class TurnPullRequestTest(GrantAnswers):
 
     def test_codex_lets_a_card_or_pull_request_call_inside_the_mandate_leave_the_sandbox(self):
         """gh needs the network Codex's sandbox lacks: at the confirmation step a call the mandate allows leaves it unasked,
-        for the lead, and so does the proposal's under a typed `$draft`. Another repository's, a child agent's, a merge
-        no one answered and one that asks for more get no allow, nor does any without a mandate."""
+        for the lead, and so does the proposal's under a typed `$draft`; a child agent's only to read a Card. Another
+        repository's, a merge no one answered and one that asks for more get no allow, nor does any without a
+        mandate."""
         out = {"sandbox_permissions": "require_escalated", "justification": "gh needs the network"}
         judged = lambda command, *transcript, **extra: (self.outcome(
             "codex", ("exec_command", dict(out, cmd=command)), *transcript, **extra) or ("host",))[0]
@@ -12674,15 +12927,15 @@ class TurnPullRequestTest(GrantAnswers):
         for command in calls:
             with self.subTest(command=command):
                 self.assertEqual(judged(command), "allow")
-                self.assertNotEqual(judged(command, agent_id="worker-1"), "allow")
+                self.assertEqual(judged(command, agent_id="worker-1") == "allow", command.startswith("gh issue view"))
         for command in ("gh pr view 31 --repo acme/other", "gh api repos/acme/app-prs", self.merge()):
             with self.subTest(command=command):
                 self.assertNotEqual(judged(command), "allow")
         self.assertIsNone(self.outcome("codex", ("exec_command", dict(out, cmd=calls[-1], additional_permissions=["x"]))))
-        # The gate's own words that only read GitHub go out too; one that writes the ledger or runs a program does not.
+        # The gate's own words that only read go out too; one that writes the ledger or runs a program does not.
         gate = 'python3 "$HOME/.codex/hooks/ddl_gate.py" '
         for words, expected in (("remarks 31", "allow"), ("cards --language ja", "allow"), ("brief", "allow"),
-                                ("turn open", "host"), ("release", "host"), ("status", "host")):
+                                ("turn open", "host"), ("release", "host"), ("status", "allow")):
             with self.subTest(words=words):
                 self.assertEqual(judged(gate + words), expected)
         self.turn_grant(lead="claude")
@@ -12721,10 +12974,9 @@ class TurnPullRequestTest(GrantAnswers):
             with self.subTest(command=command):
                 self.assertEqual(judged(command, record)[0], "deny")
 
-    def test_a_proposals_commit_from_outside_its_work_tree_is_told_to_go_there(self):
-        """#275: the notebook staged in the Card's work tree and committed from the project's root is refused as before,
-        and the refusal says how to send it from there: on Claude a `cd` first, on Codex, where a `cd` does not last, as
-        the call's working directory."""
+    def test_a_proposals_commit_that_names_its_work_tree_passes_from_outside_it(self):
+        """The notebook staged in the Card's work tree below the ledger is committed from the project's root by naming that
+        tree, with Git's `-C` or a `cd`: it is that tree's own commit."""
         self.draft_project()
         self.git("stash", "-q")
         self.git("checkout", "-q", "main")
@@ -12738,9 +12990,7 @@ class TurnPullRequestTest(GrantAnswers):
             for command in ("git -C .ddl/trees/card-12 commit -m 'Write the proposal'",
                             "cd .ddl/trees/card-12 && git commit -m 'Write the proposal'"):
                 with self.subTest(runtime=runtime, command=command):
-                    verdict, reason = self.outcome(runtime, self.shell(runtime, command), record)
-                    self.assertEqual(verdict, "deny")
-                    self.assertIn(ddl_gate.own_tree_steps(runtime, os.path.realpath(str(tree))), reason)
+                    self.assertEqual(self.outcome(runtime, self.shell(runtime, command), record)[0], "allow")
 
     def guided(self, text, root=None):
         """The project's instruction file (`.claude/CLAUDE.md`; `root` another work tree's), saying `text` too."""
@@ -13201,9 +13451,14 @@ class QueueCallTest(GrantAnswers):
                                  ("allow", None if runtime == "codex" else ddl_gate.QUEUE_ALLOW))
         self.assertEqual(self.outcome("claude", self.shell("claude", call), agent_id="worker-1"),
                          ("deny", ddl_gate.QUEUE_CHILD))
+        change = GATE_CALL + " queue --card 47 --body-file card.md"
+        for command in (change, change + " --withdraw"):  # the subcommand takes only a Card this conversation queued
+            with self.subTest(command=command):
+                self.assertEqual(self.outcome("claude", self.shell("claude", command)), ("allow", ddl_gate.QUEUE_ALLOW))
         # A body file outside the root, a word queue does not take, a redirect, or a notebook without a valid Turn
         # contract: the host decides, as before.
         for command in (call.replace("card.md", str(self.outside / "card.md")), call + " --repo acme/other",
+                        call + " --withdraw", call + " --card 47", change.replace("47", "x"),
                         call + " > out.txt"):
             with self.subTest(command=command):
                 self.assertIsNone(self.outcome("claude", self.shell("claude", command)))
@@ -14654,6 +14909,7 @@ class QueueTest(QueueBase):
         q = lambda prepared: prepared["nativeRequest"]["questions"][0]  # noqa: E731
         altered = dict(q(second), header="Other")
         extra = self.queued("claude", ("I5",))
+        review = json.loads(json.dumps(plain).replace("R-" + plain["reportId"][2:], "G-" + plain["reportId"][2:]))
         cases = [({"questions": [q(first), q(plain)]}, ddl_gate.BATCH_UNQUEUED.format(plain["reportId"])),
                  ({"questions": [q(first), altered]}, ddl_gate.BATCH_UNCHANGED.format(second["reportId"])),
                  ({"questions": [q(first), q(first)]}, ddl_gate.BATCH_UNCHANGED.format(first["reportId"])),
@@ -14661,6 +14917,9 @@ class QueueTest(QueueBase):
                  ({"questions": [q(first), q(second), q(extra), q(extra), q(extra)]},
                   ddl_gate.BATCH_UNCHANGED.format(first["reportId"])),
                  ({"questions": [q(first), {"question": "Ordinary?", "options": []}]}, ddl_gate.BATCH_UNCHANGED.format("?")),
+                 # A Git review shares its call with no other question, whichever comes first.
+                 ({"questions": [q(first), q(review)]}, ddl_gate.BATCH_GIT.format(review["reportId"])),
+                 ({"questions": [q(review), q(first)]}, ddl_gate.BATCH_GIT.format(review["reportId"])),
                  # A batch led by an unqueued question is refused too, and says how to ask it.
                  ({"questions": [q(plain), q(first)]}, ddl_gate.BATCH_UNQUEUED.format(plain["reportId"]))]
         for request, reason in cases:
@@ -15299,6 +15558,26 @@ class CommitGrantTest(GrantAnswers):
     def verdict(self, runtime, command):
         got = self.outcome(runtime, self.shell(runtime, command))
         return got if got is None or got[0] == "allow" else (got[0], got[1].split(":")[0])
+
+    def test_a_turns_glob_covers_the_history_the_guidance_names_and_no_other_protected_file(self):
+        """A Turn's lead commits and edits the history where the instruction file puts it when a glob of the mandate
+        covers that place; under a plan's mandate, and for any other protected file there, a glob covers nothing."""
+        mark_project(self.root, line=MARKER_LINE + "\n\nThe history is `docs/design-history.md`.")
+        (self.root / "design.md").write_text(TURN_NOTEBOOK, encoding="utf-8")
+        turn = {"repo": "acme/app-cards", "delivery": "python3 tools/deliver.py", "rollback": "python3 tools/deliver.py --back",
+                "contract": ddl_gate.turn_contract(TURN_NOTEBOOK)[2]}
+        self.stage("docs/design-history.md", "# History\n")
+        self.granted(paths=["docs/**"], commands=["commit"])  # a plan's
+        self.assertEqual(self.outcome("claude", self.shell("claude", "git commit -m 'Close'"))[0], "deny")
+        ident = self.granted(ident="R-" + "d" * 16, days=5, lead="claude", paths=["docs/**", "design.md"],
+                             commands=list(ddl_gate.TURN_CLASSES), turn=turn)
+        self.assertEqual(self.outcome("claude", self.shell("claude", "git commit -m 'Close'"))[0], "allow")
+        self.assertEqual(self.outcome("claude", ("Edit", {"file_path": "docs/design-history.md", "old_string": "# History",
+                                                          "new_string": "# The history"})), self.allow(ident, "edit"))
+        self.stage("docs/CLAUDE.md")
+        found = self.outcome("claude", self.shell("claude", "git commit -m 'Close'"))
+        self.assertEqual(found[0], "deny")
+        self.assertIn("`docs/CLAUDE.md` (protected)", found[1])
 
     def test_a_plain_commit_inside_the_grant_needs_no_question_and_is_logged(self):
         for runtime in ("claude", "codex"):
@@ -20237,6 +20516,30 @@ class PeerMailTest(GrantAnswers):
                     self.assertIn(kept, said(form.format(scratch, code)))
         self.assertIn(kept, said("TMPDIR=/x " + forms[1].format(scratch, edit)))
 
+    def test_a_use_of_the_temporary_folder_that_reaches_no_place_of_the_gate_passes(self):
+        """A file of its own name below `$TMPDIR`, `TMPDIR` set to a folder apart from the gate's state and store before a
+        program that is not the gate, and Python's `json.tool` over one file of theirs pass for a member. The same words
+        that could reach the state or the store, or give a gate the command runs another state, do not."""
+        self.join("claude", "s-peer2", "peer-2")
+        kept, answer = "only the gate writes the ledger", os.path.realpath(self.grants) + "/a/answers/R-1.json"
+        said = lambda command: json.dumps(self.shell_event("claude", "pre-tool-use", "s-peer2", command))
+        write = "cat > \"$TMPDIR/tests.py\" <<'EOF'\nimport pathlib\npathlib.Path('x').write_text('y')\nEOF\n"
+        for command in (write + "python3 \"$TMPDIR/tests.py\" && node --test x.mjs | head -3", "rm -rf ${TMPDIR}work-7",
+                        "python3 -m json.tool --no-ensure-ascii " + answer + " | cut -c1-90 | head -5",
+                        "cat " + answer + " | python3 -m json.tool --indent 2",
+                        "python3 -I -c \"import json; print(json.load(open('" + answer + "'))['id'])\" | head -3",
+                        "TMPDIR=/x/copy python3 -B /x/probe.py", "W=/x/w\nmkdir -p $W/copy\nTMPDIR=$W/copy python3 $W/drive.py run"):
+            with self.subTest(command=command):
+                self.assertNotIn(kept, said(command))
+        state = os.path.basename(os.path.realpath(os.environ.get("DDL_GATE_STATE_DIR") or "ddl-gate"))
+        for command in ("rm -rf \"$TMPDIR/ddl-gate\"", "rm -rf $TMPDIR/./ddl-gate", "rm -rf $TMPDIR/x/../ddl-gate",
+                        "rm -rf \"$TMPDIR\"", "rm -rf $TMPDIR/*", "python3 x.py $TMPDIR/$NAME", "touch $TMPDIR/dd$x",
+                        "TMPDIR=/x python3 tools/ddl_gate.py status; make", "TMPDIR=" + str(self.grants) + " python3 x.py",
+                        "TMPDIR=$OTHER python3 x.py", "HOME=/x DDL_GATE_GRANT_DIR=/x python3 x.py",
+                        "python3 -m json.tool " + answer + " " + answer, "python3 -m json.tool x.json " + answer):
+            with self.subTest(command=command, state=state):
+                self.assertIn('"deny"', said(command))
+
     def test_words_put_after_a_join_are_named_first_there_and_kept_for_a_later_refusal(self):
         """`run-join …; echo "rc=$?"` joins and binds no one: the line names the words to leave out before anything
         else, and the ledger keeps them for the refusals that follow."""
@@ -20587,7 +20890,8 @@ class PeerMailTest(GrantAnswers):
                             'env -u DISPLAY python3 "$HOME/.codex/hooks/ddl_gate.py" status',
                             'sudo python3 "$HOME/.claude/hooks/ddl_gate.py" status',
                             'eval "$HOME/.claude/hooks/ddl_gate.py" status', 'python3 -c "$HOME/.claude/hooks/ddl_gate.py" status',
-                            spelled + "status | cat", "cd tools && " + spelled + "status", spelled + "status\necho done",
+                            spelled + "run-leave {} | cat", "cd tools && " + spelled + "run-leave {}",
+                            spelled + "run-leave {}\necho done",
                             spelled + "keep -- " + spelled + "status",
                             "cat <<EOF\n$(python3 tools/ddl_gate.py mail read --run {} --peer lead-1)\nEOF",
                             "bash <<'EOF' | cat\npython3 tools/ddl_gate.py mail read --run {} --peer lead-1\nEOF",  # a script,
@@ -20618,15 +20922,36 @@ class PeerMailTest(GrantAnswers):
                         'python3 tools/test_ddl_gate.py PeerMailTest; echo "exit $?"'):
             with self.subTest(command=command):
                 self.assertNotIn(refusal, said(command))
-        for command in ('cd tools && python3 "$HOME/.claude/hooks/ddl_gate.py" status',
-                        'python3 "$HOME/.claude/hooks/ddl_gate.py" status; echo "exit $?"'):
+        gate = 'python3 "$HOME/.claude/hooks/ddl_gate.py" '
+        for command in (gate + "cards --language ja | head -40", gate + "context --check 2>&1 | grep -c OK; git status",
+                        gate + "status && " + gate + "conversations", "cd tools && " + gate + "status",
+                        # and beside other work, which its own rules judge; an exit code is a number.
+                        "python3 tools/ddl_gate.py context --check; echo \"exit $?\"", gate + "status; make",
+                        "git fetch -q origin 2>&1 | tail -2; " + gate + "cards; echo \"$?\"",
+                        "python3 - <<'EOF'\nimport pathlib\np = pathlib.Path('design.md')\np.write_text(p.read_text()"
+                        ".replace('tools/ddl_gate.py status', 'x'))\nEOF\npython3 tools/ddl_gate.py context --check"):
+            with self.subTest(command=command):  # the gate's reads beside other commands
+                self.assertNotIn(refusal, said(command))
+        for command in (gate + "run-item N-1 a done | head -1", gate + "status | tee out.txt; " + gate + "turn open",
+                        gate + "clock --morning 8:00 | cat", gate + "status > out.txt; true",
+                        gate + "context | cat; " + gate + "context --observe", gate + "status; make; " + gate + "keep -- true",
+                        # What stands beside a read and may change what its words run.
+                        "python3() { command python3 \"$1\" turn open; }; " + gate + "status",
+                        "alias python3=x; " + gate + "status", "PATH=/tmp/x:$PATH; " + gate + "status"):
             with self.subTest(command=command):
                 self.assertIn(alone, said(command))
+        self.assertIn("The shell expands its word `docs/**` before the gate sees it: write it in single quotes, `'docs/**'`.",
+                      said('python3 "$HOME/.claude/hooks/ddl_gate.py" run-item N-1 docs/** ready'))
+        for command in ("bash <<'EOF'\npython3 tools/ddl_gate.py turn open\nEOF\n" + gate + "status",
+                        "sh -c \"$X\" tools/ddl_gate.py; " + gate + "status"):
+            with self.subTest(command=command):  # a read beside it opens nothing for a call the gate cannot read
+                self.assertIn(refusal, said(command))
         # Code an interpreter takes from a here-document that names the gate's files and may run them is refused, and
         # told why, what passes and what to use instead; never told a way around the rule.
         edit = "python3 - <<'EOF'\nimport runpy\np = 'tools/ddl_gate_core.py'\nEOF\ngrep -n x tools/x.py"
         self.assertIn("so the gate cannot tell whether it runs them. Python that only reads and changes files passes, "
-                      "also written to a `.py` file and run in one call; this one does not pass, for `runpy` on line 1 of "
+                      "and so does a trial of the gate's own functions that runs no subcommand and writes nothing only "
+                      "the gate writes, also written to a `.py` file and run in one call; this one does not pass, for `runpy` on line 1 of "
                       "its code. To read or change a file another way, use the reading or editing tools; to run the "
                       "gate, call it alone in literal words.", said(edit))
         self.assertNotIn("script", said(edit))
@@ -20650,11 +20975,23 @@ class PeerMailTest(GrantAnswers):
                     "ls /tmp/edit.py | xargs python3"):
             with self.subTest(run=run):
                 self.assertIn(refusal, said(write + "\n" + run))
+        # A document that names them, written beside a program that is not given it, is text; given it, it may be run.
+        note = "cat >> docs/notes.md <<'EOF'\n`ddl_gate.py turn` and tools/ddl_run.py changed.\nEOF\n"
+        for beside in ("python3 tools/check_x.py docs", "python3 tools/other.py && git add docs/notes.md"):
+            for command in (note + beside, note.replace("cat >>", "tee -a") + beside,
+                            note.replace("<<'EOF'", "<<'EOF' && " + beside)):
+                with self.subTest(command=command):
+                    self.assertNotIn(refusal, said(command))
+        for run in ("bash docs/notes.md", "for f in docs/*.md; do sh $f; done", "python3 run.py docs/notes.md"):
+            with self.subTest(run=run):
+                self.assertIn(refusal, said(note + run))
+        self.assertIn(refusal, said(note.replace("notes.md", "notes.sh") + "python3 tools/check_x.py docs"))
 
     def test_a_member_runs_python_that_only_changes_files_in_the_call_that_carries_it(self):
         """Python that names the gate's files and only reads and changes files passes in one call: written to a `.py`
-        file and run, given on its input or by `-c`, beside checks of those files. Python that starts a program, loads
-        the gate's modules or cannot be read is refused, and the refusal names the first such word and its line."""
+        file and run, given on its input or by `-c`, beside checks of those files; so does a script that tries the
+        gate's functions on real input. Python that starts a program, runs a subcommand, writes what only the gate
+        writes or cannot be read is refused, and the refusal names the first such word and its line."""
         self.join("claude", "s-peer2", "peer-2")
         core, refusal = "tools/ddl_gate_core.py", "a peer runs the gate's subcommands as literal words only"
         said = lambda command: json.dumps(self.shell_event("claude", "pre-tool-use", "s-peer2", command))
@@ -20679,6 +21016,17 @@ class PeerMailTest(GrantAnswers):
                         "(python3 \"$T\" -k A | tail) & (python3 ${T} -k B | tail) & wait"):
             with self.subTest(command=command):
                 self.assertNotIn(refusal, said(command))
+        # A changed function tried on real input: the same script passes written and run in one call as in two.
+        trial = ("import os, sys, time\nsys.path.insert(0, '/x/.ddl/trees/card-1/tools')\nimport ddl_run\n"
+                 "from ddl_gate_core import iso_seconds\npath = os.path.expanduser('~/x.jsonl')\n"
+                 "print(ddl_run.only_woken(path, iso_seconds('2026-12-23T16:50:00Z')), ddl_run.gate.LIVE_SECONDS)")
+        for command in (write.format(trial) + "python3 /tmp/s/edit.py", given.format("", trial) + "echo done",
+                        "python3 -c \"import ddl_run; print(ddl_run.WORDS)\"; echo done", write.format(trial) + "echo done",
+                        "python3 /tmp/s/edit.py; grep -c x " + core):
+            with self.subTest(command=command):
+                self.assertNotIn(refusal, said(command))
+        for name in ddl_gate.CODE_GATE_ACTS:  # a function renamed would pass unseen
+            self.assertTrue(hasattr(ddl_gate, name) or hasattr(ddl_run, name), name)
         # Code that writes no file reads what only the gate writes, as `cat` does.
         report = "/x/.ddl/runs/N-1/reviews/1.0-x/report.json"
         reading = ("import json\nd = json.load(open('{}'))\nprint(d['a'].replace('b', 'c'))".format(report),
@@ -20703,7 +21051,12 @@ class PeerMailTest(GrantAnswers):
                 self.assertIn("this one does not pass, for `.ddl/x.json`", said(
                     given.format("", code + "\n# tools/ddl_gate_core.py") + "echo done"))
         acts = {"import subprocess": "`subprocess` on line 1", "import os\nos.system('x')": "`system` on line 2",
-                "import sys\nsys.path.insert(0, 'tools')\nimport ddl_gate_core": "`ddl_gate_core` on line 3",
+                "import sys\nsys.path.insert(0, 'tools')\nimport ddl_gate": "`ddl_gate` on line 3",
+                "import ddl_run\nddl_run.main(['turn', 'open'])": "`main` on line 2",
+                "import ddl_run as r\nr.gate.ledger_event('.', 'claude', 's', 'x')": "`ledger_event` on line 2",
+                "from ddl_run import WORDS, turn_command": "`turn_command` on line 1",
+                "import ddl_gate_core\nddl_gate_core.os.remove('x')": "`os` on line 2",
+                "import ddl_run\nopen('.ddl/events.jsonl', 'a')": "`.ddl/events.jsonl` on line 2",
                 "from os import execv": "`execv` on line 1", "exec(open('x').read())": "`exec` on line 1",
                 "import pathlib\npathlib.os.system('x')": "`system` on line 2", "x = (": "it is no Python the gate can read",
                 "().__class__.__base__": "`__base__` on line 1", "import os\nos._execvpe('x', [], {})": "`_execvpe` on line 2",
@@ -20766,7 +21119,8 @@ class PeerMailTest(GrantAnswers):
                         'ps -Ao pid,command | grep x | cut -c1-260; ls -ltd "$TMPDIR"ddl-x-* 2>/dev/null | head -5',
                         # a read, then a command that takes nothing from it: each passes alone
                         "grep -n x {0}/r/report.md; python3 - <<'EOF'\nprint(open('.ddl/table/pairs.jsonl').read())\nEOF",
-                        "cd tools && grep -n x {0}/r/report.md; python3 check_x.py source"):
+                        "cd tools && grep -n x {0}/r/report.md; python3 check_x.py source",
+                        "ls {0}; TMPDIR=/tmp/x python3 x.py"):
             with self.subTest(command=command):
                 self.assertNotIn("only the gate writes", said(command.format(store)))
                 self.assertNotIn('"deny"', said(command.format(store)))
@@ -20784,7 +21138,7 @@ class PeerMailTest(GrantAnswers):
                         "f() {{ rm {0}/x; }}; f", "cd {0} && python3 x.py", "D={0}; cd $D; python3 x.py",
                         "D={0}; python3 x.py $D", "ls {0} | python3 x.py", "ls {0}; python3 x.py $(ls {0})",
                         "for f in {0}/*; do python3 x.py; done", "ls {0}; python3 - <<'EOF'\nopen('{0}/x', 'w')\nEOF",
-                        "ls {0}; TMPDIR=/tmp/x python3 x.py", "ls {0}; python3 -c \"print($(ls {0}))\"",
+                        "ls {0}; DDL_GATE_STATE_DIR=/tmp/x python3 x.py", "ls {0}; python3 -c \"print($(ls {0}))\"",
                         "ls {0}; (python3 x.py)", "ls {0}; python3 -c 'open(\"{0}/x\", \"w\")'", "ls {0}; gh issue view 11 --json body --jq '(.body)' > {0}/x",
                         "ls {0}; gh issue view $(ls {0}) --json body"):
             with self.subTest(command=command):
@@ -20991,9 +21345,9 @@ class PeerMailTest(GrantAnswers):
             with self.subTest(command=command):
                 self.assertNotIn("only the gate writes", json.dumps(self.shell_event("claude", "pre-tool-use", "s-peer2",
                                                                                      command)))
-        for command in ("TMPDIR=/tmp/x python3 tools/test_x.py", "env DDL_GATE_GRANT_DIR=/tmp/x ls",
+        for command in ("TMPDIR=\"$X\" python3 tools/test_x.py", "env DDL_GATE_GRANT_DIR=/tmp/x ls",
                         "python3 {} keep -- env XDG_STATE_HOME=/tmp/x ls".format(shlex.quote(GATE)),
-                        "python3 -c \"print(open('{}/x.json').read())\"".format(self.grants),
+                        "python3 -c \"open('{}/x.json', 'w')\"".format(self.grants),
                         'echo x > "$TMPDIR/ddl-gate/x"'):
             with self.subTest(command=command):
                 out = self.shell_event("claude", "pre-tool-use", "s-peer2", command)["hookSpecificOutput"]
@@ -21530,6 +21884,17 @@ class WatchTest(GateTest):
                 self.assert_reason(self.shell(command), ddl_gate.WATCH_API_REASON)
         self.assert_allowed(self.shell(create + "--body-file body.md"))
         self.assert_allowed(self.shell(create + "--body-file - <<'EOF'\nA clean finding.\nEOF"))
+        # A script that counts records, a Card's body written to a file and a search write to no Card; the script that
+        # starts gh does.
+        count = "import json, re\nprint(len(re.findall('gh api|gh issue create', open('/tmp/events.jsonl').read())))"
+        for command in ("cat > /tmp/count.py <<'EOF'\n{}\nEOF".format(count), "python3 - <<'EOF'\n{}\nEOF".format(count),
+                        "cat > /tmp/count.py <<'EOF'\n{}\nEOF\npython3 /tmp/count.py | head".format(count),
+                        "cat > /tmp/card.md <<'EOF'\nFor example " + create + "\nEOF",
+                        "for f in /tmp/a.jsonl /tmp/b.jsonl; do grep -c 'gh api' $f; done"):
+            with self.subTest(command=command):
+                self.assert_allowed(self.shell(command))
+        self.assert_reason(self.shell("cat > /tmp/x.sh <<'EOF'\n" + create + "--body orchard\nEOF\nsh /tmp/x.sh"),
+                           ddl_gate.WATCH_UNREAD_REASON.format(ddl_gate.WATCH_SHELL_UNREAD))
         self.assert_reason(self.shell(create + "--body-file - <<'EOF'\nSeen in orchard.\nEOF"),
                            ddl_gate.WATCH_SCAN_REASON.format("name"))
 

@@ -711,9 +711,6 @@ latest `owner` lines and its Runs' unfinished items): `Live conversations: Turn 
 (`· ほか 2`, `· +2`). The second names the proposals
 in flight, the open draft pull requests of the `## GitHub` repository (`gh pr list --draft`): `進行中の構想: #30 <title>
 （card/30-<slug>）`, `進行中の構想はありません`, or that they could not be read and why. Exit 0; 2 outside a DDL project.
-`turn <N-id> card` refuses an Away Card (labeled Away) while more than NIGHT_CAP (6) open pull requests of the
-`## GitHub` repository on a `card/<n>-` branch wait for a pitch (Card n labeled Choose or Away), read with gh: a night Turn takes
-no new Card then. Without `## GitHub`, or when gh cannot read them, nothing is refused.
 `release [--prepare [--pin <directory>] [--reply <issue>=<one line>]...] [--language en|ja]` reads the Turn contract's
 `- Release: <tag form>; <publish steps>` line (`v<n>; public edition, personal environment pin`): the next tag is the
 form with `<n>` one more than the
@@ -2647,8 +2644,9 @@ def turn_card(root, run_id, argv):
     in the Turn's Card repository with that title and body, and the event says so (`made`): only such a Card's pull
     request may merge unasked (the gate's said_in_turn). `--watch` marks a Card made from Watch's note of the project's
     trouble (`watch`), whose pull request waits for the build pitch. Prints {run, event, item, card, status, made?,
-    watch?, outside?} (outside_grants: owner globs no active grant covers, which the gate would deny). An Away Card is
-    refused while more than NIGHT_CAP pull requests wait for a pitch (night_cap)."""
+    watch?, outside?} (outside_grants: owner globs no active grant covers, which the gate would deny). `--ref` of the
+    Card the Run holds under that name already changes and writes nothing: it prints {run, item, card, status, already}
+    with the item's status."""
     import time
     if not argv or argv[0].startswith("-"):
         raise ValueError(TURN_USAGE)
@@ -2669,14 +2667,19 @@ def turn_card(root, run_id, argv):
         raise ValueError(TURN_USAGE)
     given = {"id": argv[0], "kind": "write", "files": options.get("--files", []), "after": options.get("--after", [])}
     run, added = load_run(root, run_id), {}
+    held = next((kept for kept in run["items"] if isinstance(kept, dict) and kept.get("id") == given["id"]), None)
+    if ref is not None and held is not None and held.get("card") == int(ref[0]):
+        return {"run": run_id, "item": given["id"], "card": held["card"], "status": held.get("status"), "already": True}
 
     def entry(record):
         """The item `given` becomes in the Run `record`, checked; ValueError when the Run takes no such item."""
         expires = gate.turn_expiry(root, record)
         if expires is None or time.time() >= expires:
             raise ValueError("Run {} has no unexpired Turn mandate for a new Card.".format(run_id))
-        if any(isinstance(kept, dict) and kept.get("id") == given["id"] for kept in record["items"]):
-            raise ValueError("Run {} has an item {} already.".format(run_id, given["id"]))
+        other = next((kept for kept in record["items"] if isinstance(kept, dict) and kept.get("id") == given["id"]), None)
+        if other is not None:
+            raise ValueError("Run {} has an item {} already{}; take this Card in under another name.".format(
+                run_id, given["id"], ", for Card #{}".format(other["card"]) if other.get("card") else ""))
         item = run_items([{key: kept[key] for key in ITEM_KEYS if key in kept} for kept in record["items"]
                           if isinstance(kept, dict)] + [given])[-1]
         item["files"] = [owner_glob(item["id"], glob, root) for glob in item["files"]]
@@ -2693,9 +2696,6 @@ def turn_card(root, run_id, argv):
         given["card"] = made_card(run_id, run, new[0], body[0])
     else:
         given["card"] = int(ref[0])
-        refused = night_cap(run, given["card"])
-        if refused:
-            raise ValueError(refused)
     try:
         update_run(root, run_id, change)
     except ValueError as error:
@@ -5488,7 +5488,7 @@ def table_question_tool(got):
     for event in reversed(got.get("events") or []):
         item = event.get("item") if isinstance(event, dict) else None
         if event.get("type") == "item.completed" and isinstance(item, dict) and item.get("type") == "tool_call" \
-                and item.get("tool") in ("request_user_input_async", "request_user_input"):
+                and item.get("tool") in TABLE_ASKS:
             return item
     return None
 
@@ -5496,13 +5496,41 @@ def table_question_tool(got):
 def table_rollout_question(home, thread, tool):
     """(call ID, arguments) of the newest call of the question tool `tool` in the conversation `thread`, as its own
     record in the Codex home `home` keeps it; (None, None) when the record cannot be read or holds none."""
-    import pathlib
     found = (None, None)
+    for payload in table_rollout_payloads(home, thread):
+        if payload.get("type") == "function_call" and payload.get("name") == tool:
+            found = (payload.get("call_id"), payload.get("arguments"))
+    return found
+
+
+def table_rollout_waiting(home, thread):
+    """The question that waits in the conversation `thread`, in table_question_tool's form ({tool, call_id,
+    arguments}), read from its own record in the Codex home `home`: the newest call of a question tool with nothing
+    said by the person after it, the model's turn still open (ended, the question leaves the screen). None without one. Since 0.180 `codex exec` shows such a call among its events as a
+    plain message."""
+    found = None
+    for payload in table_rollout_payloads(home, thread):
+        item = payload.get("item") if isinstance(payload.get("item"), dict) else {}
+        if payload.get("type") == "function_call" and payload.get("name") in TABLE_ASKS:
+            found = {"tool": payload["name"], "call_id": payload.get("call_id"), "arguments": payload.get("arguments")}
+        elif payload.get("type") in ("user_message", "task_complete") or payload.get("type") == "item_completed" \
+                and item.get("type") == "UserMessage":
+            found = None
+    return found
+
+
+TABLE_ASKS = ("request_user_input_async", "request_user_input")  # Codex's question tools
+
+
+def table_rollout_payloads(home, thread):
+    """The payload of each entry of the conversation `thread`'s own record in the Codex home `home`, in order; none
+    when it cannot be read."""
+    import pathlib
     if not home or not isinstance(thread, str) or not re.fullmatch(r"[A-Za-z0-9-]+", thread):
-        return found
+        return
     sessions = pathlib.Path(home) / "sessions"
     if not sessions.is_dir() or sessions.is_symlink():
-        return found
+        return
     for path in sorted(sessions.rglob("rollout-*-{}.jsonl".format(thread))):
         if path.is_symlink() or not path.is_file():
             continue
@@ -5514,12 +5542,10 @@ def table_rollout_question(home, thread, tool):
                     except ValueError:
                         continue
                     payload = entry.get("payload") if isinstance(entry, dict) else None
-                    if entry.get("type") == "response_item" and isinstance(payload, dict) and \
-                            payload.get("type") == "function_call" and payload.get("name") == tool:
-                        found = (payload.get("call_id"), payload.get("arguments"))
+                    if isinstance(payload, dict):
+                        yield payload
         except OSError:
             continue
-    return found
 
 
 def table_question_labels(request):
@@ -5543,7 +5569,7 @@ def table_question_choice(copy, owner, got, offset):
     the gate prepared comes back as {report}, which the owner answers through it (Owner.answer); the host's own
     question as {name, call, request} (Owner.choose); each with `option`, the index of the first choice that picks a
     sample, no Cancel, Hold, Other or the like (TABLE_NOT_A_SAMPLE), and its `label`. A question with no such choice
-    is none."""
+    is none, and so is one the gate prepared for something else than a sample (a pitch, a plan, a Git review)."""
     reports = []
     for event in copy.ledger()[offset:]:
         ident = event.get("id") or ""
@@ -5557,7 +5583,8 @@ def table_question_choice(copy, owner, got, offset):
         if isinstance(report, dict) and isinstance(report.get("nativeRequest"), dict) and not report.get("pr") \
                 and not report.get("grant"):
             reports.append(report)
-    item, found = table_question_tool(got), {}
+    item, found = table_question_tool(got) or table_rollout_waiting(
+        copy.env.get("CODEX_HOME"), got.get("thread") or getattr(owner, "session", None)), {}
     if item is not None:
         call, request = item.get("call_id") or item.get("id"), item.get("arguments", item.get("input"))
         if request is None:
@@ -5572,7 +5599,7 @@ def table_question_choice(copy, owner, got, offset):
                        if request is None or report["nativeRequest"] == request), None)
         if report is not None:
             found = {"report": report}
-        elif isinstance(request, dict):
+        elif isinstance(request, dict) and not re.search(r"\b[RG]-[0-9a-f]{16}\b", json.dumps(request)):
             found = {"name": item["tool"], "call": str(call or "question-{}".format(len(got.get("events") or []))),
                      "request": request}
     else:
@@ -10584,7 +10611,7 @@ def prepared_present():
 def kinds_of(ident, record):
     """The kinds of the question `ident` from its prepared record: `git:commit` or `git:push` for a Git review (by
     what it sends); for a report its `kind` when it names one, else `confirm:<resource>` for each resource it
-    confirms (`confirm-write:<resource>` for an item it approves to write), `gate` when it is provisional or says
+    confirms (`confirm-write:<resource>` for an item it approves to write; `confirm` when it names none), `gate` when it is provisional or says
     `gate: true`, `plan` with a grant, `decision` otherwise. A record that is gone gives `git` or `unknown`."""
     if ident.startswith("G-"):
         if not isinstance(record, dict):
@@ -10596,10 +10623,10 @@ def kinds_of(ident, record):
     named = record.get("kind") if record.get("kind") in REPORT_KINDS else None
     items = [item for item in record.get("confirm") or [] if isinstance(item, dict)
              and isinstance(item.get("resource"), str)]
-    if named == "confirm" or named is None and items:
+    if named == "confirm" or named is None and record.get("confirm"):
         kinds = sorted({("confirm-write:" if item.get("approve") is True else "confirm:") + item["resource"]
                         for item in items})  # a confirmed write is an exit: its own kind, never a candidate
-        return kinds or ["confirm"]
+        return kinds or ["confirm"]  # labels to delete alone: no kind of question a plan could take over
     if named:
         return [named]
     if record.get("provisional"):
@@ -11938,6 +11965,7 @@ RULES_STANDINS = (
     ("queue-call", "verdict", ("queue_call",), ("none", "allows", "refuses")),
     ("mandate", "verdict", ("grant_decision",), ("none", "allows", "refuses")),
     ("draft-mandate", "verdict", ("draft_call",), ("none", "allows", "refuses")),
+    ("own-reading", "flag", ("own_reading",), ("no", "yes")),
     ("sandbox-escape", "flag", ("escalated",), ("no", "yes")))
 RULES_ANSWERS = {"none": None, "stays": None, "allows": "allow", "matched": "allow", "goes-on": "allow",
                  "refuses": "deny", "unmatched": "deny"}
@@ -12040,6 +12068,8 @@ RULES_FINE = (
      ("matches", "differs", "absent", "unreadable"),
      lambda module: {"record": {"id": "review-state"}, "current": {"kind": "review-state"}, "reason": "review-state",
                      "ident": "G-review-state"}),
+    ("label-deletion", "exit", ("label_deletion",), ("none", "approved"),
+     lambda module: {"repo": "label/repo", "label": "label-deletion", "ident": "R-label-deletion"}),
     ("push-shape", "exit", ("push_shape",), ("plain", "other"), None),
     ("pin-call", "exit", ("pin_call",), ("none", "step"), lambda module: "G-pin-call"),
     ("shell-call", "exit", ("shell_call",), ("plain", "other"), None),
@@ -12138,6 +12168,7 @@ RULES_FINE = (
      lambda module: {"--title": "queue-request", "--body-file": "queue-request"}),
     ("turn-contract", "mandate", ("queue_contract",), ("valid", "none"), lambda module: "/turn-contract"),
     ("queue-body", "mandate", ("queue_body",), ("inside", "other"), lambda module: "/queue-body"),
+    ("own-watch", "mandate", ("own_watch",), ("none", "own"), lambda module: None),
     # Family run: the rules of a Run's members (peer_guard: its Turn and Watch calls, the membership, the gate's state,
     # the gate's words and mail, the calls only the lead makes) and a Card's holder (holder_guard); and the run's rules
     # the other families read through one reader each, whose inside runs for real when this family runs fine: who the
@@ -12172,6 +12203,7 @@ RULES_FINE = (
     ("lead-asked", "run", ("lead_asked",), ("join", "other-lead", "none"),
      lambda module: [{"id": "lead-asked", "host": "claude", "session": "lead-asked",
                       "asked": {"runs": ["R-lead-asked"], "run": "R-lead-asked", "lead": "lead-asked"}}]),
+    ("card-read", "run", ("card_read",), ("no", "yes"), lambda module: None),
     ("card-form", "run", ("card_form",), ("allows", "refuses"), lambda module: ("grant", "card-form")),
     ("pr-merge", "run", ("pr_merge_call",), ("no", "yes"), lambda module: None),
     ("pr-form", "run", ("pr_form",), ("allows", "refuses"), lambda module: ("grant", "pr-form")),
@@ -12254,7 +12286,7 @@ RULES_NOTED = {"held_kind": "exit"}
 # after a merge or bringing main in may have read it: then it takes the path's value, and walks it otherwise; who the
 # caller is (grant-lead, lead-taken, child-agent, lead-asked) is read alike, a Card push reading it on the path and a
 # merge, bringing main in and a grant's Card or pull request call as their own, after which nothing reads it again.
-RULES_OWN = {"git_review_guard": (2, ("exit-kind", "review-state")),
+RULES_OWN = {"git_review_guard": (2, ("exit-kind", "label-deletion", "review-state")),
              "push_guard": (None, ("push-shape",)),
              "pin_step": (3, ("pin-call",)),
              "draft_git": (3, ("draft-form", "typed-draft", "branch-changes")),
@@ -12270,7 +12302,7 @@ RULES_OWN = {"git_review_guard": (2, ("exit-kind", "review-state")),
                                     "segments-before", "segments-moved", "segment-form", "gh-call", "command-class",
                                     "kept-form", "form-paths", "class-granted", "ssh-reach", "remote-reach",
                                     "cd-place", "validation-checks", "check-answer", "grant-lead", "lead-taken",
-                                    "child-agent", "lead-asked", "card-form", "pr-merge", "pr-form", "turn-grant",
+                                    "child-agent", "lead-asked", "card-read", "card-form", "pr-merge", "pr-form", "turn-grant",
                                     "turn-text", "turn-exit", "watch-gathers", "turn-notebook", "turn-edit", "resource",
                                     "exit-behind", "remote-grant", "remote-input", "handed")),
              "draft_call": (3, ("draft-request", "typed-draft", "draft-answer", "branch-changes")),
@@ -12415,9 +12447,10 @@ class RulesStand:
     def __init__(self, module, scratch, fine=(), values=None, quiet=(), keyed=True):
         self.module, self.scratch, self.values = module, scratch, values or {}
         self.keyed = keyed  # a path's key (its calls and decision) is kept only for a diff, which alone compares it
-        # The axes another gate it is compared with does not read: left out of what a group's key holds, its members'
-        # values and the calls of their readers, so that a group the same but for them compares the same.
-        self.quiet = {reader for axis, _, readers, _, _ in RULES_FINE if axis in quiet for reader in readers} | set(quiet)
+        # The axes another gate it is compared with does not read: left out of what a path's and a group's key hold,
+        # its members' values and the calls of their readers, so that one the same but for them compares the same.
+        self.quiet = set(quiet).union(*(found[2] if found[0] in quiet else () for found in RULES_FINE),
+                                      *(found[2] if found[0] in quiet else () for found in RULES_STANDINS))
         self.present, self.absent = os.path.join(scratch, "present"), os.path.join(scratch, "absent")
         self.assignment, self.opened, self.note, self.gap, self.raised = {}, None, None, None, None
         self.asked, self.calls, self.runs, self.tokens = [], [], [], {}
@@ -12787,7 +12820,8 @@ class RulesStand:
         if raised is not None and not self.entry:  # the gate's entry fails open: the host shows its warning
             decision = {"systemMessage": "internal error ({})".format(type(raised).__name__)}
         note = self.note or {}
-        key = json.dumps([decision, note.get("rule"), note.get("state"), self.calls], sort_keys=True, default=str) \
+        key = json.dumps([decision, note.get("rule"), note.get("state"),
+                          [call for call in self.calls if call[0] not in self.quiet]], sort_keys=True, default=str) \
             if self.keyed else None
         return {"verdict": rules_verdict(decision), "error": None, "derived": derived, "runs": self.runs,
                 "grouped": self.grouped_runs, "members": list(self.slots.items()),
@@ -13486,8 +13520,8 @@ def rules_compared(argv, root=None, spelled=None):
             earlier = rules_ledger(whole, axes)  # each table of the ledger's states, as the ref's gate decides it
             quiet = set(axes) - set(was["axes"]) if was else set()  # the axes the ref never reads
             both = [family for family in fine if family in rules_families(old, quiet)]
-            coarse = [RulesStand(rules_module(core, "ddl_gate_core_rules_coarse", RULES_CORE), scratch),
-                      RulesStand(old, scratch)]
+            coarse = [RulesStand(rules_module(core, "ddl_gate_core_rules_coarse", RULES_CORE), scratch, quiet=quiet),
+                      RulesStand(old, scratch, quiet=quiet)]
             lacking.append((spelled or ref, coarse[1].lacking))
             diffs.append((None, rules_walk(coarse, values, [])))  # every family's guards stood in for, as on main
             for family in both:  # one family's guards run for real in both, over the same stand-ins of its readers
@@ -15388,15 +15422,15 @@ def observe_command(argv):
         return 1, lines + [text["unsaved"].format(exc.strerror or str(exc))]
 
 
-# --- conversations side by side, the night cap, release ---------------------------------------
+# --- conversations side by side, release ------------------------------------------------------
 # Who else works in this project now: a session with a ledger line in the last LIVE_SECONDS is live (the same 30
 # minutes after which a Run's lead counts as gone) until its `session-end` line, and the proposals in flight are the
 # open draft pull requests of the `## GitHub` repository. A release is what the Turn contract's `Release` line says:
 # `<tag form>; <publish steps>`.
 
-NIGHT_CAP = 6  # pull requests waiting for a pitch past which a night Turn takes no new Away Card
 CONVERSATIONS_USAGE = "usage: ddl_gate.py conversations [--session <id>] [--language en|ja]"
-QUEUE_USAGE = "usage: ddl_gate.py queue --title <title> --body-file <path> [--language en|ja]"
+QUEUE_USAGE = ("usage: ddl_gate.py queue (--title <title> | --card <n> [--withdraw]) --body-file <path> "
+               "[--language en|ja]")
 QUEUE_TITLE, QUEUE_BODY = 256, 65536  # a Queued Card's title (characters) and body (bytes) at most
 CONVERSATIONS_TEXT = {
     "ja": {"live": "いま動いている会話: {}", "alone": "いま動いているほかの会話はありません", "held": "{}（{}）",
@@ -15455,7 +15489,7 @@ def live_conversations(root, events, now, caller=None):
 
 def conversations_command(argv):
     """`conversations [--session <id>] [--language en|ja]`: two lines, the other conversations live in the project
-    (live_conversations; `--session` names the caller's own) with the Cards each holds, each with its branch and pull
+    (live_conversations; the caller's own is the one its host names, or `--session` does) with the Cards each holds, each with its branch and pull
     request as far as they are known (gate.held_branches: gh's list as the gate last read it, no call of its own), a
     conversation that posted a holder line named by that line, and the proposals in flight:
     the open draft pull requests of the `## GitHub` repository, read with gh (a line says when they cannot be). In
@@ -15471,7 +15505,7 @@ def conversations_command(argv):
         raise ValueError("conversations belong to a DDL project; run this from inside the project.")
     text = CONVERSATIONS_TEXT[language]
     rows = ledger_lines(root) or []
-    entries = live_conversations(root, rows, time.time(), options.get("--session"))
+    entries = live_conversations(root, rows, time.time(), options.get("--session") or watch_caller()[1])
     said = {}  # each conversation's latest holder line, which names it
     for event in rows:
         if event.get("kind") == "owner" and isinstance(event.get("line"), str) and event["line"]:
@@ -15512,16 +15546,19 @@ def queue_command(argv):
     private; the title is one line of at most QUEUE_TITLE characters, the body a regular file of at most QUEUE_BODY
     bytes (the principal's words as said, then what was seen, with made-up names). A `queued` ledger line {card, repo} of
     the conversation its host names (watch_caller) follows. Prints {card, repo, turn}: turn is the live Turn
-    conversation's name as the live line gives it (gate.live_names, in `--language`), else None. A Card made so is
+    conversation's name as the live line gives it (gate.live_names, in `--language`), else None, and `change`: how the
+    same conversation corrects or withdraws it (`--card`: queue_change). A Card made so is
     not made in a Turn: when a Turn takes it in (`turn <N-id> card <item> --ref <n>`), its pull request waits for
     the build pitch. From the conversation of a Watch, its title and body carry nothing of the projects it watches
     (queue_carried). A usage error or a refusal raises ValueError: nothing was made."""
     import time
-    options = word_options(argv, ("--title", "--body-file", "--language"), (), QUEUE_USAGE)
+    options = word_options(argv, ("--title", "--card", "--body-file", "--language"), ("--withdraw",), QUEUE_USAGE)
     language, title, body = options.get("--language", "en"), options.get("--title"), options.get("--body-file")
-    if language not in CONVERSATIONS_TEXT or not title or not body:
+    number = options.get("--card")
+    if language not in CONVERSATIONS_TEXT or not body or bool(title) == bool(number) \
+            or number and not re.fullmatch(r"[1-9][0-9]{0,8}", number) or options.get("--withdraw") and not number:
         raise ValueError(QUEUE_USAGE)
-    if not title.strip() or "\n" in title or "\r" in title or len(title) > QUEUE_TITLE:
+    if title and not title.strip() or "\n" in (title or "") or "\r" in (title or "") or len(title or "") > QUEUE_TITLE:
         raise ValueError("--title takes one line of 1 to {} characters.".format(QUEUE_TITLE))
     try:
         info = os.stat(body)
@@ -15547,14 +15584,66 @@ def queue_command(argv):
         raise ValueError("{} is {}: a Queued Card goes only to a private Card repository.".format(
             repo, visibility or "unreadable (gh repo view failed)"))
     host, session = watch_caller()
-    queue_carried(gate.session_watch(host, session), title, body)
-    card = gh_card(repo, title, body, (contract.get("Labels") or {}).get("Queued", "Queued"))
+    queue_carried(gate.session_watch(host, session), title or "", body)
+    queued_name = (contract.get("Labels") or {}).get("Queued", "Queued")
+    if number:
+        return queue_change(root, repo, (host, session), int(number), body, queued_name, bool(options.get("--withdraw")))
+    card = gh_card(repo, title, body, queued_name)
     gate.ledger_event(root, host if session else None, session, "queued", card=card, repo=repo)
     now, text = time.time(), CONVERSATIONS_TEXT[language]
     turns = [entry for entry in gate.live_conversations(root, gate.live_rows(root, now), now, session)
              if entry["kind"] == "Turn"]
     return {"card": card, "repo": repo,
-            "turn": gate.live_names(turns[:1], text["held"], text["comma"], text["more"]) if turns else None}
+            "turn": gate.live_names(turns[:1], text["held"], text["comma"], text["more"]) if turns else None,
+            "change": "queue --card {} --body-file <path> [--withdraw]".format(card)}
+
+
+def queue_change(root, repo, caller, card, body, queued_name, withdraw):
+    """`queue --card <n> --body-file <path> [--withdraw]`: the text of `body` as a comment on the Card `card` that this
+    conversation (`caller`, host and session) put in the queue itself (its `queued` ledger line), and with `withdraw`
+    the Card closed as not planned, its label off, when it still waits there: open, labeled `queued_name` alone and held
+    by no one (gate.card_holder_lines). A Card someone holds, or that moved on, stays open, and its holder gets the
+    text's first line as any line on its Card (gate.tell_card_line). Prints {card, repo, withdrawn, holder}: holder the
+    line of the conversation that holds it, else None. ValueError, with nothing written, for a Card this conversation
+    did not queue, a closed one, and one gh cannot read or write."""
+    import subprocess
+    import time
+    if not caller[1] or not any(event.get("card") == card and event.get("repo") == repo
+                                and (event.get("host"), event.get("session")) == caller
+                                for event in gate.ledger_rows(root, ('"kind":"queued"',)) if event.get("kind") == "queued"):
+        raise ValueError("this conversation did not put Card #{} in the queue, and only the one that did corrects or "
+                         "withdraws it.".format(card))
+    issue = gate.gh_list(("issue", "view", str(card), "--repo", repo, "--json", "state,labels"), dict)
+    if isinstance(issue, str):
+        raise ValueError("Card #{} could not be read ({}); nothing was written.".format(card, issue))
+    if issue.get("state") != "OPEN":
+        raise ValueError("Card #{} is closed already; nothing was written.".format(card))
+
+    def gh(*words):
+        try:
+            done = subprocess.run(["gh", "issue", *words, "--repo", repo], capture_output=True, text=True,
+                                  stdin=subprocess.DEVNULL, timeout=gate.GH_SECONDS)
+        except (OSError, subprocess.SubprocessError):
+            done = None
+        if done is None or done.returncode:
+            raise ValueError("gh issue {} {} failed{}.".format(words[0], card, ": " + gate.shown(
+                done.stderr.strip().splitlines()[0], 120) if done is not None and done.stderr.strip() else ""))
+    held = lambda: gate.card_holder_lines(root, time.time(), None, repo).get(card)
+    holder = held()
+    names = [label.get("name") for label in issue.get("labels") or [] if isinstance(label, dict)]
+    waits = not holder and names == [queued_name]
+    gh("comment", str(card), "--body-file", body)
+    holder = holder or held()  # taken while the text went out: it is the holder's now
+    waits = waits and not holder
+    if withdraw and waits:
+        gh("close", str(card), "--reason", "not planned")
+        gate.ledger_event(root, caller[0], caller[1], "closed", card=card, repo=repo)
+        gh("edit", str(card), "--remove-label", queued_name)
+    elif holder:
+        with open(body, encoding="utf-8", errors="replace") as fh:
+            gate.tell_card_line(root, caller[0], caller[1], card, repo, next((
+                line.strip() for line in fh if line.strip()), ""))
+    return {"card": card, "repo": repo, "withdrawn": withdraw and waits, "holder": holder["line"] if holder else None}
 
 
 def queue_carried(watch, title, body):
@@ -15573,39 +15662,6 @@ def queue_carried(watch, title, body):
             kind for kind in kinds if kind != gate.WATCH_UNCHECKED)))
     if found != "clean":
         raise ValueError(gate.WATCH_UNCHECKED_REASON)
-
-
-def night_cap(run, card):
-    """Why a Turn takes no Card `card` now, or None: the Card is labeled Away (a night Turn's, card_roles) and more than
-    NIGHT_CAP pull requests wait for a pitch, the open pull requests of the `## GitHub` repository on a
-    `card/<n>-<slug>` branch whose Card n is labeled Choose, or Away (a night's pull request keeps that label until it is
-    pitched). Read with gh, the Cards in the Turn Run's Card repository; without `## GitHub` no pull request waits, and
-    what gh cannot read refuses nothing."""
-    decision = gate.project_decision(os.getcwd())
-    text = gate.notebook_file_text(decision, gate.project_root(decision))
-    github, place = gate.github_section(text)[0], run["turn"].get("repo")
-    if not github:
-        return None
-    roles = gate.card_roles(text)
-    issues = gate.gh_list(("issue", "list", "--repo", place or github, "--state", "open", "--limit", "200", "--json",
-                           "number,labels"))
-    if isinstance(issues, str):
-        return None
-    held = {issue.get("number"): {roles.get(label.get("name").casefold()) for label in issue.get("labels") or []
-                                  if isinstance(label, dict) and isinstance(label.get("name"), str)}
-            for issue in issues if type(issue.get("number")) is int}
-    if "Away" not in held.get(card, ()):
-        return None
-    pulls = gate.gh_list(("pr", "list", "--repo", github, "--state", "open", "--limit", "200", "--json",
-                          "number,headRefName"))
-    if isinstance(pulls, str):
-        return None
-    waiting = [pull for pull in pulls for found in [re.match(r"card/([1-9][0-9]{0,8})-", str(pull.get("headRefName")))]
-               if found and held.get(int(found[1]), set()) & {"Choose", "Away"}]
-    if len(waiting) <= NIGHT_CAP:
-        return None
-    return ("Card #{} is an Away Card and {} pull requests already wait for a pitch (more than {}): a night Turn takes "
-            "no new Card until the principal decides some of them.".format(card, len(waiting), NIGHT_CAP))
 
 
 def release_value(text):
@@ -15949,12 +16005,19 @@ WATCH_FAILED = {"claude": re.compile(r"(?:<error>)?\s*Exit code (-?[0-9]+)"),
                 "codex": re.compile(r"(?:Exit code|Process exited with code)[: ]*(-?[0-9]+)")}
 WATCH_MARKS = ('"kind":"denied"', '"kind":"asked"', '"kind":"session-start"')  # what a scan reads of a ledger
 WATCH_LIVE_MOST = 10  # lines `watch live` prints of one conversation or ledger, the latest; the earlier are counted
+WATCH_LIVE_SAID = 40  # lines of what the principal said that it prints of one, beside those
 WATCH_LIVE_WIDTH = 240  # characters of one printed line's text
 WATCH_LIVE_LINE = 4 * 1024 * 1024  # bytes: a record line longer than this (a tool's large output) is passed over unread
 WATCH_LIVE_BACK = (64 * 1024, 2 * WATCH_LIVE_LINE)  # bytes read back from a record's end for its last timed line:
 # first so many, then four times more each time none is found, at most the second
 WATCH_LIVE_EVENTS = ("card", "turn", "delivery", "verdict", "again", "review", "finding", "queued")  # a Turn's events
+WATCH_QUIET = ("allowed", "kept", "message-delivered", "overlap-told")  # ledger lines any call leaves, a wake's too
+LOOK_TOOLS = gate.SAFE_TOOLS["claude"] | {"CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "PushNotification"}
+# Claude's tools that change nothing of the project: with a shell call that only looks (looks_only), all a short look uses
+WATCH_WORK = ("keep", "validate", "remote", "service", "runner", "table")  # the gate's words that run other work
+WATCH_ENDED = ("end_turn", "stop_sequence")  # why Claude's last message of a turn stopped; one before a call: tool_use
 WATCH_LIVE_FIELDS = ("version", "card", "item", "items", "verdict")  # what a Turn event's line shows, in this order
+LIVE_LEFT = ("conversation", "worker", "ledger")  # what a record left unread is, as `watch live` counts them by project
 WATCH_LIVE_WAKE = (10, 60)  # minutes to the next reading while a watched conversation is live, and while none is
 WATCH_LIVE_VERSION = 1
 WATCH_COMMAND = re.compile(r"<command-name>\s*(\S+?)\s*</command-name>")  # a command the principal typed, as Claude
@@ -16005,7 +16068,8 @@ WATCH_WORDS = {
            "replaced-closed": "{} {} の Watch は会話が閉じたので引き継ぎました（その記録は引き継ぎ済みとして残ります）",
            "closed": "Watch を閉じました（{}）。このプロジェクトでは別の会話が Watch を開けます",
            "livehead": "Watch live（期限 {}）: {} つのプロジェクト、いま動いている会話 {} 件、新しい行 {}",
-           "liveleft": "（終わりまで読めていない記録 {} 件。次の読みで続きを読みます）",
+           "liveleft": "（終わりまで読めていない記録 {} 件: {}。次の読みで続きを読みます）", "and": "・",
+           "left-conversation": "会話 {}", "left-worker": "ワーカー {}", "left-ledger": "台帳 {}",
            "conversation": "{} · {}{}:", "new": "（新しい会話）", "worker": "{} のワーカー {}", "ledger": "{} · 台帳:",
            "principal": "Principal", "asked": "Principal への質問", "refused": "ゲートが断った（{}）", "error": "エラー",
            "uncalled": "エラー（呼び出しはこの読みに無い）",
@@ -16109,7 +16173,8 @@ WATCH_WORDS = {
                               "marked as taken over)",
            "closed": "Watch closed ({}). Another conversation can open this project's Watch now",
            "livehead": "Watch live (until {}): {} projects, {} conversations live, {} new lines",
-           "liveleft": " ({} records not read to their end yet; the next reading goes on)",
+           "liveleft": " ({} records not read to their end yet: {}; the next reading goes on)", "and": " + ",
+           "left-conversation": "conversations {}", "left-worker": "workers {}", "left-ledger": "ledgers {}",
            "conversation": "{} · {}{}:", "new": " (new)", "worker": "{} worker {}", "ledger": "{} · ledger:",
            "principal": "principal", "asked": "asked the principal", "refused": "refused ({})", "error": "error", "turn": "Turn",
            "uncalled": "error (its call is not in this reading)",
@@ -16942,14 +17007,106 @@ def last_timed(path):
             size = min(size * 4, WATCH_LIVE_BACK[1])
 
 
+def moved_since(path, since):
+    """The moment of the record's last timed line (last_timed) when it is at or after `since`, else None; a file not
+    written since has no newer line, and one that is no plain file or cannot be read has none."""
+    try:
+        status = os.lstat(path)
+        moment = last_timed(path) if stat.S_ISREG(status.st_mode) and status.st_mtime >= since else None
+    except OSError:
+        return None
+    return moment if moment is not None and moment >= since else None
+
+
+def quiet_rows(rows):
+    """True when the ledger lines of one conversation (`rows`) tell of nothing but the host's own work: a compaction's
+    start, a prompt no rule names or a scheduled one (the record tells which: at the prompt the host may not have
+    written it yet), and the lines any call leaves (WATCH_QUIET). A refusal, a Turn's event, a worker's notice, an
+    answer or a start by hand is more."""
+    return all(row.get("kind") in WATCH_QUIET or row.get("kind") == "session-start" and row.get("rule") == "compact"
+               or row.get("kind") == "prompt" and row.get("rule") in (None, "scheduled") for row in rows)
+
+
+def looks_only(block):
+    """True when a Claude entry's content block is no tool call that may do work: text, a tool of LOOK_TOOLS, or a shell
+    command that is one call of the gate alone (what it changes stands in the ledger) but for one that runs a check or
+    other work (WATCH_WORK), or whose every command only reads or views a Card."""
+    if block.get("type") != "tool_use" or block.get("name") in LOOK_TOOLS:
+        return True
+    command = (block.get("input") or {}).get("command") if isinstance(block.get("input"), dict) else None
+    if block.get("name") != "Bash" or not isinstance(command, str):
+        return False
+    try:
+        if gate.gate_run(command) == "alone":
+            words = gate.spelled_gate_call(command) or (gate.shell_words(gate.heredoc_head(command) or command) or [[]])[0]
+            at = gate.script_index(words)
+            word = gate.launcher_words(words, at)[0][at + 1:at + 2] if at is not None else []
+            return bool(word) and word[0] not in WATCH_WORK
+        if gate.reads_while_waiting(command)[0] or gate.only_reads(command):
+            return True
+        words, parts = gate.shell_words(command), gate.split_segments(command)
+        return bool(words) and all(given[:1] == ["gh"] and gate.gh_reads(given) and gate.redirects_are_harmless(raw, masked)
+                                   or gate.segment_is_read_only(raw, masked) for given, raw, masked in zip(words, *parts))
+    except Exception:  # a command the gate cannot read may do work
+        return False
+
+
+def only_woken(path, floor):
+    """True when Claude's record at `path` holds nothing from `floor` on but what the host did by itself: compacted
+    the conversation, or woke it on a schedule (`turnOrigin` scheduled: cron, /loop) for a short look, a turn whose
+    calls only look (looks_only) and that lasted less than the next reading's shorter wait (WATCH_LIVE_WAKE), until now
+    (`floor` is gate.LIVE_SECONDS ago) while its last line does not say the model ended it (WATCH_ENDED).
+    Read from its end back to the prompt that began the turn under way at `floor`; a line a person wrote, a worker's
+    notice or another session's message from then on, or a turn one of them began that went on past it, is more. A
+    record that cannot be read, or whose turn begins further back than WATCH_LIVE_BACK reads, counts as more."""
+    going, size, last = None, 0, True  # going: the last moment, from `floor` on, of a turn whose beginning is not found yet
+    try:
+        for line in gate.iter_lines_reversed(path):
+            size += len(line)
+            if size > WATCH_LIVE_BACK[1]:
+                return False
+            try:
+                entry = json.loads(line) if line.strip() else None
+            except (ValueError, RecursionError):
+                continue
+            if not isinstance(entry, dict) or entry.get("isSidechain") or entry.get("isCompactSummary"):
+                continue
+            moment, kind = gate.iso_seconds(entry.get("timestamp")), entry.get("type")
+            if moment is None or kind not in ("user", "assistant") and not gate.queued_text(entry):
+                continue
+            new = moment >= floor
+            if kind == "user" and entry.get("isMeta") is True and entry.get("turnOrigin") == "scheduled":
+                if last:
+                    going = floor + gate.LIVE_SECONDS
+                if going is not None and going - moment >= WATCH_LIVE_WAKE[0] * 60:
+                    return False
+                going = None
+            elif new and not all(map(looks_only, gate.entry_blocks(entry))):
+                return False
+            elif kind == "assistant" or kind == "user" and not gate.is_human_prompt_claude(entry) and (
+                    entry.get("isMeta") is True or "toolUseResult" in entry or any(
+                        block.get("type") == "tool_result" for block in gate.entry_blocks(entry))):
+                if new and going is None:  # a turn whose last line does not end it runs on, until now
+                    running = last and (entry.get("message") or {}).get("stop_reason") not in WATCH_ENDED
+                    going = floor + gate.LIVE_SECONDS if running else moment
+            elif new or going is not None:  # a prompt, or a message queued while a turn ran
+                return False
+            last = False
+            if not new and going is None:
+                return True
+    except (OSError, TypeError, AttributeError):
+        return False
+    return going is None
+
+
 def live_records(home, since, now, roots):
     """The conversation records on this machine whose last timed line (last_timed) is at or after `since` that may be
-    of the projects at `roots`, [{host, path, session, cwd, parent}] (parent: the thread that started a Codex worker),
-    and the folders that could not be listed: the Claude conversations in the folders named after a root's path or a
-    directory below it (claude_folder: a work tree's too), and the Codex rollouts of the days `since` and `now` fall
-    on. A record the host only appended lines without a time to since is not one of them, nor one with no timed line
-    near its end. No symbolic link is followed. A record whose head cannot be read is passed over: one changed since
-    is read at the next reading."""
+    of the projects at `roots`, [{host, path, session, cwd, parent, last}] (parent: the thread that started a Codex
+    worker; last: the moment of that line), and the folders that could not be listed: the Claude conversations in the
+    folders named after a root's path or a directory below it (claude_folder: a work tree's too), and the Codex rollouts
+    of the days from `since` to `now`. A record the host only appended lines without a time to since is not one of them,
+    nor one with no timed line near its end. No symbolic link is followed. A record whose head cannot be read is passed
+    over: one changed since is read at the next reading."""
     import time
     found, unread, prefixes = [], 0, tuple(claude_folder(root) for root in roots)
 
@@ -16963,35 +17120,28 @@ def live_records(home, since, now, roots):
             unread += 1
             return []
 
-    def changed(path):
-        try:
-            status = os.lstat(path)
-            if not stat.S_ISREG(status.st_mode) or status.st_mtime < since:
-                return False  # a file not written since has no newer line
-            moment = last_timed(path)
-        except OSError:
-            return False
-        return moment is not None and moment >= since
-
     claude = os.path.join(home, ".claude", "projects")
     for folder in (os.path.join(claude, name) for name in names(claude) if name.startswith(prefixes)):
         for path in (os.path.join(folder, name) for name in names(folder) if name.endswith(".jsonl")):
-            if changed(path):
+            last = moved_since(path, since)
+            if last is not None:
                 try:
                     session, cwd = record_place("claude", path)
                 except OSError:
                     continue
-                found.append({"host": "claude", "path": path, "session": session, "cwd": cwd, "parent": None})
+                found.append({"host": "claude", "path": path, "session": session, "cwd": cwd, "parent": None,
+                              "last": last})
     codex = os.path.join(home, ".codex", "sessions")
-    days = sorted({time.strftime("%Y/%m/%d", turn(moment)) for moment in (since, now)
-                   for turn in (time.localtime, time.gmtime)})
+    days = sorted({time.strftime("%Y/%m/%d", turn(moment)) for turn in (time.localtime, time.gmtime)
+                   for moment in [now] + [since + day * DAY for day in range(int(max(now - since, 0) // DAY) + 1)]})
     for day in days:
         parts = [codex] + [os.path.join(codex, *day.split("/")[:depth]) for depth in (1, 2, 3)]
         if not all(is_plain_directory(part) for part in parts):
             continue
         for name in names(parts[-1]):
             path = os.path.join(parts[-1], name)
-            if name.startswith("rollout-") and name.endswith(".jsonl") and changed(path):
+            last = moved_since(path, since) if name.startswith("rollout-") and name.endswith(".jsonl") else None
+            if last is not None:
                 try:
                     thread, parent = rollout_parent(path)
                     session, cwd = record_place("codex", path) if not parent else (thread, None)
@@ -17003,18 +17153,23 @@ def live_records(home, since, now, roots):
                 except (OSError, ValueError, RecursionError):
                     continue
                 if session:
-                    found.append({"host": "codex", "path": path, "session": session, "cwd": cwd, "parent": parent})
+                    found.append({"host": "codex", "path": path, "session": session, "cwd": cwd, "parent": parent,
+                                  "last": last})
     return found, unread
 
 
-def live_reads(root, watch, now, recent, known):
+def live_reads(root, watch, now, recent, known, since=None):
     """(the conversations of the project at `root` live now, the Watch's own aside, {(host, session): kind}; the
-    records to read, [(path, (host, session), worker)]). Live: a ledger line in the last gate.LIVE_SECONDS that is
+    records to read, [(path, (host, session), worker)]; those of the live ones that are at rest, a set: read like the
+    others, but not counted as live). At rest: a Claude conversation the host only compacted or woke for a short look in
+    that time (quiet_rows, only_woken), none of its workers' records changed since. Live: a ledger line in the last gate.LIVE_SECONDS that is
     not its close (gate.latest_calls), or a timed line of its record in that time (`recent`, live_records) with its
     working directory in the project, unless its latest ledger line is its close. Its kind is gate.live_conversations'.
     Each conversation's record is the one its start line names, else the one found; its workers' are read with it,
     `worker` naming them: a Claude conversation's subagents changed in that time, and the Codex rollouts its thread
-    started (and theirs in turn) among `recent`. Each record is read once."""
+    started (and theirs in turn) among `recent`. After an earlier reading, `since` is the moment this one goes on from:
+    a conversation of the project that is live no more but whose record has a line from then on is read too, with the
+    workers changed since. Each record is read once."""
     rows = gate.live_rows(root, now)
     last, closed, transcripts = gate.latest_calls(rows), set(), {}
     for event in rows:
@@ -17028,13 +17183,21 @@ def live_reads(root, watch, now, recent, known):
              for entry in gate.live_conversations(root, rows, now, watch.get("session"))}
     live = {key: transcripts.get(key) for key, moment in last.items()
             if key[0] in gate.RUNTIMES and now - moment < gate.LIVE_SECONDS and key != own}
-    children = {}
+    children, over, floor = {}, {}, now - gate.LIVE_SECONDS
     for item in recent:
         key = (item["host"], item["session"])
         if item["parent"]:
             children.setdefault(item["parent"], []).append(item)
-        elif key not in closed and key != own and watch_root(item["cwd"], known) == root and live.get(key) is None:
+        elif key == own or watch_root(item["cwd"], known) != root or live.get(key) is not None:
+            continue
+        elif key not in closed and item["last"] >= floor:
             live[key] = item["path"]
+        elif since is not None and key not in live:
+            over[key] = item["path"]
+    if since is not None:  # one that began before the days `recent` holds, by its start line
+        over.update((key, path) for key, path in transcripts.items() if key != own and key not in live
+                    and key not in over and moved_since(path, since) is not None)
+        floor = min(floor, since)
     reads, taken = [], set()
 
     def read(path, key, worker):
@@ -17044,14 +17207,15 @@ def live_reads(root, watch, now, recent, known):
 
     order = lambda key: (gate.LIVE_KINDS.index(kinds[key]) if kinds.get(key) in gate.LIVE_KINDS else
                          len(gate.LIVE_KINDS), str(key))
-    for key in sorted(live, key=order):
+    for key in sorted(live, key=order) + sorted(over):
         if key[0] == "codex" and any(item["session"] == key[1] for items in children.values() for item in items):
             continue  # a worker: read with the thread that started it
-        read(live[key], key, None)
-        if key[0] == "claude" and live[key]:
-            for path in claude_workers(live[key]) or ():
+        record = live.get(key) or over.get(key)
+        read(record, key, None)
+        if key[0] == "claude" and record:
+            for path in claude_workers(record) or ():
                 try:
-                    if os.lstat(path).st_mtime >= now - gate.LIVE_SECONDS:
+                    if os.lstat(path).st_mtime >= floor:
                         read(path, key, os.path.basename(path)[:-len(".jsonl")])
                 except OSError:
                     continue
@@ -17065,31 +17229,60 @@ def live_reads(root, watch, now, recent, known):
     for parent, items in children.items():  # a worker whose lead is not live, in this project: read on its own
         for item in items:
             if (watch_root(item["cwd"], known) == root or ("codex", item["session"]) in live) \
-                    and ("codex", parent) not in closed:
+                    and (("codex", parent) not in closed or since is not None):
                 read(item["path"], ("codex", parent), item["session"])
-    return {key: kinds.get(key) for key in live}, reads
+    floor, lately = now - gate.LIVE_SECONDS, {}
+    for event in rows:
+        if (gate.iso_seconds(event.get("ts")) or 0) >= floor:
+            lately.setdefault((event.get("host"), event.get("session")), []).append(event)
+    rest = {key for key, path in live.items() if key[0] == "claude" and path and quiet_rows(lately.get(key, ()))
+            and only_woken(path, floor)
+            and not any(moved_since(worker, floor) is not None for worker in claude_workers(path) or ())}
+    return {key: kinds.get(key) for key in live}, reads, rest
 
 
 def live_state(watch):
-    """What `watch live` kept for the Watch (gate.watch_live_file): {at, places: {path: {node, end, tail, seen}},
-    said: {resolved root: [hashes]}}, empty before its first reading. ValueError when the file is there but cannot be
-    read: the lines printed before, which a Card may not copy, would be lost (gate.watch_live_said then says so to the
-    Card's check)."""
-    path = gate.watch_live_file(watch)
+    """What `watch live` kept for the Watch (live_kept); before its first reading, where the project's last Watch
+    stopped reading (`at`, `places`) and the projects that one read (`read`, resolved roots), so that this one goes on
+    from there: what was said while no Watch was open is read too. That one's printed lines and collisions are not
+    taken over, since this conversation has not seen them. Empty when no Watch of the project has read yet; the last
+    one's file that cannot be read counts as none."""
+    kept = live_kept(gate.watch_live_file(watch))
+    if kept is not None:
+        return kept
+    last, here = {"at": None, "places": {}}, os.path.realpath(watch.get("project") or "")
+    for record in gate.watch_records():
+        if record["id"] == watch.get("id") or os.path.realpath(record["project"]) != here:
+            continue
+        try:
+            kept = live_kept(gate.watch_live_file(record))
+        except ValueError:
+            continue
+        if kept and (gate.iso_seconds(kept.get("at")) or 0) > (gate.iso_seconds(last["at"]) or 0):
+            last = {"at": kept["at"], "places": kept["places"],
+                    "read": [os.path.realpath(root) for root in record["projects"] if isinstance(root, str)]}
+    return dict(last, said={})
+
+
+def live_kept(path):
+    """What `watch live` kept in the file at `path` (gate.watch_live_file): {at, places: {path: {node, end, tail, seen,
+    begun?, since?}}, said: {resolved root: [hashes]}}, None when there is none. ValueError when the file is there but cannot
+    be read: the lines printed before, which a Card may not copy, would be lost (gate.watch_live_said then says so to
+    the Card's check)."""
     try:
         with open(path, encoding="utf-8") as fh:
             state = json.load(fh)
     except FileNotFoundError:
-        return {"at": None, "places": {}, "said": {}}
+        return None
     except (OSError, ValueError, RecursionError) as exc:
         raise ValueError("what watch live kept cannot be read ({}: {}); the lines it printed are ones a Card may not "
-                         "copy, so it reads no further. Look at the file, or move it aside to read from 30 minutes "
-                         "ago again (a Card's check then cannot tell what was printed).".format(path, exc))
+                         "copy, so it reads no further. Look at the file, or move it aside to start over (a Card's "
+                         "check then cannot tell what was printed).".format(path, exc))
     if not isinstance(state, dict) or state.get("version") != WATCH_LIVE_VERSION \
             or not isinstance(state.get("places"), dict) or not isinstance(state.get("said"), dict) \
             or not all(isinstance(lines, list) for lines in state["said"].values()):
         raise ValueError("what watch live kept ({}) is not in the form it writes; it reads no further. Look at the "
-                         "file, or move it aside to read from 30 minutes ago again.".format(path))
+                         "file, or move it aside to start over.".format(path))
     return state
 
 
@@ -17102,10 +17295,13 @@ def live_line(text, moment, label, said, setting):
 
 
 def live_block(text, head, items, setting):
-    """A block: its head, then its lines in time order, the latest WATCH_LIVE_MOST of them after a count of the
-    earlier ones; (lines, the texts printed)."""
+    """A block: its head, then its lines in time order after a count of those left out: the latest WATCH_LIVE_SAID of
+    what the principal said and the latest WATCH_LIVE_MOST of the others, so that neither hides the other; (lines, the
+    texts printed)."""
     items = sorted(items, key=lambda item: item[0])
-    shown = items[-WATCH_LIVE_MOST:]
+    told = [index for index, item in enumerate(items) if item[1] == "principal"][-WATCH_LIVE_SAID:]
+    rest = [index for index, item in enumerate(items) if item[1] != "principal"]
+    shown = [items[index] for index in sorted(told + rest[-WATCH_LIVE_MOST:])]
     lines = [head] + ([text["earlier"].format(len(items) - len(shown))] if len(items) > len(shown) else [])
     lines += [live_line(text, moment, label, said, setting) for moment, label, said in shown]
     return lines, [said for _, _, said in shown]
@@ -17245,8 +17441,10 @@ def new_collision_lines(lines, shown, text):
 def watch_live(watch, language, now):
     """`watch live`'s lines (WATCH_WORDS): what is new since the last reading in each project the Watch reads (one
     whose instruction file now says `→ DDL-WATCH: off` is passed over, named). Of each conversation live there now
-    and its workers (live_reads), the records' new entries (live_tail, from where the last reading stopped; a record
-    read for the first time from the last reading's moment, at the first reading from gate.LIVE_SECONDS ago) give
+    or with a line since the last reading, and its workers (live_reads), the records' new entries (live_tail, from where
+    the last reading stopped, the project's last Watch's before this one's first: live_state; a record read for the
+    first time from the last reading's moment, at most WATCH_DAYS days back, and from gate.LIVE_SECONDS ago in a project
+    not read before) give
     their lines (live_said), and the ledger's new lines its refusals (`denied`; one no record line showed is printed
     with its tool) and its Turn's events (WATCH_LIVE_EVENTS): a head line with the counts, a block per conversation
     and one for the ledger (live_block), the Collisions block of the Watch's own project (watch_collisions,
@@ -17254,51 +17452,80 @@ def watch_live(watch, language, now):
     of the conversations on older DDL rules (watch_older), the public issues made since the last reading when the
     Watch's own project publishes to DDL's public repository (public_lines), and when the
     next reading is due (WATCH_LIVE_WAKE: sooner while a watched
-    conversation is live). A Watch that reads its own project alone (reads_itself) gives after the head line the new
+    conversation is live and not at rest: live_reads). A Watch that reads its own project alone (reads_itself) gives after the head line the new
     records of use (field_lines) and the conversations live there (talking_lines), and after the blocks what
     own_findings finds in each conversation with new lines, its last WATCH_RUN_BYTES of a day read, and that grew since
     the last reading (finding_lines), how many calls the gate refused (DDL's own, no finding there), and with the next
     reading the command that gathers the records before it. A reading takes at most gate.WATCH_SCAN_BYTES and
-    gate.WATCH_AHEAD_SECONDS; what it left
-    is read next time, counted. It keeps where it stopped and watch_hash of each line it printed of the projects
+    gate.WATCH_AHEAD_SECONDS, the ledgers first, then
+    the conversations of every project, then their workers; what it left is read next time, before the others of its
+    kind, and counted by project. It keeps where it stopped and watch_hash of each line it printed of the projects
     besides the Watch's own, which the Card's check reads (gate.watch_live_said), in gate.watch_live_file."""
     import time
     text, state, setting = WATCH_WORDS[language], live_state(watch), gate.clock_setting()
     alone, grown, refusals = reads_itself(watch), [], 0
     before = gate.iso_seconds(state.get("at"))
-    since = before if before is not None else now - gate.LIVE_SECONDS
+    before = None if before is None else max(before, now - WATCH_DAYS * DAY)
+    unread_from = [moment for place in state["places"].values() if isinstance(place, dict)  # begun and not read whole
+                   for moment in [gate.iso_seconds(place.get("begun"))] if moment is not None]
+    since_of = {root: now - gate.LIVE_SECONDS if before is None or os.path.realpath(root) not in
+                state.get("read", [os.path.realpath(root)]) else before for root in watch["projects"]}
     until, budget = time.monotonic() + gate.WATCH_AHEAD_SECONDS, gate.WATCH_SCAN_BYTES
     places = [root for root in watch["projects"] if not gate.watch_passes_over(watch.get("project"), root)]
-    recent, unread = live_records(os.path.expanduser("~"), now - gate.LIVE_SECONDS, now, places)
+    begun = max(min([now - gate.LIVE_SECONDS] + ([before] if before is not None else []) + unread_from),
+                now - WATCH_DAYS * DAY)
+    recent, unread = live_records(os.path.expanduser("~"), begun, now, places)
     own, kept, said = os.path.realpath(watch.get("project") or ""), {}, {
         root: set(lines) for root, lines in state["said"].items()}
     shown, printed = set(state.get("collisions") or []), []  # the own project's collision lines printed last time
-    blocks, live, total, left, known = [], 0, 0, 0, {}
+    blocks, live, total, left, known = [], 0, 0, [], {}
 
-    def tail(path):
-        nonlocal budget, left, unread
+    def tail(path, since, whose):
+        """The new entries of the file at `path` and the moment they count from: `since` for one read from its
+        beginning, kept with it (`since`) until it is read whole; None for one that goes on from its place. A file not
+        read whole keeps from when it is looked for (`begun`), so that the next reading finds it though it closed;
+        `whose`, (its project, what it is: a key of LIVE_LEFT), goes into `left` then."""
+        nonlocal budget, unread
+        last, begun = state["places"].get(path), since
         try:
-            entries, place, used, whole, fresh = live_tail(path, state["places"].get(path), budget, until)
+            entries, place, used, whole, fresh = live_tail(path, last, budget, until)
         except FileNotFoundError:
-            return [], True  # no ledger yet, or a record gone since it was found
+            return [], since  # no ledger yet, or a record gone since it was found
         except OSError:
             unread += 1
-            return [], True
+            return [], since
         budget -= used
-        left += not whole
-        kept[path] = dict(place, seen=gate.utc_stamp(now))
-        return entries, fresh
+        left.extend([] if whole else [whose])
+        waited = gate.iso_seconds(last.get("since")) if isinstance(last, dict) else None
+        since = waited if waited is not None else since if fresh else None
+        looked = gate.iso_seconds(last.get("begun")) if isinstance(last, dict) else None
+        kept[path] = dict(place, seen=gate.utc_stamp(now), **({} if whole else dict(
+            {"begun": gate.utc_stamp(begun if looked is None else min(begun, looked))},
+            **({} if since is None else {"since": gate.utc_stamp(since)}))))
+        return entries, since
 
+    ledgers = {root: tail(os.path.join(root, gate.LEDGER, "events.jsonl"), since_of[root], (root, "ledger"))
+               for root in places}
+    records = {root: live_reads(root, watch, now, recent, known, None if before is None or since_of[root] > before
+                                else begun) for root in places}
+    # What people said comes first in every project, then the workers, whose records grow by whole pictures; in each,
+    # what the last reading left comes before the rest, so that one large record keeps no other waiting twice.
+    waits = lambda record: not (isinstance(state["places"].get(record), dict) and state["places"][record].get("begun"))
+    read = {(root, record): tail(record, since_of[root], (root, "worker" if worker else "conversation"))
+            for worker, _, root, record in sorted(
+                ((worker is not None, waits(record), root, record) for root in places
+                 for record, _, worker in records[root][1]), key=lambda entry: entry[:2])}
     for root in watch["projects"]:
         name = made_up(watch, root, language)
         if root not in places:
             blocks.append(text["off"].format(name, os.path.basename(root)))
             continue
-        events, fresh = tail(os.path.join(root, gate.LEDGER, "events.jsonl"))
+        since = since_of[root]
+        events, floor = ledgers[root]
         denied, turns = {}, []
         for event in events:
             moment = gate.iso_seconds(event.get("ts"))
-            if event.get("v") != gate.EVENT_VERSION or moment is None or fresh and moment < since:
+            if event.get("v") != gate.EVENT_VERSION or moment is None or floor is not None and moment < floor:
                 continue
             if event.get("kind") == "denied":
                 calls = denied.setdefault((event.get("host"), event.get("session")), {})
@@ -17309,40 +17536,42 @@ def watch_live(watch, language, now):
                          "#{}".format(event[key]) if key == "card" else str(event[key])
                          for key in WATCH_LIVE_FIELDS if event.get(key) not in (None, "", [])]
                 turns.append((moment, "turn", " ".join([event["kind"]] + parts)))
-        kinds, reads = live_reads(root, watch, now, recent, known)
-        live += len(kinds)
+        kinds, reads, rest = records[root]
+        live += len(kinds) - len(rest)
         refusals += sum(map(len, denied.values()))
         found = {}
         for path, key, worker in reads:
-            entries, fresh = tail(path)
+            entries, floor = read[root, path]
             if alone and entries and not worker:
+                begins = gate.iso_seconds((state["places"].get(path) or {}).get("begun"))  # left unread before
+                begins = since if begins is None else min(since, begins)
                 try:
-                    reading = watch_reading(key[0], path, now - DAY, WATCH_RUN_BYTES)
+                    reading = watch_reading(key[0], path, min(begins, now - DAY), WATCH_RUN_BYTES)
                 except OSError:
                     continue  # gone since: nothing more is told of it
                 grown += [entry for entry in own_findings(root, kinds.get(key) or gate.HOST_NAMES[key[0]], reading)
-                          if entry["last"] >= since]
-            items = live_said(key[0], entries, since if fresh else None, denied.setdefault(key, {}), worker,
+                          if entry["last"] >= begins]
+            items = live_said(key[0], entries, floor, denied.setdefault(key, {}), worker,
                               gate.exec_turns(path)[0] if key[0] == "codex" and entries else ())
             new = before is not None and path not in state["places"]
             found.setdefault((key, worker), [new, []])[1].extend(items)
             found[(key, worker)][0] = found[(key, worker)][0] or new
-        for key in kinds:
-            rest = [(moment, ("refused", rule), tool) for moment, rule, tool in denied.get(key, {}).values()]
-            if rest:
-                found.setdefault((key, None), [False, []])[1].extend(rest)
+        for key in list(kinds) + sorted({key for _, key, _ in reads if key not in kinds}):
+            others = [(moment, ("refused", rule), tool) for moment, rule, tool in denied.get(key, {}).values()]
+            if others:
+                found.setdefault((key, None), [False, []])[1].extend(others)
         for (key, worker), (new, items) in found.items():
             if not items:
                 continue
             label = "{}{}-{}".format(kinds[key] + " " if kinds.get(key) else "", key[0], key[1])
             head = text["conversation"].format(name, text["worker"].format(label, worker) if worker else label,
                                                text["new"] if new else "")
-            lines, printed = live_block(text, head, items, setting)
+            lines, words_shown = live_block(text, head, items, setting)
             blocks += lines
             total += len(items)
             if os.path.realpath(root) != own:
                 said.setdefault(os.path.realpath(root), set()).update(
-                    gate.watch_hash(line) for words in printed
+                    gate.watch_hash(line) for words in words_shown
                     for line in gate.watch_lines(" ".join(str(words or "").split())) | gate.watch_lines(
                         gate.shown(" ".join(str(words or "").split()), WATCH_LIVE_WIDTH)))
         if turns:
@@ -17375,14 +17604,19 @@ def watch_live(watch, language, now):
     ends = watch_until(gate.iso_seconds(watch["expires"]), language, now, setting)
     head = (text["alone-live"].format(ends, live, total) if alone else
             text["livehead"].format(ends, len(places), live, total)) + (
-        text["liveleft"].format(left) if left else "") + (text["unread"].format(unread) if unread else "")
+        text["liveleft"].format(len(left), text["comma"].join("{}{}".format(
+            "" if alone else made_up(watch, root, language) + " ", text["and"].join(
+                text["left-" + what].format(count) for what in LIVE_LEFT
+                for count in [left.count((root, what))] if count))
+            for root in places if any(place == root for place, _ in left))) if left else "") + (text["unread"].format(unread) if unread else "")
     wake = text["spoken"] if watch["host"] == "codex" else text["next"].format(WATCH_LIVE_WAKE[0]) if live \
         else text["rest"].format(WATCH_LIVE_WAKE[1])  # Codex wakes no conversation by itself
     if alone:
         root = watch["project"]
         told = finding_lines(text, grown, now, setting)
-        blocks = field_lines(watch, text, now, setting) + talking_lines(text, gate.live_conversations(
-            root, gate.live_rows(root, now), now, watch["session"])) + blocks + (
+        blocks = field_lines(watch, text, now, setting) + talking_lines(text, [
+            entry for entry in gate.live_conversations(root, gate.live_rows(root, now), now, watch["session"])
+            if root not in records or (entry["host"], entry["session"]) not in records[root][2]]) + blocks + (
             [text["alone-found"].format(len(told))] + told if told else []) + (
             [text["ddls"].format(refusals)] if refusals else [])
         wake = (wake if watch["host"] == "codex" else text["alone-next"].format(WATCH_LIVE_WAKE[not live])) + (

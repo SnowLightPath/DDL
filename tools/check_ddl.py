@@ -30,8 +30,12 @@ Four modes, one line of output on success:
   docs    DOCUMENTS_OK  the philosophy documents, the glossary, the READMEs, the names of earlier layouts and the
                         words a newer term replaced (but in the glossary's column of translations not to use), the
                         byte budget of each document a reader opens (budget: the READMEs, the glossary and
-                        design.md where it exists), and every published file free of the labels only design.md
-                        defines (label: its scenes, principles, checks and stages, its report and Run IDs)
+                        design.md where it exists), every published file free of the labels only design.md defines
+                        (label: its scenes, principles, checks and stages, its report and Run IDs), the figures under
+                        assets/philosophy/ and the tables of the extended guides as tools/figures/build.py writes them
+                        from experience/philosophy.html, whose cited works carry every key, and a table for each
+                        stream and for the ideas in each guide (figures), and every relative link and image of the
+                        documents at a file, every `#fragment` at a heading, and an alt text on every image (link)
   page    PAGE_OK       the private experience page under experience/ (page): every scene title of design.md's
                         Experience section in the visible text of experience/index.html, no colour literal and no
                         raw type value outside the page's tokens (the style block of index.html with the id
@@ -39,7 +43,9 @@ Four modes, one line of output on success:
                         Sentinel under tools/fixtures/sentinels/ named by every step without a roadmap mark (a note
                         counts the marked steps), and every pair of the page's dictionary in docs/ja/GLOSSARY.md;
                         without design.md (the public copy) every check but the scene titles, and a note that the
-                        scene check was skipped
+                        scene check was skipped; every other page there with a dd-tokens block equal to
+                        index.html's, a link (`<a href>`) being no load, and each JSON block valid and free of
+                        notebook labels
 
 An error of the protocol checks starts with the name of the check that found it:
 
@@ -82,6 +88,7 @@ import re
 import sys
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
+from urllib.parse import unquote
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOOLS = pathlib.Path(__file__).resolve().parent
@@ -641,16 +648,17 @@ PINS = {
         ),
         "Formats": (
             "Input key `confirm` of the preparation (Run Formats), 1–4 `{resource, action}`, a `compute` resource "
-            "of the table and one line (at most 200 characters): an `ssh:` one's exact command, or a `codex:` "
-            "one's summary with `prompt` (a file, whole in the report), optional `schema` (a file) and `approve` "
-            "(false; true adds `(may write)`).",
+            "and one line (at most 200 characters): an `ssh:` one's exact command, or a `codex:` one's summary with `prompt` (a file, "
+            "whole in the report), optional `schema` (a file) and `approve` (false; true adds `(may write)`); or "
+            "`{repo, labels}`, 1–32 labels of the project's Card repository, each deleted once by `gh label delete "
+            "<name> --repo <repo> --yes` alone.",
             "Command class `remote-run` (Run Formats): the gate's `measure` and `remote` for an `ssh:` resource, "
             "`service` for a `codex:` one, under an active mandate naming it, for `remote` handing over `code`; `ssh "
             "[-T] [-n] [-o BatchMode=yes] [-o ConnectTimeout=<n>] <alias> <command>` to a mandated machine; its "
             "command literal words (no quote, `\\`, `$`, backquote, redirect or input), the first no option, none an "
             "exit, `ssh`, `scp` or `rsync`.",
-            "`--confirmed <R-id>`: a report whose `confirm` the gate recorded (Run step 1; `confirmations/<R-id>.json` "
-            "beside the mandates); after the busy check and before any work is sent, it uses the first unused item "
+            "`--confirmed <R-id>`: a report whose `confirm` the gate recorded (Run step 1; in `confirmations/` "
+            "beside the mandates); after the busy check, before any work is sent, it uses the first unused item "
             "matching the call (the words after `--` as the shell splits the action; the prompt's and schema's "
             "digests; `--approve` only with `approve`); a mismatch uses none. `remote` and `service` need it for a "
             "resource carrying `confirm`, and `service` for `--approve` (else read-only).",
@@ -742,7 +750,7 @@ PINS = {
             "Classes (Run Formats): `card`: `gh issue create|comment|edit|close|reopen|view|list`, `gh label "
             "create|edit|list`, `--repo <the contract's>`, a body by `--body-file <root|temp path>` or `--body`, no "
             "`GH_REPO`, `GH_HOST` or `gh api`, the lead's own conversation only; `deliver`, `rollback`: the "
-            "contract's command, whitespace collapsed. Other `gh` stays an exit.",
+            "contract's command, whitespace collapsed. Other `gh` is an exit; deleting a label: `confirm` (Flow).",
         ),
         "Exceptions": (
             "| OK in a Card comment | A Verdict; approves no Exit gate |",
@@ -2886,6 +2894,9 @@ NOTEBOOK_LABEL = re.compile(r"(?<![A-Za-z0-9_./#+-])(?:[EPV][1-9][0-9]?|N[0-8])(
 EXAMPLE_IDS = ("R-3f9c0a7d1e2b4c68", "R-4c1e9a07d2b85f36", "R-9b2f60d4e81a7c35")
 CHECK_LIST = re.compile(r"V[1-9][0-9]?, $")  # an earlier check in the same list, right before this one
 HEX_RUN = "0123456789abcdef" * 2  # the hex digits in order, around: an ID of digits in sequence is made up
+# The data of an SVG path in a page, where a V and a number draw a vertical line: a move first, then only commands and
+# numbers, an E being a number's exponent alone. A `d` that holds anything else is read like the rest of the page.
+PATH_DATA = re.compile(r"(?<=\sd=)([\"'])\s*[Mm](?:[MmLlHhVvCcSsQqTtAaZz\s\d.,+-]|(?<=[\d.])[eE](?=[+-]?\d))*\1")
 
 
 def published_files():
@@ -2927,7 +2938,8 @@ def label_accepted(label, before):
 
 
 def check_labels():
-    """Every label in a published file that only the private notebook defines, by its file and line."""
+    """Every label in a published file that only the private notebook defines, by its file and line; the path data of a
+    page's figures is geometry and is left out."""
     errors = []
     for relative in published_files():
         if relative.lower().endswith(IMAGE_SUFFIXES):
@@ -2936,6 +2948,8 @@ def check_labels():
         text = decoded(data)
         if text is None or "\0" in text:
             continue
+        if relative.lower().endswith(".html"):
+            text = PATH_DATA.sub(blanked, text)
         for number, line in enumerate(text.splitlines(), 1):
             for found in NOTEBOOK_LABEL.finditer(line):
                 if not label_accepted(found[0], line[:found.start()]):
@@ -2979,7 +2993,8 @@ def check_private_patterns():
 # goes to the protocol behind a link. design.md is not in the public copy:
 # where it is missing its budget is skipped.
 DOC_BUDGETS = {"README.md": 4000, "docs/README.md": 1000, "hosts/claude/README.md": 8000,
-               "hosts/codex/README.md": 8000, "docs/maintainers/README.md": 30000, "docs/ja/GLOSSARY.md": 30000,
+               "hosts/codex/README.md": 8000, "docs/maintainers/README.md": 30000,
+               "docs/maintainers/real-hosts.md": 9000, "docs/ja/GLOSSARY.md": 30000,
                "design.md": 120000}
 OPTIONAL_DOCS = ("design.md",)  # budgeted where it exists, skipped where it does not
 
@@ -3095,17 +3110,97 @@ def check_docs():
         for found in sorted({m[0] for m in obsolete_codex.finditer(text)}):
             errors.append(f"{path.relative_to(ROOT)}: obsolete reference {found!r}")
         errors += replaced_word_errors(path.relative_to(ROOT).as_posix(), text)
-    return errors + check_doc_budgets() + check_labels() + check_private_patterns()
+    return (errors + check_doc_budgets() + check_labels() + check_private_patterns() + check_figures()
+            + check_doc_links())
+
+
+# The figures of the philosophy page as files, and the tables of the extended guides: tools/figures/build.py writes both
+# from the page, and says itself what differs and what a cited work lacks.
+FIGURES_BUILD = "tools/figures/build.py"
+
+
+def load_figures():
+    """The module tools/figures/build.py, from this file's own directory."""
+    spec = importlib.util.spec_from_file_location("ddl_figures", TOOLS / "figures/build.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def check_figures():
+    """Each figure file and guide that is not as the page has it, each thing the page or a guide lacks, and each table
+    a guide holds no markers for."""
+    try:
+        build = load_figures()
+    except Exception as exc:  # noqa: BLE001 - a broken script is reported, not raised
+        return [f"figures: {FIGURES_BUILD}: failed to import: {exc}"]
+    try:
+        page = build.read_page(ROOT)
+        errors = [f"figures: {message}" for message in build.check(ROOT)]
+    except build.SourceError as exc:
+        return [f"figures: {message}" for message in str(exc).splitlines()]
+    for lang in build.LANGS:
+        guide = build.GUIDE.format(lang=lang)
+        text = build.stored(ROOT / guide)
+        if text is None:
+            errors.append(f"figures: {guide}: missing")
+            continue
+        lines = [line.strip() for line in text.decode("utf-8").split("\n")]
+        for name in build.tables(page, lang):
+            count = lines.count(f"<!-- {name} -->")
+            if count != 1:
+                errors.append(f"figures: {guide}: the block <!-- {name} --> is there {count} times, not once: "
+                              f"write its two marker lines there and run python3 {FIGURES_BUILD}")
+    return errors
+
+
+# The links of docs/: relative ones only, since a check opens no network. The benchmark's results page is left as the
+# benchmark made it.
+LINKS_UNREAD = "docs/benchmarks/results-page/"
+DOC_TARGET = re.compile(r"\]\(\s*<?([^\s)>]+)>?(?:\s+[^)]*)?\)")
+DOC_IMAGE = re.compile(r"!\[([^\]]*)\]\(")
+
+
+def check_doc_links():
+    """Each inline link or image of a document whose relative path is no file, each `#fragment` that names no heading
+    of a Markdown file, and each image without an alt text, by the document and its line; code is not read."""
+    errors, slugs = [], {}
+    for path in sorted((ROOT / "docs").rglob("*.md")):
+        relative = path.relative_to(ROOT).as_posix()
+        if relative.startswith(LINKS_UNREAD):
+            continue
+        text = INLINE_CODE.sub(blanked, "\n".join(visible_lines(path.read_text(encoding="utf-8"))))
+        found = [(line_at(text, image.start()), "an image has no alt text: say what it shows")
+                 for image in DOC_IMAGE.finditer(text) if not image[1].strip()]
+        for link in DOC_TARGET.finditer(text):
+            line, (name, _, fragment) = line_at(text, link.start()), link[1].partition("#")
+            if name.startswith("/") or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", name):
+                continue
+            target = (path.parent / unquote(name) if name else path).resolve()
+            if not target.exists():
+                found.append((line, f"no file at {name}: correct the path or add the file"))
+            elif fragment and target.suffix == ".md":
+                if target not in slugs:
+                    slugs[target] = heading_slugs(target.read_text(encoding="utf-8"))
+                if unquote(fragment) not in slugs[target]:
+                    found.append((line, f"no heading for #{unquote(fragment)} in {name or 'this document'}: correct "
+                                        "the anchor"))
+        errors += [f"link: {relative}:{line}: {what}" for line, what in sorted(found)]
+    return errors
 
 
 # The experience page: experience/ holds a private static page that shows the scenes of design.md's Experience
 # section, in one file. Its tokens, the style block of index.html with the id PAGE_TOKENS, alone write a colour or
 # a type value and every other style and script reads their variables; the page loads nothing from another host but
-# Google Fonts, names every scene by its title and shows no label only the notebook defines. design.md is not in the public copy: where it is missing the scene titles are not checked and every other check runs.
+# Google Fonts, names every scene by its title and shows no label only the notebook defines. design.md is not in the
+# public copy: where it is missing the scene titles are not checked and every other check runs. Another page there
+# carries a copy of index.html's tokens, since each page is one file that opens on its own, and may hold data as JSON
+# blocks, which are read for notebook labels only.
 PAGE_DIR = "experience"
 PAGE_INDEX = "experience/index.html"
 PAGE_TOKENS = "dd-tokens"
 PAGE_SUFFIXES = (".html", ".css", ".js")
+PAGE_DATA = "application/json"  # the type of a script element that holds data
 PAGE_FONT_ORIGINS = ("https://fonts.googleapis.com", "https://fonts.gstatic.com")
 # The XML namespaces a script names as strings: identifiers, not loads.
 PAGE_NAMESPACES = ("http://www.w3.org/2000/svg", "http://www.w3.org/1999/xhtml", "http://www.w3.org/1999/xlink",
@@ -3139,6 +3234,7 @@ CSS_VARIABLE = re.compile(r"(?<![\w-])(--[\w-]+)\s*:")
 CSS_IDENTIFIER = re.compile(r"(?<![\w-])[A-Za-z][\w-]*(?![\w(-])")
 HEX_COLOUR = re.compile(r"(?<![\w&#-])#([0-9A-Fa-f]{3,8})(?![\w-])")
 COLOUR_FUNCTION = re.compile(r"(?i)(?<![\w-])(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(")
+JSON_STRING = re.compile(r"\"(?:[^\"\\]|\\.)*\"")
 TEXT_URL = re.compile(r"(?i)(?<![\w:/])(?:https?:)?//(?=[A-Za-z0-9])[^\s\"'`()<>,]*")
 SCENE_HEADING = re.compile(r"(?m)^### E\d+ (.+?)[ \t]*$")
 # The day's steps: every step article without a roadmap mark names the Sentinel that walks it, a file in
@@ -3163,7 +3259,8 @@ JS_TOKEN = re.compile(r"\s+|//[^\n]*|/\*.*?(?:\*/|\Z)|('(?:[^'\\\n]|\\.)*'|\"(?:
 class PageParser(HTMLParser):
     """The parts of one HTML file the page mode reads, each by its line: the visible text (the text outside
     script, style and template, and the attributes a reader sees), the style blocks and attributes, the scripts,
-    the URLs the markup loads, the attributes of each article, and each style or script block by its id."""
+    the JSON blocks, the URLs the markup loads (a link's target is none), the attributes of each article, and each
+    style or script block by its id."""
     HIDDEN = ("script", "style", "template")
     SHOWN = ("aria-label", "alt", "title", "placeholder")
     LOADS = ("href", "src", "action", "poster", "data")
@@ -3171,8 +3268,9 @@ class PageParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.hidden = []   # the open script, style and template elements
-        self.block = None  # the open style or script element: [tag, its first line, its text parts, its id]
+        self.block = None  # the open style, script or JSON element: [kind, its first line, its text parts, its id]
         self.text, self.shown, self.styles, self.scripts, self.loads, self.articles = [], [], [], [], [], []
+        self.data = []     # the JSON blocks
         self.named = {}    # (tag, id) of a style or script block: its entries in styles or scripts, in order
 
     def handle_starttag(self, tag, attrs):
@@ -3188,21 +3286,24 @@ class PageParser(HTMLParser):
                 self.styles.append((line, value))
             elif name == "srcset":
                 self.loads.extend((line, part.split()[0]) for part in value.split(",") if part.strip())
-            elif name in self.LOADS:
+            elif name in self.LOADS and (tag, name) != ("a", "href"):
                 self.loads.append((line, value.strip()))
         if tag in self.HIDDEN:
             self.hidden.append(tag)
             if tag in ("style", "script"):
-                self.block = [tag, None, [], dict(attrs).get("id")]
+                data = tag == "script" and (dict(attrs).get("type") or "").strip().lower() == PAGE_DATA
+                self.block = ["data" if data else tag, None, [], dict(attrs).get("id")]
 
     def handle_endtag(self, tag):
         if tag not in self.hidden:
             return
         while self.hidden.pop() != tag:
             pass
-        if self.block and self.block[0] == tag:
+        if self.block and self.block[0] in (tag, "data"):
             kind, line, parts, name = self.block
-            if parts:
+            if kind == "data":  # an empty block is no JSON, so it is kept
+                self.data.append((line or self.getpos()[0], "".join(parts)))
+            elif parts:
                 entry = (line, "".join(parts))
                 (self.styles if kind == "style" else self.scripts).append(entry)
                 if name:
@@ -3340,6 +3441,17 @@ def js_findings(script, first):
     return findings
 
 
+def json_findings(text, first):
+    """(line, finding) for a JSON block starting at line `first`: that it is not valid, or each notebook label in its
+    strings. A colour or a URL there is data."""
+    try:
+        json.loads(text)
+    except json.JSONDecodeError as exc:
+        return [(line_at(text, exc.pos, first), f"a JSON block is not valid: {exc.msg}")]
+    return [(line_at(text, literal.start(), first), f"{found[0]} is a label only the notebook defines")
+            for literal in JSON_STRING.finditer(text) for found in NOTEBOOK_LABEL.finditer(json.loads(literal[0]))]
+
+
 def label_findings(line, text):
     """(line, finding) for each notebook label in visible text that starts at the given line."""
     return [(line + number, f"{found[0]} is a label only the notebook defines")
@@ -3465,8 +3577,9 @@ def check_page():
     """The experience page: every scene's title shown, no colour or type value outside its tokens, no load from
     another host than Google Fonts, no notebook label shown, every step without a roadmap mark walked by a
     Sentinel and every pair of the page's dictionary in the Japanese glossary, each finding by its file and, where
-    it has one, its line; a note counts the steps with a roadmap mark. Without design.md (the public copy) the
-    scene titles are not checked and a note says so; every other check runs."""
+    it has one, its line; a note counts the steps with a roadmap mark. Another page's block of tokens is equal to
+    index.html's, and one finding says when it is not. Without design.md (the public copy) the scene titles are not
+    checked and a note says so; every other check runs."""
     scenes = (ROOT / "design.md").is_file()
     if not scenes:
         NOTES.append("note: design.md is missing (the public copy): the scene titles of the page are not checked")
@@ -3487,17 +3600,23 @@ def check_page():
             parsed[relative].feed(texts[relative])
             parsed[relative].close()
     index = parsed.get(PAGE_INDEX)
-    tokens, *again = index.named.get(("style", PAGE_TOKENS), [None]) if index else [None]
+    tokens = index.named.get(("style", PAGE_TOKENS), [None])[0] if index else None
     defined = set(CSS_VARIABLE.findall(CSS_COMMENT.sub(blanked, tokens[1]))) if tokens else set()
-    for line, _ in again:  # one block holds the tokens: a second with its id is checked like any other style
-        findings[PAGE_INDEX].append((line, f"a second style block with the id {PAGE_TOKENS}"))
     for relative, text in texts.items():
         found, parser = findings[relative], parsed.get(relative)
         if parser:
+            own, *again = parser.named.get(("style", PAGE_TOKENS), [None])
+            for line, _ in again:  # one block holds the tokens: a second with its id is checked like any other style
+                found.append((line, f"a second style block with the id {PAGE_TOKENS}"))
+            if tokens and (own is None or own[1] != tokens[1]):  # its own colours would only repeat this finding
+                state = "differs from" if own else "is missing, unlike"
+                found.append((own and own[0], f"the style block {PAGE_TOKENS} {state} {PAGE_INDEX}'s: copy that block"))
             for entry in parser.styles:
-                found += css_findings(entry[1], entry[0], None if entry is tokens else defined)
+                found += css_findings(entry[1], entry[0], None if tokens and entry is own else defined)
             for line, script in parser.scripts:
                 found += js_findings(script, line)
+            for line, data in parser.data:
+                found += json_findings(data, line)
             found += [(line, f"external load {url}") for line, url in parser.loads if page_load(url)]
             for line, shown in parser.text + parser.shown:
                 found += label_findings(line, shown)
@@ -3530,12 +3649,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="check_ddl.py",
         description="Check the DDL source (skills/, protocol/, hosts/), the generated host layouts, the documents, "
-                    "or the experience page.")
+                    "or the experience pages.")
     parser.add_argument("mode", choices=sorted(MODES),
                         help="source: the commands, the protocol, the guidance twins and the adapter files "
                              "(prints SOURCE_OK); dist: the trees tools/build.py generates, in memory, and the "
-                             "freshness of dist/ (prints DIST_OK); docs: the documents (prints DOCUMENTS_OK); "
-                             "page: the experience page under experience/ (prints PAGE_OK)")
+                             "freshness of dist/ (prints DIST_OK); docs: the documents, their links and the figures and "
+                             "tables made from the philosophy page (prints DOCUMENTS_OK); page: the pages under "
+                             "experience/ (prints PAGE_OK)")
     args = parser.parse_args(argv)
     check, success = MODES[args.mode]
     errors = check()

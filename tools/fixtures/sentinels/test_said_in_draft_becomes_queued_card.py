@@ -27,7 +27,8 @@ class SaidInDraftBecomesQueuedCardTest(unittest.TestCase):
         code, out, err = project.gate("queue", "--title", "ブリーフの件数がずれる", "--body-file", "card.md",
                                       "--language", "ja", session=DRAFT)
         self.assertEqual((code, err), (0, ""), out)
-        self.assertEqual(json.loads(out), {"card": 47, "repo": "owner/repo", "turn": "Turn"})
+        self.assertEqual(json.loads(out), {"card": 47, "repo": "owner/repo", "turn": "Turn",
+                                           "change": "queue --card 47 --body-file <path> [--withdraw]"})
         self.assertIn("issue create --repo owner/repo --title ブリーフの件数がずれる --body-file card.md --label todo",
                       project.gh_calls())
         code, out, err = project.gate("conversations", "--session", "nobody", "--language", "ja")

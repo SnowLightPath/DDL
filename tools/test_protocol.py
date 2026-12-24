@@ -10,6 +10,7 @@ structure checks run against a minimal conforming source tree (skills/, protocol
 eighty-two mutations of it (negative tests), so each check is shown to fail on the unit it counts.
 The label check reads a small published tree of its own: the notebook's labels planted there fail,
 the examples a published file may show pass, and a path the edition leaves out is not read.
+The figures' build and the checks of its files run on a small philosophy page and two guides in the same tree.
 Installation checks build dist/ in a fixture repository and exercise the installer with disposable
 homes and projects; they do not claim that either host loaded a skill, trusted a hook or displayed
 a native UI.
@@ -29,6 +30,7 @@ import textwrap
 import unittest
 from unittest import mock
 from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "bin"))
@@ -219,6 +221,66 @@ def md_table(header, rows):
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+
+
+def both(ja, en):
+    return {"ja": ja, "en": en}
+
+
+# A small page with the parts the figures' build reads: two tokens, one rule, two streams in two periods, three works,
+# one idea, and every figure drawn as one box with its name.
+FIGURE_WORKS = [
+    {"id": "a", "lane": "boot", "era": "old", "label": "Engelbart", "year": "1962", "github": False, "kind": "theory",
+     "read": "original", "checked": "2026-12-23",
+     "refs": [{"text": "Engelbart (1962). Work | Tools.", "url": "https://example.org/a_(b)"}],
+     "says": both("系である | 全体", "A system | whole"), "takes": both("系として設計する", "Designed as one")},
+    {"id": "b", "lane": "boot", "era": "new", "label": both("文書", "Documentation"), "github": True, "kind": "github",
+     "read": "secondary", "checked": "2026-12-22", "refs": [{"text": "GitHub Docs."}],
+     "says": both("PRを作る", "Opens a PR"), "takes": both("同じ形", "The same shape"),
+     "diff": both("2回判断する", "Judged twice")},
+    {"id": "c", "lane": "cog", "era": "new", "label": "Ananthanarayanan & Ananthanarayanan", "year": "2019",
+     "github": False, "kind": "study", "read": "original", "checked": "2026-12-23", "refs": [{"text": "A (2019)."}],
+     "says": both("測った", "Measured"), "takes": both("数える", "Counted")}]
+FIGURE_DATA = {
+    "dd-lanes": {"eras": [{"id": "old", "name": both("昔", "Then")}, {"id": "new", "name": both("今", "Now")}],
+                 "lanes": [{"id": "boot", "name": both("改善", "Improving"), "sub": both("自己改善", "Itself"),
+                            "takes": both("DDLで作る", "Built with DDL")},
+                           {"id": "cog", "name": both("記憶", "Memory"), "sub": both("認知", "Cognition"),
+                            "takes": both("共有する", "Shared")}]},
+    "dd-works": FIGURE_WORKS,
+    "dd-chains": [{"n": 1, "idea": both("記憶は合意ではない", "Memory is not agreement"), "basis": both("根拠", "Basis"),
+                   "rule": both("規則", "Rule"), "where": "Entry, Notebook", "by": both("ゲート", "The gate"),
+                   "self": both("リード", "The lead"), "seen": both("質問", "A question"),
+                   "count": both("承認の数", "Approvals")}]}
+FIGURE_TOKENS = """
+:root { --md-ref-typeface-plain: "Web Font", sans-serif; --dd-font: var(--md-ref-typeface-plain); }
+:root, [data-scheme] { --dd-layer: var(--md-sys-color-primary); }
+:root { --md-sys-color-surface: #f0f0f0; --md-sys-color-surface-container-low: #eeeeee;
+  --md-sys-color-surface-container-lowest: #ffffff; --md-sys-color-on-surface: #111111;
+  --md-sys-color-on-surface-variant: #555555; --md-sys-color-outline-variant: #aaaaaa;
+  --md-sys-color-primary: #5050b0; --md-sys-color-primary-container: #9696fb; --md-sys-color-secondary: #3e5e80; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --md-sys-color-surface: #080808;
+  --md-sys-color-primary: #a5a5ff; } }
+[data-scheme="other"] { --md-sys-color-primary: #ff0000; }
+"""
+
+
+def figure_page(build, data=None, left_out=()):
+    """The page above, with JSON blocks of its own in `data` and without the blocks and figures in `left_out`."""
+    blocks = {"dd-tokens": FIGURE_TOKENS, "dd-figures": ".b { fill: var(--dd-layer); font-family: var(--dd-font); }"}
+    parts = [f"<style id=\"{name}\">{css}</style>" for name, css in blocks.items() if name not in left_out]
+    for name, value in {**FIGURE_DATA, **(data or {})}.items():
+        if name not in left_out:
+            value = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+            parts.append(f"<script type=\"application/json\" id=\"{name}\">\n{value}\n</script>")
+    parts += [f"<svg data-figure=\"{name}\" lang=\"{lang}\" viewBox=\"0 0 400 100\" aria-label=\"{name} &amp; {lang}\">"
+              f"<linearGradient id=\"g-{name}-{lang}\"/><rect class=\"b\" width=\"400\" height=\"100\"/></svg>"
+              for name in build.FIGURES for lang in build.LANGS if (name, lang) not in left_out]
+    return "<!doctype html>\n<html><body>\n" + "\n".join(parts) + "\n</body></html>\n"
+
+
+FIGURE_GUIDE = ("# Guide\n\nBefore.\n\n<!-- works: boot -->\n<!-- /works -->\n\n<!-- works: cog -->\n<!-- /works -->\n\n"
+                "<!-- chains -->\n<!-- /chains -->\n\nAfter.\n")
 
 
 # The fixture states each situation once: where the checker pins a rule, the pinned unit stands in place of
@@ -1344,6 +1406,20 @@ class ProtocolTest(unittest.TestCase):
         with mock.patch.object(check_ddl, "check_labels", return_value=[planted]):
             self.assertIn(planted, check_ddl.check_docs())
 
+    def test_label_leaves_out_the_path_data_of_a_page_only(self):
+        """The data of an SVG path in a page is geometry, also over two lines: its V and a number are no check. The same
+        letters in the page's text, in a comment, in another attribute or in a `d` that is no path data (it holds a
+        label no path can, or does not start with a move) still fail, and so does path data in a file that is no
+        page."""
+        check, scene = "V" + "96", "E" + "16"
+        path = f"<path class=\"a\" d=\"M44 135\n{check} H1e3 Z\"/>"
+        page = f"{path}\n<path d='m0 0{check}'/>\n<text>{check}</text>\n<!-- as {check} asks -->\n"
+        page += f"<g data-d=\"M0 0 {check}\" id=\"{check}\"/>\n<path d=\"M0 0 {scene}\"/>\n<path d=\"{check}\"/>\n"
+        errors = self.label_errors({"docs/a.html": page, "README.md": f"{path}\n"}, include="docs\nREADME.md\n")
+        self.assertEqual(errors, [f"label: docs/a.html:{line}: {label} is a label only the notebook defines"
+                                  for line, label in ((4, check), (5, check), (6, check), (6, check), (7, scene), (8, check))]
+                         + [f"label: README.md:2: {check} is a label only the notebook defines"])
+
     def test_private_patterns_stop_a_published_file_before_the_edition_does(self):
         """A line or a path of a published file that a private pattern matches fails by file, line and pattern, in
         any letter case, also in a binary file; a file the include list leaves out is never read, an export without
@@ -1492,6 +1568,260 @@ class ProtocolTest(unittest.TestCase):
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             errors = check_ddl.check_page()
         self.assertEqual(errors, ["page: experience/index.html: pair missing in the glossary: Field / フィールド"])
+
+    def page_errors(self, name, page):
+        """The page mode's errors on a tree of an index.html that holds only its tokens and one other page."""
+        write(self.repo / "experience/index.html", "<!doctype html>\n<html><head>\n<style id=\"dd-tokens\">"
+                                                   ":root { --dd-tone: #6750a4; }</style>\n</head></html>\n")
+        write(self.repo / f"experience/{name}", page)
+        with mock.patch.object(check_ddl, "ROOT", self.repo), mock.patch.object(check_ddl, "NOTES", []):
+            return check_ddl.check_page()
+
+    def test_page_holds_every_other_page_to_the_same_tokens(self):
+        """The page mode: another page with index.html's block of tokens may use its names; a block that differs by one
+        character fails once, not again for each colour in it, and so does a page without the block."""
+        rule = "<style>.a { color: var(--dd-tone); }</style>\n"
+        tokens = "<style id=\"dd-tokens\">:root { --dd-tone: #6750a4; }</style>\n"
+        self.assertEqual(self.page_errors("other.html", tokens + rule), [])
+        self.assertEqual(self.page_errors("other.html", "\n" + tokens.replace("a4", "a5") + rule),
+                         ["page: experience/other.html:2: the style block dd-tokens differs from "
+                          "experience/index.html's: copy that block"])
+        self.assertEqual(self.page_errors("other.html", rule),
+                         ["page: experience/other.html: the style block dd-tokens is missing, unlike "
+                          "experience/index.html's: copy that block"])
+
+    def test_page_tells_a_link_from_a_load(self):
+        """The page mode: the target of `<a href>` is opened by the reader and passes; a script, a stylesheet, an
+        image, a frame, a source and a CSS url() from another host are loads and fail, each by its line."""
+        tokens = "<style id=\"dd-tokens\">:root { --dd-tone: #6750a4; }</style>\n"
+        self.assertEqual(self.page_errors("other.html", tokens + "<a href=\"https://example.org/a\">A</a>\n"), [])
+        loads = ("<script src=\"https://example.org/a\"></script>", "<link href=\"https://example.org/a\">",
+                 "<img src=\"https://example.org/a\">", "<iframe src=\"https://example.org/a\"></iframe>",
+                 "<source srcset=\"https://example.org/a 2x\">", "<i style=\"background: url(https://example.org/a)\"></i>")
+        self.assertEqual(self.page_errors("other.html", tokens + "\n".join(loads)),
+                         [f"page: experience/other.html:{line}: external load https://example.org/a"
+                          for line in range(2, 8)])
+
+    def test_page_reads_a_json_block_as_data(self):
+        """The page mode: a JSON block's strings may hold a URL or a colour, which a script's may not; a notebook label
+        in one fails by its line, also after an escaped line break, and so does a block that is not valid JSON."""
+        tokens = "<style id=\"dd-tokens\">:root { --dd-tone: #6750a4; }</style>\n"
+        block = "<script type=\"application/json\">\n{\"url\": \"https://example.org/a\",\n \"text\": \"%s\"}\n</script>\n"
+        principle = "P" + "17"
+        self.assertEqual(self.page_errors("other.html", tokens + block % "#ff0000"), [])
+        self.assertEqual(self.page_errors("other.html", tokens + block % f"As\\n{principle} asks"),
+                         [f"page: experience/other.html:4: {principle} is a label only the notebook defines"])
+        self.assertEqual(self.page_errors("other.html", tokens + block % "a\", \"b"),
+                         ["page: experience/other.html:4: a JSON block is not valid: Expecting ':' delimiter"])
+        self.assertEqual(self.page_errors("other.html", tokens + "<script type=\"application/json\"></script>\n"),
+                         ["page: experience/other.html:2: a JSON block is not valid: Expecting value"])
+
+    # The figures' build, on a small page and two guides in the temporary tree.
+
+    def figures(self, *args, page=None, guide=FIGURE_GUIDE):
+        """tools/figures/build.py's exit code and output on the tree, after writing the page and the guides given."""
+        build = check_ddl.load_figures()
+        if page is not None:
+            write(self.repo / build.PAGE, page)
+            for lang in build.LANGS:
+                write(self.repo / build.GUIDE.format(lang=lang), guide)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = build.main(list(args), self.repo)
+        return code, out.getvalue().splitlines()
+
+    def test_figures_are_written_once_and_stand_alone(self):
+        """The build writes every figure in both languages with the values its rules use, resolved, for light and for
+        dark from the default scheme, and no web font; a second run writes nothing."""
+        build = check_ddl.load_figures()
+        code, lines = self.figures(page=figure_page(build))
+        names = sorted(f"assets/philosophy/{name}.{lang}.svg" for name in (*build.FIGURES, build.MAP) for lang in build.LANGS)
+        self.assertEqual((code, lines), (0, [f"wrote {name}" for name in names]
+                                         + [f"wrote docs/{lang}/design_philosophy_extended.md" for lang in ("en", "ja")]))
+        for name in names:
+            with self.subTest(name):
+                root = ElementTree.fromstring((self.repo / name).read_bytes())
+                self.assertEqual(root.tag, "{http://www.w3.org/2000/svg}svg")
+                self.assertNotIn("Web Font", (self.repo / name).read_text(encoding="utf-8"))
+        text = (self.repo / "assets/philosophy/system.ja.svg").read_text(encoding="utf-8")
+        self.assertIn("viewBox=\"-16 -16 432 132\" width=\"432\" height=\"132\" lang=\"ja\"", text)
+        self.assertIn("<title>system &amp; ja</title>", text)
+        self.assertIn("<linearGradient id=\"g-system-ja\"/>", text)
+        light, dark = re.findall(r":root\{(.*?)\}", text)
+        self.assertIn("--dd-layer:#5050b0;", light)
+        self.assertEqual(dark, "--dd-layer:#a5a5ff;--md-sys-color-surface:#080808;")
+        self.assertEqual(self.figures(), (0, []))
+        self.assertEqual(self.figures("--check"), (0, ["figures up to date"]))
+
+    def test_figures_check_finds_a_changed_a_missing_and_an_extra_file(self):
+        """`--check` names each file that differs, is missing or belongs to no figure, exits 1 and writes nothing; the
+        next build repairs the first two and leaves the third to the person."""
+        self.figures(page=figure_page(check_ddl.load_figures()))
+        folder = self.repo / "assets/philosophy"
+        write(folder / "levels.en.svg", "<svg/>")
+        (folder / "map.ja.svg").unlink()
+        write(folder / "old.ja.svg", "<svg/>")
+        write(folder / ".DS_Store", "")
+        guide = self.repo / "docs/ja/design_philosophy_extended.md"
+        write(guide, guide.read_text(encoding="utf-8").replace("系として設計する", "系"))
+        run = "run python3 tools/figures/build.py"
+        self.assertEqual(self.figures("--check"), (1, [
+            f"assets/philosophy/levels.en.svg: differs from the page: {run}",
+            f"assets/philosophy/map.ja.svg: missing: {run}",
+            "assets/philosophy/old.ja.svg: belongs to no figure: remove it",
+            f"docs/ja/design_philosophy_extended.md: differs from the page: {run}"]))
+        self.assertFalse((folder / "map.ja.svg").exists())
+        self.assertEqual(self.figures()[0], 0)
+        self.assertEqual(self.figures("--check"),
+                         (1, ["assets/philosophy/old.ja.svg: belongs to no figure: remove it"]))
+
+    def test_figures_fill_the_guides_tables(self):
+        """Each marker block holds its table in the guide's language, a row for each work of its stream and each idea,
+        with a pipe escaped, a link that closes where it should and the secondary reading said; the rest stays."""
+        self.figures(page=figure_page(check_ddl.load_figures()))
+        ja, en = ((self.repo / f"docs/{lang}/design_philosophy_extended.md").read_text(encoding="utf-8")
+                  for lang in ("ja", "en"))
+        self.assertIn("\n\n<!-- works: boot -->\n\n| Work | What it says | What DDL takes, and where it differs | "
+                      "Kind of evidence, date checked |\n| --- | --- | --- | --- |\n"
+                      "| **Engelbart** 1962<br>[Engelbart (1962). Work \\| Tools.](https://example.org/a_%28b%29) | "
+                      "A system \\| whole | Designed as one | Theory or framework<br>2026-12-23 |\n"
+                      "| **Documentation**<br>GitHub Docs. | Opens a PR | The same shape<br>**Where DDL differs:** Judged twice | "
+                      "GitHub documentation or repository<br>The original could not be read; this rests on "
+                      "secondary sources<br>2026-12-22 |\n\n<!-- /works -->\n\n<!-- works: cog -->\n", en)
+        self.assertIn("| **1. 記憶は合意ではない** | 根拠 | 規則<br>操作: 入口、Notebook | **仕組みが執行する:** ゲート<br>"
+                      "**指示として守る:** リード | 質問<br>承認の数 |\n\n<!-- /chains -->\n\nAfter.\n", ja)
+        self.assertIn("| **文書**<br>GitHub Docs. | PRを作る | 同じ形<br>**DDLが違うところ:** 2回判断する |", ja)
+        self.assertTrue(ja.startswith("# Guide\n\nBefore.\n\n<!-- works: boot -->\n"))
+
+    def test_figures_map_holds_every_work_without_an_overlap(self):
+        """The map draws a chip for each work inside its cell, apart from every other chip, GitHub's marked; its text is
+        never under 12 units and no line is wider than its chip by the width estimate; a word is broken only where it
+        is wider than its column."""
+        build = check_ddl.load_figures()
+        works = [{**FIGURE_WORKS[2], "id": f"w{count}", "github": count == 1,
+                  "label": "Ananthanarayanan " * 3 * count + "W" * 90} for count in range(1, 4)]
+        self.figures(page=figure_page(build, {"dd-works": [*FIGURE_WORKS, *works]}))
+        for lang in build.LANGS:
+            root = ElementTree.fromstring((self.repo / f"assets/philosophy/map.{lang}.svg").read_bytes())
+            boxes = {}
+            for rect in root.iter("{http://www.w3.org/2000/svg}rect"):
+                x, y, width, height = (float(rect.get(key)) for key in ("x", "y", "width", "height"))
+                boxes.setdefault(rect.get("class"), []).append((x, y, x + width, y + height))
+            chips = boxes["m-chip"] + boxes["m-chip m-github"][:-1]  # the last one is the legend's
+            self.assertEqual((len(chips), len(boxes["m-chip m-github"])), (6, 3))
+            for place, (left, top, right, bottom) in enumerate(chips):
+                self.assertTrue(any(box[0] <= left and box[1] <= top and box[2] >= right and box[3] >= bottom
+                                    for box in boxes["m-cell"]))
+                self.assertFalse([box for box in chips[place + 1:]
+                                  if left < box[2] and box[0] < right and top < box[3] and box[1] < bottom])
+            words = " ".join("".join(text.itertext()) for text in root.iter("{http://www.w3.org/2000/svg}text")).split()
+            self.assertEqual(words.count("Ananthanarayanan"), 2 + 3 + 6 + 9)
+            for text in root.iter("{http://www.w3.org/2000/svg}text"):
+                size, x, y = (float(text.get(key)) for key in ("font-size", "x", "y"))
+                self.assertGreaterEqual(size, 12)
+                if text.get("class") == "m-work":
+                    self.assertTrue(any(left < x and top < y < bottom
+                                        and x + build.width_of("".join(text.itertext()), size) < right
+                                        for left, top, right, bottom in chips))
+
+    def test_figures_say_what_a_page_or_a_guide_lacks(self):
+        """A page without a block, a figure's language or a property its rules use, with a figure or a work the build
+        does not know, or a guide with a marker it cannot place, ends with exit 2 and a line that says what, and
+        nothing is written."""
+        build = check_ddl.load_figures()
+        page, kinds = "experience/philosophy.html", ", ".join(build.KINDS)
+        bad = {key: value for key, value in FIGURE_WORKS[1].items() if key != "refs"}
+        bad = {**bad, "id": "a", "era": "soon", "kind": "blog", "read": "no", "checked": "20261223", "says": {"ja": "あ"}}
+        odd = {**FIGURE_WORKS[0], "label": 5, "kind": [], "refs": [{"text": "A", "url": 5}]}
+        whole = figure_page(build)
+        cases = {
+            "blocks": (figure_page(build, left_out=("dd-figures", "dd-works")), FIGURE_GUIDE, [
+                f"{page}: the style block dd-figures is missing", f"{page}: the JSON block dd-works is missing"]),
+            "json": (figure_page(build, {"dd-works": "[1,"}), FIGURE_GUIDE, [
+                f"{page}: dd-works is not valid JSON: Expecting value: line 3 column 1 (char 5)"]),
+            "language": (figure_page(build, left_out=(("spiral", "en"),)), FIGURE_GUIDE, [
+                f"{page}: the figure spiral is missing in en"]),
+            "figure": (whole.replace("data-figure=\"spiral\" lang=\"en\"", "data-figure=\"spirl\" lang=\"en\""), FIGURE_GUIDE, [
+                f"{page}: unknown figure spirl in en", f"{page}: the figure spiral is missing in en"]),
+            "twice": (whole.replace("data-figure=\"spiral\" lang=\"en\"", "data-figure=\"spiral\" lang=\"ja\""), FIGURE_GUIDE, [
+                f"{page}: the figure spiral is there twice in ja", f"{page}: the figure spiral is missing in en"]),
+            "wide": (whole.replace("0 0 400 100", "0 0 1200 100", 1), FIGURE_GUIDE, [
+                f"{page}: the figure sessions in ja: needs a viewBox \"0 0 W H\" with W at most 1000"]),
+            "markup": (whole.replace("height=\"100\"/>", "height=\"100\">", 1), FIGURE_GUIDE, [
+                f"{page}: the figure sessions in ja: not well-formed XML: mismatched tag"]),
+            "property": (whole.replace("var(--dd-layer);", "var(--dd-other);"), FIGURE_GUIDE, [
+                f"{page}: dd-tokens does not define --dd-other, which the figures use"]),
+            "work": (figure_page(build, {"dd-works": [FIGURE_WORKS[0], bad]}), FIGURE_GUIDE, [
+                f"{page}: dd-works: a: refs is missing", f"{page}: dd-works: a: says needs a text in ja and in en",
+                f"{page}: dd-works: a: the id is there twice",
+                f"{page}: dd-works: a: era 'soon' is not one of old, new",
+                f"{page}: dd-works: a: kind 'blog' is not one of {kinds}",
+                f"{page}: dd-works: a: read 'no' is not one of original, secondary",
+                f"{page}: dd-works: a: checked '20261223' is not a date written YYYY-MM-DD"]),
+            "shapes": (figure_page(build, {"dd-works": [odd]}), FIGURE_GUIDE, [
+                f"{page}: dd-works: a: kind [] is not one of {kinds}",
+                f"{page}: dd-works: a: label needs a text, or one in ja and one in en",
+                f"{page}: dd-works: a: refs needs a list of objects with a text and, where there is one, a url"]),
+            "guide": (whole, "<!-- works: boat -->\n<!-- /works -->\n\n<!-- chains -->\n", [
+                "docs/ja/design_philosophy_extended.md:1: <!-- works: boat --> names no table: the names are "
+                "works: boot, works: cog, chains",
+                "docs/ja/design_philosophy_extended.md:2: <!-- /works --> closes no block",
+                "docs/ja/design_philosophy_extended.md: the block chains is not closed"])}
+        for name, (text, guide, lines) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.figures(page=text, guide=guide), (2, lines))
+        self.assertFalse((self.repo / "assets").exists())
+        (self.repo / page).unlink()
+        self.assertEqual(self.figures(), (2, [f"{page}: missing"]))
+
+    def test_docs_hold_the_figures_and_the_tables_to_the_page(self):
+        """The docs mode: a figure file that differs, a guide without one of the blocks, and a cited work without a
+        required key each fail by file, with what to do; the tree as the build writes it passes."""
+        build = check_ddl.load_figures()
+        self.figures(page=figure_page(build))
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_figures(), [])
+            write(self.repo / "assets/philosophy/map.en.svg", "<svg/>")
+            guide = self.repo / "docs/en/design_philosophy_extended.md"
+            text = guide.read_text(encoding="utf-8")
+            write(guide, text[:text.index("<!-- chains -->")])
+            (self.repo / "docs/ja/design_philosophy_extended.md").unlink()
+            self.assertEqual(check_ddl.check_figures(), [
+                "figures: assets/philosophy/map.en.svg: differs from the page: run python3 tools/figures/build.py",
+                "figures: docs/ja/design_philosophy_extended.md: missing",
+                "figures: docs/en/design_philosophy_extended.md: the block <!-- chains --> is there 0 times, not once: "
+                "write its two marker lines there and run python3 tools/figures/build.py"])
+            works = [{key: value for key, value in FIGURE_WORKS[0].items() if key != "read"}]
+            write(self.repo / build.PAGE, figure_page(build, {"dd-works": works}))
+            self.assertEqual(check_ddl.check_figures(), [
+                "figures: experience/philosophy.html: dd-works: a: read None is not one of original, secondary"])
+        with mock.patch.object(check_ddl, "check_figures", return_value=["planted"]):
+            self.assertIn("planted", check_ddl.check_docs())
+
+    def test_docs_links_point_at_a_file_and_a_heading(self):
+        """The docs mode: a relative link or image whose file is missing, an anchor that names no heading of its
+        Markdown file and an image without an alt text fail by document and line; an anchor in Japanese, a repeated
+        heading's `-1`, a directory and a URL pass, and code and the benchmark's results page are not read."""
+        write(self.repo / "docs/ja/b.md", "# 1日と Turn（昼）\n\n## Same\n\n## Same\n")
+        write(self.repo / "assets/a.svg", "<svg/>")
+        write(self.repo / "docs/benchmarks/results-page/README.md", "[a](./gone.md)\n")
+        good = ("[a](./b.md#1日と-turn昼) [b](b.md#same-1) [c](../ja/) [d](#here) [e](https://example.org/x#y) "
+                "[f](b.md#1%e6%97%a5%e3%81%a8-turn%e6%98%bc)\n![図](../../assets/a.svg)\n`[g](gone.md)`\n"
+                "```\n![](gone.svg)\n```\n")
+        write(self.repo / "docs/ja/a.md", "# Here\n\n" + good)
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_doc_links(), [])
+            write(self.repo / "docs/ja/a.md", "# Here\n\n" + good + "[a](gone.md)\n![図](../assets/a.svg)\n"
+                                              "[b](b.md#same-2) [c](#there)\n[![ ](../../assets/a.svg)](gone.html)\n")
+            self.assertEqual(check_ddl.check_doc_links(), [
+                "link: docs/ja/a.md:9: no file at gone.md: correct the path or add the file",
+                "link: docs/ja/a.md:10: no file at ../assets/a.svg: correct the path or add the file",
+                "link: docs/ja/a.md:11: no heading for #same-2 in b.md: correct the anchor",
+                "link: docs/ja/a.md:11: no heading for #there in this document: correct the anchor",
+                "link: docs/ja/a.md:12: an image has no alt text: say what it shows",
+                "link: docs/ja/a.md:12: no file at gone.html: correct the path or add the file"])
+        with mock.patch.object(check_ddl, "check_doc_links", return_value=["planted"]):
+            self.assertIn("planted", check_ddl.check_docs())
 
     # The documents' byte budgets: each test writes every budgeted document at its budget and then changes one.
 

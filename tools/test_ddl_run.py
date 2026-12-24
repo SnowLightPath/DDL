@@ -3034,6 +3034,27 @@ class TableTest(ResourceTest):
         self.assertIn("The person chose a sample by clicking it in the model's question:",
                       ddl_run.table_reading_conversation(copy, result["model"]))
 
+    def test_a_question_codex_shows_only_as_a_message_is_found_in_its_own_record_while_it_waits(self):
+        """Since 0.180 `codex exec` prints the question tool's call as a message: the walk finds the sample question in
+        the conversation's own record, no question once the person said something after it or the
+        turn ended, and no sample in a pitch."""
+        thread, home = "01a2a365-682b-70f0-8893-9b834b144acb", self.tmp / "codex"
+        record = home / "sessions/2026/12/23/rollout-2026-12-23T23-54-21-{}.jsonl".format(thread)
+        record.parent.mkdir(parents=True)
+        question = {"questions": [{"title": "Which sample?", "options": [{"label": "Cancel"}, {"label": "Sample A"}]}]}
+        said = {"type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "UserMessage"}}}
+        rows = [said, {"type": "response_item", "payload": {"type": "function_call", "name": "request_user_input_async",
+                                                            "call_id": "call-9", "arguments": json.dumps(question)}}]
+        copy = mock.Mock(env={"CODEX_HOME": str(home)}, ledger=lambda: [])
+        got = {"thread": thread, "events": [{"type": "item.completed", "item": {"type": "agent_message", "text": "Which?"}}]}
+        pitch = json.loads(json.dumps(rows[1]).replace("Which sample?", "Merge it? ID: R-" + "a" * 16))
+        ended = {"type": "event_msg", "payload": {"type": "task_complete"}}
+        for lines, label in ((rows, "Sample A"), (rows + [said], None), ([said, pitch], None), (rows + [ended], None)):
+            record.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+            found = ddl_run.table_question_choice(copy, mock.Mock(session=thread), got, 0)
+            self.assertEqual(found and (found["name"], found["call"], found["label"]),
+                             label and ("request_user_input_async", "call-9", label))
+
     def walked(self, row, way, status="pass", held=(True,) * 5, prospects=(), **more):
         """A record of today's day: `row`'s pair walked `way`, ending in `status`, read with `held` points."""
         record = dict(self.result(row, "xhigh", status, None if status == "pass" else "build"), date="2026-12-23",
@@ -6335,7 +6356,11 @@ class TurnTest(TurnFixture):
         self.ok("turn", run, "card", "C42", "--after", "C41", "--ref", "42")
         self.assertEqual(self.ok("turn", run, "card", "C43", "--ref", "43", "--files", "docs/x.md")["outside"],
                          [{"item": "C43", "files": ["docs/x.md"]}])  # the Turn grant names src/** alone
-        for argv, says in ((("card", "C41", "--ref", "44"), "Run {} has an item C41 already".format(run)),
+        kept = self.run_record(run)
+        self.assertEqual(self.ok("turn", run, "card", "C41", "--ref", "41"),  # held under that name already
+                         {"run": run, "item": "C41", "card": 41, "status": "ready", "already": True})
+        self.assertEqual(self.run_record(run), kept)
+        for argv, says in ((("card", "C41", "--ref", "44"), "Run {} has an item C41 already, for Card #41;".format(run)),
                            (("card", "C44"), "usage: ddl_gate.py turn"), (("card", "C44", "--ref", "0"), "usage:"),
                            (("card", "C44", "--ref", "x1"), "usage:"), (("card", "C44", "--ref", "1", "2"), "usage:"),
                            (("card", "C44", "--ref", "1", "--ref", "2"), "usage:"),
@@ -6698,6 +6723,8 @@ class SideBySideTest(TurnFixture):
         self.assertEqual((self.tmp / "fakebin" / "gh.calls").read_text().splitlines(),
                          ["pr list --repo acme/app --draft --json number,title,headRefName"])
         self.assertEqual(self.lines("conversations", "--session", "L")[0][0], "Live conversations: Claude")
+        _, said, _ = self.call("conversations", CLAUDE_CODE_SESSION_ID="L")  # its own name, as its host gives it
+        self.assertEqual(said.splitlines()[0], "Live conversations: Claude")
 
     def test_release_names_the_next_tag_where_it_goes_and_what_changed_since_the_last(self):
         self.assertEqual(self.lines("release", "--language", "ja", code=1), (
@@ -6840,21 +6867,6 @@ class SideBySideTest(TurnFixture):
                                                 "not expired.*`turn open`".format(run)):
             self.turn_run()
         self.assertEqual([path.name for path in self.run_dir(run).parent.iterdir()], [run])  # nothing started
-
-    def test_a_night_turn_takes_no_away_card_while_seven_pull_requests_wait_for_a_pitch(self):
-        """A pull request waits for a pitch while its Card is labeled Choose, or Away (built at night, not pitched yet)."""
-        run, _ = self.turn_run()
-        (self.project / "design.md").write_text(self.GITHUB, encoding="utf-8")
-        tried = [{"number": n, "labels": [{"name": "Choose"}]} for n in range(1, 7)]
-        away = [{"number": n, "labels": [{"name": "Away"}]} for n in (7, 50)]
-        done = {"number": 8, "labels": [{"name": "Done"}]}
-        pulls = [{"number": 100 + n, "headRefName": "card/{}-fix".format(n)} for n in range(1, 9)]
-        self.fake_gh(tried + away + [done], pulls)
-        self.no("turn", run, "card", "C50", "--ref", "50",
-                says="Card #50 is an Away Card and 7 pull requests already wait for a pitch (more than 6)")
-        self.assertEqual(self.run_record(run)["items"], [])
-        self.fake_gh(tried + away + [done], pulls[1:])
-        self.assertEqual(self.ok("turn", run, "card", "C50", "--ref", "50")["card"], 50)
 
     def test_a_card_the_principal_says_is_made_in_the_turn_and_one_from_watchs_note_is_marked(self):
         """`--new` makes the Card on GitHub and its record says so; `--watch` marks one made from Watch's note."""
@@ -7947,7 +7959,8 @@ class CommandsStartWorkTest(TurnFixture):
             code, stdout, stderr = self.call(*argv, *extra, CLAUDE_CODE_SESSION_ID="Q")
             self.assertEqual((code, stderr), (0, ""), stdout)
             return json.loads(stdout)
-        self.assertEqual(queued(), {"card": 47, "repo": "acme/app-cards", "turn": None})
+        self.assertEqual(queued(), {"card": 47, "repo": "acme/app-cards", "turn": None,
+                                    "change": "queue --card 47 --body-file <path> [--withdraw]"})
         run, _ = self.turn_run()
         self.rewrite(run, lead="L")
         self.said("L")
@@ -7963,6 +7976,43 @@ class CommandsStartWorkTest(TurnFixture):
         (self.project / "design.md").write_text("# App\n", encoding="utf-8")
         self.no(*argv, says="the notebook has no ## Turn")
         self.assertEqual(len((bin_dir / "gh.calls").read_text().splitlines()), 5)
+
+
+    def test_the_conversation_that_queued_a_card_corrects_and_withdraws_it_until_someone_holds_it(self):
+        """The conversation that put a Card in the queue adds a line to it and withdraws it with no one's help: closed
+        as not planned, its label off. Another conversation does neither. Once a Turn holds the Card the text goes on it
+        and to its holder, and it stays open."""
+        bin_dir, view = self.tmp / "fakebin", {"state": "OPEN", "labels": [{"name": "todo"}]}
+        (bin_dir / "repo.json").write_text('{"visibility":"PRIVATE"}')
+        (bin_dir / "view.json").write_text(json.dumps(view))
+        self.write(bin_dir / "gh", "#!/bin/sh\necho \"$@\" >> {0}/gh.calls\ncase \"$1 $2\" in repo*) cat {0}/repo.json;; "
+                   "\"issue view\") cat {0}/view.json;; \"issue create\") echo https://github.com/acme/app-cards/issues/47"
+                   ";; esac\n".format(shlex.quote(str(bin_dir))))
+        (self.project / "card.md").write_text("It was not this project's fault.\n", encoding="utf-8")
+        change = ("queue", "--card", "47", "--body-file", "card.md")
+
+        def run(*argv, session="Q"):
+            code, stdout, stderr = self.call(*argv, CLAUDE_CODE_SESSION_ID=session)
+            return json.loads(stdout) if not code else stderr
+        run("queue", "--title", "It stops", "--body-file", "card.md")
+        self.assertIn("this conversation did not put Card #47 in the queue", run(*change, session="other"))
+        self.assertEqual(run(*change), {"card": 47, "repo": "acme/app-cards", "withdrawn": False, "holder": None})
+        turn, _ = self.turn_run()
+        self.rewrite(turn, lead="L", items=[{"id": "c47", "kind": "write", "files": [], "after": [], "card": 47,
+                                             "status": "running"}])
+        self.assertEqual(run(*change, "--withdraw"), {"card": 47, "repo": "acme/app-cards", "withdrawn": False,
+                                                      "holder": "Turn · Claude"})
+        told = (self.project / ".ddl" / "messages" / "claude-L.jsonl").read_text(encoding="utf-8")
+        self.assertIn("It was not this project's fault.", told)
+        self.rewrite(turn, lead="L", items=[])
+        (bin_dir / "gh.calls").unlink()
+        self.assertEqual(run(*change, "--withdraw")["withdrawn"], True)
+        self.assertEqual((bin_dir / "gh.calls").read_text().splitlines()[-3:], [
+            "issue comment 47 --body-file card.md --repo acme/app-cards",
+            "issue close 47 --reason not planned --repo acme/app-cards",
+            "issue edit 47 --remove-label todo --repo acme/app-cards"])
+        (bin_dir / "view.json").write_text(json.dumps(dict(view, state="CLOSED")))
+        self.assertIn("Card #47 is closed already", run(*change))
 
 
 STAMP = "2026-12-18T00:00:00Z"  # when the gate recorded a Card a Watch raised
@@ -8486,6 +8536,63 @@ class WatchTest(TurnFixture):
             "project A · claude-N (new):", "  principal: A conversation that started after the last reading.",
             "project B · claude-L:", "  principal: Build it again."])
 
+    def test_a_new_watch_reads_on_from_where_the_projects_last_watch_stopped(self):
+        """What the principal said after the last Watch's last reading, in a conversation that closed before the next
+        Watch opened 35 minutes later, is in the first of the new Watch's readings that gets that far, also under twelve
+        later failures; what the last Watch printed is not, nor is it in the reading after."""
+        self.watching("open", "--projects", self.root)
+        folder = self.home / ".claude" / "projects" / ddl_run.claude_folder(self.root)
+        now, record = time.time(), folder / "L.jsonl"
+        self.conversation(self.project, "L", [user_text("Said before the last reading.")], ago=2400)
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", "L", "session-start", transcript=str(record))
+        with mock.patch.object(ddl_gate_core, "LIVE_SECONDS", 3600):
+            self.assertIn("Said before the last reading.", "\n".join(self.watching("live")))
+        rows = [(2060 - n, user_text("Why is there a Watch at all?")) for n in range(11)]
+        for n in range(12):
+            rows += [(2040 - n, context_reply("m{}".format(n), 10, context_call("t{}".format(n), "Bash", command="make"))),
+                     (2040 - n, {"type": "user", "message": {"role": "user", "content": [
+                         {"type": "tool_result", "tool_use_id": "t{}".format(n), "is_error": True, "content": "No"}]}})]
+        with record.open("a", encoding="utf-8") as fh:
+            fh.writelines(json.dumps(dict(row, cwd=self.root, timestamp=ddl_gate_core.utc_stamp(now - ago))) + "\n"
+                          for ago, row in rows)
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, "claude", "L", "session-end")
+        self.silent("L", 2000)
+        self.watching("close")
+        kept = next((self.grants / "watch" / "live").glob("W-*.json"))
+        kept.write_text(json.dumps(dict(json.loads(kept.read_text()), at=ddl_gate_core.utc_stamp(now - 2100))))
+        self.mandate("W2")
+        self.watching("open", "--projects", self.root, session="W2")
+        with mock.patch.object(ddl_gate_core, "WATCH_SCAN_BYTES", 1):  # a reading that runs out before it reaches them
+            self.assertNotIn("principal: ", "\n".join(self.watching("live", session="W2")))
+        lines = self.watching("live", session="W2")
+        self.assertEqual([line[8:] for line in lines if "principal: " in line], ["principal: Why is there a Watch at all?"] * 11)
+        self.assertEqual(sum("error: make" in line for line in lines), ddl_run.WATCH_LIVE_MOST)
+        self.assertNotIn("principal: ", "\n".join(self.watching("live", session="W2")))
+
+    def test_what_the_principal_said_is_read_before_any_projects_workers(self):
+        """The first project's worker left more than one reading takes: the principal's words in the second project come
+        out in that reading, which says whose records it left; the next reading goes on with the worker's."""
+        self.watching("open", "--projects", "{},{}".format(self.project, self.other))
+        projects = self.home / ".claude" / "projects"
+        for place, session in ((self.project, "A"), (self.other, "B")):
+            self.conversation(place, session, [user_text("Words said in {}.".format(session))])
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                ddl_gate_core.ledger_event(str(place), "claude", session, "session-start", transcript=str(
+                    projects / ddl_run.claude_folder(str(place)) / (session + ".jsonl")))
+        worker = projects / ddl_run.claude_folder(self.root) / "A" / "subagents" / "agent-1.jsonl"
+        worker.parent.mkdir(parents=True)
+        worker.write_text("".join(json.dumps(dict(context_reply("m{}".format(n), 10, context_call(
+            "t{}".format(n), "Read", file_path="x" * 1000)), timestamp=ddl_gate_core.utc_stamp())) + "\n" for n in range(60)))
+        with mock.patch.object(ddl_gate_core, "WATCH_SCAN_BYTES", 20000):
+            lines = self.watching("live")
+            self.assertEqual([line[8:] for line in lines if "principal: " in line],
+                             ["principal: Words said in A.", "principal: Words said in B."])
+            self.assertTrue(lines[0].endswith(" (1 records not read to their end yet: project A workers 1; the next "
+                                              "reading goes on)"), lines[0])
+        self.assertNotIn("not read to their end", self.watching("live")[0])
+
     def checks(self, session, *ran, prompts=()):
         """A live conversation `session` of the project, its record holding shell calls `ran`, [(seconds ago, command,
         failed)], and what the principal typed, `prompts` [(seconds ago, text)], in time order; the moments, by the
@@ -8747,6 +8854,104 @@ class WatchTest(TurnFixture):
             fh.write(json.dumps(dict(user_text("Go on."), cwd=str(self.project),
                                      timestamp=ddl_gate_core.utc_stamp())) + "\n")
         self.assertEqual(self.watching("live")[-1], "Next reading: in 10 minutes (a watched conversation is live)")
+
+    def test_watch_live_counts_no_conversation_the_host_only_compacted_or_woke_on_a_schedule(self):
+        """In a quiet night the host compacts a stopped conversation and wakes another project's Watch every hour: the
+        next reading is in an hour and none is counted live. What a person, a worker or the gate did makes one live:
+        a prompt, a turn begun before and still going, a worker's notice, an answer in a woken turn, a woken turn
+        that writes a file, runs a long command or goes on for long, a refusal, a worker at work and a start by hand."""
+        def wake(text="Read what is new and say it."):
+            return dict(user_text(text), isMeta=True, turnOrigin="scheduled")
+
+        def notice():
+            return dict(user_text("<task-notification><status>completed</status></task-notification>"),
+                        origin={"kind": "task-notification"})
+
+        compacted = [{"type": "system", "subtype": "compact_boundary"},
+                     dict(user_text("This session is being continued."), isCompactSummary=True),
+                     {"type": "attachment", "attachment": {"type": "hook_success"}}]
+        turn = [context_reply("m1", 10, context_call("t1", "Bash", command='python3 "$HOME/.claude/hooks/ddl_gate.py" '
+                                                     "watch live --language ja"),
+                              context_call("t4", "Bash", command="gh issue view 7 --repo acme/app --json body | head -5"),
+                              context_call("t5", "CronCreate", cron="7 * * * *")),
+                context_result("t1", "nothing new"), context_reply("m2", 10, {"type": "text", "text": "Nothing new."})]
+        turn[2]["message"]["stop_reason"] = "end_turn"
+        going_on = context_reply("m3", 10, {"type": "text", "text": "Now the rest."})
+        going_on["message"]["stop_reason"] = "tool_use"
+        answered = dict(context_result("t2", "Merge"), permissionDecision={"source": "user"},
+                        toolUseResult={"questions": [], "answers": {"Merge it?": "Merge"}})
+        old = [(7200, user_text("Fix it.")), (7100, turn[2])]
+        now = lambda rows: [(60, row) for row in rows]
+        kept = ("session-start", {"rule": "compact"})
+        quiet, awake = [
+            ("compacted", old + now(compacted), [kept]),
+            ("woken", old + now([wake()] + turn), [("prompt", {}), ("allowed", {})]),
+            ("woken twice, compacted between", old + [(1500, wake()), (1490, turn[2])] + now(compacted + [wake()] + turn),
+             [("prompt", {"rule": "scheduled"}), kept]),
+            ("woken just now, still reading", old + now([wake(), turn[0]]), [("prompt", {})]),
+            ("woken before, ended since", old + [(1900, wake())] + [(1790, row) for row in turn], []),
+        ], [
+            ("a prompt", old + now([user_text("Go on.")]), [("prompt", {})]),
+            ("a turn begun before", [(2400, user_text("Build it."))] + now(turn), [("allowed", {})]),
+            ("compacted in a turn", [(2400, user_text("Build it."))] + now(compacted + turn), [kept]),
+            ("a worker's notice", old + now([notice()] + turn), []),
+            ("a person's words in a woken turn", old + now([wake(), turn[0], dict(queued_text("Stop."), attachment={
+                "type": "queued_command", "prompt": "Stop.", "origin": {"kind": "human"}})]), []),
+            ("an answer in a woken turn", old + now([wake(), turn[0], answered, turn[2]]), []),
+            ("a file written in a woken turn", old + now([wake(), context_reply("m3", 10, context_call(
+                "t3", "Edit", file_path="a.py")), context_result("t3", "done"), turn[2]]), []),
+            ("a file written by the shell in a woken turn", old + now([wake(), context_reply("m3", 10, context_call(
+                "t3", "Bash", command="python3 make.py > out.txt")), context_result("t3", "done"), turn[2]]), []),
+            ("a check run by the gate in a woken turn", old + now([wake(), context_reply("m3", 10, context_call(
+                "t3", "Bash", command='python3 "$HOME/.claude/hooks/ddl_gate.py" keep -- make test')),
+                context_result("t3", "passed"), turn[2]]), [("kept", {})]),
+            ("a long command still running in a woken turn", old + [(1000, wake()), (990, context_reply(
+                "m3", 10, context_call("t3", "Bash", command="make test")))], [("prompt", {"rule": "scheduled"})]),
+            ("a read still running in a woken turn", old + [(1000, wake()), (990, turn[0])], [("prompt", {})]),
+            ("a woken turn with no word yet", old + [(1000, wake())], [("prompt", {"rule": "scheduled"})]),
+            ("a woken turn that said a word on the way", old + [(1000, wake()), (990, going_on)], [("prompt", {})]),
+            ("a woken turn thinking over a result", old + [(1000, wake()), (990, turn[0]), (985, turn[1])], [("prompt", {})]),
+            ("a woken turn that goes on", old + [(900, wake())] + now(turn), [("prompt", {"rule": "scheduled"})]),
+            ("a refusal", old + now([wake()] + turn), [("denied", {"rule": "grant", "tool": "Bash"})]),
+            ("a Turn's event", old + now([wake()] + turn), [("delivery", {"version": "0.1.0"})]),
+            ("started by hand", old + now(compacted[2:]), [("session-start", {"rule": "startup"})]),
+        ]
+        folder = self.home / ".claude" / "projects" / ddl_run.claude_folder(str(self.other))
+        folder.mkdir(parents=True, exist_ok=True)
+        self.watching("open", "--projects", "{},{}".format(self.project, self.other))
+        ledger = self.other / ".ddl" / "events.jsonl"
+
+        def reading(name, rows, events):
+            """The head line and the next reading's line of a reading with this one conversation."""
+            for path in folder.glob("*.jsonl"):
+                path.unlink()
+            if ledger.exists():
+                ledger.write_text("", encoding="utf-8")
+            path = folder / "S.jsonl"
+            path.write_text("".join(json.dumps(dict(row, cwd=str(self.other), sessionId="S", timestamp=ddl_gate_core.utc_stamp(
+                time.time() - ago))) + "\n" for ago, row in rows), encoding="utf-8")
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                for kind, fields in events:
+                    ddl_gate_core.ledger_event(str(self.other), "claude", "S", kind, transcript=str(path), **fields)
+            lines = self.watching("live")
+            return lines[0], lines[-1]
+
+        for name, rows, events in quiet:
+            with self.subTest(name):
+                head, last = reading(name, rows, events)
+                self.assertIn(" 0 conversations live", head)
+                self.assertEqual(last, "Next reading: in 60 minutes (no watched conversation is live)")
+        for name, rows, events in awake:
+            with self.subTest(name):
+                head, last = reading(name, rows, events)
+                self.assertIn(" 1 conversations live", head)
+                self.assertEqual(last, "Next reading: in 10 minutes (a watched conversation is live)")
+        with self.subTest("a worker at work"):
+            worker = folder / "S" / "subagents" / "agent-a1.jsonl"
+            worker.parent.mkdir(parents=True)
+            worker.write_text(json.dumps(dict(turn[2], isSidechain=True, timestamp=ddl_gate_core.utc_stamp())) + "\n",
+                              encoding="utf-8")
+            self.assertIn("in 10 minutes", reading("", quiet[0][1], quiet[0][2])[1])
 
     def test_the_watch_and_the_brief_name_the_conversations_on_older_rules_in_one_line(self):
         """One conversation of a watched project started on DDL rules older than those installed, another on the

@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 286" width="1032" height="286" lang="en" role="img" data-figure="media">
+<title>Above, the navigation team: state moves from the bearings of landmarks to the intercom, the recorder's log, the position lines on the chart and the ship's position. Below, DDL: it moves from what the principal says to the Card, the design doc, the worker's prompt, the code and the record of use, and from the record back to the next thing said.</title>
+<style>
+:root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
+@media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
+.dd-back{fill:var(--md-sys-color-surface)}
+/* The figures: color, type and line for the classes of the inline SVGs, and nothing else.
+* One unit of a figure is one pixel at its own size, so a type size of the tokens keeps its size here. */
+.f-t {
+font-family: var(--md-ref-typeface-plain); font-size: var(--md-sys-typescale-body-medium-size);
+font-weight: var(--md-sys-typescale-body-medium-weight); letter-spacing: var(--md-sys-typescale-display-medium-tracking);
+fill: var(--md-sys-color-on-surface);
+}
+.f-h { font-size: var(--md-sys-typescale-title-medium-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+.f-b { font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
+.f-mid { text-anchor: middle; }
+.f-end { text-anchor: end; }
+.f-sub { fill: var(--md-sys-color-on-surface-variant); }
+.f-pri { fill: var(--md-sys-color-primary); }
+.f-ter { fill: var(--md-sys-color-tertiary); }
+.f-on { fill: var(--md-sys-color-on-primary); }
+.f-card { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-outline-variant); stroke-width: 1; }
+.f-you { fill: var(--dd-layer-you); fill-opacity: 0.15; stroke: var(--dd-layer-you); stroke-width: 1.5; }
+.f-ddl { fill: var(--dd-layer-ddl-container); fill-opacity: 0.28; }
+.f-git { fill: var(--dd-layer-git-container); fill-opacity: 0.6; }
+.f-field { fill: var(--dd-layer-field-container); fill-opacity: 0.7; }
+.f-band-you { fill: var(--dd-layer-you); fill-opacity: 0.15; }
+.f-solid { fill: var(--md-sys-color-primary); }
+.f-l { fill: none; stroke: var(--md-sys-color-outline); stroke-width: 1.5; }
+.f-l-pri { fill: none; stroke: var(--md-sys-color-primary); stroke-width: 2; }
+.f-l-ter { fill: none; stroke: var(--md-sys-color-tertiary); stroke-width: 2; }
+.f-dash { stroke-dasharray: 5 4; }
+.f-head { fill: var(--md-sys-color-outline); }
+.f-head-pri { fill: var(--md-sys-color-primary); }
+.f-head-ter { fill: var(--md-sys-color-tertiary); }
+.f-dot { fill: var(--md-sys-color-primary); }
+.f-num circle { fill: var(--md-sys-color-surface-container-lowest); stroke: var(--md-sys-color-primary); stroke-width: 1.5; }
+.f-num text { fill: var(--md-sys-color-primary); }
+.f-num.is-on circle { fill: var(--md-sys-color-primary); stroke-width: 6; stroke-opacity: 0.35; }
+.f-num.is-on text { fill: var(--md-sys-color-on-primary); }
+.f-card.is-lit { stroke: var(--md-sys-color-primary); stroke-width: 3; }
+</style>
+<rect class="dd-back" x="-16" y="-16" width="1032" height="286" rx="16"/>
+<defs><marker id="ah-media-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="ah-pri-media-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<text class="f-t f-b" x="12" y="40">Navigation team</text>
+<text class="f-t f-sub" x="12" y="59">Hutchins, 1995</text>
+<text class="f-t f-sub" x="12" y="77">(from Bazerman's</text>
+<text class="f-t f-sub" x="12" y="95">review)</text>
+<rect class="f-card" x="132" y="24" width="136" height="54" rx="12"/>
+<text class="f-t f-mid" x="200" y="46.5">Bearings of</text>
+<text class="f-t f-mid" x="200" y="65.5">landmarks</text>
+<path class="f-l" d="M270 51 H295" marker-end="url(#ah-media-en)"/>
+<rect class="f-card" x="298" y="24" width="136" height="54" rx="12"/>
+<text class="f-t f-mid" x="366" y="56">Intercom</text>
+<path class="f-l" d="M436 51 H461" marker-end="url(#ah-media-en)"/>
+<rect class="f-card" x="464" y="24" width="142" height="54" rx="12"/>
+<text class="f-t f-mid" x="535" y="56">Recorder's log</text>
+<path class="f-l" d="M608 51 H633" marker-end="url(#ah-media-en)"/>
+<rect class="f-card" x="636" y="24" width="142" height="54" rx="12"/>
+<text class="f-t f-mid" x="707" y="46.5">Position lines</text>
+<text class="f-t f-mid" x="707" y="65.5">on the chart</text>
+<path class="f-l" d="M780 51 H805" marker-end="url(#ah-media-en)"/>
+<rect class="f-card" x="808" y="24" width="136" height="54" rx="12"/>
+<text class="f-t f-mid" x="876" y="56">Ship's position</text>
+<text class="f-t f-h f-pri" x="12" y="162">DDL</text>
+<rect class="f-you" x="132" y="130" width="136" height="54" rx="12"/>
+<text class="f-t f-mid" x="200" y="152.5">What the</text>
+<text class="f-t f-mid" x="200" y="171.5">principal says</text>
+<path class="f-l-pri" d="M270 157 H291" marker-end="url(#ah-pri-media-en)"/>
+<rect class="f-git" x="294" y="130" width="80" height="54" rx="12"/>
+<text class="f-t f-mid" x="334" y="162">Card</text>
+<path class="f-l-pri" d="M376 157 H397" marker-end="url(#ah-pri-media-en)"/>
+<rect class="f-ddl" x="400" y="130" width="106" height="54" rx="12"/>
+<text class="f-t f-mid" x="453" y="162">Design doc</text>
+<path class="f-l-pri" d="M508 157 H529" marker-end="url(#ah-pri-media-en)"/>
+<rect class="f-ddl" x="532" y="130" width="170" height="54" rx="12"/>
+<text class="f-t f-mid" x="617" y="162">Worker's prompt</text>
+<path class="f-l-pri" d="M704 157 H725" marker-end="url(#ah-pri-media-en)"/>
+<rect class="f-git" x="728" y="130" width="80" height="54" rx="12"/>
+<text class="f-t f-mid" x="768" y="162">Code</text>
+<path class="f-l-pri" d="M810 157 H831" marker-end="url(#ah-pri-media-en)"/>
+<rect class="f-field" x="834" y="130" width="152" height="54" rx="12"/>
+<text class="f-t f-mid" x="910" y="162">Record of use</text>
+<path class="f-l-pri f-dash" d="M910 186 V218 H200 V189" marker-end="url(#ah-pri-media-en)"/>
+<text class="f-t f-pri f-mid" x="560" y="240">What use taught becomes the next thing said</text>
+</svg>

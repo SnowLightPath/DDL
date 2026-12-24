@@ -2375,7 +2375,7 @@ class SetupTest(unittest.TestCase):
                     self.assertEqual(lines, ["info      " + printed[0], *caught, *("info      " + text for text in printed[4:])])
                     self.assertEqual((report.ok, report.bad), (0, marks.count("not OK")))
 
-    def test_doctor_says_watch_will_not_read_a_project_that_opted_out_and_counts_no_problem(self):
+    def test_doctor_says_another_projects_watch_will_not_read_one_that_opted_out_and_counts_no_problem(self):
         yes = "DDL project: yes (/project/.claude/CLAUDE.md:5)"
         printed = f"{yes}\nTurn contract: none\nTurn line: none\nWatch: off\n"
         real = subprocess.run
@@ -2389,7 +2389,8 @@ class SetupTest(unittest.TestCase):
             for strict in (False, True):
                 with self.subTest(strict=strict):
                     lines, report = self.project_lines(self.base, "claude", "codex", strict=strict)
-                    self.assertEqual(lines[-1], "OK        Watch will not read this project (→ DDL-WATCH: off)")
+                    self.assertEqual(lines[-1], "OK        Another project's Watch will not read this project "
+                                                "(→ DDL-WATCH: off)")
                     self.assertEqual(report.bad, 0)
 
     def test_doctor_reads_the_gate_s_line_only_right_after_a_whole_first_line_that_says_yes(self):

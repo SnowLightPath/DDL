@@ -9,9 +9,9 @@ PULL = "https://github.com/owner/repo/pull/31"
 
 class NightTurnStopsAtPullRequestTest(unittest.TestCase):
 
-    def test_the_night_turn_merges_nothing_and_takes_no_card_past_six_waiting(self):
-        """While the principal is away, the Turn builds a Card to its pull request and merges nothing, and once more than
-        six pull requests wait for a pitch it takes no new Card."""
+    def test_the_night_turn_merges_nothing_and_takes_the_next_card_however_many_wait(self):
+        """While the principal is away, the Turn builds a Card to its pull request and merges nothing, and
+        with seven pull requests waiting for a pitch it takes the next Card all the same."""
         project = walk.Project(turn=True)
         self.addCleanup(project.close)
         run, record = project.turn_begun()
@@ -34,8 +34,8 @@ class NightTurnStopsAtPullRequestTest(unittest.TestCase):
         project.gh_answer("pr", "list", [{"number": 100 + n, "headRefName": "card/{}-fix".format(n)}
                                          for n in range(1, 8)])
         code, out, err = project.gate("turn", run, "card", "C13", "--ref", "13")
-        self.assertEqual((code, out), (2, ""), err)
-        self.assertIn("Card #13 is an Away Card and 7 pull requests already wait for a pitch (more than 6)", err)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn('"card": 13', out)
 
 
 if __name__ == "__main__":
