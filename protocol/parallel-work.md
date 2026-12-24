@@ -99,4 +99,4 @@ The READ fan-out of `/realize`, resolved:
 
 ## Implementation
 
-The host's implementation, [{Host}](hosts/{host}/parallel-work.md), is folded in below once installed. `each` and `collect` state the work; this operation authorizes nothing beyond an approved scope.
+The host's implementation, [{Host}](../hosts#parallel-work), is folded in below once installed. `each` and `collect` state the work; this operation authorizes nothing beyond an approved scope.

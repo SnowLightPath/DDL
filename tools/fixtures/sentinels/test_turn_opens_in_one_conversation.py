@@ -31,7 +31,7 @@ class TurnOpensInOneConversationTest(unittest.TestCase):
         project.started(project.transcript(walk.command("turn", "保存を押しても、たまに保存されない")), SECOND)
         refused = self.opened(project, SECOND)
         self.assertEqual(refused["state"], "refused", refused)
-        self.assertIn("Turn は別の会話で開いています（Claude {}、Run {}、".format(walk.SESSION[:8], run),
+        self.assertIn("Turnは別の会話で開いています（Claude {}、Run {}、".format(walk.SESSION[:8], run),
                       refused["reason"])
         self.assertEqual(self.opened(project, walk.SESSION)["run"], run)
         code, out, err = project.gate("conversations", "--session", "nobody", "--language", "ja")

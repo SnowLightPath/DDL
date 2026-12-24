@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 286" width="1032" height="286" lang="ja" role="img" data-figure="media">
-<title>上は航法の班。目印の方位、インターホン、記録係の帳面、海図の方位線、船の位置の順に状態が伝わる。下はDDL。Principalの発言、Card、設計書、ワーカーのプロンプト、コード、使われたときの記録の順に伝わり、記録から次の発言へ戻る。</title>
+<title>上は航海チーム。目標物の方位、インターホン、記録係の記録簿、海図の方位線、船の位置の順に状態が伝わる。下はDDL。Principalの発言、Card、デザイン、ワーカーのプロンプト、コード、実際に使われた記録の順に伝わり、記録から次の発言へ戻る。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -42,7 +42,7 @@ fill: var(--md-sys-color-on-surface);
 </style>
 <rect class="dd-back" x="-16" y="-16" width="1032" height="286" rx="16"/>
 <defs><marker id="ah-media-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="ah-pri-media-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker></defs>
-<text class="f-t f-h" x="12" y="40">航法の班</text>
+<text class="f-t f-h" x="12" y="40">航海チーム</text>
 <text class="f-t f-sub" x="12" y="59">Hutchins, 1995</text>
 <text class="f-t f-sub" x="12" y="77">（Bazermanの</text>
 <text class="f-t f-sub" x="12" y="95">書評による）</text>
@@ -53,7 +53,7 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid" x="366" y="56">インターホン</text>
 <path class="f-l" d="M436 51 H461" marker-end="url(#ah-media-ja)"/>
 <rect class="f-card" x="464" y="24" width="142" height="54" rx="12"/>
-<text class="f-t f-mid" x="535" y="56">記録係の帳面</text>
+<text class="f-t f-mid" x="535" y="56">記録係の記録簿</text>
 <path class="f-l" d="M608 51 H633" marker-end="url(#ah-media-ja)"/>
 <rect class="f-card" x="636" y="24" width="142" height="54" rx="12"/>
 <text class="f-t f-mid" x="707" y="56">海図の方位線</text>
@@ -68,7 +68,7 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid" x="334" y="162">Card</text>
 <path class="f-l-pri" d="M376 157 H397" marker-end="url(#ah-pri-media-ja)"/>
 <rect class="f-ddl" x="400" y="130" width="106" height="54" rx="12"/>
-<text class="f-t f-mid" x="453" y="162">設計書</text>
+<text class="f-t f-mid" x="453" y="162">デザイン</text>
 <path class="f-l-pri" d="M508 157 H529" marker-end="url(#ah-pri-media-ja)"/>
 <rect class="f-ddl" x="532" y="130" width="170" height="54" rx="12"/>
 <text class="f-t f-mid" x="617" y="162">ワーカーのプロンプト</text>
@@ -77,7 +77,7 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid" x="768" y="162">コード</text>
 <path class="f-l-pri" d="M810 157 H831" marker-end="url(#ah-pri-media-ja)"/>
 <rect class="f-field" x="834" y="130" width="152" height="54" rx="12"/>
-<text class="f-t f-mid" x="910" y="162">使われたときの記録</text>
+<text class="f-t f-mid" x="910" y="162">使用時の記録</text>
 <path class="f-l-pri f-dash" d="M910 186 V218 H200 V189" marker-end="url(#ah-pri-media-ja)"/>
-<text class="f-t f-pri f-mid" x="560" y="240">使って分かったことが、次の発言になる</text>
+<text class="f-t f-pri f-mid" x="560" y="240">使って気づいたことが次の発言になる</text>
 </svg>

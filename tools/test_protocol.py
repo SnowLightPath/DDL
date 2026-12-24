@@ -174,9 +174,11 @@ def local_link_errors(bundle):
 
 def render_source(repo, host, out):
     """The protocol a host reads, assembled from the source without the generator: the entry and the operations
-    with {host} and {Host} rendered, and that host's seven implementations under hosts/<host>/."""
+    with {host} and {Host} rendered, and that host's seven implementations under hosts/<host>/, where each link to
+    hosts/ then leads."""
     for path in sorted((repo / check_ddl.PROTOCOL).glob("*.md")):
-        write(out / path.name, check_ddl.render(path.read_text(encoding="utf-8"), host))
+        text = check_ddl.IMPLEMENTATION_LINK.sub(rf"hosts/{host}/\1.md", path.read_text(encoding="utf-8"))
+        write(out / path.name, check_ddl.render(text, host))
     for operation in HOST_OPERATIONS:
         source = repo / check_ddl.HOSTS / host / f"{operation}.md"
         if source.is_file():
@@ -499,16 +501,16 @@ def host_text(host, operation):
 
 
 def implementation_cell(name):
-    """The Reading map's third cell: one link to the host's implementation, with the placeholder."""
+    """The Reading map's third cell: one link to the host's implementation."""
     if name in ("approval", "parallel-work", "git-review", "run", "flow", "turn"):
-        return "[{Host}](hosts/{host}/" + name + ".md)"
+        return "[{Host}](../hosts#" + name + ")"
     if name == "close":
-        return "Git review's: [{Host}](hosts/{host}/git-review.md)"
-    return "[{Host}](hosts/{host}/start.md) (at Start)"
+        return "Git review's: [{Host}](../hosts#git-review)"
+    return "[{Host}](../hosts#start) (at Start)"
 
 
 # The Run row as the protocol source writes it, and the form the generator renders it to for a host.
-RUN_ROW = "| [Run](run.md) | A plan's grant; the Run it starts and reports | [{Host}](hosts/{host}/run.md) |"
+RUN_ROW = "| [Run](run.md) | A plan's grant; the Run it starts and reports | [{Host}](../hosts#run) |"
 RUN_ROW_FOLDED = "| [Run](run.md) | A plan's grant; the Run it starts and reports | [{Host}](run.md#implementation) |"
 
 
@@ -553,8 +555,8 @@ SWARM_SYNTAX = ("````\n+++SWARM: 2+ scopes in design.md\n\n```\n  team: command-
 
 
 def implementation_links(operation):
-    """The Implementation section's one link to the host's implementation, with the placeholder."""
-    return "Read [{Host}](hosts/{host}/" + operation + ".md) next."
+    """The Implementation section's one link to the host's implementation."""
+    return "Read [{Host}](../hosts#" + operation + ") next."
 
 
 REFERENCE_FIXTURES = {
@@ -1120,7 +1122,7 @@ class ProtocolTest(unittest.TestCase):
                 approval = (bundle / "approval.md").read_text()
                 self.assertEqual(approval.encode("utf-8"), files[f"{check_ddl.DIST_PROTOCOL[host]}/approval.md"])
                 self.assertTrue(approval.startswith(check_ddl.render((self.repo / "protocol/approval.md").read_text(), host)
-                                                    .replace("(hosts/" + host + "/approval.md)", "(#implementation)").rstrip("\n")))
+                                                    .replace("(../hosts#approval)", "(#implementation)").rstrip("\n")))
                 self.assertIn("\n## Implementation\n\nRead [" + check_ddl.HOST_TITLES[host] + "](#implementation) next.\n\n### Mapping\n", approval)
                 self.assertIn("| Choice tool | The host tool. |", approval)
                 self.assertFalse((bundle / "hosts").exists())
@@ -1236,16 +1238,39 @@ class ProtocolTest(unittest.TestCase):
         self.mutate(entry, implementation_cell("approval"), "later")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             errors = check_ddl.check_protocol()
-            self.assert_check(errors, "entry", "Reading map row 'approval': Implementation cell needs none or one link to hosts/{host}/<operation>.md")
+            self.assert_check(errors, "entry", "Reading map row 'approval': Implementation cell needs none or one link to ../hosts#<operation>")
             self.assertEqual(len([e for e in errors if e.startswith("entry:")]), 1, errors)
-        self.mutate(entry, "[{Host}](hosts/{host}/git-review.md)", "[{Host}](hosts/{host}/missing.md)")
+        self.mutate(entry, "[{Host}](../hosts#git-review)", "[{Host}](../hosts#missing)")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assert_check(check_ddl.check_protocol(), "entry",
-                              "Reading map row 'git-review': Implementation link must be hosts/{host}/<operation>.md with the placeholder, got hosts/{host}/missing.md")
-        self.mutate(entry, "[{Host}](hosts/{host}/missing.md)", "[Codex](hosts/codex/git-review.md)")
+                              "Reading map row 'git-review': Implementation link must be ../hosts#<operation>, got ../hosts#missing")
+        self.mutate(entry, "[{Host}](../hosts#missing)", "[Codex](../hosts/codex/git-review.md)")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assert_check(check_ddl.check_protocol(), "entry",
-                              "Reading map row 'git-review': Implementation link must be hosts/{host}/<operation>.md with the placeholder, got hosts/codex/git-review.md")
+                              "Reading map row 'git-review': Implementation link must be ../hosts#<operation>, got ../hosts/codex/git-review.md")
+
+    def test_every_link_of_the_protocol_source_opens_a_file_or_a_folder(self):
+        """The source is read on GitHub too, where a link that names no real path is a 404."""
+        for name in ("SKILL.md", *(f"{operation}.md" for operation in check_ddl.OPERATIONS)):
+            text = check_ddl.read(check_ddl.ROOT / check_ddl.PROTOCOL / name)
+            for link in check_ddl.local_links(text):
+                with self.subTest(file=name, link=link):
+                    self.assertTrue((check_ddl.ROOT / check_ddl.PROTOCOL / link.split("#")[0]).exists())
+
+    def test_a_link_of_the_protocol_source_that_opens_nothing_is_an_error(self):
+        for name, ident in (("SKILL.md", "entry"), ("approval.md", "operations")):
+            for link, said in (("hosts/{host}/approval.md", "link to hosts/ must be ../hosts#<operation>: hosts/{host}/approval.md"),
+                               ("../hosts#approvals", "link to hosts/ must be ../hosts#<operation>: ../hosts#approvals"),
+                               ("approvals.md", "link target is not a file beside the entry: approvals.md")):
+                with self.subTest(file=name, link=link), tempfile.TemporaryDirectory() as folder:
+                    repo = Path(folder)
+                    path = write_protocol_fixture(repo) / name
+                    text = path.read_text(encoding="utf-8")
+                    heading = "## Interruption\n" if name == "SKILL.md" else "## Operation\n"
+                    self.assertEqual(text.count(heading), 1)
+                    path.write_text(text.replace(heading, f"{heading}\nSee [this]({link}).\n"), encoding="utf-8")
+                    with mock.patch.object(check_ddl, "ROOT", repo):
+                        self.assert_check(check_ddl.check_protocol(), ident, said)
 
     def test_entry_rejects_reading_map_without_the_run_row(self):
         entry = write_protocol_fixture(self.repo) / "SKILL.md"
@@ -1458,6 +1483,17 @@ class ProtocolTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(any(re.search(p, text, re.IGNORECASE) for p in patterns))
 
+    def test_docs_rejects_bold_that_github_shows_as_asterisks(self):
+        shown = check_ddl.open_bold_errors
+        for line in ("**Intent:**ユーザー側の体験を書く。", "- **直します。**まず1本。", "これは**「体験」**です。", "**`x`。**次"):
+            self.assertEqual(len(shown("a.md", line)), 1 if "「" not in line else 2, line)
+        for line in ("**Intent:** ユーザー側の体験を書く。", "**直します**。まず1本。", "これは**体験**です。", "**直します。**",
+                     "**直します。**（例）", "`**a。**b`", "```\n**a。**b\n```", "**`/draft`**は", "| **判断。** | b |",
+                     "**2行に\nわたる太字。** 次の文。", "**2行に\nわたる**太字", "~~~\n**a。**b\n~~~",
+                     "````\n```\n**a。**b\n```\n**a。**b\n````"):
+            self.assertEqual(shown("a.md", line), [], line)
+        self.assertEqual(len(shown("a.md", "**2行に\nわたる太字。**次の文。\n\n- **a。**b\n```\n```\n**a。**b")), 3)
+
     def test_docs_rejects_replaced_words(self):
         """A reader document that still uses a word a newer term replaced fails by path and line, with the word to
         use; `presentation` only where it names a pull request. The glossary's column of translations not to use
@@ -1603,6 +1639,14 @@ class ProtocolTest(unittest.TestCase):
                          [f"page: experience/other.html:{line}: external load https://example.org/a"
                           for line in range(2, 8)])
 
+    def test_page_rejects_a_word_the_glossary_replaced(self):
+        """The page mode: a literal translation the glossary gave up fails by its line, in the text and in a script."""
+        tokens = "<style id=\"dd-tokens\">:root { --dd-tone: #6750a4; }</style>\n"
+        self.assertEqual(self.page_errors("other.html", tokens + "<p>共有のデザイン</p>\n"), [])
+        self.assertEqual(self.page_errors("other.html", tokens + "<p>共有の設計書</p>\n<script>const a = '働く人';</script>\n"),
+                         ["page: experience/other.html:2: replaced word '設計書' (use 'デザイン')",
+                          "page: experience/other.html:3: replaced word '働く人' (use 'メンバー')"])
+
     def test_page_reads_a_json_block_as_data(self):
         """The page mode: a JSON block's strings may hold a URL or a colour, which a script's may not; a notebook label
         in one fails by its line, also after an escaped line break, and so does a block that is not valid JSON."""
@@ -1659,6 +1703,18 @@ class ProtocolTest(unittest.TestCase):
         cases = {"a shared block": (page, "<style id=\"dd-site\">", "<style id=\"dd-site\"> ", f"{page}: {run}"),
                  "the guide's document": (guide, "\n## References\n", "\n## Works\n", f"experience/guide.html: {run}"),
                  "a figure": (figure, "</svg>", " </svg>", f"{figure}: {run}")}
+        for name in ("guide", "index", "philosophy", "benchmark"):  # each page leads to DDL on GitHub from its bar
+            self.assertIn('<a class="site-github sl" href="https://github.com/SnowLightPath/DDL" aria-label="GitHub" '
+                          'title="GitHub"><svg class="mark"',
+                          (self.repo / f"experience/{name}.html").read_text(encoding="utf-8"))
+        # the site's own address opens the guide, with what the address names, and works without scripts too
+        entry = (self.repo / "index.html").read_text(encoding="utf-8")
+        self.assertIn("location.replace('experience/guide.html' + location.search + location.hash)", entry)
+        self.assertIn('<meta http-equiv="refresh" content="0; url=experience/guide.html">', entry)
+        # a table the guide's document gives widths is as wide in proportion on the page
+        self.assertIn('<table lang="en" class="even"><colgroup><col style="width: 30%"><col style="width: 35%"><col style="width: 35%">'
+                      '</colgroup><thead><tr><th scope="col">Part</th>',
+                      (self.repo / "experience/guide.html").read_text(encoding="utf-8"))
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_page_build(), [])
             for case, (name, old, new, error) in cases.items():
@@ -1735,20 +1791,24 @@ class ProtocolTest(unittest.TestCase):
 
     def test_figures_fill_the_guides_tables(self):
         """Each marker block holds its table in the guide's language, a row for each work of its stream and each idea,
-        with a pipe escaped, a link that closes where it should and the secondary reading said; the rest stays."""
+        with the width of each column, a link that closes where it should and the secondary reading said; the rest
+        stays."""
         self.figures(page=figure_page(check_ddl.load_figures()))
         ja, en = ((self.repo / f"docs/{lang}/design_philosophy_extended.md").read_text(encoding="utf-8")
                   for lang in ("ja", "en"))
-        self.assertIn("\n\n<!-- works: boot -->\n\n| Work | What it says | What DDL takes, and where it differs | "
-                      "Kind of evidence, date checked |\n| --- | --- | --- | --- |\n"
-                      "| **Engelbart** 1962<br>[Engelbart (1962). Work \\| Tools.](https://example.org/a_%28b%29) | "
-                      "A system \\| whole | Designed as one | Theory or framework<br>2026-12-23 |\n"
-                      "| **Documentation**<br>GitHub Docs. | Opens a PR | The same shape<br>**Where DDL differs:** Judged twice | "
-                      "GitHub documentation or repository<br>The original could not be read; this rests on "
-                      "secondary sources<br>2026-12-22 |\n\n<!-- /works -->\n\n<!-- works: cog -->\n", en)
-        self.assertIn("| **1. 記憶は合意ではない** | 根拠 | 規則<br>操作: 入口、Notebook | **仕組みが執行する:** ゲート<br>"
-                      "**指示として守る:** リード | 質問<br>承認の数 |\n\n<!-- /chains -->\n\nAfter.\n", ja)
-        self.assertIn("| **文書**<br>GitHub Docs. | PRを作る | 同じ形<br>**DDLが違うところ:** 2回判断する |", ja)
+        self.assertIn('\n\n<!-- works: boot -->\n\n<table>\n<tr><th width="263">Work</th><th width="314">What it says</th>'
+                      '<th width="303">What DDL takes, and where it differs</th>'
+                      '<th width="132">Kind of evidence, date checked</th></tr>\n'
+                      '<tr><td><b>Engelbart</b> 1962<br><a href="https://example.org/a_(b)">Engelbart (1962). Work | Tools.</a></td>'
+                      "<td>A system | whole</td><td>Designed as one</td><td>Theory or framework<br>2026-12-23</td></tr>\n"
+                      "<tr><td><b>Documentation</b><br>GitHub Docs.</td><td>Opens a PR</td>"
+                      "<td>The same shape<br><b>Where DDL differs:</b> Judged twice</td>"
+                      "<td>GitHub documentation or repository<br>The original could not be read; this rests on "
+                      "secondary sources<br>2026-12-22</td></tr>\n</table>\n\n<!-- /works -->\n\n<!-- works: cog -->\n", en)
+        self.assertIn("<tr><td><b>1. 記憶は合意ではない</b></td><td>根拠</td><td>規則<br>操作: 入口、Notebook</td>"
+                      "<td><b>仕組みが強制する:</b> ゲート<br><b>指示として守る:</b> リード</td><td>質問<br>承認の数</td></tr>\n"
+                      "</table>\n\n<!-- /chains -->\n\nAfter.\n", ja)
+        self.assertIn("<tr><td><b>文書</b><br>GitHub Docs.</td><td>PRを作る</td><td>同じ形<br><b>DDLとの違い:</b> 2回判断する</td>", ja)
         self.assertTrue(ja.startswith("# Guide\n\nBefore.\n\n<!-- works: boot -->\n"))
 
     def test_figures_map_holds_every_work_without_an_overlap(self):
@@ -1864,6 +1924,7 @@ class ProtocolTest(unittest.TestCase):
         no file here."""
         write(self.repo / "docs/ja/b.md", "# 1日と Turn（昼）\n\n## Same\n\n## Same\n")
         write(self.repo / "assets/a.svg", "<svg/>")
+        write(self.repo / "docs/ja/r&d.md", "# R\n")
         write(self.repo / "experience/guide.html", "<!doctype html>")
         site = "https://snowlightpath.github.io/DDL/"
         write(self.repo / "README.md", f"[a]({site}experience/guide.html#lang=ja) [b]({site})\n")
@@ -1874,14 +1935,16 @@ class ProtocolTest(unittest.TestCase):
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_doc_links(), [])
             write(self.repo / "docs/ja/a.md", "# Here\n\n" + good + "[a](gone.md)\n![図](../assets/a.svg)\n"
-                                              "[b](b.md#same-2) [c](#there)\n[![ ](../../assets/a.svg)](gone.html)\n")
+                                              "[b](b.md#same-2) [c](#there)\n[![ ](../../assets/a.svg)](gone.html)\n"
+                                              '<td><a title="A" href="gone.md#x">a</a> <a href="b.md#same-1">b</a> <a href="r&amp;d.md">c</a></td>\n')
             self.assertEqual(check_ddl.check_doc_links(), [
                 "link: docs/ja/a.md:9: no file at gone.md: correct the path or add the file",
                 "link: docs/ja/a.md:10: no file at ../assets/a.svg: correct the path or add the file",
                 "link: docs/ja/a.md:11: no heading for #same-2 in b.md: correct the anchor",
                 "link: docs/ja/a.md:11: no heading for #there in this document: correct the anchor",
                 "link: docs/ja/a.md:12: an image has no alt text: say what it shows",
-                "link: docs/ja/a.md:12: no file at gone.html: correct the path or add the file"])
+                "link: docs/ja/a.md:12: no file at gone.html: correct the path or add the file",
+                "link: docs/ja/a.md:13: no file at gone.md: correct the path or add the file"])
             write(self.repo / "docs/ja/a.md", "# Here\n")
             write(self.repo / "README.md", f"[a](./experience/guide.html)\n[b]({site}experience/gone.html#lang=en)\n"
                                             f"[c]({site}experience/)\n")
@@ -2292,7 +2355,7 @@ class ProtocolTest(unittest.TestCase):
     def test_run_rejects_implementation_link_to_another_operation(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "run.md", implementation_links("run"), implementation_links("start"))
-        self.assert_only_run("Implementation needs exactly one link to hosts/{host}/run.md, got 0")
+        self.assert_only_run("Implementation needs exactly one link to ../hosts#run, got 0")
 
     def test_flow_rejects_formats_without_a_literal_that_moved_with_its_unit(self):
         """The runner's prompt file is defined in Flow's Formats, where its unit went: Run's no longer answers for
@@ -2319,7 +2382,7 @@ class ProtocolTest(unittest.TestCase):
         self.mutate(flow, implementation_links("flow"), implementation_links("run"))
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(), [
-                "flow: flow.md: Implementation needs exactly one link to hosts/{host}/flow.md, got 0"])
+                "flow: flow.md: Implementation needs exactly one link to ../hosts#flow, got 0"])
 
     def assert_only_turn(self, message):
         """The protocol check reports exactly one error, the turn check's message for turn.md."""
@@ -2369,7 +2432,7 @@ class ProtocolTest(unittest.TestCase):
                 self.assert_only_turn(message)
                 turn.write_text(original, encoding="utf-8")
         self.mutate(turn, implementation_links("turn"), implementation_links("run"))
-        self.assert_only_turn("Implementation needs exactly one link to hosts/{host}/turn.md, got 0")
+        self.assert_only_turn("Implementation needs exactly one link to ../hosts#turn, got 0")
 
     # The pinned check: a rule inverted in place leaves every counted unit where it was (the section, the row and
     # its keyword, the step), so the pinned wording is the one check that fails. A pin is one whole table row, list
@@ -2590,7 +2653,7 @@ class ProtocolTest(unittest.TestCase):
         without the name, an answer given in one clone cannot be told from one that mandates work in another."""
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "run.md", "which names that project's directory first (`Mandate: in <dir>, …`, "
-                    "`委任: <dir> で…`)", "which omits the project's directory (`Mandate: …`, `委任: …`)")
+                    "`委任: <dir>で…`)", "which omits the project's directory (`Mandate: …`, `委任: …`)")
         self.assert_only_pinned("protocol/run.md", "Formats", "The question's extra lines (Approval Formats): ")
 
     def test_pinned_rejects_codex_role_rows_weakened_in_place(self):
@@ -2855,7 +2918,7 @@ class ProtocolTest(unittest.TestCase):
              "each applies only to the asking conversation, the members of the Run started from it (the runner's "
              "workers too) and their workers", "each applies to every conversation in the project"),
             ("protocol/turn.md", "Syntax", "The gate refuses to prepare the mandate (exit 2) ",
-             "a Card repository not confirmed private", "a Card repository known to be public"),
+             "a repository not confirmed private", "a repository known to be public"),
             ("protocol/turn.md", "Operation", "**Take:** Within minutes, ",
              "no Field record body or names", "the Field record body where it helps"),
             ("hosts/claude/turn.md", "Mapping", "| Human input | ",

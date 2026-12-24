@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 366" width="1032" height="366" lang="ja" role="img" data-figure="loops">
-<title>2つのループが、コードでつながる図。左のStageのループは、Draftから設計書、Realizeでコード、Reflectで設計書へ戻る。右のTurnのループは、小さな版で届け、使い、言ったことがCardになって直り、コードへ戻る。</title>
+<title>2つのループがコードでつながる図。左のStageのループはDraftでデザインを書き、Realizeでコードにし、Reflectでデザインに反映する。右のTurnのループは小さなバージョンを提供し、使って伝えられたことをCardにして修正し、コードに戻る。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -48,7 +48,7 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid f-h" x="99" y="79">Draft</text>
 <path class="f-l-pri" d="M99 98 V 150" marker-end="url(#p-loops-ja)"/>
 <rect class="f-solid" x="24" y="154" width="150" height="60" rx="20"/>
-<text class="f-t f-mid f-on f-h" x="99" y="189">設計書</text>
+<text class="f-t f-mid f-on f-h" x="99" y="189">デザイン</text>
 <rect class="f-git" x="425" y="154" width="150" height="60" rx="20"/>
 <text class="f-t f-mid f-h" x="500" y="189">コード</text>
 <rect class="f-you" x="826" y="154" width="150" height="60" rx="20"/>
@@ -59,14 +59,14 @@ fill: var(--md-sys-color-on-surface);
 <path class="f-l-ter" d="M888 218 C830 292 600 292 538 218" marker-end="url(#t-loops-ja)"/>
 <rect class="f-card" x="224" y="252" width="150" height="40" rx="20"/>
 <text class="f-t f-mid f-h" x="299" y="277">Realize</text>
-<text class="f-t f-mid f-sub" x="299" y="314">計画を承認して作る</text>
+<text class="f-t f-mid f-sub" x="299" y="314">計画を承認して実装</text>
 <rect class="f-card" x="236" y="80" width="150" height="40" rx="20"/>
 <text class="f-t f-mid f-h" x="311" y="105">Reflect</text>
-<text class="f-t f-mid f-sub" x="311" y="140">分かったことを戻す</text>
+<text class="f-t f-mid f-sub" x="311" y="140">学びをデザインへ</text>
 <rect class="f-card" x="638" y="80" width="150" height="40" rx="20"/>
-<text class="f-t f-mid f-h" x="713" y="105">届ける</text>
-<text class="f-t f-mid f-sub" x="713" y="140">戻せる小さな版で</text>
+<text class="f-t f-mid f-h" x="713" y="105">提供</text>
+<text class="f-t f-mid f-sub" x="713" y="140">戻せる小さな更新</text>
 <rect class="f-card" x="638" y="252" width="150" height="40" rx="20"/>
-<text class="f-t f-mid f-h" x="713" y="277">Cardにして直す</text>
-<text class="f-t f-mid f-sub" x="713" y="314">言ったことが、数分で</text>
+<text class="f-t f-mid f-h" x="713" y="277">Cardにして修正</text>
+<text class="f-t f-mid f-sub" x="713" y="314">伝えたことを、数分で</text>
 </svg>

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 336" width="1032" height="336" lang="ja" role="img" data-figure="day">
-<title>Principalの1日。朝は1つのブリーフでピッチを判断し、昼は使っては見つけたことを言い、リリースは1回の確認で答え、夜は休む。会話はそのあいだに、答えを実行し、数分で直し、公開へ送り、朝のピッチを用意する。</title>
+<title>Principalの1日。朝は1つのブリーフでピッチを判断し、昼は使いながら気づいたことを伝え、リリースは1回の確認に答え、夜は休む。その間に会話は判断を実行し、数分で修正し、リリースを公開し、朝のピッチを用意する。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -50,34 +50,35 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid f-b" x="220" y="75">1つのブリーフで</text>
 <text class="f-t f-mid f-b" x="220" y="97">ピッチを判断する</text>
 <rect class="f-ddl" x="120" y="138" width="200" height="70" rx="16"/>
-<text class="f-t f-mid" x="220" y="167">答えを実行する</text>
-<text class="f-t f-mid" x="220" y="189">マージ、作り始める</text>
+<text class="f-t f-mid" x="220" y="167">判断を実行する</text>
+<text class="f-t f-mid" x="220" y="189">マージ、実装の開始</text>
 <rect class="f-git" x="120" y="236" width="200" height="48" rx="24"/>
-<text class="f-t f-mid" x="220" y="265">mainに入る</text>
+<text class="f-t f-mid" x="220" y="265">mainに反映</text>
 <path class="f-l" d="M220 118 V 135" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M220 210 V 233" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M322 81 H337" marker-end="url(#h-day-ja)"/>
 <text class="f-t f-mid f-h" x="440" y="26">昼</text>
 <rect class="f-you" x="340" y="46" width="200" height="70" rx="16"/>
-<text class="f-t f-mid f-b" x="440" y="75">使っては、</text>
-<text class="f-t f-mid f-b" x="440" y="97">見つけたことを言う</text>
+<text class="f-t f-mid f-b" x="440" y="75">使いながら、</text>
+<text class="f-t f-mid f-b" x="440" y="97">気づきを伝える</text>
 <rect class="f-ddl" x="340" y="138" width="200" height="70" rx="16"/>
-<text class="f-t f-mid" x="440" y="167">Turnが数分で直して</text>
-<text class="f-t f-mid" x="440" y="189">1行で知らせる</text>
+<text class="f-t f-mid" x="440" y="167">Turnが数分で修正し</text>
+<text class="f-t f-mid" x="440" y="189">1行で通知する</text>
 <rect class="f-git" x="340" y="236" width="200" height="48" rx="24"/>
-<text class="f-t f-mid" x="440" y="265">小さな版で届く</text>
+<text class="f-t f-mid" x="440" y="255">小さな</text>
+<text class="f-t f-mid" x="440" y="275">バージョン</text>
 <path class="f-l" d="M440 118 V 135" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M440 210 V 233" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M542 81 H557" marker-end="url(#h-day-ja)"/>
 <text class="f-t f-mid f-h" x="660" y="26">リリース</text>
 <rect class="f-you" x="560" y="46" width="200" height="70" rx="16"/>
 <text class="f-t f-mid f-b" x="660" y="75">「リリースして」</text>
-<text class="f-t f-mid f-b" x="660" y="97">1回の確認で答える</text>
+<text class="f-t f-mid f-b" x="660" y="97">1回の確認に答える</text>
 <rect class="f-ddl" x="560" y="138" width="200" height="70" rx="16"/>
-<text class="f-t f-mid" x="660" y="167">検査を通し、タグを打ち</text>
-<text class="f-t f-mid" x="660" y="189">公開へ送る</text>
+<text class="f-t f-mid" x="660" y="167">チェック後、タグを付け</text>
+<text class="f-t f-mid" x="660" y="189">公開する</text>
 <rect class="f-git" x="560" y="236" width="200" height="48" rx="24"/>
-<text class="f-t f-mid" x="660" y="265">公開に届く</text>
+<text class="f-t f-mid" x="660" y="265">公開される</text>
 <path class="f-l" d="M660 118 V 135" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M660 210 V 233" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M762 81 H777" marker-end="url(#h-day-ja)"/>
@@ -86,9 +87,9 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid f-sub" x="880" y="86">休む</text>
 <rect class="f-ddl" x="780" y="138" width="200" height="70" rx="16"/>
 <text class="f-t f-mid" x="880" y="167">Watchが見つけ、</text>
-<text class="f-t f-mid" x="880" y="189">TurnがPRまで作る</text>
+<text class="f-t f-mid" x="880" y="189">TurnがPRまで作成</text>
 <rect class="f-git" x="780" y="236" width="200" height="48" rx="24"/>
-<text class="f-t f-mid" x="880" y="265">朝を待つピッチ</text>
+<text class="f-t f-mid" x="880" y="265">翌朝のピッチ</text>
 <path class="f-l" d="M880 118 V 135" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M880 210 V 233" marker-end="url(#h-day-ja)"/>
 </svg>

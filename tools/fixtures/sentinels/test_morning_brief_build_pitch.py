@@ -22,8 +22,8 @@ class MorningBriefBuildPitchTest(unittest.TestCase):
         code, out, err = project.gate("brief", "--language", "ja")
         self.assertEqual((code, err), (0, ""), out)
         self.assertIn("実装 project #13 The idea", out)
-        self.assertIn("{}（版 {}、{}）".format(url, head, project.root), out)
-        self.assertNotIn("きょう判断するのは", out)  # no number of the principal's own: every pitch is asked
+        self.assertIn("{}（コミット{}、{}）".format(url, head, project.root), out)
+        self.assertNotIn("今日判断するのは", out)  # no number of the principal's own: every pitch is asked
         out = project.prepare(pr={"number": 13, "head": head, "pitch": "build"})
         record = project.principal_answers(out, "マージ")
         merge = "gh pr merge 13 --repo owner/repo --match-head-commit {} --merge"
@@ -34,7 +34,7 @@ class MorningBriefBuildPitchTest(unittest.TestCase):
         self.assertEqual(found[0], "deny", found)
         code, out, err = project.gate("brief", "--language", "ja")
         self.assertEqual((code, err), (0, ""), out)
-        self.assertNotIn("きょう判断するのは", out)
+        self.assertNotIn("今日判断するのは", out)
 
 
 if __name__ == "__main__":

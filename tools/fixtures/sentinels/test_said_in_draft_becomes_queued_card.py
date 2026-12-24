@@ -33,7 +33,7 @@ class SaidInDraftBecomesQueuedCardTest(unittest.TestCase):
                       project.gh_calls())
         code, out, err = project.gate("conversations", "--session", "nobody", "--language", "ja")
         self.assertEqual((code, err), (0, ""), out)
-        self.assertEqual(out.splitlines()[0], "いま動いている会話: Turn · Draft")
+        self.assertEqual(out.splitlines()[0], "作業中の会話: Turn · Draft")
         notebook = (project.root / "design.md").read_text(encoding="utf-8")
         project.git("checkout", "-q", "-b", "card/12-idea")
         project.write("design.md", notebook + "\n- The principal sees the new idea work.\n")

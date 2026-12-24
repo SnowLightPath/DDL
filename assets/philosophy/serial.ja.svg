@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 284" width="1032" height="284" lang="ja" role="img" data-figure="serial">
-<title>1つの仕事を時間の順に並べた図。計画と委任の承認は人間が行う直列の部分。次に書き手が2人から4人並んで書き、余った枠が確かめと下調べをする並列の部分。そのあとリードの統合、別のモデルによる独立した確かめ、人間のピッチの判断が直列に続く。書き手を増やして縮むのは並列の部分だけである。</title>
+<title>1つの仕事を時間順に並べた図。計画と委任の承認は人間が行う逐次処理の部分。次に、2つから4つの実装担当が並行してコードを書き、空いたスロットがチェックと調査を行う並列処理の部分が続く。そのあと、リードによる統合、別のモデルによる独立した検証、ピッチに対する人間の判断が順に続く。実装担当を増やして短くなるのは並列処理の部分だけである。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -46,18 +46,18 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid f-b" x="85" y="103.5">計画と委任の承認</text>
 <text class="f-t f-mid f-sub" x="85" y="122.5">人間</text>
 <rect class="f-ddl" x="184" y="26" width="364" height="34" rx="10"/>
-<text class="f-t f-mid" x="366" y="48">書き手1: ファイルの重ならない項目</text>
+<text class="f-t f-mid" x="366" y="48">担当1: ファイルが重ならないタスク</text>
 <rect class="f-ddl" x="184" y="68" width="364" height="34" rx="10"/>
-<text class="f-t f-mid" x="366" y="90">書き手2</text>
+<text class="f-t f-mid" x="366" y="90">担当2</text>
 <rect class="f-ddl" x="184" y="110" width="364" height="34" rx="10"/>
-<text class="f-t f-mid" x="366" y="132">書き手3</text>
+<text class="f-t f-mid" x="366" y="132">担当3</text>
 <rect class="f-card" x="184" y="152" width="364" height="34" rx="10"/>
-<text class="f-t f-mid f-sub" x="366" y="174">余った枠: 確かめと下調べ</text>
+<text class="f-t f-mid f-sub" x="366" y="174">空きスロット: 検証と調査</text>
 <rect class="f-card" x="574" y="72" width="104" height="72" rx="12"/>
 <text class="f-t f-mid f-b" x="626" y="103.5">統合</text>
 <text class="f-t f-mid f-sub" x="626" y="122.5">リード</text>
 <rect class="f-card" x="699" y="72" width="150" height="72" rx="12"/>
-<text class="f-t f-mid f-b" x="774" y="103.5">独立した確かめ</text>
+<text class="f-t f-mid f-b" x="774" y="103.5">独立した検証</text>
 <text class="f-t f-mid f-sub" x="774" y="122.5">別のモデル</text>
 <rect class="f-you" x="870" y="72" width="118" height="72" rx="12"/>
 <text class="f-t f-mid f-b" x="929" y="103.5">ピッチの判断</text>
@@ -67,8 +67,8 @@ fill: var(--md-sys-color-on-surface);
 <path class="f-l" d="M680 108 H696" marker-end="url(#ah-serial-ja)"/>
 <path class="f-l" d="M851 108 H867" marker-end="url(#ah-serial-ja)"/>
 <path class="f-l-pri" d="M184 200 V212 H548 V200"/>
-<text class="f-t f-pri f-b f-mid" x="366" y="236">書き手を増やして縮むのは、ここだけ</text>
+<text class="f-t f-pri f-b f-mid" x="366" y="236">担当を増やして縮むのはここだけ</text>
 <path class="f-l-ter" d="M12 200 V212 H158 V200"/>
 <path class="f-l-ter" d="M574 200 V212 H988 V200"/>
-<text class="f-t f-ter f-b f-mid" x="781" y="236">直列の部分: 人数を増やしても縮まない</text>
+<text class="f-t f-ter f-b f-mid" x="781" y="236">逐次処理: 担当を増やしても縮まない</text>
 </svg>

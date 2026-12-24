@@ -19,14 +19,14 @@ class CardKeptOpenIsNoDriftTest(unittest.TestCase):
         project.gh_answer("pr", "list", [kept_open])
 
         self.assertEqual(project.gate("cards", "--language", "ja"),
-                         (0, "Card 1 枚（あなたの番 1 · lead の番 0 · 見張り 0）\n", ""))
+                         (0, "Card 1件（あなたの番1 · リードの番0 · 経過観察0）\n", ""))
         self.assertEqual(project.gate("cards", "--check")[0], 0)
 
         closing = {"number": 43, "headRefName": "card/41-lantern-errand", "closingIssuesReferences": [{"number": 41}]}
         project.gh_answer("pr", "list", [closing, kept_open])
         code, out, err = project.gate("cards", "--language", "ja")
         self.assertEqual((code, err), (0, ""))
-        self.assertIn("#41 開いたまま。PR #43 はマージ済み", out.splitlines())
+        self.assertIn("#41は開いたままですが、PR #43はマージ済みです", out.splitlines())
 
     def test_a_card_closed_by_a_merge_keeps_no_label_that_reads_as_the_principals_move(self):
         """A merge closed a Card labelled as awaiting the Principal's answer: until its label is off, the break's count
@@ -38,11 +38,11 @@ class CardKeptOpenIsNoDriftTest(unittest.TestCase):
         project.gh_answer("issue", "list", [])
         project.gh_answer("issue", "closed", [closed])
         project.gh_answer("pr", "list", [])
-        self.assertIn("閉じた Card に役割のラベルが残る: #41。{} で外す".format(call),
+        self.assertIn("クローズしたCardに役割のラベルが残っています: #41。外すコマンド: {}".format(call),
                       project.gate("cards", "--language", "ja")[1].splitlines())
         project.gh_answer("issue", "closed", [dict(closed, labels=[])])
         self.assertEqual(project.gate("cards", "--language", "ja"),
-                         (0, "Card 0 枚（あなたの番 0 · lead の番 0 · 見張り 0）\n", ""))
+                         (0, "Card 0件（あなたの番0 · リードの番0 · 経過観察0）\n", ""))
 
 
 if __name__ == "__main__":

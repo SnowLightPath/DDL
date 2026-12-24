@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 332" width="1032" height="332" lang="ja" role="img" data-figure="turn">
-<title>1つの発見がたどる道。使っていて見つけたことを言うと、Cardになり、使われたときの記録から直し、数分の検査と別のモデルのレビューを通り、小さな版で届く。黙っていれば解決済み。もう一度言えば、同じCardが開き直す。直した発見はSentinelになり、毎回の検査に入る。</title>
+<title>気づいた問題が修正されるまでの図。使っていて気づいたことを伝えると、Cardになり、使用時の記録をもとに修正され、数分のチェックと別のモデルのレビューを通り、小さなバージョンとして反映される。何も言わなければ解決済みとなり、もう一度言えば同じCardが再び開く。修正した問題はSentinelになり、以降のチェックに毎回加わる。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -42,37 +42,37 @@ fill: var(--md-sys-color-on-surface);
 </style>
 <rect class="dd-back" x="-16" y="-16" width="1032" height="332" rx="16"/>
 <defs><marker id="h-turn-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-turn-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker><marker id="t-turn-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-ter" d="M0 0 L10 5 L0 10 z"/></marker></defs>
-<text class="f-t f-sub" x="12" y="24">言ってから、数分</text>
+<text class="f-t f-sub" x="12" y="24">伝えてから、数分</text>
 <rect class="f-you" x="12" y="40" width="146" height="72" rx="18"/>
-<text class="f-t f-mid f-b" x="85" y="70">見つけたことを</text>
-<text class="f-t f-mid f-b" x="85" y="92">言う</text>
+<text class="f-t f-mid f-b" x="85" y="70">気づいたことを</text>
+<text class="f-t f-mid f-b" x="85" y="92">伝える</text>
 <rect class="f-git" x="176" y="40" width="146" height="72" rx="18"/>
 <text class="f-t f-mid" x="249" y="81">Cardになる</text>
 <path class="f-l" d="M160 76 H173" marker-end="url(#h-turn-ja)"/>
 <rect class="f-ddl" x="340" y="40" width="146" height="72" rx="18"/>
-<text class="f-t f-mid" x="413" y="70">使われたときの</text>
-<text class="f-t f-mid" x="413" y="92">記録から直す</text>
+<text class="f-t f-mid" x="413" y="70">使用時の記録を</text>
+<text class="f-t f-mid" x="413" y="92">もとに修正</text>
 <path class="f-l" d="M324 76 H337" marker-end="url(#h-turn-ja)"/>
 <rect class="f-ddl" x="504" y="40" width="146" height="72" rx="18"/>
-<text class="f-t f-mid" x="577" y="70">数分の検査を</text>
-<text class="f-t f-mid" x="577" y="92">通る</text>
+<text class="f-t f-mid" x="577" y="70">数分の</text>
+<text class="f-t f-mid" x="577" y="92">チェック</text>
 <path class="f-l" d="M488 76 H501" marker-end="url(#h-turn-ja)"/>
 <rect class="f-ddl" x="668" y="40" width="146" height="72" rx="18"/>
 <text class="f-t f-mid" x="741" y="70">別のモデルが</text>
-<text class="f-t f-mid" x="741" y="92">読む</text>
+<text class="f-t f-mid" x="741" y="92">レビュー</text>
 <path class="f-l" d="M652 76 H665" marker-end="url(#h-turn-ja)"/>
 <rect class="f-solid" x="832" y="40" width="146" height="72" rx="18"/>
-<text class="f-t f-mid f-on f-b" x="905" y="70">小さな版で</text>
-<text class="f-t f-mid f-on f-b" x="905" y="92">届く</text>
+<text class="f-t f-mid f-on f-b" x="905" y="70">小さな</text>
+<text class="f-t f-mid f-on f-b" x="905" y="92">バージョン</text>
 <path class="f-l" d="M816 76 H829" marker-end="url(#h-turn-ja)"/>
 <path class="f-l f-dash" d="M866 114 V 140 H249 V 116" marker-end="url(#h-turn-ja)"/>
-<text class="f-t f-mid f-sub" x="400" y="134">もう一度言えば、同じCardが開き直す</text>
+<text class="f-t f-mid f-sub" x="400" y="134">もう一度言えば、同じCardが再び開く</text>
 <path class="f-l-ter" d="M905 114 V 166" marker-end="url(#t-turn-ja)"/>
 <rect class="f-you" x="700" y="170" width="278" height="48" rx="24"/>
-<text class="f-t f-mid f-b" x="839" y="199">黙っていれば、解決済み</text>
+<text class="f-t f-mid f-b" x="839" y="199">何も言わなければ解決</text>
 <path class="f-l-pri" d="M839 220 V 260 H654" marker-end="url(#p-turn-ja)"/>
 <rect class="f-card" x="340" y="236" width="310" height="48" rx="24"/>
-<text class="f-t f-mid f-b" x="495" y="265">Sentinel: 二度と壊れないための検査</text>
+<text class="f-t f-mid f-b" x="495" y="265">Sentinel: 再発を防ぐためのチェック</text>
 <path class="f-l-pri" d="M577 234 V 116" marker-end="url(#p-turn-ja)"/>
-<text class="f-t f-pri" x="664" y="284">直した発見は、毎回の検査に入る</text>
+<text class="f-t f-pri" x="664" y="284">修正した問題を毎回チェックする</text>
 </svg>

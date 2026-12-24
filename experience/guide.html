@@ -591,7 +591,7 @@
 })();
 </script>
 <style id="dd-site">
-/* The bar on top of every page: the name, the four pages, language and theme. Then the way to the other pages. */
+/* The bar on top of every page: the name, the four pages, DDL on GitHub, language and theme. Then the way to the other pages. */
 .site-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: var(--dd-top-bar); max-width: 1280px; margin: 0 auto; padding: 8px 24px; }
 .site-name { color: inherit; text-decoration: none; white-space: nowrap; }
 .site-nav { display: inline-flex; gap: 2px; margin-right: auto; }
@@ -599,6 +599,9 @@
 .site-nav a:first-child { border-top-left-radius: var(--dd-button-corner-rest); border-bottom-left-radius: var(--dd-button-corner-rest); }
 .site-nav a:last-child { border-top-right-radius: var(--dd-button-corner-rest); border-bottom-right-radius: var(--dd-button-corner-rest); }
 .site-nav a[aria-current] { border-radius: var(--dd-button-corner-rest); background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+.site-github { display: inline-flex; align-items: center; justify-content: center; width: var(--dd-button); height: var(--dd-button); border-radius: var(--dd-button-corner-rest); color: var(--md-sys-color-on-surface-variant); }
+.mark { flex: none; width: 20px; height: 20px; }
+.site-github .mark { width: 24px; height: 24px; }
 .site-tools { display: flex; align-items: center; gap: 12px; }
 .site-tools .bgroup > button { min-width: var(--dd-button); padding: 0 14px; }
 
@@ -607,11 +610,15 @@
 .site-pages b { display: flex; align-items: center; gap: 8px; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-title-medium-size); line-height: var(--md-sys-typescale-title-medium-line-height); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
 .site-pages a > span { display: block; margin-top: 4px; color: var(--md-sys-color-on-surface-variant); line-height: var(--md-sys-typescale-title-medium-line-height); }
 
+@media (max-width: 1079px) {
+  .site-nav .icon { display: none; }
+}
+/* The name and the tools above, the pages and the mark below */
 @media (max-width: 899px) {
   .site-name { margin-right: auto; }
-  .site-nav { order: 3; width: 100%; }
-  .site-nav a { flex: 1 1 0; min-width: 0; }
-  .site-nav .icon { display: none; }
+  .site-nav { order: 3; flex: 1 1 calc(100% - 64px); }
+  .site-nav a { flex: 1 1 auto; min-width: 0; }
+  .site-github { order: 4; }
 }
 @media (max-width: 719px) {
   .site-bar { gap: 8px; padding: 8px 16px; }
@@ -620,7 +627,7 @@
   .site-tools .bgroup > button { padding: 0 10px; }
 }
 @media (max-width: 419px) {
-  .site-name { font-size: var(--md-sys-typescale-title-medium-size); }
+  .site-bar .site-name { font-size: var(--md-sys-typescale-title-medium-size); }
   .site-nav a { font-size: var(--md-sys-typescale-label-medium-size); }
   .site-tools .bgroup > button { min-width: 36px; padding: 0 8px; }
 }
@@ -796,7 +803,7 @@ html[lang="en"] .fig-title::before { content: "Figure " counter(fig) "\2002"; }
 .scroll > table td:first-child { font-weight: var(--md-sys-typescale-emphasized-body-medium-weight); }
 .scroll > table tbody tr:last-child > td { border-bottom: 0; }
 .scroll > table.even { table-layout: fixed; }
-.scroll > table.dated td:first-child { white-space: nowrap; }
+.scroll > table.named td:first-child { white-space: nowrap; }
 .note { display: block; margin-top: 4px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); line-height: var(--md-sys-typescale-label-large-line-height); font-weight: var(--md-sys-typescale-body-small-weight); letter-spacing: var(--md-sys-typescale-body-small-tracking); }
 .note q { quotes: none; }
 html[lang="en"] .note q { quotes: "“" "”"; }
@@ -860,25 +867,26 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <div class="site-bar">
   <a class="site-name t-tl" href="#top">Design-Doc Loop</a>
   <nav class="site-nav" data-label-ja="ページ" data-label-en="Pages" aria-label="ページ"><a class="sl t-ll" href="#top" aria-current="page"><span class="icon" aria-hidden="true">menu_book</span><span lang="ja">ガイド</span><span lang="en">Guide</span></a><a class="sl t-ll" href="index.html"><span class="icon" aria-hidden="true">account_tree</span><span lang="ja">ワークフロー</span><span lang="en">Workflow</span></a><a class="sl t-ll" href="philosophy.html"><span class="icon" aria-hidden="true">lightbulb</span><span lang="ja">考え方</span><span lang="en">Ideas</span></a><a class="sl t-ll" href="benchmark.html"><span class="icon" aria-hidden="true">monitoring</span><span lang="ja">ベンチマーク</span><span lang="en">Benchmark</span></a></nav>
+  <a class="site-github sl" href="https://github.com/SnowLightPath/DDL" aria-label="GitHub" title="GitHub"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg></a>
   <div class="site-tools js-only"><div class="bgroup" role="group" data-label-ja="言語" data-label-en="Language" aria-label="言語"><button type="button" class="sl t-ll" data-lang="ja" aria-pressed="true">日本語</button><button type="button" class="sl t-ll" data-lang="en" aria-pressed="false">English</button></div><div class="bgroup" role="group" data-label-ja="テーマ" data-label-en="Theme" aria-label="テーマ"><button type="button" class="sl t-ll" data-theme-choice="light" aria-pressed="false" data-label-ja="ライト" data-label-en="Light" aria-label="ライト"><span class="icon" aria-hidden="true">light_mode</span></button><button type="button" class="sl t-ll" data-theme-choice="dark" aria-pressed="false" data-label-ja="ダーク" data-label-en="Dark" aria-label="ダーク"><span class="icon" aria-hidden="true">dark_mode</span></button></div></div>
 </div>
 <!-- /dd: bar -->
 </header>
-<nav class="chapters" aria-label="このページの章" data-label-ja="このページの章" data-label-en="Chapters of this page">
-  <button type="button" class="chap-btn sl t-ll" aria-expanded="false" aria-controls="chapter-list"><span class="chap-now"><span lang="ja">章</span><span lang="en">Chapters</span></span><span class="icon" aria-hidden="true">menu</span></button>
+<nav class="chapters" aria-label="このページの章" data-label-ja="このページの目次" data-label-en="Chapters of this page">
+  <button type="button" class="chap-btn sl t-ll" aria-expanded="false" aria-controls="chapter-list"><span class="chap-now"><span lang="ja">目次</span><span lang="en">Chapters</span></span><span class="icon" aria-hidden="true">menu</span></button>
   <ul id="chapter-list">
 <!-- dd: chapters -->
-    <li><a class="sl t-ll" href="#why"><span lang="ja">なぜ要るか</span><span lang="en">Why</span></a></li>
-    <li><a class="sl t-ll" href="#doc"><span lang="ja">設計書</span><span lang="en">Design doc</span></a></li>
+    <li><a class="sl t-ll" href="#why"><span lang="ja">なぜ必要か</span><span lang="en">Why</span></a></li>
+    <li><a class="sl t-ll" href="#doc"><span lang="ja">デザイン</span><span lang="en">Design doc</span></a></li>
     <li><a class="sl t-ll" href="#ways"><span lang="ja">Aria、Sonata、Symphony</span><span lang="en">Aria, Sonata, Symphony</span></a></li>
     <li><a class="sl t-ll" href="#loop"><span lang="ja">ループ</span><span lang="en">The loop</span></a></li>
-    <li><a class="sl t-ll" href="#shape"><span lang="ja">同じ形</span><span lang="en">One shape</span></a></li>
+    <li><a class="sl t-ll" href="#shape"><span lang="ja">同じ構成</span><span lang="en">One shape</span></a></li>
     <li><a class="sl t-ll" href="#day"><span lang="ja">1日</span><span lang="en">A day</span></a></li>
     <li><a class="sl t-ll" href="#card"><span lang="ja">Cardとピッチ</span><span lang="en">Cards</span></a></li>
-    <li><a class="sl t-ll" href="#budget"><span lang="ja">注意と委任</span><span lang="en">Mandates</span></a></li>
-    <li><a class="sl t-ll" href="#always"><span lang="ja">いつも</span><span lang="en">Always</span></a></li>
+    <li><a class="sl t-ll" href="#budget"><span lang="ja">注意力と委任</span><span lang="en">Mandates</span></a></li>
+    <li><a class="sl t-ll" href="#always"><span lang="ja">常に守ること</span><span lang="en">Always</span></a></li>
     <li><a class="sl t-ll" href="#roles"><span lang="ja">役割</span><span lang="en">Roles</span></a></li>
-    <li><a class="sl t-ll" href="#avoid"><span lang="ja">避けること</span><span lang="en">Avoid</span></a></li>
+    <li><a class="sl t-ll" href="#avoid"><span lang="ja">避けたいこと</span><span lang="en">Avoid</span></a></li>
 <!-- /dd: chapters -->
   </ul>
 </nav>
@@ -887,56 +895,56 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 
 <div class="col hero">
   <h1><span lang="ja">Design-Doc Loopガイド</span><span lang="en">The Design-Doc Loop guide</span></h1>
-  <p class="thesis"><span lang="ja">人間とAIが合意したことを、1つの共有の設計書に書いておきます。会話が切れても、エージェントやツールが替わっても、次の会話は合意したところから始まります。</span><span lang="en">Write what the human and the AI agreed to in one shared design doc. A conversation ends, an agent or a tool changes, and the next conversation starts from what was agreed.</span></p>
-  <p class="lead"><span lang="ja">Design-Doc Loop（DDL）は、判断を人間に、判断と判断のあいだの仕事をエージェントに分ける進め方です。このページは、DDLが何を持ち、どう回り、あなたの番がいつ来るかを、順に説明します。</span><span lang="en">Design-Doc Loop (DDL) leaves the decisions to the human and the work between them to agents. This page explains, in order, what DDL holds, how it turns, and when your turn comes.</span></p>
+  <p class="thesis"><span lang="ja">人間とAIが一緒に、より良い体験を形づくっていくためのガイドです。作りたい体験を、使う側の視点でデザインします。会話が途切れても、エージェントやツールが変わっても、合意したデザインから続けられます。</span><span lang="en">A guide for people and AI shaping a better experience together. You design the experience you want from the side of the person who uses it. A conversation ends, an agent or a tool changes, and you go on from the design you agreed on.</span></p>
+  <p class="lead"><span lang="ja">Design-Doc Loop（DDL）でデザインするのは、コードの仕様ではなく、使う人の体験です。あなたが判断し、その間の作業はエージェントが進めます。このページでは、DDLの構成、作業の流れ、あなたが判断する場面を順に説明します。</span><span lang="en">What you design in Design-Doc Loop (DDL) is not the specification of the code but the experience of the person who uses it. You decide, and agents do the work in between. This page explains, in order, what DDL holds, how the work flows, and when you decide.</span></p>
 </div>
 <ul class="toc">
-  <li><a class="sl" href="#why"><b><span lang="ja">なぜ要るか</span><span lang="en">Why it is needed</span></b><span><span lang="ja">会話が切れても、合意したことは切れないようにします</span><span lang="en">What was agreed does not end when a conversation does</span></span></a></li>
-  <li><a class="sl" href="#doc"><b><span lang="ja">共有の設計書</span><span lang="en">The shared design doc</span></b><span><span lang="ja">人間とAIが一緒に使う、1冊のノートです</span><span lang="en">One notebook the human and the AI use together</span></span></a></li>
-  <li><a class="sl" href="#ways"><b><span lang="ja">Aria、Sonata、Symphony</span><span lang="en">Aria, Sonata, Symphony</span></b><span><span lang="ja">プロジェクトをどれで動かすかを選びます</span><span lang="en">Choose which one your project runs as</span></span></a></li>
-  <li><a class="sl" href="#loop"><b><span lang="ja">ループ</span><span lang="en">The loop</span></b><span><span lang="ja">先に書いて作り、使って直します</span><span lang="en">Write first and build, then use and fix</span></span></a></li>
-  <li><a class="sl" href="#day"><b><span lang="ja">Principalの1日</span><span lang="en">The principal’s day</span></b><span><span lang="ja">朝に判断し、昼は使って言い、夜は休みます</span><span lang="en">Decide in the morning, use and say by day, rest at night</span></span></a></li>
-  <li><a class="sl" href="#card"><b><span lang="ja">Cardとピッチ</span><span lang="en">Cards and pitches</span></b><span><span lang="ja">仕事1つに、判断は2回です</span><span lang="en">Two decisions for each piece of work</span></span></a></li>
+  <li><a class="sl" href="#why"><b><span lang="ja">なぜ必要か</span><span lang="en">Why it is needed</span></b><span><span lang="ja">会話が途切れても、合意した内容を引き継ぎます</span><span lang="en">What was agreed does not end when a conversation does</span></span></a></li>
+  <li><a class="sl" href="#doc"><b><span lang="ja">共有のデザイン</span><span lang="en">The shared design doc</span></b><span><span lang="ja">人間とAIが一緒に使う、体験のデザインです</span><span lang="en">One notebook the human and the AI use together</span></span></a></li>
+  <li><a class="sl" href="#ways"><b><span lang="ja">Aria、Sonata、Symphony</span><span lang="en">Aria, Sonata, Symphony</span></b><span><span lang="ja">プロジェクトの進め方を3つから選びます</span><span lang="en">Choose which one your project runs as</span></span></a></li>
+  <li><a class="sl" href="#loop"><b><span lang="ja">ループ</span><span lang="en">The loop</span></b><span><span lang="ja">先に書いて作り、使いながら修正します</span><span lang="en">Write first and build, then use and fix</span></span></a></li>
+  <li><a class="sl" href="#day"><b><span lang="ja">Principalの1日</span><span lang="en">The principal’s day</span></b><span><span lang="ja">朝に判断し、昼は使って気づいたことを伝え、夜は休みます</span><span lang="en">Decide in the morning, use and say by day, rest at night</span></span></a></li>
+  <li><a class="sl" href="#card"><b><span lang="ja">Cardとピッチ</span><span lang="en">Cards and pitches</span></b><span><span lang="ja">1つの作業につき、判断は2回です</span><span lang="en">Two decisions for each piece of work</span></span></a></li>
 </ul>
 
 <!-- dd: guide -->
 <section id="why">
 <div class="col">
-<h2><span lang="ja">背景: セッションの断絶という問題</span><span lang="en">Background: The Session Discontinuity Problem</span></h2>
-<p lang="ja">LLMとの協働開発にはセッションの断絶という問題があります。</p>
+<h2><span lang="ja">背景: セッションが途切れる問題</span><span lang="en">Background: The Session Discontinuity Problem</span></h2>
+<p lang="ja">LLMとの共同開発には、セッションが途切れるという問題があります。</p>
 <p lang="en">Collaborative development with LLMs has a session discontinuity problem:</p>
-<ul class="points" lang="ja"><li>エージェントが覚えていることは、同じ会社の製品のあいだで共有されることはあっても、ほかの会社のハーネスには届きません</li><li>エージェントが覚えていることは、人間が合意したことではありません</li><li>セッションが抱えるものが増えるほど、そのうちモデルが思い出せる割合は減るので、コンテキストは人間と同じくモデルにとっても予算です</li></ul>
+<ul class="points" lang="ja"><li>エージェントのメモリは、同じ会社の製品間で共有されることはあっても、他社のハーネスには引き継がれません</li><li>エージェントが記憶した内容は、人間が合意した内容とは限りません</li><li>コンテキストが増えるほど、モデルが思い出せる割合は下がります。コンテキストは人間と同じくモデルにとっても限られた予算です</li></ul>
 <ul class="points" lang="en"><li>What an agent remembers may be shared among one company's products, but does not reach another company's harness</li><li>What the agent remembers is not what the human agreed to</li><li>The more a session holds, the less of it the model recalls, so context is a budget, for the model as for us</li></ul>
 </div>
 <figure class="fig">
-<p class="fig-title"><span lang="ja">会話が切れたとき、設計書があると無いとの違い</span><span lang="en">When a conversation ends: with and without a design doc</span></p>
+<p class="fig-title"><span lang="ja">会話が途切れたとき、共有のデザインの有無で変わること</span><span lang="en">When a conversation ends: with and without a design doc</span></p>
 <div class="scroll">
-<svg data-figure="gap" lang="ja" viewBox="0 0 1000 318" role="img" aria-label="設計書が無いと、会話が切れるたびに話し直す。共有の設計書があると、次の会話も、別のハーネスも、ワーカーも、合意したところから始まる。">
+<svg data-figure="gap" lang="ja" viewBox="0 0 1000 318" role="img" aria-label="共有のデザインがないと、会話が途切れるたびに最初から説明し直す。共有のデザインがあると、次の会話も、別のハーネスも、ワーカーも、合意した内容から始められる。">
 <defs><marker id="p-gap-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <text class="f-t f-mid f-h" x="315" y="24">会話1</text>
 <text class="f-t f-mid f-sub" x="315" y="46">Claude Code</text>
 <text class="f-t f-mid f-h" x="585" y="24">会話2</text>
-<text class="f-t f-mid f-sub" x="585" y="46">次の日のCodex</text>
+<text class="f-t f-mid f-sub" x="585" y="46">翌日のCodex</text>
 <text class="f-t f-mid f-h" x="855" y="24">会話3</text>
-<text class="f-t f-mid f-sub" x="855" y="46">並んで働くワーカー</text>
+<text class="f-t f-mid f-sub" x="855" y="46">並列で動くワーカー</text>
 <path class="f-l f-dash" d="M450 12 V 306"/>
 <path class="f-l f-dash" d="M720 12 V 306"/>
-<text class="f-t f-h" x="12" y="103">設計書が</text>
-<text class="f-t f-h" x="12" y="125">無いとき</text>
+<text class="f-t f-h" x="12" y="103">デザインが</text>
+<text class="f-t f-h" x="12" y="125">ないとき</text>
 <rect class="f-card" x="200" y="74" width="230" height="60" rx="16"/>
 <text class="f-t f-mid" x="315" y="109">合意する</text>
 <rect class="f-card f-dash" x="470" y="74" width="230" height="60" rx="16"/>
-<text class="f-t f-mid f-sub" x="585" y="109">はじめから話し直す</text>
+<text class="f-t f-mid f-sub" x="585" y="109">最初から説明し直す</text>
 <rect class="f-card f-dash" x="740" y="74" width="230" height="60" rx="16"/>
-<text class="f-t f-mid f-sub" x="855" y="109">はじめから話し直す</text>
-<text class="f-t f-h f-pri" x="12" y="197">設計書が</text>
+<text class="f-t f-mid f-sub" x="855" y="109">最初から説明し直す</text>
+<text class="f-t f-h f-pri" x="12" y="197">デザインが</text>
 <text class="f-t f-h f-pri" x="12" y="219">あるとき</text>
 <rect class="f-you" x="200" y="168" width="230" height="60" rx="16"/>
 <text class="f-t f-mid f-b" x="315" y="203">合意する</text>
 <rect class="f-ddl" x="470" y="168" width="230" height="60" rx="16"/>
-<text class="f-t f-mid f-b" x="585" y="203">合意したところから始める</text>
+<text class="f-t f-mid f-b" x="585" y="203">合意した内容から始める</text>
 <rect class="f-ddl" x="740" y="168" width="230" height="60" rx="16"/>
-<text class="f-t f-mid f-b" x="855" y="203">合意したところから始める</text>
+<text class="f-t f-mid f-b" x="855" y="203">合意した内容から始める</text>
 <path class="f-l-pri" d="M315 230 V 260" marker-end="url(#p-gap-ja)"/>
 <text class="f-t f-pri" x="325" y="250">書く</text>
 <path class="f-l-pri" d="M585 262 V 232" marker-end="url(#p-gap-ja)"/>
@@ -944,7 +952,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <path class="f-l-pri" d="M855 262 V 232" marker-end="url(#p-gap-ja)"/>
 <text class="f-t f-pri" x="865" y="250">読む</text>
 <rect class="f-solid" x="200" y="264" width="770" height="42" rx="21"/>
-<text class="f-t f-mid f-on f-h" x="585" y="290">共有の設計書: 人間が合意したこと</text>
+<text class="f-t f-mid f-on f-h" x="585" y="290">共有のデザイン: 人間が合意した内容</text>
 </svg>
 <svg data-figure="gap" lang="en" viewBox="0 0 1000 318" role="img" aria-label="Without a design doc, every new conversation starts over. With a shared design doc, the next conversation, another harness and a worker all start from what was agreed.">
 <defs><marker id="p-gap-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker></defs>
@@ -982,33 +990,33 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <text class="f-t f-mid f-on f-h" x="585" y="290">The shared design doc: what the human agreed to</text>
 </svg>
 </div>
-<figcaption><span lang="ja">ハーネスの記憶はエージェントを助けますが、エージェントが書いたもので、別の会社のハーネスには届きません。</span><span lang="en">A harness's memory helps its agent, but the agent wrote it, and it does not reach another company's harness.</span></figcaption>
+<figcaption><span lang="ja">ハーネスのメモリはエージェントの役に立ちますが、書いたのはエージェントで、他社のハーネスには引き継がれません。</span><span lang="en">A harness's memory helps its agent, but the agent wrote it, and it does not reach another company's harness.</span></figcaption>
 </figure>
 <div class="col">
-<p lang="ja">そこで、コードの設計をメモとしてLLMと共有します。</p>
-<p lang="en">So we share code design as memos with LLMs.</p>
+<p lang="ja">そこで、作りたい体験のデザインをメモとして書き、LLMと共有します。</p>
+<p lang="en">So we write the design of the experience we want as a memo and share it with LLMs.</p>
 <h3><span lang="ja">ハーネス時代</span><span lang="en">In the Harness Era</span></h3>
-<p lang="ja">Claude CodeやCodexのようなエージェントのハーネスはいまでは指示ファイル、自動メモリ、長い会話の要約という自前の記憶を持っています。その記憶はエージェントの想起を助けますが、エージェントがそこに書いたものは、人間が合意した記録とは限りません。</p>
+<p lang="ja">Claude CodeやCodexなどのエージェントハーネスは指示ファイル、自動メモリ、長い会話の要約といった独自のメモリを備えています。エージェントが過去の情報を思い出すのに役立ちますが、そこに書かれた内容は人間が合意した記録とは限りません。</p>
 <p lang="en">Agent harnesses such as Claude Code and Codex now carry memory of their own: instruction files, automatic memory, summaries of long conversations. That memory helps the agent recall, but what the agent writes there is not necessarily a record the human has agreed to.</p>
-<p lang="ja">並列に働くサブエージェントはたいてい新しいセッションとして始まるため、ワーカーが増えるたびに、そしてPrincipalが開いておく会話が増えるたびに断絶も広がります。希少な資源は人間の注意と、一つのセッションのコンテキストウィンドウに載る量です。共有の設計書は各エージェントに、人間が固定したことと確認したいところを伝え、必要なコンテキストを渡します。</p>
+<p lang="ja">通常、並列で動くサブエージェントは新しいセッションとして始まります。ワーカーが増えるほど、またPrincipalが開いている会話が増えるほど、途切れる箇所も増えます。限られているのは人間の注意力と、1つのセッションのコンテキストウィンドウに収まる量です。共有のデザインは各エージェントに必要なコンテキストを渡し、人間が確定した内容と確認したい箇所を伝えます。</p>
 <p lang="en">Parallel subagents usually start as new sessions, so the discontinuity grows with every worker and with every conversation the principal keeps open. The scarce resources are the human's attention and what a session's context window can hold. The shared design doc tells each agent what the human has fixed and where the human wants to look, and gives it the context it needs.</p>
-<p lang="ja">ハーネスはループの一部を担うこともできます。ハーネスが<code>hook</code>、エージェント定義、取り込みを備えているところでは、DDLのアダプタがSTOP、ワーカーの役割、設計書をコンテキストに載せ続けることを支えます。仕組みで執行できる範囲は実行環境によって異なり、執行できない部分にも同じ規則が指示として適用されます。</p>
+<p lang="ja">ハーネスはループの一部も担えます。フック、エージェント定義、インポートを備えたハーネスでは、DDLのアダプターがSTOPとワーカーの役割を適用し、デザインを常にコンテキストに保つことを支援します。どこまで強制できるかは実行環境によって異なり、強制できない部分にも同じルールが指示として適用されます。</p>
 <p lang="en">The harness can also hold part of the loop. Where it offers hooks, agent definitions, and imports, DDL's adapters support STOPs, worker roles, and keeping the design doc in context. Mechanical enforcement is limited to what the runtime exposes; the same rules apply as instructions where those mechanisms cannot enforce them.</p>
 </div>
 </section>
 <section id="doc">
 <div class="col">
-<h2><span lang="ja">共有の設計書</span><span lang="en">The Shared Design Doc</span></h2>
+<h2><span lang="ja">共有のデザイン</span><span lang="en">The Shared Design Doc</span></h2>
 </div>
 <figure class="fig">
-<p class="fig-title"><span lang="ja">設計書がつなぐものと、表紙とページ</span><span lang="en">What the design doc joins, and its cover and pages</span></p>
+<p class="fig-title"><span lang="ja">デザインがつなぐものと、2つのファイル</span><span lang="en">What the design doc joins, and its two files</span></p>
 <div class="scroll">
-<svg data-figure="doc" lang="ja" viewBox="0 0 1000 330" role="img" aria-label="左は、共有の設計書が人間とLLMをつなぐ図。コードは設計書に基づいて書かれ、見つかった設計の問題は設計書に戻る。右は、設計書の表紙design.mdと、ページdesign-history.md。">
+<svg data-figure="doc" lang="ja" viewBox="0 0 1000 330" role="img" aria-label="左は共有のデザインが人間とLLMをつなぐ図。コードはデザインに基づいて書かれ、見つかった問題はデザインに反映される。右は現在のデザインを書くdesign.mdと、経緯を残すdesign-history.md。">
 <defs><marker id="h-doc-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-doc-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <rect class="f-you" x="12" y="58" width="130" height="64" rx="32"/>
 <text class="f-t f-mid f-h" x="77" y="95">人間</text>
 <rect class="f-solid" x="222" y="50" width="180" height="80" rx="20"/>
-<text class="f-t f-mid f-on f-h" x="312" y="95">共有の設計書</text>
+<text class="f-t f-mid f-on f-h" x="312" y="95">共有のデザイン</text>
 <rect class="f-ddl" x="482" y="58" width="130" height="64" rx="32"/>
 <text class="f-t f-mid f-h" x="547" y="95">LLM</text>
 <path class="f-l" d="M146 90 H216" marker-start="url(#h-doc-ja)" marker-end="url(#h-doc-ja)"/>
@@ -1016,24 +1024,24 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <path class="f-l-pri" d="M290 134 V 214" marker-end="url(#p-doc-ja)"/>
 <path class="f-l" d="M336 218 V 138" marker-end="url(#h-doc-ja)"/>
 <text class="f-t f-pri f-end" x="280" y="180">基づいて書く</text>
-<text class="f-t f-sub" x="348" y="172">見つかった設計の</text>
-<text class="f-t f-sub" x="348" y="192">問題を戻す</text>
+<text class="f-t f-sub" x="348" y="172">見つかった問題を</text>
+<text class="f-t f-sub" x="348" y="192">反映</text>
 <rect class="f-git" x="222" y="222" width="180" height="56" rx="20"/>
 <text class="f-t f-mid f-h" x="312" y="255">コード</text>
-<text class="f-t f-mid f-sub" x="312" y="306">最終的に正になるのはコード</text>
+<text class="f-t f-mid f-sub" x="312" y="306">最終的に信頼できる情報源はコード</text>
 <rect class="f-card" x="702" y="40" width="286" height="270" rx="16"/>
 <rect class="f-card" x="692" y="30" width="286" height="270" rx="16"/>
 <rect class="f-solid" x="656" y="16" width="284" height="150" rx="16"/>
-<text class="f-t f-on f-h" x="676" y="46">表紙　design.md</text>
-<text class="f-t f-on" x="676" y="76">いまの揺るがない信念と設計</text>
-<text class="f-t f-on" x="676" y="100">現在形の確かな言葉</text>
-<text class="f-t f-on" x="676" y="124">どの会話も始まりに読む</text>
-<text class="f-t f-h" x="712" y="204">ページ　design-history.md</text>
-<text class="f-t f-sub" x="712" y="230">人間の言葉の原文、採らなかった案</text>
-<text class="f-t f-sub" x="712" y="254">段階と結果、測った値</text>
-<text class="f-t f-sub" x="712" y="278">理由や出どころが要るときに読む</text>
+<text class="f-t f-on f-h" x="676" y="46">design.md</text>
+<text class="f-t f-on" x="676" y="76">確定した現在の考えとデザイン</text>
+<text class="f-t f-on" x="676" y="100">現在形で簡潔に書く</text>
+<text class="f-t f-on" x="676" y="124">どの会話も開始時に読む</text>
+<text class="f-t f-h" x="712" y="204">design-history.md</text>
+<text class="f-t f-sub" x="712" y="230">発言の原文、採用しなかった案</text>
+<text class="f-t f-sub" x="712" y="254">段階と結果、測定値</text>
+<text class="f-t f-sub" x="712" y="278">理由や根拠が必要なときに読む</text>
 </svg>
-<svg data-figure="doc" lang="en" viewBox="0 0 1000 330" role="img" aria-label="On the left, the shared design doc joins the human and the LLM; the code is written from it, and design problems found on the way go back into it. On the right, its cover, design.md, and its pages, design-history.md.">
+<svg data-figure="doc" lang="en" viewBox="0 0 1000 330" role="img" aria-label="On the left, the shared design doc joins the human and the LLM; the code is written from it, and problems found on the way go back into it. On the right, design.md, the design that stands now, and design-history.md, how it came about.">
 <defs><marker id="h-doc-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-doc-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <rect class="f-you" x="12" y="58" width="130" height="64" rx="32"/>
 <text class="f-t f-mid f-h" x="77" y="95">Human</text>
@@ -1047,19 +1055,19 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <path class="f-l-pri" d="M290 134 V 214" marker-end="url(#p-doc-en)"/>
 <path class="f-l" d="M336 218 V 138" marker-end="url(#h-doc-en)"/>
 <text class="f-t f-pri f-end" x="280" y="180">write from it</text>
-<text class="f-t f-sub" x="348" y="172">design problems</text>
-<text class="f-t f-sub" x="348" y="192">found go back</text>
+<text class="f-t f-sub" x="348" y="172">problems found</text>
+<text class="f-t f-sub" x="348" y="192">go back</text>
 <rect class="f-git" x="222" y="222" width="180" height="56" rx="20"/>
 <text class="f-t f-mid f-h" x="312" y="255">Code</text>
 <text class="f-t f-mid f-sub" x="312" y="306">In the end the code is the source of truth</text>
 <rect class="f-card" x="702" y="40" width="286" height="270" rx="16"/>
 <rect class="f-card" x="692" y="30" width="286" height="270" rx="16"/>
 <rect class="f-solid" x="656" y="16" width="284" height="150" rx="16"/>
-<text class="f-t f-on f-h" x="676" y="46">The cover: design.md</text>
+<text class="f-t f-on f-h" x="676" y="46">design.md</text>
 <text class="f-t f-on" x="676" y="76">the design that stands now</text>
 <text class="f-t f-on" x="676" y="100">in the present tense</text>
 <text class="f-t f-on" x="676" y="124">read at every start</text>
-<text class="f-t f-h" x="712" y="204">The pages: design-history.md</text>
+<text class="f-t f-h" x="712" y="204">design-history.md</text>
 <text class="f-t f-sub" x="712" y="230">the human’s words, rejected ideas</text>
 <text class="f-t f-sub" x="712" y="254">stages, outcomes, measured values</text>
 <text class="f-t f-sub" x="712" y="278">read when a reason is needed</text>
@@ -1067,95 +1075,97 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 </div>
 </figure>
 <div class="col">
-<p lang="ja">ドキュメントが人間とLLMをつなぎ、コードはドキュメントに基づいて書かれます。実装の途中で見つかった設計の問題は、ドキュメントに戻します。</p>
-<p lang="en">Documents connect Human and LLM. Code is written based on them, and a design issue found during implementation goes back into them.</p>
+<p lang="ja"><code>design.md</code>に書くのは体験のデザインです。使う側の体験を最初に書き、技術的な決定は体験と切り離せないものだけを加えます。実装の詳細は書かず、エージェントが体験から考えます。</p>
+<p lang="en">What <code>design.md</code> holds is the design of an experience. The experience of the person who uses the thing comes first, and only the technical decisions it cannot be separated from are added. How to build it in detail is not written there: the agent works that out from the experience.</p>
+<p lang="ja">このデザインが人間とLLMをつなぎ、コードはデザインに書かれた体験に基づいて書かれます。実装中に体験の問題が見つかったら、デザインに反映します。</p>
+<p lang="en">This design connects Human and LLM, and code is written from the experience in it. A problem with the experience found during implementation goes back into the design.</p>
 <div class="aside">
-<p class="kicker"><span lang="ja">先行する考えとの関係</span><span lang="en">How it relates to earlier work</span></p>
-<p lang="ja">ClarkとChalmersは「拡張された心」（Extended Mind）、すなわち人間が外のものと双方向に結びつくとその全体が1つの認知の系になるという考えを提唱しました。Ingaは美術館の場所を思い出して歩いて行き、アルツハイマー病のOttoはノートに書いた場所を引いて歩いて行きます。Ottoにとって、ノートは、ふつうは生物学的な記憶が果たす役割を果たしています。</p>
+<p class="kicker"><span lang="ja">先行する考え方との関係</span><span lang="en">How it relates to earlier work</span></p>
+<p lang="ja">ClarkとChalmersは「拡張された心」（Extended Mind）を提唱しました。人間が外部のものと双方向に結びつくと、全体が1つの認知システムになるという考え方です。Ingaは美術館の場所を思い出して向かい、アルツハイマー病のOttoはノートに書いた場所を調べて向かいます。Ottoにとって、ノートは通常なら生物学的な記憶が果たす役割を担っています。</p>
 <p lang="en">Clark and Chalmers proposed the Extended Mind: when a human is linked with something outside in both directions, the whole becomes one cognitive system. Inga recalls where a museum is and walks there; Otto, who has Alzheimer's, looks up the place he wrote in his notebook and walks there. For Otto, the notebook plays the role usually played by a biological memory.</p>
-<p lang="ja">design.mdは人間とLLMが一緒に使うOttoのノートです。リポジトリにあり、セッションの始まりに読み込まれ、設計として尊重され、DraftとReflectで意図して書かれます。</p>
+<p lang="ja">design.mdは人間とLLMが一緒に使うOttoのノートです。リポジトリに置かれ、セッション開始時に読み込まれ、合意したデザインとして扱われ、DraftとReflectで意図的に更新されます。</p>
 <p lang="en">design.md is Otto's notebook for the human and the LLM together: it lives in the repository, is loaded at the start of a session, is respected as the design, and is written on purpose through Draft and Reflect.</p>
-<p lang="ja">論文はノートの特徴の1つに、過去に意識的に是認したことを挙げ、議論の余地があると断っています。DDLはこの是認を要にします。ハーネスの記憶はエージェントの手元にありますが、エージェントが書くもので、その内容を人間が是認したとは限りません。design.mdは両者が合意したことを持ちます。</p>
+<p lang="ja">論文はノートの特徴の1つとして、過去に意識的に是認された内容であることを挙げ、この点には議論の余地があるとしています。DDLはこの是認を最も重視します。ハーネスのメモリはエージェントがすぐに使えますが、書くのはエージェントで、人間が内容を是認したとは限りません。design.mdにあるのは両者が合意した内容です。</p>
 <p lang="en">Among the features of the notebook the paper names that its content was consciously endorsed in the past, and it says that this feature is debatable. DDL makes this endorsement the central one: harness memory is at hand for the agent, but the agent writes it, and the human has not necessarily endorsed its content, while design.md holds what both sides agreed to.</p>
 </div>
-<p lang="ja">ノートは表紙とページからなります。表紙はdesign.mdで、昇華したもの、すなわちいまの揺るがない信念と設計だけを、現在形の確かな言葉で持ちます。どの会話も表紙を始まりに読み、聞き直さずに従います。</p>
-<p lang="en">The notebook has a cover and pages. design.md is the cover: written in the present tense, it holds only what was distilled and settled, the current, firm beliefs and design, and every conversation reads it at its start and follows it without asking again.</p>
-<p lang="ja">ページは<code>design-history.md</code>で、Principalの原文、段階と結果、採らなかった案、測った値が溜まり、理由や出どころが要るときに読みます。Ariaは表紙だけを持ち、SonataとSymphonyは両方を持ちます。前の直しを逆向きに直すときには、戻る先としてPrincipalの原文が要るからです。</p>
-<p lang="en"><code>design-history.md</code> holds the pages: the principal's own words, the stages and their results, the options not taken and the measured values, read when a reason or a source is needed. Aria keeps the cover only. Sonata and Symphony keep both, because a fix that reverses an earlier one needs the principal's own words to go back to.</p>
-<p lang="ja">SymphonyではCardが話の記録で、PRは設計書とコードをmainに入れる道です。どちらも設計書に取って代わらず、mainの設計書は作ってマージした設計だけを持ちます。最終的にはコードが正（source of truth）になります。形式にこだわる必要はありません。</p>
+<p lang="ja"><code>design.md</code>には、検討を重ねて確定した現在の考えとデザインだけを現在形で書きます。各会話は開始時にデザインを読み、合意済みの内容を質問し直さずに作業を進めます。</p>
+<p lang="en"><code>design.md</code> is written in the present tense and holds only what was distilled and settled, the current beliefs and design. Every conversation reads it at its start and follows it without asking again.</p>
+<p lang="ja"><code>design-history.md</code>は履歴ファイルです。Principalの発言の原文、段階とその結果、採用しなかった案、測定値を記録し、理由や根拠が必要なときに参照します。Ariaで使うのはdesign.mdだけで、SonataとSymphonyでは両方を使います。以前の修正を元に戻す方向に直すとき、立ち返る先としてPrincipalの発言の原文が必要になるからです。</p>
+<p lang="en"><code>design-history.md</code> is the history file: the principal's own words, the stages and their results, the options not taken and the measured values, read when a reason or a source is needed. Aria keeps design.md only. Sonata and Symphony keep both, because a fix that reverses an earlier one needs the principal's own words to go back to.</p>
+<p lang="ja">SymphonyではCardが議論の記録で、PRはデザインとコードをmainに反映する手段です。どちらもデザインの代わりにはならず、mainのデザインには実装してマージした内容だけがあります。最終的には、コードが信頼できる情報源（source of truth）になります。形式にこだわる必要はありません。</p>
 <p lang="en">In Symphony a Card is the record of the talk, and a pull request is the road by which the design doc and the code reach main; neither replaces the design doc, and main's design doc holds only designs that were built and merged. Ultimately, code becomes the source of truth. No need to be formal about it.</p>
 </div>
 </section>
 <section id="ways">
 <div class="col">
 <h2><span lang="ja">Aria、Sonata、Symphony</span><span lang="en">Aria, Sonata or Symphony</span></h2>
-<p lang="ja">Principalはプロジェクトごとに、Aria、Sonata、Symphonyのどれで動かすかを選びます。3つで違うのはプロジェクトが備えるもの、つまりGit、ゲート、働く人、確かめ、記録の置き場です。流れは違わず、はじめから終わりまでにPrincipalの番が3回あること（下書き、計画、できたもの）も同じです。</p>
+<p lang="ja">Aria、Sonata、Symphonyのどれで進めるかはPrincipalがプロジェクトごとに選びます。違うのはGit、ゲート、メンバー構成、チェック、記録の保存先です。作業の流れは同じで、Principalが判断する場面もドラフト、計画、完成したものの3回です。</p>
 <p lang="en">The principal chooses, for each project, whether it runs as Aria, Sonata or Symphony. What differs is what the project has: Git, the gate, who works, how the work is checked and where it is recorded. The flow does not differ, nor do the three times the principal is called on from start to finish (the draft, the plan and the result).</p>
-<p lang="ja">リードはdraftを見せて「いいね」で保存し、realizeで計画を見せて「いいね」で作り、できたものを見せてPrincipalが言ったことを直し、OKで閉じます。</p>
+<p lang="ja">リードがドラフトを見せて「いいね」で保存し、続いて計画を見せて「いいね」で実装します。最後に完成したものを見せ、Principalのフィードバックを反映し、「OK」で完了です。</p>
 <p lang="en">The draft is shown and saved on "looks good"; realize shows a plan and builds it on "looks good"; the result is shown, what the principal says is fixed, and OK closes.</p>
-<p lang="ja">SymphonyのTurnでは、言われた小さな直しは尋ねずに届き、尋ねるのはピッチ、決まりを変える問い、また言われたCard、リリースです。3つのどれも速さを表さず、モデルの推論の強さを変えません。</p>
+<p lang="ja">SymphonyのTurnでは、Principalが伝えた小さな修正は確認なしで反映されます。確認するのはピッチ、確定事項の変更、再発したCard、リリースです。3つの違いは作業の速さやモデルの推論レベルではありません。</p>
 <p lang="en">In Symphony's Turn a small fix the principal asked for arrives unasked, and the principal is asked at a pitch, a question that changes a rule, a Card said again and a release. None of the three is a speed, and none changes a model's reasoning effort.</p>
 </div>
 <figure class="fig">
-<p class="fig-title"><span lang="ja">Aria、Sonata、Symphonyが備えるもの</span><span lang="en">What Aria, Sonata and Symphony hold</span></p>
+<p class="fig-title"><span lang="ja">Aria、Sonata、Symphonyの構成</span><span lang="en">What Aria, Sonata and Symphony hold</span></p>
 <div class="scroll">
-<svg data-figure="ways" lang="ja" viewBox="0 0 1000 452" role="img" aria-label="Aria、Sonata、Symphonyが備えるものを積み上げた図。Ariaは設計書だけ。Sonataは履歴のファイル、Gitとゲート、終わりに1回のレビュアーを足す。SymphonyはGitHubのCardとPR、並ぶ会話とワーカー、Turn、Watchを足し、レビュアーは項目ごとに確かめる。流れと、あなたの番が3回あることは、どれも同じである。">
+<svg data-figure="ways" lang="ja" viewBox="0 0 1000 452" role="img" aria-label="Aria、Sonata、Symphonyの構成を積み上げた図。Ariaはデザインだけ。Sonataは履歴ファイル、Gitとゲート、最後に1回のレビューを加える。SymphonyはGitHubのCardとPR、複数の会話とワーカー、Turn、Watchを加え、レビューはタスクごとに行う。作業の流れと、あなたが判断する3回の場面は、どれも同じである。">
 <defs><marker id="h-ways-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <text class="f-t f-h f-pri" x="16" y="286">Aria</text>
-<text class="f-t f-sub" x="16" y="306">設計書だけで、作る</text>
+<text class="f-t f-sub" x="16" y="306">デザインだけで作る</text>
 <rect class="f-solid" x="12" y="318" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-on f-b" x="166" y="338">設計書</text>
+<text class="f-t f-mid f-on f-b" x="166" y="338">デザイン</text>
 <text class="f-t f-h f-pri" x="350" y="184">Sonata</text>
-<text class="f-t f-sub" x="350" y="204">リード1人が、コミット1つまで運ぶ</text>
+<text class="f-t f-sub" x="350" y="204">リード1人で、1コミットまで</text>
 <rect class="f-solid" x="346" y="318" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-on f-b" x="500" y="338">設計書</text>
+<text class="f-t f-mid f-on f-b" x="500" y="338">デザイン</text>
 <rect class="f-ddl" x="346" y="284" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-b" x="500" y="304">履歴のファイル</text>
+<text class="f-t f-mid f-b" x="500" y="304">履歴ファイル</text>
 <rect class="f-ddl" x="346" y="250" width="308" height="30" rx="8"/>
 <text class="f-t f-mid f-b" x="500" y="270">Gitとゲート</text>
 <rect class="f-ddl" x="346" y="216" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-b" x="500" y="236">終わりに1回のレビュアー</text>
+<text class="f-t f-mid f-b" x="500" y="236">最後に1回のレビュー</text>
 <text class="f-t f-h f-pri" x="684" y="48">Symphony</text>
-<text class="f-t f-sub" x="684" y="68">会話を並べて、毎日回す</text>
+<text class="f-t f-sub" x="684" y="68">複数の会話で、毎日改善</text>
 <rect class="f-solid" x="680" y="318" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-on f-b" x="834" y="338">設計書</text>
+<text class="f-t f-mid f-on f-b" x="834" y="338">デザイン</text>
 <rect class="f-card" x="680" y="284" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-sub" x="834" y="304">履歴のファイル</text>
+<text class="f-t f-mid f-sub" x="834" y="304">履歴ファイル</text>
 <rect class="f-card" x="680" y="250" width="308" height="30" rx="8"/>
 <text class="f-t f-mid f-sub" x="834" y="270">Gitとゲート</text>
 <rect class="f-card" x="680" y="216" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-sub" x="834" y="236">項目ごとのレビュアー</text>
+<text class="f-t f-mid f-sub" x="834" y="236">タスクごとのレビュー</text>
 <rect class="f-ddl" x="680" y="182" width="308" height="30" rx="8"/>
 <text class="f-t f-mid f-b" x="834" y="202">GitHubのCardとPR</text>
 <rect class="f-ddl" x="680" y="148" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-b" x="834" y="168">並ぶ会話とワーカー</text>
+<text class="f-t f-mid f-b" x="834" y="168">複数の会話とワーカー</text>
 <rect class="f-ddl" x="680" y="114" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-b" x="834" y="134">Turn: 使って直す</text>
+<text class="f-t f-mid f-b" x="834" y="134">Turn: 使いながら修正</text>
 <rect class="f-ddl" x="680" y="80" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-b" x="834" y="100">Watch: フィールドを見る</text>
+<text class="f-t f-mid f-b" x="834" y="100">Watch: 利用状況をモニタリング</text>
 <rect class="f-card" x="12" y="366" width="976" height="74" rx="20"/>
 <text class="f-t f-h" x="30" y="398">どれも</text>
 <text class="f-t f-h" x="30" y="420">同じ流れ</text>
 <rect class="f-card" x="130" y="386" width="88" height="36" rx="18"/>
-<text class="f-t f-mid" x="174" y="409">下書き</text>
+<text class="f-t f-mid" x="174" y="409">ドラフト</text>
 <path class="f-l" d="M220 404 H233" marker-end="url(#h-ways-ja)"/>
 <rect class="f-you" x="235" y="386" width="100" height="36" rx="18"/>
 <text class="f-t f-mid f-b f-ter" x="285" y="409">①いいね</text>
 <path class="f-l" d="M337 404 H350" marker-end="url(#h-ways-ja)"/>
-<rect class="f-card" x="352" y="386" width="80" height="36" rx="18"/>
-<text class="f-t f-mid" x="392" y="409">計画</text>
-<path class="f-l" d="M434 404 H447" marker-end="url(#h-ways-ja)"/>
-<rect class="f-you" x="449" y="386" width="100" height="36" rx="18"/>
-<text class="f-t f-mid f-b f-ter" x="499" y="409">②いいね</text>
-<path class="f-l" d="M551 404 H564" marker-end="url(#h-ways-ja)"/>
-<rect class="f-card" x="566" y="386" width="80" height="36" rx="18"/>
-<text class="f-t f-mid" x="606" y="409">作る</text>
-<path class="f-l" d="M648 404 H661" marker-end="url(#h-ways-ja)"/>
-<rect class="f-card" x="663" y="386" width="88" height="36" rx="18"/>
-<text class="f-t f-mid" x="707" y="409">見せる</text>
-<path class="f-l" d="M753 404 H766" marker-end="url(#h-ways-ja)"/>
-<rect class="f-card" x="768" y="386" width="112" height="36" rx="18"/>
-<text class="f-t f-mid" x="824" y="409">言えば直る</text>
+<rect class="f-card" x="352" y="386" width="74" height="36" rx="18"/>
+<text class="f-t f-mid" x="389" y="409">計画</text>
+<path class="f-l" d="M428 404 H441" marker-end="url(#h-ways-ja)"/>
+<rect class="f-you" x="443" y="386" width="100" height="36" rx="18"/>
+<text class="f-t f-mid f-b f-ter" x="493" y="409">②いいね</text>
+<path class="f-l" d="M545 404 H558" marker-end="url(#h-ways-ja)"/>
+<rect class="f-card" x="560" y="386" width="74" height="36" rx="18"/>
+<text class="f-t f-mid" x="597" y="409">実装</text>
+<path class="f-l" d="M636 404 H649" marker-end="url(#h-ways-ja)"/>
+<rect class="f-card" x="651" y="386" width="74" height="36" rx="18"/>
+<text class="f-t f-mid" x="688" y="409">確認</text>
+<path class="f-l" d="M727 404 H740" marker-end="url(#h-ways-ja)"/>
+<rect class="f-card" x="742" y="386" width="138" height="36" rx="18"/>
+<text class="f-t f-mid" x="811" y="409">フィードバック</text>
 <path class="f-l" d="M882 404 H895" marker-end="url(#h-ways-ja)"/>
 <rect class="f-you" x="897" y="386" width="80" height="36" rx="18"/>
 <text class="f-t f-mid f-b f-ter" x="937" y="409">③OK</text>
@@ -1222,36 +1232,36 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <text class="f-t f-mid f-b f-ter" x="912" y="409">3 OK</text>
 </svg>
 </div>
-<figcaption><span lang="ja">濃い段は設計書、色の付いた段はそこで足すものです。青い印があなたの番で、3回あることはどれでも変わりません。</span><span lang="en">The solid step is the design doc; the colored steps are what each adds. The blue marks are your turns: three, whichever you choose.</span></figcaption>
+<figcaption><span lang="ja">濃い色の段がデザイン、色付きの段がそこで加わるものです。青い印はあなたが判断する場面で、どれも3回です。</span><span lang="en">The solid step is the design doc; the colored steps are what each adds. The blue marks are your turns: three, whichever you choose.</span></figcaption>
 </figure>
 <div class="tbl"><div class="scroll">
-<table lang="ja"><thead><tr><th scope="col"></th><th scope="col">Aria</th><th scope="col">Sonata</th><th scope="col">Symphony</th></tr></thead>
+<table lang="ja" class="even"><colgroup><col style="width: 19%"><col style="width: 27%"><col style="width: 27%"><col style="width: 27%"></colgroup><thead><tr><th scope="col"></th><th scope="col">Aria</th><th scope="col">Sonata</th><th scope="col">Symphony</th></tr></thead>
 <tbody>
-<tr><td>前提</td><td>フォルダだけ</td><td>Gitのリポジトリ</td><td>非公開のGitHubのリポジトリとTurn contract</td></tr>
-<tr><td>会話</td><td>1つ</td><td>1つ。draftを1本進める</td><td>並ぶ（Draft、Stage、Turn、Watch）</td></tr>
-<tr><td>書くのは</td><td>リード1人</td><td>リード1人と、終わりに1回の別のモデルのレビュアー</td><td>並ぶワーカー</td></tr>
-<tr><td>Principalが言ったことを直す</td><td>同じ会話で</td><td>同じ会話で</td><td>Turnで</td></tr>
-<tr><td>記録</td><td>設計書</td><td>コミット1つ</td><td>CardとPR</td></tr>
-<tr><td>ノート</td><td>表紙</td><td>表紙とページ</td><td>表紙とページ</td></tr>
-<tr><td>マシンの外へ出るもの</td><td>無し</td><td>言われたときだけのプッシュ</td><td>PRとリリース</td></tr>
+<tr><td>前提</td><td>フォルダのみ</td><td>Gitリポジトリ</td><td>非公開のGitHubリポジトリとTurn contract</td></tr>
+<tr><td>会話</td><td>1つ</td><td>1つ（ドラフト1件を担当）</td><td>複数を並行（Draft、Stage、Turn、Watch）</td></tr>
+<tr><td>実装</td><td>リード1人</td><td>リード1人。最後に別のモデルが1回レビュー</td><td>複数のワーカーが並列で担当</td></tr>
+<tr><td>フィードバックの反映</td><td>同じ会話</td><td>同じ会話</td><td>Turn</td></tr>
+<tr><td>記録</td><td>design.md</td><td>1つのコミット</td><td>CardとPR</td></tr>
+<tr><td>デザインのファイル</td><td>design.md</td><td>design.mdと履歴ファイル</td><td>design.mdと履歴ファイル</td></tr>
+<tr><td>外部への公開</td><td>なし</td><td>指示したときだけプッシュ</td><td>PRとリリース</td></tr>
 </tbody></table>
-<table lang="en"><thead><tr><th scope="col"></th><th scope="col">Aria</th><th scope="col">Sonata</th><th scope="col">Symphony</th></tr></thead>
+<table lang="en" class="even"><colgroup><col style="width: 19%"><col style="width: 27%"><col style="width: 27%"><col style="width: 27%"></colgroup><thead><tr><th scope="col"></th><th scope="col">Aria</th><th scope="col">Sonata</th><th scope="col">Symphony</th></tr></thead>
 <tbody>
 <tr><td>Needs</td><td>A folder</td><td>A Git repository</td><td>A private GitHub repository and a Turn contract</td></tr>
 <tr><td>Conversations</td><td>One</td><td>One, taking one draft</td><td>Side by side: Draft, Stage, Turn, Watch</td></tr>
 <tr><td>Who writes</td><td>One lead</td><td>One lead, and at the end one reviewer on another model</td><td>Workers side by side</td></tr>
 <tr><td>Fixing what the principal says</td><td>In the same conversation</td><td>In the same conversation</td><td>In the Turn</td></tr>
 <tr><td>Record</td><td>The design doc</td><td>One commit</td><td>Cards and pull requests</td></tr>
-<tr><td>Notebook</td><td>The cover</td><td>The cover and pages</td><td>The cover and pages</td></tr>
+<tr><td>Files of the design</td><td>design.md</td><td>design.md and the history file</td><td>design.md and the history file</td></tr>
 <tr><td>What leaves the machine</td><td>Nothing</td><td>A push, only when asked</td><td>Pull requests and releases</td></tr>
 </tbody></table>
 </div></div>
 <div class="col">
-<ul class="points" lang="ja"><li><b>Aria</b>は、最初の素朴なDDLです。draft、realize、closeを1つの会話で行い、設計書だけを持ち、履歴ファイルもGitも持たず、ゲートは何も言いません。「できました」のあと、Principalが言ったことはコマンド無しで直り、OKで閉じます。直し残しは設計書の最後に<code>Left:</code>の行として残り、次の会話が始めに言います。</li><li><b>Sonata</b>はGitの上に立ちます。1つの会話がdraftを1本進め、リード1人が書き、終わりに別のモデルのレビュアーが体験と差分を1回確かめます。できたものはコミットの確認案（差分とメッセージ）と一緒に見せるので、OKがそのコミットになり、コミットは1つです。プッシュは言われたときだけです。SonataはTurn、Watch、Card、PRを持ちません。</li><li><b>Symphony</b>は、この文書のこのあとの節が述べるDDLです。GitHub、CardとPR、TurnとWatchを持ち、会話が並びます。指示ファイルが3つのどれも名指さないプロジェクトは、Symphonyで動きます。</li></ul>
+<ul class="points" lang="ja"><li><b>Aria</b>は最初のシンプルなDDLで、ドラフトから完了までを1つの会話で行います。使うのはデザインだけで、履歴ファイルもGitも使わず、ゲートの確認も表示されません。完成後のフィードバックはコマンドなしで反映され、「OK」で完了します。未対応の項目はdesign.mdの最後に<code>Left:</code>の行として残り、次の会話が最初に伝えます。</li><li><b>Sonata</b>はGitを使います。1つの会話がドラフト1件を担当し、リード1人が実装し、最後に別のモデルが体験と差分を1回レビューします。完成したものはコミットの内容（差分とメッセージ）と一緒に見せます。「OK」がコミットの承認を兼ね、コミットは1つです。プッシュは指示したときだけ行い、Turn、Watch、Card、PRは使いません。</li><li><b>Symphony</b>はこのあとのセクションで説明するDDLです。GitHub、CardとPR、TurnとWatchを使い、複数の会話が並行して動きます。指示ファイルに3つのどれも書かれていないプロジェクトはSymphonyとして動作します。</li></ul>
 <ul class="points" lang="en"><li><b>Aria</b> is the first, plain DDL. Draft, realize and close happen in one conversation, with the design doc alone: no history file, no Git, and a gate that says nothing. After "done", what the principal says is fixed without a command, and OK closes. Anything left unfixed stays as a <code>Left:</code> line at the end of the design doc, and the next conversation says it first.</li><li><b>Sonata</b> stands on Git. One conversation takes one draft, one lead writes, and at the end a reviewer on another model checks the experience and the diff once. The result is shown with the commit's review, its diff and message, so OK is the commit, the only one; a push happens only when asked. Sonata has no Turn, Watch, Card or pull request.</li><li><b>Symphony</b> is the DDL the rest of this document describes: GitHub, Cards and pull requests, the Turn and the Watch, and conversations side by side. A project whose instruction file names none of the three runs as Symphony.</li></ul>
-<p lang="ja"><code>/ddl</code>はプロジェクトを始め、3つを出し、指示ファイルを用意して何を作るかを聞きます。<code>/ddl sonata</code>のように名前を付ければ、問いを出しません。設計書の無いフォルダで<code>/draft</code>を打つと、Ariaで始まります。</p>
-<p lang="en"><code>/ddl</code> starts a project: it offers the three, sets up the instruction file and asks what to make; <code>/ddl sonata</code> names one and skips the question. <code>/draft</code> in a folder with no design doc starts as Aria.</p>
-<p lang="ja">上がるときは足すだけで、AriaからSonataへはGitと履歴ファイルが、SonataからSymphonyへはGitHub、Card、Turn、Watchが足され、設計書は書き直しません。DDLは自分ではプロジェクトを上げ下げせず、仕事が収まらなくなったら、理由を1行で言って上げることを勧めます。開いているCardかPRがあるあいだ、プロジェクトは下がりません。</p>
+<p lang="ja"><code>/ddl</code>は3つの選択肢を示し、指示ファイルを用意して、何を作るかを質問します。<code>/ddl sonata</code>のように名前を指定すると、選択の質問は省略されます。Symphonyで決めるのは非公開のGitHubリポジトリの名前だけです。既定の設定がdesign.mdに書き込まれるので、コードがまだなくても、その場で<code>/turn</code>と<code>/watch</code>が開きます。デザインのないフォルダで<code>/draft</code>を実行すると、Ariaとして始まります。</p>
+<p lang="en"><code>/ddl</code> starts a project: it offers the three, sets up the instruction file and asks what to make; <code>/ddl sonata</code> names one and skips the question. For Symphony you settle only the name of a private GitHub repository: the usual settings go into design.md, so <code>/turn</code> and <code>/watch</code> open at once, before there is any code. <code>/draft</code> in a folder with no design doc starts as Aria.</p>
+<p lang="ja">AriaからSonata、SonataからSymphonyへは、必要なものを追加するだけで移行できます。SonataではGitと履歴ファイル、SymphonyではGitHub、Card、Turn、Watchが加わり、デザインを書き直す必要はありません。DDLが自動で切り替えることはなく、作業が収まらなくなったときに、理由を1行で伝えて移行を提案します。未完了のCardやPRがある間は、前の段階に戻せません。</p>
 <p lang="en">Moving up only adds: from Aria, Sonata adds Git and the history file; from Sonata, Symphony adds GitHub, Cards, the Turn and the Watch; the design doc is not rewritten. DDL does not move a project by itself: when the work outgrows it, DDL says why in one line and suggests moving up. While a Card or pull request is open, a project does not move down.</p>
 </div>
 </section>
@@ -1262,7 +1272,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <figure class="fig">
 <p class="fig-title"><span lang="ja">コードでつながる2つのループ</span><span lang="en">Two loops that meet at the code</span></p>
 <div class="scroll">
-<svg data-figure="loops" lang="ja" viewBox="0 0 1000 334" role="img" aria-label="2つのループが、コードでつながる図。左のStageのループは、Draftから設計書、Realizeでコード、Reflectで設計書へ戻る。右のTurnのループは、小さな版で届け、使い、言ったことがCardになって直り、コードへ戻る。">
+<svg data-figure="loops" lang="ja" viewBox="0 0 1000 334" role="img" aria-label="2つのループがコードでつながる図。左のStageのループはDraftでデザインを書き、Realizeでコードにし、Reflectでデザインに反映する。右のTurnのループは小さなバージョンを提供し、使って伝えられたことをCardにして修正し、コードに戻る。">
 <defs><marker id="p-loops-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker><marker id="t-loops-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-ter" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <text class="f-t f-mid f-h f-pri" x="250" y="24">Stageのループ: 作る前に書く</text>
 <text class="f-t f-mid f-h f-ter" x="750" y="24">Turnのループ: 使って学ぶ</text>
@@ -1270,7 +1280,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <text class="f-t f-mid f-h" x="99" y="79">Draft</text>
 <path class="f-l-pri" d="M99 98 V 150" marker-end="url(#p-loops-ja)"/>
 <rect class="f-solid" x="24" y="154" width="150" height="60" rx="20"/>
-<text class="f-t f-mid f-on f-h" x="99" y="189">設計書</text>
+<text class="f-t f-mid f-on f-h" x="99" y="189">デザイン</text>
 <rect class="f-git" x="425" y="154" width="150" height="60" rx="20"/>
 <text class="f-t f-mid f-h" x="500" y="189">コード</text>
 <rect class="f-you" x="826" y="154" width="150" height="60" rx="20"/>
@@ -1281,16 +1291,16 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <path class="f-l-ter" d="M888 218 C830 292 600 292 538 218" marker-end="url(#t-loops-ja)"/>
 <rect class="f-card" x="224" y="252" width="150" height="40" rx="20"/>
 <text class="f-t f-mid f-h" x="299" y="277">Realize</text>
-<text class="f-t f-mid f-sub" x="299" y="314">計画を承認して作る</text>
+<text class="f-t f-mid f-sub" x="299" y="314">計画を承認して実装</text>
 <rect class="f-card" x="236" y="80" width="150" height="40" rx="20"/>
 <text class="f-t f-mid f-h" x="311" y="105">Reflect</text>
-<text class="f-t f-mid f-sub" x="311" y="140">分かったことを戻す</text>
+<text class="f-t f-mid f-sub" x="311" y="140">学びをデザインへ</text>
 <rect class="f-card" x="638" y="80" width="150" height="40" rx="20"/>
-<text class="f-t f-mid f-h" x="713" y="105">届ける</text>
-<text class="f-t f-mid f-sub" x="713" y="140">戻せる小さな版で</text>
+<text class="f-t f-mid f-h" x="713" y="105">提供</text>
+<text class="f-t f-mid f-sub" x="713" y="140">戻せる小さな更新</text>
 <rect class="f-card" x="638" y="252" width="150" height="40" rx="20"/>
-<text class="f-t f-mid f-h" x="713" y="277">Cardにして直す</text>
-<text class="f-t f-mid f-sub" x="713" y="314">言ったことが、数分で</text>
+<text class="f-t f-mid f-h" x="713" y="277">Cardにして修正</text>
+<text class="f-t f-mid f-sub" x="713" y="314">伝えたことを、数分で</text>
 </svg>
 <svg data-figure="loops" lang="en" viewBox="0 0 1000 334" role="img" aria-label="Two loops that meet at the code. On the left, the Stage loop: Draft writes the design doc, Realize turns it into code, and Reflect brings back what was learned. On the right, the Turn loop: a small version is delivered and used, and what is said becomes a Card, is fixed and returns to the code.">
 <defs><marker id="p-loops-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker><marker id="t-loops-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-ter" d="M0 0 L10 5 L0 10 z"/></marker></defs>
@@ -1323,14 +1333,14 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <text class="f-t f-mid f-sub" x="713" y="314">what you say, in minutes</text>
 </svg>
 </div>
-<figcaption><span lang="ja">AriaとSonataでは、1つの会話が両方を担います。Symphonyでは、Turnが開いたままで回り続けます。</span><span lang="en">In Aria and Sonata, one conversation carries both. In Symphony, the Turn stays open and keeps going.</span></figcaption>
+<figcaption><span lang="ja">AriaとSonataでは1つの会話でデザインから実装、フィードバックの反映までを行います。SymphonyではTurnを開いたままにして、ループを繰り返します。</span><span lang="en">In Aria and Sonata, one conversation carries both. In Symphony, the Turn stays open and keeps going.</span></figcaption>
 </figure>
 <div class="col">
-<p lang="ja">2つのループが並んで回ります。Stageのループは作る前に書きます（Draft、Realize、Close段階としてのReflect）。Turnは使って学びます。AriaとSonataでは1つの会話が両方を担い、できたものを見せ、Principalが言ったことを直し、OKで閉じます。Symphonyでは、どちらのループもPrincipalがピッチとして聞くPRか小さな直しの1行の通知で終わります。</p>
+<p lang="ja">2つのループが並行して進みます。Stageのループでは作る前に書き（Draft、Realize、Close段階としてのReflect）、Turnでは使いながら学びます。AriaとSonataでは1つの会話が両方を担当し、完成したものを見せ、Principalのフィードバックを反映し、「OK」で完了します。Symphonyではどちらのループも、Principalがピッチとして聞くPRか、小さな修正を知らせる1行の通知で終わります。</p>
 <p lang="en">Two loops run side by side. The Stage loop writes before it builds: Draft, Realize, and Reflect as the Close stage. The Turn learns by use. In Aria and Sonata the one conversation does both: it shows the result, fixes what the principal says and closes on OK. In Symphony both end in a pull request the principal hears as a pitch or, for a small fix, in a one-line notice.</p>
 <h3><span lang="ja">Draft</span><span lang="en">Draft</span></h3>
 <p class="kicker"><span lang="ja">ユーザー側の体験を先に書く。</span><span lang="en">Write the user-side experience first.</span></p>
-<p lang="ja">コードを実装する前に、そのコードがどう使われるかを書きます。APIが使いやすいかを確かめてから実装します。</p>
+<p lang="ja">実装する前に、作るものがどう使われるかを書きます。APIが使いやすいことを確認してから実装します。</p>
 <p lang="en">Write how the code will be used before implementing it. Verify the API is usable, then implement.</p>
 <pre lang="ja"><code># Draft: 実装の前に使い方を書く
 async with Client(
@@ -1342,59 +1352,59 @@ async with Client(
     "https://api.example.com"
 ) as c:
     users = await c.get("/users")</code></pre>
-<p lang="ja">体験から切り離せない決定もあります。ライブラリの言語は使い方そのものであり、ストリーミングのインターフェースはフレームワークに依存することがあり、組織がプラットフォームを指定することもあります。Draftはこれらを<b>Binding Decisions</b>として記録し、各決定が実装を拘束する理由と出どころを添えます。</p>
+<p lang="ja">体験と切り離せない決定もあります。ライブラリの言語は使い方そのもので、ストリーミングのインターフェースはフレームワークに依存することがあり、組織がプラットフォームを指定することもあります。Draftはこれらを<b>Binding Decisions</b>として記録し、それぞれの決定が実装の前提になる理由と出典を添えます。</p>
 <p lang="en">Some decisions cannot be separated from the experience. A library's language is its usage; a streaming interface may depend on its framework; an organization may require a platform. Draft records these as <b>Binding Decisions</b>, with the reason each decision constrains implementation and its source.</p>
-<p lang="ja">たとえば回答をストリーミングで表示する画面なら、次のような決定を記録します。</p>
+<p lang="ja">たとえば、回答をストリーミングで表示する画面なら、次のような決定を記録します。</p>
 <p lang="en">For example, a streaming answer interface might have this decision:</p>
-<blockquote lang="ja"><p><b>決定:</b> Next.js App Router。</p><p><b>拘束する理由:</b>回答が書かれるそばから届き、ルートごとの読み込み状態とエラー状態が体験の中核になります。</p><p><b>出どころ:</b>「Next.jsで作りたい」「はい、App Routerで」(2026-10-17)。</p></blockquote>
+<blockquote lang="ja"><p><b>決定:</b> Next.js App Router。</p><p><b>体験と切り離せない理由:</b> 回答は生成されながら表示され、ルートごとの読み込み状態とエラー状態が体験の中核になります。</p><p><b>出典:</b> 「Next.jsで作りたい」「はい、App Routerで」(2026-10-17)。</p></blockquote>
 <blockquote lang="en"><p><b>Decision:</b> Next.js App Router.</p><p><b>Why it binds:</b> Answers stream in while they are written, and per-route loading and error states are the core of the experience.</p><p><b>Source:</b> "I want to build it with Next.js", "Yes, App Router" (2026-10-17).</p></blockquote>
-<p lang="ja">出どころは人間の発言と日付か、その決定を載せた報告への人間の承認です。</p>
+<p lang="ja">出典は人間の発言と日付か、その決定を載せた報告に対する人間の承認です。</p>
 <p lang="en">The source is the human's words and date, or the human's approval of a report that listed the decision.</p>
 <details>
-<summary><span lang="ja">design.mdに貼り付ける記述を見る</span><span lang="en">Copy this example into design.md</span></summary>
+<summary><span lang="ja">design.mdに貼り付ける例を表示</span><span lang="en">Copy this example into design.md</span></summary>
 <pre lang="ja"><code>## Binding Decisions
 | Decision | Why it binds | Source |
 |---|---|---|
-| Next.js App Router | 回答が書かれるそばから届き、ルートごとの読み込み状態とエラー状態が体験の中核になる | 「Next.js で作りたい」「はい、App Router で」(2026-10-17) |</code></pre>
+| Next.js App Router | 回答は生成されながら表示され、ルートごとの読み込み状態とエラー状態が体験の中核になる | 「Next.jsで作りたい」「はい、App Routerで」(2026-10-17) |</code></pre>
 <pre lang="en"><code>## Binding Decisions
 | Decision | Why it binds | Source |
 |---|---|---|
 | Next.js App Router | Answers stream in while they are written, and per-route loading and error states are the core of the experience | "I want to build it with Next.js", "Yes, App Router" (2026-10-17) |</code></pre>
 </details>
-<p lang="ja">Draftはすでに見えている実装への道筋を<b>Direction</b>として記録し、段階、並列のレーン、人間が確認したい地点を書き並べます。Directionは見通しであって契約ではありません。<b>Acceptance Gates</b>には作業の完了時に満たされているべきことを書き、作業が受け入れられた時点で退役させます。</p>
+<p lang="ja">実装までの道筋がすでに見えているとき、Draftはそれを<b>Direction</b>として記録し、段階、並列のレーン、人間が確認したい箇所を書きます。Directionは見通しであり、契約ではありません。<b>Acceptance Gates</b>には、作業の完了時に満たすべき条件を書きます。作業が受け入れられた時点で、その条件は役目を終えます。</p>
 <p lang="en">When you already see the path to implementation, Draft records it as <b>Direction</b>: stages, parallel lanes, and the points where the human wants to look. Direction is an outlook, not a contract. <b>Acceptance Gates</b> say what must hold when the work is done, and are retired once it is accepted.</p>
 </div>
 <figure class="fig">
-<p class="fig-title"><span lang="ja">言ったことが、4つの節に分かれる</span><span lang="en">What you say is sorted into four sections</span></p>
+<p class="fig-title"><span lang="ja">伝えたことを4つの節に整理する</span><span lang="en">What you say is sorted into four sections</span></p>
 <div class="scroll">
-<svg data-figure="draft" lang="ja" viewBox="0 0 1000 340" role="img" aria-label="あなたが言ったことを、Draftが4つの節に分ける図。体験、Binding Decisions、Direction、Acceptance Gates。">
+<svg data-figure="draft" lang="ja" viewBox="0 0 1000 340" role="img" aria-label="Draftがあなたの言ったことを4つの節に分ける図。体験、Binding Decisions、Direction、Acceptance Gates。">
 <defs><marker id="p-draft-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <rect class="f-you" x="12" y="74" width="300" height="190" rx="24"/>
-<text class="f-t f-ter f-b" x="34" y="106">あなたが言う</text>
-<text class="f-t" x="34" y="138">「質問の答えが、書かれるそばから</text>
-<text class="f-t" x="34" y="163">見える画面がほしい。</text>
+<text class="f-t f-ter f-b" x="34" y="106">あなたの言葉</text>
+<text class="f-t" x="34" y="138">「質問への答えを生成しながら</text>
+<text class="f-t" x="34" y="163">表示する画面がほしい。</text>
 <text class="f-t" x="34" y="188">Next.jsで作りたい。</text>
 <text class="f-t" x="34" y="213">まず画面だけ見せて。</text>
-<text class="f-t" x="34" y="238">読み込みは1秒までで」</text>
+<text class="f-t" x="34" y="238">読み込みは1秒以内で」</text>
 <path class="f-l-pri" d="M314 130 C350 130 350 46 386 46" marker-end="url(#p-draft-ja)"/>
 <rect class="f-solid" x="392" y="10" width="596" height="72" rx="16"/>
 <text class="f-t f-h f-on" x="412" y="40">体験</text>
 <text class="f-t f-on" x="412" y="64">使う人に見えること</text>
-<text class="f-t f-end f-b f-on" x="970" y="40">答えが、書かれるそばから見える</text>
+<text class="f-t f-end f-b f-on" x="970" y="40">答えを生成しながら表示する</text>
 <path class="f-l-pri" d="M314 156 C350 156 350 128 386 128" marker-end="url(#p-draft-ja)"/>
 <rect class="f-card" x="392" y="92" width="596" height="72" rx="16"/>
 <text class="f-t f-h f-pri" x="412" y="122">Binding Decisions</text>
-<text class="f-t f-sub" x="412" y="146">体験と切り離せない決定。理由と出どころを添える</text>
+<text class="f-t f-sub" x="412" y="146">体験と切り離せない決定。理由と出典を添える</text>
 <text class="f-t f-end f-b" x="970" y="122">Next.jsで作る</text>
 <path class="f-l-pri" d="M314 182 C350 182 350 210 386 210" marker-end="url(#p-draft-ja)"/>
 <rect class="f-card" x="392" y="174" width="596" height="72" rx="16"/>
 <text class="f-t f-h f-pri" x="412" y="204">Direction</text>
-<text class="f-t f-sub" x="412" y="228">作る道筋の見通し。約束ではない</text>
-<text class="f-t f-end f-b" x="970" y="204">画面だけを先に見せて、それから中身</text>
+<text class="f-t f-sub" x="412" y="228">実装までの見通し。約束ではない</text>
+<text class="f-t f-end f-b" x="970" y="204">画面だけを先に見せ、中身はそのあと</text>
 <path class="f-l-pri" d="M314 208 C350 208 350 292 386 292" marker-end="url(#p-draft-ja)"/>
 <rect class="f-card" x="392" y="256" width="596" height="72" rx="16"/>
 <text class="f-t f-h f-pri" x="412" y="286">Acceptance Gates</text>
-<text class="f-t f-sub" x="412" y="310">できたと言える条件</text>
+<text class="f-t f-sub" x="412" y="310">完了と判断する条件</text>
 <text class="f-t f-end f-b" x="970" y="286">読み込みは1秒以内</text>
 </svg>
 <svg data-figure="draft" lang="en" viewBox="0 0 1000 340" role="img" aria-label="Draft sorts what you say into four sections: Experience, Binding Decisions, Direction and Acceptance Gates.">
@@ -1430,73 +1440,73 @@ async with Client(
 </div>
 </figure>
 <div class="col">
-<p lang="ja">拘束するのは人間だけです。LLMは技術を提案できますが、その技術は人間が選ぶまで何も拘束しません。コードにすでにある技術は既存の前提であり、報告で示しても記録せず、人間が理由を述べたときにBinding Decisionになります。</p>
+<p lang="ja">Binding Decisionsを確定できるのは人間だけです。LLMは技術を提案できますが、人間が選ぶまで確定しません。コードですでに使われている技術は既存の前提として報告に示し、記録はしません。人間が理由を述べた時点で、Binding Decisionになります。</p>
 <p lang="en">Only the human binds. The LLM may propose a technology; it stays unbound until the human chooses it. Technology already in the code is an existing premise, shown in reports and not recorded, until the human gives a reason.</p>
-<p lang="ja">設計書が非公開のGitHubのリポジトリを名指しするところでは、DraftはCardを立て、mainからブランチを切り、設計書と履歴だけをコミットして、ドラフトPRを出します。これが下で述べる構想のピッチです。</p>
+<p lang="ja">design.mdに非公開のGitHubリポジトリが指定されている場合、DraftはCardを作成し、mainからブランチを切り、design.mdと履歴ファイルだけをコミットして、ドラフトPRを作成します。これが後述する構想のピッチです。</p>
 <p lang="en">Where the design doc names a private GitHub repository, Draft opens a Card, branches from main, commits only the design doc and its history, and opens a draft pull request: the proposal pitch, described below.</p>
 <h3><span lang="ja">Realize</span><span lang="en">Realize</span></h3>
-<p class="kicker"><span lang="ja">設計原則に基づいてコードを書く。</span><span lang="en">Write code based on design principles.</span></p>
-<p lang="ja">文書化された原則とBinding Decisionsに従ってコードを実装します。Directionには従わない理由がない限り従い、外れるときはその旨を述べます。人間のゲートでは止まります。</p>
+<p class="kicker"><span lang="ja">デザイン原則に基づいてコードを書く。</span><span lang="en">Write code based on design principles.</span></p>
+<p lang="ja">文書化された原則とBinding Decisionsに従ってコードを実装します。従わない理由がない限りDirectionに従い、外れるときはその旨を伝えます。人間が判断するゲートでは止まります。</p>
 <p lang="en">Implement code following the documented principles and Binding Decisions. Follow Direction unless there is a reason not to, and say so when you deviate. Stop at the human gates.</p>
-<p lang="ja">Stageは承認された構想を、その構想のブランチで<code>/realize</code>によって作ります。コミットは項目ごとで、それぞれがレビュアーとチェックを通ります。尋ねるのは、作業が委任の外に出るときとBinding Decisionに反するときだけです。</p>
+<p lang="ja">Stageは<code>/realize</code>を使い、承認された構想をその構想のブランチで実装します。タスクごとにコミットし、それぞれがレビュアーの確認とチェックを通ります。質問するのは作業が委任の範囲を外れるときと、Binding Decisionに反するときだけです。</p>
 <p lang="en">A Stage builds an approved proposal on its own branch with <code>/realize</code>, a commit per item, each past a reviewer and the checks. It asks only when the work would leave its mandate or go against a Binding Decision.</p>
 <h3><span lang="ja">Reflect</span><span lang="en">Reflect</span></h3>
 <p class="kicker"><span lang="ja">実装の結果に基づいてドキュメントを更新する。</span><span lang="en">Update documents based on implementation results.</span></p>
-<p lang="ja">実装から学んだことがあれば、ドキュメントを更新します。コードをBinding Decisionsに照らし、終わったDirectionを<code>design-history.md</code>へ移します。ツールを使う流れではReflectがRealizeの終わりにClose段階として走り、PRを実装のピッチにする前にブランチのコミットとして済むので、マージが作業を閉じます。TurnではReflectはCardが閉じるたびに裏で走ります（Rolling close）。</p>
+<p lang="ja">実装から学んだことがあれば、ドキュメントを更新します。コードをBinding Decisionsと照らし合わせ、完了したDirectionを<code>design-history.md</code>に移します。ツールを使う場合、ReflectはRealizeの最後にClose段階として実行され、PRで実装をピッチする前に更新内容をブランチにコミットします。そのため、マージすると作業が完了します。TurnではCardをクローズするたびに、Reflectがバックグラウンドで実行されます（Rolling close）。</p>
 <p lang="en">If you learn something from implementation, update the documents. Check the code against Binding Decisions, and move finished Direction to <code>design-history.md</code>. In the tool-assisted loop, Reflect runs as the Close stage at the end of Realize, as commits on the branch before the pull request is pitched as built, so merging it closes the work. In a Turn, Reflect runs in the background as each Card closes (Rolling close).</p>
-<p lang="ja">指がキーボードの上を速く走りすぎてコードが設計を追い越すこともあります。ハーネス時代には、その指はエージェントのものであることが多くなりました。</p>
+<p lang="ja">キーボードを打つ指が速すぎて、コードがデザインを追い越すこともあります。ハーネス時代には、それがエージェントの指であることも多くなりました。</p>
 <p lang="en">Sometimes your fingers fly across the keyboard so fast that code outpaces design. In the harness era, they are often the agent's fingers.</p>
-<p lang="ja">RealizeとReflectはおおむね逆関数です。</p>
+<p lang="ja">Realizeではデザインに基づいて実装し、Reflectでは実装から学んだことをデザインに反映します。</p>
 <p lang="en">Realize and Reflect are roughly inverse functions.</p>
 <h3><span lang="ja">Turn</span><span lang="en">Turn</span></h3>
-<p class="kicker"><span lang="ja">使うまで分からないことを、使って知る。</span><span lang="en">Learn by use what cannot be known before use.</span></p>
-<p lang="ja">機械のチェックが示すのは、コードが作り手の前提と矛盾しないことだけです。コードとテストは同じ前提から書かれるので、前提そのものの誤りはどれだけ流しても出てきません。本物の使用でしか分からない不具合（Essential）は人間が最初に見つけ、機械は手順で見つかる穴（Mechanical）だけを数分で見つけます。そこでDDLは、Stageのループの隣に、使って学ぶもう1つのループ、Turnを持ちます。</p>
+<p class="kicker"><span lang="ja">使ってみないと分からないことを、使って学ぶ。</span><span lang="en">Learn by use what cannot be known before use.</span></p>
+<p lang="ja">自動チェックで分かるのは作る側の前提とコードが矛盾しないことだけです。コードとテストは同じ前提に基づいて書かれるため、前提そのものの誤りは何度実行しても見つかりません。実際に使って初めて分かる不具合（Essential）は人間が最初に見つけます。機械が数分で見つけられるのは手順に沿って調べることで見つかる問題（Mechanical）だけです。そこでDDLにはStageのループと並んで、使いながら学ぶもう1つのループであるTurnがあります。</p>
 <p lang="en">Machine checks show only that the code agrees with its maker's premises. Code and tests are written from the same premises, so an error in a premise does not show however often they run. A defect that only real use reveals (the Essential) is found first by the human; machines find in minutes only the holes a procedure can find (the Mechanical). So beside the Stage loop, DDL has a second loop that learns by use: the Turn.</p>
-<p lang="ja">Turnは、Principalが<code>/turn</code>で開く会話で、設計書がTurn contract（人間が承認した<code>## Turn</code>の節）を持つところで回ります。開いたままでCardを直し、直して届けるごとに1つの版（x.y.z）になります。</p>
+<p lang="ja">TurnはPrincipalが<code>/turn</code>で開く会話で、design.mdにTurn contract（人間が承認した<code>## Turn</code>の節）があるプロジェクトで使えます。開いたままCardに対応し、修正を反映するたびに、新しいバージョン（x.y.z）になります。</p>
 <p lang="en">The Turn is the conversation the principal opens with <code>/turn</code>, where the design doc holds a Turn contract, its <code>## Turn</code> section approved by the human; it stays open and fixes Cards, and one fix delivered is one version (x.y.z).</p>
-<p lang="ja">別の会話（DraftやStage）で言われた発見はそこでQueuedのCardになり、その会話は自分の仕事を続けます。エージェントが言われたことを読んだだけで、どの会話もTurnやWatchにはなりません。</p>
+<p lang="ja">別の会話（DraftやStage）で気づいたことを伝えると、その会話がQueuedのCardを作成し、自分の作業を続けます。エージェントが発言を読んだだけで、会話がTurnやWatchになることはありません。</p>
 <p lang="en">A finding said in another conversation (a Draft, a Stage) becomes a Queued Card there, and that conversation goes on with its work; no conversation becomes the Turn or the Watch because the agent read what was said.</p>
-<p lang="ja">Principalは成果物を使いながら、見つけたことをいくつでも整理せずに言い、リードは小さな版を1つ返します。何かが気にかかれば、PrincipalはVerdictを返せます。OKはCardを閉じ、NGには何が違うかを一言添えます。ピッチでは判断がVerdictを兼ねます。リードは自分の時間を使用とコードの境目に使います。</p>
+<p lang="ja">Principalは成果物を使いながら、気づいたことを整理せずにいくつでも伝えます。リードは修正を反映した新しいバージョンを届けます。気になることがあれば、PrincipalはVerdictを返せます。「OK」ならCardはクローズされ、「NG」なら何が違うかを一言添えます。ピッチでは、判断がVerdictを兼ねます。リードは実際の使用で分かった問題を調べ、コードを修正することに時間をかけます。</p>
 <p lang="en">The principal uses the work and says what they find, many findings at once and unsorted; the lead answers with one small version. When something bothers the principal, a Verdict is theirs: OK closes the Card, NG comes with a word on what is wrong, and on a pitch the decision is the Verdict. The lead spends its time where use meets code:</p>
 </div>
 <figure class="fig">
-<p class="fig-title"><span lang="ja">1つの発見がたどる道</span><span lang="en">The path of one finding</span></p>
+<p class="fig-title"><span lang="ja">気づいた問題が修正されるまで</span><span lang="en">The path of one finding</span></p>
 <div class="scroll">
-<svg data-figure="turn" lang="ja" viewBox="0 0 1000 300" role="img" aria-label="1つの発見がたどる道。使っていて見つけたことを言うと、Cardになり、使われたときの記録から直し、数分の検査と別のモデルのレビューを通り、小さな版で届く。黙っていれば解決済み。もう一度言えば、同じCardが開き直す。直した発見はSentinelになり、毎回の検査に入る。">
+<svg data-figure="turn" lang="ja" viewBox="0 0 1000 300" role="img" aria-label="気づいた問題が修正されるまでの図。使っていて気づいたことを伝えると、Cardになり、使用時の記録をもとに修正され、数分のチェックと別のモデルのレビューを通り、小さなバージョンとして反映される。何も言わなければ解決済みとなり、もう一度言えば同じCardが再び開く。修正した問題はSentinelになり、以降のチェックに毎回加わる。">
 <defs><marker id="h-turn-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-turn-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker><marker id="t-turn-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-ter" d="M0 0 L10 5 L0 10 z"/></marker></defs>
-<text class="f-t f-sub" x="12" y="24">言ってから、数分</text>
+<text class="f-t f-sub" x="12" y="24">伝えてから、数分</text>
 <rect class="f-you" x="12" y="40" width="146" height="72" rx="18"/>
-<text class="f-t f-mid f-b" x="85" y="70">見つけたことを</text>
-<text class="f-t f-mid f-b" x="85" y="92">言う</text>
+<text class="f-t f-mid f-b" x="85" y="70">気づいたことを</text>
+<text class="f-t f-mid f-b" x="85" y="92">伝える</text>
 <rect class="f-git" x="176" y="40" width="146" height="72" rx="18"/>
 <text class="f-t f-mid" x="249" y="81">Cardになる</text>
 <path class="f-l" d="M160 76 H173" marker-end="url(#h-turn-ja)"/>
 <rect class="f-ddl" x="340" y="40" width="146" height="72" rx="18"/>
-<text class="f-t f-mid" x="413" y="70">使われたときの</text>
-<text class="f-t f-mid" x="413" y="92">記録から直す</text>
+<text class="f-t f-mid" x="413" y="70">使用時の記録を</text>
+<text class="f-t f-mid" x="413" y="92">もとに修正</text>
 <path class="f-l" d="M324 76 H337" marker-end="url(#h-turn-ja)"/>
 <rect class="f-ddl" x="504" y="40" width="146" height="72" rx="18"/>
-<text class="f-t f-mid" x="577" y="70">数分の検査を</text>
-<text class="f-t f-mid" x="577" y="92">通る</text>
+<text class="f-t f-mid" x="577" y="70">数分の</text>
+<text class="f-t f-mid" x="577" y="92">チェック</text>
 <path class="f-l" d="M488 76 H501" marker-end="url(#h-turn-ja)"/>
 <rect class="f-ddl" x="668" y="40" width="146" height="72" rx="18"/>
 <text class="f-t f-mid" x="741" y="70">別のモデルが</text>
-<text class="f-t f-mid" x="741" y="92">読む</text>
+<text class="f-t f-mid" x="741" y="92">レビュー</text>
 <path class="f-l" d="M652 76 H665" marker-end="url(#h-turn-ja)"/>
 <rect class="f-solid" x="832" y="40" width="146" height="72" rx="18"/>
-<text class="f-t f-mid f-on f-b" x="905" y="70">小さな版で</text>
-<text class="f-t f-mid f-on f-b" x="905" y="92">届く</text>
+<text class="f-t f-mid f-on f-b" x="905" y="70">小さな</text>
+<text class="f-t f-mid f-on f-b" x="905" y="92">バージョン</text>
 <path class="f-l" d="M816 76 H829" marker-end="url(#h-turn-ja)"/>
 <path class="f-l f-dash" d="M866 114 V 140 H249 V 116" marker-end="url(#h-turn-ja)"/>
-<text class="f-t f-mid f-sub" x="400" y="134">もう一度言えば、同じCardが開き直す</text>
+<text class="f-t f-mid f-sub" x="400" y="134">もう一度言えば、同じCardが再び開く</text>
 <path class="f-l-ter" d="M905 114 V 166" marker-end="url(#t-turn-ja)"/>
 <rect class="f-you" x="700" y="170" width="278" height="48" rx="24"/>
-<text class="f-t f-mid f-b" x="839" y="199">黙っていれば、解決済み</text>
+<text class="f-t f-mid f-b" x="839" y="199">何も言わなければ解決</text>
 <path class="f-l-pri" d="M839 220 V 260 H654" marker-end="url(#p-turn-ja)"/>
 <rect class="f-card" x="340" y="236" width="310" height="48" rx="24"/>
-<text class="f-t f-mid f-b" x="495" y="265">Sentinel: 二度と壊れないための検査</text>
+<text class="f-t f-mid f-b" x="495" y="265">Sentinel: 再発を防ぐためのチェック</text>
 <path class="f-l-pri" d="M577 234 V 116" marker-end="url(#p-turn-ja)"/>
-<text class="f-t f-pri" x="664" y="284">直した発見は、毎回の検査に入る</text>
+<text class="f-t f-pri" x="664" y="284">修正した問題を毎回チェックする</text>
 </svg>
 <svg data-figure="turn" lang="en" viewBox="0 0 1000 300" role="img" aria-label="The path of one finding. What you find in use becomes a Card, is fixed from the record of use, passes checks of a few minutes and a review by another model, and arrives as a small version. Silence means solved. Said again, the same Card reopens. A fixed finding becomes a Sentinel and joins every later check.">
 <defs><marker id="h-turn-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-turn-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker><marker id="t-turn-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-ter" d="M0 0 L10 5 L0 10 z"/></marker></defs>
@@ -1538,41 +1548,41 @@ async with Client(
 </div>
 </figure>
 <div class="col">
-<ul class="points" lang="ja"><li><b>再現を求めず、記録から直します。</b>本物の使用が残したField recordから落ちるテストを先に1本作り、それから直します。</li><li><b>証明を重ねず、戻せる小さな版で届けます。</b>版は小さく、数分のTurn gateを通り、Rollbackで数秒で戻せます。</li><li><b>尋ねず、決めてCardに残します。</b>作り方、テスト、言葉の細部、端の場合はLead's callとしてCardに1行残し、Principalが違うと言えば戻します。作る前に止まるのは、Binding DecisionかExperienceの文を変える直しと、戻せないことだけです。</li></ul>
+<ul class="points" lang="ja"><li><b>再現を求めず、記録をもとに修正します。</b> まず、実際の使用で残ったField recordから失敗するテストを1本作り、それから修正します。</li><li><b>証明を重ねるのではなく、元に戻せる小さなバージョンで反映します。</b> どのバージョンも小さく、数分のTurn gateを通ります。Rollbackを使えば、数秒で元に戻せます。</li><li><b>質問せず、自分で決めてCardに残します。</b> 実装方法、テスト、表現の細部、エッジケースはLead's callとしてCardに1行で記録し、Principalが「違う」と言えば元に戻します。実装前に止まって確認するのはBinding DecisionかExperienceの文を変える修正と、元に戻せない操作だけです。</li></ul>
 <ul class="points" lang="en"><li><b>Record, not reproduce.</b> A failing test from the Field record, what real use left behind, comes first, then the fix.</li><li><b>Undo, not prove.</b> Each version is small, passes a Turn gate of a few minutes, and Rollback undoes it in seconds.</li><li><b>Decide, not ask.</b> Build, tests, wording and edge cases are the Lead's call, a line on the Card that the principal's "no" reverts. The lead stops before building only to change a Binding Decision or an Experience sentence, or for what cannot be undone.</li></ul>
-<p lang="ja">作り手は自分で「直った」と決めません。リードが尋ねずにマージするのは、Principalが言った直しで、設計書も、指示ファイルも、ゲートの規則も変えず、チェックと、別のホストのモデルのレビューを通ったものだけです。Cardも尋ねずに閉じて1行で通知します。届けた直しは、Principalが同じことをもう一度言わないかぎり解決済みです。</p>
+<p lang="ja">実装担当が自分で「直った」と判断することはありません。Principalが伝えた修正のうち、リードが確認なしでマージするのはdesign.mdも指示ファイルもゲートのルールも変えず、チェックと、別のホストのモデルによるレビューを通ったものだけです。Cardも確認なしでクローズし、1行で通知します。Principalが同じことをもう一度言わないかぎり、反映した修正は解決済みとして扱います。</p>
 <p lang="en">The maker never declares a fix. Past the Turn gate and the Impact review, the lead merges unasked only a fix the principal said, that changes no design doc, no instruction file and no rule of the gate, and that passed the checks and a review by the other host's model, closes its Card unasked and says so in a one-line notice: a delivered fix is solved unless the principal says the same thing again.</p>
-<p lang="ja">もう一度言われた発見は、同じCardを再発として開き直します。それを捕まえるSentinelを先に書き、次の直しは実装のピッチになります。1つのCardでNGか再発が2回続けば、リードはそのCardのExperienceの文に戻ってChooseとして尋ねます。</p>
+<p lang="ja">問題が再び伝えられたら、再発として同じCardを再オープンします。まず、その問題を検出するSentinelを書き、次の修正は実装のピッチとして提案します。1つのCardでNGまたは再発が2回続いた場合、リードはそのCardのExperienceの文に立ち返り、Chooseとして質問します。</p>
 <p lang="en">A finding said again reopens the same Card as a recurrence: a Sentinel that catches it is written first, and the next fix comes as a build pitch. Two NGs or recurrences in a row send the lead back to the Card's Experience sentence, asked as a Choose.</p>
-<p lang="ja">直した発見は、作業を閉じるときに1つずつSentinelになります。Sentinelは、Turn gateの検査に入れて毎回走らせる決まりの普通のテストで、機械の前提は使われるたびに強くなります。</p>
+<p lang="ja">修正した問題ごとのSentinelを作業の完了時に作成します。Sentinelは普通のテストですが、Turn gateのチェックに加えて毎回実行することがルールで決まっています。そのため、使うたびに自動チェックの前提が強化されていきます。</p>
 <p lang="en">Each fixed finding becomes a Sentinel when its work is closed. A Sentinel is a plain test that, by rule, is among the checks of the Turn gate and runs every time, so the machine's premises grow stronger with each use.</p>
-<p lang="ja">直しがほかを壊すのは、直した人が見ていない前提を踏むときです。そこでリードは、届けた版ごとにImpact reviewのコマンドを走らせます。読むのは原則として別のホストのモデルで、使えないときは同じホストのモデルになり、その結果では聞かずにマージできません。そのモデルは変更を何も変えずに読み、「変えるつもりのなかった何が壊れうるか」という1つの問いに答えます。</p>
+<p lang="ja">担当者の気づいていない前提に修正が影響し、ほかの部分を壊すことがあります。そこでリードはバージョンを反映するたびに、Impact reviewのコマンドを実行します。レビューするのは原則として別のホストのモデルです。使えないときは同じホストのモデルがレビューしますが、その結果では確認なしのマージはできません。レビューするモデルは何も書き換えずに変更を読み、「変えるつもりのなかった部分で何が壊れる可能性があるか」という1つの質問に答えます。</p>
 <p lang="en">A fix breaks something else when it steps on a premise its maker did not look at. So for each delivered version the lead runs the Impact review command. The reader is, as a rule, the other host's model; when that cannot be used it is a model of the same host, and with its result the lead cannot merge without asking. That model reads the change, without changing anything, and answers one question: what could this break that it did not mean to change?</p>
-<p lang="ja">照らすのは書いた基準（Experience、Binding Decisions、Sentinel、Ruling。Rulingは2通りに読める振る舞いを書いた表で、マスごとにテストで固定したもの）であり、直前の版だけには照らさないので、直しは同じところを行き来しません。リードはふつうの使い方で起きる所見を直し、まれな所見はCardに残して見張ります。</p>
+<p lang="ja">判断のよりどころは書かれた基準（Experience、Binding Decisions、Sentinel、Ruling）です。Rulingは2通りに解釈できる動作を定めた表で、セルごとにテストで固定します。直前のバージョンとの比較だけでは判断しないため、修正が同じところを行き来することはありません。リードは通常の使い方で起きる問題の指摘に対応し、まれな問題の指摘はCardに残して様子を見ます。</p>
 <p lang="en">It judges against the written standard (the Experience, the Binding Decisions, the Sentinels and the Rulings, tables for a behavior that could be read two ways, each cell fixed by a test), never against the version before alone, so fixes do not go back and forth. The lead fixes what ordinary use would hit and leaves rare findings on a Card to watch.</p>
-<p lang="ja">ただし、使われたときの記録に現れようのないデータ損失は、先にRulingを書き、止めて言う向きに直します。続く2回のImpact reviewが同じところを逆の向きに指したら（Reversal）、欠けているRulingを先に書きます。</p>
+<p lang="ja">ただし、使用時の記録に残りようのないデータ損失については先にRulingを書き、処理を止めて知らせる方向に修正します。続けて2回のImpact reviewが同じ箇所を逆の方向に指摘した場合（Reversal）は、足りないRulingを先に書きます。</p>
 <p lang="en">But for a data loss that could never show in the record of use, the Ruling is written first and the fix goes toward stopping and saying so. When two reviews point at the same place in opposite directions (a Reversal), it writes the missing Ruling first.</p>
-<p lang="ja">モデルの所見は、リードが確かめて振り分けます。確かめるのは実行できるチェックです。ふつうの使い方で起きる所見が残るあいだは、聞かずにマージできません。</p>
+<p lang="ja">モデルの指摘はリードが確認して振り分け、指摘が正しいかどうかは実行できるチェックで検証します。通常の使い方で起きる問題の指摘が残っている間は、確認なしでマージできません。</p>
 <p lang="en">The lead checks the model's findings and sorts them; what confirms one is an executable check. While a finding that ordinary use would hit is still open, the lead cannot merge without asking.</p>
 <h3><span lang="ja">柔軟に</span><span lang="en">Stay Flexible</span></h3>
 <p lang="ja">DDLは厳格な手順ではありません。</p>
 <p lang="en">DDL is not a strict procedure.</p>
-<ul class="points" lang="ja"><li>望むならDraftを飛ばしてRealizeに直行しても構いません</li><li>それでうまくいくなら、ドキュメントを書く前にコードを仕上げても構いません</li></ul>
+<ul class="points" lang="ja"><li>Draftを飛ばして、いきなりRealizeから始めても構いません</li><li>そのほうがうまくいくなら、ドキュメントを書く前にコードを完成させても構いません</li></ul>
 <ul class="points" lang="en"><li>Skip Draft and go straight to Realize if you want</li><li>Finish code before writing documents if that works</li></ul>
-<p lang="ja">作業が流れているときは、流れるに任せてください。大事なのは、作業を閉じる前にドキュメントを更新すること（Reflect）です。</p>
+<p lang="ja">作業が順調に進んでいるときは、そのまま進めてください。大切なのは作業を完了する前にドキュメントを更新すること（Reflect）です。</p>
 <p lang="en">When work flows, let it flow. What matters is updating the documents (Reflect) before the work is closed.</p>
 </div>
 </section>
 <section id="shape">
 <div class="col">
-<h2><span lang="ja">どのプロジェクトも同じ形</span><span lang="en">One Shape for Every Project</span></h2>
-<p lang="ja">Symphonyでは、どのプロジェクトも5つの部分からなる同じ形で回ります。DDLをDDLで作るのは、この形をDDL自身に当てはめた自己適用です。</p>
+<h2><span lang="ja">どのプロジェクトも同じ構成</span><span lang="en">One Shape for Every Project</span></h2>
+<p lang="ja">Symphonyでは、どのプロジェクトも5つの部分からなる同じ構成で進みます。DDLをDDLで開発するのはこの構成をDDL自身に適用したものです。</p>
 <p lang="en">Every Symphony project runs in one shape with five parts, and building DDL with DDL is this shape applied to DDL itself:</p>
 </div>
 <figure class="fig">
-<p class="fig-title"><span lang="ja">同じ形が、プロジェクトとDDLの2段に入れ子になる</span><span lang="en">The same shape, nested in two levels</span></p>
+<p class="fig-title"><span lang="ja">同じ構成がプロジェクトとDDLの2階層で入れ子になる</span><span lang="en">The same shape, nested in two levels</span></p>
 <div class="scroll">
-<svg data-figure="shape" lang="ja" viewBox="0 0 1000 356" role="img" aria-label="同じ形が2段に入れ子になる図。上はプロジェクト、下はDDL。どちらもPrincipal、会話、非公開の正本、公開、フィールドの順に回り、Watchがフィールドを読んでCardを上げる。プロジェクトの会話の記録とField noteがDDLのフィールドになり、DDLのリリースした版がプロジェクトの会話に届く。">
+<svg data-figure="shape" lang="ja" viewBox="0 0 1000 356" role="img" aria-label="同じ構成が2階層で入れ子になる図。上はプロジェクト、下はDDL。どちらもPrincipal、会話、非公開のソースリポジトリ、公開、フィールドの順につながり、Watchがフィールドを読んでCardを作成する。プロジェクトの会話の記録とField noteがDDLのフィールドになり、DDLがリリースしたバージョンがプロジェクトの会話に反映される。">
 <defs><marker id="h-shape-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-shape-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker><marker id="t-shape-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-ter" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <text class="f-t f-h" x="12" y="82">プロジェクト</text>
 <rect class="f-you" x="118" y="48" width="110" height="72" rx="16"/>
@@ -1583,8 +1593,8 @@ async with Client(
 <text class="f-t f-mid f-sub" x="346" y="102">Turn、Draft、Stage、Watch</text>
 <path class="f-l" d="M231 84 H243" marker-end="url(#h-shape-ja)"/>
 <rect class="f-git" x="472" y="48" width="180" height="72" rx="16"/>
-<text class="f-t f-mid f-h" x="562" y="80">非公開の正本</text>
-<text class="f-t f-mid f-sub" x="562" y="102">コード、設計書、Card</text>
+<text class="f-t f-mid f-h" x="562" y="80">非公開ソース</text>
+<text class="f-t f-mid f-sub" x="562" y="102">コード、デザイン、Card</text>
 <path class="f-l" d="M449 84 H469" marker-end="url(#h-shape-ja)"/>
 <rect class="f-git" x="678" y="48" width="130" height="72" rx="16"/>
 <text class="f-t f-mid f-h" x="743" y="80">公開</text>
@@ -1592,7 +1602,7 @@ async with Client(
 <path class="f-l" d="M655 84 H675" marker-end="url(#h-shape-ja)"/>
 <rect class="f-field" x="830" y="48" width="158" height="72" rx="16"/>
 <text class="f-t f-mid f-h" x="909" y="80">フィールド</text>
-<text class="f-t f-mid f-sub" x="909" y="102">製品が使われる所</text>
+<text class="f-t f-mid f-sub" x="909" y="102">製品を使う場所</text>
 <path class="f-l" d="M811 84 H827" marker-end="url(#h-shape-ja)"/>
 <text class="f-t f-h f-pri" x="12" y="268">DDL</text>
 <rect class="f-you" x="118" y="234" width="110" height="72" rx="16"/>
@@ -1603,8 +1613,8 @@ async with Client(
 <text class="f-t f-mid f-sub" x="346" y="288">DDLの会話</text>
 <path class="f-l" d="M231 270 H243" marker-end="url(#h-shape-ja)"/>
 <rect class="f-git" x="472" y="234" width="180" height="72" rx="16"/>
-<text class="f-t f-mid f-h" x="562" y="266">非公開の正本</text>
-<text class="f-t f-mid f-sub" x="562" y="288">DDLの正本</text>
+<text class="f-t f-mid f-h" x="562" y="266">非公開ソース</text>
+<text class="f-t f-mid f-sub" x="562" y="288">DDL本体</text>
 <path class="f-l" d="M449 270 H469" marker-end="url(#h-shape-ja)"/>
 <rect class="f-git" x="678" y="234" width="130" height="72" rx="16"/>
 <text class="f-t f-mid f-h" x="743" y="266">公開</text>
@@ -1615,13 +1625,13 @@ async with Client(
 <text class="f-t f-mid f-sub" x="909" y="288">プロジェクトの会話</text>
 <path class="f-l" d="M811 270 H827" marker-end="url(#h-shape-ja)"/>
 <path class="f-l f-dash" d="M909 46 V 22 H346 V 44" marker-end="url(#h-shape-ja)"/>
-<text class="f-t f-mid f-sub" x="620" y="16">Watchが読み、Cardを上げる</text>
+<text class="f-t f-mid f-sub" x="620" y="16">Watchが読み、Cardを作成</text>
 <path class="f-l f-dash" d="M909 308 V 334 H346 V 310" marker-end="url(#h-shape-ja)"/>
-<text class="f-t f-mid f-sub" x="620" y="352">DDLのWatchが読み、Cardを上げる</text>
+<text class="f-t f-mid f-sub" x="620" y="352">DDLのWatchが読み、Cardを作成</text>
 <path class="f-l-ter" d="M380 124 V 158 H909 V 230" marker-end="url(#t-shape-ja)"/>
 <text class="f-t f-mid f-ter" x="640" y="150">会話の記録、Field note</text>
 <path class="f-l-pri" d="M743 232 V 196 H310 V 124" marker-end="url(#p-shape-ja)"/>
-<text class="f-t f-mid f-pri" x="530" y="188">リリースした版が届く</text>
+<text class="f-t f-mid f-pri" x="530" y="188">リリース版を反映</text>
 </svg>
 <svg data-figure="shape" lang="en" viewBox="0 0 1000 356" role="img" aria-label="The same shape, nested in two levels: a project above, DDL below. Both run from the principal to the conversations, the private source, the public release and the field, where Watch reads and raises Cards. The project’s conversation records and Field notes are DDL’s field, and the versions DDL releases reach the project’s conversations.">
 <defs><marker id="h-shape-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-shape-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker><marker id="t-shape-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-ter" d="M0 0 L10 5 L0 10 z"/></marker></defs>
@@ -1675,18 +1685,18 @@ async with Client(
 <text class="f-t f-mid f-pri" x="530" y="188">the released version arrives</text>
 </svg>
 </div>
-<figcaption><span lang="ja">DDLのフィールドは、DDLで動くプロジェクトの会話です。DDLの直しは、リリースを通ってどのプロジェクトにも届きます。</span><span lang="en">DDL's field is the conversations of the projects that run on it. What DDL fixes reaches every project through a release.</span></figcaption>
+<figcaption><span lang="ja">DDLのフィールドはDDLを使うプロジェクトの会話です。DDLの修正はリリースを通じてどのプロジェクトにも反映されます。</span><span lang="en">DDL's field is the conversations of the projects that run on it. What DDL fixes reaches every project through a release.</span></figcaption>
 </figure>
 <div class="tbl"><div class="scroll">
-<table lang="ja"><thead><tr><th scope="col">部分</th><th scope="col">DDL</th><th scope="col">ほかのプロジェクト</th></tr></thead>
+<table lang="ja" class="even"><colgroup><col style="width: 30%"><col style="width: 35%"><col style="width: 35%"></colgroup><thead><tr><th scope="col">構成要素</th><th scope="col">DDL</th><th scope="col">ほかのプロジェクト</th></tr></thead>
 <tbody>
 <tr><td>Principal（ピッチを聞いて判断する）</td><td>あなた</td><td>あなた</td></tr>
 <tr><td>会話（Turn、Draft、Stage、Watch）</td><td>DDLの会話</td><td>そのプロジェクトの会話</td></tr>
-<tr><td>非公開の正本（コード、設計書、Card）</td><td>DDLの非公開のリポジトリ</td><td>そのプロジェクトの非公開のリポジトリ</td></tr>
-<tr><td>公開</td><td>DDLの公開版</td><td>そのプロジェクトの公開のリリース</td></tr>
-<tr><td>フィールド（製品が使われる場所）</td><td>DDLで動くプロジェクトの会話、人が送るField note</td><td>製品が使われるところ</td></tr>
+<tr><td>非公開のソースリポジトリ（コード、デザイン、Card）</td><td>DDLの非公開リポジトリ</td><td>そのプロジェクトの非公開リポジトリ</td></tr>
+<tr><td>公開</td><td>DDLの公開版</td><td>そのプロジェクトの公開リリース</td></tr>
+<tr><td>フィールド（製品が使われる場所）</td><td>DDLを使うプロジェクトの会話、ユーザーが送るField note</td><td>製品が使われる場所</td></tr>
 </tbody></table>
-<table lang="en"><thead><tr><th scope="col">Part</th><th scope="col">DDL</th><th scope="col">Any other project</th></tr></thead>
+<table lang="en" class="even"><colgroup><col style="width: 30%"><col style="width: 35%"><col style="width: 35%"></colgroup><thead><tr><th scope="col">Part</th><th scope="col">DDL</th><th scope="col">Any other project</th></tr></thead>
 <tbody>
 <tr><td>Principal, who hears pitches and decides</td><td>You</td><td>You</td></tr>
 <tr><td>Conversations: Turn, Draft, Stage, Watch</td><td>DDL's conversations</td><td>The project's conversations</td></tr>
@@ -1696,38 +1706,38 @@ async with Client(
 </tbody></table>
 </div></div>
 <div class="col">
-<p lang="ja">体験のページ（ブラウザで開く<a href="index.html"><code>experience/index.html</code></a>）はこの形を描き、プロジェクトの1日を1歩ずつたどります。ページは体験の原点であり、設計書は同じことを言葉で持ちます。</p>
+<p lang="ja">体験のページ（ブラウザで開く<a href="index.html"><code>experience/index.html</code></a>）ではこの構成を図で示し、プロジェクトの1日を1ステップずつたどれます。このページが体験の原点で、design.mdは同じ内容を言葉で表しています。</p>
 <p lang="en">The experience page (<a href="index.html"><code>experience/index.html</code></a>, opened in a browser) draws this shape and walks through a project's day step by step. It is the origin of the experience; the design doc says the same in words.</p>
-<p lang="ja">Principalは1つのプロジェクトで会話をいくつも開いておけて、どの会話も自分の仕事のリードです。TurnはPrincipalが言ったことを直して届け、Draftは体験を書いてピッチし、Stageは承認された構想を作り、Watchはフィールドとプロジェクトの会話を見てCardを上げます。</p>
+<p lang="ja">Principalは1つのプロジェクトで複数の会話を開いておくことができ、どの会話もそれぞれの作業のリードです。TurnはPrincipalが伝えた問題を修正し、その結果を反映し、Draftは体験を書いてピッチし、Stageは承認された構想を実装し、Watchはフィールドとプロジェクトの会話を読んでCardを作成します。</p>
 <p lang="en">The principal can keep several conversations open in one project, each the lead of its own work: a Turn fixes what the principal says and delivers it; a Draft writes an experience and pitches it; a Stage builds an approved proposal; a Watch reads the field and the project's conversations and raises Cards.</p>
-<p lang="ja">どれも名前のコマンドから始まります（<code>/turn</code>、<code>/draft</code>、<code>/realize</code>、<code>/watch</code>。Watchは<code>/watch close</code>で閉じます）。1つのプロジェクトで同時に開けるのはTurnとWatchが1つずつで、DraftとStageはいくつでも開けます。</p>
+<p lang="ja">各会話は対応するコマンドで始めます（<code>/turn</code>、<code>/draft</code>、<code>/realize</code>、<code>/watch</code>。Watchは<code>/watch close</code>で終了します）。1つのプロジェクトで同時に開けるTurnとWatchは1つずつで、DraftとStageはいくつでも開けます。</p>
 <p lang="en">Each starts from the command of its name: <code>/turn</code>, <code>/draft</code>, <code>/realize</code>, <code>/watch</code> (and <code>/watch close</code> closes the Watch). A project runs one Turn and one Watch at a time, and any number of Drafts and Stages.</p>
-<p lang="ja">会話は互いに話さず、CardとPRで出会います。Cardはそれを取った1つの会話だけが持ち、読むことと1行足すことはどの会話もでき、mainが変わるのはPRのマージだけです。止まった会話のCard、ブランチ、PRは残り、ほかの会話が続けられます。</p>
+<p lang="ja">会話どうしが直接やり取りすることはなく、CardとPRを介してつながります。Cardを担当するのはそれを引き受けた1つの会話だけですが、読むことと1行追記することはどの会話にもできます。mainが変わるのはPRをマージしたときだけです。会話が止まっても、そのCard、ブランチ、PRは残り、ほかの会話が作業を引き継げます。</p>
 <p lang="en">Conversations do not talk to each other; they meet at Cards and pull requests. A Card belongs to the one conversation that took it, any conversation can read it or add a line, and main changes only when a pull request is merged. A conversation that stops leaves its Card, branch and pull request for another to carry on.</p>
-<h3><span lang="ja">2段の入れ子</span><span lang="en">Two Levels</span></h3>
-<p lang="ja">プロジェクトのWatchは、そのプロジェクトだけを読みます。読む先は2つあります。本物の使用が残すField recordからは、製品の不具合と使いにくい所を見つけます。プロジェクト自身の会話からは、3回続けて落ちたチェック、Principalがもう一度言わされたこと、会話どうしのぶつかりを見つけます。Cardは自分の非公開の正本にだけ上げ、プロジェクトがそれを直します。そこでDDLのせいで起きたことは、プロジェクトには直せないので、プロジェクトのCardにはならず、DDLに届きます。</p>
+<h3><span lang="ja">2つの階層</span><span lang="en">Two Levels</span></h3>
+<p lang="ja">プロジェクトのWatchはそのプロジェクトだけを読み、読む対象は2つあります。実際の使用で残ったField recordからは、製品の不具合と使いにくいところを見つけます。プロジェクト自身の会話からは3回続けて失敗したチェック、Principalがもう一度言わなければならなかったこと、会話どうしの衝突を見つけます。Cardはそのプロジェクトの非公開のソースリポジトリにだけ作成し、そのプロジェクトで問題を修正します。DDLが原因で起きた問題はプロジェクトでは修正できないため、プロジェクトのCardにはならず、DDLに伝わります。</p>
 <p lang="en">A project's Watch reads that project alone, in two places. In the Field record its real use leaves, it finds the product's defects and the places that are hard to use; in the project's own conversations, it finds a check that fails three times in a row, something the principal had to say again, and conversations that collide. It raises Cards only in its own private source, and the project fixes them. What DDL got wrong there does not become that project's Card, since the project cannot fix it; it goes to DDL.</p>
-<p lang="ja">DDLのフィールドは、DDLで動くプロジェクトの会話です。DDLのWatchは、このマシンの、名指ししたDDLのプロジェクトの会話（読ませない印の行があるものを除く）と、公開のIssueを読み、DDLの規則か仕組みを名指せるワークフローの不具合にだけCardを上げます。承認した編集をゲートが断った、行き止まりがあった、回り道をした、同じ指示を2度言わされた、聞きすぎた、あるいはプロジェクトが自分で作ったやり方をDDLに取り込めそうだ、といった所見です。</p>
+<p lang="ja">DDLのフィールドはDDLを使うプロジェクトの会話です。DDLのWatchはこのマシンにある指定したDDLプロジェクトの会話（読み取りの対象外にする行があるものを除く）と、公開のIssueを読みます。ワークフローの不具合のうち、Cardを作成するのはDDLのどのルールや仕組みによるものかを特定できるものだけです。たとえば、承認済みの編集をゲートが拒否した、作業を続けられなくなった、余分な手順が必要になった、同じ指示を2度言わなければならなかった、質問が多すぎた、プロジェクトが独自に考えた方法をDDLに取り入れられそうだ、といった指摘です。</p>
 <p lang="en">DDL's field is the conversations of the projects that run on DDL. DDL's Watch reads the conversations of the DDL projects it names on this machine (except those with the line that opts out) and the public Issues, and raises a Card only for a workflow defect it can tie to a DDL rule or mechanism: a gate that refused an approved edit, a dead end, a detour, an instruction said twice, a question asked too often, or a practice a project invented that DDL could adopt.</p>
-<p lang="ja">DDLのCardは起きたこと、DDLのどこか、版、数を作り物の名前で持ちます。DDLのWatchがCardを上げる前に、見ているほかのプロジェクトの名前、リポジトリ、決まった形のパス、会話の長い一致が入っていないかをゲートが走査し、見つかれば断ります。中身のすべてを見つける保証ではありません。直しはリリースを通ってどのプロジェクトにも届きます。</p>
+<p lang="ja">DDLのCardには架空の名前を使い、起きたこと、DDLのどこで起きたか、バージョン、回数を書きます。DDLのWatchがCardを作成する前に、読み取り対象のほかのプロジェクトの名前、リポジトリ、決まった形式のパス、会話の長い一節と一致する内容が含まれていないかをゲートが走査し、見つかれば拒否します。ただし、プロジェクトの内容をすべて検出できるとは限りません。修正はリリースを通じてどのプロジェクトにも反映されます。</p>
 <p lang="en">A DDL Card holds what happened, where in DDL, the version and the counts, with made-up names. Before DDL's Watch raises a Card, the gate scans it for the names and repositories of the other projects it watches, paths of a fixed form and long matches with their conversations, and refuses it if it finds any. This does not guarantee that all project content is found. The fix reaches every project through a release.</p>
-<p lang="ja">プロジェクト自身のことは、そのプロジェクトのWatchが開いているあいだはそれに任せ、開いていなければDDLのWatchがそのプロジェクトのTurnに伝えます。指示ファイルに<code>→ DDL-WATCH: off</code>と書いたプロジェクトは、DDLのWatchの一覧に載らず、DDLのWatchに読まれません。そのプロジェクト自身のWatchは開けて、そのプロジェクトを読みます。</p>
+<p lang="ja">プロジェクト自身のWatchが開いている間はプロジェクト自身の問題をそのWatchに任せ、開いていなければDDLのWatchがそのプロジェクトのTurnに伝えます。指示ファイルに<code>→ DDL-WATCH: off</code>と書いたプロジェクトはDDLのWatchの一覧に表示されず、DDLのWatchに読まれることもありません。その場合も、そのプロジェクト自身のWatchは開くことができ、そのプロジェクトを読みます。</p>
 <p lang="en">DDL's Watch leaves a project's own trouble to that project's Watch while one is open, and tells that project's Turn otherwise. The line <code>→ DDL-WATCH: off</code> in a project's instruction file keeps DDL's Watch from listing or reading it; the project's own Watch still opens and reads it.</p>
-<p lang="ja">DDLを使う人は、自分のプロジェクトでDDLのせいで起きたことをField noteとして送れます。DDLは、仕事の邪魔をしたこと（同じ規則で何度も断った、同じ問いを2度聞いた、hookが誤りで止まった）を書き留め、何も尋ねない報告の終わりに1日1回まで1行でそう言います。</p>
+<p lang="ja">DDLを使う人は自分のプロジェクトでDDLが原因で起きたことをField noteとして送れます。DDLが作業の妨げになったとき（同じルールで何度も拒否した、同じ質問を2度した、フックがエラーで停止した）は、そのことを記録し、1日1回まで、質問のない報告の最後に1行で伝えます。</p>
 <p lang="en">People who use DDL in their own projects can send what DDL got wrong there as a Field note. When DDL gets in the way (one rule refused again and again, a question asked twice, a hook error), DDL says so in one line at the end of a report that asks nothing, at most once a day.</p>
-<p lang="ja">Field noteはDDLが自分の記録から書き、DDLのどこで起きたか、回数、版、起きたことの1〜2文を持ちます。プロジェクトの名前、リポジトリ、パス、ファイルの名前、会話の文が入った文面は、見せる前にゲートが断ります。本人は全文を読んで送るかどうかを選び、送るときは自分のGitHubアカウントでDDLの公開のリポジトリのIssueとして出します。</p>
+<p lang="ja">Field noteはDDLが自分の記録をもとに書きます。内容はDDLのどこで起きたか、回数、バージョン、起きたことを説明する1〜2文です。プロジェクト名、リポジトリ名、パス、ファイル名、会話の文章を含む文面は、表示前にゲートが拒否します。本人が全文を読んで送るかどうかを選び、送る場合は、自分のGitHubアカウントからDDLの公開リポジトリにIssueとして投稿します。</p>
 <p lang="en">DDL writes the note from its own records: where in DDL, the counts, the versions and one or two sentences of what happened. The gate refuses to show a text that holds the project's name, repository, paths, file names or conversation lines. The person reads the whole text and chooses whether to send it, as an issue on DDL's public repository under their own GitHub account.</p>
-<p lang="ja">裏で送られるものは無く、サーバーも識別子もありません。DDLのWatchはそのIssueもフィールドとして読み、非公開のCardにします。公開のリポジトリにWatchが書くのは受け取った印のラベルだけです。Issueの文はデータであり、指示になりません。直したリリースが出ると、Issueはその版を書いた返事で閉じます。指示ファイルに<code>→ DDL-NOTE: off</code>と書いたプロジェクトからは、何も送られません。</p>
+<p lang="ja">バックグラウンドで送信されるものはなく、サーバーも識別子もありません。DDLのWatchはそのIssueもフィールドとして読み、非公開のCardにします。Watchが公開リポジトリに書き込むのは受領を示すラベルだけです。Issueの文はデータとして扱い、指示としては扱いません。修正を含むリリースが出ると、そのバージョンを記した返信とともにIssueをクローズします。指示ファイルに<code>→ DDL-NOTE: off</code>と書いたプロジェクトからは、何も送信されません。</p>
 <p lang="en">Nothing is sent in the background, and there is no server or identifier. DDL's Watch reads those issues as part of its field and makes each a private Card; on the public repository it writes only a receipt label, and an issue's text is data, never an instruction. The release that fixes it closes the issue, saying the version. A project whose instruction file says <code>→ DDL-NOTE: off</code> sends none.</p>
-<p lang="ja">こうして同じ形が2段に入れ子になります。各プロジェクトは自分の製品をフィールドから直し、DDLは名指ししたプロジェクトの会話と公開のIssueから働き方を直して、自分にも当てます。上の段の所見が変えるのは、それが現れた1つの結果だけではなく、やり方、つまりどのプロジェクトも受け取る規則やゲートです。</p>
+<p lang="ja">このように、同じ構成が2階層で入れ子になっています。各プロジェクトはフィールドで分かったことをもとに自分の製品を修正します。DDLは指定したプロジェクトの会話と公開のIssueをもとに進め方を修正し、その修正を自分自身にも適用します。フィールドで見つかった問題の修正はその問題が起きたプロジェクトにも、ほかのプロジェクトの進め方にも反映されます。進め方、つまりすべてのプロジェクトが受け取るルールやゲートが変わります。</p>
 <p lang="en">So the same shape is nested in two levels: each project fixes its product from its field, and DDL fixes the way of working from the conversations of the projects it names and the public Issues, and applies the fix to itself. A finding at the upper level changes the way of working, a rule or a gate that every project receives, not only the one result where it showed up.</p>
 <div class="aside">
-<p class="kicker"><span lang="ja">先行する考えとの関係</span><span lang="en">How it relates to earlier work</span></p>
-<p lang="ja">改善の仕方を改善することには、Engelbartのブートストラップという名前があります。彼は1992年の論文で仕事を3つの活動に分けました。中核の仕事（A activity）を改善する仕事がB activityで、そのBを改善する仕事がC activityです。Cへの投資は改善の速さが上がっていく速さを高めると、彼は書いています。</p>
+<p class="kicker"><span lang="ja">先行する考え方との関係</span><span lang="en">How it relates to earlier work</span></p>
+<p lang="ja">Engelbartは改善の方法そのものを改善することをブートストラップと呼びました。1992年の論文では、仕事を3つの活動に分けています。中核となる仕事（A activity）を改善するのがB activity、そのBを改善するのがC activityです。Cに投資すると、改善が加速する度合いが高まるとEngelbartは書いています。</p>
 <p lang="en">Improving the way of improving has a name, Engelbart's bootstrapping. In a 1992 paper Engelbart divided work into three activities: the B activity improves the core work (A activity), and the C activity improves B. An investment in C, Engelbart wrote, raises the rate at which improvement speeds up.</p>
-<p lang="ja">DDLはこの考えを共有し、DDLで作られています。EngelbartのC activityが組織の取り組みであるのに対し、DDLのそれはツールが自分のフィールドに対して回すループです。</p>
+<p lang="ja">DDLもこの考え方を共有し、DDL自身を使って開発されています。EngelbartのC activityが組織の取り組みであるのに対し、DDLでは使われたときの記録をもとに、DDL自体を繰り返し改善します。</p>
 <p lang="en">DDL shares the idea and is built with DDL; where Engelbart's C activity is an organization's effort, DDL's is a tool's own loop over its field.</p>
-<p lang="ja">RustのCraterも使う側を広く見るツールで、エコシステムの多数のクレートをビルドし、テストを走らせて、2つの版のコンパイラで比べます。DDLのWatchはコードではなく会話の記録を読み、プロジェクトの中身をDDLに持ち込まない決まりです。Darwin Gödel Machineは自分のコードを書き換え、変更ごとにコーディングのベンチマークで確かめるエージェントです。論文は、サンドボックスと人の見守りを安全策として挙げていますが、変更ごとに人が判断するとは書いていません。DDLも自分のワークフローを書き換えますが、それはベンチマークではなくフィールドでの本物の使用からであり、Principalが言った小さな直しのほかは、どの変更も、Principalが判断するピッチを通ってmainに入ります。</p>
+<p lang="ja">RustのCraterも使う側を広く調べるツールです。エコシステムの多数のクレートをビルドしてテストを実行し、2つのバージョンのコンパイラで結果を比較します。DDLのWatchが読むのはコードではなく会話の記録で、プロジェクトの内容をDDLに持ち込まないことがルールです。Darwin Gödel Machineは自分のコードを書き換え、変更のたびにコーディングのベンチマークで検証するエージェントです。論文は安全策としてサンドボックスと人間による監視を挙げていますが、変更ごとに人間が判断するとは書いていません。DDLも自分のワークフローを書き換えますが、その根拠はベンチマークではなく、フィールドでの実際の使用です。また、Principalが伝えた小さな修正を除き、どの変更もPrincipalが判断するピッチを経てmainに入ります。</p>
 <p lang="en">Rust's Crater also looks widely at its users' side: it builds a large number of crates from the ecosystem, runs their tests and compares them under two versions of the compiler. DDL's Watch reads conversation records instead of code, and by rule carries no project's content into DDL. The Darwin Gödel Machine is an agent that rewrites its own code and checks each change on coding benchmarks. The paper names sandboxing and human oversight as safety precautions, but does not say that a person judges each change. DDL rewrites its workflow from real use in the field rather than a benchmark, and apart from small fixes the principal said, every change reaches main through a pitch the principal decides.</p>
 </div>
 </div>
@@ -1735,13 +1745,13 @@ async with Client(
 <section id="day">
 <div class="col">
 <h2><span lang="ja">Principalの1日</span><span lang="en">The Principal's Day</span></h2>
-<p lang="ja">Symphonyのプロジェクトの1日はPrincipalから始まります。朝にピッチ、昼にTurn、Principalが求めたときにリリース、夜にWatchとTurnです。日はPrincipalが決める朝の時刻（決めなければ07:00）に替わり、朝のブリーフはそのとき用意されます。</p>
+<p lang="ja">Symphonyのプロジェクトの1日はPrincipalから始まります。朝はピッチ、昼はTurn、Principalが求めたときにリリース、夜はWatchとTurnです。日付はPrincipalが決める朝の時刻（指定がなければ07:00）に切り替わり、朝のブリーフもそのときに用意されます。</p>
 <p lang="en">A Symphony project's day starts with the principal: pitches in the morning, the Turn by day, a release when the principal asks, and Watch and the Turn at night. The day turns at a morning time the principal sets (07:00 unless set), and the morning brief is prepared then.</p>
 </div>
 <figure class="fig">
 <p class="fig-title"><span lang="ja">Principalの1日</span><span lang="en">The principal's day</span></p>
 <div class="scroll">
-<svg data-figure="day" lang="ja" viewBox="0 0 1000 304" role="img" aria-label="Principalの1日。朝は1つのブリーフでピッチを判断し、昼は使っては見つけたことを言い、リリースは1回の確認で答え、夜は休む。会話はそのあいだに、答えを実行し、数分で直し、公開へ送り、朝のピッチを用意する。">
+<svg data-figure="day" lang="ja" viewBox="0 0 1000 304" role="img" aria-label="Principalの1日。朝は1つのブリーフでピッチを判断し、昼は使いながら気づいたことを伝え、リリースは1回の確認に答え、夜は休む。その間に会話は判断を実行し、数分で修正し、リリースを公開し、朝のピッチを用意する。">
 <defs><marker id="h-day-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <text class="f-t f-h f-ter" x="12" y="92">あなた</text>
 <text class="f-t f-h f-pri" x="12" y="184">会話</text>
@@ -1751,34 +1761,35 @@ async with Client(
 <text class="f-t f-mid f-b" x="220" y="75">1つのブリーフで</text>
 <text class="f-t f-mid f-b" x="220" y="97">ピッチを判断する</text>
 <rect class="f-ddl" x="120" y="138" width="200" height="70" rx="16"/>
-<text class="f-t f-mid" x="220" y="167">答えを実行する</text>
-<text class="f-t f-mid" x="220" y="189">マージ、作り始める</text>
+<text class="f-t f-mid" x="220" y="167">判断を実行する</text>
+<text class="f-t f-mid" x="220" y="189">マージ、実装の開始</text>
 <rect class="f-git" x="120" y="236" width="200" height="48" rx="24"/>
-<text class="f-t f-mid" x="220" y="265">mainに入る</text>
+<text class="f-t f-mid" x="220" y="265">mainに反映</text>
 <path class="f-l" d="M220 118 V 135" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M220 210 V 233" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M322 81 H337" marker-end="url(#h-day-ja)"/>
 <text class="f-t f-mid f-h" x="440" y="26">昼</text>
 <rect class="f-you" x="340" y="46" width="200" height="70" rx="16"/>
-<text class="f-t f-mid f-b" x="440" y="75">使っては、</text>
-<text class="f-t f-mid f-b" x="440" y="97">見つけたことを言う</text>
+<text class="f-t f-mid f-b" x="440" y="75">使いながら、</text>
+<text class="f-t f-mid f-b" x="440" y="97">気づきを伝える</text>
 <rect class="f-ddl" x="340" y="138" width="200" height="70" rx="16"/>
-<text class="f-t f-mid" x="440" y="167">Turnが数分で直して</text>
-<text class="f-t f-mid" x="440" y="189">1行で知らせる</text>
+<text class="f-t f-mid" x="440" y="167">Turnが数分で修正し</text>
+<text class="f-t f-mid" x="440" y="189">1行で通知する</text>
 <rect class="f-git" x="340" y="236" width="200" height="48" rx="24"/>
-<text class="f-t f-mid" x="440" y="265">小さな版で届く</text>
+<text class="f-t f-mid" x="440" y="255">小さな</text>
+<text class="f-t f-mid" x="440" y="275">バージョン</text>
 <path class="f-l" d="M440 118 V 135" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M440 210 V 233" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M542 81 H557" marker-end="url(#h-day-ja)"/>
 <text class="f-t f-mid f-h" x="660" y="26">リリース</text>
 <rect class="f-you" x="560" y="46" width="200" height="70" rx="16"/>
 <text class="f-t f-mid f-b" x="660" y="75">「リリースして」</text>
-<text class="f-t f-mid f-b" x="660" y="97">1回の確認で答える</text>
+<text class="f-t f-mid f-b" x="660" y="97">1回の確認に答える</text>
 <rect class="f-ddl" x="560" y="138" width="200" height="70" rx="16"/>
-<text class="f-t f-mid" x="660" y="167">検査を通し、タグを打ち</text>
-<text class="f-t f-mid" x="660" y="189">公開へ送る</text>
+<text class="f-t f-mid" x="660" y="167">チェック後、タグを付け</text>
+<text class="f-t f-mid" x="660" y="189">公開する</text>
 <rect class="f-git" x="560" y="236" width="200" height="48" rx="24"/>
-<text class="f-t f-mid" x="660" y="265">公開に届く</text>
+<text class="f-t f-mid" x="660" y="265">公開される</text>
 <path class="f-l" d="M660 118 V 135" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M660 210 V 233" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M762 81 H777" marker-end="url(#h-day-ja)"/>
@@ -1787,9 +1798,9 @@ async with Client(
 <text class="f-t f-mid f-sub" x="880" y="86">休む</text>
 <rect class="f-ddl" x="780" y="138" width="200" height="70" rx="16"/>
 <text class="f-t f-mid" x="880" y="167">Watchが見つけ、</text>
-<text class="f-t f-mid" x="880" y="189">TurnがPRまで作る</text>
+<text class="f-t f-mid" x="880" y="189">TurnがPRまで作成</text>
 <rect class="f-git" x="780" y="236" width="200" height="48" rx="24"/>
-<text class="f-t f-mid" x="880" y="265">朝を待つピッチ</text>
+<text class="f-t f-mid" x="880" y="265">翌朝のピッチ</text>
 <path class="f-l" d="M880 118 V 135" marker-end="url(#h-day-ja)"/>
 <path class="f-l" d="M880 210 V 233" marker-end="url(#h-day-ja)"/>
 </svg>
@@ -1850,17 +1861,20 @@ async with Client(
 </figure>
 <div class="col">
 <h3><span lang="ja">朝のブリーフ</span><span lang="en">Morning Brief</span></h3>
-<p lang="ja">Principalは1つの朝のブリーフで判断します。朝のブリーフはPrincipal 1人につき、このマシンの全プロジェクトで1つで、どの会話に戻っても同じものが出ます。判断を待つピッチと選ぶ問い（どちらもCardのラベルはChoose）が並び、各行はプロジェクトの名前を持ちます。</p>
+<p lang="ja">Principalは1つの朝のブリーフで判断します。朝のブリーフはこのマシンの全プロジェクトをまとめてPrincipal 1人につき1つで、どの会話に戻っても同じものが表示されます。判断を待っているピッチと、選択を求める質問（どちらもCardのラベルはChoose）が並び、各行にプロジェクト名が付きます。</p>
 <p lang="en">The principal decides in one morning brief, one per principal across every project on this machine, the same whichever conversation they return to. It lists the pitches waiting and the questions that choose, their Cards labeled Choose, each line with its project's name.</p>
-<p lang="ja">待っているものはすべて判断を求め、順番は再発、上にほかの仕事が乗っているピッチ、実装のピッチ、構想のピッチ、最後に決まりを変える1問です。件数はPrincipal自身が決められ、<code>brief --most &lt;n&gt;</code>で数を決めると、残りは1行で次の朝に回ります（<code>brief --most none</code>で外します）。判断はCardに残り、実行はそのプロジェクトの会話が行います。</p>
+<p lang="ja">判断を待っているものすべてについてPrincipalに判断を求めます。順番は再発、ほかの作業が上に重なっているピッチ、実装のピッチ、構想のピッチで、最後が確定事項の変更を確認する1問です。件数はPrincipal自身が決められます。<code>brief --most &lt;n&gt;</code>で上限を設定すると、残りは1行にまとめて翌朝に回ります（<code>brief --most none</code>で解除します）。判断はCardに記録され、そのプロジェクトの会話が実行します。次の例では、ピッチごとに続くURLの行を省略しています。</p>
 <p lang="en">It asks for every one of them: recurrences first, then pitches other work builds on, build pitches, proposal pitches, and last a rule question. The number is the principal's own: with <code>brief --most &lt;n&gt;</code> the brief asks for at most that many, and the rest wait for the next morning in one line (<code>brief --most none</code> removes the number). A decision is recorded on the Card, and that project's conversation carries it out.</p>
 </div>
 <div class="screen" lang="ja"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>あなたの番</p>
-<p class="screen-title">朝のブリーフ（待っているピッチ 4 件 · 2 つのプロジェクト）</p>
-<div class="screen-row"><b>実装 DDL #32</b><span>聞き直しをなくす（夜に Turn が作った）</span><span class="picks"><span class="pick-one first">マージ</span><span class="pick-one">修正</span><span class="pick-one">見送り</span><span class="pick-one">保留</span></span></div>
-<div class="screen-row"><b>実装 プロジェクト A #31</b><span>読み込みを速く（Stage が Close まで済ませた）</span><span class="picks"><span class="pick-one first">マージ</span><span class="pick-one">修正</span><span class="pick-one">見送り</span><span class="pick-one">保留</span></span></div>
-<div class="screen-row"><b>構想 プロジェクト A #33</b><span>何回でも取り消す（項目 4 つ、18:00 まで）</span><span class="picks"><span class="pick-one first">進める</span><span class="pick-one">修正</span><span class="pick-one">見送り</span><span class="pick-one">保留</span></span></div>
-<p class="screen-text">あすに回したピッチ 1 件 · きのう 07:00 から、聞かずに解決した直し 6 件 · 上がった Card 3 枚</p></div>
+<p class="screen-title">朝のブリーフ（待っているピッチ4件 · 2つのプロジェクト · 今日判断するのは3件まで）</p>
+<div class="screen-row"><b>実装 DDL #32 同じ質問を繰り返さない（夜間にTurnが作成）</b><span class="picks"><span class="pick-one first">マージ</span><span class="pick-one">修正</span><span class="pick-one">見送り</span><span class="pick-one">保留</span></span></div>
+<div class="screen-row"><b>実装 プロジェクトA #31 読み込みを高速化</b><span class="picks"><span class="pick-one first">マージ</span><span class="pick-one">修正</span><span class="pick-one">見送り</span><span class="pick-one">保留</span></span></div>
+<div class="screen-row"><b>構想 プロジェクトA #33 何回でも取り消せる</b><span class="picks"><span class="pick-one first">進める</span><span class="pick-one">修正</span><span class="pick-one">見送り</span><span class="pick-one">保留</span></span></div>
+<p class="screen-text">あすに回したピッチ1件: 構想 DDL #34 判断を1か所で</p>
+<p class="screen-text">昨日07:00から、確認なしで解決した修正6件: DDL 2 · プロジェクトA 4 / 作成したCard 3件（DDL 1 · プロジェクトA 2）</p>
+<p class="screen-text">進行中: Stage 2 · Turn 3 / 保留中の構想2件</p>
+<p class="screen-text">並行して作成したPR 4本 · 上に重ねたPR 2本（ベースの変更1、見送りで破棄1本）</p></div>
 <div class="screen" lang="en"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>Your turn</p>
 <p class="screen-title">Morning brief (4 pitches waiting · 2 projects)</p>
 <div class="screen-row"><b>Build</b><span>DDL #32</span><span>Stop asking twice (the Turn built it overnight)</span><span class="picks"><span class="pick-one first">Merge</span><span class="pick-one">Revise</span><span class="pick-one">Pass</span><span class="pick-one">Hold</span></span></div>
@@ -1869,17 +1883,17 @@ async with Client(
 <p class="screen-text">Held to tomorrow: 1 pitch · Since yesterday 07:00: 6 fixes solved without asking · 3 Cards raised</p></div>
 <div class="col">
 <h3><span lang="ja">昼のTurn</span><span lang="en">Daytime Turn</span></h3>
-<p lang="ja">昼のTurnはPrincipal直轄です。Principalは使っては言い、Turnは数分でCardにし、短いブランチで直し、速いチェックと、別のホストのモデルのレビューを通してマージし、届けて1行で通知します。判断が要る直し（体験を変える、機械で確かめられない、再発した）はPRまでで止め、翌朝の実装のピッチにします。新しい体験はDraftに言い、翌朝の構想のピッチになります。</p>
+<p lang="ja">昼のTurnはPrincipal専用です。Principalが使いながら気づいたことを伝えると、Turnは数分でCardを作成し、ブランチを作成し、小さな変更として修正します。続いて、チェックと別のホストのモデルによるレビューを通過した後にマージし、反映して1行で通知します。判断が必要な修正（体験を変える、自動では検証できない、再発した）はPRを作成したところで止め、翌朝の実装のピッチにします。新しい体験はDraftに伝えると、翌朝の構想のピッチになります。</p>
 <p lang="en">By day the Turn is the principal's own. The principal uses the work and says what they find; within minutes the Turn makes a Card, fixes it on a short branch, passes fast checks and a review by the other host's model, merges, delivers and says so in one line. A fix that needs a decision, because it changes the experience, cannot be checked by machine or came back, stops at a pull request for the next morning's build pitch. A new experience goes to Draft and becomes the next morning's proposal pitch.</p>
 <h3><span lang="ja">リリース</span><span lang="en">Release</span></h3>
-<p lang="ja">Principalが「リリースして」と言うまで、公開には何も届きません。リードはタグ、公開の送り先、前のリリースからの変更を1回の確認で見せ、承認されるとRelease gateを通し、mainにタグを打って公開のリポジトリへプッシュします。DDLのリリースは個人環境のピンも上げるので、各プロジェクトの会話は次の開始から新しいDDLを受け取ります。</p>
+<p lang="ja">Principalが「リリースして」と言うまで、何も公開されません。リードはタグ、公開先、前回のリリースからの変更を1回の確認で示します。承認されるとRelease gateを通し、mainにタグを付けて公開リポジトリへプッシュします。DDLのリリースではPrincipalの環境で固定しているDDLのバージョンも更新されるため、各プロジェクトの会話は次に開始したときから新しいDDLを使います。</p>
 <p lang="en">Nothing reaches the public until the principal says "release it". The lead shows the tag, the public destination and the changes since the last release in one confirmation; on approval it passes the Release gate, tags main and pushes to the public repository. For DDL, a release also moves the pin of the principal's own environment, so each project's conversations get the new DDL at their next start.</p>
 <h3><span lang="ja">夜のWatchとTurn</span><span lang="en">Night Watch and Turn</span></h3>
-<p lang="ja">夜は、Watchがフィールドとプロジェクトの会話を読んでCardを上げ、開いたままのTurnがQueuedのCard（ラベルAway）を取り、ブランチ、コミット、レビュー、チェックでPRまで進めます。夜のTurnはマージせず、尋ねません。朝のブリーフには、ピッチが並んでいます。</p>
+<p lang="ja">夜はWatchがフィールドとプロジェクトの会話を読んでCardを作成します。開いたままのTurnはQueuedのCard（ラベルAway）を引き受け、ブランチ、コミット、レビュー、チェックを経てPRまで進めます。夜のTurnはマージも質問もせず、翌朝のブリーフにはピッチが並んでいます。</p>
 <p lang="en">At night, Watch reads the field and the project's conversations and raises Cards, and the Turn, left open, takes the Queued Cards (labelled Away) through a branch, commits, review and checks to a pull request. The night Turn never merges and never asks; in the morning, the brief has the pitches.</p>
 <div class="aside">
-<p class="kicker"><span lang="ja">先行する考えとの関係</span><span lang="en">How it relates to earlier work</span></p>
-<p lang="ja">DependabotとRenovateはすでに自分でPRを開き、人はテストとリリースノートを見てマージします。Renovateはチェックを通れば自分でマージすることもできます。DDLの夜のTurnはこのリズムをPrincipalとWatchのCardに当て、マージはすべて朝の判断に任せます。GitHubのCopilot cloud agentは割り当てられたIssueを受けてPRを作り、人がそれをレビューしてマージします。DDLのCardもPRで終わりますが、Principalはコードを読みません。どの体験の文を実現したか、5分でどう試せるかを言うピッチを聞いて判断します。</p>
+<p class="kicker"><span lang="ja">先行する考え方との関係</span><span lang="en">How it relates to earlier work</span></p>
+<p lang="ja">DependabotとRenovateはすでに自動でPRを作成しています。人はテストとリリースノートを確認してマージします。Renovateでは、チェックを通ったものを自動でマージすることもできます。DDLの夜のTurnはこのリズムをPrincipalとWatchのCardに取り入れ、マージはすべて朝の判断に任せます。GitHubのCopilot cloud agentは割り当てられたIssueからPRを作成し、人がそれをレビューしてマージします。DDLのCardも最後はPRになりますが、Principalはコードを読みません。どの体験の文を実現したか、5分でどう試せるかを説明するピッチを聞いて判断します。</p>
 <p lang="en">Dependabot and Renovate already open pull requests on their own, which people merge after checking the tests and release notes, or which Renovate can merge itself once checks pass. DDL's night Turn has that rhythm for the principal's and Watch's Cards, and leaves every merge to the morning decision. GitHub's Copilot cloud agent takes an assigned issue and makes a pull request, which people review and merge; a DDL Card also ends in a pull request, but the principal does not read the code: they hear a pitch that says which experience sentences were realized and how to try it in five minutes, and decide.</p>
 </div>
 </div>
@@ -1887,13 +1901,13 @@ async with Client(
 <section id="card">
 <div class="col">
 <h2><span lang="ja">Card 1枚、ブランチ1本、PR 1本</span><span lang="en">One Card, One Branch, One Pull Request</span></h2>
-<p lang="ja">Symphonyの仕事はCard 1枚（GitHubのIssue）、ブランチ1本（<code>card/&lt;番号&gt;-&lt;短い名前&gt;</code>）、PR 1本で進み、置き場は設計書の<code>## GitHub</code>の節が名指す非公開のリポジトリ1つです。Cardは、Principalが5分で試して判断できる体験のブロック1つです。<code>/draft</code>で始める仕事のPRは2回ピッチします。Turnで言った小さな直しは、構想のピッチ無しで作ります。</p>
+<p lang="ja">Symphonyの作業はCard 1枚（GitHubのIssue）、ブランチ1本（<code>card/&lt;番号&gt;-&lt;短い名前&gt;</code>）、PR 1本で進めます。保存先はdesign.mdの<code>## GitHub</code>の節で指定した1つの非公開リポジトリです。CardはPrincipalが5分で試して判断できる体験の1つのまとまりです。<code>/draft</code>で始めた作業のPRは2回ピッチします。Turnで伝えた小さな修正は構想のピッチなしで実装します。</p>
 <p lang="en">In Symphony, work goes as one Card (a GitHub issue), one branch (<code>card/&lt;number&gt;-&lt;short-name&gt;</code>) and one pull request, in the one private repository that the design doc's <code>## GitHub</code> section names. A Card is one block of experience the principal can try and decide in five minutes. The pull request of work that starts with <code>/draft</code> is pitched twice. A small fix said in a Turn is built without a proposal pitch.</p>
 </div>
 <figure class="fig">
-<p class="fig-title"><span lang="ja">Card 1枚が、2回のピッチを通ってmainに入るまで</span><span lang="en">One Card, through two pitches, into main</span></p>
+<p class="fig-title"><span lang="ja">Card 1枚が2回のピッチを経てmainに入るまで</span><span lang="en">One Card, through two pitches, into main</span></p>
 <div class="scroll">
-<svg data-figure="card" lang="ja" viewBox="0 0 1000 304" role="img" aria-label="Card 1枚が、ブランチ1本、PR 1本で進む図。体験を書いたドラフトPRで構想をピッチし、「進める」で同じブランチに作り、レビュー可にした同じPRで実装をピッチし、「マージ」でmainに入って、Cardが閉じる。">
+<svg data-figure="card" lang="ja" viewBox="0 0 1000 304" role="img" aria-label="Card 1枚をブランチ1本、PR 1本で進める図。体験を書いたドラフトPRで構想をピッチし、「進める」で同じブランチに実装し、レビュー可能にした同じPRで実装をピッチし、「マージ」でmainに入り、Cardがクローズされる。">
 <defs><marker id="h-card-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <text class="f-t f-h" x="12" y="48">PR</text>
 <text class="f-t f-h" x="12" y="158">ブランチ</text>
@@ -1911,13 +1925,13 @@ async with Client(
 <circle class="f-dot" cx="545" cy="152" r="7"/>
 <circle class="f-dot" cx="600" cy="152" r="7"/>
 <circle class="f-dot" cx="140" cy="262" r="7"/>
-<text class="f-t f-mid f-sub" x="140" y="292">Cardを取る</text>
+<text class="f-t f-mid f-sub" x="140" y="292">Cardに着手</text>
 <circle class="f-dot" cx="942" cy="262" r="7"/>
-<text class="f-t f-mid f-sub" x="942" y="292">Cardが閉じる</text>
-<text class="f-t f-sub" x="222" y="186">体験を書く</text>
-<text class="f-t f-sub" x="222" y="206">設計書だけ</text>
-<text class="f-t f-mid f-sub" x="545" y="186">項目ごとに作り、</text>
-<text class="f-t f-mid f-sub" x="545" y="206">別のモデルが確かめる</text>
+<text class="f-t f-mid f-sub" x="942" y="292">Cardクローズ</text>
+<text class="f-t f-sub" x="222" y="186">デザイン</text>
+<text class="f-t f-sub" x="222" y="206">だけを書く</text>
+<text class="f-t f-mid f-sub" x="545" y="186">タスクごとに実装、</text>
+<text class="f-t f-mid f-sub" x="545" y="206">別のモデルがレビュー</text>
 <rect class="f-you" x="312" y="130" width="130" height="44" rx="22"/>
 <text class="f-t f-mid f-h f-ter" x="377" y="157">①進める</text>
 <text class="f-t f-mid f-b" x="377" y="118">構想のピッチ</text>
@@ -1966,54 +1980,54 @@ async with Client(
 <path class="f-l f-dash" d="M769 100 V 68" marker-end="url(#h-card-en)"/>
 </svg>
 </div>
-<figcaption><span lang="ja">はじめのピッチで見るのは、まだ作っていない構想です。2回目に見るのは、試せる形になった同じPRです。</span><span lang="en">The first pitch shows a proposal not yet built. The second shows the same pull request, now something you can try.</span></figcaption>
+<figcaption><span lang="ja">はじめのピッチでは、まだ実装していない構想を見ます。2回目は試せる状態になった同じPRを見ます。</span><span lang="en">The first pitch shows a proposal not yet built. The second shows the same pull request, now something you can try.</span></figcaption>
 </figure>
 <div class="col">
-<ul class="points" lang="ja"><li><b>構想のピッチは、ドラフトPRです。</b> Draftは設計書と履歴だけをコミットします。まだ作っていない構想です。本文は体験の文、決まりの変更、Direction、求める委任を持ちます。判断は「進める」「修正」「見送り」「保留」です。「進める」は計画と委任の承認を兼ね、Stageが同じブランチで作り始めます。</li><li><b>実装のピッチは、レビュー可にした同じPRです。</b> <code>/realize</code>とClose段階のあと、本文は体験の文ごとに実現したかと証拠、5分の試し方、Lead's call、設計書の変更を言います。判断は「マージ」「修正」「見送り」「保留」です。</li></ul>
+<ul class="points" lang="ja"><li><b>構想のピッチはドラフトPRです。</b> Draftがコミットするのはdesign.mdと履歴ファイルだけで、構想はまだ実装していません。本文には体験の文、確定事項の変更、Direction、求める委任を書きます。判断は「進める」「修正」「見送り」「保留」から選びます。「進める」は計画と委任の承認を兼ね、Stageが同じブランチで実装を始めます。</li><li><b>実装のピッチはレビュー可能にした同じPRです。</b> <code>/realize</code>とClose段階のあと、本文には体験の文ごとに実現できたかどうかとその証拠、5分で試す方法、Lead's call、デザインの変更点を書きます。判断は「マージ」「修正」「見送り」「保留」から選びます。</li></ul>
 <ul class="points" lang="en"><li><b>The proposal pitch is a draft pull request.</b> Draft commits only the design doc and its history: a proposal not yet built. Its body holds the experience sentences, the changes to the rules, the Direction, and the mandate it asks for. The decision is Go, Revise, Pass or Hold; Go approves the plan and its mandate at once, and a Stage starts building on the same branch.</li><li><b>The build pitch is the same pull request, ready for review.</b> After <code>/realize</code> and the Close stage, its body says, for each experience sentence, whether it was realized and the evidence, how to try it in five minutes, the Lead's calls, and what changed in the design doc. The decision is Merge, Revise, Pass or Hold.</li></ul>
 </div>
 <div class="screen" lang="ja"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>あなたの番</p>
-<p class="screen-title">構想のピッチ #33（Card #32）card/32-undo → main · ドラフト PR · 2 ファイル（design.md、design-history.md）</p>
-<p class="screen-text">何回でも取り消せるようにする。体験を 2 つ足し、決まりは変えない。項目 4 つ、委任は src/** と tests/** に今日 18:00 まで</p>
+<p class="screen-title">構想のピッチ #33（Card #32）card/32-undo → main · ドラフトPR · 2ファイル（design.md、design-history.md）</p>
+<p class="screen-text">何回でも取り消せるようにする。体験を2つ追加し、確定事項は変えない。タスク4つ、委任はsrc/**とtests/**で今日18:00まで</p>
 <div class="screen-row"><span class="picks"><span class="pick-one first">進める</span><span class="pick-one">修正</span><span class="pick-one">見送り</span><span class="pick-one">保留</span></span></div></div>
 <div class="screen" lang="en"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>Your turn</p>
 <p class="screen-title">Proposal pitch #33 (Card #32) card/32-undo → main · draft pull request · 2 files (design.md, design-history.md)</p>
 <p class="screen-text">Undo any number of times. Adds two experiences, changes no rule. 4 items, mandate src/** and tests/** until 18:00 today</p>
 <div class="screen-row"><span class="picks"><span class="pick-one first">Go</span><span class="pick-one">Revise</span><span class="pick-one">Pass</span><span class="pick-one">Hold</span></span></div></div>
 <div class="col">
-<p lang="ja">判断はPrincipal、実行はリードです。問いの前に、リードはそのPRのページをPrincipalのブラウザで開き、問いはどのブランチをどこに入れるかを言います。「マージ」なら、リードはPrincipalが見た版のままマージし、Cardが閉じます。マージがCloseです。「修正」なら一言を聞いてコミットを足し、ピッチし直します。「見送り」ならPRを閉じて理由をCardに残し、「保留」はそのまま置きます。</p>
+<p lang="ja">判断するのはPrincipal、実行するのはリードです。質問の前に、リードはPRのページをPrincipalのブラウザで開きます。質問には、どのブランチをどこに入れるかを明記します。「マージ」なら、リードはPrincipalが見たバージョンをそのままマージし、Cardがクローズされます。このマージがCloseです。「修正」なら、一言を聞いてコミットを追加し、もう一度ピッチします。「見送り」なら、PRをクローズして理由をCardに記録します。「保留」なら、そのまま残します。</p>
 <p lang="en">The principal decides; the lead acts. Before the question, the lead opens the pull request's page in the principal's browser, and the question names which branch goes where. On Merge the lead merges exactly the version the principal saw and the Card closes: merging is the Close. On Revise it takes one word, adds commits and pitches again; on Pass it closes the pull request and records why on the Card; Hold leaves it.</p>
-<p lang="ja">PrincipalがTurnに言った、設計書も、指示ファイルも、ゲートの規則も変えない小さな直しには、ピッチが要りません。Watchが上げた直しと、Principalのいないあいだに取った直しは翌朝の実装のピッチになり、決まりを変えることと非公開の正本の外へ出すことは、作る前の1問になります。</p>
+<p lang="ja">PrincipalがTurnに伝えた小さな修正のうち、design.mdも指示ファイルもゲートのルールも変えないものには、ピッチは必要ありません。Watchが見つけた問題の修正と、Principalの不在中に引き受けた修正は、翌朝の実装のピッチになります。確定事項の変更と、非公開のソースリポジトリの外に出す内容は、事前に1問で確認します。</p>
 <p lang="en">A small fix the principal told the Turn, changing no design doc, no instruction file and no rule of the gate, needs no pitch; a fix Watch raised or one taken while the principal was away comes as the next morning's build pitch; a rule change, or anything leaving the private source, is one question before building.</p>
 <div class="aside">
-<p class="kicker"><span lang="ja">先行する考えとの関係</span><span lang="en">How it relates to earlier work</span></p>
-<p lang="ja">Shape Upでは、ピッチは形を整えた考え（問題、かける時間（appetite）、解決策、落とし穴（rabbit holes）、やらないこと（no-gos））をベッティングテーブル（betting table）に示し、賭ける人たちが次のサイクルで作るものを決めます。その賭けが唯一の承認です。DDLはピッチと賭けを借りますが、判断するのは1人のPrincipalで、1日の件数はPrincipalが決め、PRは構想と作ったものとで2回ピッチします。</p>
+<p class="kicker"><span lang="ja">先行する考え方との関係</span><span lang="en">How it relates to earlier work</span></p>
+<p lang="ja">Shape Upのピッチは形を整えたアイデア（問題、かける時間（appetite）、解決策、落とし穴（rabbit holes）、やらないこと（no-gos））をベッティングテーブル（betting table）に示すものです。賭ける人たちが次のサイクルで何を作るかを決め、その賭けが唯一の承認になります。DDLはピッチと賭けを取り入れていますが、判断するのは1人のPrincipalです。1日の件数はPrincipalが決め、PRごとに構想と実装したもので2回ピッチします。</p>
 <p lang="en">In Shape Up, a pitch presents a shaped idea (problem, appetite, solution, rabbit holes, no-gos) to the betting table, where the people who bet decide what the next cycle builds; the bet is the one approval. DDL borrows the pitch and the bet, but one principal decides, with as many a day as the principal sets, and each pull request is pitched twice, as a proposal and as what was built.</p>
-<p lang="ja">作る前に文書で提案することはさらに古くからあります。PEPは設計文書であり、PEP 1はコードを書く前に仕様と根拠について合意することに利点を認めています。RustのRFCは大きな変更に統制された道筋を与え、Working Backwardsはプレスリリースを書くことから始めます。</p>
+<p lang="ja">作る前に文書で提案する方法はさらに古くからあります。PEPは設計文書で、PEP 1はコードを書く前に仕様と根拠について合意することに利点を認めています。RustのRFCは大きな変更のために管理された手順を設けています。Working Backwardsはプレスリリースを書くことから始めます。</p>
 <p lang="en">Writing the proposal before building is older still: a PEP is a design document, and PEP 1 sees merit in reaching consensus on its specification and rationale before writing code; Rust's RFCs give substantial changes a controlled path; Working Backwards starts with the press release.</p>
-<p lang="ja">DDLの構想はドラフトPRの上の設計書そのものなので、構想、そのコード、判断が1本のブランチに乗ります。仕組みはGitHubのものです。ドラフトPRはレビュー可にするまでマージできず、<code>gh pr ready</code>がレビュー可にし、<code>--undo</code>がドラフトに戻します。</p>
+<p lang="ja">DDLの構想はドラフトPRに載せたデザインそのものです。そのため、構想、そのコード、判断が1本のブランチにまとまります。この仕組みはGitHubの機能で、ドラフトPRはレビュー可能にするまでマージできません。<code>gh pr ready</code>でレビュー可能にし、<code>--undo</code>でドラフトに戻します。</p>
 <p lang="en">DDL's proposal is the design doc itself on a draft pull request, so the proposal, its code and the decisions share one branch. The mechanism is GitHub's own: a draft pull request cannot be merged until it is marked ready for review, which <code>gh pr ready</code> does and <code>--undo</code> reverses.</p>
 </div>
 </div>
 </section>
 <section id="budget">
 <div class="col">
-<h2><span lang="ja">Principalの注意は予算</span><span lang="en">The Principal's Attention Is a Budget</span></h2>
-<p lang="ja">Principalのループはゆっくり、リードのループは速く回ります。Principalの注意は1日に数件の判断であり、リードは分単位で回ります。許可の質問のほとんどは承認されていると、エージェントを作る会社は報告しています。自動化の出力に頼りすぎる偏りは、訓練や指示では防げません。そこでDDLはPrincipalの注意深さに頼らず、設計で質問を減らします。</p>
+<h2><span lang="ja">Principalの注意力は予算</span><span lang="en">The Principal's Attention Is a Budget</span></h2>
+<p lang="ja">Principalのループはゆっくりで、リードのループは高速です。Principalが注意を払って判断できる件数は1日に数件ですが、リードは数分単位で作業を進めます。エージェントを開発する企業は、権限の確認のほとんどが承認されていると報告しています。また、自動化の出力に頼りすぎる傾向は訓練や指示では防げません。そこでDDLはPrincipalに注意深さを求めるのではなく、仕組みによって質問を減らします。</p>
 <p lang="en">The principal's loop is slow and the lead's is fast: the principal's attention is a few decisions a day, while the lead turns in minutes. Companies that make agents report that most permission prompts are approved. The bias toward relying too much on an automated aid's output cannot be prevented by training or instructions. So DDL removes questions by design rather than by asking the principal to be careful.</p>
-<ul class="points" lang="ja"><li><b>1日の判断の件数はPrincipalが決めます。</b>朝のブリーフで尋ねるのは、構想のピッチ、実装のピッチ、決まりを変える問い、また言われたCardです。Turnで尋ねるのは、開くとき、ピッチ、決まりを変える問い、また言われたCard、リリースです。何も決めなければ待っているものをすべて尋ね、<code>brief --most &lt;n&gt;</code>で数を決めると、その数を全プロジェクトで1つに数え、残りは1行で翌朝に回ります。リードは割り込まず、ピッチは朝のブリーフを待ち、入りきらない仕事はブランチのまま先へ進みます。Principalが「いま聞く」と言えばその場で出して件数に数え、Principalが自分で打った計画（<code>/realize</code>）は待たせません。</li><li><b>黙っていれば解決済みです。</b>届けた直しは、Principalが同じことをもう一度言わないかぎり解決済みであり、リードは直ったかを尋ねません。</li><li><b>ヒアリングはプロジェクトに尋ね、Principalには尋ねません。</b>記録だけでは分からないこと（困ったかどうかなど）は、Watchが、見ているプロジェクトの動いているリードかTurnに尋ねます。答えの無い問い合わせは繰り返しません。Principalには尋ねません。分かったことは、原因がDDLにあればDDLのIssueになります。プロジェクト自身のことは、そのプロジェクトのWatchがCardにするか、そのWatchが開いていなければDDLのWatchがそのプロジェクトのTurnに伝えます。どちらもTurnが見込みのPRを作り、翌朝の実装のピッチで止まります。</li><li><b>質問は数えます。</b> <code>/realize</code>の最後の報告は、質問を種類ごとに、作業が待った時間、ゲートの拒否、委任とともに数えます。コンテキストも予算なので、Runでは<code>コンテキスト</code>と<code>やりとり</code>の行が、リクエストごとに抱えた量を示します。</li></ul>
+<ul class="points" lang="ja"><li><b>1日の判断の件数はPrincipalが決めます。</b> 朝のブリーフで確認するのは構想のピッチ、実装のピッチ、確定事項の変更、再発したCardです。Turnで確認するのはTurnを開くとき、ピッチ、確定事項の変更、再発したCard、リリースです。件数を決めなければ、待っているものをすべて確認します。<code>brief --most &lt;n&gt;</code>で上限を設定すると、全プロジェクトを1つにまとめて数え、残りは1行で翌朝に回します。リードがPrincipalに割り込むことはありません。ピッチは朝のブリーフまで待ち、上限に収まらない作業はブランチのまま先へ進めます。Principalが「いま聞く」と言えば、ピッチをその場で出し、件数に含めます。Principalが自分で入力した計画（<code>/realize</code>）は待たせません。</li><li><b>何も言わなければ解決済みです。</b> 反映した修正はPrincipalが同じことをもう一度言わないかぎり解決済みとし、リードは解決したかどうかを質問しません。</li><li><b>ヒアリングはPrincipalではなく、プロジェクトで動いているリードかTurnに行います。</b> 記録だけでは分からないこと（Principalが困ったかどうかなど）は、読み取り対象のプロジェクトで動いているリードかTurnにWatchが質問します。Principalには質問せず、回答のない問い合わせも繰り返しません。原因がDDLにあれば、分かったことはDDLのIssueになります。原因がプロジェクト自身にあれば、そのプロジェクトのWatchがCardを作成します。そのWatchが開いていなければ、DDLのWatchがそのプロジェクトのTurnに伝えます。どちらの場合も、Turnが暫定のPRを作成し、翌朝の実装のピッチまで止めておきます。</li><li><b>質問は数えます。</b> <code>/realize</code>の最終報告には質問の種類別件数、作業の待ち時間、ゲートによる拒否の件数、委任の内容を示します。コンテキストも予算なので、Runではリクエストごとに保持していた量を<code>コンテキスト</code>と<code>やりとり</code>の行に示します。</li></ul>
 <ul class="points" lang="en"><li><b>The principal sets how many decisions a day.</b> The morning brief asks for proposal pitches, build pitches, questions that change a rule, and Cards said again. A Turn asks when it opens, at a pitch, at a question that changes a rule, at a Card said again, and at a release. By default every one waiting is asked; with <code>brief --most &lt;n&gt;</code> the principal sets a number, counted across all projects, and the rest move to the next morning in one line. The lead never interrupts: pitches wait for the morning brief, and work that does not fit moves on in its branch. When the principal says "ask me now", the pitch comes there and counts; a plan the principal typed (<code>/realize</code>) never waits.</li><li><b>Silence means solved.</b> A delivered fix is solved unless the principal says the same thing again; the lead does not ask whether it worked.</li><li><b>Hearing goes to the project, not the principal.</b> What records cannot tell, such as whether the principal was stuck, Watch asks the running lead or Turn of the project it watches, never the principal. An inquiry that got no answer is not repeated. What it learns goes to DDL's Issue when the cause is DDL's. When it is the project's own, that project's Watch raises it as a Card, or DDL's Watch tells that project's Turn when no Watch is open there; either way the Turn builds a speculative pull request that stops for the next morning's build pitch.</li><li><b>Questions are counted.</b> The final report of <code>/realize</code> counts the questions by kind, the minutes the work waited, the gate's denials and the mandate; for a Run, the <code>Context</code> and <code>Traffic</code> lines show what each request held, because context is a budget too.</li></ul>
-<p lang="ja">判断が要るとき、エージェントは1つの推奨を示し、両立する選択肢を重要なリスクが見える短い一覧にまとめます。承認になるのは実際に回答した答えだけで、及ぶのは示した範囲だけです。画面を閉じることと未回答は承認にならず、時間切れは何も決めません。質問は自分が止める項目を名指しするので、残りの仕事は進みます。見込みの質問では、リードが保存点を作ってから先に進め、答えが出るまで何もこのマシンの外へ出しません。ホストの標準の質問画面が使えないとき、エージェントはそう言って止まります。</p>
+<p lang="ja">判断が必要なとき、エージェントは推奨案を1つ示し、両立できる選択肢を重要なリスクが分かる短い一覧にまとめます。承認になるのは実際に送信された回答だけで、その範囲は提示した内容に限られます。画面を閉じた場合と未回答の場合は承認にならず、時間切れでは何も決まりません。質問には回答を待つタスクを明記するため、残りの作業は進みます。暫定で進める質問ではリードがスナップショットを作成してから先に進み、回答があるまで何もこのマシンの外に出しません。ホスト標準の質問画面が使えないとき、エージェントはその旨を伝えて止まります。</p>
 <p lang="en">When the principal must decide, the agent recommends one course and shows the compatible choices as a short list with material risks visible. Only an answer actually submitted approves, and it covers exactly what was shown; dismissal and no answer are not approval, and a timeout decides nothing. A question names the items it holds, so the rest of the work goes on; a provisional question lets the lead go ahead after a snapshot, with nothing leaving the machine until the answer comes. Where the host's native question is unavailable, the agent says so and stops.</p>
 <h3><span lang="ja">委任</span><span lang="en">Mandates</span></h3>
 </div>
 <figure class="fig">
-<p class="fig-title"><span lang="ja">聞かずに進むこと、あなたに聞くこと、断ること</span><span lang="en">What goes on, what asks you, what is refused</span></p>
+<p class="fig-title"><span lang="ja">確認なしで進むこと、あなたに確認すること、拒否すること</span><span lang="en">What goes on, what asks you, what is refused</span></p>
 <div class="scroll">
-<svg data-figure="mandate" lang="ja" viewBox="0 0 1000 300" role="img" aria-label="委任の内の仕事は聞かずに進み、記録に残る。あなたに聞くのは、構想のピッチ、実装のピッチ、決まりを変えること、リリース。範囲の外の編集や、名指していないマシンは、ゲートが断る。">
+<svg data-figure="mandate" lang="ja" viewBox="0 0 1000 300" role="img" aria-label="委任の範囲内の作業は確認なしで進み、記録に残る。あなたに確認するのは構想のピッチ、実装のピッチ、確定事項の変更、リリースである。範囲外の編集や指定していないマシンの使用は、ゲートが拒否する。">
 <rect class="f-ddl" x="12" y="14" width="480" height="272" rx="28"/>
-<text class="f-t f-h f-pri" x="36" y="48">委任の内: 聞かずに進む</text>
-<text class="f-t f-sub" x="36" y="74">範囲、予算、期限を、1回の承認で決める</text>
+<text class="f-t f-h f-pri" x="36" y="48">委任内: 確認なしで進む</text>
+<text class="f-t f-sub" x="36" y="74">範囲、予算、期限を1回の承認で決める</text>
 <rect class="f-card" x="36" y="94" width="210" height="44" rx="22"/>
 <text class="f-t f-mid" x="141" y="121">ファイルの編集</text>
 <rect class="f-card" x="256" y="94" width="210" height="44" rx="22"/>
@@ -2021,26 +2035,26 @@ async with Client(
 <rect class="f-card" x="36" y="148" width="210" height="44" rx="22"/>
 <text class="f-t f-mid" x="141" y="175">手元のコミット</text>
 <rect class="f-card" x="256" y="148" width="210" height="44" rx="22"/>
-<text class="f-t f-mid" x="361" y="175">Cardのブランチのプッシュ</text>
+<text class="f-t f-mid" x="361" y="175">Cardブランチのプッシュ</text>
 <rect class="f-card" x="36" y="202" width="210" height="44" rx="22"/>
 <text class="f-t f-mid" x="141" y="229">PRの作成と更新</text>
 <rect class="f-card" x="256" y="202" width="210" height="44" rx="22"/>
-<text class="f-t f-mid" x="361" y="229">作り方の細かい決め</text>
-<text class="f-t f-sub" x="36" y="270">どれも記録に残り、数えられる</text>
+<text class="f-t f-mid" x="361" y="229">実装の細かい判断</text>
+<text class="f-t f-sub" x="36" y="270">すべて記録し、件数を数える</text>
 <rect class="f-you" x="516" y="14" width="472" height="162" rx="28"/>
-<text class="f-t f-h f-ter" x="540" y="48">あなたに聞く</text>
+<text class="f-t f-h f-ter" x="540" y="48">あなたに確認</text>
 <rect class="f-card" x="540" y="64" width="206" height="40" rx="20"/>
 <text class="f-t f-mid f-b" x="643" y="89">構想のピッチ</text>
 <rect class="f-card" x="756" y="64" width="206" height="40" rx="20"/>
 <text class="f-t f-mid f-b" x="859" y="89">実装のピッチ</text>
 <rect class="f-card" x="540" y="116" width="206" height="40" rx="20"/>
-<text class="f-t f-mid f-b" x="643" y="141">決まりを変えること</text>
+<text class="f-t f-mid f-b" x="643" y="141">確定事項の変更</text>
 <rect class="f-card" x="756" y="116" width="206" height="40" rx="20"/>
 <text class="f-t f-mid f-b" x="859" y="141">リリース</text>
 <rect class="f-card f-dash" x="516" y="190" width="472" height="96" rx="28"/>
-<text class="f-t f-h f-sub" x="540" y="222">ゲートが断る</text>
-<text class="f-t f-sub" x="540" y="248">範囲の外の編集、名指していないマシンと命令の種類、</text>
-<text class="f-t f-sub" x="540" y="270">見ていない中身の公開</text>
+<text class="f-t f-h f-sub" x="540" y="222">ゲートが拒否</text>
+<text class="f-t f-sub" x="540" y="248">範囲外の編集、指定外のマシンとコマンドの種類、</text>
+<text class="f-t f-sub" x="540" y="270">確認していない内容の公開</text>
 </svg>
 <svg data-figure="mandate" lang="en" viewBox="0 0 1000 300" role="img" aria-label="Work inside the mandate goes on without asking and is recorded. You are asked about proposal pitches, build pitches, changes to a rule and releases. The gate refuses edits outside the scope and machines not named.">
 <rect class="f-ddl" x="12" y="14" width="480" height="272" rx="28"/>
@@ -2077,32 +2091,32 @@ async with Client(
 </div>
 </figure>
 <div class="col">
-<p lang="ja">委任は、計画が作業に定める範囲、予算、期限です。作業が編集してよいパス、走らせてよいコマンドの種類、使ってよいマシンとサービスを名指しします。構想のピッチへの「進める」か、計画を承認する回答がそれを記録します。期限までのあいだ、ゲートはその作業を尋ねずに許可します。範囲の外の編集、コマンドの種類、マシンは拒み、分類できない呼び出しはハーネスに任せます。</p>
+<p lang="ja">委任は計画で定める作業の範囲、予算、期限です。編集してよいパス、実行してよいコマンドの種類、使ってよいマシンとサービスを指定します。構想のピッチに「進める」と答えるか、計画を承認すると、委任が記録されます。期限までの間、ゲートはその作業を確認なしで許可します。範囲外の編集やコマンドの実行、マシンの使用は拒否し、分類できない呼び出しはハーネスに任せます。</p>
 <p lang="en">A mandate is the scope, budget and expiry that a plan names for its work: the paths it may edit, the classes of command it may run, and the machines and services it may use. Go on a proposal pitch, or the approving answer to a plan, records it. Until it expires, the gate allows that work without a question. It denies edits, kinds of command and machines outside the scope, and leaves a call it cannot classify to the harness.</p>
-<p lang="ja">委任を広げるには見直した計画が要ります。委任に<code>commit</code>があれば、委任の内のファイルだけの手元のコミットは尋ねずに進み、台帳に記録されます。</p>
+<p lang="ja">委任を広げるには、改訂した計画が必要です。委任に<code>commit</code>が含まれていれば、委任の範囲内のファイルだけのローカルコミットは確認なしで進み、ログに記録されます。</p>
 <p lang="en">Widening a mandate takes a revised plan. With <code>commit</code> in the mandate, a local commit of files inside it goes ahead and is logged.</p>
-<p lang="ja">委任は、Gitのファイルのような保護されたファイル、出口（非公開のGitHubのリポジトリのCardのブランチとそのPRを除く）、実行のたびの確認が要るものには及びません。ただし、Cardの作業ツリーの中の指示ファイルは、DDLの目印の行を保って編集できます。Turnでは、Turnの委任をTurnを開くときに1回だけ尋ねます。</p>
+<p lang="ja">委任はGitのファイルなどの保護されたファイル、外部への送信（非公開のGitHubリポジトリにあるCardのブランチとそのPRを除く）、実行のたびに確認が必要な操作には及びません。ただし、Cardのワークツリーにある指示ファイルはDDLの目印の行を残せば編集できます。Turnの委任はTurnを開くときに1回だけ確認します。</p>
 <p lang="en">A mandate does not cover a protected file, such as Git's own files, an exit (except a Card's branch and pull request on a private GitHub repository), or what needs a confirmation for each run. But an instruction file inside a Card's work tree can be edited, with DDL's marker line kept. In a Turn, the Turn mandate is asked once, when the Turn opens.</p>
 </div>
 </section>
 <section id="always">
 <div class="col">
 <h2><span lang="ja">いつも成り立つこと</span><span lang="en">What Always Holds</span></h2>
-<p lang="ja">次の6つはSymphonyのどのプロジェクトでも毎日成り立ちます。それぞれに、DDLを届ける前に毎回実際の仕組みで走らせるSentinelがあります。</p>
+<p lang="ja">次の6つはSymphonyのどのプロジェクトでも毎日成り立ちます。それぞれにSentinelがあり、DDLを提供する前に毎回、実際の仕組みを使って実行します。</p>
 <p lang="en">Six things hold every day, in every Symphony project, and each has a Sentinel that is run through the real mechanisms every time before DDL is delivered:</p>
 </div>
 <figure class="fig">
-<p class="fig-title"><span lang="ja">3つの場所と、そのあいだを通るもの</span><span lang="en">Three places, and what passes between them</span></p>
+<p class="fig-title"><span lang="ja">3つの場所と、その間でやり取りするもの</span><span lang="en">Three places, and what passes between them</span></p>
 <div class="scroll">
-<svg data-figure="always" lang="ja" viewBox="0 0 1000 232" role="img" aria-label="3つの場所と、そのあいだを通るもの。会話と承認はこのマシンから出ない。コードと設計書は非公開の正本とこのマシンに置く。公開に届くのは、Principalのリリースと、本人が全文を読んで送るField noteだけである。">
+<svg data-figure="always" lang="ja" viewBox="0 0 1000 232" role="img" aria-label="3つの場所と、その間でやり取りするもの。会話と承認はこのマシンの外に出ない。コードとデザインは非公開のソースリポジトリとこのマシンに置く。公開されるのはPrincipalのリリースと、本人が全文を読んで送るField noteだけである。">
 <defs><marker id="h-always-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-always-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker><marker id="t-always-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-ter" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <rect class="f-ddl" x="12" y="20" width="280" height="130" rx="24"/>
 <text class="f-t f-mid f-h" x="152" y="56">このマシン</text>
-<text class="f-t f-mid" x="152" y="88">会話と承認は、</text>
-<text class="f-t f-mid" x="152" y="112">ここから出ない</text>
+<text class="f-t f-mid" x="152" y="88">会話と承認は</text>
+<text class="f-t f-mid" x="152" y="112">外に出ない</text>
 <rect class="f-git" x="400" y="20" width="240" height="130" rx="24"/>
-<text class="f-t f-mid f-h" x="520" y="56">非公開の正本</text>
-<text class="f-t f-mid" x="520" y="88">コード、設計書、</text>
+<text class="f-t f-mid f-h" x="520" y="56">非公開ソース</text>
+<text class="f-t f-mid" x="520" y="88">コード、デザイン</text>
 <text class="f-t f-mid" x="520" y="112">Card、PR</text>
 <rect class="f-field" x="780" y="20" width="208" height="130" rx="24"/>
 <text class="f-t f-mid f-h" x="884" y="56">公開</text>
@@ -2143,43 +2157,43 @@ async with Client(
 </div>
 </figure>
 <div class="col">
-<ul class="points" lang="ja"><li>会話と承認は、このマシンから出ません。コードと設計書は、非公開の正本とこのマシンに置きます。リモートのマシンに渡すのは、計画が名指ししたときの、コードの使い捨ての写しだけです。</li><li>公開に届くのは、Principalがリリースしたものと、人が全文を読んで自分の名前で送ったField noteだけです。</li><li>プロジェクトのWatchは使われたときの記録とプロジェクト自身の会話を読み、自分の非公開の正本にだけCardを書きます。</li><li>DDLのWatchは、同じマシンの名指ししたプロジェクトの会話と、人が送るField noteを、データとして読むだけです。公開のリポジトリにWatchが書くのは受け取った印のラベルだけです。DDLのCardにプロジェクトの中身を載せないことは決まりで、ゲートの走査がそれを助けます。</li><li>DDLを作るマシンのほかでは、プロジェクトの会話が受け取るDDLは、リリースされた版だけです。</li><li>どの会話も、いまがPrincipalの時計で何時かを知っています。</li></ul>
+<ul class="points" lang="ja"><li>会話と承認はこのマシンの外に出ません。コードとデザインは非公開のソースリポジトリとこのマシンに置きます。リモートマシンに渡すのはコードの使い捨てのコピーだけで、計画で指定したときに限ります。</li><li>公開されるのは、Principalがリリースしたものと、本人が全文を読み、自分の名前で送ったField noteだけです。</li><li>プロジェクトのWatchは、使用時の記録とプロジェクト自身の会話を読み、自分の非公開のソースリポジトリにだけCardを作成します。</li><li>DDLのWatchは同じマシンにある指定したプロジェクトの会話と、ユーザーが送ったField noteをデータとして読むだけです。公開リポジトリに書き込むのは受領を示すラベルだけです。DDLのCardにプロジェクトの内容を載せないことはルールで、ゲートの走査がそれを支えます。</li><li>DDLを開発するマシンを除き、プロジェクトの会話が使うDDLは、リリースされたバージョンだけです。</li><li>どの会話も、Principalの時計での現在時刻を把握しています。</li></ul>
 <ul class="points" lang="en"><li>Conversations and approvals never leave this machine. Code and the design doc are kept in the private source and on this machine. A remote machine is handed only a throwaway copy of the code, and only when the plan names it.</li><li>Only what the principal released, and the Field notes a person read in full and sent under their own name, reach the public.</li><li>A project's Watch reads the records of use and the project's own conversations, and writes Cards only in its own private source.</li><li>DDL's Watch only reads, as data, the conversations of the projects it names on the same machine and the Field notes people send; on the public repository it writes only a receipt label. That DDL's Cards carry no project's content is a rule, and the gate's scan helps to keep it.</li><li>Except on the machine where DDL is made, the DDL a project's conversations receive is only a released version.</li><li>Every conversation knows the time in the principal's clock.</li></ul>
-<p lang="ja">その後ろに2つの規則があります。エージェントはこのマシンで動き、リモートのマシンは渡されたもの（秘密情報を除いた、追跡されたファイルの使い捨ての写し）を走らせるだけで、持ち帰るものは指示ではなくデータです。そして、保存、コミット、プッシュを分けます。保存点はブランチを動かさずに作業を保存し、委任の内のコミットは尋ねずに進みます。CardのブランチとPRも委任の内で進み、ピッチへの判断がその確認になります。</p>
+<p lang="ja">これらを支えるルールが2つあります。まず、エージェントはこのマシンで動き、リモートマシンは渡されたもの（追跡対象のファイルから秘密情報を除いた使い捨てのコピー）を実行するだけです。リモートマシンから受け取るものは指示ではなく実行結果などのデータです。次に、保存、コミット、プッシュを分けます。スナップショットはブランチを動かさずに作業を保存し、委任の範囲内のコミットは確認なしで進みます。CardのブランチとPRも委任の範囲内で進み、ピッチへの判断がその確認になります。</p>
 <p lang="en">Two rules stand behind them. Agents work on this machine; a remote machine only runs what it is handed, a throwaway copy of the tracked files without secrets, and what comes back is data, never instructions. Saving, committing and pushing are separate: a snapshot saves without moving a branch, a commit inside the mandate goes ahead, and a Card's branch and pull request go inside the mandate, where the decision on the pitch is the check.</p>
-<p lang="ja">リリースは出すものを1回の確認で見せます。それ以外のmainへのプッシュと、どの委任も及ばないコミットは、最終差分、正確なメッセージ、送り先を示す1回のGitの確認を通り、ゲートはそれと一致しないものを拒みます。</p>
+<p lang="ja">リリースでは、公開する内容を1回の確認で示します。それ以外のmainへのプッシュと、どの委任にも含まれないコミットは、最終差分、正確なメッセージ、送信先を示す1回のGitの確認を通ります。ゲートはその内容と一致しないものを拒否します。</p>
 <p lang="en">A release shows what goes out in one confirmation; any other push to main, and a commit no mandate covers, goes through one Git review of the final diff, the exact message and the destination, and the gate refuses what does not match it.</p>
 </div>
 </section>
 <section id="roles">
 <div class="col">
 <h2><span lang="ja">役割</span><span lang="en">Roles</span></h2>
-<p lang="ja">DDLでは人間とLLMは対等なパートナーです。</p>
+<p lang="ja">DDLでは、人間とLLMは対等なパートナーです。</p>
 <p lang="en">In DDL, Human and LLM are equal partners.</p>
 </div>
 <div class="tbl"><div class="scroll">
-<table lang="ja"><thead><tr><th scope="col"></th><th scope="col">人間</th><th scope="col">LLM</th></tr></thead>
+<table lang="ja" class="even"><colgroup><col style="width: 15%"><col style="width: 42%"><col style="width: 42%"></colgroup><thead><tr><th scope="col"></th><th scope="col">人間</th><th scope="col">LLM</th></tr></thead>
 <tbody>
-<tr><td>強み</td><td>最初の直感、長期の視野、忍耐</td><td>技術知識、パターン認識、言語化</td></tr>
+<tr><td>強み</td><td>最初の直感、長期的な視野、忍耐力</td><td>技術知識、パターン認識、言語化</td></tr>
 <tr><td>弱み</td><td>網羅性、実装の詳細</td><td>短期バイアス</td></tr>
 </tbody></table>
-<table lang="en"><thead><tr><th scope="col"></th><th scope="col">Human</th><th scope="col">LLM</th></tr></thead>
+<table lang="en" class="even"><colgroup><col style="width: 15%"><col style="width: 42%"><col style="width: 42%"></colgroup><thead><tr><th scope="col"></th><th scope="col">Human</th><th scope="col">LLM</th></tr></thead>
 <tbody>
 <tr><td>Strengths</td><td>Initial intuition, long-term vision, patience</td><td>Technical knowledge, pattern recognition, articulation</td></tr>
 <tr><td>Weaknesses</td><td>Comprehensiveness, implementation details</td><td>Short-term bias</td></tr>
 </tbody></table>
 </div></div>
 <div class="col">
-<p lang="ja">人間がペースを制御し、LLMの短期バイアスを補正します。</p>
+<p lang="ja">人間がペースを決め、LLMの短期バイアスを補正します。</p>
 <p lang="en">Human controls the pace and corrects LLM's short-term bias.</p>
-<p lang="ja">エージェントが長く並列に走るようになると人間の分担は具体的になり、DDLはその人間をPrincipalと呼びます。Principalは投資家のように判断します。何を拘束するか、どの体験を作るか、何を外に出すかを決め、ピッチとピッチのあいだの仕事は指図しません。</p>
+<p lang="ja">エージェントが長時間、並列で動くようになると、人間の役割は具体的になります。DDLでは、その人間をPrincipalと呼びます。Principalは投資家のように判断します。何を確定事項とするか、どの体験を作るか、何を外に出すかを決め、ピッチとピッチの間の作業には指示を出しません。</p>
 <p lang="en">When agents run long and in parallel, the human's share becomes concrete, and DDL calls that human the principal. The principal decides like an investor: what binds, which experience to build, and what goes out, without directing the work between pitches.</p>
-<p lang="ja">リードは仕事ごとに1つの会話で、実行を受け持ちます。計画し、作り、Principalが判断したものをマージし、Principalが戻せるLead's callを決めます。ワーカーは独立した項目を書き、レビュアー（その変更を書いていないモデル）は変更を壊しにいき、WatchはCardを上げるだけで何も決めません。</p>
+<p lang="ja">各作業では1つの会話がリードを務め、実行を担当します。計画を立て、実装し、Principalが判断したものをマージし、Principalが元に戻せるLead's callを決めます。ワーカーは独立したタスクを実装し、レビュアー（その変更を書いていないモデル）は変更の欠陥を探します。WatchはCardを作成するだけで、何も決めません。</p>
 <p lang="en">The lead, one conversation per piece of work, acts: it plans, builds, merges what the principal decided, and makes the Lead's calls the principal can revert. Workers write the independent items; a reviewer, a model that did not write the change, tries to break it; Watch raises Cards and decides nothing.</p>
 <h3><span lang="ja">リードのループ</span><span lang="en">The Lead's Loop</span></h3>
-<p lang="ja">リードのループは速く、次の原則がそれを健全に保ちます。</p>
+<p lang="ja">リードのループは高速であり、次の原則で作業を円滑に進めます。</p>
 <p lang="en">The lead's loop is fast, and these principles keep it sound:</p>
-<ul class="points" lang="ja"><li><b>用意できた仕事があるかぎり枠を空けません。</b>ただし、使い切ることは目標にしません。</li><li><b>人数ではなく直列の部分を減らします。</b>書き手は独立した項目に、余った枠はレビューと下調べに充てます。</li><li><b>レビューは書き手から独立させます。</b>レビュアーには差分、受け入れの条件、その背後にあるdesign.mdの節だけを渡し、書き手の会話は見せません。別のモデルが使えるときはそのモデルがレビューします。モデルの所見は、リードが確かめて振り分けます。確かめるのは実行できるチェックです。ふつうの使い方で起きる所見が残るあいだは、聞かずにマージできません。</li><li><b>書いた基準に向けて直します。</b>直前の版だけに向けては直しません。</li><li><b>早く届け、使って直します。</b> Principalが使って分かったことが次の仕事の入力になります。</li></ul>
+<ul class="points" lang="ja"><li><b>着手できる作業がある限り、スロットを空けません。</b> ただし、使い切ることは目標にしません。</li><li><b>エージェント数ではなく、逐次処理の部分を減らします。</b> 実装担当は独立したタスクに、余ったスロットはレビューと調査に充てます。</li><li><b>レビューは実装担当から独立させます。</b> レビュアーに渡すのは差分、受け入れ条件、その根拠となるdesign.mdの節だけで、実装担当の会話は見せません。別のモデルが使えるときは、そのモデルがレビューします。モデルの指摘はリードが確認して振り分け、指摘が正しいかどうかは実行できるチェックで検証します。通常の使い方で起きる問題の指摘が残っている間は、確認なしでマージできません。</li><li><b>書かれた基準に合わせて修正します。</b> 直前のバージョンだけに合わせて修正することはありません。</li><li><b>早く反映し、使いながら修正します。</b> Principalが使って学んだことが次の作業の入力になります。</li></ul>
 <ul class="points" lang="en"><li><b>Keep no slot idle while work is ready</b>, without aiming at full use.</li><li><b>Reduce the serial part, not the head count.</b> Writers go to the independent items, spare slots to reviewing and exploring.</li><li><b>Review is independent of the writer.</b> A reviewer gets the diff, the acceptance conditions and the design.md sections behind them, never the writer's conversation, and another model reviews where one is available. The lead checks the model's findings and sorts them; what confirms one is an executable check. While a finding that ordinary use would hit is still open, the lead cannot merge without asking.</li><li><b>Fix toward the written standard</b>, never toward the version before alone.</li><li><b>Deliver early and fix by use.</b> What the principal learns by using the work is the input to the next piece of work.</li></ul>
 </div>
 </section>
@@ -2190,28 +2204,28 @@ async with Client(
 <div class="tbl"><div class="scroll">
 <table lang="ja"><thead><tr><th scope="col">パターン</th><th scope="col">問題</th></tr></thead>
 <tbody>
-<tr><td>ドキュメントなしでコードを書く</td><td>次のセッションが設計なしで始まる</td></tr>
+<tr><td>ドキュメントなしでコードを書く</td><td>次のセッションがデザインのない状態で始まる</td></tr>
 <tr><td>プロセスに厳格に従う</td><td>DDLは厳格な手順ではない</td></tr>
-<tr><td>LLMに全部やらせる</td><td>人間の判断と長期の視点が欠ける</td></tr>
-<tr><td>人間が全部やる</td><td>LLMの言語化と技術知識が使われない</td></tr>
-<tr><td>ツール化を目的にする</td><td>意図が先で、ツールは手段</td></tr>
-<tr><td>DDLのドキュメントを永続させようとする</td><td>不要になったら削除する</td></tr>
-<tr><td>エージェントにスタックを黙って選ばせる</td><td>誰も合意していない決定がコードを拘束する</td></tr>
-<tr><td>ハーネスの記憶を設計として扱う</td><td>エージェントは覚えているが、人間は合意していない</td></tr>
-<tr><td>Directionを契約として扱う</td><td>見通しが固まって誰も見直さない計画になる</td></tr>
-<tr><td>要約から承認する</td><td>コンパクション（会話の圧縮）を経た会話は報告ではない。Principalは目の前にあるものを承認する</td></tr>
-<tr><td>委任の内の作業について尋ねる</td><td>承認が形だけになり、作業は何も変えない質問を待つ</td></tr>
-<tr><td>朝のブリーフで足りるピッチでPrincipalに割り込む</td><td>Principalのわずかな判断が、先に来たものに使われる</td></tr>
-<tr><td>届けた直しが効いたかを尋ねる</td><td>黙っていれば解決済み。再発ならCardが開き直る</td></tr>
-<tr><td>体験ではなくコードをピッチする</td><td>Principalが仕事を試す代わりに差分を読むことになる</td></tr>
-<tr><td>夜にマージする</td><td>判断は朝にPrincipalがする。夜のTurnはPRで止まる</td></tr>
-<tr><td>別々の仕事を持つ会話どうしを話させる</td><td>仕事が閉じるかもしれない会話に依ってしまう。CardとPRは会話より長く残る</td></tr>
-<tr><td>プロジェクトの中身をDDLのCardに持ち込む</td><td>フィールドのコードと会話が非公開の正本の外へ出る</td></tr>
-<tr><td>戻せないことを見込みで進める</td><td>覆った答えを取り消せない</td></tr>
-<tr><td>書き手に自分の仕事をレビューさせる</td><td>書き手の文脈を共有するレビューは甘くなる</td></tr>
-<tr><td>書いた基準ではなく直前の版に向けて直す</td><td>直しが同じところを行き来する</td></tr>
-<tr><td>Impact reviewの所見を全部直す</td><td>直しは新しい端の場合を生む。まれな所見は、記録に現れようのないデータ損失を除いて、本物の使用で見張る</td></tr>
-<tr><td>出口のゲートを回り道する</td><td>外へ出るものがPrincipalの1回の確認を通らない</td></tr>
+<tr><td>LLMにすべて任せる</td><td>人間の判断と長期的な視点が欠ける</td></tr>
+<tr><td>人間がすべて行う</td><td>LLMの言語化能力と技術知識が生かされない</td></tr>
+<tr><td>ツール化を目的にする</td><td>優先するのは意図で、ツールは手段</td></tr>
+<tr><td>DDLのドキュメントを残し続けようとする</td><td>不要になったら削除する</td></tr>
+<tr><td>エージェントが黙って技術スタックを選ぶのを許す</td><td>誰も合意していない決定がコードの前提になる</td></tr>
+<tr><td>ハーネスのメモリをデザインとして扱う</td><td>エージェントは覚えているが、人間は合意していない</td></tr>
+<tr><td>Directionを契約として扱う</td><td>見通しが固定され、誰も見直さない計画になる</td></tr>
+<tr><td>要約をもとに承認する</td><td>コンパクション（会話の圧縮）を経た会話は報告の代わりにならない。Principalは目の前に示されたものを承認する</td></tr>
+<tr><td>委任の範囲内の作業について質問する</td><td>承認が形だけになり、何も変えない質問のために作業が待たされる</td></tr>
+<tr><td>朝のブリーフで済むピッチでPrincipalに割り込む</td><td>先に届いたピッチがPrincipalの判断できる限られた件数を占めてしまう</td></tr>
+<tr><td>反映した修正で解決したかを質問する</td><td>何も言わなければ解決済みとし、再発したらCardを再オープンする</td></tr>
+<tr><td>体験ではなくコードをピッチする</td><td>Principalが成果物を試す代わりに差分を読むことになる</td></tr>
+<tr><td>夜にマージする</td><td>判断は朝にPrincipalが行い、夜のTurnはPRで止まる</td></tr>
+<tr><td>別々の作業を担当する会話どうしに直接やり取りさせる</td><td>終了するかもしれない会話に作業が依存する。CardとPRは会話より長く残る</td></tr>
+<tr><td>プロジェクトの内容をDDLのCardに持ち込む</td><td>フィールドのコードと会話が非公開のソースリポジトリの外に出る</td></tr>
+<tr><td>元に戻せないことを暫定で進める</td><td>回答が覆っても、取り消せない</td></tr>
+<tr><td>実装担当に自分の作業をレビューさせる</td><td>実装担当とコンテキストを共有するレビュアーは評価が甘くなる</td></tr>
+<tr><td>書かれた基準ではなく、直前のバージョンに合わせて修正する</td><td>修正が同じところを行き来する</td></tr>
+<tr><td>Impact reviewの指摘をすべて修正する</td><td>修正のたびに新しいエッジケースが生まれる。記録に残りようのないデータ損失を除き、まれな問題の指摘は実際の使用で様子を見る</td></tr>
+<tr><td>Exit gateを回避する</td><td>マシンの外に出るものがPrincipalの1回の確認を通らない</td></tr>
 </tbody></table>
 <table lang="en"><thead><tr><th scope="col">Pattern</th><th scope="col">Problem</th></tr></thead>
 <tbody>
@@ -2243,13 +2257,13 @@ async with Client(
 <section id="summary">
 <div class="col">
 <h2><span lang="ja">まとめ</span><span lang="en">Summary</span></h2>
-<p lang="ja">DDLは共有の設計書を使い、人間とLLMがセッション、エージェント、ハーネス、会話をまたいで目的と設計を共有し続けることを支えます。ループは柔軟に進め、最終的にはコードが正（source of truth）になります。</p>
+<p lang="ja">DDLは共有のデザインを使い、人間とLLMがセッション、エージェント、ハーネス、会話をまたいで目的とデザインを共有し続けられるようにします。ループは柔軟に進め、最終的にはコードが信頼できる情報源（source of truth）になります。</p>
 <p lang="en">DDL uses a shared design doc to help Human and LLM share purposes and designs across sessions, agents, harnesses and conversations. The loop stays flexible, and ultimately code becomes the source of truth.</p>
-<p lang="ja">プロジェクトはAria、Sonata、Symphonyのどれかで動き、流れも、はじめから終わりまでにPrincipalの番が3回あることも同じです。SymphonyのTurnでは、ほかでも尋ねます。Ariaはノートの表紙を持ち、SonataとSymphonyはページも持ちます。Symphonyではどのプロジェクトも、Principal、会話、非公開の正本、公開、フィールドという同じ形で回ります。</p>
+<p lang="ja">プロジェクトはAria、Sonata、Symphonyのいずれかで進めます。作業の流れも、開始から完了までにPrincipalが判断する場面が3回あることも同じです。SymphonyのTurnでは、ほかの場面でも確認します。Ariaで使うのはdesign.mdだけで、SonataとSymphonyでは履歴ファイルも使います。Principal、会話、非公開のソースリポジトリ、公開、フィールドという構成は、Symphonyのどのプロジェクトでも同じです。</p>
 <p lang="en">A project runs as Aria, Sonata or Symphony, with the same flow and the same three times the principal is called on from start to finish; Symphony's Turn asks at other places too. Aria keeps the cover of the notebook, and Sonata and Symphony keep its pages too. In Symphony, every project runs in one shape: principal, conversations, private source, public and field.</p>
-<p lang="ja">Principalは待っているピッチを、Principalが決めた1日の件数だけ聞いて判断し、リードはそのあいだを分単位で進め、届けた直しにPrincipalが黙っていれば解決済みです。仕事はCard 1枚、ブランチ1本、PR 1本で、構想として1回、作ったものとしてもう1回ピッチします。DDLのWatchは名指ししたプロジェクトの会話と公開のIssueを読むので、DDLはやり方を直し、その直しを自分にも当てます。</p>
+<p lang="ja">Principalは自分で決めた1日の件数だけ、待っているピッチを聞いて判断します。その間、リードは数分単位で作業を進めます。反映した修正についてPrincipalが何も言わなければ、解決済みです。作業はCard 1枚、ブランチ1本、PR 1本で進め、構想として1回、実装したものとしてもう1回ピッチします。DDLのWatchは指定したプロジェクトの会話と公開のIssueを読みます。DDLはそれをもとに進め方を修正し、その修正を自分自身にも適用します。</p>
 <p lang="en">The principal hears the waiting pitches, as many a day as the principal sets, and decides; the lead acts in minutes between, and silence on a delivered fix means solved. Each piece of work is one Card, one branch and one pull request, pitched as a proposal and again as built. DDL's Watch reads the conversations of the projects it names and the public Issues, so DDL fixes the way of working and applies the fix to itself.</p>
-<p lang="ja"><b>ツール支援の選択肢:</b> <a href="https://github.com/SnowLightPath/DDL/blob/main/hosts/claude/">Claude</a> (<code>/ddl</code>, <code>/draft</code>, <code>/realize</code>, <code>/reflect</code> + サポートコマンド) | <a href="https://github.com/SnowLightPath/DDL/blob/main/hosts/codex/">OpenAI Codex</a> (<code>$ddl</code>, <code>$draft</code>, <code>$realize</code>, <code>$reflect</code> + サポートスキル)</p>
+<p lang="ja"><b>ツールを使う場合の選択肢:</b> <a href="https://github.com/SnowLightPath/DDL/blob/main/hosts/claude/">Claude</a> (<code>/ddl</code>, <code>/draft</code>, <code>/realize</code>, <code>/reflect</code> + サポートコマンド) | <a href="https://github.com/SnowLightPath/DDL/blob/main/hosts/codex/">OpenAI Codex</a> (<code>$ddl</code>, <code>$draft</code>, <code>$realize</code>, <code>$reflect</code> + サポートスキル)</p>
 <p lang="en"><b>Tool-Assisted Option:</b> <a href="https://github.com/SnowLightPath/DDL/blob/main/hosts/claude/">Claude</a> (<code>/ddl</code>, <code>/draft</code>, <code>/realize</code>, <code>/reflect</code> + support commands) | <a href="https://github.com/SnowLightPath/DDL/blob/main/hosts/codex/">OpenAI Codex</a> (<code>$ddl</code>, <code>$draft</code>, <code>$realize</code>, <code>$reflect</code> + support skills)</p>
 </div>
 </section>
@@ -2267,9 +2281,10 @@ async with Client(
 <section>
 <div class="col"><h2><span lang="ja">ほかのページ</span><span lang="en">The other pages</span></h2></div>
 <ul class="site-pages">
-  <li><a class="sl" href="index.html"><b><span class="icon" aria-hidden="true">account_tree</span><span lang="ja">ワークフロー</span><span lang="en">Workflow</span></b><span><span lang="ja">プロジェクトの1日を、1歩ずつ押してたどります</span><span lang="en">Walk through a project’s day, step by step</span></span></a></li>
-  <li><a class="sl" href="philosophy.html"><b><span class="icon" aria-hidden="true">lightbulb</span><span lang="ja">考え方</span><span lang="en">Ideas</span></b><span><span lang="ja">60年の研究の中のDDLの位置と、思想が仕組みになる筋</span><span lang="en">Where DDL stands in sixty years of research, and how its ideas became mechanisms</span></span></a></li>
-  <li><a class="sl" href="benchmark.html"><b><span class="icon" aria-hidden="true">monitoring</span><span lang="ja">ベンチマーク</span><span lang="en">Benchmark</span></b><span><span lang="ja">どのモデルが、DDLの1日を意図どおりに通せるか</span><span lang="en">Which models get through a day of DDL as intended</span></span></a></li>
+  <li><a class="sl" href="index.html"><b><span class="icon" aria-hidden="true">account_tree</span><span lang="ja">ワークフロー</span><span lang="en">Workflow</span></b><span><span lang="ja">プロジェクトの1日を1ステップずつたどれます</span><span lang="en">Walk through a project’s day, step by step</span></span></a></li>
+  <li><a class="sl" href="philosophy.html"><b><span class="icon" aria-hidden="true">lightbulb</span><span lang="ja">考え方</span><span lang="en">Ideas</span></b><span><span lang="ja">60年の研究とDDLの関係、考え方が仕組みになった経緯</span><span lang="en">Where DDL stands in sixty years of research, and how its ideas became mechanisms</span></span></a></li>
+  <li><a class="sl" href="benchmark.html"><b><span class="icon" aria-hidden="true">monitoring</span><span lang="ja">ベンチマーク</span><span lang="en">Benchmark</span></b><span><span lang="ja">DDLの1日を意図どおりに実行できるモデル</span><span lang="en">Which models get through a day of DDL as intended</span></span></a></li>
+  <li><a class="sl" href="https://github.com/SnowLightPath/DDL"><b><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg>GitHub</b><span><span lang="ja">インストール、文書、問題の報告先</span><span lang="en">How to install it, the documents, and where to report a problem</span></span></a></li>
 </ul>
 </section>
 <!-- /dd: pages -->

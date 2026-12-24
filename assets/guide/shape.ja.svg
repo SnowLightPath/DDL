@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 388" width="1032" height="388" lang="ja" role="img" data-figure="shape">
-<title>同じ形が2段に入れ子になる図。上はプロジェクト、下はDDL。どちらもPrincipal、会話、非公開の正本、公開、フィールドの順に回り、Watchがフィールドを読んでCardを上げる。プロジェクトの会話の記録とField noteがDDLのフィールドになり、DDLのリリースした版がプロジェクトの会話に届く。</title>
+<title>同じ構成が2階層で入れ子になる図。上はプロジェクト、下はDDL。どちらもPrincipal、会話、非公開のソースリポジトリ、公開、フィールドの順につながり、Watchがフィールドを読んでCardを作成する。プロジェクトの会話の記録とField noteがDDLのフィールドになり、DDLがリリースしたバージョンがプロジェクトの会話に反映される。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -51,8 +51,8 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid f-sub" x="346" y="102">Turn、Draft、Stage、Watch</text>
 <path class="f-l" d="M231 84 H243" marker-end="url(#h-shape-ja)"/>
 <rect class="f-git" x="472" y="48" width="180" height="72" rx="16"/>
-<text class="f-t f-mid f-h" x="562" y="80">非公開の正本</text>
-<text class="f-t f-mid f-sub" x="562" y="102">コード、設計書、Card</text>
+<text class="f-t f-mid f-h" x="562" y="80">非公開ソース</text>
+<text class="f-t f-mid f-sub" x="562" y="102">コード、デザイン、Card</text>
 <path class="f-l" d="M449 84 H469" marker-end="url(#h-shape-ja)"/>
 <rect class="f-git" x="678" y="48" width="130" height="72" rx="16"/>
 <text class="f-t f-mid f-h" x="743" y="80">公開</text>
@@ -60,7 +60,7 @@ fill: var(--md-sys-color-on-surface);
 <path class="f-l" d="M655 84 H675" marker-end="url(#h-shape-ja)"/>
 <rect class="f-field" x="830" y="48" width="158" height="72" rx="16"/>
 <text class="f-t f-mid f-h" x="909" y="80">フィールド</text>
-<text class="f-t f-mid f-sub" x="909" y="102">製品が使われる所</text>
+<text class="f-t f-mid f-sub" x="909" y="102">製品を使う場所</text>
 <path class="f-l" d="M811 84 H827" marker-end="url(#h-shape-ja)"/>
 <text class="f-t f-h f-pri" x="12" y="268">DDL</text>
 <rect class="f-you" x="118" y="234" width="110" height="72" rx="16"/>
@@ -71,8 +71,8 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid f-sub" x="346" y="288">DDLの会話</text>
 <path class="f-l" d="M231 270 H243" marker-end="url(#h-shape-ja)"/>
 <rect class="f-git" x="472" y="234" width="180" height="72" rx="16"/>
-<text class="f-t f-mid f-h" x="562" y="266">非公開の正本</text>
-<text class="f-t f-mid f-sub" x="562" y="288">DDLの正本</text>
+<text class="f-t f-mid f-h" x="562" y="266">非公開ソース</text>
+<text class="f-t f-mid f-sub" x="562" y="288">DDL本体</text>
 <path class="f-l" d="M449 270 H469" marker-end="url(#h-shape-ja)"/>
 <rect class="f-git" x="678" y="234" width="130" height="72" rx="16"/>
 <text class="f-t f-mid f-h" x="743" y="266">公開</text>
@@ -83,11 +83,11 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid f-sub" x="909" y="288">プロジェクトの会話</text>
 <path class="f-l" d="M811 270 H827" marker-end="url(#h-shape-ja)"/>
 <path class="f-l f-dash" d="M909 46 V 22 H346 V 44" marker-end="url(#h-shape-ja)"/>
-<text class="f-t f-mid f-sub" x="620" y="16">Watchが読み、Cardを上げる</text>
+<text class="f-t f-mid f-sub" x="620" y="16">Watchが読み、Cardを作成</text>
 <path class="f-l f-dash" d="M909 308 V 334 H346 V 310" marker-end="url(#h-shape-ja)"/>
-<text class="f-t f-mid f-sub" x="620" y="352">DDLのWatchが読み、Cardを上げる</text>
+<text class="f-t f-mid f-sub" x="620" y="352">DDLのWatchが読み、Cardを作成</text>
 <path class="f-l-ter" d="M380 124 V 158 H909 V 230" marker-end="url(#t-shape-ja)"/>
 <text class="f-t f-mid f-ter" x="640" y="150">会話の記録、Field note</text>
 <path class="f-l-pri" d="M743 232 V 196 H310 V 124" marker-end="url(#p-shape-ja)"/>
-<text class="f-t f-mid f-pri" x="530" y="188">リリースした版が届く</text>
+<text class="f-t f-mid f-pri" x="530" y="188">リリース版を反映</text>
 </svg>

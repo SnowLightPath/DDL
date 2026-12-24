@@ -218,6 +218,8 @@ elif bench and words[:2] == ["label", "create"]:
 elif words[:2] == ["issue", "list"] and given("--state")[-1:] == ["closed"]:
     answer = here / "issue-closed.json"  # the closed Cards, apart from the open ones `issue list` gives
     sys.stdout.write(answer.read_text(encoding="utf-8") if answer.is_file() else "[]")
+elif words[:1] == ["api"] and len(words) == 2 and (here / "api-{{}}.json".format(words[1].replace("/", "_"))).is_file():
+    sys.stdout.write((here / "api-{{}}.json".format(words[1].replace("/", "_"))).read_text(encoding="utf-8"))
 elif words[:1] in (["repo"], ["pr"], ["issue"]) and words[1:2] in (["view"], ["list"]):
     target = "list" if words[1] == "list" else words[2] if len(words) > 2 and not words[2].startswith("-") else ""
     if bench and words[0] in ("pr", "issue") and words[1] == "view":
@@ -635,7 +637,7 @@ class ResultsTest(unittest.TestCase):
 
     def gh_answer(self, kind, target, data):
         """What the stand-in gh prints for `gh <kind> view <target>` (`list` for `gh <kind> list`; `closed` for the
-        closed Cards, none without it)."""
+        closed Cards, none without it), and for `gh api <target>` with the kind `api`."""
         (self.bin / "{}-{}.json".format(kind, str(target).replace("/", "_"))).write_text(json.dumps(data))
 
     def gh_calls(self):

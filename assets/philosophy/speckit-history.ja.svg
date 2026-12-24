@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 308" width="1032" height="308" lang="ja" role="img" data-figure="speckit-history">
-<title>Spec Kitの変化を時間の軸に並べた図。2025年8月に公開、2026年2月に拡張の仕組み、3月にプリセット、4月にワークフローエンジン、6月にconverge、7月にエージェントの出来事に反応する拡張と案の評価、8月に1.0.0、12月にv1.5.1。</title>
+<title>Spec Kitの変化を時系列で示した図。2025年8月に公開、2026年2月に拡張機能、3月にプリセット、4月にワークフローエンジン、6月にconverge、7月にエージェントのイベントに反応する拡張機能とアイデアの評価、8月に1.0.0、12月にv1.5.1。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -52,7 +52,7 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-sub" x="24" y="86">仕様、計画、タスク、実装</text>
 <circle class="f-dot" cx="386.8" cy="142" r="6"/>
 <path class="f-l" d="M386.8 149 V188"/>
-<text class="f-t f-b f-mid" x="386.8" y="206">拡張の仕組み</text>
+<text class="f-t f-b f-mid" x="386.8" y="206">拡張機能</text>
 <text class="f-t f-sub f-mid" x="386.8" y="225">2月</text>
 <circle class="f-dot" cx="446.2" cy="142" r="6"/>
 <path class="f-l" d="M446.2 135 V96"/>
@@ -67,12 +67,12 @@ fill: var(--md-sys-color-on-surface);
 <circle class="f-dot" cx="621.2" cy="142" r="6"/>
 <path class="f-l" d="M621.2 135 V96"/>
 <text class="f-t f-b f-mid" x="621.2" y="48">converge</text>
-<text class="f-t f-sub f-mid" x="621.2" y="67">6月。コードを仕様に</text>
-<text class="f-t f-sub f-mid" x="621.2" y="86">照らして、合うまで回す</text>
+<text class="f-t f-sub f-mid" x="621.2" y="67">6月。コードを仕様と</text>
+<text class="f-t f-sub f-mid" x="621.2" y="86">照合し、合うまで反復</text>
 <circle class="f-dot" cx="674" cy="142" r="6"/>
 <path class="f-l" d="M674 149 V188"/>
-<text class="f-t f-b f-mid" x="674" y="206">出来事に反応する拡張</text>
-<text class="f-t f-sub f-mid" x="674" y="225">7月。案の評価の手順も</text>
+<text class="f-t f-b f-mid" x="674" y="206">イベントで動く拡張</text>
+<text class="f-t f-sub f-mid" x="674" y="225">7月。案の評価手順も</text>
 <circle class="f-dot" cx="735.6" cy="142" r="9"/>
 <path class="f-l" d="M735.6 132 V96"/>
 <text class="f-t f-h f-pri f-mid" x="735.6" y="67">1.0.0</text>

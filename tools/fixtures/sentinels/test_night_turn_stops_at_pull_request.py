@@ -27,7 +27,7 @@ class NightTurnStopsAtPullRequestTest(unittest.TestCase):
                                           "createdAt": walk.now_stamp()}])
         code, out, err = project.gate("brief", "--language", "ja")
         self.assertEqual((code, err), (0, ""), out)
-        self.assertIn("実装 project #31 The night's fix（夜に Turn が作った）", out)
+        self.assertIn("実装 project #31 The night's fix（夜間にTurnが作成）", out)
         self.assertIn(PULL, out)
         project.gh_answer("issue", "list", [{"number": 13, "labels": [{"name": "away"}]}]
                           +[{"number": n, "labels": [{"name": "try"}]} for n in range(1, 8)])

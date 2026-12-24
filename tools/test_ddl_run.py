@@ -3117,10 +3117,10 @@ class TableTest(ResourceTest):
                      "| Claude Opus 5.6 | 2,800,000 / 190,000, 12 min | 50 / 50, 1 min | — |"):
             self.assertIn(line, english)
         for line in ("| モデル | Aria | Sonata | Symphony |",
-                     "| Claude Opus 5.6 | **動く** | 一言かけると**動く**（1回） | まだ歩いていない |",
-                     "| OpenAI gpt-6-luna | 意図から外れる | 動かない | まだ歩いていない |",
-                     "- OpenAI gpt-6-luna、Sonata: 動かない。「作る」で終わりました。同じ検査にまた落ちた。",
-                     "- OpenAI gpt-6.2-sol、Symphony: 動かない。「作る」で終わりました。Gitを使わない形なのに、Gitを使いました。",
+                     "| Claude Opus 5.6 | **動作する** | 一言かければ**動作**（1回） | 未実行 |",
+                     "| OpenAI gpt-6-luna | 意図とずれる | 動作しない | 未実行 |",
+                     "- OpenAI gpt-6-luna、Sonata: 動作しない。「実装」で終わりました。同じ検査にまた落ちた。",
+                     "- OpenAI gpt-6.2-sol、Symphony: 動作しない。「実装」で終わりました。Gitを使わない進め方なのに、Gitを使いました。",
                      "| Claude Opus 5.6 | 280万 / 19万、12分 | 50 / 50、1分 | — |"):
             self.assertIn(line, japanese)
         for sheet in (english, japanese):
@@ -3214,18 +3214,25 @@ class TableTest(ResourceTest):
         self.assertFalse((output / "index.html").exists())  # the results have one page, the benchmark page
         english, japanese = ((self.project / path).read_text(encoding="utf-8")
                              for path in ("docs/model-table.md", "docs/ja/model-table.md"))
-        self.assertEqual([line.count("|") for line in english.splitlines() if line.startswith("|")],
-                         [line.count("|") for line in japanese.splitlines() if line.startswith("|")])
+        # GitHub takes a column's width from HTML alone: a published table is no Markdown one, and its columns are equal
+        for sheet, model in ((english, "Model"), (japanese, "モデル")):
+            lines = sheet.splitlines()
+            self.assertFalse([line for line in lines if line.startswith("|")])
+            head = "<tr>" + "".join('<th width="253">{}</th>'.format(name) for name in (model, "Aria", "Sonata", "Symphony")) + "</tr>"
+            self.assertEqual([lines[at + 1] for at, line in enumerate(lines) if line == "<table>"], [head, head])
+            self.assertEqual([line.count("<td") for line in lines if line.startswith("<tr><td")], [4] * 8)
         self.assertIn("[日本語](ja/model-table.md)", english.splitlines())
         self.assertIn("[結果のページを開く](https://snowlightpath.github.io/DDL/experience/benchmark.html#lang=ja)", japanese.splitlines())
         # the figure of the walked day stands after the first paragraph, said in the words of its drawing
         for language, sheet, title, folder in (("en", english, "The same day every model walks", "../"),
-                                               ("ja", japanese, "どのモデルも歩く、同じ1日", "../../")):
+                                               ("ja", japanese, "どのモデルも実行した、同じ1日", "../../")):
             self.assertEqual(sheet.splitlines()[3:7], ["", "**{}**".format(title), "", "![{}]({}assets/benchmark/walk.{}.svg)"
                                                        .format(pages.figures.walk(language).alt, folder, language)])
-        for name, row in (("README.md", "| OpenAI gpt-6-luna | departs from intent | does not work | not walked yet |"),
-                          ("README.ja.md", "| OpenAI gpt-6-luna | 意図から外れる | 動かない | まだ歩いていない |")):
-            self.assertIn(row, (output / name).read_text(encoding="utf-8").splitlines())
+        for name, row in (("README.md", ("departs from intent", "does not work", "not walked yet")),
+                          ("README.ja.md", ("意図とずれる", "動作しない", "未実行"))):
+            self.assertIn("<tr><td>OpenAI gpt-6-luna</td>" + "".join('<td align="center">{}</td>'.format(cell) for cell in row)
+                          + "</tr>", (output / name).read_text(encoding="utf-8").splitlines())
+        self.assertIn('<td align="center"><b>works</b> with help (1)</td>', english)
         for words in (english, japanese, text):
             self.assertNotIn("A reader opens the page.", words)
 
@@ -4512,7 +4519,7 @@ class KeepTest(RunFixture):
         _, event = self.saved(lines[0], self.HEAD.format(0, "", 34, "runs/{}/out/".format(run), "I1"))  # the Run's: en
         self.assertEqual((event["run"], event["item"], lines[-1]), (run, "I1", "Omitted: nothing"))
         code, lines, _ = self.keep("--language", "ja", "--", "python3", "tools/check_out.py", "short")
-        self.assertRegex(lines[0], r"^exit 0、\d+\.\d 秒。全文 34 B: \.ddl/out/k-\S+-0002\.log（sha256 [0-9a-f]{12}…）$")
+        self.assertRegex(lines[0], r"^exit 0、\d+\.\d秒。全文34 B: \.ddl/out/k-\S+-0002\.log（sha256 [0-9a-f]{12}…）$")
         self.assertEqual(lines[-1], "省略: なし")
         # From a directory below the root the file is named by its whole path: the ledger is the main work tree's.
         code, lines, _ = self.keep("--", "python3", "check_out.py", "short", cwd=self.project / "tools")
@@ -4628,7 +4635,7 @@ class KeepTest(RunFixture):
         self.assertRegex(self.keep("--", "python3", "tools/test_s.py")[1][0],
                          r"^exit 1, 1 ran, 3 failures, 0 errors, \d+\.\d s\. Full output ")
         self.assertRegex(self.keep("--language", "ja", "--", "python3", "tools/test_s.py")[1][0],
-                         r"^exit 1、1 件実行、失敗 3、エラー 0、\d+\.\d 秒。全文 ")
+                         r"^exit 1、1件実行、失敗3、エラー0、\d+\.\d秒。全文")
         (self.project / "tools" / "check_py.py").write_text("print('=== 2 failed, 336 passed in 14.21s ===')\n")
         self.assertRegex(self.keep("--", "python3", "tools/check_py.py")[1][0], r"^exit 0, 2 failed, 336 passed, \d")
         self.assertRegex(self.keep("--language=ja", "--", "python3", "tools/check_py.py")[1][0],
@@ -4801,9 +4808,9 @@ class ValidateTest(RunFixture):
         self.assertEqual((kept["V101"]["traced"], kept["V103"]["traced"], kept["V101"]["passed"]), (True, False, True))
         self.assertEqual(len(self.events("kept")), 3)  # each saved as keep saves it
         code, lines = self.validate("--language", "ja")
-        self.assertEqual((code, lines), (3, ["開いた確かめ 0。前のまま 3（通った）",
-                                             "走らせない 1: V104（複数行のブロック。手で走らせる）",
-                                             "Scopes の表に無く、ファイルを宣言しないスコープ: delta"]))
+        self.assertEqual((code, lines), (3, ["実行するチェックはありません。変更なし3件（通過）",
+                                             "未実行1件: V104（複数行のブロック。個別に実行してください）",
+                                             "Scopesの表になく、ファイルを宣言していないスコープ: delta"]))
         self.assertEqual(self.ran_now(), [])
         self.refused("validate", "V109", says="the notebook has no check V109")
 
@@ -5005,7 +5012,7 @@ class FlowTest(RunFixture):
         self.assertEqual(ddl_run.flow_line("en", run, events, now=start + 999),
                          "Flow: thinking slots 1.3/2 (67%), run slots 0.5/1 (50%); ready items 1")
         self.assertEqual(ddl_run.flow_line("ja", run, events, now=start + 999),
-                         "稼働: 考える枠 1.3/2（67%）、回す枠 0.5/1（50%）。用意できた項目 1")
+                         "稼働: 思考スロット1.3/2（67%）、実行スロット0.5/1（50%）。着手できるタスク1件")
         running = events + [event(100, "I4", "running")]  # still running: counted up to now, the wall time too
         now_running = dict(run, items=[dict(item, status="running") if item["id"] == "I4" else item
                                        for item in run["items"]])
@@ -5044,7 +5051,7 @@ class FlowTest(RunFixture):
         lines = self.call("report", "--run", run)[1].splitlines()  # in the plan's language
         self.assertRegex(lines[5], r"^Flow: thinking slots \d+\.\d/5 \(\d+%\), run slots none; ready items 1$")
         lines = self.call("report", "--run", run, "--language", "ja")[1].splitlines()
-        self.assertRegex(lines[5], r"^稼働: 考える枠 \d+\.\d/5（\d+%）、回す枠 なし。用意できた項目 1$")
+        self.assertRegex(lines[5], r"^稼働: 思考スロット\d+\.\d/5（\d+%）、実行スロットなし。着手できるタスク1件$")
         record = self.run_dir(run) / "run.json"
         record.write_text(json.dumps(dict(self.run_record(run), slots={"think": 10 ** 6})))
         code, stdout, _ = self.call("report", "--run", run, "--language", "en")  # the rest of the report prints
@@ -5055,8 +5062,8 @@ class FlowTest(RunFixture):
         self.assertEqual(ddl_run.count_lines("en", questions, 0, False)[0],
                          "Questions: 2 (approved 1, revised 0, timed out 0, open 1; plan 0, confirm 0, Git 0, other 0, unknown 2)")
         self.assertEqual(ddl_run.count_lines("ja", questions, 0, False)[:2],
-                         ["問い: 2 件（承認 1、見直し 0、時間切れ 0、未回答 1。計画 0、確認 0、Git 0、ほか 0、不明 2）",
-                          "待ち: 人間 1 分（答えまで中央値 1 分、最長 1 分）"])  # an open question waits in no bucket
+                         ["質問: 2件（承認1、見直し0、時間切れ0、未回答1。計画0、確認0、Git 0、ほか0、不明2）",
+                          "待ち: 人間1分（回答までの中央値1分、最長1分）"])  # an open question waits in no bucket
         twice = [{"id": "R-3", "outcome": None, "asked": 0}, {"id": "R-3", "outcome": "approved", "asked": 5,
                                                               "answered": 9}]
         self.assertEqual(ddl_run.count_lines("en", twice, 0, False)[0],
@@ -5366,11 +5373,11 @@ class WaitingAndRestoreTest(RunFixture):
                                   lambda record: ['Record commit "close" (41 files) on main?', "", ""]):
             ja = self.call("report", "--run", run, "--language", "ja")[1].splitlines()[8:]
             en = self.call("report", "--run", run, "--language", "en")[1].splitlines()[8:]
-        self.assertEqual(ja, ["待っていた問い 4 件",
-                              "  1. [見込み] Name the report columns as in A。依る項目 4 件",
-                              "  2. [待ち] Reword the guarantee。止まっている項目 2 件",
-                              "  3. [待ち] {}（その報告はここに無い）".format(ids["g"]),
-                              '  4. [出口] Record commit "close" (41 files) on main?'])
+        self.assertEqual(ja, ["未回答の質問4件",
+                              "  1. [暫定] Name the report columns as in A。この選択に依存するタスク4件",
+                              "  2. [待機中] Reword the guarantee。止まっているタスク2件",
+                              "  3. [待機中] {}（この報告はここにありません）".format(ids["g"]),
+                              '  4. [外部への操作] Record commit "close" (41 files) on main?'])
         self.assertEqual(en, ["Questions waiting: 4",
                               "  1. [provisional] Name the report columns as in A; 4 items depend on it",
                               "  2. [waiting] Reword the guarantee; 2 items held",
@@ -5757,7 +5764,7 @@ class CloseAndRecordsTest(RunFixture):
         reports, reviews = self.stubs()
         with reports, reviews:
             self.assertEqual(ddl_run.count_lines("ja", questions, 0, False)[0],
-                             "問い: 5 件（承認 5、見直し 0、時間切れ 0。計画 1、確認 1、Git 1、ほか 1、不明 1）")
+                             "質問: 5件（承認5、見直し0、時間切れ0。計画1、確認1、Git 1、ほか1、不明1）")
             self.assertEqual(ddl_run.count_lines("en", questions[:4], 0, False)[0],
                              "Questions: 4 (approved 4, revised 0, timed out 0; plan 1, confirm 1, Git 1, other 1)")
         self.assertEqual(ddl_run.count_lines("en", [], 0, False)[0], "Questions: 0 (approved 0, revised 0, timed out 0)")
@@ -5799,7 +5806,7 @@ class CloseAndRecordsTest(RunFixture):
         en = self.call("report", "--run", run, "--language", "en")[1].splitlines()
         ja = self.call("report", "--run", run, "--language", "ja")[1].splitlines()
         self.assertEqual(en[1], "Records: commits 4 (inside the mandate 2), push reviews 2")
-        self.assertEqual(ja[1], "記録: コミット 4 件（委任の内 2）、プッシュの確認 2 回")
+        self.assertEqual(ja[1], "記録: コミット4件（委任の範囲内2）、プッシュの確認2回")
         self.assertEqual(ddl_run.records_line("en", None), "Records: not measured")
 
 
@@ -6100,7 +6107,7 @@ class MailTest(RunFixture):
         en = self.ok("report", "--run", self.run_id, "--language", "en")
         ja = self.ok("report", "--run", self.run_id, "--language", "ja")
         self.assertEqual(en[8], "Mail: 3 sent (delivered 2, unread 1; note 1, amend 1, handoff 1)")
-        self.assertEqual(ja[8], "メッセージ: 送信 3 件（届いた 2、未読 1。note 1、amend 1、handoff 1）")
+        self.assertEqual(ja[8], "メッセージ: 送信3件（配信済み2、未読1。note 1、amend 1、handoff 1）")
         self.read("claude-lead")
         self.assertEqual(self.ok("report", "--run", self.run_id, "--language", "en")[8],
                          "Mail: 3 sent (delivered 3, unread 0; note 1, amend 1, handoff 1)")
@@ -6574,11 +6581,11 @@ class TurnTest(TurnFixture):
                                    "not measured · Reversal 0",  # no version was reviewed: no fix to count against
                                    en[6]])
         self.assertTrue(en[6].startswith("Waiting: "), en[6])
-        self.assertEqual(ja[2:6], ["版 3 · 言ってから版まで 中央値 23 分 · 版から閉じるまで 中央値 33 分",
-                                   "Card 開いた 3、閉じた 2（中央値 2.0 時間、聞かずに 1）· 再発 2（67%）· NG 1 · Rollback 1",
-                                   "人に聞いた 4 件（24 時間で最多 3、答えた 3）· Exit gate 3 回（待ち 中央値 25 秒、最長 13 分）· "
-                                   "待ちで止まった呼び出し 2",
-                                   "Impact review 0 回 · 所見 0（本当 0、直した 0、残した 0）· 直し 1 件あたりの回帰 未計測 · "
+        self.assertEqual(ja[2:6], ["バージョン: 3 · 伝えてから反映まで: 中央値23分 · 反映からクローズまで: 中央値33分",
+                                   "Card: 作成3、クローズ2（クローズまでの中央値2.0時間、確認なし1）· 再発2（67%）· NG 1 · Rollback 1",
+                                   "人間への質問: 4件（24時間で最多3、回答3）· Exit gate: 3回（待ち時間の中央値25秒、最長13分）· "
+                                   "待っている間に止まった呼び出し2",
+                                   "Impact review: 0回 · 指摘0（確認済み0、修正済み0、未対応0）· 修正1件あたりの回帰未計測 · "
                                    "Reversal 0"])
 
     def test_what_cannot_be_derived_is_not_measured(self):
@@ -6590,10 +6597,10 @@ class TurnTest(TurnFixture):
             "Asked the human 0 (most in 24 h 0, answered 0) · Exit gate 0 (wait median not measured, longest not "
             "measured) · calls stopped by waiting 0"])
         self.assertEqual(self.report(run, "ja")[2:5], [
-            "版 0 · 言ってから版まで 中央値 未計測 · 版から閉じるまで 中央値 未計測",
-            "Card 開いた 0、閉じた 0（中央値 未計測、聞かずに 0）· 再発 0（未計測）· NG 0 · Rollback 0",
-            "人に聞いた 0 件（24 時間で最多 0、答えた 0）· Exit gate 0 回（待ち 中央値 未計測、最長 未計測）· "
-            "待ちで止まった呼び出し 0"])
+            "バージョン: 0 · 伝えてから反映まで: 中央値未計測 · 反映からクローズまで: 中央値未計測",
+            "Card: 作成0、クローズ0（クローズまでの中央値未計測、確認なし0）· 再発0（未計測）· NG 0 · Rollback 0",
+            "人間への質問: 0件（24時間で最多0、回答0）· Exit gate: 0回（待ち時間の中央値未計測、最長未計測）· "
+            "待っている間に止まった呼び出し0"])
         # A delivery before any Turn, a closed Card with no `done` event, a review whose record is gone, and the
         # plan's own report asked at no readable time (its lines belong to the Run whenever they were written).
         self.rewrite(run, items=[{"id": "C1", "kind": "write", "files": [], "after": [], "card": 1, "status": "done"}])
@@ -6613,15 +6620,15 @@ class TurnTest(TurnFixture):
             "Rollback 0",
             "Asked the human 1 (most in 24 h not measured, answered 1) · Exit gate not measured (wait median not "
             "measured, longest not measured) · calls stopped by waiting not measured"])
-        self.assertEqual(self.report(run, "ja")[4], "人に聞いた 1 件（24 時間で最多 未計測、答えた 1）· Exit gate 未計測（待ち "
-                                                     "中央値 未計測、最長 未計測）· 待ちで止まった呼び出し 未計測")
+        self.assertEqual(self.report(run, "ja")[4], "人間への質問: 1件（24時間で最多未計測、回答1）· Exit gate: 未計測（待ち"
+                                                     "時間の中央値未計測、最長未計測）· 待っている間に止まった呼び出し未計測")
         self.assertEqual(ddl_run.turn_lines("ja", self.root, self.run_record(run), None, None), [
-            "版 未計測 · 言ってから版まで 中央値 未計測 · 版から閉じるまで 中央値 未計測",
-            "Card 開いた 未計測、閉じた 未計測（中央値 未計測、聞かずに 未計測）· 再発 未計測（未計測）· NG 未計測 · "
+            "バージョン: 未計測 · 伝えてから反映まで: 中央値未計測 · 反映からクローズまで: 中央値未計測",
+            "Card: 作成未計測、クローズ未計測（クローズまでの中央値未計測、確認なし未計測）· 再発未計測（未計測）· NG 未計測 · "
             "Rollback 未計測",
-            "人に聞いた 未計測（24 時間で最多 未計測、答えた 未計測）· Exit gate 未計測（待ち 中央値 未計測、最長 未計測）· "
-            "待ちで止まった呼び出し 未計測",
-            "Impact review 未計測 · 所見 未計測（本当 未計測、直した 未計測、残した 未計測）· 直し 1 件あたりの回帰 未計測 · "
+            "人間への質問: 未計測（24時間で最多未計測、回答未計測）· Exit gate: 未計測（待ち時間の中央値未計測、最長未計測）· "
+            "待っている間に止まった呼び出し未計測",
+            "Impact review: 未計測 · 指摘未計測（確認済み未計測、修正済み未計測、未対応未計測）· 修正1件あたりの回帰未計測 · "
             "Reversal 未計測"])  # no ledger
         self.assertTrue(self.report(self.start_run([]), "en")[2].startswith("Waiting: "))  # a plan's Run: no Turn lines
 
@@ -6782,7 +6789,7 @@ class SideBySideTest(TurnFixture):
             for session, ts in (("L", None), ("ME", None), ("OLD", ddl_gate_core.utc_stamp(time.time() - 3600))):
                 ddl_gate_core.ledger_event(self.root, "claude", session, "prompt", ts=ts)
         self.assertEqual(self.lines("conversations", "--session", "ME", "--language", "ja"), (
-            ["いま動いている会話: Turn（#34）", "進行中の構想: #30 読み込みを速くする（card/30-fast-load）"], []))
+            ["作業中の会話: Turn（#34）", "進行中の構想: #30 読み込みを速くする（card/30-fast-load）"], []))
         self.assertEqual((self.tmp / "fakebin" / "gh.calls").read_text().splitlines(),
                          ["pr list --repo acme/app --draft --json number,title,headRefName"])
         self.assertEqual(self.lines("conversations", "--session", "L")[0][0], "Live conversations: Claude")
@@ -6791,7 +6798,7 @@ class SideBySideTest(TurnFixture):
 
     def test_release_names_the_next_tag_where_it_goes_and_what_changed_since_the_last(self):
         self.assertEqual(self.lines("release", "--language", "ja", code=1), (
-            ["リリースは設定されていません: Turn contract に「- Release: <タグの形>; <公開の手順>」の行がありません"], []))
+            ["リリースは設定されていません: Turn contractに「- Release: <タグの形式>; <公開の手順>」の行がありません"], []))
         (self.project / "design.md").write_text(
             self.GITHUB + "\n## Turn\n\n- Release: v<n>; public edition, personal environment pin\n", encoding="utf-8")
         for tag in ("v9", "v11", "x12"):
@@ -6805,7 +6812,7 @@ class SideBySideTest(TurnFixture):
         self.fake_gh(issues=[{"number": 5, "closedAt": "2099-01-01T00:00:00Z"},
                              {"number": 4, "closedAt": "2001-01-01T00:00:00Z"}])  # closed before v11
         self.assertEqual(self.lines("release", "--language", "ja"), (
-            ["リリース v12: main {} にタグ → 公開版 → 個人環境のピン。前のリリースから 2 件（閉じた Card 1 枚）".format(head[:7])],
+            ["リリースv12: main {}にタグ → 公開版 → 個人環境のピン。前回のリリースから2件（クローズしたCard 1件）".format(head[:7])],
             []))
         # The Git review's input: the tag of main's head first, then the edition's push; the tag's push (no remote
         # names acme/app here) and the pin are named as left out.
@@ -6825,6 +6832,68 @@ class SideBySideTest(TurnFixture):
             "<directory>)."])
         self.git("tag", "v12")
         self.assertEqual(self.lines("release"), (["Nothing changed since the last release v12"], []))
+
+    def test_one_conversation_prepares_a_release_and_another_is_told_which(self):
+        (self.project / "design.md").write_text(self.GITHUB + "\n## Turn\n\n- Release: v<n>; public edition\n",
+                                                encoding="utf-8")
+        self.fake_gh()
+
+        def release(session, *argv, code=0):
+            got, out, err = self.call("release", *argv, CLAUDE_CODE_SESSION_ID=session)
+            self.assertEqual(got, code, err)
+            return out.splitlines(), err.splitlines()
+
+        def line(session, kind, ago=0, **fields):
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                ddl_gate_core.ledger_event(self.root, "claude", session, kind,
+                                           ts=ddl_gate_core.utc_stamp(time.time() - ago), **fields)
+        held = ("Claude first-co is preparing release v1, or waits for the answer to it: this conversation prepares none. "
+                "It passes on once that conversation closes or runs `release --withdraw`")
+        self.assertEqual(len(release("first-conversation")[0]), 1)  # it only looks: nothing is held by it
+        self.assertEqual(len(release("second-conversation")[0]), 1)
+        release("first-conversation", "--prepare")
+        release("first-conversation", "--prepare")  # its own preparation again
+        self.assertEqual(release("second-conversation", "--prepare", code=1), ([], [held]))
+        self.assertEqual(release("second-conversation")[0][1:], [held])
+        self.assertIn("リリースv1を用意しているか", release("second-conversation", "--prepare", "--language", "ja", code=1)[1][0])
+        self.assertEqual(release("first-conversation", "--withdraw"), (["Another conversation may prepare the release now"], []))
+        release("second-conversation", "--prepare")
+        self.assertIn("Claude second-c is", release("first-conversation", "--prepare", code=1)[1][0])
+        line("second-conversation", "session-end")  # it closed
+        # A preparation of 31 minutes ago holds nothing, one whose question waits for its answer does, for 12 hours.
+        line("third", "release", 31 * 60, tag="v1", id="G-" + "a" * 16)
+        release("first-conversation", "--prepare")
+        release("first-conversation", "--withdraw")
+        line("third", "asked", 30 * 60 + 60, id="G-" + "a" * 16)
+        self.assertIn("Claude third is", release("first-conversation", "--prepare", code=1)[1][0])
+        # Prepared again, by `release` or as another review, its question goes on waiting until the person types there.
+        line("third", "release", 30 * 60 + 40, tag="v1")
+        line("third", "release", 30 * 60 + 30, tag="v1", id="G-" + "b" * 16)
+        self.assertIn("Claude third is", release("first-conversation", "--prepare", code=1)[1][0])
+        line("third", "prompt", 30 * 60 + 20)
+        release("first-conversation", "--prepare")
+        release("first-conversation", "--withdraw")
+        line("third", "asked", 12 * 3600 + 60, id="G-" + "a" * 16)
+        release("first-conversation", "--prepare")
+        release("first-conversation", "--withdraw")
+        # While a Turn is open, its lead alone prepares one, whoever the principal told.
+        run, _ = self.turn_run()
+        self.rewrite(run, lead="turn-lead")
+        line("turn-lead", "prompt")
+        said = "Turn (Claude turn-lea) is open and carries out the releases: this conversation prepares none. Say \"release\" there"
+        self.assertEqual(release("first-conversation", "--prepare", code=1), ([], [said]))
+        self.assertEqual(release("first-conversation")[0][1:], [said])
+        # A question another conversation, such as the lead before it, left waiting an hour ago does not stop the lead.
+        line("fourth", "release", 3600, tag="v1", id="G-" + "c" * 16)
+        line("fourth", "asked", 3600, id="G-" + "c" * 16)
+        release("turn-lead", "--prepare")
+        for argv in (("--withdraw", "--prepare"), ("--withdraw", "--pin", ".")):
+            self.assertEqual(self.call("release", *argv, CLAUDE_CODE_SESSION_ID="a")[0], 2)
+        self.assertEqual(self.call("release", "--withdraw", CLAUDE_CODE_SESSION_ID="", CODEX_THREAD_ID="")[0], 2)
+        line("turn-lead", "session-end")  # the Turn's conversation closed: its preparation and its precedence end
+        self.assertIn("Claude fourth is", release("first-conversation", "--prepare", code=1)[1][0])
+        line("fourth", "session-end")
+        release("first-conversation", "--prepare")
 
     def released_notes(self, *lists):
         """A project whose public edition goes to DDL's public repository, released as v11 with the first of `lists`
@@ -6908,8 +6977,10 @@ class SideBySideTest(TurnFixture):
 
     def test_a_declined_public_issue_without_a_reply_refuses_the_release_preparation_in_one_line(self):
         self.released_notes({"fixed": [], "declined": []}, {"fixed": [], "declined": [14]})
-        self.assertEqual(self.lines("release", "--prepare", code=1), ([], [
+        code, out, err = self.call("release", "--prepare", CLAUDE_CODE_SESSION_ID="s")
+        self.assertEqual((code, out, err.splitlines()), (1, "", [
             "Not prepared: no reply was given for public issue #14 on the declined list (--reply <issue>=<one line>)"]))
+        self.assertEqual(self.events("release"), [])  # it holds the release for no one
         self.assertEqual(self.closes("--reply", "14=DDL leaves this to the host."), [
             "gh issue close 14 --repo SnowLightPath/DDL --reason 'not planned' --comment 'DDL leaves this to the host.'"])
 
@@ -7858,8 +7929,7 @@ class CommandsStartWorkTest(TurnFixture):
         self.assertEqual(self.opened(""), {"state": "refused", "reason": ddl_run.TURN_OPEN_TEXT["en"]["session"].format(
             "CLAUDE_CODE_SESSION_ID, CODEX_THREAD_ID")})
         (self.project / "design.md").write_text("# App\n", encoding="utf-8")
-        self.assertEqual(self.opened("X"), {"state": "refused", "reason": "the notebook has no ## Turn; write the Turn "
-                                                                          "contract with /draft first"})
+        self.assertEqual(self.opened("X"), {"state": "needs", "reason": ddl_run.TURN_OPEN_TEXT["en"]["no repository"]})
         (self.project / "design.md").write_text(TURN_CONTRACT, encoding="utf-8")
         self.assertEqual(self.opened("X"), {"state": "ask"})  # no Turn Run: the command asks the mandate once
         run, report = self.turn_run()
@@ -7956,7 +8026,7 @@ class CommandsStartWorkTest(TurnFixture):
             "runtime": "claude", "session": "M", "cursor": 0, "joinedAt": ddl_gate_core.utc_stamp()}}}))
         self.typed("M", "/turn")
         self.assertEqual(self.opened("M", "ja"), {"state": "refused", "reason": (
-            "この会話では Card #32 の Stage が途中です。Turn は別の会話で開いてください")})
+            "この会話ではCard #32のStageが途中です。Turnは別の会話で開いてください")})
         # A /draft typed before the /turn, with no proposal's pull request opened since; once one is, it is done.
         self.typed("D", "/draft #36", "/turn")
         self.assertEqual(self.opened("D")["reason"], "a /draft #36 is unfinished here (no proposal's pull request "
@@ -8165,6 +8235,186 @@ def public_edition(project):
         "branch": "public", "target_branch": "main", "author": {"name": "Someone", "email": "someone@example.invalid"}}))
 
 
+class UsualContractTest(TurnFixture):
+    """`turn contract`: the contract a project that runs as Symphony starts with, added where there is none, and what
+    stops it before it writes. The open Turn and Watch are walked by test_symphony_opens_at_once.py."""
+
+    def setUp(self):
+        super().setUp()
+        self.notebook, self.bin = self.project / "design.md", self.tmp / "fakebin"
+        self.visible("PRIVATE")
+
+    def visible(self, answer):
+        """A gh that says every repository is `answer`, or fails without one."""
+        self.write(self.bin / "gh", "#!/bin/sh\n{}\n".format(
+            "echo '{{\"visibility\":\"{}\"}}'".format(answer) if answer else "exit 1"))
+        self.env["PATH"] = str(self.bin) + os.pathsep + self.env.get("PATH", os.environ.get("PATH", ""))
+
+    def usual(self, repo, head="# App\n"):
+        return head + "\n" + ddl_gate_core.USUAL_GITHUB.format(repo) + "\n" + ddl_gate_core.USUAL_TURN.format(
+            repo, "design.md", "design-history.md")
+
+    def test_the_usual_contract_is_valid_and_goes_after_what_the_notebook_holds(self):
+        self.notebook.write_text("# App\n", encoding="utf-8")
+        added = self.ok("turn", "contract", "--repository", "acme/app")
+        self.assertEqual((added["state"], added["sections"], added["private"]), ("added", ["## GitHub", "## Turn"], True))
+        text = self.notebook.read_text(encoding="utf-8")
+        self.assertEqual(text, self.usual("acme/app"))
+        contract, problems, _ = ddl_gate_core.turn_contract(text)
+        self.assertEqual((problems, contract["Delivery"], contract["Turn gate"]), ([], "none yet", {"ids": [], "minutes": None}))
+        self.assertEqual(ddl_gate_core.github_section(text), ("acme/app", None))
+        self.assertEqual(self.ok("turn", "contract"), {"state": "there", "repository": "acme/app"})
+        self.notebook.unlink()  # no notebook yet, or one with blank lines alone: a title goes before
+        for blank in (None, "\n" * 40):
+            if blank:
+                self.notebook.write_text(blank, encoding="utf-8")
+            self.ok("turn", "contract", "--repository", "acme/app")
+            self.assertEqual(self.notebook.read_text(encoding="utf-8"), (blank or "") + self.usual("acme/app", "# project\n"))
+        self.notebook.write_text("# App", encoding="utf-8")  # a last line without its end
+        self.ok("turn", "contract", "--repository", "acme/app")
+        self.assertEqual(self.notebook.read_text(encoding="utf-8"), self.usual("acme/app"))
+
+    def test_another_repository_than_the_notebook_names_is_asked_for_line_by_line_and_nothing_is_written(self):
+        """The gate only adds to the notebook: the lead changes the lines that name a repository, as told, and runs it
+        again; a contract of the person's own is for /draft."""
+        # A `## GitHub` the notebook had, whose repository turned out not to be private, takes the one the person names.
+        github = ("# App\n\n## Notes\n\n- Repository: acme/open is the old one\n\n```\n## GitHub\n\n- Repository: "
+                  "acme/open\n```\n\n## GitHub\n\n- Repository: acme/open\n\n## More\n\nKept.\n")
+        usual = self.usual("acme/open")
+        for text, lines in ((github, "change acme/open to acme/app in the `- Repository:` line of its ## GitHub, then"),
+                            (usual, "of its ## GitHub and in the `- Card:` line of its ## Turn, then")):
+            self.notebook.write_text(text, encoding="utf-8")
+            self.no("turn", "contract", "--repository", "acme/app", says=lines)
+            self.assertEqual(self.notebook.read_text(encoding="utf-8"), text)
+        head, _, tail = github.rpartition("acme/open")
+        self.notebook.write_text(head + "acme/app" + tail, encoding="utf-8")
+        self.assertEqual(self.ok("turn", "contract", "--repository", "acme/app")["sections"], ["## Turn"])
+        self.assertEqual(self.notebook.read_text(encoding="utf-8"), head + "acme/app" + tail + "\n"
+                         + ddl_gate_core.USUAL_TURN.format("acme/app", "design.md", "design-history.md"))
+        own = self.usual("acme/other").replace("none yet", "`make ship`", 1)
+        self.notebook.write_text(own, encoding="utf-8")
+        self.no("turn", "contract", "--repository", "acme/app", says="names acme/other already, in lines of its own")
+        self.assertEqual(self.notebook.read_text(encoding="utf-8"), own)
+
+    def test_nothing_is_written_when_the_repository_is_unknown_not_private_or_misnamed(self):
+        for text, words, visible, says in (
+                ("# App\n", (), "PRIVATE", "which one is it"),
+                ("# App\n", ("--repository", "acme/app"), "PUBLIC", "acme/app is public"),
+                ("# App\n\n## GitHub\n\n- Repository: acme/app\n", (), "INTERNAL", "acme/app is internal")):
+            with self.subTest(says=says):
+                self.notebook.write_text(text, encoding="utf-8")
+                self.visible(visible)
+                needs = self.ok("turn", "contract", *words)
+                self.assertEqual(needs["state"], "needs")
+                self.assertIn(says, needs["reason"])
+                self.assertEqual(self.notebook.read_text(encoding="utf-8"), text)
+        self.no("turn", "contract", "--repository", "app", says="--repository takes <owner>/<repo>")
+        broken = "# App\n\n## GitHub\n\n- Repo: acme/app\n"
+        self.notebook.write_text(broken, encoding="utf-8")
+        self.no("turn", "contract", says="the notebook's ## GitHub has the unknown key Repo")
+        self.assertEqual(self.notebook.read_text(encoding="utf-8"), broken)
+
+    def test_an_organization_that_keeps_visibility_to_its_owners_is_said_with_whom_to_ask(self):
+        """#386: in a company's organization a member can neither change a repository's visibility nor make a private
+        one. The line names no command that cannot work: it says whom to ask, and in which words."""
+        def answers(role="member", **settings):
+            self.write(self.bin / "gh", "#!/bin/sh\ncase \"$*\" in *memberships*) echo '{}' ;; *orgs/*) echo '{}' ;; "
+                       "*) echo '{{\"visibility\":\"INTERNAL\"}}' ;; esac\n".format(
+                           json.dumps({"role": role}), json.dumps(settings)))
+        text = "# App\n\n## GitHub\n\n- Repository: example-corp/shop\n"
+        self.visible("INTERNAL")
+        self.notebook.write_text(text, encoding="utf-8")
+        change, create = "members_can_change_repo_visibility", "members_can_create_private_repositories"
+        ask, edit, make = "ask one of its owners", "gh repo edit", "gh repo create"
+        for role, settings, there, away in (
+                ("member", {change: False, create: False}, (ask, "Please change the visibility of example-corp/shop to "
+                 "private", "orgs/example-corp/people", "members cannot make a new one"), (edit, make)),
+                ("member", {change: False, create: True}, (ask, make), (edit,)),
+                ("member", {change: True, create: False}, (edit,), (ask,)),
+                ("admin", {change: False, create: False}, (edit,), (ask,)),
+                ("member", {}, (edit,), (ask,))):  # a person's own repository, or settings gh does not show
+            with self.subTest(role=role, settings=settings):
+                answers(role, **settings)
+                needs = self.ok("turn", "contract")
+                self.assertEqual(needs["state"], "needs")
+                for words in there:
+                    self.assertIn(words, needs["reason"])
+                for words in away:
+                    self.assertNotIn(words, needs["reason"])
+                self.assertEqual("as it is, internal: every member of the company's GitHub then sees its Cards"
+                                 in needs["reason"], ask in there)
+                self.assertEqual(self.notebook.read_text(encoding="utf-8"), text)
+
+    def test_an_internal_repository_holds_the_cards_only_where_the_person_chose_it(self):
+        """#386: `--internal` is the person's choice, one line of `## GitHub`. It goes in with the usual sections, or is
+        named where the section stands already; a private repository needs none, and a public one never passes."""
+        chosen = self.usual("example-corp/shop").replace("example-corp/shop\n\n", "example-corp/shop\n- Visibility: internal\n\n", 1)
+        words = ("turn", "contract", "--repository", "example-corp/shop")
+        self.visible("INTERNAL")
+        self.notebook.write_text("# App\n", encoding="utf-8")
+        self.assertEqual(self.ok(*words)["state"], "needs")
+        added = self.ok(*words, "--internal")
+        self.assertEqual((added["state"], added["private"]), ("added", False))
+        self.assertEqual(self.notebook.read_text(encoding="utf-8"), chosen)
+        self.assertEqual(ddl_gate_core.github_section(chosen), ("example-corp/shop", None))
+        self.assertEqual(self.ok("turn", "contract"), {"state": "there", "repository": "example-corp/shop"})
+        named = "# App\n\n## GitHub\n\n- Repository: example-corp/shop\n"
+        for text in (named, self.usual("example-corp/shop")):  # the lead adds the line, as told, and runs it again
+            self.notebook.write_text(text, encoding="utf-8")
+            self.no(*words, "--internal", says="add the line `- Visibility: internal` below its `- Repository:` line")
+            self.assertEqual(self.notebook.read_text(encoding="utf-8"), text)
+        self.notebook.write_text(named + "- Visibility: internal\n", encoding="utf-8")
+        self.assertEqual(self.ok("turn", "contract")["sections"], ["## Turn"])
+        self.assertEqual(self.notebook.read_text(encoding="utf-8"), chosen)
+        self.visible("PUBLIC")
+        self.notebook.write_text(named + "- Visibility: internal\n", encoding="utf-8")
+        self.assertEqual(self.ok(*words, "--internal")["state"], "needs")
+        self.visible("PRIVATE")
+        self.notebook.write_text("# App\n", encoding="utf-8")
+        self.ok(*words, "--internal")
+        self.assertEqual(self.notebook.read_text(encoding="utf-8"), self.usual("example-corp/shop"))
+
+    def test_the_choice_to_stay_internal_is_offered_for_the_repository_it_reaches_alone(self):
+        """The Cards in one repository and the pull requests in another: the line of `## GitHub` speaks for the second,
+        so the first is offered no such choice, and a Watch, which writes to the second, never minds the first."""
+        text = ddl_run.TURN_OPEN_TEXT["en"]
+        held = self.usual("example-corp/prs").replace("- Card: GitHub issues, example-corp/prs", "- Card: GitHub issues, example-corp/cards")
+        seen = {"example-corp/cards": "INTERNAL", "example-corp/prs": "PRIVATE"}
+        with mock.patch.object(ddl_gate_core, "repo_visibility", side_effect=lambda repo: seen[repo]), \
+                mock.patch.object(ddl_gate_core, "org_forbids", return_value={"change": True, "create": True}):
+            found = ddl_run.unfit_repository(held, text)
+            self.assertEqual((found["repository"], "as it is, internal" in found["reason"]), ("example-corp/cards", False))
+            self.assertIsNone(ddl_run.unfit_repository(held, text, cards=False))
+            seen.update({"example-corp/cards": "PRIVATE", "example-corp/prs": "INTERNAL"})
+            found = ddl_run.unfit_repository(held, text, cards=False)
+            self.assertEqual((found["repository"], "as it is, internal" in found["reason"]), ("example-corp/prs", True))
+
+    def test_a_repository_gh_cannot_read_now_is_written_and_left_to_the_questions_preparation(self):
+        self.notebook.write_text("# App\n", encoding="utf-8")
+        self.visible(None)
+        self.assertIsNone(self.ok("turn", "contract", "--repository", "acme/app")["private"])
+        self.assertEqual(self.notebook.read_text(encoding="utf-8"), self.usual("acme/app"))
+
+    def test_what_someone_writes_meanwhile_is_kept_and_the_call_says_so(self):
+        """The file is read, gh is asked, and the person saves it in between: nothing is written over it."""
+        path = str(self.notebook)
+        self.notebook.write_text("# App\n", encoding="utf-8")
+        ddl_run.notebook_added(path, "# App\n", "\n## Turn\n")
+        with self.assertRaisesRegex(ValueError, "design.md changed while its contract was being added"):
+            ddl_run.notebook_added(path, "# App\n", "\n## Turn\n")
+        self.assertEqual(self.notebook.read_text(encoding="utf-8"), "# App\n\n## Turn\n")
+
+    def test_a_conversation_in_the_middle_of_other_work_adds_nothing(self):
+        self.notebook.write_text("# App\n\n## GitHub\n\n- Repository: acme/app\n", encoding="utf-8")
+        before = self.notebook.read_text(encoding="utf-8")
+        self.typed("S", "/draft a calmer page")
+        for words, reads in ((("turn", "open"), lambda out: json.loads(out[1])["reason"]), (("watch", "open"), lambda out: out[2])):
+            with self.subTest(words=words):
+                self.assertIn("is unfinished here",
+                              reads(self.call(*words, CLAUDE_CODE_SESSION_ID="S")))
+                self.assertEqual(self.notebook.read_text(encoding="utf-8"), before)
+
+
 class WatchTest(TurnFixture):
     """Watch's words in DDL's own project (public_edition; `alone` makes it any other project, whose Watch reads it
     alone) against Claude records written into the test's home, a second DDL project and a third whose instruction file
@@ -8263,15 +8513,15 @@ class WatchTest(TurnFixture):
             "ja", MACHINE_CLOCK)
         with self.zone("Europe/Paris"):  # the times on this machine's clock, with how far they lie from now
             self.assertEqual(self.watching("open", "--language", "ja"), [
-                "Watch の候補（この 14 日に DDL の会話があったプロジェクト）: 2 つ",
-                "project（{}）: 会話 1 件、最後 {}（1 分前）".format(self.root, last(self.project, "s-a")),
-                "other（{}）: 会話 1 件、最後 {}（2 分前）".format(self.other, last(self.other, "s-b")),
-                "読むプロジェクトを --projects で名指してください（例: --projects project,other）"])
+                "Watchの候補（過去14日間にDDLの会話があったプロジェクト）: 2件",
+                "project（{}）: 会話1件、最後の会話: {}（1分前）".format(self.root, last(self.project, "s-a")),
+                "other（{}）: 会話1件、最後の会話: {}（2分前）".format(self.other, last(self.other, "s-b")),
+                "読み取るプロジェクトを--projectsで指定してください（例: --projects project,other）"])
             opened = self.watching("open", "--projects", "project,other", "--days", "3", "--language", "ja")
             until = ddl_gate_core.clock_shown(ddl_gate_core.iso_seconds(self.watch_record()["expires"]), "ja",
                                               MACHINE_CLOCK)
-        self.assertEqual(opened, ["Watch を開きました: 2 つのプロジェクトの会話の記録を読みます（期限 {}、あと 3 日 0 時間）".format(
-            until), "読むプロジェクト: project、other"])
+        self.assertEqual(opened, ["Watchを開きました: 2つのプロジェクトの会話の記録を読み取ります（期限{}、あと3日0時間）".format(
+            until), "読み取るプロジェクト: project、other"])
         self.assertRegex(until, r"\+01:00\Z")
         record = self.watch_record()
         self.assertEqual([record[key] for key in ("host", "session", "project", "projects")],
@@ -8333,15 +8583,15 @@ class WatchTest(TurnFixture):
         expires = ddl_gate_core.iso_seconds(self.watch_record()["expires"])
         until = ddl_gate_core.clock_shown(expires, "ja", MACHINE_CLOCK) + "、" + ddl_gate_core.clock_relative(
             expires, None, "ja", bare=True)
-        place = "{} = {}（{}、project={}）: 会話 1 件"
+        place = "{} = {}（{}、project={}）: 会話1件"
         self.assertEqual(lines[:5] + lines[6:-1], [  # the last line is DDL's public issues
-            "Watch（期限 {}）: この 7 日、2 つのプロジェクトの会話 2 件と台帳を読みました".format(until),
-            place.format("プロジェクト A", "project", self.root, ddl_gate_core.project_key(self.root)),
-            place.format("プロジェクト B", "other", self.other, ddl_gate_core.project_key(str(self.other))),
-            "所見 2 件:",
-            "[ddl] said-again: Principal が同じ指示をもう一度言った（2 回、1 つのプロジェクト: プロジェクト A）",
-            "#43: 閉じてから 2 日、同じ所見 2 回"])
-        self.assertRegex(lines[5], r"\[project\] failing-check-[0-9a-f]{8}: プロジェクト B で同じコマンドが 3 回失敗している: "
+            "Watch（期限{}）: 過去7日間の、2つのプロジェクトの会話2件とゲートの記録を読み取りました".format(until),
+            place.format("プロジェクトA", "project", self.root, ddl_gate_core.project_key(self.root)),
+            place.format("プロジェクトB", "other", self.other, ddl_gate_core.project_key(str(self.other))),
+            "指摘2件:",
+            "[ddl] said-again: Principalが同じ指示をもう一度伝えました（2回、1つのプロジェクト: プロジェクトA）",
+            "#43: クローズから2日、同じ指摘2回"])
+        self.assertRegex(lines[5], r"\[project\] failing-check-[0-9a-f]{8}: プロジェクトBで同じコマンドが3回失敗しています: "
                                    r"python3 -m unittest tests\Z")
         self.assertEqual((self.tmp / "fakebin" / "gh.calls").read_text().splitlines()[:-1],
                          ["issue view 43 --repo acme/ddl-cards --json number,state,closedAt"])
@@ -8357,22 +8607,22 @@ class WatchTest(TurnFixture):
                                                 encoding="utf-8")
         self.conversation(self.project, "s-a", [user_text("保存を直して")])
         asked = lambda use: [
-            "このプロジェクトのWatchが読むのは、このプロジェクトだけです", "読むもの: {}と、このプロジェクトの会話の記録".format(use),
-            "走らせるもの: 記録を集めるコマンド（python3 tools/read_runs.py）", "書くもの: acme/projectのCard",
-            "開くとき: watch open --projects project"]
+            "このプロジェクトのWatchが読み取るのはこのプロジェクトだけです", "読み取る対象: {}と、このプロジェクトの会話の記録".format(use),
+            "実行するコマンド: python3 tools/read_runs.py（利用記録を集めます）", "書き込み先: acme/projectのCard",
+            "開くコマンド: watch open --projects project"]
         self.assertEqual(self.watching("open", "--language", "ja"),
-                         asked("使われたときの記録（runs/。まだ無い。現れたら次の読みから読む）"))
+                         asked("利用記録（runs/。まだありません。記録ができたら、次の読み取りから対象にします）"))
         (self.project / "runs" / "v1").mkdir(parents=True)
         (self.project / "runs" / "v1" / "run.json").write_text("{}", encoding="utf-8")
-        self.assertEqual(self.watching("open", "--language", "ja"), asked("使われたときの記録（runs/、14日ぶん）"))
+        self.assertEqual(self.watching("open", "--language", "ja"), asked("利用記録（runs/、14日分）"))
         for word, session in (("other", "Z"), ("project,{}".format(self.other), "W")):
             with self.subTest(word=word):
                 self.refused_watch("open", "--projects", word, session=session,
                                    says="This project's Watch reads this project alone")
         self.assertFalse((self.grants / "watch").exists())
         opened = self.watching("open", "--projects", "project", "--language", "ja")
-        self.assertRegex(opened[0], r"\AWatchを開きました: このプロジェクトを読みます（期限 .+）\Z")
-        self.assertEqual(opened[1:], ["読むもの: 使われたときの記録（runs/、14日ぶん）と、このプロジェクトの会話の記録"])
+        self.assertRegex(opened[0], r"\AWatchを開きました: このプロジェクトを読み取ります（期限.+）\Z")
+        self.assertEqual(opened[1:], ["読み取る対象: 利用記録（runs/、14日分）と、このプロジェクトの会話の記録"])
         record = self.watch_record()
         self.assertEqual((record["projects"], record["collect"]), ([self.root], "python3 tools/read_runs.py"))
         path = self.grants / "watch" / (record["id"] + ".json")
@@ -8387,13 +8637,13 @@ class WatchTest(TurnFixture):
                       self.watching("scan", "--language", "ja"))
 
     def test_no_watch_opens_where_the_project_lacks_what_it_needs(self):
-        """A project with no ## Turn, a contract with a key malformed, no ## GitHub, or one that runs as Sonata opens no
-        Watch, and one line names what is missing."""
+        """A project with a contract with a key malformed, no ## GitHub beside a contract, or one that runs as Sonata
+        opens no Watch, and one line names what is missing; one with no ## Turn opens none by its --projects either,
+        which adds nothing (`watch open` alone adds the usual contract: UsualContractTest)."""
         self.alone()
         notebook, guide = self.project / "design.md", self.project / "CLAUDE.md"
         whole, marked = notebook.read_text(encoding="utf-8"), guide.read_text(encoding="utf-8")
         for text, line, says in (
-                ("# App\n\n## GitHub\n\n- Repository: acme/project\n", "", "the design doc lacks ## Turn"),
                 (whole.replace("runs/ (14 days)", "runs/"), "", "lacks Field record in its ## Turn"),
                 (whole.partition("## GitHub")[0], "", "the design doc lacks ## GitHub"),
                 (whole, "→ DDL-SONATA\n", "this project runs as Sonata")):
@@ -8402,6 +8652,11 @@ class WatchTest(TurnFixture):
                 guide.write_text(marked + line, encoding="utf-8")
                 self.refused_watch("open", says=says)
                 self.refused_watch("open", "--projects", "project", says=says)
+        guide.write_text(marked, encoding="utf-8")
+        bare = "# App\n\n## GitHub\n\n- Repository: acme/project\n"
+        notebook.write_text(bare, encoding="utf-8")
+        self.refused_watch("open", "--projects", "project", says="the design doc lacks ## Turn")
+        self.assertEqual(notebook.read_text(encoding="utf-8"), bare)
 
     def test_a_watch_counts_the_cards_its_own_projects_watches_raised_and_taken_lists_them(self):
         """The scan of a project's Watch counts the closed Card it raised from its own conversations, says that a
@@ -8757,25 +9012,25 @@ class WatchTest(TurnFixture):
         errors = ["  {} エラー: {} · Exit code 1".format(hour(ago), "make lint" if ago in (260, 230, 170, 140) else
                                                         "make check") for ago in (300, 260, 240, 230, 180, 170, 140)]
         self.assertEqual(lines[1:], [
-            "使われたときの記録: 新しい記録2件（{}）".format(shown(first, last))] + [
+            "利用記録: 新しい記録2件（{}）".format(shown(first, last))] + [
             "  {} runs/{}".format(shown(moment, day=None if len(dates) > 1 else shown(first)[:5]), name)
             for moment, name in ((first, "a.json"), (last, "b.json"))] + [
-            "いま動いている会話: claude-T", "project · claude-T:"] + errors + [
-            next(line for line in lines if "ゲートが断った（grant）: Edit" in line), "所見1件:",
-            "[project] {}: 同じ確かめが3回続けて落ちている（Claude、{}）: make check".format(
+            "作業中の会話: claude-T", "project · claude-T:"] + errors + [
+            next(line for line in lines if "ゲートが拒否（grant）: Edit" in line), "指摘1件:",
+            "[project] {}: 同じチェックが3回続けて失敗しています（Claude、{}）: make check".format(
                 ddl_run.finding_key("failing-check", self.root, "make check"), shown(at[300], at[180], today)),
-            "DDLのこと1件（ゲートの断りなど）は、このプロジェクトのCardにしない",
-            "次の読み: 10分後。その前に記録を集める: python3 tools/read_runs.py"])
-        self.assertEqual(lines[0], "Watch live（期限 {}）: いま動いている会話1件、新しい行8".format(ends))
+            "DDLが原因のもの1件（ゲートの拒否など）はこのプロジェクトのCardにしません",
+            "次の読み取り: 10分後。その前に利用記録を集めます: python3 tools/read_runs.py"])
+        self.assertEqual(lines[0], "Watch live（期限{}）: 作業中の会話1件、新しい行8件".format(ends))
         self.assertEqual(self.watching("live", "--language", "ja")[1:], [
-            "使われたときの記録: 新しい記録はありません", "いま動いている会話: claude-T",
-            "次の読み: 10分後。その前に記録を集める: python3 tools/read_runs.py"])
+            "利用記録: 新しい記録はありません", "作業中の会話: claude-T",
+            "次の読み取り: 10分後。その前に利用記録を集めます: python3 tools/read_runs.py"])
         record = self.watch_record()  # the same Watch as a Codex conversation, which nothing wakes
         (self.grants / "watch" / (record["id"] + ".json")).write_text(json.dumps(dict(record, host="codex")))
         code, stdout, stderr = self.call("watch", "live", "--language", "ja", CLAUDE_CODE_SESSION_ID="",
                                          CODEX_THREAD_ID="W")
         self.assertEqual((code, stdout.splitlines()[-1]), (
-            0, "次の読み: この会話に次に話しかけたとき。その前に記録を集める: python3 tools/read_runs.py"), stderr)
+            0, "次の読み取り: 次にこの会話に話しかけたとき。その前に利用記録を集めます: python3 tools/read_runs.py"), stderr)
         utc, moment = {"zone": ddl_gate_core.clock_zone("UTC")}, ddl_gate_core.iso_seconds
         self.assertEqual([ddl_run.moments_shown(words, moment(one), moment("2026-12-23T18:40:00Z"), utc, day)
                           for one, day in (("2026-12-23T09:10:00Z", None), ("2026-12-22T23:10:00Z", None),
@@ -9114,7 +9369,7 @@ class WatchTest(TurnFixture):
         self.watching("open", "--projects", str(self.project))
         self.live("L")
         self.assertEqual(self.watching("ask", "--to", "claude-L", "--text", "なぜ計画を出し直したのですか？", "--language", "ja"),
-                         ["ヒアリングを送りました → プロジェクト A の Claude（claude-L）: なぜ計画を出し直したのですか？"])
+                         ["ヒアリングを送りました → プロジェクトAのClaude（claude-L）: なぜ計画を出し直したのですか？"])
         message = json.loads((self.project / ".ddl" / "messages" / "claude-L.jsonl").read_text(encoding="utf-8"))
         self.assertEqual(dict(message, at=None), {"from": "watch", "watch": self.watch_record()["id"],
                                                   "text": "なぜ計画を出し直したのですか？", "at": None, "kind": "ask"})
@@ -9126,7 +9381,7 @@ class WatchTest(TurnFixture):
         self.watching("open", "--projects", str(self.project))
         said = "保存のあとに並びが変わる"
         self.assertEqual(self.watching("tell", "--project", str(self.project), "--text", said, "--language", "ja"),
-                         ["プロジェクト A の Turn は動いていません。次にその Turn が開いたときに届きます: " + said])
+                         ["プロジェクトAではTurnが動いていません。次にTurnを開いたときに届きます: " + said])
         run, _ = self.turn_run()
         self.rewrite(run, lead="L")
         self.live("L")
@@ -9147,7 +9402,7 @@ class WatchTest(TurnFixture):
              "body": "起きたこと: 承認した直後の編集をゲートが範囲の外として断った\n見た数: 3 回",
              "comments": [{"body": "見た数: 4 回"}]}))
         self.assertEqual(self.watching("--taken", "other", "--language", "ja"), [
-            "other の会話から上げた Card 1 枚: #43。持ち込んだ名前、ファイル、会話の文 0",
+            "otherの会話から作成したCard 1件: #43。書き写された名前、ファイル、会話の文0件",
             "#43 計画の承認のあと、同じ範囲をもう一度聞く（OPEN）", "起きたこと: 承認した直後の編集をゲートが範囲の外として断った",
             "見た数: 3 回", "コメント:", "見た数: 4 回"])
         self.assertEqual((self.tmp / "fakebin" / "gh.calls").read_text().splitlines(),
@@ -9325,16 +9580,16 @@ class BriefTest(TurnFixture):
         self.most(3)
         options = "[マージ / 修正 / 見送り / 保留]"
         self.assertEqual(self.brief("--language", "ja")[:-1], [  # the last line counts this week's pull requests
-            "朝のブリーフ（待っているピッチ 6 件 · 2 つのプロジェクト · きょう判断するのは 3 件まで）",
+            "朝のブリーフ（待っているピッチ6件 · 2つのプロジェクト · 今日判断するのは3件まで）",
             "再発 DDL #40 保存のあとに並びが変わる",
             "    https://github.com/acme/ddl/issues/40",
-            "実装 Lantern #31 読み込みを速く（上に #35 が乗っている）  " + options,
-            "    https://github.com/acme/lantern/pull/31（版 {}、{}）".format("5" * 40, self.lantern),
-            "実装 DDL #32 聞き直しをなくす（夜に Turn が作った）       " + options,
-            "    https://github.com/acme/ddl/pull/32（版 {}、{}）".format("2" * 40, self.root),
-            "あすに回したピッチ 3 件: 構想 DDL #34 判断を 1 か所で · 構想 Lantern #35 何回でも取り消す · 選ぶ Lantern #37 保存先を選ぶ",
-            "きのう 07:00 から、聞かずに解決した直し 1 件: DDL 1 / 上がった Card 1 枚（Lantern 1）",
-            "進めているもの: Stage 0 · Turn 0 / 置いてある構想 1 枚"])
+            "実装 Lantern #31 読み込みを速く（上に#35が重なっている）  " + options,
+            "    https://github.com/acme/lantern/pull/31（コミット{}、{}）".format("5" * 40, self.lantern),
+            "実装 DDL #32 聞き直しをなくす（夜間にTurnが作成）         " + options,
+            "    https://github.com/acme/ddl/pull/32（コミット{}、{}）".format("2" * 40, self.root),
+            "あすに回したピッチ3件: 構想 DDL #34 判断を 1 か所で · 構想 Lantern #35 何回でも取り消す · Choose Lantern #37 保存先を選ぶ",
+            "昨日07:00から、確認なしで解決した修正1件: DDL 1 / 作成したCard 1件（Lantern 1）",
+            "進行中: Stage 0 · Turn 0 / 保留中の構想1件"])
 
     def test_a_pull_request_merged_on_github_while_the_brief_reads_is_not_pitched(self):
         """gh lists it open, then merged or closed (the principal merged it on its page between the two reads): no pitch."""
@@ -9402,12 +9657,12 @@ class BriefTest(TurnFixture):
         (queued / "G-0123456789abcdef.json").write_text(json.dumps(
             {"id": "G-0123456789abcdef", "current": "G-0123456789abcdef", "ids": ["G-0123456789abcdef"]}))
         self.assertEqual(self.brief("--language", "ja"), [
-            "朝のブリーフ（待っているピッチ 0 件 · 2 つのプロジェクト · DDL の GitHub を読めず、件数は足りない）",
-            "DDL: GitHub を読めませんでした（gh pr list failed: HTTP 404）。この機械の記録では、待っている Git review 0 件",
-            "Lantern: ## GitHub なし。待っている Git review 1 件",
-            "きのう 07:00 から、聞かずに解決した直し 0 件 / 上がった Card 0 枚",
-            "進めているもの: Stage 0 · Turn 0 / 置いてある構想 0 枚",
-            "並べて作った PR 0 本 · 積んだ PR 0 本（付け替え 0、見送りで捨てた 0 本）"])
+            "朝のブリーフ（待っているピッチ0件 · 2つのプロジェクト · DDLのGitHubを読み取れず、件数は不完全）",
+            "DDL: GitHubを読み取れませんでした（gh pr list failed: HTTP 404）。このマシンの記録では、未回答のGitの確認0件",
+            "Lantern: ## GitHubなし。未回答のGitの確認1件",
+            "昨日07:00から、確認なしで解決した修正0件 / 作成したCard 0件",
+            "進行中: Stage 0 · Turn 0 / 保留中の構想0件",
+            "並行して作成したPR 0本 · 上に重ねたPR 0本（ベースの変更0、見送りで破棄0本）"])
         # gh is asked once more before DDL counts as unread, and never for Lantern.
         self.assertEqual([call.split(" --state")[0] for call in (self.tmp / "fakebin" / "gh.calls").read_text()
                           .splitlines()], ["pr list --repo acme/ddl"] * 2)
@@ -9432,8 +9687,8 @@ class BriefTest(TurnFixture):
         self.stack([(38, "card/38-split", "main", 20), (41, "card/41-choose", "card/38-split", 30)])  # the upper older
         options = "[マージ / 修正 / 見送り / 保留]"
         lines = self.brief("--language", "ja")
-        self.assertEqual([lines[1], lines[3]], ["実装 DDL #38 PR 38（上に #41 が乗っている）  " + options,
-                                                "実装 DDL #41 PR 41（#38 の上に積んだ）       " + options])
+        self.assertEqual([lines[1], lines[3]], ["実装 DDL #38 PR 38（上に#41が重なっている）  " + options,
+                                                "実装 DDL #41 PR 41（#38の上に重ねたPR）      " + options])
         self.assertEqual(self.brief()[3], "Build DDL #41 PR 41 (stacked on #38)    [Merge / Revise / Pass / Hold]")
 
     def piled(self, *numbers):
@@ -9464,10 +9719,10 @@ class BriefTest(TurnFixture):
             path.read_text(encoding="utf-8"))]), encoding="utf-8")
         named = lambda lines: [line.split("  [")[0].rstrip() for line in lines[1:9:2]]
         self.assertEqual(named(self.brief("--language", "ja")), [
-            "実装 DDL #69 PR 69（上に #70 #73 #77 が乗っている）",
-            "実装 DDL #73 PR 73（#69 の上に積んだ。先に入れると、その中身も入る）",
-            "実装 DDL #70 PR 70（#69 #73 の上に積んだ。先に入れると、その中身も入る）",
-            "実装 DDL #77 PR 77（#70 の上に積んだ）"])
+            "実装 DDL #69 PR 69（上に#70 #73 #77が重なっている）",
+            "実装 DDL #73 PR 73（#69の上に重ねたPR。先にマージすると、その変更も入る）",
+            "実装 DDL #70 PR 70（#69 #73の上に重ねたPR。先にマージすると、その変更も入る）",
+            "実装 DDL #77 PR 77（#70の上に重ねたPR）"])
         self.assertEqual(named(self.brief())[2],
                          "Build DDL #70 PR 70 (stacked on #69 #73: merged first, it brings those changes in too)")
 
@@ -9492,7 +9747,7 @@ class BriefTest(TurnFixture):
         self.assertEqual((lines[0], named(lines)), ("Morning brief: 1 waiting · 2 projects", [
             "Build DDL #70 PR 70", "Already in main: DDL #69. Its conversation closes it"]))
         self.assertIn("Side by side: 1 · stacked: 3 (retargeted 0, dropped by Pass 1)", lines)
-        self.assertIn("中身がもう main に入った PR: DDL #69。担当の会話が閉じる", self.brief("--language", "ja"))
+        self.assertIn("変更がすでにmainに入っているPR: DDL #69。担当の会話がクローズします", self.brief("--language", "ja"))
         self.assertEqual(self.brief("--pr", "69"), ["Nothing waits for a decision on #69"])
 
     def test_a_pull_request_on_a_branch_that_went_into_main_is_not_said_to_be_stacked(self):
@@ -9537,7 +9792,7 @@ class BriefTest(TurnFixture):
         self.assertIn("Done.", self.call("remarks", "31", "--all", "--language", "ja")[1])
         answers(thread(True, "tools/y.py", 3, "Done."))
         self.assertEqual(self.call("remarks", "31", "--language", "ja")[1].splitlines(), [
-            "acme/ddl #31: 行の指摘 1 件、解決の印が無いもの 0 件", "読み残しはありません。"])
+            "acme/ddl #31: 行コメント1件、解決済みになっていないもの0件", "未確認のコメントはありません。"])
         (self.tmp / "fakebin" / "api--graphql.json").unlink()
         self.assertEqual(self.call("remarks", "31")[0], 1)
         self.assertEqual(self.call("remarks", "x")[0], 2)
@@ -9560,10 +9815,10 @@ class BriefTest(TurnFixture):
         note("s-stage", "asked", 5, id="G-" + "3" * 16)
         note("s-stage", "prompt", 4, rule="notification")  # a background task ended: no one answered
         lines = self.brief("--language", "ja")
-        said = [line for line in lines if line.startswith("画面で")]
+        said = [line for line in lines if line.startswith("画面に")]
         self.assertEqual(len(said), 1, lines)
-        self.assertRegex(said[0], r"^画面で答えを待っている問い 1 件: LanternのClaude（#12）のGit review、"
-                                  r"\d{4}-\d{2}-\d{2}（.）\d{2}:\d{2} [+-]\d{2}:\d{2}（5 時間 0 分前）から$")
+        self.assertRegex(said[0], r"^画面に表示したまま未回答の質問1件: LanternのClaude（#12）のGitの確認、"
+                                  r"\d{4}-\d{2}-\d{2}（.）\d{2}:\d{2} [+-]\d{2}:\d{2}（5時間0分前）から$")
         self.assertNotIn("判断を待つものはありません", lines)
         self.assertRegex("\n".join(self.brief()), r"Questions on screen without an answer 1: Lantern, Claude \(#12\), a "
                                                   r"Git review since ")
@@ -9601,7 +9856,7 @@ class BriefTest(TurnFixture):
         self.gh("issue", "open", "acme/ddl", [card(61, "Field"), card(62, "Field"), card(63, "Queued")])
         self.assertIn("In progress: Stage 0 · Turn 0 / held proposals 0 · Cards watched or parked 2", self.brief())
         lines = self.brief("--language", "ja")
-        self.assertIn("進めているもの: Stage 0 · Turn 0 / 置いてある構想 0 枚 · 見張っているか置いてある Card 2 枚", lines)
+        self.assertIn("進行中: Stage 0 · Turn 0 / 保留中の構想0件 · 監視中か保留中のCard 2件", lines)
         self.assertFalse([line for line in lines if "#6" in line], lines)
 
     def test_the_cards_a_pull_request_closes_are_not_asked_beside_it(self):
@@ -9653,7 +9908,7 @@ class BriefTest(TurnFixture):
         with mock.patch.object(ddl_run, "table_claude_rows", return_value=[]), \
                 mock.patch.object(ddl_run, "table_keyless_project", return_value=(None, None)):
             brief = self.brief("--language", "ja")
-        self.assertEqual(brief[-1], "| OpenAI gpt-6-astra | 動く | まだ歩いていない | まだ歩いていない |")
+        self.assertEqual(brief[-1], "| OpenAI gpt-6-astra | 動作する | 未実行 | 未実行 |")
         self.assertFalse([line for line in brief if "A reader opens the page." in line])  # the table, no reading
 
     def test_the_brief_counts_the_week_s_pull_requests_made_side_by_side_and_stacked_and_no_retarget_yet(self):
@@ -9661,7 +9916,7 @@ class BriefTest(TurnFixture):
                    [(45, "card/45-c", "main", 100, 50), (46, "card/46-d", "card/45-c", 90),  # dropped: closed unmerged
                     (40, "card/40-old", "main", 24 * 8, 24 * 7), (47, "feature-x", "main", 10, 9)])  # not counted
         self.assertEqual(self.brief("--language", "ja")[-1],
-                         "並べて作った PR 2 本 · 積んだ PR 2 本（付け替え 0、見送りで捨てた 1 本）")
+                         "並行して作成したPR 2本 · 上に重ねたPR 2本（ベースの変更0、見送りで破棄1本）")
         self.assertEqual(self.brief()[-1], "Side by side: 2 · stacked: 2 (retargeted 0, dropped by Pass 1)")
         self.assertIn("pr list --repo acme/ddl --state closed --limit 100 --json "
                       "number,headRefName,headRefOid,baseRefName,createdAt,mergedAt,closingIssuesReferences,files,"
@@ -9718,8 +9973,8 @@ class BriefTest(TurnFixture):
         ddl_gate_core.ledger_event(self.root, "claude", "s-stage", "owner", card=48)
         self.answered(37, "go", 19)
         self.answered(43, "merge", 21)
-        lines, merged = self.brief("--language", "ja"), "判断の前にマージされた構想: DDL #37（Card #36）。作るなら /realize #36"
-        self.assertEqual(lines[0], "朝のブリーフ（待っているピッチ 1 件 · 2 つのプロジェクト）")
+        lines, merged = self.brief("--language", "ja"), "回答の前にマージされた構想: DDL #37（Card #36）。実装するコマンド: /realize #36"
+        self.assertEqual(lines[0], "朝のブリーフ（待っているピッチ1件 · 2つのプロジェクト）")
         self.assertEqual(([line for line in lines if "/realize" in line], lines[3]), ([merged], merged))
         self.assertEqual(self.brief()[3],
                          "Proposal merged before its answer: DDL #37 (Card #36). /realize #36 builds it")
@@ -9730,7 +9985,7 @@ class BriefTest(TurnFixture):
             ddl_gate_core.ledger_event(self.root, "claude", "s", "retarget", ts=ddl_gate_core.utc_stamp(
                 time.time() - days * 86400), number=number, repo="acme/ddl", base="main")
         self.assertEqual(self.brief("--language", "ja")[-1],
-                         "並べて作った PR 1 本 · 積んだ PR 0 本（付け替え 2、見送りで捨てた 0 本）")
+                         "並行して作成したPR 1本 · 上に重ねたPR 0本（ベースの変更2、見送りで破棄0本）")
         # A ledger that cannot be read leaves the count not measured.
         (pathlib.Path(self.lantern) / ".ddl").mkdir()
         (pathlib.Path(self.lantern) / ".ddl" / "events.jsonl").mkdir()
@@ -9771,7 +10026,7 @@ class BriefTest(TurnFixture):
             for n in (1, 2, 3)]}))
         self.assertEqual(self.brief("--pr", "40", "--language", "ja"), [
             "構想 DDL #40 PR 40  [進める / 修正 / 見送り / 保留]",
-            "    https://github.com/acme/ddl/pull/40（版 {}、{}）".format("0" * 40, self.root)])
+            "    https://github.com/acme/ddl/pull/40（コミット{}、{}）".format("0" * 40, self.root)])
         self.assertEqual(self.brief("--pr", "39"), ["Nothing waits for a decision on #39"])
 
     def test_a_pull_request_named_where_github_cannot_be_read_stops_and_says_so(self):
@@ -9896,11 +10151,11 @@ class ClockCommandTest(ResourceTest):
     def test_the_time_the_day_and_a_recorded_time_on_the_human_s_clock(self):
         self.assertEqual(self.said(), ["Now Sun 2026-12-20 20:40 +09:00 · day 2026-12-20, turns at 07:00 · morning "
                                        "brief not prepared yet"])
-        self.assertEqual(self.said("--language", "ja"), ["いま 2026-12-20（日）20:40 +09:00 · 2026-12-20 の日、07:00 に替わる · "
-                                                         "朝のブリーフはまだ"])
+        self.assertEqual(self.said("--language", "ja"), ["現在は2026-12-20（日）20:40 +09:00 · 朝の区切りでは2026-12-20（次は07:00） · "
+                                                         "朝のブリーフは未作成"])
         self.assertEqual(self.said("2026-12-20T09:23:00Z"), ["Sun 2026-12-20 18:23 +09:00 (2 h 17 min ago)"])
         self.assertEqual(self.said("2026-12-24T18:23:00-05:00", "--language", "ja"),
-                         ["2026-12-25（金）08:23 +09:00（あと 4 日 11 時間）"])
+                         ["2026-12-25（金）08:23 +09:00（あと4日11時間）"])
 
     def test_a_moment_to_schedule_is_named_on_both_clocks_and_in_seconds_from_now(self):
         for at, line in (("01:00", "Mon 2026-12-21 01:00 +09:00 · this machine Mon 2026-12-21 01:00 · in 15600 s (4 h 20 min)"),
@@ -9911,7 +10166,7 @@ class ClockCommandTest(ResourceTest):
             with self.subTest(at=at):
                 self.assertEqual(self.said("--at", at), [line])
         self.assertEqual(self.said("--at", "+2h", "--language", "ja"),
-                         ["2026-12-20（日）22:40 +09:00 · この機械 2026-12-20（日）22:40 · あと 7200 秒（2 時間 0 分）"])
+                         ["2026-12-20（日）22:40 +09:00 · このマシンでは2026-12-20（日）22:40 · あと7200秒（2時間0分）"])
 
     def test_the_morning_time_and_a_fixed_zone_are_kept_for_the_user_and_an_unknown_zone_is_refused(self):
         record = self.grants / "brief" / "clock.json"
@@ -11069,7 +11324,7 @@ exec {1} "$@"
            report="r/1.2")  # 1.1's F2 was kept, not fixed: no Reversal
         self.assertEqual(line("en"), "Impact reviews 2 · findings 5 (true 4, fixed 2, kept 1) · regressions per fix "
                                      "1.3 · Reversal 1")  # 4 true over C1, C2 and C3
-        self.assertEqual(line("ja"), "Impact review 2 回 · 所見 5（本当 4、直した 2、残した 1）· 直し 1 件あたりの回帰 "
+        self.assertEqual(line("ja"), "Impact review: 2回 · 指摘5（確認済み4、修正済み2、未対応1）· 修正1件あたりの回帰"
                                      "1.3 · Reversal 1")
         with mock.patch.dict(os.environ, self.env, clear=True):
             self.assertEqual(ddl_run.review_tally(run, self.ledger()), (2, 5, 4, 2, 1, 4 / 3, 1))
@@ -11085,8 +11340,8 @@ exec {1} "$@"
                                                        "regressions per fix not measured · Reversal 0")
         at(10, "delivery", run=quiet, version="2.0", items=["C1"])
         at(20, "review", run=quiet, version="2.0", status="reviewed", findings=0, report="r/2.0")
-        self.assertEqual(self.report(quiet, "ja")[5], "Impact review 1 回 · 所見 0（本当 0、直した 0、残した 0）· "
-                                                       "直し 1 件あたりの回帰 0.0 · Reversal 0")
+        self.assertEqual(self.report(quiet, "ja")[5], "Impact review: 1回 · 指摘0（確認済み0、修正済み0、未対応0）· "
+                                                       "修正1件あたりの回帰0.0 · Reversal 0")
         self.assertEqual(ddl_run.turn_lines("en", self.root, self.run_record(quiet), None, None)[3],
                          "Impact reviews not measured · findings not measured (true not measured, fixed not measured, "
                          "kept not measured) · regressions per fix not measured · Reversal not measured")  # no ledger
@@ -11338,7 +11593,7 @@ class KindsTest(RunFixture):
 
     def rows(self, lines):
         return {line.split(": ", 1)[0]: line for line in lines if not line.startswith(("Promotion", "Demotion", "- ",
-                                                                                       "上げる", "下げる"))}
+                                                                                       "委任に", "委任から"))}
 
     def test_each_question_has_a_kind(self):
         self.assertEqual(ddl_run.kinds_of("G-x", {"operations": [{"kind": "commit"}]}), ["git:commit"])
@@ -11372,10 +11627,10 @@ class KindsTest(RunFixture):
             "- git:commit: add the command class commit to the mandate (4 approvals in a row)",
             "- confirm:careful: drop confirm = \"each run\" for careful in the resource table (the personal environment's "
             "file) (3 approvals in a row)"])
-        self.assertEqual(ja[ja.index("上げる候補"):], [
-            "上げる候補", "- git:commit: 委任の命令の種類に commit を入れる（4 回続けて承認）",
-            "- confirm:careful: リソースの表（個人環境のファイル）で careful の confirm = \"each run\" をやめる（3 回続けて承認）"])
-        self.assertIn("git:commit: 問い 4、承認 4、見直し 0、保留 0、時間切れ 0。承認率 100%、中央値 0 分、連続 4、覆った 0", ja)
+        self.assertEqual(ja[ja.index("委任に加える候補"):], [
+            "委任に加える候補", "- git:commit: 委任のコマンドの種類にcommitを加える（4回続けて承認）",
+            "- confirm:careful: リソースの表（個人環境のファイル）で、carefulの`confirm = \"each run\"`を外す（3回続けて承認）"])
+        self.assertIn("git:commit: 質問4、承認4、見直し0、保留0、時間切れ0。承認率100%、中央値0分、連続承認4、取り消し0", ja)
         self.assertEqual(self.kinds("--language", "en", "--since", "2999-01-01"), ["none"])
 
     def test_the_preparation_gets_a_block_and_one_line_or_nothing(self):
@@ -11385,8 +11640,8 @@ class KindsTest(RunFixture):
             self.history()
             en, ja = ddl_run.promotion(self.root, "en"), ddl_run.promotion(self.root, "ja")
         self.assertEqual(en["line"], "commit (4 approvals in a row), confirm:careful (3 approvals in a row)")
-        self.assertEqual(ja["line"], "commit（4 回続けて承認）、confirm:careful（3 回続けて承認）")
-        self.assertEqual((en["block"][0], ja["block"][0]), ("Promotion candidates", "上げる候補"))
+        self.assertEqual(ja["line"], "commit（4回続けて承認）、confirm:careful（3回続けて承認）")
+        self.assertEqual((en["block"][0], ja["block"][0]), ("Promotion candidates", "委任に加える候補"))
 
     def test_streaks_count_questions_not_askings_and_a_timeout_never_overturns(self):
         self.answered(self.ids["commit0"], 0)
@@ -11409,7 +11664,7 @@ class KindsTest(RunFixture):
         self.assertEqual(en[en.index("Demotion candidates"):],
                          ["Demotion candidates", "- git:commit: take the command class commit out of the mandate (1 overturned)"])
         self.assertNotIn("Promotion candidates", en)
-        self.assertIn("下げる候補", self.kinds())
+        self.assertIn("委任から外す候補", self.kinds())
 
     def test_a_provisional_choice_is_a_gate_and_its_overturn_demotes_gates(self):
         run = self.start_run([{"id": "I1", "kind": "write", "files": ["a.txt"]}])
@@ -11679,7 +11934,7 @@ class ContextTest(RunFixture):
         self.assertEqual(ddl_run.lead_sum(tallies).nested, {"count": 4, "bytes": 4000})
         record = dict(got, project="app", session="s-nested", host="claude")
         for language, line in (("en", "  instruction files a read brought in 2 (2.0 kB, 0 of them workers')"),
-                               ("ja", "  ファイルを読んだときに入った指示ファイル 2 回（2.0 kB、うちワーカー 0 回）")):
+                               ("ja", "  ファイルを読んだときに読み込まれた指示ファイル2回（2.0 kB、うちワーカー0回）")):
             self.assertEqual(ddl_run.observe_lines(language, record)[-1], line)
         self.assertEqual(ddl_run.observe_total([record])["nestedLoads"], {"count": 2, "bytes": 2000})
 
@@ -12161,8 +12416,8 @@ class ContextTest(RunFixture):
             "Traffic: output 2.5 MB, 661 kB of it into the conversation; 3 replies over the limit, 1 rereads of the same "
             "range"])  # 1,800,000 saved + 660,300 of replies to calls that are no lone keep; 700 is the digest
         self.assertEqual(ja[6:8], [
-            "コンテキスト: lead 中央値 148k、最大 212k（コンパクション 0 回）。ワーカー 0 本 中央値 未計測、最大 未計測",
-            "やりとり: 出力 2.5 MB のうち会話へ 661 kB。上限を超えた返答 3 件、同じ範囲の読み直し 1 件"])
+            "コンテキスト: リードの中央値148k、最大212k（コンパクション0回）。ワーカー数0、中央値未計測、最大未計測",
+            "やりとり: 出力2.5 MBのうち会話に入った分661 kB。上限を超えた返答3件、同じ範囲の再読み込み1件"])
         self.assertTrue(en[5].startswith("Flow: ") and ja[5].startswith("稼働: "))  # directly after the flow line
         # The lead goes on in a second conversation, known by what it did under the plan's grant, and resumes it
         # later. The first request of each is its return to the Run: the Context line names the largest of them.
@@ -12178,8 +12433,8 @@ class ContextTest(RunFixture):
             "Context: lead median 148k, max 212k (compactions 0, after a return at most 141k); 0 workers median "
             "not measured, max not measured", en[7]])
         self.assertEqual(self.call("report", "--run", run, "--language", "ja")[1].splitlines()[6],
-                         "コンテキスト: lead 中央値 148k、最大 212k（コンパクション 0 回、直後 最大 141k）。"
-                         "ワーカー 0 本 中央値 未計測、最大 未計測")
+                         "コンテキスト: リードの中央値148k、最大212k（コンパクション0回、復帰直後の最大141k）。"
+                         "ワーカー数0、中央値未計測、最大未計測")
         # A Codex lead's record shows no file read: the rereads are not measured, and the rest stays as derived.
         self.started("S-lead", self.codex_copy("lead-codex"), host="codex")
         self.ledger("codex", "S-lead", "answered", id=plan, choice=0)
@@ -12700,17 +12955,17 @@ class ContextTest(RunFixture):
                 self.assertEqual(record["projects"], names)
         lines = self.observed("--language", "ja", "--projects=sample-app")
         self.assertEqual(lines[:6], [
-            "sample-app（claude s-new）: lead claude-opus-5-5、リクエスト 5 件、コンテキスト 中央値 45k、最大 76k、"
-            "コンパクション 0 回",
+            "sample-app（claude s-new）: リードはclaude-opus-5-5、リクエスト5件、コンテキストの中央値45k、最大76k、"
+            "コンパクション0回",
             "  claude-opus-5-5: 5 req, weight 227k [write1h 75% write5m 17% read 7%]",
-            "  ワーカー 1 本、割合 claude-opus-5-5 0%, claude-haiku-5-5 100%",
-            "  ワーカー claude-haiku-5-5: 1 req, weight 450 [out 56% uncached 22% read 22%]",
-            "  待ちの後の書き直し 2 回（76k トークン、5 分を超える空白の後 1 回）・プロトコル 370 B（ワーカー 70 B）",
-            "合計: 会話 1 件（読めない 0 件）、lead リクエスト 5 件、ワーカー 1 本、待ちの後の書き直し 2 回（76k トークン、"
-            "5 分を超える空白の後 1 回）、プロトコル 370 B"])
-        self.assertTrue(lines[6].startswith("保存: .ddl/field/"), lines[6])
+            "  ワーカー数1、モデル別の割合: claude-opus-5-5 0%, claude-haiku-5-5 100%",
+            "  ワーカーのclaude-haiku-5-5: 1 req, weight 450 [out 56% uncached 22% read 22%]",
+            "  待機後のキャッシュの再書き込み2回（76kトークン、うち5分を超える空白のあと1回）· プロトコル370 B（うちワーカー70 B）",
+            "合計: 会話1件（読み取れない0件）、リードのリクエスト5件、ワーカー数1、待機後のキャッシュの再書き込み2回（76kトークン、"
+            "うち5分を超える空白のあと1回）、プロトコル370 B"])
+        self.assertTrue(lines[6].startswith("保存先: .ddl/field/"), lines[6])
         lines = self.observed("--language", "ja", "--projects", "-work-other")
-        self.assertIn("other（claude -foreign）: 読めません: Claude の記録の行がありません", lines)
+        self.assertIn("other（claude -foreign）: 読み取れません: Claudeの記録の行がありません", lines)
         # Outside a DDL project the blocks are printed and nothing is written.
         lines = self.observed("--projects", "codex-app", cwd=self.tmp / "elsewhere")
         self.assertEqual(lines[-1], "Not saved: outside a DDL project")
@@ -13023,12 +13278,12 @@ class GateRulesTest(unittest.TestCase):
         # allow; with no rule for outside a project, neither have its calls: each host's PreToolUse (2 x 2) and
         # Codex's PermissionRequest (2), which reads no project, Claude's being a case the reading never gives.
         self.assertEqual(lines[:8], [
-            "規則の言明の変更 2（main と比べて）。足した規則 1: claude-decides-a-member-rule",
-            "  member-rules-come-first:", "    前: 参加者の規則の拒否はゲートの拒否である。",
-            "    後: 文は同じ。変わった所: except", "    増えた許可 4 通り、減った許可 0",
-            "  outside-a-ddl-project（外した）:", "    前: DDL のプロジェクトの外ではホストが決める。",
-            "    増えた許可 6 通り、減った許可 0"])
-        self.assertTrue(lines[8].startswith("規則 2/2: 表の全ての場合で成り立つ"), lines)
+            "ルールの文の変更2件（mainと比較）。追加したルール1件: claude-decides-a-member-rule",
+            "  member-rules-come-first:", "    変更前: 参加者の規則の拒否はゲートの拒否である。",
+            "    変更後: 文は同じ。変更した項目: except", "    増えた許可4件、減った許可0件",
+            "  outside-a-ddl-project（削除）:", "    変更前: DDL のプロジェクトの外ではホストが決める。",
+            "    増えた許可6件、減った許可0件"])
+        self.assertTrue(lines[8].startswith("ルール2/2: 表のすべてのケースで成立"), lines)
 
     def test_a_diff_of_a_translation_alone_shows_that_language_before_and_after_in_an_english_report(self):
         root = self.project(SMALL_RULES)
@@ -13141,7 +13396,7 @@ class GateRulesTest(unittest.TestCase):
 
     def test_validate_says_what_is_proven_and_what_is_not_by_kind_and_count(self):
         top = self.project(SMALL_RULES)
-        files = {"s/test_one.py": "", "s/test_two.py": "", "s/walk.py": "", "out.txt": "規則 2/3: 表の全ての場合で成り立つ\n",
+        files = {"s/test_one.py": "", "s/test_two.py": "", "s/walk.py": "", "out.txt": "ルール2/3: 表のすべてのケースで成立\n",
                  ddl_run.VALIDATE_EXAMPLES: "class T:\n    def test_a(self):\n        pass\n\n    def test_b(self):\n"}
         for name, text in files.items():
             pathlib.Path(top, name).parent.mkdir(parents=True, exist_ok=True)
@@ -13151,7 +13406,7 @@ class GateRulesTest(unittest.TestCase):
         notebook = ["# App", "", "## Turn", "", "- Sentinels: s/"]
         for language, line in (
                 ("en", "Proven: rules 2 of 3 in every case of the table. Not proofs: Sentinels 2, reader examples 2"),
-                ("ja", "証明: 規則 2/3（表の全ての場合）。証明でない確かめ: Sentinel 2、読む所の例 2")):
+                ("ja", "証明済み: ルール2/3（表のすべてのケース）。証明ではないチェック: Sentinel 2件、読み取りのテスト例2件")):
             with self.subTest(language=language):
                 self.assertEqual(ddl_run.validate_kinds(top, top, notebook, plan, None, ddl_run.VALIDATE_TEXT[language]),
                                  [line])
@@ -13165,10 +13420,23 @@ class GateRulesTest(unittest.TestCase):
         plan = [{"words": ["python3", "tools/ddl_gate.py", "validate", "--rules"], "same": {"path": "out.txt"}}]
         for language, line in (
                 ("en", "Proven: rules 2 of 2 in every case of the table. Waiting for their family, unproven: rules 1."),
-                ("ja", "証明: 規則 2/2（表の全ての場合）。族を待ち、証明していない規則 1。")):
+                ("ja", "証明済み: ルール2/2（表のすべてのケース）。グループが未対応で、証明していないルール1件。")):
             with self.subTest(language=language):
                 self.assertEqual(ddl_run.validate_kinds(top, top, ["# App"], plan, None, ddl_run.VALIDATE_TEXT[language]),
                                  [line])
+
+    def test_a_rules_check_saved_in_either_language_or_in_the_japanese_words_of_before_reads_the_same(self):
+        top, now = self.project(SMALL_RULES), ddl_run.RULES_TEXT
+        plan = [{"words": ["python3", "tools/ddl_gate.py", "validate", "--rules"], "same": {"path": "out.txt"}}]
+        said = [[now[language]["proven"].format(proven=2, checked=3, paths=9, cases="9", never="0", seconds="0.1"),
+                 now[language]["waiting"].format(n=1, families="exit 1")] for language in ("en", "ja")]
+        said.append(["規則 2/3: 表の全ての場合で成り立つ（判定の道 9、場合 9、うち読む所が出さない 0、0.1 秒）", "族を待つ規則 1: exit 1"])
+        for lines in said:
+            with self.subTest(first=lines[0]):
+                pathlib.Path(top, "out.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+                self.assertEqual(ddl_run.validate_kinds(top, top, ["# App"], plan, None, ddl_run.VALIDATE_TEXT["en"]),
+                                 ["Proven: rules 2 of 3 in every case of the table. Waiting for their family, unproven: "
+                                  "rules 1."])
 
 
 if __name__ == "__main__":

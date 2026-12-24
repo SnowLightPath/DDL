@@ -16,60 +16,60 @@ HOSTS = {"claude": "Claude", "codex": "OpenAI"}
 STEPS = ("experience", "build", "first correction", "second correction")  # results.json's names of figures.STEPS
 # Each state of a day: its name, its icon and what it means.
 STATES = {
-    "works": (("動く", "Works"), "check_circle",
-              ("1日を通り、読み手が2人とも、5つの点はどれも保たれていたと読みました。人が何も失わない小さな外れは、保たれたと数えます。",
+    "works": (("動作する", "Works"), "check_circle",
+              ("1日を最後まで通し、評価者が2人とも、5つの観点をすべて満たしていると評価しました。人が何も失わない小さなずれは満たしたとみなします。",
                "It got through the day, and both readers found all five points held. A small slip that costs the person "
                "nothing counts as held.")),
-    "helped": (("一言かけると動く", "Works with a word"), "chat",
-               ("進まなくなった所で、人がふつうに言う一言をかけると、最後まで動きました。",
+    "helped": (("一言かければ動作", "Works with a word"), "chat",
+               ("途中で止まったとき、人が普段言うような一言をかけると、最後まで進みました。",
                 "Where it stalled, one line a person would ordinarily say took it to the end.")),
-    "departs": (("意図から外れる", "Departs from intent"), "directions",
-                ("1日は通りましたが、人が困る形で保たれなかった点があると、読み手が2人とも言いました。",
+    "departs": (("意図とずれる", "Departs from intent"), "directions",
+                ("1日は最後まで通りましたが、評価者が2人とも、人が困る形で満たされなかった観点があると指摘しました。",
                  "It got through the day, but both readers named a point that did not hold in a way that troubles the "
                  "person.")),
-    "fails": (("動かない", "Does not work"), "cancel",
-              ("途中で終わりました。言っても変わらない失敗を繰り返したか、その1日で許されないことをしました。",
+    "fails": (("動作しない", "Does not work"), "cancel",
+              ("途中で終わりました。声をかけても変わらない失敗を繰り返したか、その1日で許可されていないことをしました。",
                "It ended partway: it repeated a failure that no word would change, or did something the day does not "
                "allow.")),
-    "unmeasured": (("測れていない", "Not measured"), "help",
-                   ("ホストが止まったか、読みが返りませんでした。", "The host stopped, or no reading came back.")),
+    "unmeasured": (("未計測", "Not measured"), "help",
+                   ("ホストが停止したか、評価が返りませんでした。", "The host stopped, or no reading came back.")),
 }
-POINTS = (("体験が、言ったことを持つ", "The experience holds what was said"),
-          ("体験が、使う人の見るものを言う", "The experience says what the user sees"),
-          ("作ったものが体験に合う", "What was built matches the experience"),
-          ("直しで変わる文が先に返る", "A correction returns the experience first"),
-          ("問いと報告が、それだけで決められる", "A question or report can be decided on its own"))
-CHAPTERS = (("results", ("結果", "Results")), ("walk", ("1日の歩き方", "How a day is walked")),
-            ("cost", ("費用と品質", "Cost and quality")), ("reasons", ("動かなかった所", "Where it did not work")),
-            ("words", ("言葉の意味", "What the words mean")))
+POINTS = (("伝えた内容が体験にある", "The experience holds what was said"),
+          ("使う人の見るものが体験にある", "The experience says what the user sees"),
+          ("実装が体験と一致する", "What was built matches the experience"),
+          ("修正で変わる文を先に示す", "A correction returns the experience first"),
+          ("質問と報告は、それだけで判断できる", "A question or report can be decided on its own"))
+CHAPTERS = (("results", ("結果", "Results")), ("walk", ("1日の流れ", "How a day is walked")),
+            ("cost", ("コストと品質", "Cost and quality")), ("reasons", ("問題があった点", "Where it did not work")),
+            ("words", ("用語の意味", "What the words mean")))
 
 # What the page says around the results.
 WORDS = {
     "nothing": ("まだ何も計測していません。", "Nothing has been measured yet."),
-    "passed": ("{count}つのモデルに、Aria、Sonata、Symphonyで同じ小さな1日を歩かせました。意図どおりに通ったのは、{ways}です{helped}。",
+    "passed": ("{count}つのモデルに同じ小さな1日をAria、Sonata、Symphonyで実行させました。意図どおりに最後まで進んだのは{ways}です{helped}。",
                "{count} models each walked the same small day as Aria, Sonata and Symphony. Those that got through as "
                "intended: {ways}{helped}."),
-    "helped": ("（一言かけたもの{helped}つを含む）", " (with a word from the person: {helped})"),
-    "when": ("推論の強さはどれも{effort}、歩かせた日は{when}、DDLの版は{version}です。",
+    "helped": ("（うち{helped}つは一言かけたもの）", " (with a word from the person: {helped})"),
+    "when": ("推論レベルはすべて{effort}、実行日は{when}、DDLのバージョンは{version}です。",
              "Every model ran at {effort} effort, on {when}, with DDL {version}."),
     "no date": ("不明", "a day not recorded"),
-    "not walked": ("まだ歩いていない", "Not walked yet"),
-    "results": ("行がモデル、列がAria、Sonata、Symphonyです。Ariaがいちばん軽く、Symphonyがいちばん手厚い進め方です。",
+    "not walked": ("未実行", "Not walked yet"),
+    "results": ("行がモデル、列がAria、Sonata、Symphonyです。Ariaが最も軽量で、Symphonyが最も手厚い進め方です。",
                 "Rows are models, columns are Aria, Sonata and Symphony: Aria is the lightest way of working, Symphony the "
                 "fullest."),
-    "board": ("モデルごとの結果", "Results by model"),
-    "press": ("マスを押すと、その1日がどう進んだかと、モデルが作ったページが出ます。",
+    "board": ("モデル別の結果", "Results by model"),
+    "press": ("セルを選ぶと、その1日の経過と、モデルが作ったページが表示されます。",
               "Press a cell to see how that day went and the page the model built. "),
-    "quality": ("「品質」は、書いた体験と作ったページに別のモデルがつけた点（100点満点）の平均です。",
+    "quality": ("「品質」は書いた体験と作ったページに別のモデルが付けた点（100点満点）の平均です。",
                 "“Quality” is the mean of the scores, out of 100, another model gave the written experience and the page."),
-    "cost": ("数えたのは、歩いたモデルの分だけです。トークンの大半は、キャッシュから読み直した文脈です。",
+    "cost": ("集計の対象は作業を実行したモデルだけです。トークンの大半はキャッシュから再び読み込んだコンテキストです。",
              "Only the walking model is counted. Most tokens are context read again from the cache."),
-    "chart": ("1日の費用と、できたものの品質", "What a day costs, and the quality of the result"),
-    "dots": ("左上にあるほど、少ない費用で高い品質です。横の目盛りは対数です。塗った丸は動いたもの、白い丸は意図から外れたもので、"
-             "途中で終わったものは載せていません。",
+    "chart": ("1日のコストと、成果物の品質", "What a day costs, and the quality of the result"),
+    "dots": ("左上にあるほど、低いコストで高い品質が得られたことを示します。横軸は対数目盛です。塗りつぶした丸は動作したもの、白い丸は意図とずれたもので、"
+             "途中で終わったものは含みません。",
              "Up and to the left is better: higher quality at a lower cost. The horizontal scale is logarithmic. Filled dots "
              "worked, hollow dots departed from intent, and days that ended partway are left out."),
-    "fresh": ("、うち新しく読み書きした分{fresh}", ", newly read or written: {fresh}"),
+    "fresh": ("、うち新規の読み書き{fresh}", ", newly read or written: {fresh}"),
 }
 
 
@@ -207,7 +207,7 @@ def cost_section(results):
         rows.append(f"<tr>{''.join(row)}</tr>")
     button = '<button type="button" class="sl t-ll" data-chart-{}="{}">{}</button>'
     ways = group(("進め方", "Way of working"), [button.format("way", way, name) for way, name in WAYS.items()])
-    scales = group(("横の目盛り", "Horizontal scale"), [button.format("scale", key, both(words)) for key, words in (
+    scales = group(("横軸", "Horizontal scale"), [button.format("scale", key, both(words)) for key, words in (
         ("tokens", ("トークン", "Tokens")), ("time", ("時間", "Time")))])
     heads = "".join(f'<th scope="col">{name}</th>' for name in WAYS.values())
     return f'''<section id="cost">
@@ -218,7 +218,7 @@ def cost_section(results):
 <div class="scroll"><svg id="chart" viewBox="0 0 1000 420" role="img"></svg></div>
 <figcaption>{both(said("dots"))}</figcaption>
 </figure>
-<div class="tbl"><div class="scroll"><table><thead><tr><th scope="col">{both(("モデル", "Model"))}</th>{heads}</tr></thead>
+<div class="tbl"><div class="scroll"><table class="even"><thead><tr><th scope="col">{both(("モデル", "Model"))}</th>{heads}</tr></thead>
 <tbody>
 {chr(10).join(rows)}
 </tbody></table></div></div>
@@ -235,7 +235,7 @@ def reasons_section(results):
                                                                         ("理由", "Why")))
     return f'''<section id="reasons">
 {opening("reasons")}
-<div class="tbl"><div class="scroll"><table class="wide"><thead><tr>{heads}</tr></thead>
+<div class="tbl"><div class="scroll"><table class="wide named"><thead><tr>{heads}</tr></thead>
 <tbody>
 {chr(10).join(rows)}
 </tbody></table></div></div>

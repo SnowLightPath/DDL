@@ -38,22 +38,24 @@ FIGURES = ("sessions", "activities", "spiral", "media", "proposals", "threshold"
            "speckit-history", "system")
 MAP = "map"
 KINDS = {
-    "study": {"ja": "査読を経た実証の研究", "en": "Peer-reviewed empirical study"},
+    "study": {"ja": "査読済みの実証研究", "en": "Peer-reviewed empirical study"},
     "theory": {"ja": "理論と枠組み", "en": "Theory or framework"},
     "preprint": {"ja": "査読前の論文", "en": "Preprint"},
-    "vendor": {"ja": "ベンダーの報告と製品の文書", "en": "Vendor report or product documentation"},
-    "github": {"ja": "GitHubの文書とリポジトリ", "en": "GitHub documentation or repository"},
-    "concept": {"ja": "概念の論文と実務の文章", "en": "Conceptual paper or practitioner’s writing"},
+    "vendor": {"ja": "ベンダーの報告と製品ドキュメント", "en": "Vendor report or product documentation"},
+    "github": {"ja": "GitHubのドキュメントとリポジトリ", "en": "GitHub documentation or repository"},
+    "concept": {"ja": "概念論文と実務者の文章", "en": "Conceptual paper or practitioner’s writing"},
 }
 READS = ("original", "secondary")
+# The columns' widths in the guides' tables, together the 1012 pixels GitHub gives a document at most.
+WORKS_WIDTHS, CHAINS_WIDTHS = (263, 314, 303, 132), (121, 233, 213, 253, 192)
 # The words of the page's own map and tables, so that a guide and the page call a thing by one name.
 WORDS = {
-    "ja": {"works": ("研究", "言っていること", "DDLが受け継いだこと、違うところ", "根拠の種類、確かめた日"),
-           "chains": ("思想", "根拠", "規則（プロトコル）", "仕組み", "人間に見えるものと数"),
-           "differs": "DDLが違うところ:", "secondary": "原典を読めず、二次資料に拠っています",
-           "operations": "操作:", "by": "仕組みが執行する:", "self": "指示として守る:",
-           "map": "研究の地図。行は6つの流れ、列は年代、右端の列はDDLが受け継いだこと。",
-           "took": "DDLが受け継いだこと", "github": "縁の太い文献: GitHubが出しているもの"},
+    "ja": {"works": ("研究", "主張", "DDLが受け継いだ点、DDLとの違い", "根拠の種類、確認日"),
+           "chains": ("考え方", "根拠", "ルール（プロトコル）", "仕組み", "画面に見えるものと指標"),
+           "differs": "DDLとの違い:", "secondary": "原典を読めず、二次資料に基づいています",
+           "operations": "操作:", "by": "仕組みが強制する:", "self": "指示として守る:",
+           "map": "研究の地図。行は6つの流れ、列は年代、右端の列はDDLが受け継いだ点。",
+           "took": "DDLが受け継いだ点", "github": "枠の太い文献: GitHubが公開したもの"},
     "en": {"works": ("Work", "What it says", "What DDL takes, and where it differs", "Kind of evidence, date checked"),
            "chains": ("Idea", "Basis", "Rule (protocol)", "Mechanism", "What the human sees, and counts"),
            "differs": "Where DDL differs:",
@@ -443,22 +445,25 @@ def drawn_map(page, lang):
 # The guides' tables
 
 def cell(text):
-    """A text as the content of a table cell: on one line, with what Markdown or HTML would read as its own escaped."""
-    return re.sub(r"([\\|*\[\]])", r"\\\1", " ".join(str(text).split())).replace("<", "&lt;")
+    """A text as the content of a table cell: on one line, with what HTML would read as its own escaped."""
+    return html.escape(" ".join(str(text).split()), quote=False)
 
 
 def link(ref):
     if not ref.get("url"):
         return cell(ref["text"])
     address = ref["url"].strip()
-    for char in " ()<>|":
+    for char in " <>":
         address = address.replace(char, f"%{ord(char):02X}")
-    return f"[{cell(ref['text'])}]({address})"
+    return f'<a href="{html.escape(address)}">{cell(ref["text"])}</a>'
 
 
-def table(heads, rows):
-    lines = [heads, ["---"] * len(heads), *rows]
-    return "\n".join(f"| {' | '.join(line)} |" for line in lines)
+def table(heads, rows, widths):
+    """A table with the width of each column, which GitHub takes from HTML alone: in a Markdown table a short Japanese
+    column beside long ones is folded after every few characters."""
+    head = "".join(f'<th width="{width}">{name}</th>' for name, width in zip(heads, widths, strict=True))
+    lines = [head, *("".join(f"<td>{text}</td>" for text in row) for row in rows)]
+    return "\n".join(["<table>", *(f"<tr>{line}</tr>" for line in lines), "</table>"])
 
 
 def tables(page, lang):
@@ -469,26 +474,26 @@ def tables(page, lang):
         for work in page.works:
             if work["lane"] != lane["id"]:
                 continue
-            name = f"**{cell(said(work['label'], lang))}** {cell(work.get('year') or '')}".strip()
+            name = f"<b>{cell(said(work['label'], lang))}</b> {cell(work.get('year') or '')}".strip()
             takes = cell(said(work["takes"], lang))
             if "diff" in work:
-                takes += f"<br>**{words['differs']}** {cell(said(work['diff'], lang))}"
+                takes += f"<br><b>{words['differs']}</b> {cell(said(work['diff'], lang))}"
             evidence = [KINDS[work["kind"]][lang], work["checked"]]
             if work["read"] == "secondary":
                 evidence.insert(1, words["secondary"])
             rows.append(["<br>".join([name, *map(link, work["refs"])]), cell(said(work["says"], lang)), takes,
                          "<br>".join(evidence)])
-        found[f"works: {lane['id']}"] = table(words["works"], rows)
+        found[f"works: {lane['id']}"] = table(words["works"], rows, WORKS_WIDTHS)
     rows = []
     for chain in page.chains:
         text = {key: cell(said(value, lang)) for key, value in chain.items()}
         if lang == "ja":  # the operations' names stay as they are, but for the protocol's entry
             text["where"] = text["where"].replace("Entry", "入口").replace(", ", "、")
-        rows.append([f"**{text['n']}. {text['idea']}**", text["basis"],
+        rows.append([f"<b>{text['n']}. {text['idea']}</b>", text["basis"],
                      f"{text['rule']}<br>{words['operations']} {text['where']}",
-                     f"**{words['by']}** {text['by']}<br>**{words['self']}** {text['self']}",
+                     f"<b>{words['by']}</b> {text['by']}<br><b>{words['self']}</b> {text['self']}",
                      f"{text['seen']}<br>{text['count']}"])
-    found["chains"] = table(words["chains"], rows)
+    found["chains"] = table(words["chains"], rows, CHAINS_WIDTHS)
     return found
 
 

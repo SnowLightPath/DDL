@@ -32,12 +32,12 @@ class WatchOpensWithOneQuestionTest(unittest.TestCase):
         code, out, err = self.watch_open(project)
         self.assertEqual((code, err), (0, ""), out)
         lines = out.splitlines()
-        self.assertTrue(lines[0].startswith("Watch を開きました: 1 つのプロジェクトの会話の記録を読みます（期限 "), lines)
-        self.assertEqual(lines[1:], ["読むプロジェクト: orchard"])
+        self.assertTrue(lines[0].startswith("Watchを開きました: 1つのプロジェクトの会話の記録を読み取ります（期限"), lines)
+        self.assertEqual(lines[1:], ["読み取るプロジェクト: orchard"])
         self.assertEqual([line for line in project.ledger() if line.get("kind") in ("run-start", "run-join")], [])
         self.assertFalse((project.root / ".ddl" / "runs").exists())
         code, out, err = project.gate("conversations", "--session", "nobody", "--language", "ja")
-        self.assertEqual(out.splitlines()[0], "いま動いている会話: Watch", err)
+        self.assertEqual(out.splitlines()[0], "作業中の会話: Watch", err)
 
     def test_the_watch_of_a_project_names_and_reads_that_project_alone(self):
         """In a project on DDL the question's material names that project's records of use, the command that gathers
@@ -53,19 +53,19 @@ class WatchOpensWithOneQuestionTest(unittest.TestCase):
         code, out, err = project.gate("watch", "open", "--language", "ja", session=walk.SESSION)
         self.assertEqual((code, err), (0, ""), out)
         self.assertEqual(out.splitlines(), [
-            "このプロジェクトのWatchが読むのは、このプロジェクトだけです",
-            "読むもの: 使われたときの記録（~/Documents/App/runs/。まだ無い。現れたら次の読みから読む）と、このプロジェクトの会話の記録",
-            "走らせるもの: 記録を集めるコマンド（{}）".format(GATHER), "書くもの: owner/repoのCard",
-            "開くとき: watch open --projects project"])
+            "このプロジェクトのWatchが読み取るのはこのプロジェクトだけです",
+            "読み取る対象: 利用記録（~/Documents/App/runs/。まだありません。記録ができたら、次の読み取りから対象にします）と、このプロジェクトの会話の記録",
+            "実行するコマンド: {}（利用記録を集めます）".format(GATHER), "書き込み先: owner/repoのCard",
+            "開くコマンド: watch open --projects project"])
         code, out, err = self.watch_open(project)
         self.assertNotEqual(code, 0, out)
-        self.assertIn("このプロジェクトのWatchが読むのは、このプロジェクトだけです", err)
+        self.assertIn("このプロジェクトのWatchが読み取るのはこのプロジェクトだけです", err)
         watch = project.watch_opened(project.root)
         self.assertEqual(project.hook("pre-tool-use", GATHER, watch)[0], "allow")
         code, out, err = project.gate("watch", "live", "--language", "ja", session=walk.SESSION)
         self.assertEqual((code, err), (0, ""), out)
         self.assertNotIn("orchard", out)
-        self.assertIn("その前に記録を集める: " + GATHER, out.splitlines()[-1])
+        self.assertIn("その前に利用記録を集めます: " + GATHER, out.splitlines()[-1])
 
 
 if __name__ == "__main__":

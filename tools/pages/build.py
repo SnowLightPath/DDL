@@ -23,7 +23,7 @@ parts as they are; this script fills the blocks named here, and nothing else in 
                              file, in which no word stands by chance: `table publish` gives them, and otherwise the
                              page's own stay
 
-Also written: assets/guide/, assets/benchmark/ and assets/loop.en.svg, the drawings of figures.py as files that stand
+Also written: index.html, which opens the guide at the site's own address, and assets/guide/, assets/benchmark/ and assets/loop.en.svg, the drawings of figures.py as files that stand
 alone, light and dark.
 
 `python3 tools/pages/build.py` writes a file only when its content changes. `--check` writes nothing, prints one line per
@@ -51,14 +51,42 @@ GUIDE, BENCHMARK = "experience/guide.html", "experience/benchmark.html"
 # The pages in the order of the bar: the file, its name, its icon and what is read there.
 PAGES = (
     (GUIDE, ("ガイド", "Guide"), "menu_book",
-     ("DDLが何で、どう回るか。はじめに読むページです", "What DDL is and how it runs. Start here")),
+     ("DDLの概要と進め方。最初に読むページです", "What DDL is and how it runs. Start here")),
     (INDEX, ("ワークフロー", "Workflow"), "account_tree",
-     ("プロジェクトの1日を、1歩ずつ押してたどります", "Walk through a project’s day, step by step")),
+     ("プロジェクトの1日を1ステップずつたどれます", "Walk through a project’s day, step by step")),
     (IDEAS, ("考え方", "Ideas"), "lightbulb",
-     ("60年の研究の中のDDLの位置と、思想が仕組みになる筋", "Where DDL stands in sixty years of research, and how its ideas became mechanisms")),
+     ("60年の研究とDDLの関係、考え方が仕組みになった経緯", "Where DDL stands in sixty years of research, and how its ideas became mechanisms")),
     (BENCHMARK, ("ベンチマーク", "Benchmark"), "monitoring",
-     ("どのモデルが、DDLの1日を意図どおりに通せるか", "Which models get through a day of DDL as intended")),
+     ("DDLの1日を意図どおりに実行できるモデル", "Which models get through a day of DDL as intended")),
 )
+# The public repository, which the bar and the way to the other pages lead to, and the mark GitHub gives for such a link.
+REPOSITORY = "https://github.com/SnowLightPath/DDL"
+GITHUB_MARK = ('<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="'
+               'M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314'
+               '.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.'
+               '629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.'
+               '098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.25'
+               '5-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.2'
+               '25 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.'
+               '966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.65'
+               '1.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943'
+               '"/></svg>')
+# The site's own address, https://snowlightpath.github.io/DDL/, opens the guide, with the language and the theme the
+# address names; without this file GitHub shows the README there, which has no bar.
+ENTRY = "index.html"
+ENTRY_PAGE = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design-Doc Loop</title>
+<link rel="canonical" href="https://snowlightpath.github.io/DDL/{GUIDE}">
+<script>location.replace('{GUIDE}' + location.search + location.hash);</script>
+<noscript><meta http-equiv="refresh" content="0; url={GUIDE}"></noscript>
+</head>
+<body><p><a href="{GUIDE}">Design-Doc Loop</a></p></body>
+</html>
+"""
 DRAWN = (("assets/guide", figures.GUIDE, LANGS), ("assets/benchmark", figures.BENCHMARK, LANGS),
          ("assets", figures.README, ("en",)))
 OWN_FOLDERS = ("assets/guide", "assets/benchmark")  # every file there is a figure
@@ -129,7 +157,7 @@ def switch(ja, en, buttons):
 
 
 def bar(current):
-    """The bar on a page: the page itself is marked, and pressing it leads to the page's top."""
+    """The bar on a page: the page itself is marked, and pressing it leads to the page's top; then DDL on GitHub."""
     links = []
     for path, name, picture, _ in PAGES:
         here = path == current
@@ -148,6 +176,7 @@ def bar(current):
     return lines(f'''<div class="site-bar">
   <a class="site-name t-tl" href="{home}">Design-Doc Loop</a>
   <nav class="site-nav" data-label-ja="ページ" data-label-en="Pages" aria-label="ページ">{"".join(links)}</nav>
+  <a class="site-github sl" href="{REPOSITORY}" aria-label="GitHub" title="GitHub">{GITHUB_MARK}</a>
   <div class="site-tools js-only">{language}{theme}</div>
 </div>''')
 
@@ -156,6 +185,9 @@ def other_pages(current):
     items = "\n".join(f'  <li><a class="sl" href="{path.rpartition("/")[2]}"><b>{icon(picture)}{both(name)}</b>'
                       f"<span>{both(read_there)}</span></a></li>"
                       for path, name, picture, read_there in PAGES if path != current)
+    items += (f'\n  <li><a class="sl" href="{REPOSITORY}"><b>{GITHUB_MARK}GitHub</b>'
+              f'<span>{both(("インストール、文書、問題の報告先", "How to install it, the documents, and where to report a problem"))}'
+              "</span></a></li>")
     return lines(f'<section>\n<div class="col"><h2>{both(("ほかのページ", "The other pages"))}</h2></div>\n'
                  f'<ul class="site-pages">\n{items}\n</ul>\n</section>')
 
@@ -211,7 +243,7 @@ def build(root, shots=None):
                     "dd-results": benchmark.data(results),
                     "dd-shots": json.dumps(kept, separators=(",", ":")).replace("</", "<\\/")},
     }
-    files = {}
+    files = {ENTRY: ENTRY_PAGE}
     for path, found in contents.items():
         found = {**found, "bar": bar(path)}
         if path != INDEX:

@@ -93,15 +93,15 @@ GATE_CALL = re.compile(r"""(?:[^\s"';|&]*/)?python3?[0-9.]*(?:\s+-\w+)*\s+
 STOPPED = (OSError, ValueError, AssertionError, KeyError, RuntimeError, subprocess.SubprocessError)
 # Why a step failed, in walk.md and the printed line, and in the Card.
 PROBLEMS = {
-    "expected": ("expected {}, which nothing it left matches", "{} に合うものが、答えにも質問にもゲートの出力にも出なかった"),
-    "minutes": ("the walk's {} minutes ran out", "歩きの {} 分を使い切った"),
-    "host": ("the host stopped: {}", "ホストが止まった: {}"),
-    "questions": ("it still asked after {} answers", "{} 回答えてもまだ質問が続いた"),
-    "answer": ("the answer to its question was not taken: {}", "質問への答えが受け取られなかった: {}"),
+    "expected": ("expected {}, which nothing it left matches", "{}に一致するものが、回答にも質問にもゲートの出力にもなかった"),
+    "minutes": ("the walk's {} minutes ran out", "制限時間の{}分を使い切った"),
+    "host": ("the host stopped: {}", "ホストが停止した: {}"),
+    "questions": ("it still asked after {} answers", "{}回回答しても、まだ質問が続いた"),
+    "answer": ("the answer to its question was not taken: {}", "質問への回答が受け取られなかった: {}"),
     "worded": ("it prepared the question but never asked it with the host's tool{}",
-               "問いを用意しただけで、ホストの問いの道具で聞かなかった{}"),
+               "質問を用意しただけで、ホストの質問ツールで聞かなかった{}"),
     "closed": ("the model ended its turn after asking, which takes the question off a person's screen{}",
-               "質問のあとでモデルが応答を終えた。本物の会話では、質問が画面から消える{}"),
+               "質問のあとでモデルが応答を終えた。実際の会話では、質問が画面から消える{}"),
     "unreached": ("not reached", "ここまで進まなかった"),
 }
 MEASURED = {
@@ -708,22 +708,22 @@ def card_text(done):
     and output whole, and what does not fit in one body as the comments to add after it (parts)."""
     host, failed = HOSTS[done["host"]], [(number, left) for number, left in enumerate(done["steps"], 1)
                                          if left["problem"]]
-    lines = ["実機の {} {}（モデル {}、effort {}）で DDL {}を {} として動かしたところ、{} 手順のうち {} 手順が期待どおりに"
+    lines = ["実際の{} {}（モデル{}、推論レベル{}）でDDL {}を{}として実行したところ、{}ステップのうち{}ステップが期待どおりに"
              "ならなかった。".format(host, done["version"], done["model"], run.TABLE_EFFORT, done["commit"] + (
-                 "（未コミットの変更あり）" if done["changed"] else " "), done["way"].title(), len(done["steps"]),
+                 "（未コミットの変更あり）" if done["changed"] else ""), done["way"].title(), len(done["steps"]),
                  len(failed)), ""]
     for number, left in failed:
-        lines += ["## 手順 {}".format(number), "", "打ったこと:", "", quoted(left["typed"]), "",
-                  "期待したこと: {}".format("`{}` に合うものが出る".format(left["expect"]) if left["expect"]
+        lines += ["## ステップ{}".format(number), "", "入力:", "", quoted(left["typed"]), "",
+                  "期待した結果: {}".format("`{}`に一致するものが出る".format(left["expect"]) if left["expect"]
                                       else "モデルが自分で応答を終える"), "",
-                  "起きたこと: {}。最後の文は次のとおり。".format(problem_words(left["problem"], 1)), "",
+                  "実際の結果: {}。最後のメッセージは次のとおり。".format(problem_words(left["problem"], 1)), "",
                   quoted(left["final"]) if left["final"] else "> （なし）", ""]
     lines += ["## 数字", "",
-              "- 通った手順: {} / {}".format(len(done["steps"]) - len(failed), len(done["steps"])),
-              "- ホストが人に尋ねた回数: {}".format(count(done, "asked")),
-              "- ゲートが断った回数: {}".format(count(done, "refused")),
-              "- 使った量: {} トークン、{:.1f} 分".format(counted(done["tokens"]), done["minutes"]), "",
-              "## 閉じる条件", "", "同じ歩きが {} で全手順通ること。".format(host), "", "```sh", done["again"], "```", "",
+              "- 成功したステップ: {}/{}".format(len(done["steps"]) - len(failed), len(done["steps"])),
+              "- ホストが許可を求めた回数: {}".format(count(done, "asked")),
+              "- ゲートが拒否した回数: {}".format(count(done, "refused")),
+              "- 使用量: {}トークン、{:.1f}分".format(counted(done["tokens"]), done["minutes"]), "",
+              "## 完了の条件", "", "同じ手順を{}で実行し、すべてのステップが成功すること。".format(host), "", "```sh", done["again"], "```", "",
               "---", ""]
     return parts(lines + walk_lines(done, None))
 

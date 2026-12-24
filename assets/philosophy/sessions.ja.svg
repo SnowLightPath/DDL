@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 360" width="1032" height="360" lang="ja" role="img" data-figure="sessions">
-<title>4つの方法がセッションの境目を越えて残すもの。仕様駆動開発は仕様を残し、エージェントが下書きして人間が見直す。AI-DLCは意図、ストーリー、設計、テスト計画を残し、AIが作って人間が検証する。ハーネスエンジニアリングは進捗ファイル、機能のリスト、gitの履歴を残し、エージェントが書く。DDLは人間が合意した設計だけを残す。</title>
+<title>4つの方法がセッションをまたいで残すもの。仕様駆動開発は仕様を残し、エージェントがドラフトを書いて人間が見直す。AI-DLCは意図、ストーリー、設計、テスト計画を残し、AIが作って人間が検証する。ハーネスエンジニアリングは進捗ファイル、機能リスト、Gitの履歴を残し、エージェントが書く。DDLは人間が合意したデザインだけを残す。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -41,14 +41,14 @@ fill: var(--md-sys-color-on-surface);
 .f-card.is-lit { stroke: var(--md-sys-color-primary); stroke-width: 3; }
 </style>
 <rect class="dd-back" x="-16" y="-16" width="1032" height="360" rx="16"/>
-<text class="f-t f-b f-mid" x="466" y="20">セッションの境目</text>
+<text class="f-t f-b f-mid" x="466" y="20">セッションの切り替わり</text>
 <text class="f-t f-sub f-mid" x="332" y="44">セッション1</text>
 <text class="f-t f-sub f-mid" x="600" y="44">セッション2</text>
 <path class="f-l f-dash" d="M466 30 V318"/>
 <text class="f-t f-b" x="12" y="89">仕様駆動開発</text>
 <rect class="f-card" x="206" y="60" width="520" height="48" rx="24"/>
 <text class="f-t f-mid" x="466" y="89">仕様</text>
-<text class="f-t f-sub" x="744" y="80">エージェントが下書きし、</text>
+<text class="f-t f-sub" x="744" y="80">エージェントがドラフトを書き、</text>
 <text class="f-t f-sub" x="744" y="100">人間が見直す</text>
 <text class="f-t f-b" x="12" y="155">AI-DLC</text>
 <rect class="f-card" x="206" y="126" width="520" height="48" rx="24"/>
@@ -57,10 +57,10 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-sub" x="744" y="166">人間が検証する</text>
 <text class="f-t f-b" x="12" y="221">ハーネスエンジニアリング</text>
 <rect class="f-card" x="206" y="192" width="520" height="48" rx="24"/>
-<text class="f-t f-mid" x="466" y="221">進捗ファイル、機能のリスト、gitの履歴</text>
+<text class="f-t f-mid" x="466" y="221">進捗ファイル、機能リスト、Gitの履歴</text>
 <text class="f-t f-sub" x="744" y="221">エージェントが書く</text>
 <text class="f-t f-b f-pri" x="12" y="287">DDL</text>
 <rect class="f-solid" x="206" y="258" width="520" height="48" rx="24"/>
-<text class="f-t f-mid f-on f-b" x="466" y="287">人間が合意した設計（設計書）</text>
-<text class="f-t f-sub" x="744" y="287">人間が合意したことだけ</text>
+<text class="f-t f-mid f-on f-b" x="466" y="287">人間が合意したデザイン</text>
+<text class="f-t f-sub" x="744" y="287">人間が合意した内容だけ</text>
 </svg>

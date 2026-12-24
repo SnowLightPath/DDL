@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 450" width="1032" height="450" lang="ja" role="img" data-figure="threshold">
-<title>左はHorvitzの図。横軸はユーザーの目的の確からしさ、縦軸は期待効用で、何もしないの線は右下がり、行動するの線は右上がり、尋ねるの線はそのあいだにあり、2つの境目で選ぶものが変わる。右はDDLの4つの操作の種類。先に決める、委任の内、見込みで進める、出口のゲート。</title>
+<title>左はHorvitzの図。横軸はユーザーの目的の確からしさ、縦軸は期待効用。何もしないの線は右下がり、行動するの線は右上がり、質問するの線はその間にあり、2つのしきい値で最適な選択が変わる。右はDDLの4種類の操作。先に決める、委任の範囲内、暫定で進める、Exit gate。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -50,30 +50,30 @@ fill: var(--md-sys-color-on-surface);
 <path class="f-l f-dash" d="M184.0 163.3 V335.3"/>
 <path class="f-l f-dash" d="M315.8 154.6 V335.3"/>
 <text class="f-t f-sub" x="74" y="87.2">何もしない</text>
-<text class="f-t f-ter f-b f-mid" x="249.875" y="147.2">尋ねる</text>
+<text class="f-t f-ter f-b f-mid" x="249.875" y="147.2">質問する</text>
 <text class="f-t f-pri f-b f-end" x="430" y="72.8">行動する</text>
 <rect class="f-field" x="60" y="345.28" width="123" height="32" rx="8"/>
 <text class="f-t f-mid" x="121.5" y="366.3">何もしない</text>
 <rect class="f-you" x="185" y="345.28" width="129.75" height="32" rx="8"/>
-<text class="f-t f-mid" x="249.875" y="366.3">尋ねる</text>
+<text class="f-t f-mid" x="249.875" y="366.3">質問する</text>
 <rect class="f-ddl" x="316.75" y="345.28" width="115.25" height="32" rx="8"/>
 <text class="f-t f-mid" x="374.375" y="366.3">行動する</text>
 <text class="f-t f-sub f-mid" x="246" y="403.28">ユーザーの目的の確からしさ（0から1）</text>
-<text class="f-t f-h" x="484" y="24">DDLは、操作の種類で決める</text>
+<text class="f-t f-h" x="484" y="24">DDLは操作の種類で決める</text>
 <rect class="f-you" x="484" y="40" width="504" height="82" rx="14"/>
 <text class="f-t f-b" x="502" y="65">先に決める</text>
-<text class="f-t" x="502" y="86">体験、拘束する決定、計画と委任。</text>
-<text class="f-t" x="502" y="105">必ず尋ねる</text>
+<text class="f-t" x="502" y="86">体験、確定事項、計画と委任。</text>
+<text class="f-t" x="502" y="105">必ず確認</text>
 <rect class="f-ddl" x="484" y="132" width="504" height="82" rx="14"/>
-<text class="f-t f-b" x="502" y="157">委任の内</text>
-<text class="f-t" x="502" y="178">範囲の内の、戻せる手元の作業と、CardのブランチとPR。</text>
-<text class="f-t" x="502" y="197">尋ねずに進み、コミットは台帳に残る</text>
+<text class="f-t f-b" x="502" y="157">委任の範囲内</text>
+<text class="f-t" x="502" y="178">範囲内の戻せるローカル作業と、CardのブランチとPR。</text>
+<text class="f-t" x="502" y="197">確認せず進み、コミットは記録に残る</text>
 <rect class="f-card" x="484" y="224" width="504" height="82" rx="14"/>
-<text class="f-t f-b" x="502" y="249">見込みで進める</text>
-<text class="f-t" x="502" y="270">推奨のある戻せる選択。保存点を作って進み、</text>
-<text class="f-t" x="502" y="289">答えが出るまで外へ出さない</text>
+<text class="f-t f-b" x="502" y="249">暫定で進める</text>
+<text class="f-t" x="502" y="270">推奨があり戻せる選択。スナップショット後に</text>
+<text class="f-t" x="502" y="289">進め、回答まで外に出さない</text>
 <rect class="f-git" x="484" y="316" width="504" height="82" rx="14"/>
-<text class="f-t f-b" x="502" y="341">出口のゲート</text>
-<text class="f-t" x="502" y="362">公開、デプロイ、リリース、mainへの直接のプッシュ。</text>
-<text class="f-t" x="502" y="381">中身に結んだ確認を必ず待つ</text>
+<text class="f-t f-b" x="502" y="341">Exit gate</text>
+<text class="f-t" x="502" y="362">公開、デプロイ、リリース、mainへの直接プッシュ。</text>
+<text class="f-t" x="502" y="381">内容に紐づく確認を必ず待つ</text>
 </svg>

@@ -61,7 +61,7 @@ Generated (dist/, untracked; `python3 tools/build.py`):
 One file per action: an installed protocol has no hosts/ directory. The fold (fold()) drops an implementation's
 H1 and `## Read when`, demotes `## Mapping`, `## Observed` and `## Coverage` to H3 and appends them under the
 operation's `## Implementation` (its last section) or, for the entry, under a new `## Host` section after
-`## Interruption`. The links to hosts/{host}/<implementation>.md are then pointed at the folded sections
+`## Interruption`. The links to ../hosts#<implementation> are then pointed at the folded sections
 (relink()): `#host` or `SKILL.md#host` for start, `#implementation` in the operation that folds the
 implementation and `<operation>.md#implementation` elsewhere. The order is fold, relink, render, and for Codex
 to_codex.
@@ -285,11 +285,11 @@ def fold(text, implementation, heading=None):
 
 
 def relink(text, name):
-    """The links of a protocol file (name: SKILL.md or <operation>.md) to hosts/{host}/<implementation>.md pointed
-    at the folded sections: start lives in the entry's `## Host`, the others under `## Implementation` of
+    """The links of a protocol file (name: SKILL.md or <operation>.md) to ../hosts#<implementation> (on GitHub they
+    open hosts/, both hosts) pointed at the folded sections: start lives in the entry's `## Host`, the others under `## Implementation` of
     their operation. Exact token replacement, never a format."""
     for implementation in IMPLEMENTATIONS:
-        token = "(hosts/{host}/" + implementation + ".md)"
+        token = "(../hosts#" + implementation + ")"
         if implementation == "start":
             target = "#host" if name == "SKILL.md" else "SKILL.md#host"
         elif name == f"{implementation}.md":

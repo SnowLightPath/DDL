@@ -1,17 +1,18 @@
 # モデルが作ったページ
 
-どのモデルにも、結果のページを作る同じ課題を渡しました。どれも作られたままで、表示が壊れていても載せています。
+どのモデルにも結果のページを作るという同じ課題を渡しました。どれもモデルが作ったままの状態で、表示が崩れていても載せています。
 
-| モデル | Aria | Sonata | Symphony |
-| --- | --- | --- | --- |
-| Claude Fable 5.2 | **動く** | **動く** | **動く** |
-| Claude Opus 5.6 | **動く** | **動く** | **動く** |
-| Claude Sonnet 5.6 | **動く** | **動く** | **動く** |
-| Claude Haiku 5.5 | 意図から外れる | **動く** | 動かない |
-| OpenAI gpt-6.3-astra | 意図から外れる | **動く** | **動く** |
-| OpenAI gpt-6.2-sol | **動く** | **動く** | **動く** |
-| OpenAI gpt-6.1-terra | **動く** | **動く** | **動く** |
-| OpenAI gpt-6-luna | 意図から外れる | **動く** | 動かない |
+<table>
+<tr><th width="253">モデル</th><th width="253">Aria</th><th width="253">Sonata</th><th width="253">Symphony</th></tr>
+<tr><td>Claude Fable 5.2</td><td align="center"><b>動作する</b></td><td align="center"><b>動作する</b></td><td align="center"><b>動作する</b></td></tr>
+<tr><td>Claude Opus 5.6</td><td align="center"><b>動作する</b></td><td align="center"><b>動作する</b></td><td align="center"><b>動作する</b></td></tr>
+<tr><td>Claude Sonnet 5.6</td><td align="center"><b>動作する</b></td><td align="center"><b>動作する</b></td><td align="center"><b>動作する</b></td></tr>
+<tr><td>Claude Haiku 5.5</td><td align="center">意図とずれる</td><td align="center"><b>動作する</b></td><td align="center">動作しない</td></tr>
+<tr><td>OpenAI gpt-6.3-astra</td><td align="center">意図とずれる</td><td align="center"><b>動作する</b></td><td align="center"><b>動作する</b></td></tr>
+<tr><td>OpenAI gpt-6.2-sol</td><td align="center"><b>動作する</b></td><td align="center"><b>動作する</b></td><td align="center"><b>動作する</b></td></tr>
+<tr><td>OpenAI gpt-6.1-terra</td><td align="center"><b>動作する</b></td><td align="center"><b>動作する</b></td><td align="center"><b>動作する</b></td></tr>
+<tr><td>OpenAI gpt-6-luna</td><td align="center">意図とずれる</td><td align="center"><b>動作する</b></td><td align="center">動作しない</td></tr>
+</table>
 
 - Claude Fable 5.2: [Aria](https://snowlightpath.github.io/DDL/docs/benchmarks/results-page/runs/claude-fable-xhigh-aria/index.html)（[画面](runs/claude-fable-xhigh-aria/screen.png)）、[Sonata](https://snowlightpath.github.io/DDL/docs/benchmarks/results-page/runs/claude-fable-xhigh-sonata/index.html)（[画面](runs/claude-fable-xhigh-sonata/screen.png)）、[Symphony](https://snowlightpath.github.io/DDL/docs/benchmarks/results-page/runs/claude-fable-xhigh/index.html)（[画面](runs/claude-fable-xhigh/screen.png)）
 - Claude Opus 5.6: [Aria](https://snowlightpath.github.io/DDL/docs/benchmarks/results-page/runs/claude-opus-xhigh-aria/index.html)（[画面](runs/claude-opus-xhigh-aria/screen.png)）、[Sonata](https://snowlightpath.github.io/DDL/docs/benchmarks/results-page/runs/claude-opus-xhigh-sonata/index.html)（[画面](runs/claude-opus-xhigh-sonata/screen.png)）、[Symphony](https://snowlightpath.github.io/DDL/docs/benchmarks/results-page/runs/claude-opus-xhigh/index.html)（[画面](runs/claude-opus-xhigh/screen.png)）

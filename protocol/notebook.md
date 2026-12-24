@@ -10,7 +10,7 @@ None.
 
 ## Operands
 
-Commands address sections by heading name; a project uses only those it needs and may keep others. The notebook holds only what the human agreed to, as the current design (step 6); Experience comes first, and Binding Decisions, Direction and Acceptance Gates serve it, never contradict it.
+Commands address sections by heading; a project uses those it needs, and others. The notebook holds only what the human agreed to, as the current design (step 6); Experience comes first, and Binding Decisions, Direction and Acceptance Gates serve it, never contradict it.
 
 | Section | Holds | Written by | Read by |
 |---|---|---|---|
@@ -22,8 +22,8 @@ Commands address sections by heading name; a project uses only those it needs an
 | `## Direction` | Outlook: stages, parallel lanes (`/realize`'s SWARM units), what the human sees, gates | `/draft`; `/realize` (`Approved plan` line, marks); `/reflect` (retires) | `/draft`, `/realize` (follows), `/reflect` |
 | `## Acceptance Gates` | Conditions for done: mechanical and human gates | `/draft`; `/realize` (marks); `/reflect` (retires) | `/draft`, `/realize`, `/validate`, `/reflect` |
 | `## Validation` | Per-scope mechanical checks | human, `/reflect` | `/validate`, `/realize`, `/commit`, `/refactoring` |
-| `## Turn` | Turn contract (Turn Syntax) | `/draft`, approved by the human; never the Turn lead | the Turn lead at a finding, `/draft` |
-| `## GitHub` | The private repository of Card branches and pull requests (Formats) | the human, through `/draft` | Close, the Turn lead, the gate |
+| `## Turn` | Turn contract (Turn Syntax) | Symphony's usual one, by the gate; `/draft`, approved by the human; never the Turn lead | the Turn lead at a finding, `/draft` |
+| `## GitHub` | The private repository of Card branches and pull requests (Formats) | as `## Turn` | Close, the Turn lead, the gate |
 
 Close ([Close](close.md)) writes wherever `/reflect` writes, the same way.
 
@@ -54,11 +54,11 @@ Close ([Close](close.md)) writes wherever `/reflect` writes, the same way.
 
 ## Formats
 
-- Files: the notebook `design.md` and its history `design-history.md` beside it.
-- Binding Decisions header: `| Decision | Why it binds | Source |`; `| Decision | Scope | Why it binds | Source |` when scopes bind different technologies.
+- Files: `design.md` and, beside it, its history `design-history.md`.
+- Binding Decisions header: `| Decision | Why it binds | Source |`; `| Decision | Scope | Why it binds | Source |` when technologies differ by scope.
 - Source cell: the human's dated quoted words, `approved /draft report (<date>)` for a row approved with a report, or `approved in /realize plan (<date>)` for a delegated choice.
 - Unbound line, under the table: `Unbound: <topic> — options A / B (delegated to /realize | awaiting choice)`.
-- GitHub section: one line `- Repository: <owner>/<repo>`; a fenced line is ignored, a repeated or malformed one is a problem.
+- GitHub section: `- Repository: <owner>/<repo>`, plus the human's `- Visibility: internal` if internal; a fenced line is ignored, a repeated or malformed one a problem.
 - Direction header: `| Stage | Work (parallel lanes) | Human sees | Gate |`.
 - Approved plan line, under the table: `Approved plan (<date>): files to touch, approach, Unbound choices made`.
 - Pass mark: `passed <date>`, in the stage's Gate cell for Direction and after the gate for Acceptance Gates.
@@ -105,7 +105,7 @@ At Close, S0, S1 and the plan line move to `design-history.md` under `## 2026-10
 
 ## Implementation
 
-Loading is the host's part, in [{Host}](hosts/{host}/start.md) (read at Start): what loads is the notebook's outline, derived mechanically from the notebook, and a section's body is read in the original before work that touches the section; without an adapter, Phase 0 reads the notebook. The section rules are instructions in every host; a worker reads only the sections its prompt names.
+Loading is the host's part, in [{Host}](../hosts#start) (read at Start): what loads is the notebook's outline, derived mechanically from the notebook, and a section's body is read in the original before work that touches the section; without an adapter, Phase 0 reads the notebook. The section rules are instructions in every host; a worker reads only the sections its prompt names.
 
 - The outline file: `.ddl/outline/<the notebook's path from the work tree's top>`, in the main work tree only; generated output that only the gate writes, never the notebook. The gate rewrites it at SessionStart, UserPromptSubmit and Stop when it is missing or its content differs from what the gate derives then, and removes it when the notebook that the line below names does not exist.
 - The line under `## Notebook` of the instruction file, `@<path>` alone on a line, means the same in every host: a path under `.ddl/outline/` asks for the outline of the notebook that the rest of the path names; a line that names the notebook itself loads the whole notebook, the way back when a session is found to have missed something by reading the outline. Each host takes the form from the line of its own instruction file; without that file or the line, the host's default (the Notebook loading row of its part). Which file is the notebook, for mandates' protection and the Validation commands, stays the one named by the project's deciding instruction file: the first found that marks the DDL project, whichever host's it is.

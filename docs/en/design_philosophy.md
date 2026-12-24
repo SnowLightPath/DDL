@@ -2,7 +2,9 @@
 
 ## Intent
 
-Human and LLM continue to share design principles across sessions, agents, and harnesses.
+DDL is a way for Human and LLM to shape a better experience together. The experience you want is shared as a design, and it grows as you use what was built. When the session, the agent, or the harness changes, you go on from the same design.
+
+What you design is the experience of the person who uses the thing. A specification takes the view of whoever writes the code and settles what to build and how. In DDL you write what the person using it sees, what they do, and what happens. You are one of those people yourself.
 
 DDL keeps what both sides agreed to in one shared design doc, `design.md`. A project runs as Aria, Sonata or Symphony, and the flow is the same in all three: the principal, the human the work is for, decides, and the lead, an agent conversation, does the work between those decisions. In Symphony every project runs in one shape, where the principal hears pitches and decides like an investor. The process stays flexible, and the design doc is a working note until the design is reflected in code.
 
@@ -22,7 +24,7 @@ Collaborative development with LLMs has a session discontinuity problem:
 
 <sub>A harness's memory helps its agent, but the agent wrote it, and it does not reach another company's harness.</sub>
 
-So we share code design as memos with LLMs.
+So we write the design of the experience we want as a memo and share it with LLMs.
 
 ### In the Harness Era
 
@@ -34,11 +36,13 @@ The harness can also hold part of the loop. Where it offers hooks, agent definit
 
 ## The Shared Design Doc
 
-**What the design doc joins, and its cover and pages**
+**What the design doc joins, and its two files**
 
-![On the left, the shared design doc joins the human and the LLM; the code is written from it, and design problems found on the way go back into it. On the right, its cover, design.md, and its pages, design-history.md.](../../assets/guide/doc.en.svg)
+![On the left, the shared design doc joins the human and the LLM; the code is written from it, and problems found on the way go back into it. On the right, design.md, the design that stands now, and design-history.md, how it came about.](../../assets/guide/doc.en.svg)
 
-Documents connect Human and LLM. Code is written based on them, and a design issue found during implementation goes back into them.
+What `design.md` holds is the design of an experience. The experience of the person who uses the thing comes first, and only the technical decisions it cannot be separated from are added. How to build it in detail is not written there: the agent works that out from the experience.
+
+This design connects Human and LLM, and code is written from the experience in it. A problem with the experience found during implementation goes back into the design.
 
 > **How it relates to earlier work**
 >
@@ -48,9 +52,9 @@ Documents connect Human and LLM. Code is written based on them, and a design iss
 >
 > Among the features of the notebook the paper names that its content was consciously endorsed in the past, and it says that this feature is debatable. DDL makes this endorsement the central one: harness memory is at hand for the agent, but the agent writes it, and the human has not necessarily endorsed its content, while design.md holds what both sides agreed to.
 
-The notebook has a cover and pages. design.md is the cover: written in the present tense, it holds only what was distilled and settled, the current, firm beliefs and design, and every conversation reads it at its start and follows it without asking again.
+`design.md` is written in the present tense and holds only what was distilled and settled, the current beliefs and design. Every conversation reads it at its start and follows it without asking again.
 
-`design-history.md` holds the pages: the principal's own words, the stages and their results, the options not taken and the measured values, read when a reason or a source is needed. Aria keeps the cover only. Sonata and Symphony keep both, because a fix that reverses an earlier one needs the principal's own words to go back to.
+`design-history.md` is the history file: the principal's own words, the stages and their results, the options not taken and the measured values, read when a reason or a source is needed. Aria keeps design.md only. Sonata and Symphony keep both, because a fix that reverses an earlier one needs the principal's own words to go back to.
 
 In Symphony a Card is the record of the talk, and a pull request is the road by which the design doc and the code reach main; neither replaces the design doc, and main's design doc holds only designs that were built and merged. Ultimately, code becomes the source of truth. No need to be formal about it.
 
@@ -68,21 +72,22 @@ In Symphony's Turn a small fix the principal asked for arrives unasked, and the 
 
 <sub>The solid step is the design doc; the colored steps are what each adds. The blue marks are your turns: three, whichever you choose.</sub>
 
-| | Aria | Sonata | Symphony |
-|---|---|---|---|
-| Needs | A folder | A Git repository | A private GitHub repository and a Turn contract |
-| Conversations | One | One, taking one draft | Side by side: Draft, Stage, Turn, Watch |
-| Who writes | One lead | One lead, and at the end one reviewer on another model | Workers side by side |
-| Fixing what the principal says | In the same conversation | In the same conversation | In the Turn |
-| Record | The design doc | One commit | Cards and pull requests |
-| Notebook | The cover | The cover and pages | The cover and pages |
-| What leaves the machine | Nothing | A push, only when asked | Pull requests and releases |
+<table>
+<tr><th width="193"></th><th width="273">Aria</th><th width="273">Sonata</th><th width="273">Symphony</th></tr>
+<tr><td>Needs</td><td>A folder</td><td>A Git repository</td><td>A private GitHub repository and a Turn contract</td></tr>
+<tr><td>Conversations</td><td>One</td><td>One, taking one draft</td><td>Side by side: Draft, Stage, Turn, Watch</td></tr>
+<tr><td>Who writes</td><td>One lead</td><td>One lead, and at the end one reviewer on another model</td><td>Workers side by side</td></tr>
+<tr><td>Fixing what the principal says</td><td>In the same conversation</td><td>In the same conversation</td><td>In the Turn</td></tr>
+<tr><td>Record</td><td>The design doc</td><td>One commit</td><td>Cards and pull requests</td></tr>
+<tr><td>Files of the design</td><td>design.md</td><td>design.md and the history file</td><td>design.md and the history file</td></tr>
+<tr><td>What leaves the machine</td><td>Nothing</td><td>A push, only when asked</td><td>Pull requests and releases</td></tr>
+</table>
 
 - **Aria** is the first, plain DDL. Draft, realize and close happen in one conversation, with the design doc alone: no history file, no Git, and a gate that says nothing. After "done", what the principal says is fixed without a command, and OK closes. Anything left unfixed stays as a `Left:` line at the end of the design doc, and the next conversation says it first.
 - **Sonata** stands on Git. One conversation takes one draft, one lead writes, and at the end a reviewer on another model checks the experience and the diff once. The result is shown with the commit's review, its diff and message, so OK is the commit, the only one; a push happens only when asked. Sonata has no Turn, Watch, Card or pull request.
 - **Symphony** is the DDL the rest of this document describes: GitHub, Cards and pull requests, the Turn and the Watch, and conversations side by side. A project whose instruction file names none of the three runs as Symphony.
 
-`/ddl` starts a project: it offers the three, sets up the instruction file and asks what to make; `/ddl sonata` names one and skips the question. `/draft` in a folder with no design doc starts as Aria.
+`/ddl` starts a project: it offers the three, sets up the instruction file and asks what to make; `/ddl sonata` names one and skips the question. For Symphony you settle only the name of a private GitHub repository: the usual settings go into design.md, so `/turn` and `/watch` open at once, before there is any code. `/draft` in a folder with no design doc starts as Aria.
 
 Moving up only adds: from Aria, Sonata adds Git and the history file; from Sonata, Symphony adds GitHub, Cards, the Turn and the Watch; the design doc is not rewritten. DDL does not move a project by itself: when the work outgrows it, DDL says why in one line and suggests moving up. While a Card or pull request is open, a project does not move down.
 
@@ -215,13 +220,14 @@ Every Symphony project runs in one shape with five parts, and building DDL with 
 
 <sub>DDL's field is the conversations of the projects that run on it. What DDL fixes reaches every project through a release.</sub>
 
-| Part | DDL | Any other project |
-|---|---|---|
-| Principal, who hears pitches and decides | You | You |
-| Conversations: Turn, Draft, Stage, Watch | DDL's conversations | The project's conversations |
-| Private source: code, design doc and Cards | DDL's private repository | The project's private repository |
-| Public | DDL's public edition | The project's public release |
-| Field, where the product is used | The conversations of the projects that run on DDL, and the Field notes people send | Wherever the product is used |
+<table>
+<tr><th width="304">Part</th><th width="354">DDL</th><th width="354">Any other project</th></tr>
+<tr><td>Principal, who hears pitches and decides</td><td>You</td><td>You</td></tr>
+<tr><td>Conversations: Turn, Draft, Stage, Watch</td><td>DDL's conversations</td><td>The project's conversations</td></tr>
+<tr><td>Private source: code, design doc and Cards</td><td>DDL's private repository</td><td>The project's private repository</td></tr>
+<tr><td>Public</td><td>DDL's public edition</td><td>The project's public release</td></tr>
+<tr><td>Field, where the product is used</td><td>The conversations of the projects that run on DDL, and the Field notes people send</td><td>Wherever the product is used</td></tr>
+</table>
 
 The experience page ([`experience/index.html`](https://snowlightpath.github.io/DDL/experience/index.html#lang=en), opened in a browser) draws this shape and walks through a project's day step by step. It is the origin of the experience; the design doc says the same in words.
 
@@ -372,10 +378,11 @@ A release shows what goes out in one confirmation; any other push to main, and a
 
 In DDL, Human and LLM are equal partners.
 
-|       | Human              | LLM                    |
-|-------|--------------------|------------------------|
-| Strengths | Initial intuition, long-term vision, patience | Technical knowledge, pattern recognition, articulation |
-| Weaknesses | Comprehensiveness, implementation details | Short-term bias |
+<table>
+<tr><th width="152"></th><th width="430">Human</th><th width="430">LLM</th></tr>
+<tr><td>Strengths</td><td>Initial intuition, long-term vision, patience</td><td>Technical knowledge, pattern recognition, articulation</td></tr>
+<tr><td>Weaknesses</td><td>Comprehensiveness, implementation details</td><td>Short-term bias</td></tr>
+</table>
 
 Human controls the pace and corrects LLM's short-term bias.
 

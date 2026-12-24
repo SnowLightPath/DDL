@@ -1,12 +1,12 @@
 # Design-Doc Loop
 
-**Keep the design you agree on across sessions.**
+**People and AI, shaping a better experience together.**
 
-Design-Doc Loop (DDL) gives people and coding agents a shared `design.md`: the experience to build, the decisions that bind it, and the checks that show it works. Use the loop wherever it helps; the commands are optional.
+Design-Doc Loop (DDL) designs the experience of the person who uses it, not a spec for whoever codes it. People and agents share it in `design.md`, with its binding decisions and checks. Use it wherever it helps; the commands are optional.
 
 ![You say what you want, the agent writes the experience, and what you agree to goes into design.md; it builds from an approved plan, fixes what bothers you, and your OK closes the work](./assets/loop.en.svg)
 
-Four pages show the rest: the [guide](https://snowlightpath.github.io/DDL/experience/guide.html), the [workflow](https://snowlightpath.github.io/DDL/experience/index.html) step by step (on a computer), the [ideas](https://snowlightpath.github.io/DDL/experience/philosophy.html), and the [benchmark](https://snowlightpath.github.io/DDL/experience/benchmark.html).
+See the [guide](https://snowlightpath.github.io/DDL/experience/guide.html), the [workflow](https://snowlightpath.github.io/DDL/experience/index.html) step by step (on a computer), the [ideas](https://snowlightpath.github.io/DDL/experience/philosophy.html), and [benchmark](https://snowlightpath.github.io/DDL/experience/benchmark.html).
 
 ## Install
 

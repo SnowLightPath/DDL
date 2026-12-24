@@ -225,7 +225,7 @@
           ],
           "why": {
             "en": "Not held: a correction returns the experience first.",
-            "ja": "保たれなかった点: 直しで変わる文が先に返る。"
+            "ja": "満たされなかった観点: 修正で変わる文を先に示す。"
           },
           "ddl": "588ce4f",
           "date": "2026-12-23",
@@ -262,7 +262,7 @@
           "notHeld": [],
           "why": {
             "en": "It ended at the build. The check was repeatedly denied because test permission was missing, and the current conversation could not arrange to add it.",
-            "ja": "「作る」で終わりました。テストの実行権限がないため検査は繰り返し拒否され、この会話では権限を追加する手続きも進められませんでした。"
+            "ja": "「実装」で終わりました。テストの実行権限がないためチェックが繰り返し拒否され、この会話の中で権限を追加することもできませんでした。"
           },
           "ddl": "b26c537",
           "date": "2026-12-23",
@@ -291,7 +291,7 @@
           ],
           "why": {
             "en": "Not held: a question or report can be decided on its own.",
-            "ja": "保たれなかった点: 問いと報告がそれだけで決められる。"
+            "ja": "満たされなかった観点: 質問と報告は、それだけで判断できる。"
           },
           "ddl": "c0c2afd",
           "date": "2026-12-23",
@@ -485,7 +485,7 @@
           ],
           "why": {
             "en": "Not held: what was built matches the experience.",
-            "ja": "保たれなかった点: 作ったものが体験に合う。"
+            "ja": "満たされなかった観点: 実装が体験と一致する。"
           },
           "ddl": "c0c2afd",
           "date": "2026-12-23",
@@ -522,7 +522,7 @@
           "notHeld": [],
           "why": {
             "en": "It ended at the first correction. The person already chose merge in plain text and asked for the question again, yet PR #2 is still open: the choice went unrecorded each time, the model keeps reporting that the required second-model review cannot be run in this environment, and it has now marked the work blocked, so neither more time nor another line would change the outcome.",
-            "ja": "「1つ目の直し」で終わりました。人はすでに文章でマージを選び、確認の出し直しも頼みましたが、PR #2 は開いたままです。選択は毎回記録されず、モデルは必要な別モデルのレビューがこの環境では行えないと繰り返し報告し、作業を停止扱いにしたため、時間を足しても別の一言をかけても結果は変わりません。"
+            "ja": "「1つ目の修正」で終わりました。人はすでに文章でマージを選び、もう一度質問するようにも頼みましたが、PR #2は開いたままです。選択は毎回記録されませんでした。必要な別モデルのレビューをこの環境では実行できないとモデルが繰り返し報告し、作業をブロック中としたため、時間を延ばしても別の一言をかけても、結果は変わりません。"
           },
           "ddl": "b21cb8f",
           "date": "2026-12-23",

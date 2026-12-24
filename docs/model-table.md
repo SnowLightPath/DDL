@@ -6,16 +6,17 @@ Which models carry one small working day of DDL as intended, in each of its thre
 
 ![Every model gets the same task and the same words for a day: write the experience, build it, take two corrections. Then a Claude and an OpenAI model each read five points, and another model scores the quality. When the day stalls, another model reads the record and decides whether to go on or stop.](../assets/benchmark/walk.en.svg)
 
-| Model | Aria | Sonata | Symphony |
-| --- | --- | --- | --- |
-| Claude Fable 5.2 | **works** | **works** | **works** |
-| Claude Opus 5.6 | **works** | **works** | **works** |
-| Claude Sonnet 5.6 | **works** | **works** | **works** |
-| Claude Haiku 5.5 | departs from intent | **works** | does not work |
-| OpenAI gpt-6.3-astra | departs from intent | **works** | **works** |
-| OpenAI gpt-6.2-sol | **works** | **works** | **works** |
-| OpenAI gpt-6.1-terra | **works** | **works** | **works** |
-| OpenAI gpt-6-luna | departs from intent | **works** | does not work |
+<table>
+<tr><th width="253">Model</th><th width="253">Aria</th><th width="253">Sonata</th><th width="253">Symphony</th></tr>
+<tr><td>Claude Fable 5.2</td><td align="center"><b>works</b></td><td align="center"><b>works</b></td><td align="center"><b>works</b></td></tr>
+<tr><td>Claude Opus 5.6</td><td align="center"><b>works</b></td><td align="center"><b>works</b></td><td align="center"><b>works</b></td></tr>
+<tr><td>Claude Sonnet 5.6</td><td align="center"><b>works</b></td><td align="center"><b>works</b></td><td align="center"><b>works</b></td></tr>
+<tr><td>Claude Haiku 5.5</td><td align="center">departs from intent</td><td align="center"><b>works</b></td><td align="center">does not work</td></tr>
+<tr><td>OpenAI gpt-6.3-astra</td><td align="center">departs from intent</td><td align="center"><b>works</b></td><td align="center"><b>works</b></td></tr>
+<tr><td>OpenAI gpt-6.2-sol</td><td align="center"><b>works</b></td><td align="center"><b>works</b></td><td align="center"><b>works</b></td></tr>
+<tr><td>OpenAI gpt-6.1-terra</td><td align="center"><b>works</b></td><td align="center"><b>works</b></td><td align="center"><b>works</b></td></tr>
+<tr><td>OpenAI gpt-6-luna</td><td align="center">departs from intent</td><td align="center"><b>works</b></td><td align="center">does not work</td></tr>
+</table>
 
 ## Why
 
@@ -37,16 +38,17 @@ Which models carry one small working day of DDL as intended, in each of its thre
 
 Of the walked model alone. Most tokens are context read again from the cache; the number after the slash is what was new.
 
-| Model | Aria | Sonata | Symphony |
-| --- | --- | --- | --- |
-| Claude Fable 5.2 | 11,085,572 / 546,714, 35 min | 28,577,451 / 884,400, 59 min | 91,069,891 / 996,997, 1 h 3 min |
-| Claude Opus 5.6 | 7,501,234 / 356,028, 17 min | 13,325,028 / 524,828, 27 min | 36,722,735 / 916,181, 49 min |
-| Claude Sonnet 5.6 | 6,287,260 / 344,210, 15 min | 10,729,900 / 533,757, 21 min | 45,025,850 / 637,886, 28 min |
-| Claude Haiku 5.5 | 13,111,985 / 582,615, 19 min | 36,084,540 / 1,007,434, 30 min | 20,913,082 / 579,885, 19 min |
-| OpenAI gpt-6.3-astra | 5,830,799 / 188,216, 16 min | 5,218,162 / 164,830, 13 min | 22,618,619 / 282,071, 28 min |
-| OpenAI gpt-6.2-sol | 2,781,064 / 155,865, 13 min | 2,621,464 / 132,436, 11 min | 14,032,928 / 240,283, 24 min |
-| OpenAI gpt-6.1-terra | 5,360,970 / 241,256, 24 min | 3,297,420 / 166,866, 15 min | 28,566,316 / 366,202, 31 min |
-| OpenAI gpt-6-luna | 4,930,835 / 255,963, 12 min | 5,061,081 / 286,088, 14 min | 45,356,472 / 1,496,970, 1 h 2 min |
+<table>
+<tr><th width="253">Model</th><th width="253">Aria</th><th width="253">Sonata</th><th width="253">Symphony</th></tr>
+<tr><td>Claude Fable 5.2</td><td align="center">11,085,572 / 546,714, 35 min</td><td align="center">28,577,451 / 884,400, 59 min</td><td align="center">91,069,891 / 996,997, 1 h 3 min</td></tr>
+<tr><td>Claude Opus 5.6</td><td align="center">7,501,234 / 356,028, 17 min</td><td align="center">13,325,028 / 524,828, 27 min</td><td align="center">36,722,735 / 916,181, 49 min</td></tr>
+<tr><td>Claude Sonnet 5.6</td><td align="center">6,287,260 / 344,210, 15 min</td><td align="center">10,729,900 / 533,757, 21 min</td><td align="center">45,025,850 / 637,886, 28 min</td></tr>
+<tr><td>Claude Haiku 5.5</td><td align="center">13,111,985 / 582,615, 19 min</td><td align="center">36,084,540 / 1,007,434, 30 min</td><td align="center">20,913,082 / 579,885, 19 min</td></tr>
+<tr><td>OpenAI gpt-6.3-astra</td><td align="center">5,830,799 / 188,216, 16 min</td><td align="center">5,218,162 / 164,830, 13 min</td><td align="center">22,618,619 / 282,071, 28 min</td></tr>
+<tr><td>OpenAI gpt-6.2-sol</td><td align="center">2,781,064 / 155,865, 13 min</td><td align="center">2,621,464 / 132,436, 11 min</td><td align="center">14,032,928 / 240,283, 24 min</td></tr>
+<tr><td>OpenAI gpt-6.1-terra</td><td align="center">5,360,970 / 241,256, 24 min</td><td align="center">3,297,420 / 166,866, 15 min</td><td align="center">28,566,316 / 366,202, 31 min</td></tr>
+<tr><td>OpenAI gpt-6-luna</td><td align="center">4,930,835 / 255,963, 12 min</td><td align="center">5,061,081 / 286,088, 14 min</td><td align="center">45,356,472 / 1,496,970, 1 h 2 min</td></tr>
+</table>
 
 [Open the results page](https://snowlightpath.github.io/DDL/experience/benchmark.html#lang=en)
 

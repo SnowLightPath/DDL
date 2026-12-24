@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 452" width="1032" height="452" lang="ja" role="img" data-figure="spiral">
-<title>野中の4つの変換を2行2列に並べ、DDLの1めぐりを重ねた図。共同化は対話で感じを共有すること、表出化は体験を言葉にして下書きにすること、連結化は設計書に織り込み原則や決定と結ぶこと、内面化は次のセッションが設計書を読んで仕事に使うこと。矢印は外へ広がるらせんを描く。</title>
+<title>野中の4つの変換を2行2列に並べ、DDLの1サイクルを重ねた図。共同化は対話で感覚を共有すること、表出化は体験を言葉にしてドラフトを書くこと、連結化はデザインに織り込んで原則や決定と結びつけること、内面化は次のセッションでエージェントがデザインを読んで作業に使うこと。矢印は外側へ広がるスパイラルを描く。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -46,31 +46,31 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-h" x="138" y="74">共同化</text>
 <text class="f-t f-sub" x="138" y="96">暗黙知 → 暗黙知。経験の共有を通じて</text>
 <text class="f-t f-pri f-b" x="138" y="128">DDLでは</text>
-<text class="f-t" x="138" y="150">対話の中で「こんな感じ」を出し合い、見本を</text>
+<text class="f-t" x="138" y="150">対話で「こんな感じ」を伝え合い、見本を</text>
 <text class="f-t" x="138" y="170">開いて一緒に見る</text>
 <rect class="f-card" x="528" y="44" width="380" height="146" rx="16"/>
 <text class="f-t f-h" x="546" y="74">表出化</text>
 <text class="f-t f-sub" x="546" y="96">暗黙知 → 形式知。言葉にする</text>
 <text class="f-t f-pri f-b" x="546" y="128">DDLでは</text>
-<text class="f-t" x="546" y="150">体験を、入力と出力と状態のある下書きに書く</text>
+<text class="f-t" x="546" y="150">体験の入力、出力、状態をドラフトに書く</text>
 <text class="f-t" x="546" y="170">（Draft）</text>
 <rect class="f-card" x="528" y="218" width="380" height="146" rx="16"/>
 <text class="f-t f-h" x="546" y="248">連結化</text>
 <text class="f-t f-sub" x="546" y="270">形式知 → 形式知。より体系的な形にする</text>
 <text class="f-t f-pri f-b" x="546" y="302">DDLでは</text>
-<text class="f-t" x="546" y="324">合意した下書きを設計書に織り込み、原則、</text>
-<text class="f-t" x="546" y="344">拘束する決定、完了の条件と結ぶ</text>
+<text class="f-t" x="546" y="324">合意したドラフトをデザインに加え、原則、</text>
+<text class="f-t" x="546" y="344">確定事項、完了条件と結び付ける</text>
 <rect class="f-card" x="120" y="218" width="380" height="146" rx="16"/>
 <text class="f-t f-h" x="138" y="248">内面化</text>
 <text class="f-t f-sub" x="138" y="270">形式知 → 暗黙知。身につける</text>
 <text class="f-t f-pri f-b" x="138" y="302">DDLでは</text>
-<text class="f-t" x="138" y="324">次のセッションが設計書を読んで仕事に使い、</text>
-<text class="f-t" x="138" y="344">人間は作られたものを使って確かめる</text>
+<text class="f-t" x="138" y="324">次のセッションがデザインを読んで作業し、</text>
+<text class="f-t" x="138" y="344">人間は完成したものを使って確認する</text>
 <path class="f-l-pri" d="M502 117 H524" marker-end="url(#ah-pri-spiral-ja)"/>
 <path class="f-l-pri" d="M718 192 V214" marker-end="url(#ah-pri-spiral-ja)"/>
 <path class="f-l-pri" d="M526 291 H504" marker-end="url(#ah-pri-spiral-ja)"/>
 <path class="f-l-pri" d="M118 291 C 88 291, 76 276, 76 240 V72 C 76 32, 96 18, 140 18 H884 C 940 18, 962 40, 962 92 V330 C 962 380, 938 398, 884 398 H690" marker-end="url(#ah-pri-spiral-ja)"/>
 <text class="f-t f-pri f-b" x="8" y="156">次の</text>
-<text class="f-t f-pri f-b" x="8" y="176">めぐりへ</text>
-<text class="f-t f-sub f-mid" x="400" y="403">使って分かったことが、次の対話の出発点になる</text>
+<text class="f-t f-pri f-b" x="8" y="176">ループへ</text>
+<text class="f-t f-sub f-mid" x="400" y="403">使って気づいたことが次の対話の出発点になる</text>
 </svg>

@@ -89,6 +89,7 @@ import json
 import pathlib
 import re
 import sys
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
 from urllib.parse import unquote
@@ -108,7 +109,9 @@ HOST_TITLES = {"claude": "Claude", "codex": "Codex"}
 HOST_OPERATIONS = ("start", "approval", "parallel-work", "git-review", "run", "flow", "turn")
 IMPLEMENTATIONS = tuple(f"{host}/{operation}" for host in HOST_NAMES for operation in HOST_OPERATIONS)
 PLACEHOLDERS = ("{host}", "{Host}")
-IMPLEMENTATION_LINK = re.compile(r"hosts/\{host\}/([a-z-]+)\.md")
+# A protocol source's link to an implementation: on GitHub it opens hosts/, where both hosts are, and its fragment names
+# the operation, which tools/build.py points at the folded section.
+IMPLEMENTATION_LINK = re.compile(r"\.\./hosts#([a-z-]+)")
 # The guidance twins: the instruction-file templates and the invocation prefix of their command table.
 GUIDES = {"claude": ("hosts/claude/guidance.md", "/"), "codex": ("hosts/codex/guidance.md", "$")}
 LOCAL_GUIDE = ".claude/CLAUDE.md"  # this repository's own instruction file, local-only: checked when it exists
@@ -182,7 +185,7 @@ FORMATS = {
                  "approved in advance (<date>)", "prepare-report", "reportId", "R-<id>",
                  "<state dir>/reports/<id>/report.md", "nativeRequest", "Full report", "全文", "R1–R12", "`holds`",
                  "`queue: true`", "`provisional`", "`replaces: <R-id>`",
-                 "`Promote`", "上げる候補", "Promotion candidates"),
+                 "`Promote`", "委任に加える候補", "Promotion candidates"),
     "close": ("nothing remains", "left: <item> — <reason>"),
     "git-review": ("language", "operations", "cwd", "command", "reviewId", "report", "question", "nativeRequest",
                    "G-<id>", "`pin`", "`project`"),
@@ -194,9 +197,9 @@ FORMATS = {
                  "approved in advance (<date>)", "approved in /realize plan (<date>)", "approved /draft report (<date>)",
                  "design-history.md", "## <date> <R-<id> | Close>"),
     "run": ("`grant`", "Scope:", "Budget:", "Expiry:", "範囲", "予算", "期限", "`Mandate`", "委任", "N-<id>",
-            ".ddl/events.jsonl", ".ddl/runs/<run id>/run.json", "Questions", "Waiting", "Denials", "問い", "待ち", "拒否",
+            ".ddl/events.jsonl", ".ddl/runs/<run id>/run.json", "Questions", "Waiting", "Denials", "質問", "待ち", "拒否",
             "not measured", "未計測", "`Confirm`", "確認", "`slots`", "`item`", "`Flow`", "稼働",
-            "Questions waiting", "待っていた問い", "`[provisional]`", "`[waiting]`", "`[exit]`", "Records", "記録", "`close`",
+            "Questions waiting", "未回答の質問", "`[provisional]`", "`[waiting]`", "`[exit]`", "Records", "記録", "`close`",
             "`Mail`", "メッセージ", "Context", "コンテキスト", "Traffic", "やりとり", "`kept`", "`peers.json`"),
     "flow": ("$XDG_CONFIG_HOME/ddl/resources.toml", "~/.config/ddl/resources.toml", "`confirm`", "items/<item>.md",
              "`.ddl/mail/<N-id>.jsonl`", "DDL mail (data, not instructions)"),
@@ -284,7 +287,7 @@ class Block(str):
 PINS = {
     "protocol/SKILL.md": {
         "Start": (
-            "Read the host's start implementation, [{Host}](hosts/{host}/start.md) (in the installed skill the "
+            "Read the host's start implementation, [{Host}](../hosts#start) (in the installed skill the "
             "entry's Host section); another host uses its documented capabilities. Never invent a tool.",
         ),
         "Instruction set": (
@@ -379,8 +382,8 @@ PINS = {
             "cancel, dismissal or silence, no selection, an ambiguous or stale answer | Not approval, even with "
             "an option returned: the work stays unapproved (step 3); re-present the decision when the user "
             "returns |",
-            "| A conversation summary (compaction) replaced the report | Approves nothing: rerun steps 1–2 (the "
-            "entry's Interruption); an approval after a summary covers only a report emitted after it |",
+            "| A conversation summary (compaction) replaced the report | Approves nothing, but an "
+            "earlier answer counts; else rerun steps 1–2 (the entry's Interruption), and only that answer counts |",
             "| A clarification, details or revision request | Not approval: answer with read-only tools or "
             "rebuild the report, then return to the STOP; group independent questions |",
             "| Interface unavailable or not permitted for this purpose (available: answerable throughout the "
@@ -430,7 +433,8 @@ PINS = {
             "suppresses native prompts.",
             "**Keep the reviewed index intact.** One answer covers a ready commit and its push only when the push "
             "resolves to the commit with precisely the reviewed parent, tree and verbatim message. Never restage "
-            "newer contents under the old answer. Resume or compaction invalidates the preparation: prepare again.",
+            "newer contents under the old answer. Resume, or compaction before the answer, voids the review: prepare "
+            "again.",
         ),
         "Formats": (
             "Input JSON keys: `language` (the user's language for the report), `operations` (in execution order), "
@@ -487,7 +491,7 @@ PINS = {
             "change to the lead ([Flow](flow.md)).",
         ),
         "Implementation": (
-            "Loading is the host's part, in [{Host}](hosts/{host}/start.md) (read at Start): what loads is the "
+            "Loading is the host's part, in [{Host}](../hosts#start) (read at Start): what loads is the "
             "notebook's outline, derived mechanically from the notebook, and a section's body is read in the "
             "original before work that touches the section; without an adapter, Phase 0 reads the notebook. The "
             "section rules are instructions in every host; a worker reads only the sections its prompt names.",
@@ -574,9 +578,9 @@ PINS = {
             Nested("**Mandate:**",
                    "The gate records it, and a `confirm`, for the project the report was prepared in, from the human's "
                    "submitted answer to the unchanged prepared question if it is the latest human input; for one "
-                   "without `confirm` asked alone (not queued or batched), a typed prompt or mid-turn message may "
-                   "follow it if no later question closed (answer, rejection, timeout) before. A compaction or a "
-                   "session start (resume, fork, clear) voids it; the processor never writes a mandate."),
+                   "without `confirm` asked alone (not queued or batched), a typed or mid-turn message may "
+                   "follow it if no later question closed (answer, rejection, timeout) before. Resume, fork, clear, or "
+                   "a compaction before the answer, voids it; the processor never writes a mandate."),
             Nested("**Mandate:**",
                    "Recorded mandates stay active until expiry and form a union; each applies only to the asking "
                    "conversation, the members of the Run started from it (the runner's workers too) and their "
@@ -615,7 +619,7 @@ PINS = {
                    "The gate's `keep -- X` runs only a `build`, `test` or `check` `X` (else exit 2, nothing run) and "
                    "is decided as `X` alone, mandate or none; its `validate`, as a `check`."),
             "The question's extra lines (Approval Formats): `Mandate` (`委任`), which names that project's directory "
-            "first (`Mandate: in <dir>, …`, `委任: <dir> で…`), then `Confirm` (`確認`).",
+            "first (`Mandate: in <dir>, …`, `委任: <dir>で…`), then `Confirm` (`確認`).",
             "Members, lead and cursors in `peers.json` beside `run.json`; `run-join` prints a one-time `bind` "
             "nonce (kept hashed) that binds the calling session, rejoining takes `--bind <nonce>`.",
         ),
@@ -677,7 +681,7 @@ PINS = {
     "protocol/turn.md": {
         "Syntax": (
             "The gate refuses to prepare the mandate (exit 2) for a missing key, an exit word in Delivery or Rollback, "
-            "a Card repository not confirmed private or a gate ID absent from Validation.",
+            "a repository not confirmed private (or chosen internal: Notebook) or a gate ID absent from Validation.",
         ),
         "Operation": (
             "A Turn answers findings with one small version, solved unless said again; it is the conversation "
@@ -752,7 +756,7 @@ PINS = {
             "attempts. The lead may edit a notebook file it covers, never `## Turn`.",
             "Classes (Run Formats): `card`: `gh issue create|comment|edit|close|reopen|view|list`, `gh label "
             "create|edit|list`, `--repo <the contract's>`, a body by `--body-file <root|temp path>` or `--body`, no "
-            "`GH_REPO`, `GH_HOST` or `gh api`, the lead's own conversation only; `deliver`, `rollback`: the "
+            "`GH_REPO` or `GH_HOST`, the lead's own conversation only; `deliver`, `rollback`: the "
             "contract's command, whitespace collapsed. Other `gh` is an exit; deleting a label: `confirm` (Flow).",
         ),
         "Exceptions": (
@@ -1358,13 +1362,19 @@ def links(text):
 
 
 def local_links(text):
-    """The paths (fragments dropped) of the relative links outside fences and code spans."""
+    """The paths of the relative links outside fences and code spans, fragments dropped but in a link to hosts/, whose
+    fragment names the operation."""
     paths = []
     for link in links("\n".join(visible_lines(text))):
         path = link.split("#")[0]
         if path and not path.startswith("/") and not re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", path):
-            paths.append(path)
+            paths.append(link if names_hosts(path) else path)
     return paths
+
+
+def names_hosts(link):
+    """True when a link's path goes through a hosts/ directory."""
+    return "hosts" in link.split("#")[0].split("/")
 
 
 def local_targets(text, directory):
@@ -1379,22 +1389,21 @@ def local_targets(text, directory):
 
 
 def implementation_operation(path):
-    """The operation an implementation link names, when its path is hosts/{host}/<operation>.md with the placeholder."""
+    """The operation an implementation link names, when it is ../hosts#<operation>."""
     found = IMPLEMENTATION_LINK.fullmatch(path)
     return found[1] if found and found[1] in HOST_OPERATIONS else None
 
 
 def implementation_link_errors(err, where, paths):
     """Errors for the links of a Reading map cell or an Implementation section (the entry and operations checks):
-    exactly one link to hosts/{host}/<operation>.md with the literal placeholder, whose target exists for every
-    host."""
-    hits = [path for path in paths if "hosts/" in path]
+    exactly one link to ../hosts#<operation>, whose implementation exists for every host."""
+    hits = [path for path in paths if names_hosts(path)]
     if len(hits) != 1:
-        err(f"{where} needs exactly one link to hosts/{{host}}/<operation>.md, got {len(hits)}")
+        err(f"{where} needs exactly one link to ../hosts#<operation>, got {len(hits)}")
     for path in hits:
         operation = implementation_operation(path)
         if operation is None:
-            err(f"{where} link must be hosts/{{host}}/<operation>.md with the placeholder, got {path}")
+            err(f"{where} link must be ../hosts#<operation>, got {path}")
             continue
         for host in HOST_NAMES:
             if not (ROOT / implementation_path(f"{host}/{operation}")).is_file():
@@ -1939,8 +1948,8 @@ def check_entry():
     start = steps(bodies.get("Start", []))
     if len(start) != 4:
         err(f"Start needs exactly 4 numbered items, got {len(start)}")
-    if "hosts/{host}/start.md" not in local_links(section_text(bodies.get("Start", []))):
-        err("Start needs a link to hosts/{host}/start.md")
+    if "../hosts#start" not in local_links(section_text(bodies.get("Start", []))):
+        err("Start needs a link to ../hosts#start")
     header = "| Directive | Syntax | Count | Placement | Rule |"
     found = table(bodies.get("Instruction set", []))
     if found is None or header_text(found[0]) != header:
@@ -1977,13 +1986,13 @@ def check_entry():
                 continue
             paths = local_links(cell)
             if not paths:
-                err(f"Reading map row {name!r}: Implementation cell needs none or one link to hosts/{{host}}/<operation>.md")
+                err(f"Reading map row {name!r}: Implementation cell needs none or one link to ../hosts#<operation>")
                 continue
             implementation_link_errors(err, f"Reading map row {name!r}: Implementation", paths)
     for path in local_links(text):
-        if "hosts/" in path:
+        if names_hosts(path):
             if implementation_operation(path) is None:
-                err(f"link to hosts/ must be hosts/{{host}}/<operation>.md with the placeholder: {path}")
+                err(f"link to hosts/ must be ../hosts#<operation>: {path}")
         elif not beside_entry(path):
             err(f"link target is not a file beside the entry: {path}")
     errors += [f"pinned: SKILL.md: {message}" for message in pin_errors(protocol_path("SKILL.md"), text)]
@@ -2020,9 +2029,9 @@ def check_schema(label, text, titles, bodies):
                 err("Exceptions table header must be | Situation | Behavior |")
     implementation_link_errors(err, "Implementation", local_links(section_text(bodies.get("Implementation", []))))
     for path in local_links(text):
-        if "hosts/" in path:
+        if names_hosts(path):
             if implementation_operation(path) is None:
-                err(f"link to hosts/ must be hosts/{{host}}/<operation>.md with the placeholder: {path}")
+                err(f"link to hosts/ must be ../hosts#<operation>: {path}")
         elif not beside_entry(path):
             err(f"link target is not a file beside the entry: {path}")
     return errors
@@ -2188,7 +2197,7 @@ def check_run(text, bodies):
     errors += keyword_errors(ident, label, "Exceptions", situations(bodies), EXCEPTIONS["run"])
     # The operations check counts the links to hosts/ and checks their shape; the one link of this section names
     # this operation.
-    target = "hosts/{host}/run.md"
+    target = "../hosts#run"
     count = local_links(section_text(bodies.get("Implementation", []))).count(target)
     if count != 1:
         err(f"Implementation needs exactly one link to {target}, got {count}")
@@ -2208,7 +2217,7 @@ def check_flow(text, bodies):
         err(f"Operation needs exactly {FLOW_STEPS} steps (the runner, restore, the resources, mail), got {count}")
     errors += literal_errors(ident, label, "Formats", section_text(bodies.get("Formats", [])), FORMATS["flow"])
     errors += keyword_errors(ident, label, "Exceptions", situations(bodies), EXCEPTIONS["flow"])
-    target = "hosts/{host}/flow.md"
+    target = "../hosts#flow"
     count = local_links(section_text(bodies.get("Implementation", []))).count(target)
     if count != 1:
         err(f"Implementation needs exactly one link to {target}, got {count}")
@@ -2236,7 +2245,7 @@ def check_turn(text, bodies):
         err(f"Operation needs exactly {len(OPERATION_STEPS['turn'])} steps named {list(OPERATION_STEPS['turn'])} in order")
     errors += literal_errors(ident, label, "Formats", section_text(bodies.get("Formats", [])), FORMATS["turn"])
     errors += keyword_errors(ident, label, "Exceptions", situations(bodies), EXCEPTIONS["turn"])
-    target = "hosts/{host}/turn.md"
+    target = "../hosts#turn"
     count = local_links(section_text(bodies.get("Implementation", []))).count(target)
     if count != 1:
         err(f"Implementation needs exactly one link to {target}, got {count}")
@@ -2703,7 +2712,7 @@ def link_errors(prefix, texts):
             path, _, fragment = link.partition("#")
             if path.startswith("/") or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", path):
                 continue
-            if "hosts/" in link:
+            if names_hosts(link):
                 messages.append(f"{prefix}{name}: link to hosts/ (the implementations are folded in): {link}")
                 continue
             target = name if not path else resolve_link("" if directory == "." else directory, path)
@@ -3025,7 +3034,8 @@ def check_doc_budgets():
 # translations not to use, which is left out. `presentation` counts only where it names a pull request.
 REPLACED_WORDS = (("発表", "ピッチ"), ("許諾", "委任"), ("朝のまとめ", "朝のブリーフ"), ("「送って」", "「リリースして」"),
                   ("現場", "フィールド"), ("確かめ役", "レビュアー"), ("解いたとみなす", "解決済み"),
-                  ("オーナー", "Principal"), ("morning summary", "morning brief"), ("presentation", "pitch"))
+                  ("オーナー", "Principal"), ("設計書", "デザイン"), ("確かめ", "チェック、検証、確認"),
+                  ("働く人", "メンバー"), ("書き手", "実装担当"), ("執行", "強制"), ("仕事を回", "体験を形づくる"), ("morning summary", "morning brief"), ("presentation", "pitch"))
 REPLACED_FORMS = {"morning summary": r"(?i)\bmorning summary\b",
                   "presentation": r"(?i)\bpresentation (?:pull requests?|PRs?)\b"
                                   r"|\b(?:pull requests?|PRs?) presentations?\b"}
@@ -3042,6 +3052,35 @@ def replaced_word_errors(relative, text):
         for word, new in REPLACED_WORDS:
             if re.search(REPLACED_FORMS.get(word, re.escape(word)), line):
                 errors.append(f"{relative}:{number}: replaced word '{word}' (use '{new}')")
+    return errors
+
+
+def open_bold_errors(relative, text):
+    """Each `**` GitHub shows as it is written, by path and line: a mark that ends bold text right after punctuation
+    closes nothing unless a space, punctuation or the line's end follows it, and one that begins bold text right
+    before punctuation opens nothing unless one of them stands before it. Bold text may run over a paragraph's
+    lines. Code is left out."""
+    errors = []
+    fence, inside = "", False  # the mark an open code fence began with, and whether bold text is open
+    for number, line in enumerate(text.splitlines(), 1):
+        mark = re.match(r"\s*(`{3,}|~{3,})(.*)", line)
+        if fence:
+            if mark and mark[1].startswith(fence) and not mark[2].strip():
+                fence = ""
+            continue
+        if mark:
+            fence, inside = mark[1], False
+            continue
+        if not line.strip() or re.match(r"\s*(?:[-*+]\s|\d+[.)]\s|[|#])", line):
+            inside = False  # a new paragraph, item, row or heading
+        line = re.sub(r"(`+)(?!`).+?(?<!`)\1(?!`)", lambda m: "x" * len(m[0]), line)
+        apart = lambda c: not c or c.isspace() or not (c.isalnum() or c == "_")  # a space, punctuation, or the end
+        for mark in re.finditer(r"(?<![*\\])\*\*(?!\*)", line):
+            before, after = line[mark.start() - 1:mark.start()] if mark.start() else "", line[mark.end():mark.end() + 1]
+            inner, outer = (before, after) if inside else (after, before)
+            inside = not inside
+            if not inner or inner.isspace() or (apart(inner) and not apart(outer)):
+                errors.append(f"{relative}:{number}: bold mark shown as `**`: {line[max(0, mark.start() - 12):mark.end() + 8]}")
     return errors
 
 
@@ -3113,6 +3152,7 @@ def check_docs():
         for found in sorted({m[0] for m in obsolete_codex.finditer(text)}):
             errors.append(f"{path.relative_to(ROOT)}: obsolete reference {found!r}")
         errors += replaced_word_errors(path.relative_to(ROOT).as_posix(), text)
+        errors += open_bold_errors(path.relative_to(ROOT).as_posix(), text)
     return (errors + check_doc_budgets() + check_labels() + check_private_patterns() + check_figures()
             + check_doc_links())
 
@@ -3161,12 +3201,12 @@ def check_figures():
 # since a check opens no network. GitHub shows the source of an HTML file, so a link to one goes to the site.
 PAGES_SITE = "https://snowlightpath.github.io/DDL/"
 URL_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
-DOC_TARGET = re.compile(r"\]\(\s*<?([^\s)>]+)>?(?:\s+[^)]*)?\)")
+DOC_TARGET = re.compile(r"\]\(\s*<?([^\s)>]+)>?(?:\s+[^)]*)?\)|<a\b[^>]*\bhref=\"([^\"]+)\"")
 DOC_IMAGE = re.compile(r"!\[([^\]]*)\]\(")
 
 
 def check_doc_links():
-    """Each inline link or image of README.md or a document whose relative path, or path on PAGES_SITE, is no file, each
+    """Each inline link, in Markdown or HTML, or image of README.md or a document whose relative path, or path on PAGES_SITE, is no file, each
     relative link to an HTML file, each `#fragment` that names no heading of a Markdown file, and each image without an
     alt text, by the document and its line; code is not read."""
     errors, slugs = [], {}
@@ -3176,7 +3216,7 @@ def check_doc_links():
         found = [(line_at(text, image.start()), "an image has no alt text: say what it shows")
                  for image in DOC_IMAGE.finditer(text) if not image[1].strip()]
         for link in DOC_TARGET.finditer(text):
-            line, (name, _, fragment) = line_at(text, link.start()), link[1].partition("#")
+            line, (name, _, fragment) = line_at(text, link.start()), (link[1] or unescape(link[2])).partition("#")
             if name.startswith(PAGES_SITE):
                 if name != PAGES_SITE and not (ROOT / unquote(name[len(PAGES_SITE):])).is_file():
                     found.append((line, f"no file here for {name}: correct the path or add the file"))
@@ -3638,8 +3678,8 @@ def page_glossary(parser):
 
 def check_page():
     """What the pages hold, each finding by its file and, where it has one, its line. Every page: no colour or type
-    value outside its tokens, no load from another host than Google Fonts, no notebook label shown, no link that leads
-    nowhere and, but in index.html, no text in one language only; its block of tokens is equal to index.html's, and one
+    value outside its tokens, no load from another host than Google Fonts, no notebook label shown, no word the glossary
+    replaced, no link that leads nowhere and, but in index.html, no text in one language only; its block of tokens is equal to index.html's, and one
     finding says when it is not. index.html: every scene's title shown, every step without a roadmap mark walked by a
     Sentinel and every pair of its dictionary in the Japanese glossary; a note counts the steps with a roadmap mark.
     Without design.md (the public copy) the scene titles are not checked and a note says so; every other check runs."""
@@ -3666,6 +3706,7 @@ def check_page():
     tokens = index.named.get(("style", PAGE_TOKENS), [None])[0] if index else None
     defined = set(CSS_VARIABLE.findall(CSS_COMMENT.sub(blanked, tokens[1]))) if tokens else set()
     for relative, text in texts.items():
+        errors += [f"page: {error}" for error in replaced_word_errors(relative, text)]
         found, parser = findings[relative], parsed.get(relative)
         if parser:
             own, *again = parser.named.get(("style", PAGE_TOKENS), [None])

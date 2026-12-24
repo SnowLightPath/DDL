@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 784" width="1032" height="784" lang="ja" role="img" data-figure="system">
-<title>DDLの系を5つの層で描いた図。上から、あなた（Principal）、会話（Draft、Stage、Turn、Watch）、DDLの土台（共有の設計書、プロトコルとコマンド、ゲート、ハーネス）、GitとGitHub（Card、ブランチ、PR、main、リリース、公開版）、フィールド。公開版がフィールドで使われ、Watchがフィールドから読む輪がある。</title>
+<title>DDLのシステムを5つの層で示した図。上から、あなた（Principal）、会話（Draft、Stage、Turn、Watch）、DDLの土台（共有のデザイン、プロトコルとコマンド、ゲート、ハーネス）、GitとGitHub（Card、ブランチ、PR、main、リリース、公開版）、フィールド。公開版がフィールドで使われ、Watchがフィールドから読み取るループがある。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -48,49 +48,49 @@ fill: var(--md-sys-color-on-surface);
 <rect class="f-card" x="146" y="30" width="252" height="46" rx="23" data-chains="2"/>
 <text class="f-t f-mid" x="272" y="58">朝: ピッチを聞いて判断する</text>
 <rect class="f-card" x="410" y="30" width="236" height="46" rx="23"/>
-<text class="f-t f-mid" x="528" y="58">昼: 使って、Turnに言う</text>
+<text class="f-t f-mid" x="528" y="58">昼: 使ってTurnに伝える</text>
 <rect class="f-card" x="658" y="30" width="276" height="46" rx="23"/>
-<text class="f-t f-mid" x="796" y="58">用意ができたら、リリースと言う</text>
+<text class="f-t f-mid" x="796" y="58">準備ができたら、リリースを指示</text>
 <rect class="f-ddl" x="130" y="136" width="820" height="138" rx="20"/>
 <text class="f-t f-h" x="8" y="190">会話</text>
-<text class="f-t f-sub" x="8" y="211">どれも自分の</text>
-<text class="f-t f-sub" x="8" y="229">仕事のリード</text>
+<text class="f-t f-sub" x="8" y="211">どれも、担当</text>
+<text class="f-t f-sub" x="8" y="229">作業のリード</text>
 <rect class="f-card" x="146" y="152" width="191" height="106" rx="12"/>
 <text class="f-t f-h" x="160" y="178">Draft</text>
 <text class="f-t f-sub" x="160" y="201">体験を書いて、</text>
 <text class="f-t f-sub" x="160" y="220">構想をピッチする</text>
 <rect class="f-card" x="345" y="152" width="191" height="106" rx="12" data-chains="4"/>
 <text class="f-t f-h" x="359" y="178">Stage</text>
-<text class="f-t f-sub" x="359" y="201">進めると決まった</text>
-<text class="f-t f-sub" x="359" y="220">構想を作る。書き手の</text>
+<text class="f-t f-sub" x="359" y="201">承認された構想を</text>
+<text class="f-t f-sub" x="359" y="220">実装する。担当の</text>
 <text class="f-t f-sub" x="359" y="239">ワーカーは2〜4</text>
 <rect class="f-card" x="544" y="152" width="191" height="106" rx="12" data-chains="5"/>
 <text class="f-t f-h" x="558" y="178">Turn</text>
-<text class="f-t f-sub" x="558" y="201">言われたことを直して、</text>
-<text class="f-t f-sub" x="558" y="220">小さな版で届ける</text>
+<text class="f-t f-sub" x="558" y="201">伝えられた点を修正し、</text>
+<text class="f-t f-sub" x="558" y="220">小さな更新で反映</text>
 <rect class="f-card" x="743" y="152" width="191" height="106" rx="12" data-chains="6"/>
 <text class="f-t f-h" x="757" y="178">Watch</text>
 <text class="f-t f-sub" x="757" y="201">フィールドを見て、</text>
-<text class="f-t f-sub" x="757" y="220">Cardを上げる</text>
+<text class="f-t f-sub" x="757" y="220">Cardを作る</text>
 <rect class="f-ddl" x="130" y="318" width="820" height="162" rx="20"/>
 <text class="f-t f-h" x="8" y="404">DDLの土台</text>
 <rect class="f-card" x="146" y="334" width="256" height="88" rx="12" data-chains="1 7"/>
-<text class="f-t f-h" x="160" y="360">共有の設計書</text>
-<text class="f-t f-sub" x="160" y="384">design.md: いまの設計</text>
-<text class="f-t f-sub" x="160" y="403">履歴: 人間の言葉</text>
+<text class="f-t f-h" x="160" y="360">共有のデザイン</text>
+<text class="f-t f-sub" x="160" y="384">design.md: 現在の内容</text>
+<text class="f-t f-sub" x="160" y="403">履歴: 発言の原文</text>
 <rect class="f-card" x="412" y="334" width="256" height="88" rx="12" data-chains="8"/>
 <text class="f-t f-h" x="426" y="360">プロトコルとコマンド</text>
 <text class="f-t f-sub" x="426" y="384">命令セットと9つの操作、</text>
 <text class="f-t f-sub" x="426" y="403">11のコマンド</text>
 <rect class="f-card" x="678" y="334" width="256" height="88" rx="12" data-chains="2 8"/>
 <text class="f-t f-h" x="692" y="360">ゲート</text>
-<text class="f-t f-sub" x="692" y="384">止める、確かめる、許す、数える。</text>
-<text class="f-t f-sub" x="692" y="403">台帳、委任</text>
+<text class="f-t f-sub" x="692" y="384">停止、チェック、許可、集計。</text>
+<text class="f-t f-sub" x="692" y="403">記録、委任</text>
 <rect class="f-card" x="146" y="432" width="788" height="34" rx="10"/>
-<text class="f-t f-mid f-sub" x="540" y="454">ハーネス: Claude Code、Codex（hook、指示ファイルの取り込み、エージェント定義）</text>
+<text class="f-t f-mid f-sub" x="540" y="454">ハーネス: Claude Code、Codex（フック、指示のインポート、エージェント定義）</text>
 <rect class="f-git" x="130" y="524" width="820" height="90" rx="20"/>
 <text class="f-t f-h" x="8" y="564">GitとGitHub</text>
-<text class="f-t f-sub" x="8" y="585">非公開の正本</text>
+<text class="f-t f-sub" x="8" y="585">非公開ソース</text>
 <rect class="f-card" x="146" y="543" width="118" height="52" rx="26"/>
 <text class="f-t f-mid" x="205" y="574">Card（Issue）</text>
 <path class="f-l" d="M265.5 569 H283.5" marker-end="url(#ah-system-ja)"/>
@@ -113,24 +113,24 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-h" x="8" y="693">フィールド</text>
 <text class="f-t f-sub" x="8" y="714">使われる場所</text>
 <rect class="f-card" x="146" y="673" width="372" height="50" rx="12"/>
-<text class="f-t f-mid" x="332" y="703">製品が使われたときの記録（Field record）</text>
+<text class="f-t f-mid" x="332" y="703">製品の使用記録（Field record）</text>
 <rect class="f-card" x="530" y="673" width="404" height="50" rx="12"/>
-<text class="f-t f-mid" x="732" y="693.5">DDLで動くプロジェクトの会話、</text>
+<text class="f-t f-mid" x="732" y="693.5">DDLを使うプロジェクトの会話、</text>
 <text class="f-t f-mid" x="732" y="712.5">人が送るField note</text>
 <path class="f-l-ter" d="M272 95 V133" marker-start="url(#ah-ter-system-ja)" marker-end="url(#ah-ter-system-ja)"/>
 <text class="f-t f-ter" x="284" y="119">ピッチと判断</text>
 <path class="f-l-ter" d="M640 95 V133" marker-end="url(#ah-ter-system-ja)"/>
-<text class="f-t f-ter" x="652" y="119">言う</text>
+<text class="f-t f-ter" x="652" y="119">発言</text>
 <path class="f-l" d="M272 277 V315" marker-start="url(#ah-system-ja)" marker-end="url(#ah-system-ja)"/>
-<text class="f-t f-sub" x="284" y="301">骨子を読む、合意を書く</text>
+<text class="f-t f-sub" x="284" y="301">概要を読む、合意を書く</text>
 <path class="f-l" d="M540 315 V277" marker-end="url(#ah-system-ja)"/>
 <text class="f-t f-sub" x="552" y="301">操作を読む</text>
 <path class="f-l" d="M806 277 V315" marker-start="url(#ah-system-ja)" marker-end="url(#ah-system-ja)"/>
 <text class="f-t f-sub" x="818" y="301">呼び出しを通す</text>
 <path class="f-l" d="M205 483 V540" marker-end="url(#ah-system-ja)"/>
-<text class="f-t f-sub" x="217" y="507">Cardを取り、ブランチで作る</text>
+<text class="f-t f-sub" x="217" y="507">Cardを取り、ブランチで実装</text>
 <path class="f-l" d="M736 483 V521" marker-end="url(#ah-system-ja)"/>
-<text class="f-t f-sub" x="748" y="507">プッシュとマージを確かめる</text>
+<text class="f-t f-sub" x="748" y="507">プッシュとマージをチェック</text>
 <path class="f-l-pri" d="M872 598 V655" marker-end="url(#ah-pri-system-ja)"/>
 <text class="f-t f-pri" x="884" y="641">使われる</text>
 <path class="f-l-pri" d="M936 698 H968 V205 H938" marker-end="url(#ah-pri-system-ja)"/>

@@ -14,7 +14,7 @@ Design-Doc Loop: a human-LLM workflow protocol.
 2. A missing, unreadable or version-uncertain protocol file stops the
    affected operation: say what is unconfirmed, never fill it from another
    installation.
-3. Read the host's start implementation, [{Host}](hosts/{host}/start.md)
+3. Read the host's start implementation, [{Host}](../hosts#start)
    (in the installed skill the entry's Host section); another host uses its
    documented capabilities. Never invent a tool.
 4. Only implementations and the adapter name tools; commands and operations
@@ -62,15 +62,15 @@ the host harness implements the processor (host implementations).
 
 | Operation | Read before | Implementation |
 |---|---|---|
-| [Approval](approval.md) | A decision report or a human gate at a STOP | [{Host}](hosts/{host}/approval.md) |
-| [Parallel work](parallel-work.md) | A `+++SWARM` selecting two or more units | [{Host}](hosts/{host}/parallel-work.md) |
-| [Notebook](notebook.md) | Writing notebook sections, decisions, plans, gates, marks; section rules a command names | [{Host}](hosts/{host}/start.md) (at Start) |
-| [Close](close.md) | The Close stage or scan | Git review's: [{Host}](hosts/{host}/git-review.md) |
-| [Git review](git-review.md) | An ordinary commit or push in any command, a Field note | [{Host}](hosts/{host}/git-review.md) |
-| [Run](run.md) | A plan's mandate; the Run it starts and reports | [{Host}](hosts/{host}/run.md) |
-| [Flow](flow.md) | A runner, a resource (`measure`, `remote`, `service`), mail or a `restore` | [{Host}](hosts/{host}/flow.md) |
-| [Turn](turn.md) | `/turn`, `/watch`, a finding, Verdict or release in a `## Turn` notebook; a Rolling close; the morning brief | [{Host}](hosts/{host}/turn.md) |
-| [Command authoring](command-authoring.md) | Creating or changing a command | [{Host}](hosts/{host}/start.md) (at Start) |
+| [Approval](approval.md) | A decision report or a human gate at a STOP | [{Host}](../hosts#approval) |
+| [Parallel work](parallel-work.md) | A `+++SWARM` selecting two or more units | [{Host}](../hosts#parallel-work) |
+| [Notebook](notebook.md) | Writing notebook sections, decisions, plans, gates, marks; section rules a command names | [{Host}](../hosts#start) (at Start) |
+| [Close](close.md) | The Close stage or scan | Git review's: [{Host}](../hosts#git-review) |
+| [Git review](git-review.md) | An ordinary commit or push in any command, a Field note | [{Host}](../hosts#git-review) |
+| [Run](run.md) | A plan's mandate; the Run it starts and reports | [{Host}](../hosts#run) |
+| [Flow](flow.md) | A runner, a resource (`measure`, `remote`, `service`), mail or a `restore` | [{Host}](../hosts#flow) |
+| [Turn](turn.md) | `/turn`, `/watch`, a finding, Verdict or release in a `## Turn` notebook; a Rolling close; the morning brief | [{Host}](../hosts#turn) |
+| [Command authoring](command-authoring.md) | Creating or changing a command | [{Host}](../hosts#start) (at Start) |
 
 Read the operation before the action unless in context; installed, it
 carries the host's implementation (Implementation). Search sources first,

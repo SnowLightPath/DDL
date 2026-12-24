@@ -47,12 +47,13 @@ Usage (the same command serves Claude Code and Codex CLI; the hook payload JSON 
   python3 tools/ddl_gate.py context --startup --runtime claude|codex [--cwd DIR]
   python3 tools/ddl_gate.py keep [--run N-ID] [--item ID] [--language en|ja] -- <command> [args…]
   python3 tools/ddl_gate.py conversations [--session ID] [--language en|ja]
-  python3 tools/ddl_gate.py release [--prepare [--pin DIR]] [--language en|ja]
+  python3 tools/ddl_gate.py release [--prepare [--pin DIR] | --withdraw] [--language en|ja]
   python3 tools/ddl_gate.py watch open [--projects DIR,…] [--days N] | scan | live | close |
                                   ask --to HOST-SESSION --text TEXT | tell --project DIR --text TEXT |
                                   --taken PROJECT   [--language en|ja]
   python3 tools/ddl_gate.py brief [--language en|ja] [--date YYYY-MM-DD] [--pr <number>]
   python3 tools/ddl_gate.py turn open [--language en|ja]
+  python3 tools/ddl_gate.py turn contract [--repository <owner>/<repo> [--internal]] [--language en|ja]
   python3 tools/ddl_gate.py queue --title TITLE --body-file FILE [--language en|ja]
   python3 tools/ddl_gate.py validate [<check ID>…] [--all] [--run N-ID] [--item ID] [--language en|ja] [--cwd DIR]
   python3 tools/ddl_gate.py clock [--language en|ja] [TIME | --at HH:MM|morning|+Nm|+Nh | --morning H:MM |
@@ -103,7 +104,7 @@ each machine is a declared compute resource, `handover` names data kinds (code, 
 machine takes every kind handed over; an invalid table refuses a grant that names machines; without a table the
 names are free. It is hashed into the report ID with the project key and the project's root (the report's `root`,
 the ledger root it was prepared in), adds one generated line to the question, which begins with the name of that
-root's directory (`Mandate: in DDL, …`, `委任: DDL で…`; shown), and a block to report.md, and is written once to
+root's directory (`Mandate: in DDL, …`, `委任: DDLで…`; shown), and a block to report.md, and is written once to
 the user-level store ($DDL_GATE_GRANT_DIR, else $XDG_STATE_HOME/ddl-gate, else $HOME/.local/state/ddl-gate) as
 `<project key>/grants/R-<id>.json` when the record proves that the human submitted the first option of the
 unchanged question; after that only its expiry ends it. The record and its `granted` line belong to the report's
@@ -260,9 +261,10 @@ Decisions (JSON on stdout; the exit status is always 0):
                       and a `codex:` one never by ssh; a path, class or machine outside every
                       active grant, or an exit behind ssh -> "deny"; a Turn grant's classes: its Delivery
                       and Rollback by their exact text (turn_command), a Card call (card_call, from no
-                      child agent; any other `gh issue`, `gh label` or `gh api` -> "deny") and with Pull
+                      child agent; any other `gh issue` or `gh label`, and a `gh api` that is no
+                      plain read (api_refusal) -> "deny") and with Pull
                       requests a pull request call (pr_call; `gh pr merge` but its one answered form
-                      (pull_merge, which needs no grant), `gh api` and any other `gh pr` -> "deny"; closing one
+                      (pull_merge, which needs no grant) and any other `gh pr` -> "deny"; closing one
                       that changes the notebook needs the answer Delete: pull_close; no branch another open
                       pull request targets is deleted: built_on), each read past wrappers and
                       in a shell's `-c` (gh_refusal); the notebook it
@@ -373,15 +375,16 @@ a later call reads only what the record gained since (a start row written after 
 next). A memory that is missing, unreadable, another user's or another file's costs one reading of the whole
 record and never the decision; one that cannot be written costs that reading at every call. A prepared ID
 older than the session's
-`.git-epoch` (resume, compaction, fork, clear, or a new prompt; a queued Git review's `.session-epoch`) covers
-nothing. A grant without confirmations, asked alone and not queued, is the exception (approved_report): typed text
-after the human's submitted first
-option does not void it, nor does an epoch that moved after that answer, unless a later close of any question
-follows it or the report predates `.session-epoch` (resume, compaction, fork, clear). Claude Code writes
-the transcript asynchronously, so a continuation in the same turn can escape the gate; the rule then holds as
-an instruction. A marker file `<state dir>/<session_id>.pending` carries the signal across
-turns and for runtimes whose record is unreadable, and `<state dir>/<session_id>.warned` makes
-the unreadable-record warning appear once per session; `<state dir>/<session_id>.asked` lists the
+`.git-epoch` (resume, fork, clear, or a new prompt; a queued Git review's `.session-epoch`) or its last compaction
+(`.compactions`) covers nothing, but a compaction after the human's submitted answer leaves that answer: its row
+still stands in the record, and SessionStart records what it proves. A grant without confirmations, asked alone
+and not queued, is the exception (approved_report): typed text after the human's submitted first option does not
+void it, nor does an epoch that moved after that answer, unless a later close of any question follows it or the
+report predates `.session-epoch` (resume, fork, clear). Claude Code writes the transcript asynchronously, so a
+continuation in the same turn can escape the gate; the rule then holds as an instruction. A marker file
+`<state dir>/<session_id>.pending` carries the signal across turns and for runtimes whose record is
+unreadable, and `<state dir>/<session_id>.warned` makes the unreadable-record warning appear once per session;
+`<state dir>/<session_id>.asked` lists the
 prepared questions that await their answers, so a call with nothing asked costs one stat. The state
 dir is $DDL_GATE_STATE_DIR, else `ddl-gate` in $TMPDIR (on Windows then $TEMP, $TMP), else /tmp/ddl-gate. Wire all four events, or
 the marker is never cleared.
@@ -441,8 +444,8 @@ class _Pattern:
         return getattr(pattern, attr)
 
 
-datetime, hashlib, ipaddress, pathlib, re, secrets, shlex, shutil, subprocess, time, zoneinfo = (
-    _Lazy(name) for name in ("datetime", "hashlib", "ipaddress", "pathlib", "re", "secrets", "shlex", "shutil",
+copy, datetime, hashlib, ipaddress, pathlib, re, secrets, shlex, shutil, subprocess, time, zoneinfo = (
+    _Lazy(name) for name in ("copy", "datetime", "hashlib", "ipaddress", "pathlib", "re", "secrets", "shlex", "shutil",
                              "subprocess", "time", "zoneinfo"))
 urlparse = _Lazy("urllib.parse", "urlparse")
 
@@ -578,7 +581,7 @@ _git_review_deadline = None
 # proves a pending STOP and a Git approval from them rather than from assistant text.
 # One short sentence per line keeps the question readable on a phone; detail belongs in the report file.
 QUESTION_LINE_LIMIT = 300
-QUESTION_LABELS = {"ja": ("決めること", "推奨", "影響", "確認 ID", "全文"),
+QUESTION_LABELS = {"ja": ("決めること", "推奨", "影響", "確認ID", "全文"),
                    "en": ("Decision", "Recommendation", "Consequence", "ID", "Full report")}
 QUESTION_ID_LINE = 3  # zero-based: the ID is the fourth of the five lines
 # A prepared ID is this many hex digits (64 bits) of a SHA-256 over the record, which carries a nonce.
@@ -595,7 +598,7 @@ REPORT_VERSION = 3  # the report.json schema; a change of fields bumps it (2: gr
 REPORT_INPUT_KEYS = {"language", "decision", "recommendation", "consequence", "detail", "options", "multiSelect",
                      "grant", "confirm", "holds", "queue", "provisional", "replaces", "kind", "gate", "turn", "pr"}
 REPORT_KINDS = ("plan", "gate", "confirm", "decision", "draft", "turn")  # a question's kind, when the input names it
-PROMOTE_LABELS = {"ja": "上げる候補", "en": "Promote"}
+PROMOTE_LABELS = {"ja": "委任に加える候補", "en": "Promote"}
 REPORT_LINE_KEYS = ("decision", "recommendation", "consequence")
 # The fields the report ID hashes; report.json adds id, question, nativeRequest and reportHash.
 # `grant` and `confirm` are None for a report without them; `projectKey` is None outside a DDL project.
@@ -603,7 +606,7 @@ REPORT_CORE_KEYS = ("version", "runtime", "language", "nonce", "createdAt", *REP
                     "options", "multiSelect", "detailHash", "grant", "confirm", "projectKey")
 DEFAULT_OPTIONS = {
     "ja": [{"label": "すべて承認（推奨）", "description": "表示した推奨をすべて適用する"},
-           {"label": "一部・修正", "description": "項目を選ぶか修正を求める。報告を作り直して聞き直す"},
+           {"label": "一部・修正", "description": "一部を選ぶか、修正を依頼する。報告を作り直して、もう一度確認する"},
            {"label": "保留", "description": "何も適用しない"}],
     "en": [{"label": "Approve all (Recommended)", "description": "Apply every displayed recommendation"},
            {"label": "Subset or changes",
@@ -611,7 +614,7 @@ DEFAULT_OPTIONS = {
            {"label": "Hold", "description": "Apply nothing"}]}
 SONATA_REPORT_OPTIONS = {
     "ja": [{"label": "いいね", "description": "このまま進める"},
-           {"label": "修正", "description": "直してほしいところを言う。直してもう一度聞く"}],
+           {"label": "修正", "description": "直してほしいところを伝える。修正して、もう一度確認する"}],
     "en": [{"label": "Looks good", "description": "Go ahead as shown"},
            {"label": "Revise", "description": "Say what to change; it is revised and asked again"}]}
 QUESTION_TOOLS = {"claude": {"AskUserQuestion"}, "codex": {"request_user_input", "request_user_input_async"}}
@@ -631,12 +634,13 @@ REPORT_OPTIONAL_KEYS = ("holds", "queue", "provisional", "replaces")
 # and neither has an older gate's record, which therefore records nothing. `visibility` is what `gh repo view` said of
 # a Turn grant's Card repository when it was prepared (turn_grant). `github` is the private repository the notebook's
 # `## GitHub` names, for a grant with `pr` (or a plan's `card`): the approved grant's record keeps it (proved_grant),
-# while the grant the report hashes stays as it was given. `pr` {repo, number, head, pitch?} is the pull request a
+# while the grant the report hashes stays as it was given; `internal` is true when gh reports that one INTERNAL and the
+# notebook holds the person's choice of it (visibility_fits). `pr` {repo, number, head, pitch?} is the pull request a
 # report pitches to the person (pull_presentation): its four answers are the gate's, and each is recorded
 # (proved_answer). `brings` are the numbers of the other open pull requests a build pitch's branch holds, which its
 # merge would bring in too (pitch_brings): the question names them.
-REPORT_MARK_KEYS = ("kind", "gate", "promote", "commitHooks", "secondHooks", "root", "visibility", "github", "pr",
-                    "brings", "remarks")
+REPORT_MARK_KEYS = ("kind", "gate", "promote", "commitHooks", "secondHooks", "root", "visibility", "github", "internal",
+                    "pr", "brings", "remarks")
 HOLD_ITEMS = (1, 16)  # items one question may hold
 RUN_ID_SOURCE, ITEM_ID_SOURCE = r"N-[0-9a-f]{12}", r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}"  # as tools/ddl_run.py reads them
 SNAPSHOT_REFS = "refs/ddl/snapshots/"
@@ -647,7 +651,7 @@ TURN_HELD_KINDS = {"commit", "card", "deliver", "pr", "gate"}  # and in a Turn (
 HELD_ADD_FLAGS = {"-A", "--all", "-u", "--update", "-q", "--quiet", "-v", "--verbose", "--"}
 HELD_MERGE_FLAGS = {"-q", "--quiet", "--no-edit", "--ff", "--no-ff", "--ff-only", "--stat", "--no-stat", "-n"}
 HELD_ALLOW = "DDL: inside grant {} ({}); outside the items {} holds"
-HOLD_LABELS = {"ja": ("止める項目", "見込み"), "en": ("Holds", "Provisional")}
+HOLD_LABELS = {"ja": ("止めているタスク", "暫定"), "en": ("Holds", "Provisional")}
 # A question prepared without holds or queue while the conversation's work runs (asking_holds): asked, it would stop
 # all of that work until the answer.
 UNHELD_QUESTION = ("this conversation's work runs ({}): a question without holds or queue stops all of it until the "
@@ -797,19 +801,24 @@ GRANT_NAME_LIMIT = 80  # characters of one machine or handed-over entry
 # The question's extra line, then the three lines of the block in report.md.
 GRANT_LABELS = {"ja": ("委任", "範囲", "予算", "期限"), "en": ("Mandate", "Scope", "Budget", "Expiry")}
 # How the grant line begins: the name of the directory of the project that receives the grant (project_name).
-GRANT_PLACE = {"ja": "{} で", "en": "in {}, "}
+GRANT_PLACE = {"ja": "{}で、", "en": "in {}, "}
+# The Japanese of the grant line's parts, of the grant block's lines and of the budget's minutes.
+GRANT_PARTS = {"edits": "編集範囲{}件", "no edits": "編集なし", "commands": "コマンド{}", "no commands": "コマンドなし",
+               "machines": "マシン{}台", "no machines": "マシンなし", "handover": "引き継ぎ{}件", "minutes": "{}分",
+               "fixes": "修正{}回", "expires": "期限{}", "failing": "失敗した{}ごとに修正{}回まで",
+               "block": "{}: {}。コマンド: {}。マシン: {}。引き継ぎ: {}"}
 NAME_LIMIT = 64
 # A grant's `commit` in a repository that runs commit hooks is never allowed inside it (commit_allow): the plan says
 # so, in the grant line after the command classes and in report.md after the grant's block (record key commitHooks).
-COMMIT_HOOKS_PART = {"ja": "commit は hook があるため Git の確認", "en": "commit goes to a Git review (commit hooks)"}
-COMMIT_HOOKS_NOTE = {"ja": "このリポジトリにはコミットの `hook` があるため、委任の内のコミットは通らず、Git の確認に回る。",
+COMMIT_HOOKS_PART = {"ja": "commitはフックがあるためGitの確認を通す", "en": "commit goes to a Git review (commit hooks)"}
+COMMIT_HOOKS_NOTE = {"ja": "このリポジトリにはコミットのフックがあるため、委任の範囲内のコミットも、Gitの確認を通して行います。",
                      "en": "This repository runs a commit hook, so a commit inside this mandate is not allowed and "
                            "goes to a Git review."}
 # The same for the project root's second Git directories that run one (record key secondHooks: their names, sorted),
 # after the commitHooks part and note when both; the names are joined by SECOND_HOOKS_JOIN.
-SECOND_HOOKS_PART = {"ja": "commit（{}）は hook があるため Git の確認", "en": "commit in {} goes to a Git review (commit hooks)"}
-SECOND_HOOKS_NOTE = {"ja": "第二の git ディレクトリ {} にはコミットの `hook` があるため、そこへの委任の内のコミットは通らず、"
-                           "Git の確認に回る。",
+SECOND_HOOKS_PART = {"ja": "commit（{}）はフックがあるためGitの確認を通す", "en": "commit in {} goes to a Git review (commit hooks)"}
+SECOND_HOOKS_NOTE = {"ja": "2つ目のGitディレクトリ{}にはコミットのフックがあるため、そこへのコミットは、委任の範囲内でも、"
+                           "Gitの確認を通して行います。",
                      "en": "The second git directory {} runs a commit hook, so a commit inside this mandate there is "
                            "not allowed and goes to a Git review."}
 SECOND_HOOKS_JOIN = {"ja": "、", "en": ", "}
@@ -822,6 +831,17 @@ SECOND_HOOKS_JOIN = {"ja": "、", "en": ", "}
 # given (TURN_RENAMED).
 TURN_REQUIRED = ("Card", "Field record", "Delivery", "Rollback", "Turn gate", "Sentinels", "Mandate")
 TURN_OPTIONAL = ("Background gate", "Release gate", "Labels", "Rulings", "Release", "Watch")
+# What Delivery, Rollback and Turn gate say while a project has nothing to deliver or to check yet (no code): the
+# contract is valid with it, and a mandate of it holds no class for the missing command.
+NONE_YET = "none yet"
+# The sections a project that runs as Symphony starts with, for its private repository {0}, its notebook {1} and its
+# history {2}: the one place their words stand. `/ddl`, `/turn` and `/watch` have the gate add them to a notebook
+# without a `## Turn` (tools/ddl_run.py's usual_contract); `/draft` changes them from then on.
+USUAL_GITHUB = "## GitHub\n\n- Repository: {0}\n"
+USUAL_INTERNAL = "- Visibility: internal\n"  # goes after it where the person chose an internal repository
+USUAL_TURN = ("## Turn\n\n- Card: GitHub issues, {0}\n- Field record: .ddl/field/ (14 days)\n- Delivery: " + NONE_YET
+              + "\n- Rollback: " + NONE_YET + "\n- Turn gate: " + NONE_YET
+              + "\n- Sentinels: tests/sentinels/\n- Mandate: **, {1}, {2}; 7 days\n")
 # The Release key: `<tag form>; <publish steps>`, the tag's form with its release number written <n> (`v<n>`), then the
 # steps that publish it, comma-separated (`public edition, personal environment pin`); tools/ddl_run.py `release`.
 RELEASE_FORM = _Pattern("RELEASE_FORM", r"[A-Za-z0-9._/-]*<n>[A-Za-z0-9._/-]*;[ \t]*[^,;\s][^;]*")
@@ -829,8 +849,10 @@ TURN_MOVED = {"Pull requests": "Pull requests (moved to ## GitHub)"}
 TURN_RENAMED = {"Grant": "Mandate"}
 # The notebook's `## GitHub` section (github_section): one dash item `- Repository: <owner>/<repo>`, the one private
 # repository where a plan's or a Turn's pull requests go (and a plan's Cards). A key inside a code fence is none, a
-# second `## GitHub` section is read with the first, and a repeated, malformed or other key is a problem.
-GITHUB_HEADING, GITHUB_KEY = "## GitHub", "Repository"
+# second `## GitHub` section is read with the first, and a repeated, malformed or other key is a problem. One more item,
+# `- Visibility: internal`, is the person's choice that this repository, which GitHub shows every member of the
+# company, holds them (visibility_fits); no line lets a public one hold them.
+GITHUB_HEADING, GITHUB_KEY, GITHUB_CHOICE, CHOSEN_INTERNAL = "## GitHub", "Repository", "Visibility", "internal"
 # Why a preparation refuses `pr` or `card` (github_grant): the classes, then what the section or gh said.
 GITHUB_REFUSED = "{} {} a private repository in ## GitHub; {}"
 GITHUB_REASONS = {"none": "the notebook has no ## GitHub section", "problem": "the section {}",
@@ -850,34 +872,26 @@ REPO_NAME = _Pattern("REPO_NAME", r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-
 TURN_GATE = _Pattern("TURN_GATE", r"(V[^\s,:()]+(?:,[ \t]*V[^\s,:()]+)*)(?:[ \t]+\(([1-9][0-9]*) minutes?\))?")
 VALIDATION_ID = _Pattern("VALIDATION_ID", r"#\s*(V[^\s:]*)")  # a check's ID: its comment's first word
 # The Turn grant's question line (the Turn operation's Formats): the place, the paths, the plain classes by
-# name, the hooks' parts, the Card repository and the `## GitHub` one when the grant has it (TURN_REPOS), the expiry
+# name, the hooks' parts, the Card repository and the `## GitHub` one when the grant has it (TURN_REPOS), then
+# Delivery and Rollback, each when the contract has its command (NONE_YET), the expiry
 # day. A plan's grant line names the `## GitHub` repository after its classes (GITHUB_PART), and the report's grant
 # block gives it a line of its own with its visibility (GITHUB_LINE): the human approves where pull requests go.
-TURN_LINE = {"ja": "{}編集 {}。命令 {}。{}、Delivery、Rollback。期限 {}",
-             "en": "{}edit {}; commands {}; {}, Delivery, Rollback; expires {}"}
+TURN_LINE = {"ja": "{}編集範囲は{}。コマンドは{}。{}。期限は{}", "en": "{}edit {}; commands {}; {}; expires {}"}
+TURN_EVERY = {"ja": "すべてのファイル", "en": "every file"}  # the path `**` in that line
 TURN_REPOS = {"ja": ("Card（{}）", "GitHub（{}）"), "en": ("Card ({})", "GitHub ({})")}
-GITHUB_PART, GITHUB_LINE = "GitHub {}", "GitHub: {} (PRIVATE)"
-TURN_PLACE = {"ja": "{} で ", "en": "in {}, "}
-TURN_NAMES = {"ja": {"build": "ビルド", "test": "試験", "check": "チェック", "snapshot": "保存点", "commit": "手元のコミット"},
+GITHUB_PART, GITHUB_LINE = "GitHub {}", "GitHub: {} ({})"
+REPO_INTERNAL = {"ja": "{}、社内公開", "en": "{}, internal"}  # a repository in those lines that is not private
+TURN_PLACE = {"ja": "{}で、", "en": "in {}, "}
+TURN_NAMES = {"ja": {"build": "ビルド", "test": "テスト", "check": "チェック", "snapshot": "スナップショット",
+                     "commit": "ローカルコミット"},
               "en": {"commit": "local commit"}}
-# The words a report was written in before the principal's words changed (`Grant`/`許諾` for the mandate, `検査` for a
-# check): a report prepared then still loads when its question and report.md head are what these build, word for
-# word (load_report); nothing else of it may differ.
-PREVIOUS_WORDS = {
-    "GRANT_LABELS": {"ja": ("許諾", "範囲", "予算", "期限"), "en": ("Grant", "Scope", "Budget", "Expiry")},
-    "TURN_NAMES": {"ja": dict(TURN_NAMES["ja"], check="検査"), "en": TURN_NAMES["en"]},
-    "COMMIT_HOOKS_NOTE": {"ja": "このリポジトリにはコミットの `hook` があるため、許諾の内のコミットは通らず、Git の確認に回る。",
-                          "en": "This repository runs a commit hook, so a commit inside this grant is not allowed and "
-                                "goes to a Git review."},
-    "SECOND_HOOKS_NOTE": {"ja": "第二の git ディレクトリ {} にはコミットの `hook` があるため、そこへの許諾の内のコミットは通らず、"
-                                "Git の確認に回る。",
-                          "en": "The second git directory {} runs a commit hook, so a commit inside this grant there "
-                                "is not allowed and goes to a Git review."}}
 # A report's confirmations: 1 to 4 {resource, action} for resources that ask each run, each used once, or
 # {repo, labels} for the deletion of labels of the project's Card repository (CONFIRM_DELETED of them), each label once.
 CONFIRM_ITEMS, CONFIRM_ACTION_LIMIT, CONFIRM_DELETED = (1, 4), 200, (1, 32)
 CONFIRM_LABELS = {"ja": "確認", "en": "Confirm"}
-CONFIRM_DELETE = {"ja": "{} のラベルを削除（元に戻せない）: {}", "en": "delete labels of {} (cannot be undone): {}"}
+CONFIRM_HEADS = {"ja": {"text": "{}へのプロンプト（sha256 {}）:", "schemaText": "{}の回答のスキーマ（sha256 {}）:"},
+                 "en": {"text": "Prompt for {} (sha256 {}):", "schemaText": "Schema for {} (sha256 {}):"}}
+CONFIRM_DELETE = {"ja": "{}のラベルを削除（元に戻せない）: {}", "en": "delete labels of {} (cannot be undone): {}"}
 # A service's confirmation names the prompt it sends: a file of at most PROMPT_BYTES, whose text the report shows
 # and whose SHA-256 the record keeps, so that what runs is what the human read. An ssh resource's action is the
 # exact command (the run lane compares it).
@@ -1058,7 +1072,7 @@ CARDS_CALLS = (("issue", "list", "--state", "open", "--limit", "200", "--json", 
 CARDS_CLOSED = ("--limit", "200", "--json", "number,labels")
 CARDS_OPEN = ("pr", "list", "--state", "open", "--limit", "100", "--json", "number,headRefName,headRefOid,body")
 CARDS_COUNT = {"en": "Cards {} (yours {} · lead's {} · watched {})",
-               "ja": "Card {} 枚（あなたの番 {} · lead の番 {} · 見張り {}）"}
+               "ja": "Card {}件（あなたの番{} · リードの番{} · 経過観察{}）"}
 CARDS_DRIFT = {"en": {"none": "#{} no label", "other": "#{} label {} names no role", "many": "#{} {} labels: {}",
                       "merged": "#{} open, pull request #{} merged",
                       "retired": "#{} label {} is no role any more: {} now",
@@ -1067,24 +1081,24 @@ CARDS_DRIFT = {"en": {"none": "#{} no label", "other": "#{} label {} names no ro
                                 "dropped), or label the Card {}",
                       "closed": "closed Cards with a role label: {}; take it off with {}",
                       "unread": "closed Cards' labels were not read: {}"},
-               "ja": {"none": "#{} ラベルが無い", "other": "#{} ラベル {} は役割を言わない",
-                      "many": "#{} ラベルが {} つ（{}）", "merged": "#{} 開いたまま。PR #{} はマージ済み",
-                      "retired": "#{} ラベル {} はもう使わない。いまは {}",
-                      "answered": "#{} は答えを待っていない。PR #{} の答えは{}。{} にする",
-                      "parked": "#{0} は {1} なのに、Run {3} の項目 {2} が開いたまま。項目を下ろす（run-item {4} {5} dropped）か、"
-                                "Card を {6} にする",
-                      "closed": "閉じた Card に役割のラベルが残る: {}。{} で外す",
-                      "unread": "閉じた Card のラベルを読めませんでした（{}）"}}
+               "ja": {"none": "#{}にラベルがありません", "other": "#{}のラベル{}は役割のラベルではありません",
+                      "many": "#{}にラベルが{}つあります（{}）", "merged": "#{}は開いたままですが、PR #{}はマージ済みです",
+                      "retired": "#{}のラベル{}は廃止されました。代わりのラベルは{}です",
+                      "answered": "#{}はPR #{}で回答済みです（{}）。ラベルを{}に変更してください",
+                      "parked": "#{0}のラベルは{1}ですが、Run {3}のタスク{2}が開いたままです。タスクを取り下げる"
+                                "（run-item {4} {5} dropped）か、Cardのラベルを{6}に変更してください",
+                      "closed": "クローズしたCardに役割のラベルが残っています: {}。外すコマンド: {}",
+                      "unread": "クローズしたCardのラベルを読み込めませんでした（{}）"}}
 # Said to the conversation whose merge or close closed Cards that still carry a role label (labels_off).
 LABELS_OFF = "Next: {} closed and still carry a role label, which reads as someone's move. Take it off: {}"
 # Said after the count line when gh listed as many as CARDS_CALLS asks for: the list may be cut there.
 CARDS_CUT = {"en": {"issues": "the first {} open Cards were read; more may be open, not counted",
                     "pulls": "the latest {} merged pull requests were read; an older one that closes an open Card is "
                              "not seen"},
-             "ja": {"issues": "開いた Card は {} 枚まで読みました。それより多いかもしれず、数えていません",
-                    "pulls": "マージ済みの PR は新しい {} 件まで読みました。それより古い PR が閉じる Card は見ていません"}}
+             "ja": {"issues": "開いているCardは{}件まで読み込みました。残りがあっても、数えていません",
+                    "pulls": "マージ済みのPRは新しい順に{}件まで読み込みました。それより古いPRでクローズされるCardは確認していません"}}
 # Said after them when `cards` set items of the Turn's Run done whose Card is closed (settle_closed).
-CARDS_SETTLED = {"en": "Turn items of closed Cards set to done: {}", "ja": "閉じた Card の Turn の項目 {} 件を済みにしました"}
+CARDS_SETTLED = {"en": "Turn items of closed Cards set to done: {}", "ja": "クローズしたCardの、Turnのタスク{}件を完了にしました"}
 CARDS_JOIN = {"en": ", ", "ja": "、"}
 CARDS_NUMBERS = ("no", "one", "two", "three", "four", "five", "six")
 CARDS_USAGE = "usage: ddl_gate.py cards [--check] [--language en|ja]"
@@ -1122,7 +1136,7 @@ READIED_FIELDS = "state,isDraft,headRefOid"
 # A pull request that changes the notebook is the person's
 # to keep or drop: closing it, or deleting its branch, also needs their answer Delete to that head (pull_close,
 # branch_delete). A merge is the person's answer too: only the one form PR_MERGE_FORM passes, after their answer Merge
-# to that head (pull_merge), with or without a grant; `gh api` and every other merge are refused whatever their form.
+# to that head (pull_merge), with or without a grant; every other merge, and a `gh api` that may write, are refused.
 # `ready` marks a draft pull request ready for review at Close (`--undo` turns it back into a draft).
 # How many pull requests stay open is the lead's to keep within what the person can look at; the gate counts none.
 # A pull request may be built on a waiting one, two levels at most: `create --base <card branch>` only while that
@@ -1162,7 +1176,7 @@ PR_NOT_ON_MAIN = ("DDL: the merge of {0} is refused: GitHub shows it built on {1
 PR_MERGE_FORM = "gh pr merge <N> --repo <owner>/<repo> --match-head-commit <40 hex> --merge [--delete-branch]"
 PR_MERGE = ("DDL grant: `{}` is refused under grant {}: a pull request is merged only as `" + PR_MERGE_FORM + "`, "
             "literal and alone, from the conversation that asked the person, once they answered Merge to that head "
-            "(`gh api` stays refused)")
+            "(`gh api` only reads)")
 PR_UNANSWERED = ("DDL grant: `{}` is refused under grant {}: no answer {} to {} at {} is recorded for this "
                  "conversation (an answer holds for that head, the conversation that asked it, and {} days); pitch "
                  "the pull request as it is now and ask")
@@ -1243,10 +1257,10 @@ PR_ANSWERS = {
            {"label": "Pass",
             "description": "Close the pull request and delete its branch; the reason goes on the Card"},
            {"label": "Hold", "description": "Leave it open as it is"}],
-    "ja": [{"label": "マージ", "description": "ピッチした版のまま main に入れる"},
-           {"label": "修正", "description": "直すことを一言で言う。同じブランチで直して、もう一度ピッチする"},
-           {"label": "見送り", "description": "PR を閉じてブランチを消し、理由を Card に残す"},
-           {"label": "保留", "description": "開いたまま置く。何も変えない"}]}
+    "ja": [{"label": "マージ", "description": "ピッチした内容のままmainにマージする"},
+           {"label": "修正", "description": "修正してほしいことを一言で伝える。同じブランチで修正して、もう一度ピッチする"},
+           {"label": "見送り", "description": "PRをクローズしてブランチを削除し、理由をCardに残す"},
+           {"label": "保留", "description": "PRを開いたままにする。何も変更しない"}]}
 PROPOSAL_ACTIONS = ("go", "fix", "delete", "wait")
 PROPOSAL_ANSWERS = {
     "en": [{"label": "Go", "description": "Build it: this approves the plan and the mandate in the pull request"},
@@ -1255,14 +1269,14 @@ PROPOSAL_ANSWERS = {
            {"label": "Pass",
             "description": "Close the pull request and delete its branch; the reason goes on the Card"},
            {"label": "Hold", "description": "Leave it as it is; it is not asked again until you say so"}],
-    "ja": [{"label": "進める", "description": "作る。PR にある計画と委任を承認する"},
-           {"label": "修正", "description": "直すことを一言で言う。同じブランチで構想を書き直して、もう一度ピッチする"},
-           {"label": "見送り", "description": "PR を閉じてブランチを消し、理由を Card に残す"},
-           {"label": "保留", "description": "このまま置く。言われるまで、もう聞かない"}]}
+    "ja": [{"label": "進める", "description": "実装する。PRにある計画と委任を承認する"},
+           {"label": "修正", "description": "修正してほしいことを一言で伝える。同じブランチで構想を書き直して、もう一度ピッチする"},
+           {"label": "見送り", "description": "PRをクローズしてブランチを削除し、理由をCardに残す"},
+           {"label": "保留", "description": "このままにする。指示があるまで、もう確認しない"}]}
 PITCHES = {"build": (PR_ACTIONS, PR_ANSWERS), "proposal": (PROPOSAL_ACTIONS, PROPOSAL_ANSWERS)}
-PR_LINE = {"ja": ("PR", "{} #{}（版 {}）"), "en": ("Pull request", "{} #{} at {}")}
+PR_LINE = {"ja": ("PR", "{} #{}（コミット{}）"), "en": ("Pull request", "{} #{} at {}")}
 # The question's line when the pitched branch holds other open pull requests (the mark `brings`).
-BRINGS_LINE = {"ja": ("一緒に入る PR", "{}（このブランチが中身を含む。先にそちらを決める）"),
+BRINGS_LINE = {"ja": ("一緒にマージされるPR", "{}（このブランチにコミットが含まれる。先にそちらを判断する）"),
                "en": ("Merges with it", "{} (this branch holds their commits; decide those first)")}
 BRINGS_UNREAD = "whether #{} holds other open pull requests, which its merge would bring in too, is not known: {}"
 # What reviewers left on the lines of a pull request on GitHub (pull_remarks), and the question's line when some of it
@@ -1272,8 +1286,47 @@ REMARKS_MOST = 100
 REMARKS_QUERY = ("query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){"
                  "pullRequest(number:$number){reviewThreads(first:100){totalCount nodes{isResolved isOutdated path line "
                  "originalLine comments(first:20){totalCount nodes{author{login} createdAt body}}}}}}}")
-REMARKS_LINE = {"ja": ("GitHub の行の指摘", "解決の印が無いもの {} 件（{}）"),
+REMARKS_LINE = {"ja": ("GitHubの行コメント", "解決済みになっていないもの{}件（{}）"),
                 "en": ("Remarks on its lines on GitHub", "{} not marked resolved ({})")}
+# The words reports were written in before, the newest set first: each set holds the tables whose text has changed
+# since. A report prepared then still loads when its question and report.md head are what one set builds, word for
+# word (load_report); nothing else of it may differ. The first is the Japanese before the glossary's words (`命令`,
+# `直し`, `保存点`); the second, older still, says `Grant` (`許諾`) for the mandate and `検査` for a check.
+PREVIOUS_WORDS = [{
+    "QUESTION_LABELS": dict(QUESTION_LABELS, ja=("決めること", "推奨", "影響", "確認 ID", "全文")),
+    "PROMOTE_LABELS": dict(PROMOTE_LABELS, ja="上げる候補"),
+    "HOLD_LABELS": dict(HOLD_LABELS, ja=("止める項目", "見込み")),
+    "GRANT_PLACE": dict(GRANT_PLACE, ja="{} で"),
+    "GRANT_PARTS": {"edits": "編集 {} 範囲", "no edits": "編集なし", "commands": "命令 {}", "no commands": "命令なし",
+                    "machines": "マシン {} 台", "no machines": "マシンなし", "handover": "引き継ぎ {} 件", "minutes": "{} 分",
+                    "fixes": "直し {} 回", "expires": "期限 {}", "failing": "失敗した{}ごとの直し {} 回",
+                    "block": "{}: {}。命令 {}。マシン {}。引き継ぎ {}"},
+    "COMMIT_HOOKS_PART": dict(COMMIT_HOOKS_PART, ja="commit は hook があるため Git の確認"),
+    "COMMIT_HOOKS_NOTE": dict(COMMIT_HOOKS_NOTE, ja="このリポジトリにはコミットの `hook` があるため、委任の内のコミットは通らず、"
+                                                    "Git の確認に回る。"),
+    "SECOND_HOOKS_PART": dict(SECOND_HOOKS_PART, ja="commit（{}）は hook があるため Git の確認"),
+    "SECOND_HOOKS_NOTE": dict(SECOND_HOOKS_NOTE, ja="第二の git ディレクトリ {} にはコミットの `hook` があるため、そこへの委任の内の"
+                                                    "コミットは通らず、Git の確認に回る。"),
+    "TURN_LINE": dict(TURN_LINE, ja="{}編集 {}。命令 {}。{}。期限 {}"),
+    "TURN_PLACE": dict(TURN_PLACE, ja="{} で "),
+    "TURN_NAMES": dict(TURN_NAMES, ja={"build": "ビルド", "test": "試験", "check": "チェック", "snapshot": "保存点",
+                                       "commit": "手元のコミット"}),
+    "CONFIRM_DELETE": dict(CONFIRM_DELETE, ja="{} のラベルを削除（元に戻せない）: {}"),
+    "CONFIRM_HEADS": dict(CONFIRM_HEADS, ja={"text": "{} の依頼（sha256 {}）:", "schemaText": "{} の答えの形（sha256 {}）:"}),
+    "PR_LINE": dict(PR_LINE, ja=("PR", "{} #{}（版 {}）")),
+    "BRINGS_LINE": dict(BRINGS_LINE, ja=("一緒に入る PR", "{}（このブランチが中身を含む。先にそちらを決める）")),
+    "REMARKS_LINE": dict(REMARKS_LINE, ja=("GitHub の行の指摘", "解決の印が無いもの {} 件（{}）"))}]
+PREVIOUS_WORDS.append(dict(
+    PREVIOUS_WORDS[0],
+    GRANT_LABELS={"ja": ("許諾", "範囲", "予算", "期限"), "en": ("Grant", "Scope", "Budget", "Expiry")},
+    TURN_NAMES=dict(TURN_NAMES, ja=dict(PREVIOUS_WORDS[0]["TURN_NAMES"]["ja"], check="検査")),
+    COMMIT_HOOKS_NOTE={"ja": "このリポジトリにはコミットの `hook` があるため、許諾の内のコミットは通らず、Git の確認に回る。",
+                       "en": "This repository runs a commit hook, so a commit inside this grant is not allowed and "
+                             "goes to a Git review."},
+    SECOND_HOOKS_NOTE={"ja": "第二の git ディレクトリ {} にはコミットの `hook` があるため、そこへの許諾の内のコミットは通らず、"
+                             "Git の確認に回る。",
+                       "en": "The second git directory {} runs a commit hook, so a commit inside this grant there "
+                             "is not allowed and goes to a Git review."}))
 REMARKS_OWED = ("#{0} of {1} has {2} on its lines that GitHub does not show resolved: read them (`{3}remarks {0}`), judge "
                 "each as an Impact review's finding, and say in one line in pr.remarks what they came to (fixed, no "
                 "defect, left and why); the question then carries the count and that line.")
@@ -1305,7 +1358,7 @@ PITCH_PAGE = _Pattern("PITCH_PAGE", r"https://(?i:github\.com)/([A-Za-z0-9_.-]+/
 # notebook and its history alone on a `card/<issue>-<slug>` branch, the push of that branch, and `gh pr` create, edit,
 # view and list for it, each while the branch changes nothing else against the default branch (draft_branch), and a
 # list naming no branch, which only reads; and, once the person answered Pass to the pull request's head, its close
-# and the deletion of its branch, as Pass says. Every other `gh pr` call and `gh api` is refused under it
+# and the deletion of its branch, as Pass says. Every other `gh pr` call and a `gh api` that may write is refused under it
 # (DRAFT_REFUSED), and every other commit or push keeps its Git review.
 DRAFT_HOURS, DRAFT_ID = 24, "/draft"
 DRAFT_VERBS = ("create", "edit", "view", "list", "close")
@@ -1332,8 +1385,8 @@ OWN_READINGS = {"status": (), "clock": ("--morning", "--zone"), "cards": (), "co
                 "report": (), "resources": (), "remarks": (), "context": ("--observe",), "watch": ("--projects",),
                 "prepare-report": (), "prepare-git-review": ()}
 READING_ALLOW = "DDL: the gate's own call, which only reads or prepares a question"
-TURN_OPEN_CHILD = ("DDL: `turn open` is refused in a child agent: only the conversation the principal speaks in opens the "
-                   "Turn or takes it over; put the need on your `Needs` line")
+TURN_OPEN_CHILD = ("DDL: `turn open` and `turn contract` are refused in a child agent: only the conversation the principal "
+                   "speaks in opens the Turn, takes it over or adds its contract; put the need on your `Needs` line")
 DRAFT_ALLOW = "DDL: inside the /draft mandate ({})"
 DRAFT_REFUSED = ("DDL: `{}` is refused inside the /draft mandate: it opens, edits, views and lists the proposal's pull "
                  "request, and closes it after the principal's answer Pass; marking it ready comes at Close, after the "
@@ -1358,6 +1411,30 @@ GH_COMMANDS = {"accessibility", "actions", "agent-task", "alias", "api", "attest
                "ssh-key", "status", "variable", "version", "workflow"}
 GH_MADE = {"alias", "ext", "extension", "extensions"}
 GH_WORD = _Pattern("GH_WORD", r"(?i)(?<![\w.-])gh(?![\w.-])")
+# What a grant lets by of `gh api` (api_refusal): a read whose every word the gate knows, the host's to decide then as
+# without a grant. A method, a field or an input can make it write, GraphQL writes through the call it reads with, and
+# a header may change the method; what other people wrote on DDL's public repository comes in through `watch public`
+# alone, so a path that may print it is refused: there every place but API_PUBLIC, and outside `repos/` every one but
+# API_OWN's without a word of API_SHARED.
+API_FLAGS = frozenset(("--paginate", "--slurp", "--include", "-i", "--silent"))
+API_VALUED = frozenset(("--jq", "-q", "--template", "-t", "--cache", "--header", "-H"))
+API_WRITING = _Pattern("API_WRITING", r"-[XfF].*|--(?:method|raw-field|field|input)(?:=.*)?")
+API_HEADER = _Pattern("API_HEADER", r"(?i)(?:accept|x-github-api-version)[ \t]*:[^\r\n]*")
+API_PATH = _Pattern("API_PATH", r"/?([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)(?:\?[A-Za-z0-9._~=&%:+,@/-]*)?")
+API_PUBLIC = frozenset(("pages", "commits", "branches", "tags", "releases", "git", "contents", "languages"))
+API_TALK = _Pattern("API_TALK", r"(?i)(?<![a-z])(?:pulls?|issues|comments)(?![a-z])")
+API_OWN = frozenset(("user", "users", "orgs", "organizations", "enterprises", "rate_limit", "meta"))
+API_SHARED = frozenset(("issues", "events", "received_events", "gists", "discussions"))
+GH_API = ("DDL grant: `{}` is refused under grant {}: {}. `gh api` passes as a read alone: `gh api <path>`, its words "
+          "written out in a call that `gh` begins, with no option but --jq, --template, --paginate, --slurp, --include, "
+          "--silent, --cache and an Accept header")
+API_WRITES = "`{}` can make it write"
+API_GRAPHQL = "GraphQL writes through the same call that reads"
+API_UNKNOWN = "the gate does not know what `{}` does there"
+API_PLACE = "the gate cannot read which path it asks for"
+API_PEOPLE = ("it may print what other people wrote on DDL's public repository, which the gate's `watch public` reads "
+              "as data")
+API_APART = "it runs behind a wrapper, in a loop or a substitution, or with a word the shell builds"
 GH_ALIAS = ("DDL grant: `{}` is refused under grant {}: an alias or an extension of gh may merge a pull request or "
             "call `gh api` under another name, so none is made or run while the grant is active")
 GH_UNREAD = ("DDL grant: `{}` builds what it runs, and the command names gh; under grant {} a gh call runs as literal "
@@ -1375,6 +1452,13 @@ GATE_DIR_VARIABLES = ("TMPDIR", *(("TEMP", "TMP") if WINDOWS else ()), "DDL_GATE
 # Python's `-c` with its code between quotes, no expansion or escape in it (short_code_out).
 SHORT_CODE = _Pattern("SHORT_CODE", r"""(?P<python>(?<![\w./-])python3?(?:\.\d+)?(?:[ \t]+-[IBu]+)*[ \t]+)-c[ \t]+"""
                                     r"""(?P<code>'[^']*'|"[^"$`\\]*")(?![^\s;|&)])""")
+# Python by any path with its plain options; the same with its code in `-c`, a word of quoted parts in which the shell
+# expands nothing; and the last command before a here-document's operator, `given` where a `-` says its input is code.
+CARRIED_PYTHON = (r"(?<![\w./~@+-])(?:[\w./~@+-]*/)?python(?:3(?:\.\d+)?)?(?![\w./-])"
+                  r"(?:[ \t]+-(?:[BbdEIiOPqsSuvx]+|[XW][ \t]*[\w.:=-]+)(?![\w-]))*")
+CARRIED_CODE = _Pattern("CARRIED_CODE", "(?P<python>" + CARRIED_PYTHON + r""")[ \t]+-[BbdEIiOPqsSuvx]*c[ \t]*"""
+                        r"""(?P<code>(?:'[^']*'|"(?:[^"$`\\]|\\[\s\S])*")+)(?![^\s;|&)<>])""")
+CARRIED_INPUT = _Pattern("CARRIED_INPUT", "(?s).*?" + CARRIED_PYTHON + r"(?P<given>[ \t]+-(?=[ \t]|$))?(?P<words>.*)")
 # A path below `$TMPDIR` that begins with a name of its own, and an assignment of a literal path to it (temporary_uses_out).
 TEMPORARY_USE = _Pattern("TEMPORARY_USE", r"\$(?:\{TMPDIR\}|TMPDIR(?!\w))(?P<quote>\"?)/*(?P<name>[\w.-]+)(?P<rest>[^\s;|&<>()]*)")
 TEMPORARY_SET = _Pattern("TEMPORARY_SET", r"(?<![\w$./-])TMPDIR=(?P<quote>[\"']?)(?P<path>/[\w./@%+-]+)(?P=quote)(?=[\s;&|)]|$)")
@@ -1441,6 +1525,11 @@ PEER_UNREAD = (" This command names the gate's files where they may run: in code
                "gate, call it alone in literal words.")
 PEER_CODE = "; this one does not pass, for {}"  # what code_acts names of the Python the call carries
 PEER_PART = "; here the gate cannot read `{}`"  # the first part of any other such command that gate_run cannot read
+# Said after LEAD_ONLY when Python that the call hands over is why (peer_code_out): what peer_code_acts names of it.
+PEER_CARRIED = (". The Python of this call is why, for {}: Python that computes, prints, reads and changes files and "
+                "calls the project's own modules (found from the call's directory, the top of the work tree, its `src` "
+                "or a literal `PYTHONPATH`) passes by `-c`, in a here-document and from a file alike; run a program it "
+                "starts as a shell command of its own.")
 # Python the gate reads as only reading, computing and changing files (code_acts): the modules it may import (not
 # `operator`, `types` nor `inspect`, which reach a name given as text, as `getattr` does), the
 # names of a module's or an object's that start a program or load code, and the built-in names that run a text.
@@ -1454,6 +1543,19 @@ CODE_MODULES = frozenset(("__future__", "abc", "ast", "base64", "bisect", "calen
 CODE_ACTS = _Pattern("CODE_ACTS", r"system|popen\w*|_?exec[lv]\w*|_?spawn\w*|posix_spawn\w*|fork\w*|startfile|modules|"
                                   r"builtins|importlib|subprocess|runpy|sys|os|__(?!name__|file__|doc__|init__|post_init__|"
                                   r"str__|repr__|eq__|hash__|lt__|len__|iter__|enter__|exit__)\w+")
+# What the Python of a Run's member may import besides (peer_code_acts): modules of the standard library that reach no
+# other machine, start no program and run no text; libraries that compute (none whose ordinary reading takes an address,
+# as `pandas` does from any variable); and what it may not use of them, the names that open a connection or may.
+CODE_PLAIN_MODULES = ("argparse", "array", "asyncio", "binascii", "bz2", "cmath", "codecs", "concurrent.futures",
+                      "configparser", "email", "errno", "filecmp", "graphlib", "gzip", "ipaddress", "linecache",
+                      "locale", "logging", "lzma", "mimetypes", "platform", "queue", "sqlite3", "stat", "tarfile",
+                      "threading", "tracemalloc", "unittest", "urllib.parse", "uuid", "weakref", "xml", "zipfile",
+                      "zlib")
+CODE_LIBRARIES = frozenset(("dateutil", "hypothesis", "matplotlib", "numpy", "pydantic", "pytest", "scipy", "sympy",
+                            "yaml"))
+CODE_CONNECTS = _Pattern("CODE_CONNECTS", r"urlopen|urlretrieve|build_opener|open_\w*connection|start_\w*server|"
+                                          r"create_\w*(?:connection|endpoint|server|subprocess)\w*|connect_\w+|"
+                                          r"sock_\w+|subprocess_\w+|genfromtxt|loadtxt|DataSource")
 # The gate's own modules, which such code may load to try a function on real input (never its entry, the launcher), and
 # what it may not name of them then: what runs a subcommand or answers a hook, and what writes the ledger, the state,
 # the store or a Card.
@@ -1483,10 +1585,12 @@ CODE_WRITERS = frozenset(("shutil", "tempfile"))
 CODE_OS_READS = frozenset(("path", "listdir", "scandir", "walk", "stat", "lstat", "getcwd", "sep", "linesep", "fspath",
                            "fsdecode", "fsencode", "curdir", "pardir", "extsep", "PathLike", "name"))
 CODE_READ_MODE = _Pattern("CODE_READ_MODE", r"[rbt]{0,2}")
+CODE_FILES = 200  # the most names code_files gives one file of a code
 # Modules that `python3 -m` runs over files it reads and never runs; and a stand-in for the code of a call's
 # here-document that code_acts read: the script that Python runs there.
 CODE_CHECKERS = frozenset(("py_compile", "compileall", "pyflakes", "tabnanny", "tokenize", "ast", "json.tool"))
 CODE_STAND_IN = "/ddl-read/code.py"
+CODE_BYTES = 256 * 1024  # the largest saved script the gate reads (saved_code_acts)
 # Files whose text no program runs unless it is given the file by name (kept_text_out).
 DOCUMENT_FILE = _Pattern("DOCUMENT_FILE", r"(?i).*\.(?:md|markdown|rst|txt|html?|csv|tsv|jsonl|log|diff|patch)")
 SSH_OPTION = _Pattern("SSH_OPTION", r"BatchMode=yes|ConnectTimeout=\d+")
@@ -1593,9 +1697,9 @@ ISO_TIME = _Pattern("ISO_TIME", r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d
 # The four count lines of `report` (tools/ddl_run.py) and the mandate line of `status`: labels, then the body
 # of each line.
 COUNT_TEXT = {
-    "ja": {"labels": ("問い", "待ち", "拒否", "委任"), "asked": "{} 件（承認 {}、見直し {}、時間切れ {}）",
-           "waiting": "人間 {}（答えまで中央値 {}、最長 {}）", "minutes": "{} 分", "denied": "{} 件",
-           "grant": "{}（期限 {}、{}）", "remains": "{}、{}", "valid": "有効", "expired": "期限切れ", "none": "なし",
+    "ja": {"labels": ("質問", "待ち", "拒否", "委任"), "asked": "{}件（承認{}、見直し{}、時間切れ{}）",
+           "waiting": "人間{}（回答までの中央値{}、最長{}）", "minutes": "{}分", "denied": "{}件",
+           "grant": "{}（期限{}、{}）", "remains": "{}、{}", "valid": "有効", "expired": "期限切れ", "none": "なし",
            "unmeasured": "未計測"},
     "en": {"labels": ("Questions", "Waiting", "Denials", "Mandate"),
            "asked": "{} (approved {}, revised {}, timed out {})", "waiting": "human {} (median to answer {}, longest {})",
@@ -1690,12 +1794,114 @@ def git_review_command(command, cwd):
 QUIET_REDIRECT = _Pattern("QUIET_REDIRECT",
                           r"(?<!\S)(?:(?:\d*|&)>>?[ \t]*(?:&\d+|/dev/null)|\d*<[ \t]*/dev/null)(?!\S)")
 QUIET_FLAGS = ("-q", "--quiet")
+# What may stand before the remote of a mandated push of a Card's branch (push_words): two that keep tags and submodules
+# back, and the two spellings that only note in this repository which branch the local one follows.
+PUSH_UPSTREAM = ("-u", "--set-upstream")
+PUSH_FLAGS = ("--no-follow-tags", "--recurse-submodules=no") + PUSH_UPSTREAM
 # A path a `git add … &&` before a mandated commit may name (mandate_git_command): a literal one, no option, no glob,
-# no pathspec magic (`:`), not `.` or `..`; commit_allow refuses a directory.
+# no pathspec magic (`:`), not `.` or `..`; commit_allow asks Git what a directory would stage (directory_files).
 MANDATE_ADD = _Pattern("MANDATE_ADD", r"(?!-)(?!:)(?!\.{1,2}/*$)[^*?\[\]\\]+")
+# A line before a mandated commit that only writes files (line_writes): `cat` of one quoted here-document to one file
+# named literally, and Python that takes its code from one.
+CAT_LINE = _Pattern("CAT_LINE", r"""\s*cat\s*(?:>>?\s*(?P<a>["']?)(?P<first>[\w./:=@%+,~-]+)(?P=a)\s*"""
+                                r"""<<-?[ \t]*(?P<b>["'])\w+(?P=b)|<<-?[ \t]*(?P<c>["'])\w+(?P=c)\s*"""
+                                r""">>?\s*(?P<d>["']?)(?P<last>[\w./:=@%+,~-]+)(?P=d))\s*""")
+PYTHON_LINE = _Pattern("PYTHON_LINE", r"""\s*(?:PYTHON(?:DONTWRITEBYTECODE|UNBUFFERED|UTF8)=1\s+)*python3?(?:\.\d+)?"""
+                                      r"""(?:\s+-[IBu]+)*(?:\s+-)?\s*<<-?[ \t]*(["'])\w+\1\s*""")
 
 
-def mandate_git_command(command, cwd, adds=None):
+def commit_segments(command):
+    """[(text, masked, separator, body)] of a shell command that holds a `git commit`, part by part, its here-documents
+    out: `body` is the text of the one a part takes, None for a part without; an empty line is no part. None where the
+    command holds no commit, where a part is not literal words (literal_shell), where a here-document is not quoted
+    (the shell runs what it substitutes) or cannot be placed, and where a `#` begins a comment, which the quote readers
+    do not know: the callers then read the command as one line of literal words, or not at all."""
+    seen, ends, found = [], [], []
+    rest, readable = heredoc_bodies_out(command, seen=seen) if isinstance(command, str) else ("", False)
+    parts = split_segments(rest, ends) if readable and heredoc_bodies_out(command, alone=True)[0] == rest else None
+    if not parts or not all(one[2] for _, one, _, _ in seen):
+        return None
+    lines, bodies = command.split("\n"), iter(seen)
+    for raw, masked, end in zip(*parts, ends):
+        taken = next(bodies, None) if "<<" in masked else None
+        if re.search(r"(?<!\S)#", masked) or ("<<" in masked) != (taken is not None) \
+                or taken is None and not literal_shell(raw):
+            return None
+        body = None if taken is None else "".join(
+            (line.lstrip("\t") if taken[1][1] else line) + "\n" for line in lines[taken[2]:taken[3] - 1])
+        if raw.strip() or end not in ("\n", None):
+            found.append((raw, masked, end, body))
+    try:
+        commits = any(is_commit(shlex.split(raw)) for raw, _, _, _ in found)
+    except ValueError:
+        commits = False
+    return found if commits and next(bodies, None) is None else None
+
+
+def is_commit(words):
+    """True for the words of a `git commit`, whatever options of git's own come before the verb."""
+    index = git_command(words[1:])[0] if words[:1] == ["git"] else None
+    return index is not None and words[1 + index:2 + index] == ["commit"]
+
+
+def mandate_segments(command, lines):
+    """(the parts of a commit's or push's command as commit_segments gives them, whether that is its reading): with
+    `lines`, commit_segments' where it reads the command; else the one of a line of literal words, no body in it, and
+    no part for a command that is not one. A command of several lines that `lines` could not read has none either: a
+    quote character in a comment would hide the lines after it."""
+    found, ends = commit_segments(command) if lines else None, []
+    if found is not None:
+        return found, True
+    parts = split_segments(command, ends) if isinstance(command, str) and literal_shell(command) \
+        and not (lines and "\n" in command) else None
+    return [(raw, masked, end, None) for raw, masked, end in zip(*parts, ends)] if parts else [], False
+
+
+def line_writes(raw, body, cwd, before):
+    """[(the line, a file as it names it, the file's whole path)] for a part `raw` of a shell command, run in `cwd`
+    with the quoted here-document `body`, that does nothing but write those files: `cat` of the body to one file named
+    literally (CAT_LINE), or Python whose code says which files it writes (code_files; none when it only reads). None
+    for any other part, and for Python that may import a module that a line wrote (`before`: those files; its own) or
+    one of the project's by the name of the standard library's (shadowed_modules)."""
+    said, cat = shown(raw.strip(), 80), CAT_LINE.fullmatch(raw)
+    names = [cat["first"] or cat["last"]] if cat else code_files(body) if PYTHON_LINE.fullmatch(raw) else None
+    if names is None or cat and names[0].startswith(("~", "=")):  # the shell expands both
+        return None
+    found = [(said, name, os.path.join(cwd, name)) for name in names]
+    if not cat:
+        modules = sys.stdlib_module_names | {"__init__", "sitecustomize", "usercustomize"}
+        if shadowed_modules(body, cwd):
+            return None
+        for _, _, path in [*before, *found]:
+            stem, _, kind = os.path.basename(path).partition(".")
+            if stem in modules and kind.endswith(("py", "pyc", "so", "pyd")):
+                return None
+    return found
+
+
+def shadowed_modules(code, cwd):
+    """True when the Python text `code` imports anything while `cwd`, where Python looks first, holds a file or a package
+    by the name of a module of the standard library: the import may run that one, whose writes nobody read."""
+    import ast
+    if not any(isinstance(node, (ast.Import, ast.ImportFrom)) for node in code_nodes(code) or []):
+        return False
+    for name in os.listdir(cwd):
+        stem, _, kind = name.partition(".")
+        if stem in sys.stdlib_module_names and (
+                kind.endswith(("py", "pyc", "so", "pyd")) or os.path.exists(os.path.join(cwd, name, "__init__.py"))):
+            return True
+    return False
+
+
+def line_chain(end, moved, cwd, lines):
+    """True when the separator `end` may follow a part before the commit or push: `&&`, `;`, and with `lines` a line
+    break. After a `cd` (`moved`) a `;` may not: the rest would run where the `cd` failed; a line break may only where
+    it cannot have failed, its directory (`cwd`) being there."""
+    return end == "&&" or end == ";" and not moved or \
+        lines and end == "\n" and (not moved or os.path.isdir(cwd) and os.access(cwd, os.X_OK))
+
+
+def mandate_git_command(command, cwd, adds=None, writes=None):
     """git_review_command's reading of a commit or push that a mandate answers (commit_allow, pull_push_allow), past
     what changes nothing it commits or pushes: before it, commands that only read (segment_is_read_only, piped into
     one another: `ls -la tools | head`) chained with `;` or `&&`, and `cd <dir> &&` with no `;` after it (Git then
@@ -1703,18 +1909,24 @@ def mandate_git_command(command, cwd, adds=None):
     into commands that only read (`| tail -3`); its arguments come without QUIET_FLAGS (a commit's message words
     kept). With `adds` (a list), a commit may come right after `git add <path>… &&` (MANDATE_ADD: literal paths, no
     option), and `adds` gets those paths as written, read from the directory Git runs in; commit_allow checks them
-    with what is staged. Any other form is read whole, as git_review_command reads it: a compound command raises."""
-    ends = []
-    parts = split_segments(command, ends) if isinstance(command, str) and literal_shell(command) else None
-    segments = list(zip(parts[0], parts[1], ends)) if parts else []
+    with what is staged. With `writes` (a list), a commit is read line by line (commit_segments): lines before it may
+    also only write files, and `writes` gets those (line_writes), which commit_allow checks too; commands after it may
+    be any that only read, however they are chained but by `&`. A push is never read so.
+    Any other form is read whole, as git_review_command reads it: a compound command raises."""
+    segments, lines = mandate_segments(command, writes is not None)
     moved = False  # a cd was taken: a `;` after it would run the rest where the cd failed
     while len(segments) > 1:
-        raw, masked, end = segments[0]
+        raw, masked, end, body = segments[0]
         try:
             words = shlex.split(raw)
         except ValueError:
             break
-        if words[:1] == ["cd"]:
+        if body is not None:
+            files = line_writes(raw, body, cwd, writes)
+            if files is None or not line_chain(end, moved, cwd, lines):
+                break
+            writes.extend(files)
+        elif words[:1] == ["cd"]:
             if end != "&&" or len(words) != 2 or words[1].startswith(("-", "~")):
                 break
             cwd, moved = cd_directory(cwd, words[1]), True
@@ -1725,18 +1937,21 @@ def mandate_git_command(command, cwd, adds=None):
             adds.extend(paths)
             segments.pop(0)
             break  # the commit comes next, or nothing passes
-        elif end not in (";", "&&", "|") or moved and end == ";" or not segment_is_read_only(raw, masked) \
-                or end == "|" and not segment_is_read_only(*segments[1][:2]):
+        elif end != "|" and not line_chain(end, moved, cwd, lines) or not segment_is_read_only(raw, masked) \
+                or end == "|" and not (segments[1][3] is None and segment_is_read_only(*segments[1][:2])):
             break  # what may write, or a pipe into what is not a reader
         segments.pop(0)
-    if segments and all(end == "|" for _, _, end in segments[:-1]) \
-            and all(segment_is_read_only(raw, masked) for raw, masked, _ in segments[1:]):
-        raw, masked, _ = segments[0]
+    if segments and segments[0][3] is None and all(
+            end != "&" if lines else end == "|" for _, _, end, _ in (segments if lines else segments[:-1])) \
+            and all(body is None and segment_is_read_only(raw, masked) for raw, masked, _, body in segments[1:]):
+        raw, masked = segments[0][:2]
         spans = [found.span() for found in QUIET_REDIRECT.finditer(masked)]
         for start, end in reversed(spans):
             raw, masked = raw[:start] + raw[end:], masked[:start] + masked[end:]
         command = raw.strip()
     here, kind, args, ctx = git_review_command(command, cwd)
+    if lines and kind != "commit":
+        raise ValueError("a push or a tag stands alone in its call.")
     if adds and (ctx or here != pathlib.Path(cwd).resolve()):
         raise ValueError("the `git add` runs in another directory than the commit names; send them as two calls.")
     kept, i = [], 0
@@ -1746,6 +1961,16 @@ def mandate_git_command(command, cwd, adds=None):
             continue
         kept, i = kept + ([] if args[i] in QUIET_FLAGS else [args[i]]), i + 1
     return here, kind, kept, ctx
+
+
+def push_words(args):
+    """(flags, the rest) of the arguments of a mandated push of a Card's branch: the PUSH_FLAGS that come first, then
+    its remote and its branch or `--delete <branch>`. A push that deletes takes no PUSH_UPSTREAM: its flags stay."""
+    at = next((i for i, word in enumerate(args) if word not in PUSH_FLAGS), len(args))
+    flags, rest = list(args[:at]), list(args[at:])
+    if set(flags) & set(PUSH_UPSTREAM) and (len(rest) != 2 or rest[1].startswith(":")):
+        return [], list(args)
+    return flags, rest
 
 
 def cd_directory(cwd, to):
@@ -2650,9 +2875,10 @@ def fit_subject(make, subject):
     return fit_line(line)
 
 
-def question_text(language, values):
-    """The five `<label>: <value>` lines; labels follow the language, values stay as given."""
-    labels = QUESTION_LABELS["ja" if is_japanese(language) else "en"]
+def question_text(language, values, words=None):
+    """The five `<label>: <value>` lines; labels follow the language, values stay as given. `words` (one of
+    PREVIOUS_WORDS) labels them as an older report did."""
+    labels = (words or {}).get("QUESTION_LABELS", QUESTION_LABELS)["ja" if is_japanese(language) else "en"]
     return "\n".join(label + ": " + value for label, value in zip(labels, values))
 
 
@@ -2744,7 +2970,7 @@ CLOCK_OFFSET = _Pattern("CLOCK_OFFSET", r" ([+-])([01][0-9]|2[0-3]):([0-5][0-9])
 CLOCK_WEEKDAYS = {"en": ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"), "ja": "月火水木金土日"}
 # A span under an hour, under a day, and longer; then a moment before now and one after it.
 CLOCK_SPANS = {"en": ("{} min", "{} h {:02d} min", "{} d {} h", "({} ago)", "(in {})"),
-               "ja": ("{} 分", "{} 時間 {} 分", "{} 日 {} 時間", "（{}前）", "（あと {}）")}
+               "ja": ("{}分", "{}時間{}分", "{}日{}時間", "（{}前）", "（あと{}）")}
 CLOCK_TEXT = {
     "en": {"now": "Now {}", "day": "day {}, turns at {}", "ran": "{} since this conversation last ran",
            "still": "still the day of {} until {}", "ready": "morning brief ready since {}",
@@ -2752,9 +2978,9 @@ CLOCK_TEXT = {
            "mandate": "mandate {} ends in {}", "moved": "time zone now {} (was {})",
            "unread": "time zone {} could not be read; this machine's zone is used", "human": "last human prompt {} ago",
            "turn": "this turn {}"},
-    "ja": {"now": "いま {}", "day": "{} の日、{} に替わる", "ready": "朝のブリーフは {} に用意済み",
-           "decide": "、判断 {} 件", "nothing": "、判断するものなし", "unprepared": "朝のブリーフはまだ",
-           "unread": "時間帯 {} を読めないので、この機械の時間帯を使っています"}}
+    "ja": {"now": "現在は{}", "day": "朝の区切りでは{}（次は{}）", "ready": "朝のブリーフは{}に準備済み",
+           "decide": "、判断する項目{}件", "nothing": "、判断する項目なし", "unprepared": "朝のブリーフは未作成",
+           "unread": "タイムゾーン{}を読み込めないため、このマシンのタイムゾーンを使用しています"}}
 CLOCK_STATE = ".clock"  # `<state dir>/<session>.clock`: what the clock line of one conversation remembers
 CLOCK_HOURLY = 3600  # seconds after a conversation's last clock line before a tool call brings the next
 
@@ -2868,7 +3094,7 @@ def clock_hour(seconds, setting=None):
 
 
 def clock_span(seconds, language="en"):
-    """A length of time in whole minutes: `12 min`, `3 h 10 min`, `4 d 4 h` (ja `12 分`, `3 時間 10 分`, `4 日 4 時間`)."""
+    """A length of time in whole minutes: `12 min`, `3 h 10 min`, `4 d 4 h` (ja `12分`, `3時間10分`, `4日4時間`)."""
     minutes, words = int(abs(seconds) // 60), CLOCK_SPANS[language]
     if minutes < 60:
         return words[0].format(minutes)
@@ -2878,8 +3104,8 @@ def clock_span(seconds, language="en"):
 
 
 def clock_relative(seconds, now=None, language="en", bare=False):
-    """How far the moment `seconds` lies from now: `(2 h 17 min ago)`, `(in 4 d 4 h)` (ja `（2 時間 17 分前）`,
-    `（あと 4 日 4 時間）`); `bare` leaves out the brackets, for a place inside brackets of its own (`in 4 d 4 h`)."""
+    """How far the moment `seconds` lies from now: `(2 h 17 min ago)`, `(in 4 d 4 h)` (ja `（2時間17分前）`,
+    `（あと4日4時間）`); `bare` leaves out the brackets, for a place inside brackets of its own (`in 4 d 4 h`)."""
     now = time.time() if now is None else now
     said = CLOCK_SPANS[language][3 if seconds <= now else 4].format(clock_span(seconds - now, language))
     return said[1:-1] if bare else said
@@ -2887,7 +3113,7 @@ def clock_relative(seconds, now=None, language="en", bare=False):
 
 def clock_when(seconds, language="en", setting=None, now=None):
     """The moment `seconds` on the human's clock and how far it lies from now: `Sun 2026-12-20 18:23 +09:00 (2 h 17 min
-    ago)` (ja `2026-12-20（日）18:23 +09:00（2 時間 17 分前）`)."""
+    ago)` (ja `2026-12-20（日）18:23 +09:00（2時間17分前）`)."""
     return clock_shown(seconds, language, setting) + ("" if language == "ja" else " ") + \
         clock_relative(seconds, now, language)
 
@@ -3054,15 +3280,15 @@ def git_question_values(record):
     notes = [op for op in ops if op["kind"] == "note"]
     if notes:  # a Field note, reviewed on its own (prepare_git_review)
         op = notes[0]
-        decision = (("この Field note を、あなたの GitHub アカウントで、公開の {} の issue として送るか".format(op["github"])
-                     if op["verb"] == "create" else "この数の 1 行を、あなたの GitHub アカウントで、公開の {} #{} に足すか".format(
+        decision = (("このField noteを、あなたのGitHubアカウントから、公開リポジトリ{}のIssueとして送るか".format(op["github"])
+                     if op["verb"] == "create" else "件数の1行を、あなたのGitHubアカウントから、公開リポジトリ{}の#{}に追加するか".format(
                          op["github"], op["number"])) if ja else
                     ("Send this Field note from your GitHub account as an issue on the public {}?".format(op["github"])
                      if op["verb"] == "create" else "Add this count line to the public {} #{} from your GitHub "
                      "account?".format(op["github"], op["number"])))
         return [fit_line(line) for line in (
-            (decision, "送る。文面は DDL の記録だけで、プロジェクトの中身は入っていない（走査を通った）",
-             "送ると誰でも読める。送らなければ何も出ない") if ja else
+            (decision, "送る。文面はDDLの記録だけで、プロジェクトの内容は含まれていない（スキャンで確認済み）",
+             "送ると誰でも読める。送らなければ、何も公開されない") if ja else
             (decision, "Send it; the text holds DDL's own records and nothing of the project (the scan passed)",
              "Once sent, anyone can read it; if it is not sent, nothing goes out"))]
     replies = [op for op in ops if op["kind"] == "issue"]
@@ -3070,8 +3296,8 @@ def git_question_values(record):
         named = ("、" if ja else ", ").join("{} #{}{}".format(op["github"], op["number"], "（{}）".format(
             ISSUE_CLOSE_REASONS[op["reason"]][0]) if ja else " ({})".format(op["reason"])) for op in replies)
         return [fit_line(line) for line in (
-            ("{}に返信して閉じるか".format(named),"この返信で閉じる。返信の全文、リポジトリ、番号、閉じる理由は確認案のとおり",
-             "返信が公開され、issue が閉じる。取り消すには GitHub での操作が要る") if ja else
+            ("{}に返信して閉じるか".format(named), "この返信を投稿して閉じる。返信の全文、リポジトリ、番号、閉じる理由は確認案のとおり",
+             "返信が公開され、Issueが閉じる。取り消すには、GitHubでの操作が必要") if ja else
             ("Reply on {} and close it?".format(named),
              "Post this reply and close; the text, repository, number and close reason are as in the report",
              "The reply is public and the issue closes; undoing it is a step on GitHub"))]
@@ -3101,8 +3327,7 @@ def git_question_values(record):
         if not opens:
             return line
         if ja:
-            return (line[:-len("送るか")] + "送り" if line.endswith("送るか") else line[:-1]) + \
-                "、{} の PR を開くか".format(opens)
+            return line.removesuffix("するか") + "し、{}のPRを作成するか".format(opens)
         return line[:-1] + " and open the pull request of {}?".format(opens)
 
     if len(commits) == 1 and len(pushes) <= 1 and all(op["fromCommit"] for op in pushes):
@@ -3110,9 +3335,9 @@ def git_question_values(record):
         subject = (op["message"].splitlines() or [""])[0].strip()
         earlier = sent(pushes[0]) - 1 if pushes else 0
         if ja:
-            tail = ("に記録し、先の {} 件と合わせて {} に送るか".format(earlier, target_text) if earlier else
-                    "に記録し、{} に送るか".format(target_text)) if pushes else "に記録するか"
-            decision = fit_subject(lambda s: opened("コミット「{}」（{} ファイル）を {} {}".format(s, n, branch(op), tail)),
+            tail = ("に記録し、それより前の{}件と合わせて{}にプッシュするか".format(earlier, target_text) if earlier else
+                    "に記録し、{}にプッシュするか".format(target_text)) if pushes else "に記録するか"
+            decision = fit_subject(lambda s: opened("コミット「{}」（{}ファイル）を{}{}".format(s, n, branch(op), tail)),
                                    subject)
         else:
             tail = (" and push it with {} to {}?".format(counted(earlier, "earlier commit"), target_text) if earlier else
@@ -3123,21 +3348,21 @@ def git_question_values(record):
         source = pushes[0]["commit"] or (pushes[0].get("project") or {}).get("from")  # an edition: its merged commit
         sha, n = (source if isinstance(source, str) else "")[:SHORT_SHA_LENGTH], sent(pushes[0])
         if n > 1:
-            decision = ("{} 件のコミット（{} まで）を {} に送るか".format(n, sha, target_text) if ja else
+            decision = ("{}件のコミット（{}まで）を{}にプッシュするか".format(n, sha, target_text) if ja else
                         "Push {} (up to {}) to {}?".format(counted(n, "commit"), sha, target_text))
         else:
-            decision = "{} を {} に送るか".format(sha, target_text) if ja else "Push {} to {}?".format(sha, target_text)
+            decision = "{}を{}にプッシュするか".format(sha, target_text) if ja else "Push {} to {}?".format(sha, target_text)
     else:
         k, m = len(commits), sum(sent(op) for op in pushes)
         repos = sep.join(unique(repo_name(op) for op in commits))
         if commits and pushes:
-            decision = ("{} 件のコミット（{}）を記録し、{} 件を送るか".format(k, repos, m) if ja else
+            decision = ("{}件のコミット（{}）を記録し、{}件をプッシュするか".format(k, repos, m) if ja else
                         "Record {} ({}) and push {}?".format(counted(k, "commit"), repos, m))
         elif commits:
-            decision = ("{} 件のコミット（{}）を記録するか".format(k, repos) if ja else
+            decision = ("{}件のコミット（{}）を記録するか".format(k, repos) if ja else
                         "Record {} ({})?".format(counted(k, "commit"), repos))
         else:
-            decision = ("{} 件を {} に送るか".format(m, target_text) if ja else
+            decision = ("{}件を{}にプッシュするか".format(m, target_text) if ja else
                         "Push {} to {}?".format(counted(m, "commit"), target_text))
     if not (len(commits) == 1 and len(pushes) <= 1 and all(op["fromCommit"] for op in pushes)):
         decision = opened(decision)
@@ -3146,16 +3371,16 @@ def git_question_values(record):
     if len(commits) == 1 and "checks" in commits[0]:  # show's commit: its checks passed just before it was shown
         recommendation = shown_reason(commits[0]["checks"], ja)
     if pushes:
-        consequence = ("{} が新しいコミットに進む。取り消すには revert が要る".format(target_text) if ja else
+        consequence = ("{}に新しいコミットが反映される。取り消すにはrevertが必要".format(target_text) if ja else
                        ("{} advance to the new commits; undoing them needs a revert" if len(targets) > 1 else
                         "{} advances to the new commit; undoing it needs a revert").format(target_text))
     else:
         branches = unique(where(op, branch(op)) for op in commits)
-        consequence = ("{} に新しいコミットができる（プッシュはしない）".format(sep.join(branches)) if ja else
+        consequence = ("{}に新しいコミットが追加される（プッシュはしない）".format(sep.join(branches)) if ja else
                        ("{} get new commits (nothing is pushed)" if len(commits) > 1 else
                         "{} gets a new commit (nothing is pushed)").format(sep.join(branches)))
     if opens:
-        consequence += "。{} の PR が開く".format(opens) if ja else "; the pull request of {} opens".format(opens)
+        consequence += "。{}のPRが作成される".format(opens) if ja else "; the pull request of {} opens".format(opens)
     consequence += "".join(("。" if ja else "; ") + skips_phrase(op["skips"], ja) for op in commits if op.get("skips"))
     consequence += "".join(since_phrase(op["since"], ja) for op in commits if op.get("since"))
     if tags:  # a release: its tag first, then what else the review sends and records
@@ -3163,17 +3388,17 @@ def git_question_values(record):
         remotes, rest = sep.join(unique(where(op, op["remote"]) for op in tagged)), bool(pushes or commits)
         k, m, repos = len(commits), sum(sent(op) for op in pushes), sep.join(unique(repo_name(op) for op in commits))
         if ja:
-            steps = [("{} にタグ {} を打ち".format(sha, names), "{} にタグ {} を打つか".format(sha, names))]
-            steps += [("タグを {} に送り".format(remotes), "タグを {} に送るか".format(remotes))] if tagged else []
-            steps += [("{} 件を {} に送り".format(m, target_text), "{} 件を {} に送るか".format(m, target_text))] \
+            steps = [("{}にタグ{}を付け".format(sha, names), "{}にタグ{}を付けるか".format(sha, names))]
+            steps += [("タグを{}にプッシュし".format(remotes), "タグを{}にプッシュするか".format(remotes))] if tagged else []
+            steps += [("{}件を{}にプッシュし".format(m, target_text), "{}件を{}にプッシュするか".format(m, target_text))] \
                 if pushes else []
-            steps += [("{} 件のコミット（{}）を記録し".format(k, repos), "{} 件のコミット（{}）を記録するか".format(k, repos))] \
+            steps += [("{}件のコミット（{}）を記録し".format(k, repos), "{}件のコミット（{}）を記録するか".format(k, repos))] \
                 if commits else []
-            steps += [("issue {} 件を下の返信で閉じ".format(len(replies)), "issue {} 件を下の返信で閉じるか".format(
+            steps += [("Issue {}件に下の返信を投稿して閉じ".format(len(replies)), "Issue {}件に下の返信を投稿して閉じるか".format(
                 len(replies)))] if replies else []
             decision = "、".join([step[0] for step in steps[:-1]] + [steps[-1][1]])
-            consequence = "タグ {} が {} を指す（{}）".format(names, sha, "手元と " + remotes if tagged else "手元") + \
-                ("。" + consequence if rest else "") + ("。返信が公開され、その issue が閉じる" if replies else "")
+            consequence = "タグ{}が{}を指す（{}）".format(names, sha, "ローカルと" + remotes if tagged else "ローカル") + \
+                ("。" + consequence if rest else "") + ("。返信が公開され、そのIssueが閉じる" if replies else "")
         else:
             steps = ["Tag {} as {}".format(sha, names)] + (["push the tag to {}".format(remotes)] if tagged else []) \
                 + (["push {} to {}".format(counted(m, "commit"), target_text)] if pushes else []) \
@@ -3192,14 +3417,14 @@ RELEASE_OPTIONS = {"ja": ("リリースする", "見直す", "保留"), "en": ("
 SONATA_OPTIONS = {"ja": ("OK", "もっと言う"), "en": ("OK", "Say more")}
 # What each of the two does. Claude Code shows it beside the option; Codex shows an option's name alone, so there it
 # stands in the question, under its five lines.
-SONATA_DESCRIPTIONS = {"ja": ("表示した変更とメッセージのまま、Gitに記録します。", "記録せずに、直してほしいことを言います。"),
+SONATA_DESCRIPTIONS = {"ja": ("表示した変更とメッセージのまま、Gitに記録します。", "記録せずに、直してほしいことを伝えます。"),
                        "en": ("Commit exactly the displayed changes and message.",
                               "Commit nothing; say what to change.")}
 # A Field note's Git review: send it, add the person's words and show it again, or send nothing. The question shows
 # the note whole after its five lines, its title under NOTE_TITLE_LABEL.
 NOTE_CHOICES = {"ja": ("送る（推奨）", "言葉を足す", "送らない"), "en": ("Send (Recommended)", "Add words", "Don't send")}
-NOTE_TITLE_LABEL = {"ja": "題", "en": "Title"}
-NOTE_DESCRIPTIONS = {"ja": ("見せた文面のまま、公開の DDL の置き場に 1 件だけ送ります。", "送らずに、足す言葉を言います。",
+NOTE_TITLE_LABEL = {"ja": "タイトル", "en": "Title"}
+NOTE_DESCRIPTIONS = {"ja": ("表示した文面のまま、DDLの公開リポジトリに1件だけ送ります。", "送らずに、足したい言葉を伝えます。",
                             "何も送りません。"),
                      "en": ("Send exactly the text shown, once, to DDL's public repository.",
                             "Send nothing yet; say the words to add.", "Send nothing.")}
@@ -3251,7 +3476,7 @@ def native_git_request(record):
     q = review_question(record)
     if record["runtime"] == "codex":
         return {"questions": [q]}
-    descriptions = (["表示した変更・メッセージ・プッシュ先だけを実行します。",
+    descriptions = (["表示した変更・メッセージ・プッシュ先のとおりに実行します。",
                      "実行せずに、確認案を見直します。", "記録・プッシュせずに止めます。"] if record["language"] == "ja" else
                     ["Execute only the displayed contents, message, and destinations.",
                      "Revise the review without executing it.", "Stop without committing or pushing."])
@@ -3261,14 +3486,14 @@ def native_git_request(record):
         if kinds == {"commit"}:
             descriptions = list(SONATA_DESCRIPTIONS["ja" if ja else "en"])
         else:
-            descriptions = [descriptions[0], "実行せずに、直してほしいことを言います。" if ja else
+            descriptions = [descriptions[0], "実行せずに、直してほしいことを伝えます。" if ja else
                             "Run nothing; say what to change."]
     elif record["language"] == "ja" and kinds == {"commit"}:
         descriptions[0], descriptions[2] = "表示した変更とメッセージでGitに記録します。", "記録せずに止めます。"
     elif record["language"] == "ja" and kinds == {"push"}:
         descriptions[0], descriptions[2] = "表示したコミットを、指定したプッシュ先へプッシュします。", "プッシュせずに止めます。"
     elif kinds == {"issue"}:
-        descriptions[0], descriptions[2] = ("表示した返信を載せて、その issue を閉じます。", "返信せずに止めます。") \
+        descriptions[0], descriptions[2] = ("表示した返信を投稿して、そのIssueを閉じます。", "返信せずに止めます。") \
             if record["language"] == "ja" else ("Post only the displayed reply and close that issue.",
                                                  "Stop without replying.")
     elif kinds == {"note"}:
@@ -3281,17 +3506,17 @@ def native_git_request(record):
 def review_report(record, directory):
     question = review_question(record)
     ja = record["language"] == "ja"
-    labels = ({"heading": "Gitの確認案", "commit": "記録", "push": "プッシュ", "branch": "ブランチ", "base": "基準",
+    labels = ({"heading": "Gitの確認案", "commit": "コミット", "push": "プッシュ", "branch": "ブランチ", "base": "ベース",
                "initial": "最初のコミット", "message": "コミットメッセージ", "files": "変更するファイル", "diff": "差分を確認する",
                "remote": "プッシュ先", "destination": "プッシュ先ブランチ", "source": "プッシュするコミット",
                "dependent": "この確認案の変更内容とメッセージで作成するコミット",
-               "sends": "送るコミット（{} 件）:", "pin": "サブモジュール {}: 操作 {} が送るコミット",
-               "edition": "操作 {} から作る公開版", "author": "作成者", "edition_base": "公開先の直近のコミット",
-               "edition_pin": "サブモジュールは操作 {} の固定するコミットになる",
-               "edition_commit": "GitHub の既定のブランチに入ったコミット {} から作る公開版", "pr": "PR",
-               "repository": "リポジトリ", "pr_branch": "{}（操作 {} が送るコミット）", "title": "題",
-               "body": "本文（{}）", "draft": "ドラフトとして開く", "tag": "タグ", "tag_name": "名前",
-               "tag_commit": "タグを打つコミット（軽量タグ）", "issue": "issue への返信", "number": "番号",
+               "sends": "プッシュに含まれるコミット（{}件）:", "pin": "サブモジュール{}: 操作{}でプッシュするコミット",
+               "edition": "操作{}から作る公開版", "author": "作成者", "edition_base": "公開先の最新のコミット",
+               "edition_pin": "サブモジュールは、操作{}でピンするコミットになります",
+               "edition_commit": "GitHubのデフォルトブランチに入ったコミット{}から作る公開版", "pr": "PR",
+               "repository": "リポジトリ", "pr_branch": "{}（操作{}でプッシュするコミット）", "title": "タイトル",
+               "body": "本文（{}）", "draft": "ドラフトPRとして作成", "tag": "タグ", "tag_name": "名前",
+               "tag_commit": "タグを付けるコミット（軽量タグ）", "issue": "Issueへの返信", "number": "番号",
                "reason": "閉じる理由", "reply": "返信", "note": "Field note", "text": "本文"} if ja else
               {"heading": "Git review", "commit": "Commit", "push": "Push", "branch": "Branch", "base": "Base",
                "initial": "initial commit", "message": "Message", "files": "Files", "diff": "Full diff",
@@ -3367,12 +3592,12 @@ def review_report(record, directory):
                     lines += ["{}. {}".format(k, labels["dependent"]), ""]
                     continue
                 detail = (record.get("sent") or {}).get("{}.{}".format(i, k), {})
-                outside = (" （コミットの時点で委任の外）" if ja else " (outside the mandate at commit time)") if detail.get("outside") else ""
+                outside = ("（コミット時点で委任の範囲外）" if ja else " (outside the mandate at commit time)") if detail.get("outside") else ""
                 lines += ["{}. {} {}{}".format(k, entry["commit"], entry["subject"], outside), "",
                           *["> " + line for line in detail.get("message", "").splitlines()], "",
                           "[" + labels["diff"] + "](<" + str(directory / "{}.{}.patch".format(i, k)) + ">)", ""]
-    lines += (["承認するのは、この確認案に示した一式です。内容・メッセージ・プッシュ先が変わった場合は、改めて確認します。",
-               "保留・見直し・取消・時間切れでは実行しません。", ""] if ja else
+    lines += (["承認するのはこの確認案に示した一式です。内容・メッセージ・プッシュ先が変わった場合は、改めて確認します。",
+               "保留・見直し・取り消し・時間切れの場合は実行しません。", ""] if ja else
               ["Approval covers this set only. Changed contents, message, source, or destination require a new review.",
                "A hold, revision, timeout, unrelated answer, or request receipt does not authorize Git execution.", ""])
     return "\n".join(lines)
@@ -3521,6 +3746,15 @@ def prepare_git_review(runtime, data, change=None):
     if sent:
         record["sent"] = {key: detail for key, (detail, _) in sent.items()}
     record["id"] = review_hash(record)[:ID_HEX_LENGTH]
+    tags = {}  # a release's: one conversation asks for them
+    for op in operations:
+        if op["kind"] == "tag":
+            tags.setdefault(ledger_root(project_decision(op["repo"])), []).append(op["name"])
+    for root in filter(None, tags):
+        held = claim_release(root, (runtime, preparing_conversation(runtime).get("session")), tags[root],
+                             "G-" + record["id"])
+        if held:
+            raise ValueError(release_held(*held, record["language"]))
     directory = review_directory() / record["id"]
     directory.mkdir(parents=True, mode=0o700, exist_ok=False)
     for i, patch in enumerate(patches, 1):
@@ -3613,7 +3847,7 @@ def pull_create_operation(request, operations):
     decision = project_decision(push["repo"])
     if not decision["ddl"]:
         raise ValueError("a pull request is opened from inside its DDL project.")
-    repo = github_grant(["pr"], github_section(notebook_text(push["repo"])))
+    repo = github_grant(["pr"], notebook_text(push["repo"]))[0]
     if form["--repo"] != repo:
         raise ValueError("--repo names {}, not the notebook's ## GitHub repository {}.".format(form["--repo"], repo))
     if (github_repo(push_target(push["cwd"], push["remote"])) or "").lower() != repo.lower():
@@ -4488,87 +4722,101 @@ def validated_deletion(item):
     return [(item["repo"].casefold(), name.casefold()) for name in item["labels"]]
 
 
-def confirm_text(language, item):
+def confirm_text(language, item, words=None):
     """One confirmation as the person reads it: `resource: action`, or the deletion of labels, with their repository
-    and each of their names, and that it cannot be undone."""
+    and each of their names, and that it cannot be undone. `words` (one of PREVIOUS_WORDS) builds it in the words of
+    an older report."""
     lang = "ja" if is_japanese(language) else "en"
     if "labels" in item:
-        return CONFIRM_DELETE[lang].format(item["repo"], "".join("「{}」".format(name) for name in item["labels"])
-                                           if lang == "ja" else ", ".join('"{}"'.format(name) for name in item["labels"]))
+        names = "".join("「{}」".format(name) for name in item["labels"]) if lang == "ja" else \
+            ", ".join('"{}"'.format(name) for name in item["labels"])
+        return (words or {}).get("CONFIRM_DELETE", CONFIRM_DELETE)[lang].format(item["repo"], names)
     return "{}: {}{}".format(item["resource"], item["action"], MAY_WRITE[lang] if item.get("approve") else "")
 
 
-def confirm_line(language, confirm):
+def confirm_line(language, confirm, words=None):
     """The value of the question's confirmation line: `resource: action` pairs, cut to one question line, then each
-    deletion of labels, never cut: the person approves the names read there."""
+    deletion of labels, never cut: the person approves the names read there. `words` as confirm_text takes them."""
     join = "、" if is_japanese(language) else "; "
     runs = fit_line(join.join(confirm_text(language, item) for item in confirm if "labels" not in item))
-    return join.join([runs] * bool(runs) + [confirm_text(language, item) for item in confirm if "labels" in item])
+    return join.join([runs] * bool(runs) + [confirm_text(language, item, words) for item in confirm
+                                           if "labels" in item])
 
 
-def confirm_block(language, confirm):
+def confirm_block(language, confirm, words=None):
     """The confirmations in full, as report.md shows them after the grant's block: one line each in a code fence,
-    then each service's prompt, whole, under its SHA-256, in a fence longer than any run of backticks it holds."""
-    ja = is_japanese(language)
-    label = CONFIRM_LABELS["ja" if ja else "en"]
-    parts = ["```\n" + "\n".join("{}: {}".format(label, confirm_text(language, item)) for item in confirm) + "\n```"]
-    heads = {"text": ("{} の依頼（sha256 {}）:", "Prompt for {} (sha256 {}):", "digest"),
-             "schemaText": ("{} の答えの形（sha256 {}）:", "Schema for {} (sha256 {}):", "schemaDigest")}
+    then each service's prompt, whole, under its SHA-256, in a fence longer than any run of backticks it holds.
+    `words` as confirm_text takes them."""
+    lang = "ja" if is_japanese(language) else "en"
+    label, heads = CONFIRM_LABELS[lang], (words or {}).get("CONFIRM_HEADS", CONFIRM_HEADS)[lang]
+    parts = ["```\n" + "\n".join("{}: {}".format(label, confirm_text(language, item, words)) for item in confirm)
+             + "\n```"]
     for item in confirm:
-        for key, (head_ja, head_en, digest) in heads.items():
+        for key, digest in (("text", "digest"), ("schemaText", "schemaDigest")):
             if key in item:
                 fence = "`" * max([3] + [len(run) + 1 for run in re.findall(r"`+", item[key])])
-                head = (head_ja if ja else head_en).format(item["resource"], item[digest])
+                head = heads[key].format(item["resource"], item[digest])
                 body = item[key] if item[key].endswith("\n") else item[key] + "\n"
                 parts.append(head + "\n" + fence + "\n" + body + fence)
     return "\n\n".join(parts)
 
 
-def budget_minutes(language, budget, basis=None):
+def budget_minutes(language, budget, basis=None, words=None):
     """The budget's minutes with their basis in brackets (`basis` in its place when given: one cut to fit), as a list
-    of one part; empty without minutes, and no brackets for a grant recorded before the basis was asked."""
+    of one part; empty without minutes, and no brackets for a grant recorded before the basis was asked. `words` (one
+    of PREVIOUS_WORDS) builds it in the words of an older report."""
     if "minutes" not in budget:
         return []
     ja, basis = is_japanese(language), budget.get("basis") if basis is None else basis
-    text = "{} 分".format(budget["minutes"]) if ja else counted(budget["minutes"], "minute")
+    text = (words or {}).get("GRANT_PARTS", GRANT_PARTS)["minutes"].format(budget["minutes"]) if ja else \
+        counted(budget["minutes"], "minute")
     return [text + ("（{}）" if ja else " ({})").format(basis) if basis else text]
 
 
-def grant_line(language, grant, hooks=False, second=(), place=None, github=None, words=None):
+def grant_line(language, grant, hooks=False, second=(), place=None, github=None, words=None, internal=False):
     """The value of the question's generated grant line: sizes, command classes, budget and the expiry date; with
     `hooks` (the record's commitHooks), the note that its commit goes to a Git review, right after the classes, and
     with `second` (secondHooks: second Git directories that run a commit hook) the same for those, after it. With
     `place` (the record's root: the project that receives the grant) it begins with that directory's name
     (GRANT_PLACE, project_name), so the human sees where the grant goes before choosing. With `github` (the record's
-    mark: the `## GitHub` repository of its `pr` or `card`) it names that repository after them (GITHUB_PART).
+    mark: the `## GitHub` repository of its `pr` or `card`) it names that repository after them (GITHUB_PART); with
+    `internal` (the record's), as one every member of the company sees (REPO_INTERNAL).
 
     Paths, machines and handed-over data are counted here and spelled out in the report's grant block. A Turn grant
     spells its paths, names its plain classes, its Card repository and its `## GitHub` one when it has it
     (TURN_LINE), and leaves the budget to the block: the human approves where the Turn may edit and where its Cards
     and pull requests go. A basis too long for the line is cut, so that the expiry after it stays (fit_subject); the
-    block holds it whole. `words` (PREVIOUS_WORDS) builds it in the words of an older report."""
-    budget, day = grant["budget"], grant["expires"][:10]
+    block holds it whole. `words` (one of PREVIOUS_WORDS) builds it in the words of an older report."""
+    budget, day, words = grant["budget"], grant["expires"][:10], words or {}
     paths, commands, machines, handover = (grant[key] for key in GRANT_KEYS[:4])
     lang = "ja" if is_japanese(language) else "en"
-    hooked = [COMMIT_HOOKS_PART[lang]] if hooks else []
-    hooked += [SECOND_HOOKS_PART[lang].format(SECOND_HOOKS_JOIN[lang].join(second))] if second else []
+    hooked = [words.get("COMMIT_HOOKS_PART", COMMIT_HOOKS_PART)[lang]] if hooks else []
+    hooked += [words.get("SECOND_HOOKS_PART", SECOND_HOOKS_PART)[lang].format(SECOND_HOOKS_JOIN[lang].join(second))] \
+        if second else []
+    seen = lambda repo: REPO_INTERNAL[lang].format(repo) if repo and internal and repo == github else repo
     if grant.get("turn"):
         comma = "、" if lang == "ja" else ", "
-        where = TURN_PLACE[lang].format(project_name(place)) if isinstance(place, str) and place else ""
-        names = (words or {}).get("TURN_NAMES", TURN_NAMES)[lang]
+        where = words.get("TURN_PLACE", TURN_PLACE)[lang].format(project_name(place)) \
+            if isinstance(place, str) and place else ""
+        names = words.get("TURN_NAMES", TURN_NAMES)[lang]
         plain = [names.get(name, name) for name in commands if name not in TURN_COMMANDS]
-        repos = comma.join(form.format(repo) for form, repo in zip(TURN_REPOS[lang], (grant["turn"]["repo"], github))
-                           if repo)
-        return fit_line(TURN_LINE[lang].format(where, comma.join(paths), comma.join(plain + hooked), repos, day))
-    hooked += [GITHUB_PART.format(github)] if github else []
-    where = GRANT_PLACE[lang].format(project_name(place)) if isinstance(place, str) and place else ""
+        repos = comma.join(form.format(seen(repo)) for form, repo in zip(
+            TURN_REPOS[lang], (grant["turn"]["repo"], github)) if repo)
+        moves = [name for name in ("Delivery", "Rollback") if grant["turn"][name.lower()] != NONE_YET]
+        every = [TURN_EVERY[lang] if path == "**" else path for path in paths]
+        return fit_line(words.get("TURN_LINE", TURN_LINE)[lang].format(
+            where, comma.join(every), comma.join(plain + hooked), comma.join([repos, *moves]), day))
+    hooked += [GITHUB_PART.format(seen(github))] if github else []
+    where = words.get("GRANT_PLACE", GRANT_PLACE)[lang].format(project_name(place)) \
+        if isinstance(place, str) and place else ""
     if is_japanese(language):
-        parts = ["編集 {} 範囲".format(len(paths)) if paths else "編集なし",
-                 "命令 " + "・".join(commands) if commands else "命令なし", *hooked,
-                 "マシン {} 台".format(len(machines)) if machines else "マシンなし"]
-        parts += ["引き継ぎ {} 件".format(len(handover))] if handover else []
-        last = ["直し {} 回".format(budget["fixAttempts"]), "期限 " + day]
-        make = lambda basis: where + "、".join(parts + budget_minutes(language, budget, basis) + last)
+        said = words.get("GRANT_PARTS", GRANT_PARTS)
+        parts = [said["edits"].format(len(paths)) if paths else said["no edits"],
+                 said["commands"].format("・".join(commands)) if commands else said["no commands"], *hooked,
+                 said["machines"].format(len(machines)) if machines else said["no machines"]]
+        parts += [said["handover"].format(len(handover))] if handover else []
+        last = [said["fixes"].format(budget["fixAttempts"]), said["expires"].format(day)]
+        make = lambda basis: where + "、".join(parts + budget_minutes(language, budget, basis, words) + last)
         return fit_subject(make, budget["basis"]) if "basis" in budget else fit_line(make(None))
     parts = ["edit " + counted(len(paths), "scope") if paths else "no edits",
              "commands " + ", ".join(commands) if commands else "no commands",
@@ -4579,26 +4827,27 @@ def grant_line(language, grant, hooks=False, second=(), place=None, github=None,
     return fit_subject(make, budget["basis"]) if "basis" in budget else fit_line(make(None))
 
 
-def grant_block(language, grant, visibility=None, github=None, words=None, expiry=None):
+def grant_block(language, grant, visibility=None, github=None, words=None, expiry=None, internal=False):
     """The grant in full, as report.md shows it between the question and the detail: Scope, Budget, Expiry, and for a
     Turn grant its Card repository with the `visibility` the preparation read, then the `## GitHub` repository
-    `github` when the grant has one (GITHUB_LINE: the preparation refuses any but a private one), and for a Turn
+    `github` when the grant has one (GITHUB_LINE: the preparation refuses any but a private one, or an `internal` one
+    the person chose), and for a Turn
     grant its Delivery and Rollback commands and the SHA-256 of the contract, each on a line of its own (a command
     may hold `;`).
 
     A code fence keeps the lines apart and the globs literal (`**` would otherwise read as emphasis). `words`
-    (PREVIOUS_WORDS) builds it in the words of an older report. The Expiry line shows the expiry on the human's clock,
-    or `expiry`, the text a report was written with (report_expiry)."""
-    ja = is_japanese(language)
-    _, scope, budget, label = (words or {}).get("GRANT_LABELS", GRANT_LABELS)["ja" if ja else "en"]
-    check = (words or {}).get("TURN_NAMES", TURN_NAMES)["ja"]["check"]
+    (one of PREVIOUS_WORDS) builds it in the words of an older report. The Expiry line shows the expiry on the human's
+    clock, or `expiry`, the text a report was written with (report_expiry)."""
+    ja, words = is_japanese(language), words or {}
+    _, scope, budget, label = words.get("GRANT_LABELS", GRANT_LABELS)["ja" if ja else "en"]
+    check, said = words.get("TURN_NAMES", TURN_NAMES)["ja"]["check"], words.get("GRANT_PARTS", GRANT_PARTS)
     comma, none = ("、", "なし") if ja else (", ", "none")
     paths, commands, machines, handover = ((sep.join(grant[key]) if grant[key] else none)
                                            for key, sep in zip(GRANT_KEYS[:4], (comma, "・" if ja else ", ", comma, comma)))
-    minutes, fixes = budget_minutes(language, grant["budget"]), grant["budget"]["fixAttempts"]
+    minutes, fixes = budget_minutes(language, grant["budget"], words=words), grant["budget"]["fixAttempts"]
     if ja:
-        lines = ["{}: {}。命令 {}。マシン {}。引き継ぎ {}".format(scope, paths, commands, machines, handover),
-                 "{}: {}".format(budget, "。".join(minutes + ["失敗した{}ごとの直し {} 回".format(check, fixes)]))]
+        lines = [said["block"].format(scope, paths, commands, machines, handover),
+                 "{}: {}".format(budget, "。".join(minutes + [said["failing"].format(check, fixes)]))]
     else:
         lines = ["{}: {}; commands {}; machines {}; handed over {}".format(scope, paths, commands, machines, handover),
                  "{}: {} per failing check".format(budget, "; ".join(minutes + [counted(fixes, "fix attempt")]))]
@@ -4608,7 +4857,7 @@ def grant_block(language, grant, visibility=None, github=None, words=None, expir
     lines.append("{}: {}".format(label, expiry))
     turn = grant.get("turn")
     lines += ["Card: {} ({})".format(turn["repo"], visibility)] if turn else []
-    lines += [GITHUB_LINE.format(github)] if github else []
+    lines += [GITHUB_LINE.format(github, "INTERNAL" if internal else "PRIVATE")] if github else []
     if turn:
         lines += ["Delivery: " + turn["delivery"], "Rollback: " + turn["rollback"],
                   "Turn contract: sha256 " + turn["contract"]]
@@ -4619,31 +4868,32 @@ def report_question(record, path, words=None):
     """The question and the host's native request for a prepared decision report: five lines, then one generated
     from the grant when the report carries one, one from its confirmations when it carries them, one naming the
     pull request and head it pitches (`pr`), and one naming the open pull requests that would come in with it
-    (`brings`). The first five keep their positions. `words` (PREVIOUS_WORDS) builds
+    (`brings`). The first five keep their positions. `words` (one of PREVIOUS_WORDS) builds
     them in the words of an older report."""
     values = [record[key] for key in REPORT_LINE_KEYS] + ["R-" + record["id"], str(path)]
-    question = question_text(record["language"], values)
+    words = words or {}
+    question = question_text(record["language"], values, words)
     if record["grant"]:
-        label = (words or {}).get("GRANT_LABELS", GRANT_LABELS)["ja" if is_japanese(record["language"]) else "en"][0]
+        label = words.get("GRANT_LABELS", GRANT_LABELS)["ja" if is_japanese(record["language"]) else "en"][0]
         hooks = record.get("commitHooks") is True
         question += "\n" + label + ": " + grant_line(record["language"], record["grant"], hooks,
                                                      record.get("secondHooks") or (), record.get("root"),
-                                                     record.get("github"), words)
+                                                     record.get("github"), words, record.get("internal") is True)
         if (record.get("promote") or {}).get("line"):
-            label = PROMOTE_LABELS["ja" if is_japanese(record["language"]) else "en"]
+            label = words.get("PROMOTE_LABELS", PROMOTE_LABELS)["ja" if is_japanese(record["language"]) else "en"]
             question += "\n" + label + ": " + record["promote"]["line"]
     if record["confirm"]:
         label = CONFIRM_LABELS["ja" if is_japanese(record["language"]) else "en"]
-        question += "\n" + label + ": " + confirm_line(record["language"], record["confirm"])
+        question += "\n" + label + ": " + confirm_line(record["language"], record["confirm"], words)
     if record.get("pr"):  # the head the person answers for, as GitHub shows it
-        label, value = PR_LINE["ja" if is_japanese(record["language"]) else "en"]
+        label, value = words.get("PR_LINE", PR_LINE)["ja" if is_japanese(record["language"]) else "en"]
         pull = record["pr"]
         question += "\n" + label + ": " + value.format(pull["repo"], pull["number"], pull["head"][:SHORT_SHA_LENGTH])
     if record.get("brings"):  # what else its merge would bring in
-        label, value = BRINGS_LINE["ja" if is_japanese(record["language"]) else "en"]
+        label, value = words.get("BRINGS_LINE", BRINGS_LINE)["ja" if is_japanese(record["language"]) else "en"]
         question += "\n" + label + ": " + value.format(" ".join("#{}".format(n) for n in record["brings"]))
     if record.get("remarks"):  # what reviewers left on its lines, and what the lead made of it
-        label, value = REMARKS_LINE["ja" if is_japanese(record["language"]) else "en"]
+        label, value = words.get("REMARKS_LINE", REMARKS_LINE)["ja" if is_japanese(record["language"]) else "en"]
         question += "\n" + label + ": " + value.format(record["remarks"]["open"], record["remarks"]["said"])
     if record["runtime"] == "codex":
         return question, {"questions": [{"title": question, "options": [o["label"] for o in record["options"]]}]}
@@ -5384,9 +5634,10 @@ def validated_provisional(provisional, holds, queue, root, key, skip=None):
     return provisional
 
 
-def hold_block(language, record):
-    """The items a report holds (and its snapshot, for a provisional one), as report.md shows them: a code fence."""
-    holds_label, provisional_label = HOLD_LABELS["ja" if is_japanese(language) else "en"]
+def hold_block(language, record, words=None):
+    """The items a report holds (and its snapshot, for a provisional one), as report.md shows them: a code fence.
+    `words` (one of PREVIOUS_WORDS) builds it in the words of an older report."""
+    holds_label, provisional_label = (words or {}).get("HOLD_LABELS", HOLD_LABELS)["ja" if is_japanese(language) else "en"]
     lines = ["{}: {}: {}".format(holds_label, record["holds"]["run"], ", ".join(record["holds"]["items"]))]
     if record.get("provisional"):
         lines.append("{}: {}".format(provisional_label, record["provisional"]["snapshot"]))
@@ -5470,6 +5721,78 @@ def turn_mandate_elsewhere(root, caller, now=None):
     return None
 
 
+# One conversation prepares a project's release at a time (claim_release): `release --prepare`, and a Git review that
+# holds the release's tag, write a `release` ledger line {tag, id}, which holds that tag for the conversation for
+# LIVE_SECONDS, or while its question waits, RELEASE_WAITS at most (LIVE_SECONDS against the live lead of the Turn); a `release-over` line (`release --withdraw`) or its
+# end gives it up. While a Turn's lead is live it alone prepares one, since a release is the Turn's to carry out.
+RELEASE_WAITS = 12 * 3600  # a night: a question left open longer holds no release back
+RELEASE_HELD = {
+    "en": {"turn": "{} is open and carries out the releases: this conversation prepares none. Say \"release\" there",
+           "held": "{} is preparing release {}, or waits for the answer to it: this conversation prepares none. It passes "
+                   "on once that conversation closes or runs `release --withdraw`"},
+    "ja": {"turn": "{}が開いています。リリースはその会話で進めるため、この会話では用意しません。「リリースして」はその会話で伝えてください",
+           "held": "{}がリリース{}を用意しているか、その質問が未回答のままです。この会話では用意しません。引き継ぐには、その会話を閉じるか、"
+                   "その会話で`release --withdraw`を実行してください"}}
+
+
+def release_elsewhere(root, caller, tag, now=None):
+    """(why, (host, session)) of the conversation other than `caller` (host, session) that prepares the release `tag`,
+    else None: `turn`, the live lead of the project's Turn (live_conversations); `held`, one whose latest `release` line
+    of that tag still holds it."""
+    now, claims = time.time() if now is None else now, {}
+    turns = [(entry["host"], entry["session"]) for entry in live_conversations(root, live_rows(root, now), now)
+             if entry["kind"] == "Turn"]
+    if turns and tuple(caller) not in turns:
+        return "turn", turns[0]
+    waits = LIVE_SECONDS if turns else RELEASE_WAITS  # the Turn's lead waits for no question left on a screen
+    for event in ledger_rows(root, tuple('"kind":"{}"'.format(kind) for kind in (
+            "release", "release-over", "asked", "answered", "prompt", SESSION_END))):
+        who, kind, moment = (event.get("host"), event.get("session")), event.get("kind"), iso_seconds(event.get("ts"))
+        if moment is None:
+            continue
+        if kind == "release" and who[1] and event.get("tag") == tag:
+            one = claims.setdefault(who, {"ids": set(), "waits": {}})  # prepared again: a question asked still waits
+            one["at"] = moment
+            one["ids"].add(event.get("id"))
+        elif kind in ("release-over", SESSION_END):
+            claims.pop(who, None)
+        elif kind == "prompt":
+            if who in claims and event.get("rule") is None:
+                claims[who]["waits"].clear()  # the person typed past it
+        elif event.get("id"):
+            for one in claims.values():
+                if event["id"] in one["ids"]:
+                    one["at"] = moment
+                    if kind == "asked":
+                        one["waits"][event["id"]] = moment
+                    else:
+                        one["waits"].clear()  # the question the person was shown last
+    return next((("held", who) for who, one in claims.items() if who != tuple(caller) and (
+        now - one["at"] < LIVE_SECONDS or any(now - asked < waits for asked in one["waits"].values()))), None)
+
+
+def release_held(found, tag, language):
+    """RELEASE_HELD's line for what release_elsewhere found: the conversation by its work, its host and its session."""
+    why, (host, session) = found
+    name = "{} {}".format(HOST_NAMES.get(host, host), str(session)[:8])
+    return RELEASE_HELD[language][why].format("Turn ({})".format(name) if why == "turn" else name, tag)
+
+
+def claim_release(root, caller, tags, ident=None):
+    """(what release_elsewhere finds, the tag) for the first of `tags` another conversation holds, else None, and each
+    is then `caller`'s (its `release` line, `id` the Git review's when one holds the tags). Read and written under one
+    lock: of two at once the second finds the first, and one refused for a tag holds none of the others."""
+    lock = os.open(os.path.join(ledger_directory(root), "release.lock"), os.O_WRONLY | os.O_CREAT | NOFOLLOW, 0o600)
+    try:
+        take_lock(lock)
+        held = next(((found, tag) for tag in tags for found in [release_elsewhere(root, caller, tag)] if found), None)
+        for tag in tags if not held and caller[1] else ():
+            ledger_event(root, caller[0], caller[1], "release", tag=tag, id=ident)
+        return held
+    finally:
+        os.close(lock)  # which releases the lock
+
+
 def draft_question(runtime, root):
     """Refuses (DRAFT_UNPITCHED) a question prepared without `pr` by a draft in a project that keeps its work on
     GitHub, so that the draft is asked as its pull request's pitch: the project runs as Symphony (its instruction file
@@ -5488,8 +5811,9 @@ def draft_question(runtime, root):
     if any(run_member(root, name, run, (runtime, session)) and run_is_open(root, name)
            for name, run in project_runs(root)):
         return
-    repo = github_section(notebook_text())[0]
-    if repo and repo_visibility(repo) == "PRIVATE":
+    text = notebook_text()
+    repo = github_section(text)[0]
+    if repo and visibility_fits(repo, repo_visibility(repo), text):
         raise ValueError(DRAFT_UNPITCHED)
 
 
@@ -5685,7 +6009,7 @@ def prepare_report(runtime, data):
         other = turn_mandate_elsewhere(ledger, (runtime, preparing_conversation(runtime).get("session")))
         if other:
             raise ValueError(TURN_ASKED.format(HOST_NAMES.get(other[0], other[0]), other[1][:8]))
-        grant, visibility, github = turn_grant(created)
+        grant, visibility, github, internal = turn_grant(created)
     if grant is not None:
         validated_grant(grant, created)
         needs_basis(grant)
@@ -5698,7 +6022,7 @@ def prepare_report(runtime, data):
         grant_resources(grant)
         named = [name for name in grant["commands"] if name in GITHUB_COMMANDS]
         if named and not turn:
-            github = github_grant(named, github_section(notebook_text()), known=pull and pull["repo"])
+            github, internal = github_grant(named, notebook_text(), known=pull and pull["repo"])
     confirm = data.get("confirm")
     if confirm is not None:
         validated_confirm(confirm)
@@ -5725,6 +6049,8 @@ def prepare_report(runtime, data):
         marks["visibility"] = visibility
     if github:
         marks["github"] = github
+        if internal:
+            marks["internal"] = True
     unread = unseen = None
     if pull:
         marks["pr"] = pull
@@ -5958,7 +6284,7 @@ def pull_presentation(data, project):
     if other and data.get("grant") is not None:
         raise ValueError("pr takes no grant for another project's pull request: a proposal's mandate is asked in a "
                          "conversation of its own project.")
-    repo = github_grant(["pr"], github_section(notebook_text(other)))
+    repo = github_grant(["pr"], notebook_text(other))[0]
     decided = pitch_decided(repo, pull["number"], pull["head"])
     if decided:
         raise ValueError(decided)
@@ -6009,13 +6335,14 @@ def pitched_project(where, own):
 
 
 def turn_grant(now):
-    """(grant, visibility, github) of a Turn from the notebook of the project the preparation runs in (the Turn
+    """(grant, visibility, github, internal) of a Turn from the notebook of the project the preparation runs in (the Turn
     operation's Formats): ValueError when its `## Turn` section is missing or names a key wrongly (turn_contract),
     when its Labels give two roles one label (in any letter case), when its Delivery or Rollback text is no command that stays here (turn_exit: an exit has its own gate), when the
     Card repository is not private (card_visibility), or when the notebook's `## GitHub` section is there and does not
     name a private repository (github_grant; one repository named twice is asked once). A section at fault refuses
     before gh is asked, as a contract at fault does. The grant lasts the contract's days; the contract's SHA-256 rides
-    in it, the class `pr` when `## GitHub` names a repository, which is `github` (None without the section), and
+    in it, the class `pr` when `## GitHub` names a repository, which is `github` (None without the section; `internal`:
+    one the person chose that the company's members see), and
     Delivery and Rollback are compared with its text, never with the notebook's later one."""
     text = notebook_text()
     contract, problems, digest = turn_contract(text)
@@ -6033,22 +6360,23 @@ def turn_grant(now):
         named[name.casefold()] = role, name
     section = github_section(text)
     if section[1]:
-        github_grant(["pr"], section)  # refuses, naming what is wrong with the section
+        github_grant(["pr"], text)  # refuses, naming what is wrong with the section
     root = project_root(project_decision(os.getcwd()))
     for key in ("Delivery", "Rollback"):
         found = turn_exit(contract[key], root)
         if found:
             raise ValueError("the Turn contract's {} names {}: a Delivery stays on this machine and a Rollback undoes "
                              "it; an exit goes to the Exit gate.".format(key, found))
-    visibility, days = card_visibility(contract["Card"]), contract["Mandate"]["days"]
+    visibility, days = card_visibility(contract["Card"], text), contract["Mandate"]["days"]
     turn = {"repo": contract["Card"], "delivery": contract["Delivery"], "rollback": contract["Rollback"],
             "contract": digest}
-    github = github_grant(["pr"], section, known=contract["Card"]) if section[0] else None
+    github, internal = github_grant(["pr"], text, known=contract["Card"]) if section[0] else (None, False)
     expires = datetime.datetime.fromtimestamp(now + days * 86400).astimezone().replace(microsecond=0)
-    commands = [name for name in TURN_CLASSES if name != "pr" or github]
+    without = {"deliver": turn["delivery"], "rollback": turn["rollback"]}  # a class a missing command would name
+    commands = [name for name in TURN_CLASSES if (name != "pr" or github) and without.get(name) != NONE_YET]
     return {"paths": contract["Mandate"]["paths"], "commands": commands, "machines": [], "handover": [],
             "budget": {"fixAttempts": 3},  # no minutes: the expiry says how long it lasts
-            "expires": expires.isoformat(), "turn": turn}, visibility, github
+            "expires": expires.isoformat(), "turn": turn}, visibility, github, internal
 
 
 def notebook_text(cwd=None):
@@ -6062,31 +6390,77 @@ def notebook_text(cwd=None):
         return ""
 
 
-def github_grant(named, section, known=None):
-    """The repository of the notebook's `## GitHub` section (`section`, as github_section reads it), for a grant that
-    names the classes `named` (pr, card): ValueError (GITHUB_REFUSED) when the section is missing or at fault, or
-    names one that `gh repo view` does not report PRIVATE (repo_visibility; public, internal or unreadable), so that a
-    pull request or a Card never goes where people who may not read the code would see it. `known` is a repository
-    found private already in this preparation: it is not asked again."""
+def github_grant(named, text, known=None):
+    """(the repository of the `## GitHub` section of the notebook's `text`, whether it is an internal one the person
+    chose), for a grant that names the classes `named` (pr, card): ValueError (GITHUB_REFUSED) when the section is
+    missing or at fault, or names one that Cards and pull requests may not go to by what `gh repo view` reports
+    (visibility_fits; public, unreadable, or internal without the person's choice), so that a pull request or a Card
+    never goes where people who may not read the code would see it. `known` is a repository found fit already in this
+    preparation: it is not asked again, but where the notebook chose an internal one, since the question names it so."""
     def refuse(reason):
         return ValueError(GITHUB_REFUSED.format(" and ".join(named), "need" if len(named) > 1 else "needs", reason))
-    repo, problem = section
+    repo, problem = github_section(text)
     if repo is None:
         raise refuse(GITHUB_REASONS["problem"].format(problem) if problem else GITHUB_REASONS["none"])
-    found = "PRIVATE" if repo == known else repo_visibility(repo)
-    if found != "PRIVATE":
+    found = "PRIVATE" if repo == known and not github_choice(text) else repo_visibility(repo)
+    if not visibility_fits(repo, found, text):
         raise refuse(GITHUB_REASONS["visible"].format(repo, found) if found else
                      GITHUB_REASONS["unreadable"].format(repo))
-    return repo
+    return repo, found == "INTERNAL"
 
 
-def card_visibility(repo):
-    """What `gh repo view <repo> --json visibility` reports, when it is PRIVATE; ValueError otherwise,
-    and when gh is missing, fails or takes longer than GH_SECONDS (a public Card place opens no Turn)."""
+def visibility_fits(repo, found, text):
+    """True when the Cards and pull requests of the project whose notebook holds `text` may go to `repo`, which gh
+    reports as `found` (repo_visibility): PRIVATE; or INTERNAL, where the person chose it for that very repository, as
+    the `- Visibility: internal` line of its `## GitHub` says (github_choice). Never PUBLIC, and not one gh cannot
+    read."""
+    return found == "PRIVATE" or found == "INTERNAL" and github_choice(text) \
+        and str(github_section(text)[0]).casefold() == repo.casefold()
+
+
+# What makes a repository one a Turn, a Watch and their pull requests may use, by what gh said of it: a command the
+# person runs, or another repository for the usual lines (`turn contract --repository`).
+NOT_PRIVATE = {
+    "seen": "Make it private (`gh repo edit {} --visibility private --accept-visibility-change-consequences`), or name "
+            "another one (`turn contract --repository <owner>/<repo>`).",
+    "unread": "If it does not exist yet, make it (`gh repo create {} --private --source . --remote origin`); else check "
+              "its name and that `gh auth status` is signed in.",
+    "seen by an owner": "Its organization lets no member change that, so only an owner of it can make {} private "
+                        "(https://github.com/orgs/{}/people?query=role%3Aowner lists them); or name another private one "
+                        "(`turn contract --repository <owner>/<repo>`). Only at the person's word that every member "
+                        "of the company's GitHub may see its Cards and pull requests: `turn contract --repository {} "
+                        "--internal`.",
+    "unread by an owner": "If it does not exist yet, only an owner of its organization can make {} as a private one "
+                          "(https://github.com/orgs/{}/people?query=role%3Aowner lists them); else check its name and "
+                          "that `gh auth status` is signed in."}
+
+
+def org_forbids(repo):
+    """What the organization that owns `repo` keeps its members from, by its settings as `gh api orgs/<owner>` shows them
+    to a member: {change: to change a repository's visibility, create: to make a private one}, each True or False. Both
+    False for a person's own repository, for an owner of the organization, and when gh cannot say: the plain advice
+    then stands."""
+    owner, free = repo.partition("/")[0], {"change": False, "create": False}
+    found = gh_list(("api", "orgs/" + owner), shape=dict)
+    if not isinstance(found, dict):
+        return free
+    kept = {"change": found.get("members_can_change_repo_visibility") is False,
+            "create": found.get("members_can_create_private_repositories") is False}
+    mine = gh_list(("api", "user/memberships/orgs/" + owner), shape=dict) if any(kept.values()) else None
+    return free if isinstance(mine, dict) and mine.get("role") == "admin" else kept
+
+
+def card_visibility(repo, text=""):
+    """What `gh repo view <repo> --json visibility` reports, when Cards may go there (visibility_fits, by the notebook's
+    `text`); ValueError otherwise, and when gh is missing, fails or takes longer than GH_SECONDS (a public Card place
+    opens no Turn)."""
     found = repo_visibility(repo)
-    if found != "PRIVATE":
-        raise ValueError("the Card repository {} is {}: a Turn writes its Cards to a private repository only.".format(
-            repo, "public or another kind ({})".format(found) if found else "unreadable (gh repo view failed)"))
+    if not visibility_fits(repo, found, text):
+        way = ("seen" if found else "unread") + (
+            " by an owner" if org_forbids(repo)["change" if found else "create"] else "")
+        raise ValueError("the Card repository {} is {}: a Turn writes its Cards to a private repository only. {}".format(
+            repo, "public or another kind ({})".format(found) if found else "unreadable (gh repo view failed)",
+            NOT_PRIVATE[way].format(repo, repo.partition("/")[0], repo)))
     return found
 
 
@@ -6165,19 +6539,20 @@ def plan_promotion(language):
 def report_head(record, question, words=None, expiry=None):
     """What the gate writes at the top of report.md: the question, the grant's block (and the commit hooks' sentence
     when the record carries commitHooks, then the second Git directories' when it carries secondHooks) and the
-    confirmations' block when the report carries them; the detail follows. `words` (PREVIOUS_WORDS) builds it in the
-    words of an older report, and `expiry` with the grant's Expiry line as it was written (grant_block)."""
+    confirmations' block when the report carries them; the detail follows. `words` (one of PREVIOUS_WORDS) builds it
+    in the words of an older report, and `expiry` with the grant's Expiry line as it was written (grant_block)."""
     lang, words = "ja" if is_japanese(record["language"]) else "en", words or {}
     block = grant_block(record["language"], record["grant"], record.get("visibility"),
-                        record.get("github"), words, expiry) + "\n\n" if record["grant"] else ""
+                        record.get("github"), words, expiry,
+                        record.get("internal") is True) + "\n\n" if record["grant"] else ""
     block += words.get("COMMIT_HOOKS_NOTE", COMMIT_HOOKS_NOTE)[lang] + "\n\n" \
         if record["grant"] and record.get("commitHooks") is True else ""
     block += words.get("SECOND_HOOKS_NOTE", SECOND_HOOKS_NOTE)[lang].format(
         SECOND_HOOKS_JOIN[lang].join(record["secondHooks"])) + "\n\n" if record["grant"] and record.get("secondHooks") \
         else ""
     block += "\n".join(record["promote"]["block"]) + "\n\n" if (record.get("promote") or {}).get("block") else ""
-    block += confirm_block(record["language"], record["confirm"]) + "\n\n" if record["confirm"] else ""
-    block += hold_block(record["language"], record) + "\n\n" if record.get("holds") else ""
+    block += confirm_block(record["language"], record["confirm"], words) + "\n\n" if record["confirm"] else ""
+    block += hold_block(record["language"], record, words) + "\n\n" if record.get("holds") else ""
     return question + "\n\n" + block
 
 
@@ -6203,18 +6578,19 @@ def load_report(report_id, runtime=None):
 
     `runtime` None accepts either host's report (the Run subcommands read it outside a hook). Reading creates
     nothing: not even the state directory. A report prepared before the principal's words changed loads when its question
-    and head are, word for word, what the previous words build (PREVIOUS_WORDS)."""
+    and head are, word for word, what one set of the previous words builds (PREVIOUS_WORDS)."""
     directory = pathlib.Path(state_base()) / "reports" / report_id
     record = json.loads((directory / "report.json").read_text(encoding="utf-8"))
     core = report_core(record)
     if record.get("id") != report_id or review_hash(core)[:ID_HEX_LENGTH] != report_id \
             or record.get("runtime") != (runtime or record.get("runtime")):
         raise ValueError("the prepared report was changed or belongs to another runtime.")
-    stored, words = (record.get("question"), record.get("nativeRequest")), None
-    if stored != report_question(record, directory / "report.md"):
-        words = PREVIOUS_WORDS
-        if stored != report_question(record, directory / "report.md", words):
-            raise ValueError("the prepared question was changed.")
+    stored = (record.get("question"), record.get("nativeRequest"))
+    for words in (None, *PREVIOUS_WORDS):
+        if stored == report_question(record, directory / "report.md", words):
+            break
+    else:
+        raise ValueError("the prepared question was changed.")
     text = (directory / "report.md").read_bytes()
     if hashlib.sha256(text).hexdigest() != record.get("reportHash"):
         raise ValueError("the report was changed after preparation.")
@@ -6236,12 +6612,17 @@ def prepared_location(kind, prepared_id):
     return (report_directory() if kind == "R" else review_directory()) / prepared_id / "report.md"
 
 
-def predates_epoch(session_id, created_at, suffix=".git-epoch"):
+def predates_epoch(session_id, created_at, suffix=".git-epoch", answered_at=None):
     """True when the preparation is not newer than the session's last resume, compaction, fork, clear or prompt;
     with suffix ".session-epoch", than its last resume, compaction, fork or clear alone (handle_session_start writes
-    both)."""
-    epoch = session_file(session_id, suffix)
-    return epoch.exists() and created_at <= float(epoch.read_text())
+    both, and each compaction's time to `.compactions`). A compaction voids no preparation the human answered before
+    it: `answered_at`, the host's time of that answer, lies between the two."""
+    epoch, compactions = session_file(session_id, suffix), session_file(session_id, ".compactions")
+    if epoch.exists() and created_at <= float(epoch.read_text()):
+        return True
+    return compactions.exists() and any(
+        created_at <= at and not (answered_at is not None and created_at <= answered_at <= at)
+        for at in map(float, compactions.read_text().split()))
 
 
 def review_epoch(record):
@@ -6281,7 +6662,9 @@ def native_git_choice(runtime, path, *, timed=False):
 
     Match native request/result IDs, not an approval word, an assistant-authored receipt, or any
     assistant text: the question itself carries the review (its ID line). The walk stops at the
-    matching request; a later human message, compaction, or unreadable record invalidates the proof.
+    matching request; a later human message, a compaction between the request and its answer, or an unreadable
+    record invalidates the proof. A compaction after the answer does not: the answer's own row still stands before
+    it, and what the summary says is read for nothing.
     On Codex a turn that `codex exec` started is no human input (codex_rows): its start and its message are passed
     over, so a reply envelope in such a turn is no answer.
     """
@@ -6294,7 +6677,9 @@ def native_git_choice(runtime, path, *, timed=False):
             if entry.get("isSidechain"):
                 continue
             if entry.get("isCompactSummary") or entry.get("type") == "compacted":
-                return None
+                if answer is not None:
+                    return None  # between the question and its answer
+                continue  # the host's words, no input: they answer nothing and void no answer before them
             if runtime == "claude":
                 if entry.get("type") == "assistant":
                     if answer is None:
@@ -6350,7 +6735,7 @@ def answer_past_input(runtime, path):
     question, read as native_git_choice reads it except that a later human input that answers nothing does not void
     it: typed text, a message typed mid-turn, and on Codex a plain UserMessage and the turn it starts. A later close
     of any question (an answer, a rejection or cancel, a timeout, a plan's result; on Codex any output of a question
-    call but its plain receipt), a human input between the question and its answer, a compaction or an unreadable
+    call but its plain receipt), a human input or a compaction between the question and its answer, or an unreadable
     record still does. approved_report proves only a grant alone, asked alone and not queued, from it. A turn that
     `codex exec` started is passed over as in native_git_choice: it is no input, and it holds no answer."""
     stats = {"lines": 0, "parsed": 0}
@@ -6360,7 +6745,9 @@ def answer_past_input(runtime, path):
             if entry.get("isSidechain"):
                 continue
             if entry.get("isCompactSummary") or entry.get("type") == "compacted":
-                return None
+                if answer is not None:
+                    return None  # between the question and its answer
+                continue
             if runtime == "claude":
                 blocks = entry_blocks(entry)
                 if entry.get("type") == "assistant":
@@ -6468,10 +6855,11 @@ def approved_git_review(runtime, payload):
         raise ValueError("the question does not match the prepared review.")
     if answer != expected["options"][0]:
         raise ValueError("the selected action does not approve the current Git review.")
-    if predates_epoch(payload.get("session_id"), record["createdAt"], review_epoch(record)):
+    if predates_epoch(payload.get("session_id"), record["createdAt"], review_epoch(record), answered_at):
         raise ValueError("prepare and review again after resume or compaction.")
     if record.get("queue"):
-        if predates_epoch(payload.get("session_id"), answered_at if answered_at is not None else record["createdAt"]):
+        if predates_epoch(payload.get("session_id"), answered_at if answered_at is not None else record["createdAt"],
+                          answered_at=answered_at):
             raise ValueError("the queued review needs a submitted answer after the latest prompt.")
         if not queued_review_current(record, approval=True):
             raise ValueError("the queued review was superseded or closed without approval.")
@@ -6514,8 +6902,9 @@ def approved_report(runtime, payload, ident=None, with_answer=False):
 
     A grant without confirmations, asked alone and not queued, is proved also from the latest submitted answer that
     later typed text or a message typed mid-turn follows (answer_past_input), and may predate the epoch when the epoch
-    moved after that answer's time, never when it predates the last resume, compaction, fork or clear
-    (`.session-epoch`). A Codex child agent's event proves nothing (child_event)."""
+    moved after that answer's time, never when it predates the last resume, fork or clear (`.session-epoch`). A
+    compaction voids what was prepared before it unless that answer came before it too (predates_epoch). A Codex child
+    agent's event proves nothing (child_event)."""
     if child_event(runtime, payload):
         raise ValueError("a child agent's event proves no answer.")
     path, session = payload.get("transcript_path"), payload.get("session_id")
@@ -6550,9 +6939,10 @@ def approved_report(runtime, payload, ident=None, with_answer=False):
         raise ValueError("the answer is none of the pull request's four.")
     if not pull and answer != record["options"][0]["label"]:
         raise ValueError("the selected option does not approve the plan.")
-    if predates_epoch(session, record["createdAt"]) and not (alone and epoch_after(session, answered_at)):
+    if predates_epoch(session, record["createdAt"], answered_at=answered_at) \
+            and not (alone and epoch_after(session, answered_at)):
         raise ValueError("the report predates the latest user message, resume or compaction.")
-    if alone and predates_epoch(session, record["createdAt"], ".session-epoch"):
+    if alone and predates_epoch(session, record["createdAt"], ".session-epoch", answered_at):
         raise ValueError("the report predates the latest resume or compaction.")
     if record["grant"]:
         validated_grant(record["grant"], time.time())  # a record written by hand passes no weaker check; expiry included
@@ -6572,7 +6962,9 @@ def native_batch_choice(path, ident):
             if entry.get("isSidechain"):
                 continue
             if entry.get("isCompactSummary") or entry.get("type") == "compacted":
-                return None
+                if answers is not None:
+                    return None  # between the questions and their answers
+                continue
             if entry.get("type") == "assistant":
                 if answers is None:
                     continue
@@ -6677,8 +7069,9 @@ def pin_call(runtime, payload):
 # Git review's text, what the gate reads and the two calls that pass.
 COMMIT_FORM = ("DDL Git review: {1} This commit is refused for its form, not for what it stages: inside grant {0} the "
                "gate reads a commit as `git commit -m <message>` or `git commit -F <file>` (with `--cleanup=verbatim` "
-               "or `-q`), after nothing but commands that only read, `cd <dir> &&` or `git add <file>… &&`, and before "
-               "nothing but `2>&1` or a pipe into a reader such as `| tail`.")
+               "or `-q`), after nothing but commands that only read, lines that only write files of the mandate "
+               "(`cat > <file> <<'EOF'`, or Python that names them), `cd <dir> &&` or `git add <file>… &&`, and before "
+               "nothing but commands that only read, such as `| tail` or `&& git log -1`.")
 # COMMIT_FORM's first sentence (commit_fault): the part of the command that left those forms, by its own words, and
 # what to send instead; the two calls that always pass when the reading cannot tell which part it was.
 COMMIT_FAULT = {
@@ -6690,34 +7083,48 @@ COMMIT_FAULT = {
            "of its own.",
     "cd": "Here `{}` is no `cd <dir> &&` with the directory's path written out: send the `cd` and the commit in one "
           "call, `cd <dir> && git commit -m <message>`.",
-    "literal": "Here the command is not literal words (a here-document, a variable, or a quote the gate cannot read): "
-               "send the commit as plain words.",
+    "literal": "Here the command is not literal words (a here-document whose delimiter is not quoted, a variable, a "
+               "comment, or a quote the gate cannot read): send the commit as plain words.",
     "options": "Here the commit's own words `{}` are not a plain commit: send `git commit -m <message>` alone.",
+    "writes": "Here `{}` runs before the commit and writes `{}`, {}: send it as a call of its own, then the commit.",
     "unknown": "Send `git add <file>…` and `git commit -m <message>` as two separate calls.",
+}
+# Why no line before a mandated commit may write a file (written_first), as COMMIT_FAULT's `writes` says it.
+COMMIT_WRITES = {
+    "judged": "which the commit is judged by, or which only a call of its own may change",
+    "outside": "which the mandate's paths do not cover",
+    "held": "which a question not answered yet holds",
 }
 
 
 def commit_fault(command, cwd):
     """COMMIT_FORM's first sentence for the shell command `command` run in `cwd`: the first part, read as
     mandate_git_command reads it, that leaves the forms a mandate reads (COMMIT_FAULT): a command after the commit
-    other than a pipe into readers, one before it that may write, a chain other than `&&` (or `;` after reads), a `cd`
-    not followed by `&&`, a `git add` naming no literal file or a directory, a command that is not literal words, or
-    the commit's own words; "unknown" when none of those is found."""
+    that may write, one before it that may write what the gate cannot tell (line_writes), a chain other than `&&` (or
+    `;` and a line break after reads and such lines), a `cd` not followed by `&&`, a `git add` naming no literal path, a
+    command that is not literal words, a line that writes the commit's message file, or the commit's own words;
+    "unknown" when none of those is found."""
     try:
-        ends = []
-        parts = split_segments(command, ends) if literal_shell(command) else None
-        if not parts:
+        segments, lines = mandate_segments(command, True)
+        if not segments:
             return COMMIT_FAULT["literal"]
-        segments = list(zip(parts[0], parts[1], ends))
-        words = [shlex.split(raw) for raw, _, _ in segments]
+        words, writes = [shlex.split(raw) for raw, _, _, _ in segments], []
+        chained = lambda text, end: COMMIT_FAULT["chain"].format(text, "a line break" if end == "\n" else end)
         at = next((i for i, said in enumerate(words) if said[:2] == ["git", "commit"]), None)
         if at is None:
             return COMMIT_FAULT["unknown"]
         moved = False  # a cd was taken: a `;` after it would run the rest where the cd failed
         for i in range(at):
-            raw, masked, end = segments[i]
+            raw, masked, end, body = segments[i]
             said, text = words[i], shown(raw.strip(), 80)
-            if said[:1] == ["cd"]:
+            if body is not None:
+                files = line_writes(raw, body, cwd, writes)
+                if files is None:
+                    return COMMIT_FAULT["before"].format(text)
+                if not line_chain(end, moved, cwd, lines):
+                    return chained(text, end)
+                writes += files
+            elif said[:1] == ["cd"]:
                 if end != "&&" or len(said) != 2 or said[1].startswith(("-", "~")):
                     return COMMIT_FAULT["cd"].format(text)
                 try:
@@ -6726,30 +7133,48 @@ def commit_fault(command, cwd):
                     return COMMIT_FAULT["cd"].format(text)
             elif said[:2] == ["git", "add"]:
                 paths = said[3:] if said[2:3] == ["--"] else said[2:]
-                if not paths or not all(MANDATE_ADD.fullmatch(path) for path in paths) \
-                        or any(os.path.isdir(os.path.join(cwd, path)) for path in paths):
+                if not paths or not all(MANDATE_ADD.fullmatch(path) for path in paths):
                     return COMMIT_FAULT["add"].format(text)
                 if end != "&&":
-                    return COMMIT_FAULT["chain"].format(text, end)
+                    return chained(text, end)
                 if i != at - 1:
                     return COMMIT_FAULT["between"].format(shown(segments[i + 1][0].strip(), 80))
             elif not segment_is_read_only(raw, masked):
                 return COMMIT_FAULT["before"].format(text)
-            elif end not in (";", "&&", "|") or moved and end == ";" or end == "|" and i + 1 == at:
-                return COMMIT_FAULT["chain"].format(text, end)
+            elif end != "|" and not line_chain(end, moved, cwd, lines) or end == "|" and i + 1 == at:
+                return chained(text, end)
         for i in range(at, len(segments) - 1):
-            if segments[i][2] != "|" or not segment_is_read_only(*segments[i + 1][:2]):
-                return COMMIT_FAULT["after"].format(shown(segments[i + 1][0].strip(), 80))
+            raw, masked, _, body = segments[i + 1]
+            if segments[i][2] == "&" or not lines and segments[i][2] != "|" or body is not None \
+                    or not segment_is_read_only(raw, masked):
+                return COMMIT_FAULT["after"].format(shown(raw.strip(), 80))
+        spoken = {os.path.realpath(os.path.join(cwd, word)) for word in words[at][2:]}
+        for text, name, path in writes:  # `-F` names a file that a line before it writes: its text is not there yet
+            if os.path.realpath(path) in spoken:
+                return COMMIT_FAULT["writes"].format(text, name, COMMIT_WRITES["judged"])
         return COMMIT_FAULT["options"].format(shown(segments[at][0].strip(), 80))
     except Exception:
         return COMMIT_FAULT["unknown"]
+
+
+# A commit a mandate would let through but for an empty index (staged_paths): which work tree the gate looked at, the
+# other one that has staged changes (staged_tree), and what to type.
+COMMIT_EMPTY = ("DDL Git review: nothing is staged in the work tree this commit runs in, {}, so there is nothing to "
+                "commit and nothing to review. {}To commit files there, name them in the same call: "
+                "`git add <file>… && git commit …`.")
+COMMIT_EMPTY_ELSEWHERE = ("Another work tree of this repository, {}, has staged changes; to commit those, "
+                          "`cd {} && git commit …`. ")
+COMMIT_EMPTY_SECOND = ("DDL Git review: nothing is staged in the second Git directory of the work tree {}, {}, so "
+                       "there is nothing to commit and nothing to review. Stage the files there first, in a call of "
+                       "its own.")
+STAGED_TREES = 20  # the most work trees staged_tree asks Git about
 # A push of a Card's branch inside a grant with `pr`, or inside the /draft mandate, that the gate refuses for its shell
 # form alone (push_form): the same for a push, the part that left the form (push_fault), and the call that passes with
 # the remote and the branch of the push; for a push that deletes the branch there (push_deletes), the deletion's call.
 PUSH_FORM = ("DDL Git review: this push is refused for its form, not for where it goes: inside {} the gate reads "
-             "{} of a Card's branch as `git push <remote> {}card/<issue>-<slug>` (with `-q`), after nothing but "
+             "{} of a Card's branch as `git push <remote> {}card/<issue>-<slug>` (with `-q` or `-u`), after nothing but "
              "commands that only read or `cd <dir> &&`, and before nothing but `2>&1` or a pipe into a reader such as "
-             "`| tail`; no other option such as `-u`, and no command after it. {}Send `git push {} {}{}` as a call of "
+             "`| tail`; no other option such as `--force`, and no command after it. {}Send `git push {} {}{}` as a call of "
              "its own.")
 # PUSH_FORM's sentence before the call to send (push_fault): the part of the command that left the form, by its own
 # words; none when the reading cannot tell which part it was.
@@ -6760,7 +7185,7 @@ PUSH_FAULT = {
     "cd": "Here `{}` is no `cd <dir> &&`: send it as a call of its own first.",
     "after": "Here `{}` runs after the push: send it as a call of its own after the push.",
     "literal": "Here the command is not literal words (a here-document, a variable, or a quote the gate cannot read).",
-    "options": "Here the push's own words `{}` are not the plain push: leave out every option but `-q`.",
+    "options": "Here the push's own words `{}` are not the plain push: leave out every option but `-q` and `-u`.",
     "deletion": "Here the push's own words `{}` are not the plain deletion: write `--delete` after the remote, and "
                 "leave out every other option but `-q`.",
 }
@@ -6824,6 +7249,11 @@ def own_tree_steps(runtime, tree):
 # them by name.
 UNCOVERED_HINT = (" Staged outside the mandate's paths: {}. Unstage them to commit inside the mandate, or prepare a "
                   "Git review to commit them as they are.")
+# The same for the commit that ends a merge: a path taken off the index there is recorded as if the merge had dropped it.
+UNCOVERED_MERGE_HINT = (" This commit ends a merge, and these files lie outside the mandate's paths and are not as the "
+                        "default branch has them: {}. Do not unstage them: the merge would be recorded without those "
+                        "changes, and a later merge would undo them. Run `git merge --abort`, and bring the branch in "
+                        "once its pull request is merged, or under a mandate that covers these files.")
 # The same for the /draft mandate of the conversation, with the two paths its commit takes (draft_git).
 DRAFT_UNCOVERED_HINT = (" Staged outside the /draft mandate: {}. The draft's commit takes only the notebook and its "
                         "history, `{}` and `{}`, on a `card/<issue>-<slug>` branch. Unstage the rest to commit the "
@@ -6843,35 +7273,35 @@ OUTGROWN_LINE = {"pr": "Turn mandate {}: made before ## GitHub named {}, it hold
 HOOKED_HINT = " The mandate does not cover this commit because of a hook it may run: {}."
 
 
-def uncovered_hint(uncovered, drafted=None):
+def uncovered_hint(uncovered, drafted=None, merge=False):
     """UNCOVERED_HINT for commit_allow's `uncovered` [(path, protected)]: the first UNCOVERED_SHOWN by name, a protected
-    one said to be so, then how many more there are; with `drafted`, the notebook and its history, the /draft
-    mandate's DRAFT_UNCOVERED_HINT, which names those two and says of none that it is protected."""
+    one said to be so, then how many more there are; with `merge`, the commit ending one, UNCOVERED_MERGE_HINT; with
+    `drafted`, the notebook and its history, the /draft mandate's DRAFT_UNCOVERED_HINT, which names those two and says
+    of none that it is protected."""
     shown = ["`{}`{}".format(name, " (protected)" if protected and not drafted else "") for name, protected in
              uncovered[:UNCOVERED_SHOWN]]
     more = len(uncovered) - len(shown)
     named = ", ".join(shown) + (" and {} more".format(more) if more > 0 else "")
-    return DRAFT_UNCOVERED_HINT.format(named, *drafted) if drafted else UNCOVERED_HINT.format(named)
+    return DRAFT_UNCOVERED_HINT.format(named, *drafted) if drafted else \
+        (UNCOVERED_MERGE_HINT if merge else UNCOVERED_HINT).format(named)
 
 
 def commit_form(runtime, payload, project, command):
     """COMMIT_FORM, naming the grant and the part that left the forms (commit_fault), when an active grant for this
     conversation names `commit` and the command holds
     a `git commit` that is not a plain one as a mandate reads it (chained beyond mandate_git_command's forms, with a
-    heredoc or a redirect to a file, a `git add` of a directory, or a form plain_commit rejects but `--no-edit`, which
+    here-document or a redirect to a file of its own, or a form plain_commit rejects but `--no-edit`, which
     commit_allow reads for a merge); else an empty string. Any failure gives an empty string."""
     try:
         grant = granting(active_grants(project, payload, runtime), "commit") if project and "git" in (command or "") \
             and "commit" in (command or "").split() else None
         if not grant:
             return ""
-        adds = []
         try:
-            here, kind, args, _ = mandate_git_command(command, call_cwd(payload), adds)
+            here, kind, args, _ = mandate_git_command(command, call_cwd(payload), [], [])
         except Exception:
             return COMMIT_FORM.format(grant, commit_fault(command, call_cwd(payload)))
-        if kind == "commit" and (args != ["--no-edit"] and plain_commit(args, str(here)) is None
-                                 or any(os.path.isdir(os.path.join(str(here), path)) for path in adds)):
+        if kind == "commit" and args != ["--no-edit"] and plain_commit(args, str(here)) is None:
             return COMMIT_FORM.format(grant, commit_fault(command, call_cwd(payload)))
     except Exception:
         pass
@@ -6910,8 +7340,7 @@ def push_form(runtime, payload, project, command):
             return ""
         try:
             _, kind, args, ctx = mandate_git_command(command, call_cwd(payload))
-            while args and args[0] in ("--no-follow-tags", "--recurse-submodules=no"):
-                args = args[1:]
+            args = push_words(args)[1]
             if kind != "push" or not ctx and (len(args) == 2 or len(args) == 3 and args[1] == "--delete"):
                 return ""
         except Exception:
@@ -8254,23 +8683,28 @@ def gh_list(args, shape=list, seconds=GH_SECONDS):
 
 # --- the ledger and the grant store -----------------------------------------------------------
 
+def own_git_directory(top):
+    """The Git directory of the work tree at `top` alone: its `.git`, or for a linked work tree the one its `.git` file
+    names; None without one."""
+    dotgit = os.path.join(top, ".git")
+    if os.path.isdir(dotgit):
+        return dotgit
+    try:
+        with open(dotgit, encoding="utf-8", errors="replace") as fh:
+            head = fh.readline().strip()
+    except OSError:
+        return None
+    return os.path.normpath(os.path.join(top, head[len("gitdir:"):].strip())) if head.startswith("gitdir:") else None
+
+
 def git_common_directory(top):
     """The Git common directory of the work tree at `top`, read from `.git` and `commondir`; None without one.
 
-    No Git process runs on the hook path. A linked work tree's `.git` is a file that names its own Git
-    directory, and that directory's `commondir` leads to the repository every work tree shares."""
-    dotgit = os.path.join(top, ".git")
-    if os.path.isdir(dotgit):
-        gitdir = dotgit
-    else:
-        try:
-            with open(dotgit, encoding="utf-8", errors="replace") as fh:
-                head = fh.readline().strip()
-        except OSError:
-            return None
-        if not head.startswith("gitdir:"):
-            return None
-        gitdir = os.path.normpath(os.path.join(top, head[len("gitdir:"):].strip()))
+    No Git process runs on the hook path. A linked work tree's own Git directory (own_git_directory) holds a
+    `commondir` that leads to the repository every work tree shares."""
+    gitdir = own_git_directory(top)
+    if gitdir is None:
+        return None
     try:
         with open(os.path.join(gitdir, "commondir"), encoding="utf-8", errors="replace") as fh:
             return os.path.normpath(os.path.join(gitdir, fh.readline().strip()))
@@ -8443,7 +8877,7 @@ ENDING_HOSTS = ("claude",)  # the hosts that write it when a conversation ends (
 LIVE_KINDS = ("Turn", "Watch", "Stage", "Draft")  # a conversation's work, in the order the live line names them
 HOST_NAMES = {"claude": "Claude", "codex": "Codex"}  # a live conversation whose work the ledger does not tell
 LIVE_LINE = "Live conversations: {}"  # SessionStart's line, the words `conversations` prints (tools/ddl_run.py)
-LIVE_MOST = 3  # conversations a live line names; the others it counts (`+2`, `ほか 2`)
+LIVE_MOST = 3  # conversations a live line names; the others it counts (`+2`, `ほか2件`)
 LIVE_MARKS = ('"kind":"owner"', '"kind":"reopen"', '"kind":"watch"', '"kind":"watch-closed"', '"kind":"session-start"',
               '"id":"' + DRAFT_ID + '"', '"kind":"closed"', '"kind":"turn"', '"kind":"card"', '"kind":"again"',
               '"status":"running"')  # from closed on: what card_history reads
@@ -8610,15 +9044,14 @@ def gh_options(words):
     return options, targets
 
 
-def holder_detail(options, cwd):
+def holder_detail(options, cwd, sent=None):
     """(work, text) of the holder line a gh call's body begins with (HOLDER_LINE; work: its first word when it names
-    one of LIVE_KINDS, else None), the body being --body or a --body-file read from `cwd`, from `options` (gh_options);
-    None without one."""
+    one of LIVE_KINDS, else None), the body being --body or a --body-file read from `cwd`, from `options` (gh_options),
+    or as the call itself writes it (`sent`: sent_out); None without one."""
     texts = list(options.get("--body") or [])
     for path in options.get("--body-file") or []:
         try:
-            with open(os.path.join(cwd, path), encoding="utf-8", errors="replace") as fh:
-                texts.append(fh.read(4096))
+            texts.append(body_begins(os.path.join(cwd, path), sent))
         except (OSError, ValueError):
             continue  # stdin (`-`) or a file that cannot be read: no holder line is known
     for text in texts:
@@ -8629,13 +9062,13 @@ def holder_detail(options, cwd):
     return None
 
 
-def card_operation(words, cwd, edits=False):
+def card_operation(words, cwd, edits=False, sent=None):
     """What a gh call (its words from the one that names gh on) does that only a Card's holder may (holder_guard), as
     a list of (card, what, repo, detail), empty for nothing: "label" for `gh issue edit <n>…` with --add-label or
     --remove-label (with `edits`, any `gh issue edit`: what a held question's Card waits for), one for each issue it
     names, "close" and "reopen" for those of `gh issue`, "holder" for `gh issue
-    comment <n>` whose body (--body, or a --body-file read from `cwd`) begins with a holder line (HOLDER_LINE; `detail`
-    (its work when it names one of LIVE_KINDS, its text)), and "pull" for `gh pr create|edit|ready|close` of a
+    comment <n>` whose body (--body, or a --body-file read from `cwd` or from `sent`, sent_out's) begins with a holder
+    line (HOLDER_LINE; `detail` (its work when it names one of LIVE_KINDS, its text)), and "pull" for `gh pr create|edit|ready|close` of a
     `card/<n>-` branch: --head, the target, or the branch checked out in `cwd`. A pull request named by its number gives
     `card` None and its number as `detail`: gh tells its branch. An issue or pull request may be named by its URL too,
     which then names the repository."""
@@ -8658,7 +9091,7 @@ def card_operation(words, cwd, edits=False):
         card = int(named[2])
         if verb != "comment":
             return [(card, verb, repo, None)]
-        detail = holder_detail(options, cwd)
+        detail = holder_detail(options, cwd, sent)
         return [(card, "holder", repo, detail)] if detail else []
     if named:
         return [(None, "pull", repo, named[2])]
@@ -8670,10 +9103,10 @@ def card_operation(words, cwd, edits=False):
 
 
 def created_holder_line(runtime, payload):
-    """After a shell call's one `gh issue create` printed the new issue's address (its response naming no exit code but
-    0, and no other issue's address of the repository the call names) with a body beginning with a holder line (holder_detail), in a DDL project: the `owner` ledger line {card, repo,
-    work, line} of this conversation that a holder line posted on the Card writes (holder_guard), so that the
-    conversation that makes a Card holds it from the start. It never raises."""
+    """After a shell call whose `gh issue create` printed the new issue's address (made_cards: each of several with its
+    own; its response naming no exit code but 0) with a body beginning with a holder line (holder_detail), in a DDL
+    project: the `owner` ledger line {card, repo, work, line} of this conversation that a holder line posted on the Card
+    writes (holder_guard), so that the conversation that makes a Card holds it from the start. It never raises."""
     try:
         if payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()):
             return
@@ -8685,17 +9118,33 @@ def created_holder_line(runtime, payload):
         root = ledger_root(project) if project["ddl"] else None
         if not root:
             return
+        command, sent = sent_out(command)
         parts = split_segments(command) if literal_shell(command) else None
         calls = [words for _, words, _ in gh_calls(command, parts)[0] if words[1:3] == ["issue", "create"]]
         texts, codes = response_parts(payload.get("tool_response"))
-        if len(calls) != 1 or any(codes):
-            return
-        made, detail = made_card(calls[0], texts), holder_detail(gh_options(calls[0])[0], call_cwd(payload))
-        if detail and made:
-            ledger_event(root, runtime, session, "owner", card=int(made[2]), repo=made[1], work=detail[0],
-                         line=detail[1])
+        for words, made in made_cards(calls, texts) if not any(codes) else ():
+            detail = holder_detail(gh_options(words)[0], call_cwd(payload), sent)
+            if detail:
+                ledger_event(root, runtime, session, "owner", card=int(made[2]), repo=made[1], work=detail[0],
+                             line=detail[1])
     except Exception:
         pass
+
+
+def made_cards(calls, texts):
+    """[(words, address)] for the Cards the `gh issue create` calls of one shell command (each one's words, in order)
+    made, from what it printed (`texts`): a single call's made_card; for several, the issue addresses in the order they
+    were printed, when there are just as many as calls and each is of the repository its call names. [] when it is not
+    told which call made which: one of them failed, or another Card's address is printed beside them."""
+    if len(calls) == 1:
+        made = made_card(calls[0], texts)
+        return [(calls[0], made)] if made else []
+    printed = {}
+    for text in texts:
+        for match in ISSUE_URL.finditer(text):
+            printed.setdefault((match[1].casefold(), match[2]), match)
+    pairs = list(zip(calls, printed.values()))
+    return pairs if len(printed) == len(calls) and all(made_card(words, [made[0]]) for words, made in pairs) else []
 
 
 def made_card(words, texts):
@@ -9017,8 +9466,10 @@ def card_touch(runtime, payload, project):
         return "none", None
     try:
         cwd = call_cwd(payload)
+        command, sent = sent_out(command)
         parts = split_segments(command) if literal_shell(command) else None
-        touched = [found for _, words, _ in gh_calls(command, parts)[0] for found in card_operation(words, cwd)]
+        touched = [found for _, words, _ in gh_calls(command, parts)[0]
+                   for found in card_operation(words, cwd, sent=sent)]
     except Exception:
         return "none", None
     return ("changes" if touched else "none"), {"touched": touched, "root": root, "session": session}
@@ -9226,8 +9677,8 @@ WATCH_SCAN_REASON = ("DDL Watch: this Card text carries what this Watch read in 
 WATCH_OTHER_CALLER = ("DDL Watch: `watch {}` runs in the conversation that opened this project's Watch {}, and this "
                       "conversation is not that one, whatever its command sets.")
 WATCH_UNREAD_REASON = ("DDL Watch: the gate reads a Watch's Card text before it is posted and cannot read {}. Write "
-                       "the body to a file in your temporary directory or inside the project (not under .ddl/), give it "
-                       "with --body-file <file>, and post it again.")
+                       "the body, in a call of its own, to a file in your temporary directory or inside the project (not "
+                       "under .ddl/), then post it again with --body-file <file>, its path written out.")
 WATCH_SHELL_UNREAD = ("this command as the shell would run it (a substitution, a variable or a backslash escape builds "
                       "part of it)")
 WATCH_API_REASON = ("DDL Watch: `gh api` reaches issues without the reading the gate gives a Watch's Card text before "
@@ -9988,9 +10439,10 @@ def watch_literal(command):
     return True
 
 
-def issue_texts(words, command, cwd):
+def issue_texts(words, command, cwd, sent=None):
     """(texts, unread) of one `gh issue` call (its words from gh on) in the shell command `command`: its title and body
-    values (`--body x`, `--body=x`, `-bx`) and the files its --body-file names (read from `cwd`; `-` is the quoted
+    values (`--body x`, `--body=x`, `-bx`) and the files its --body-file names (read from `cwd`, or as the call itself
+    writes them: `sent`, sent_out's; `-` is the quoted
     here-document the command ends with: heredoc_text), never the command's other words, and what of those cannot be
     read (the standard input without such a document, a file, a --recover file)."""
     texts, unread, i = [], [], 3
@@ -10020,27 +10472,28 @@ def issue_texts(words, command, cwd):
                 texts.append(document)
         else:
             try:
-                texts.append(small_file(os.path.join(cwd, os.path.expanduser(value)), WATCH_BODY_BYTES)
-                             .decode("utf-8", "replace"))
+                texts.append(body_sent(os.path.join(cwd, os.path.expanduser(value)), sent, WATCH_BODY_BYTES))
             except (OSError, ValueError):
                 unread.append(shown(value, 80))
     return texts, unread
 
 
 def watch_issue_calls(runtime, payload, verbs, api=False, turn=False):
-    """(watch, calls, command, cwd) for a shell call of a Watch conversation (session_watch) that runs `gh issue <verb>`
-    for one of `verbs`, or with `api` a `gh api` call that names issues or GraphQL (calls: each one's words from gh
+    """(watch, calls, command, cwd, sent) for a shell call of a Watch conversation (session_watch) that runs `gh issue
+    <verb>` for one of `verbs`, or with `api` a `gh api` call that names issues or GraphQL (calls: each one's words from gh
     on; a command the gate cannot read stands as one call `gh issue`, and so with `api` does one where the reading
     finds no such call but the command, when it is not literal, or the here-document it ends with names one), else
     None. So is a command that only reads (only_reads), and one that names such a call only in a here-document no
     program it runs takes (kept_text_out): a script or a Card's body written to a file, code that counts records. With `turn`, the same for the lead of an open Turn of the call's project (leads_turn), its watch None: that
-    lead takes DDL's public issues in when no Watch does (watch_card_line)."""
+    lead takes DDL's public issues in when no Watch does (watch_card_line). A command that writes the bodies it sends
+    (sent_out) is read without those writes, `sent` holding what they write; {} for any other."""
     if payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()):
         return None
     command = shell_command(payload.get("tool_input"))
     if not isinstance(command, str) or not GH_WORD.search(command) \
             or not re.search(r"(?i)issue|(?<![\w-])api(?![\w-])", command):
         return None
+    command, sent = sent_out(command)
     text = kept_text_out(command)
     if not GH_WORD.search(text) or only_reads(command):
         return None
@@ -10059,7 +10512,7 @@ def watch_issue_calls(runtime, payload, verbs, api=False, turn=False):
     if api and not calls and re.search(
             r"(?i)(?<![\w-])issue\s+(?:{})(?![\w-])|(?<![\w.-])gh\s+api(?![\w-])".format("|".join(verbs)), hidden):
         calls = [["gh", "issue"]]  # as in a here-document a shell runs, which the reading does not look into
-    return (watch, calls, command, cwd) if calls else None
+    return (watch, calls, command, cwd, sent) if calls else None
 
 
 def turn_lead_here(runtime, payload):
@@ -10185,7 +10638,7 @@ def watch_card_call(runtime, payload):
     `gh issue create|comment|edit` or a `gh api` call that names issues (watch_issue_calls), and when that reading
     fails; api for such a `gh api` call; unliteral for a command the gate cannot read as the shell runs it (not
     literal, watch_literal, or not split into calls); unchecked when this reading fails; issue for issue calls read
-    literally, with (watch, calls, command, cwd)."""
+    literally, with watch_issue_calls' answer."""
     try:
         found = watch_issue_calls(runtime, payload, WATCH_ISSUE_VERBS, api=True)
     except Exception:
@@ -10193,7 +10646,7 @@ def watch_card_call(runtime, payload):
     if found is None:
         return "none", None
     try:
-        watch, calls, command, cwd = found
+        watch, calls, command, cwd, _ = found
         if any(words[1:2] == ["api"] for words in calls):
             return "api", None
         if ["gh", "issue"] in calls or not watch_literal(command):
@@ -10219,7 +10672,7 @@ def watch_card_label(runtime, payload, project, found):
     Turn contract's Labels gives it); a label that names no role changes no role, and where that project is no DDL
     project now the roles' own names alone are read. A label named where this reading fails counts as a role's: a
     Watch writes no label but these."""
-    watch, calls, command, cwd = found
+    watch, calls, command, cwd, _ = found
     edits = []
     for words in calls:
         if words[:3] != ["gh", "issue", "edit"] or repo_named(words) == NOTE_REPOSITORY.casefold():
@@ -10348,10 +10801,10 @@ def watch_card_text(found):
     the mark names is DDL's own word and is not read. The lines of a Card marked `public=<n>` that quote that public
     text as `watch public` printed it are not read either (watch_public_quoted)."""
     try:
-        watch, calls, command, cwd = found
+        watch, calls, command, cwd, sent = found
         texts, unread = [], []
         for words in calls:
-            more, missing = issue_texts(words, command, cwd)
+            more, missing = issue_texts(words, command, cwd, sent)
             texts += more
             unread += missing
         if unread:
@@ -10390,52 +10843,58 @@ def watch_public_quoted(text):
 
 
 def watch_card_line(runtime, payload):
-    """After a Watch conversation's one `gh issue create` printed the new issue's address (made_card; and its response
-    names no exit code but 0): one line {card, repo, project, key, at, watch} appended to `<grant store>/watch/cards.jsonl`. `key`
-    is the finding's key and `project` the root of the project it was found in, from the Card's WATCH_MARK line (the
-    project by its project_key, the Watch's own among them); without a project there, the one project the Watch reads
-    besides its own, or its own when it reads no other, else None. A Card raised
-    from an issue of DDL's public repository (its mark says `project=public public=<n>`) adds `public`, that issue's
-    number, with no project; a Turn lead's Card goes in too when it is such a Card (watch None), since that lead takes
-    the public issues in when no Watch does. A Card labelled Choose (card_roles) adds `home`, the Watch's own project,
-    and `pulls`, the two pull requests its body names side by side (`#47 and #33`, CHOOSE_PULLS; [] without them),
-    whose holders the principal's choice is told to (tell_chosen). It never raises."""
+    """After a Watch conversation's `gh issue create` printed the new issue's address (made_cards: each of several with
+    its own; and its response names no exit code but 0): its line, watch_card_row's, appended to
+    `<grant store>/watch/cards.jsonl`. It never raises."""
     try:
         found = watch_issue_calls(runtime, payload, ("create",), turn=True)
         if found is None:
             return
-        watch, calls, command, cwd = found
+        watch, calls, command, cwd, sent = found
         texts, codes = response_parts(payload.get("tool_response"))
-        made = made_card(calls[0], texts) if len(calls) == 1 else None
-        if any(codes) or not made:
-            return
-        body = "\n".join(text for words in calls for text in issue_texts(words, command, cwd)[0])
-        mark = WATCH_MARK_LINE.search(body)
-        public = int(mark[3]) if mark and mark[3] else None
-        if watch is None and public is None:
-            return  # a Turn lead's Card goes in only when it was raised from a public issue
-        roots, own = (watched_roots(watch), os.path.realpath(watch["project"])) if watch is not None else ([], None)
-        project = None if public is not None else next(
-            (root for root in roots + [own] if project_key(root) == mark[2]), None) if mark and mark[2] \
-            else (roots or [own])[0] if len(roots) < 2 else None
-        row = {"card": int(made[2]), "repo": made[1], "project": project, "key": mark[1] if mark else None,
-               "at": utc_stamp(), "watch": watch.get("id") if watch is not None else None}
-        if public is not None:
-            row["public"] = public
-        labels = [name.strip() for words in calls for flag, value in zip(words, words[1:] + [""])
-                  for name in (value if flag in ("--label", "-l") else flag.partition("=")[2]
-                               if flag.startswith("--label=") else "").split(",") if name.strip()]
-        if labels and watch is not None and isinstance(watch.get("project"), str):
-            decision = project_decision(watch["project"])
-            roles = card_roles(notebook_file_text(decision, project_root(decision)))
-            if any(roles.get(name.casefold()) == "Choose" for name in labels):
-                named = CHOOSE_PULLS.search(body)
-                row.update(home=watch["project"], pulls=[int(named[1]), int(named[2])] if named else [])
+        made = made_cards(calls, texts) if not any(codes) else []
         directory = os.path.join(grant_store(), WATCH_DIR)
-        private_directory(directory)
-        append_line(os.path.join(directory, WATCH_CARDS), row)
+        for words, address in made:
+            row = watch_card_row(watch, words, address, "\n".join(issue_texts(words, command, cwd, sent)[0]))
+            if row:
+                private_directory(directory)
+                append_line(os.path.join(directory, WATCH_CARDS), row)
     except Exception:
         pass
+
+
+def watch_card_row(watch, words, made, body):
+    """The line {card, repo, project, key, at, watch} of the Card `made` (its address) that the `gh issue create` of
+    `words` with the title and text `body` made from the conversation of `watch`, or None for one that goes into no
+    Watch's record. `key` is the finding's key and `project` the root of the project it was found in, from the Card's
+    WATCH_MARK line (the project by its project_key, the Watch's own among them); without a project there, the one
+    project the Watch reads besides its own, or its own when it reads no other, else None. A Card raised from an issue of DDL's public repository (its mark says `project=public public=<n>`) adds `public`, that issue's
+    number, with no project; a Turn lead's Card goes in too when it is such a Card (watch None), since that lead takes
+    the public issues in when no Watch does. A Card labelled Choose (card_roles) adds `home`, the Watch's own project,
+    and `pulls`, the two pull requests its body names side by side (`#47 and #33`, CHOOSE_PULLS; [] without them),
+    whose holders the principal's choice is told to (tell_chosen)."""
+    mark = WATCH_MARK_LINE.search(body)
+    public = int(mark[3]) if mark and mark[3] else None
+    if watch is None and public is None:
+        return None  # a Turn lead's Card goes in only when it was raised from a public issue
+    roots, own = (watched_roots(watch), os.path.realpath(watch["project"])) if watch is not None else ([], None)
+    project = None if public is not None else next(
+        (root for root in roots + [own] if project_key(root) == mark[2]), None) if mark and mark[2] \
+        else (roots or [own])[0] if len(roots) < 2 else None
+    row = {"card": int(made[2]), "repo": made[1], "project": project, "key": mark[1] if mark else None,
+           "at": utc_stamp(), "watch": watch.get("id") if watch is not None else None}
+    if public is not None:
+        row["public"] = public
+    labels = [name.strip() for flag, value in zip(words, words[1:] + [""])
+              for name in (value if flag in ("--label", "-l") else flag.partition("=")[2]
+                           if flag.startswith("--label=") else "").split(",") if name.strip()]
+    if labels and watch is not None and isinstance(watch.get("project"), str):
+        decision = project_decision(watch["project"])
+        roles = card_roles(notebook_file_text(decision, project_root(decision)))
+        if any(roles.get(name.casefold()) == "Choose" for name in labels):
+            named = CHOOSE_PULLS.search(body)
+            row.update(home=watch["project"], pulls=[int(named[1]), int(named[2])] if named else [])
+    return row
 
 
 def append_line(path, value):
@@ -10614,8 +11073,8 @@ NOTE_FIELD_FILE = "field_notes.json"  # beside the gate's files: the public issu
 # one (no RELEASE file beside the gate).
 NOTE_FIXED_LINE = {"en": ("The fix for your field note #{} is in the {} you installed.",
                           "The fix for your field note #{} is in the DDL you installed."),
-                   "ja": ("あなたの Field note #{} の直しが、入れた {} に入っています。",
-                          "あなたの Field note #{} の直しが、入れた DDL に入っています。")}
+                   "ja": ("あなたのField note #{}に対する修正が、インストールした{}に含まれています。",
+                          "あなたのField note #{}に対する修正が、インストールしたDDLに含まれています。")}
 NOTE_REPEATS = 3  # refusals of one rule and shape, then a pass of that shape: a trouble event
 NOTE_KINDS = ("name", "repository", "path", "file name", "folder name", "conversation text")
 # DDL's own fixed text in a Field note, which tools/ddl_run.py writes (note_compose, note_aria, the count line) and
@@ -10693,15 +11152,15 @@ SHAPE_VALUED = frozenset(("-C", "-c", "--git-dir", "--work-tree", "--repo", "-R"
 NOTE_LINE = {
     "en": ("DDL noted a problem of its own today ({}). At the end of your next report that asks nothing, say so in one "
            "line, not as a question, and offer to show the text of a note the person may send to DDL."),
-    "ja": ("DDL が自分の問題を今日 1 件書き留めた（{}）。次の、何も聞かない報告の最後に、問いにせず 1 行でそう言い、DDL に送れる"
-           "文面を見せられると添える。")}
+    "ja": ("今日、DDLはDDL自身の問題を1件記録しました（{}）。質問のない次の報告の最後に、質問にせず1行でそのことを伝え、"
+           "DDLに送れる文面を見せられると添えてください。")}
 NOTE_WHAT = {
     "en": {"refused-repeat": "the gate refused {count} calls of {shape} under {rule} before one passed",
            "asked-again": "a question answered already was asked again", "hook-error": "the hook {rule} failed",
            "protocol-unreadable": "the protocol file {rule} could not be read"},
-    "ja": {"refused-repeat": "ゲートが {rule} で {shape} を {count} 回断ってから通した",
-           "asked-again": "答えの出た問いをもう一度聞いた", "hook-error": "hook の {rule} が誤りで止まった",
-           "protocol-unreadable": "protocol の {rule} が読めなかった"}}
+    "ja": {"refused-repeat": "ゲートがルール{rule}で{shape}を{count}回拒否したあと、許可した",
+           "asked-again": "回答済みの質問をもう一度聞いた", "hook-error": "フック{rule}がエラーで停止した",
+           "protocol-unreadable": "プロトコルの{rule}を読み込めなかった"}}
 
 
 def note_store():
@@ -11890,7 +12349,7 @@ def git_is_read_only(args) -> bool:
                                                "--no-color"}, values={"--format", "--sort", "--contains", "--merged",
                                                                      "--no-merged"}, shorts="arv")
         return operands is not None and (not operands or "--list" in rest)
-    flags = {"--short", "--branch", "--porcelain", "--oneline", "--stat", "--numstat", "--name-only",
+    flags = {"--short", "--branch", "--porcelain", "--oneline", "--stat", "--numstat", "--name-only", "--check", "--cc",
              "--name-status", "--summary", "--patch", "--raw", "--no-patch", "--no-color", "--no-renames",
              "--cached", "--staged", "--exit-code", "--quiet", "--no-ext-diff", "--no-textconv", "--relative",
              "--all", "--reverse", "--topo-order", "--date-order", "--first-parent", "--merges", "--no-merges",
@@ -11903,12 +12362,18 @@ def git_is_read_only(args) -> bool:
     values = {"--format", "--pretty", "--date", "--since", "--until", "--after", "--before", "--author",
               "--committer", "--grep", "--max-count", "--skip", "--max-depth", "--unified", "--diff-filter",
               "--color", "--porcelain", "--decorate", "--abbrev", "--find-renames", "--find-copies", "--exclude"}
-    return option_operands(rest, flags, values, shorts="psbuwaAzfinlvEFrq", short_values="nLSGCeU", numbers=True) is not None
+    if sub == "grep":  # its letters mean other things than the log's: `-n` and `-L` take no value
+        more, valued = PROFILES["git grep"][:2]
+        return option_operands(rest, flags | {"--" + name for name in more.split()},
+                               values | {"--" + name for name in valued.split()}, *PROFILES["git grep"][2:],
+                               numbers=True) is not None
+    return option_operands(rest, flags, values, shorts="psbuwaAzfinlvEFrqcm", short_values="nLSGCeU", numbers=True) is not None
 
 
 # Only mixed-capability utilities need option profiles. Pure readers still receive literal
 # arguments, so a quoted pattern stays a pattern rather than becoming shell source.
 PROFILES = {
+    "git grep": ("word-regexp files-without-match only-matching heading break show-function function-context perl-regexp basic-regexp text null untracked no-index and or not all-match column", "context after-context before-context", "nicvwlLoqErFGPIapWHhz", "ABCefm"),
     "ls": ("all almost-all long human-readable directory recursive inode size classify color", "color sort time", "aAlhdtRrSsiF1", ""),
     "rg": ("files hidden no-ignore no-ignore-vcs count count-matches files-with-matches files-without-match line-number no-line-number ignore-case smart-case case-sensitive fixed-strings word-regexp line-regexp invert-match only-matching quiet pretty no-heading heading with-filename no-filename multiline multiline-dotall dotall text null null-data follow stats sort-files", "glob iglob type type-not type-add max-count max-depth context before-context after-context encoding color colors sort sortr threads regexp file", "nNilicHhFwevqosUuatzPL", "gTtmABCjef"),
     "grep": ("recursive dereference-recursive line-number ignore-case invert-match count files-with-matches files-without-match fixed-strings extended-regexp only-matching quiet no-messages with-filename no-filename word-regexp line-regexp text null", "regexp file max-count after-context before-context context include exclude exclude-dir binary-files", "rRnNiclvLEFoqsHhwxaz", "efmABC"),
@@ -12688,6 +13153,13 @@ class Place:
         self.files = {self.fold(name) for name in PROTECTED_FILES}
         self.pairs = {tuple(self.fold(name) for name in pair) for pair in PROTECTED_PAIRS}
         self._notebook = self._temporary = self._card_tree = False  # read on first use: most calls need none
+        self.sent = {}  # the body files the call itself writes and sends (sending)
+
+    def sending(self, sent):
+        """This place for a call that writes the body files `sent` itself (sent_out) before it sends them."""
+        here = copy.copy(self)
+        here.sent = sent
+        return here
 
     @property
     def notebook(self):
@@ -14509,7 +14981,8 @@ def turn_contract(text):
     """(contract, problems, digest) of a notebook's `## Turn` sections (the Turn operation's Syntax). `contract` maps
     each key read to its value: Card the repository, Delivery, Rollback and Watch (what fills the Field record for
     the project's Watch) the command inside the backquotes, a gate
-    {ids, minutes} (each ID one of the notebook's Validation checks), Mandate {paths, days} (relative globs, 1 to
+    {ids, minutes} (each ID one of the notebook's Validation checks), NONE_YET for a Delivery or a Rollback that says
+    so and no ids for such a Turn gate, Mandate {paths, days} (relative globs, 1 to
     TURN_DAYS days; an old key of TURN_RENAMED reads as its new one, which wins when both are given), Labels
     {role: name}, Release its text when it reads `<tag form>; <publish steps>` (RELEASE_FORM), the rest (Field
     record, Sentinels, Rulings) its text.
@@ -14548,6 +15021,8 @@ def turn_contract(text):
             return found[1] if found and REPO_NAME.fullmatch(found[1]) else None
         if key == "Field record":
             return value if re.fullmatch(r"\S(?:.*\S)?[ \t]+\([1-9][0-9]* days?\)", value) else None
+        if value == NONE_YET and key in ("Delivery", "Rollback", "Turn gate"):
+            return {"ids": [], "minutes": None} if key == "Turn gate" else value
         if key in ("Delivery", "Rollback", "Watch"):
             found = re.fullmatch(r"`([^`]*[^`\s][^`]*)`", value)
             return found[1].strip() if found else None
@@ -14583,13 +15058,38 @@ def turn_contract(text):
     return contract, problems + [TURN_MOVED.get(key, key) for key in unknown], digest
 
 
+def github_choice(text):
+    """True when the notebook's `## GitHub` holds the person's choice of an internal repository (GITHUB_CHOICE)."""
+    return github_section(text)[0] is not None and github_items(text)[2] == [CHOSEN_INTERNAL]
+
+
 def github_section(text):
     """(repo, problem) of a notebook's `## GitHub` sections: `repo` the <owner>/<repo> its one `- Repository:` line
     names (REPO_NAME), else None, and `problem` None or what is wrong with the section: its Repository line missing,
-    given more than once or malformed, or another key. (None, None) without the section. As turn_contract reads
-    `## Turn`: a heading or a line inside a code fence is none, and a second `## GitHub` counts with the first."""
+    given more than once or malformed, a Visibility line that says anything but `internal` once, or another key.
+    (None, None) without the section."""
+    seen, given, choice, unknown = github_items(text)
+    if not seen:
+        return None, None
+    if unknown:
+        return None, "has the unknown key {} (it holds one - {}: <owner>/<repo> line)".format(
+            ", ".join(unknown), GITHUB_KEY)
+    if len(given) != 1:
+        return None, "has {} {} line".format("no" if not given else "more than one", GITHUB_KEY)
+    if not REPO_NAME.fullmatch(given[0]):
+        return None, "names no <owner>/<repo> in its {} line".format(GITHUB_KEY)
+    if choice and choice != [CHOSEN_INTERNAL]:
+        return None, "says something else than one - {}: {} (a private repository needs no such line)".format(
+            GITHUB_CHOICE, CHOSEN_INTERNAL)
+    return given[0], None
+
+
+def github_items(text):
+    """(whether the notebook `text` has a `## GitHub`, its Repository values, its Visibility values, its other keys). As
+    turn_contract reads `## Turn`: a heading or a line inside a code fence is none, and a second `## GitHub` counts with
+    the first."""
     section = seen = fence = False
-    given, unknown = [], []
+    given, choice, unknown = [], [], []
     for line in text.splitlines():
         if not fence and line.startswith("## "):
             section = line.strip() == GITHUB_HEADING
@@ -14600,18 +15100,11 @@ def github_section(text):
         item = TURN_ITEM.fullmatch(line) if section and not fence and not marker else None
         if item and item[1] == GITHUB_KEY:
             given.append(item[2])
+        elif item and item[1] == GITHUB_CHOICE:
+            choice.append(item[2])
         elif item and item[1] not in unknown:
             unknown.append(item[1])
-    if not seen:
-        return None, None
-    if unknown:
-        return None, "has the unknown key {} (it holds one - {}: <owner>/<repo> line)".format(
-            ", ".join(unknown), GITHUB_KEY)
-    if len(given) != 1:
-        return None, "has {} {} line".format("no" if not given else "more than one", GITHUB_KEY)
-    if not REPO_NAME.fullmatch(given[0]):
-        return None, "names no <owner>/<repo> in its {} line".format(GITHUB_KEY)
-    return given[0], None
+    return seen, given, choice, unknown
 
 
 class Unread(ValueError):
@@ -15972,13 +16465,54 @@ def turn_exit_word(command, cwd):
     return ("names" if outward else "none"), outward
 
 
+def api_refusal(words):
+    """Why the words of a `gh api` call (from the word that names gh on) are more than a read a grant lets by, as
+    GH_API says it, else None: its options are API_FLAGS, API_VALUED (a header only of API_HEADER) and nothing that can
+    write (API_WRITING), and its one path is written out (API_PATH, no `.` or `..` in it), none of GraphQL's, and none
+    that may print what other people wrote on DDL's public repository. `gh api --help` alone is a read."""
+    if words[2:] in (["--help"], ["-h"]):
+        return None
+    paths, i = [], 2
+    while i < len(words):
+        word = words[i]
+        i += 1
+        if not word.startswith("-"):
+            paths.append(word)
+            continue
+        if API_WRITING.fullmatch(word):
+            return API_WRITES.format(word[:2] if word[1] != "-" else word.partition("=")[0])
+        option, equal, value = word.partition("=") if word.startswith("--") else (word, "", "")
+        if option in API_FLAGS and not equal:
+            continue
+        if option not in API_VALUED or not equal and i == len(words):
+            return API_UNKNOWN.format(shown(option, 40))
+        if not equal:
+            value, i = words[i], i + 1
+        if option in ("--header", "-H") and not API_HEADER.fullmatch(value):
+            return API_UNKNOWN.format(shown("{} {}".format(option, value.partition(":")[0]), 40))  # never its value
+    found = API_PATH.fullmatch(paths[0]) if len(paths) == 1 else None
+    parts = found[1].casefold().split("/") if found else ["."]
+    if {".", ".."} & set(parts):
+        return API_PLACE
+    if parts[0] == "graphql":
+        return API_GRAPHQL
+    if parts[0] == "repos" and len(parts) > 2:
+        ours = "/".join(parts[1:3]).removesuffix(".git") == NOTE_REPOSITORY.casefold()
+        known = not ours or (len(parts) == 3 or parts[3] in API_PUBLIC) and not API_TALK.search(found[0])
+    else:
+        known = parts[0] in API_OWN and not set(parts) & API_SHARED
+    return None if known else API_PEOPLE
+
+
 def gh_kind(words):
-    """What the words of a gh call (from the word that names gh on) are to a Turn grant: "merge" for `gh api` and
-    `gh pr merge`, "alias" for a word after gh that is none of gh's own commands (GH_COMMANDS: an alias or an
+    """What the words of a gh call (from the word that names gh on) are to a Turn grant: "api" for a `gh api` that only
+    reads (api_refusal), "merge" for any other and for `gh pr merge`, "alias" for a word after gh that is none of gh's own commands (GH_COMMANDS: an alias or an
     extension runs) and for what makes them (GH_MADE, but its list), "pr" for any other `gh pr`, "card" for
     `gh issue` and `gh label`, else None (gh's own other commands, an option such as `--version`)."""
     verb = words[1] if len(words) > 1 else ""
-    if verb == "api" or verb == "pr" and words[2:3] == ["merge"]:
+    if verb == "api":
+        return "merge" if api_refusal(words) else "api"
+    if verb == "pr" and words[2:3] == ["merge"]:
         return "merge"
     if verb and not verb.startswith("-") and (verb not in GH_COMMANDS or verb in GH_MADE and
                                               words[2:3] not in (["list"], ["ls"])):
@@ -16077,8 +16611,9 @@ def gh_calls(command, parts):
 def gh_refusal(command, parts, pulls, cards, child, grants):
     """(rule, reason) when a shell command's gh calls are refused under the active grants `grants` (`pulls` those
     with the class pr and a `## GitHub` repository, `cards` those with the class card and a repository for it:
-    card_repository), else None. With pulls, `gh pr merge` and `gh api` in any
-    form (pr_call: PR_MERGE); with cards, `gh api` (card_call); with either, an alias or an extension of gh (gh_kind:
+    card_repository), else None. With either, `gh api` but a read in a call of its own as gh_plain reads it, which is
+    the host's (GH_API with api_refusal's reason); with pulls, `gh pr merge` in any
+    form (pr_call: PR_MERGE); with either, an alias or an extension of gh (gh_kind:
     GH_ALIAS), and gh named in a command that builds a word in command position (GH_UNREAD: what it runs is not read).
     Then a `gh pr` call (pulls) or a `gh issue` or `gh label` call (cards) anywhere but as a segment of its own that
     gh_plain reads, the only place where shell_grant judges its shape: behind any other wrapper or runner, in keep, in
@@ -16090,10 +16625,12 @@ def gh_refusal(command, parts, pulls, cards, child, grants):
     calls, built = gh_calls(command, parts)
     rule = "grant-pr" if pulls else "grant-card"
     for text, words, plain in calls:
-        if pulls and gh_kind(words) == "merge":
+        if words[1:2] == ["api"]:
+            why = api_refusal(words) or (None if plain else API_APART)
+            if why:
+                return rule, GH_API.format(shown(" ".join(words[:3]), 80), names, why)
+        elif pulls and gh_kind(words) == "merge":
             return "grant-pr", pr_call(words, pulls, child, None, None, plain=False)[1]
-        if cards and words[1:2] == ["api"]:
-            return "grant-card", card_call(words, cards, child, None, None, plain=False)[1]
     if built and GH_WORD.search(command):
         return rule, GH_UNREAD.format(shown(built, 80), names)
     for text, words, plain in calls:
@@ -16114,6 +16651,7 @@ def gh_refusal(command, parts, pulls, cards, child, grants):
 # here-document is refused for that alone, since the gate reads one only at a command's end: GH_APART says so.
 GH_EXPANDED = ("; here `{}` would be expanded by the shell: write the text in single quotes, or put it in a "
                "`--body-file` inside the root")
+GH_PATH = ("; here `{}` would be expanded by the shell: write the file's path out in the call")
 GH_BESIDE = ("; what the gate cannot read here is `{}` beside it: send that as a call of its own")
 GH_APART = ("; here it follows a here-document in one command: write the file in a call of its own, then run `gh` in "
             "another")
@@ -16122,8 +16660,13 @@ GH_APART = ("; here it follows a here-document in one command: write the file in
 def expanded_hint(text):
     """GH_EXPANDED naming the first `$` or backquote of the command `text` outside single quotes and outside the body
     of a here-document with a quoted delimiter (quoted_bodies: the shell expands nothing there), with a little of what
-    follows it; else GH_APART when such a body was read past; "" otherwise."""
+    follows it, or GH_PATH when it is the path of a `--body-file`; else GH_APART when such a body was read past; ""
+    otherwise. Beside such a body only what the `gh` calls say is read, a variable the command sets once as its value
+    (set_once_out): what stands beside them is no text of theirs."""
     text, passed = quoted_bodies(text or "")
+    if passed:
+        parts = split_segments(set_once_out(text))
+        text = "\n".join(raw for raw in parts[0] if GH_WORD.search(raw)) if parts else text
     quote, escaped = None, False
     for at, char in enumerate(text):
         if escaped:
@@ -16137,28 +16680,16 @@ def expanded_hint(text):
         elif char == '"':
             quote = None if quote == '"' else '"'
         elif char in "$`":
-            return GH_EXPANDED.format(shown(text[at:at + 16].split("\n")[0], 40))
+            hint = GH_PATH if re.search(r"--body-file[ \t=]+\"?$", text[:at]) else GH_EXPANDED
+            return hint.format(shown(text[at:at + 16].split("\n")[0], 40))
     return GH_APART if passed else ""
 
 
 def quoted_bodies(text):
     """(the command `text` without the bodies of its here-documents whose delimiter is quoted, their closing lines
-    too, whether it had one). The operator is one the shell reads (here_operator), a line's last word; a body that
-    never ends is left as it is."""
-    lines, kept, passed, quote, at = text.split("\n"), [], False, None, 0
-    while at < len(lines):
-        line = lines[at]
-        kept.append(line)
-        at += 1
-        match = re.fullmatch(r"(.*?)<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\3[ \t]*", line)
-        if match and here_operator(line, len(match[1]), quote):
-            ends = [end for end in range(at, len(lines))
-                    if (lines[end].lstrip("\t") if match[2] else lines[end]) == match[4]]
-            if ends:
-                at, passed = ends[0] + 1, True
-                continue
-        quote = shell_quote(line, quote)
-    return "\n".join(kept), passed
+    too: heredoc_bodies_out; whether it had one)."""
+    seen = []
+    return heredoc_bodies_out(text, quoted=True, seen=seen)[0], any(one[2] for _, one, _, _ in seen)
 
 
 def card_repository(record):
@@ -16180,8 +16711,8 @@ def card_call(words, cards, child, resolved, place, plain=True, text=None, calle
     directory (body_place) (`-F`, `--recover` and stdin are
     refused: they would carry what the call does not show). `gh issue create` carries one label, in
     `--label` or `-l` (comma-separated values too), a role the notebook names now (card_roles; else CARD_LABEL), so
-    that every Card is made with its state and who moves next, and nothing else. `gh api` reaches the same issues by another
-    door and is refused too. A word that only looks like such an option (a title `-Fix`) is refused alike: the
+    that every Card is made with its state and who moves next, and nothing else. A `gh api` that may write reaches the same
+    issues by another door and is refused too (gh_refusal). A word that only looks like such an option (a title `-Fix`) is refused alike: the
     reading errs toward refusing. `words` run from the word that names gh on; `plain` False (gh_refusal) for a call
     that does not run as gh_plain reads it, unchanged (an environment assignment, GH_REPO or GH_HOST, would move it;
     xargs would add words), which is refused after the lead's check, shown as `text`. A read (card_read) in that shape
@@ -16245,7 +16776,7 @@ CARD_CALL_TABLE = (
     ("the-askers-card-call-in-another-shape", {}, "refuses", "form-refusal"),
 )
 PR_CALL_TABLE = (
-    ("gh-api-and-gh-pr-merge-are-refused", {"pr-merge": "yes"}, "refuses", "merge-refusal"),
+    ("a-merge-and-an-api-call-that-may-write-are-refused", {"pr-merge": "yes"}, "refuses", "merge-refusal"),
 ) + tuple(row for row in CARD_CALL_TABLE if "card-read" not in row[1])
 
 
@@ -16835,7 +17366,10 @@ def protected_body(value, resolved, place):
 def body_place(path, place):
     """True when a resolved `--body-file` path is a file a body is read from: inside the root and not protected
     (Place.usable), or outside the root in the conversation's temporary directory (Place.temporary), where a
-    conversation writes what it sends. A file anywhere else, a protected one and no file at all are refused alike."""
+    conversation writes what it sends, one the call itself writes there first among them (Place.sent). A file anywhere
+    else, a protected one and no file at all are refused alike."""
+    if path in place.sent:
+        return True
     if path is None or not os.path.isfile(path):
         return False
     if place.locate(path)[1] is not None:
@@ -16923,7 +17457,7 @@ def note_retarget(note, words):
 def pr_call(words, pulls, child, resolved, place, plain=True, text=None, caller=None, passed=False):
     """(grant ID, None) for a pull request call (class pr) inside the active grants `pulls` (each with its
     `## GitHub` repository, grant.github), else (None, the reason it is refused). `words` run from the word that
-    names gh on. `gh pr merge` and `gh api` are refused first, from any conversation and in any form (PR_MERGE; the
+    names gh on. `gh pr merge` is refused first, from any conversation and in any form (PR_MERGE; the
     one form the person's answer Merge lets through was allowed before any grant was asked: pull_merge). Then,
     as card_call reads a Card call: from the grant's lead conversation (or the asker it makes the lead: take_lead) and
     no child agent, as gh_plain reads it (else,
@@ -16945,7 +17479,7 @@ def pr_call(words, pulls, child, resolved, place, plain=True, text=None, caller=
         repo = repo_named(words)
         return [record for record in given if repo and str(record["grant"]["github"]).casefold() == repo]
 
-    def merge():  # gh api and gh pr merge, refused before any lead is asked
+    def merge():  # gh pr merge, refused before any lead is asked
         found = pr_merge_call(words)
         return found[0], PR_MERGE.format(shown(" ".join(words[:3]), 80), names)
     return gh_lead_call(PR_CALL_TABLE, given, child, covering, lambda records: pr_form(
@@ -16953,9 +17487,10 @@ def pr_call(words, pulls, child, resolved, place, plain=True, text=None, caller=
 
 
 def pr_merge_call(words):
-    """(pr-merge, None) of a pull request call's words (from the word that names gh on): yes for `gh api` and `gh pr
-    merge`, which a grant refuses from any conversation and in any form (PR_MERGE); no otherwise."""
-    return ("yes" if words[1:2] == ["api"] or words[1:3] == ["pr", "merge"] else "no"), None
+    """(pr-merge, None) of a pull request call's words (from the word that names gh on): yes for `gh pr merge` and a
+    `gh api` that is no read (gh_kind), which a grant refuses from any conversation and in any form (PR_MERGE); no
+    otherwise."""
+    return ("yes" if gh_kind(words) == "merge" else "no"), None
 
 
 def pr_form(words, pulls, resolved, place, plain, text, caller, passed, names):
@@ -18438,7 +18973,9 @@ def command_grant(command, cwd, place, grants, note, held=False, child=False, ca
     working_place, validation_text, command_parts and gh_refused read."""
     cards = [record for record in grants if "card" in record["grant"]["commands"] and card_repository(record)]
     pulls = [record for record in grants if "pr" in record["grant"]["commands"] and record["grant"].get("github")]
-    written = gh_reads_out(gh_apart(view_loops(home_out(command))), cards, pulls, child) if pulls or cards \
+    alone, sent = sent_out(command, lambda: place) if pulls or cards else (command, {})
+    here = place.sending(sent) if sent else place
+    written = gh_reads_out(gh_apart(view_loops(home_out(alone))), cards, pulls, child) if pulls or cards \
         else command  # gh calls, segments: read from it
     return table_decision(Facts(None, None, None, note, {"beside-hold": ("yes" if held else "no", None)}, readers={
         "turn-command": lambda f: turn_call(command, grants, child, cwd, held, caller),
@@ -18455,7 +18992,7 @@ def command_grant(command, cwd, place, grants, note, held=False, child=False, ca
         # the human approved that exact text, `$` and subshells included
         "check": lambda f: allowed(note, [f.answer("validation-text")], ["check"]),
         "gh-refusal": lambda f: refused(note, f.answer("gh-refusal")[0], grants, f.answer("gh-refusal")[1]),
-        "segments": lambda f: segments_grant(f.answer("command-form"), f["command-form"], cwd, place, grants, note,
+        "segments": lambda f: segments_grant(f.answer("command-form"), f["command-form"], cwd, here, grants, note,
                                              held, child, caller, cards, pulls)})
 
 
@@ -18830,11 +19367,11 @@ def command_parts(command):
 def gh_refused(command, parts, cards, pulls, child, grants):
     """(gh-refusal, (rule, reason)) of a shell command's gh calls under the active grants `grants` (gh_refusal; `cards`
     those with the class card and a Card repository, `pulls` those with pr and a `## GitHub` repository): refuses for
-    `gh pr merge` and `gh api` in any form, an alias or an extension, gh where the shell builds a word, and a Card or
+    `gh pr merge` in any form, `gh api` but a plain read, an alias or an extension, gh where the shell builds a word, and a Card or
     pull request call anywhere but as a segment of its own; none otherwise, and without such a grant. Where each gh
     call is literal and another segment is not, the reason names that one (GH_BESIDE)."""
     found = gh_refusal(command, parts, pulls, cards, child, grants) if pulls or cards else None
-    if found and not parts:
+    if found and not parts and not quoted_bodies(command)[1]:  # a here-document's lines are no commands beside it
         raws = [raw.strip() for raw in (split_segments(command) or ((),))[0] if raw.strip()]
         other = next((raw for raw in raws if not GH_WORD.search(raw) and not literal_shell(raw)), None)
         if other and all(literal_shell(raw) for raw in raws if GH_WORD.search(raw)):
@@ -19974,10 +20511,11 @@ def held_card_call(payload, project, cards, unknown=True):
     if not isinstance(command, str):
         return True if unknown else None
     cwd = call_cwd(payload)
+    command, sent = sent_out(command)
     parts = split_segments(command) if literal_shell(command) else None
     issues, pulls = held_card_repos(project)
     for _, words, _ in gh_calls(command, parts)[0]:
-        for card, what, repo, detail in card_operation(words, cwd, edits=True):
+        for card, what, repo, detail in card_operation(words, cwd, edits=True, sent=sent):
             known = (pulls or issues) if what == "pull" else issues
             if repo and known and repo.casefold() not in known:
                 continue  # another repository's number
@@ -20562,14 +21100,16 @@ def entry_blocks(entry):
 
 def armed_close_claude(path, ident, typed=False):
     """How the latest question carrying `ident` was closed: {toolUseId, label, timeout, ts}; False when it
-    closed without an answer; None while it is open or lies before the last typed prompt or compaction. With `typed`
-    (a grant alone, asked alone, not queued: answer_past_input proves it) the walk goes on past a typed prompt."""
+    closed without an answer; None while it is open, lies before the last typed prompt, or was closed only after a
+    compaction that followed it. With `typed` (a grant alone, asked alone, not queued: answer_past_input proves it)
+    the walk goes on past a typed prompt."""
     results = {}
     for entry in iter_entries_reversed(path, {"lines": 0, "parsed": 0}):
         if entry.get("isSidechain"):
             continue
         if entry.get("isCompactSummary"):
-            return None
+            results.clear()  # what closed after the compaction closes no question asked before it
+            continue
         blocks = entry_blocks(entry)
         if entry.get("type") == "user":
             refs = [block.get("tool_use_id") for block in blocks if block.get("type") == "tool_result"]
@@ -20621,7 +21161,9 @@ def armed_close_codex(path, ident, typed=False):
     for entry, exec_turn in codex_rows(path, {"lines": 0, "parsed": 0}):
         payload = entry.get("payload")
         if entry.get("type") == "compacted":
-            return None
+            if reply is not None:
+                return None
+            continue
         if exec_turn or not isinstance(payload, dict):
             continue
         kind, ptype, item = entry.get("type"), payload.get("type"), payload.get("item")
@@ -20796,10 +21338,10 @@ def observe_answers(runtime, payload, root):
     record when the proof holds. It decides nothing, and it closes a question at most once.
 
     With nothing armed this is one stat. A question whose answer the record does not hold yet stays armed,
-    also behind a question asked after it, until a typed prompt, a compaction or a resume retires them all. The
-    answer to a grant without confirmations, not queued, is found also behind typed text (that prompt's own record
-    entry included), since its proof reads past it. A Codex child agent's event closes nothing (child_event): the
-    questions stay armed for the session's own next event."""
+    also behind a question asked after it, until a typed prompt, a compaction (which looks here first) or a resume
+    retires them all. The answer to a grant without confirmations, not queued, is found also behind typed text (that
+    prompt's own record entry included), since its proof reads past it. A Codex child agent's event closes nothing
+    (child_event): the questions stay armed for the session's own next event."""
     session = payload.get("session_id")
     if child_event(runtime, payload) or not os.path.exists(asked_marker(session)):
         return
@@ -21136,6 +21678,17 @@ def lfs_hook(path):
         return False
 
 
+def hook_places(here, top, ctx=None):
+    """(the directories a commit at `here` may take its hooks from, the one core.hooksPath names or None): that one,
+    from any scope, relative to the work tree's top or to `here`, beside the repository's own."""
+    places = {os.path.join(here, git_text(here, "rev-parse", "--git-path", "hooks", ctx=ctx))}
+    configured = git_text(here, "config", "--get", "core.hooksPath", optional=True, ctx=ctx)
+    if configured:
+        configured = os.path.expanduser(configured)
+        places |= {os.path.join(top, configured), os.path.join(here, configured)}
+    return places, configured
+
+
 def hook_found(here, top, ctx=None, hooks=COMMIT_HOOKS):
     """What a commit at `here` may run as a hook, as the refusal names it, or None: an executable file other than a
     `.sample` in the effective hooks directory (core.hooksPath from any scope, relative to the work tree's top, or the
@@ -21145,11 +21698,7 @@ def hook_found(here, top, ctx=None, hooks=COMMIT_HOOKS):
     directory are none, as long as no core.hooksPath is set."""
     if git_read(here, "config", "--get-regexp", r"^hook\..*\.(command|event)$", optional=True, ctx=ctx):
         return "a `hook.*` entry of the Git configuration"
-    places = {os.path.join(here, git_text(here, "rev-parse", "--git-path", "hooks", ctx=ctx))}
-    configured = git_text(here, "config", "--get", "core.hooksPath", optional=True, ctx=ctx)
-    if configured:
-        configured = os.path.expanduser(configured)
-        places |= {os.path.join(top, configured), os.path.join(here, configured)}
+    places, configured = hook_places(here, top, ctx)
     for place in places:
         try:
             names = set(os.listdir(place))
@@ -21274,17 +21823,15 @@ def exit_grants(runtime, payload, project, classes, github=False):
 def card_push_call(project, payload, grants):
     """(push-call, the push) of a shell command as a mandate with `pr` reads a push of one pull request branch:
     card-push for `git push <remote> card/<issue>-<slug>`, card-delete for its deletion there as `git push <remote>
-    --delete card/<issue>-<slug>` or `git push <remote> :card/<issue>-<slug>` (PR_BRANCH; `--no-follow-tags` and
-    `--recurse-submodules=no` may come first), as a standalone Git command or with what changes nothing it pushes
+    --delete card/<issue>-<slug>` or `git push <remote> :card/<issue>-<slug>` (PR_BRANCH; PUSH_FLAGS may come
+    first: push_words), as a standalone Git command or with what changes nothing it pushes
     (mandate_git_command), from this project's repository (its main or a linked work tree), to a configured remote, no
     mirror, whose one push URL (push_target) names on GitHub the `## GitHub` repository of one of `grants` (GitHub reads
     the names without case: `hits`), a pushed branch the local branch of that name, and no tag or submodule push riding
     along (push.followTags, push.recurseSubmodules, submodule.recurse); none for every other call or push: main,
     another branch or repository, force, several refspecs, a URL. The push: {here, remote, branch, hits}."""
     here, kind, args, ctx = mandate_git_command(shell_command(payload.get("tool_input")), call_cwd(payload))
-    flags = []
-    while args and args[0] in ("--no-follow-tags", "--recurse-submodules=no"):
-        flags, args = flags + [args[0]], args[1:]
+    flags, args = push_words(args)
     if kind != "push" or ctx or len(args) not in (2, 3) or len(args) == 3 and args[1] != "--delete":
         return "none", None
     common = git_common_directory(os.path.realpath(git_repo(str(here))))
@@ -21389,15 +21936,29 @@ def merged_default(here, meta):
         return None
     if len(lines) != 1 or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", lines[0]):
         return None
+    return lines[0] if lines[0] in default_tips(here) else None
+
+
+def default_tips(here):
+    """The commits the default branch of the repository at `here` stands at, as fetched from each remote
+    (remote_default) and as the local branch of that name; main's without a remote."""
     remotes = (git_text(here, "remote", optional=True) or "").splitlines()
-    tips = ["refs/heads/main"] if not remotes else []
+    names = ["refs/heads/main"] if not remotes else []
     for remote in remotes:
         default = remote_default(here, remote)
-        tips += ["refs/remotes/{}/{}".format(remote, default), "refs/heads/" + default]
-    for tip in unique(tips):
-        if git_text(here, "rev-parse", "--verify", "--quiet", tip + "^{commit}", optional=True) == lines[0]:
-            return lines[0]
-    return None
+        names += ["refs/remotes/{}/{}".format(remote, default), "refs/heads/" + default]
+    tips = [git_text(here, "rev-parse", "--verify", "--quiet", name + "^{commit}", optional=True)
+            for name in unique(names)]
+    return unique([tip for tip in tips if tip])
+
+
+def default_within(here, commit):
+    """The newest commit of the default branch (default_tips) that `commit`, a Card branch's tip, holds, in a list: what
+    it took from there, it holds as that one does. An older one, as a local main left behind gives it, is none: a file
+    put back to its content there would undo main's change. Several where the default branches of the remotes parted."""
+    bases = unique([base for base in (git_text(here, "merge-base", commit, tip, optional=True)
+                                      for tip in default_tips(here)) if base])
+    return (git_text(here, "merge-base", "--independent", *bases) or "").split() if len(bases) > 1 else bases
 
 
 def merged_card(here, meta):
@@ -21509,8 +22070,9 @@ def draft_mandate(runtime, payload, project):
     if payload.get("agent_id") or draft_started(runtime, payload.get("transcript_path")) is None:
         return None
     root = project_root(project)
-    repo = github_section(notebook_file_text(project, root))[0]
-    if not repo or repo_visibility(repo) != "PRIVATE":
+    text = notebook_file_text(project, root)
+    repo = github_section(text)[0]
+    if not repo or not visibility_fits(repo, repo_visibility(repo), text):
         return None
     return {"id": DRAFT_ID, "reach": "lead", "grant": {"paths": notebook_names(Place(project, root)),
                                                         "commands": ["card", "pr", "commit"], "github": repo}}
@@ -21621,6 +22183,8 @@ def draft_git(runtime, payload, project, note):
             "branch-changes": changes}), DRAFT_EXIT_TABLE, {"nothing": no_answer, "allow": allow})
         if answer is None and looked.get("ownTree"):
             note["ownTree"] = looked["ownTree"]  # the refusal says to commit it from the Card's own work tree
+        if answer is None and looked.get("commitRefusal"):
+            note.setdefault("commitRefusal", looked["commitRefusal"])
         return answer
     except Exception:
         return None
@@ -21628,14 +22192,13 @@ def draft_git(runtime, payload, project, note):
 
 def draft_exit_form(payload):
     """(draft-form, the call) of a shell command as the /draft mandate reads a commit or a push of its proposal
-    (mandate_git_command; a push with `--no-follow-tags` or `--recurse-submodules=no` first, then its remote and its
-    branch): commit, push, or delete for a push that deletes the branch (`--delete` or `:<branch>`); none for a child
-    agent's call and for anything else. The call: {here, args}."""
+    (mandate_git_command, with commands after a commit that only read; a push with PUSH_FLAGS first, then its remote
+    and its branch: push_words): commit, push, or delete for a push that deletes the branch (`--delete` or `:<branch>`);
+    none for a child agent's call and for anything else. The call: {here, args}."""
     if payload.get("agent_id"):
         return "none", None
-    here, kind, args, ctx = mandate_git_command(shell_command(payload.get("tool_input")), call_cwd(payload))
-    while kind == "push" and args and args[0] in ("--no-follow-tags", "--recurse-submodules=no"):
-        args = args[1:]
+    here, kind, args, ctx = mandate_git_command(shell_command(payload.get("tool_input")), call_cwd(payload), writes=[])
+    args = push_words(args)[1] if kind == "push" else args
     if kind not in ("commit", "push") or ctx or kind == "push" and len(args) not in (2, 3):
         return "none", None
     deleted = kind == "push" and (len(args) == 3 or args[1].startswith(":"))
@@ -21664,7 +22227,7 @@ def draft_call(runtime, payload, project, note):
     list there (pr_call) for a `card/<issue>-<slug>` branch that changes nothing but the notebook and its history
     (draft_target, draft_branch), a list naming no branch, and its close after the person's answer Pass to its head
     (pull_close); a body file of create and comment may lie in the temporary directory (body_place); every other
-    `gh pr` verb and `gh api` are refused under it (DRAFT_REFUSED: marking it ready and merging it follow the build's
+    `gh pr` verb and a `gh api` that may write are refused under it (DRAFT_REFUSED: marking it ready and merging it follow the build's
     pitch). Any failure is None. DRAFT_CALL_TABLE over what draft_request, draft_reach, draft_answer and
     draft_pull_branch read."""
     place = []
@@ -21702,7 +22265,8 @@ def draft_call(runtime, payload, project, note):
             "draft-request": lambda f: draft_request(payload),
             "typed-draft": lambda f: draft_reach(runtime, payload, project),
             "draft-answer": lambda f: draft_answer(f["draft-request"], call(f)["words"], f.answer("typed-draft"),
-                                                   placed(), call_cwd(payload), call(f)["raw"], call(f)["masked"],
+                                                   placed().sending(call(f)["sent"]), call_cwd(payload),
+                                                   call(f)["raw"], call(f)["masked"],
                                                    (runtime, payload.get("session_id"))),
             "branch-changes": lambda f: draft_pull_branch(call(f)["words"], f.answer("typed-draft")["grant"]["github"],
                                                           project, placed())}), DRAFT_CALL_TABLE, {
@@ -21731,13 +22295,18 @@ DRAFT_KINDS = {"card": "card", "pr": "pr", "close": "pr"}  # the kind a /draft a
 def draft_request(payload):
     """(draft-request, the call) of a shell command as the /draft mandate reads it: card for a Card call alone in its
     command as gh_plain reads it; pr for a pull request call of create, edit, view or list (DRAFT_VERBS), close for its
-    close; other for `gh pr merge`, `gh api` and every other pull request verb; none for a call through another shell or
+    close; other for `gh pr merge`, a `gh api` that may write and every other pull request verb; none for a call through another shell or
     one that asks for more than to leave Codex's sandbox (shell_call; sandbox_exit lets that one out), a child agent's,
-    and anything else. The call: {raw, masked, words}."""
+    and anything else. A call that writes its body file itself (sent_out) is read without that write. The call: {raw,
+    masked, words, sent}."""
+    def placed():
+        project = session_project(payload)
+        return Place(project, project_root(project))
     if shell_call(payload) != "plain" or payload.get("agent_id"):
         return "none", None
     command = shell_command(payload.get("tool_input"))
-    parts = split_segments(command) if isinstance(command, str) and literal_shell(command) else None
+    command, sent = sent_out(command, placed) if isinstance(command, str) else (None, {})
+    parts = split_segments(command) if command is not None and literal_shell(command) else None
     segments = [(raw, masked) for raw, masked in zip(*parts) if raw.strip()] if parts else []
     if len(segments) != 1:
         return "none", None
@@ -21746,7 +22315,7 @@ def draft_request(payload):
     kind = gh_kind(words) if words else None
     if kind not in ("pr", "card", "merge"):
         return "none", None
-    found = {"raw": raw, "masked": masked, "words": words}
+    found = {"raw": raw, "masked": masked, "words": words, "sent": sent}
     if kind == "merge" or kind == "pr" and words[2:3] not in [[verb] for verb in DRAFT_VERBS]:
         return "other", found
     return ("card" if kind == "card" else "close" if words[2] == "close" else "pr"), found
@@ -22096,16 +22665,19 @@ def commit_allow(runtime, payload, project, note, grants=None):
     is staged in another work tree: the refusal names that tree (OWN_TREE_HINT), or else `uncovered`, the staged
     paths no glob covers, each with whether it is protected: the refusal names them (uncovered_hint), so a commit
     that only they keep out of the grant says what to unstage. A `git add <path>… &&` right before the commit
-    (mandate_git_command) runs after this look, so each path it names (a file, not a directory, inside the work tree)
-    is checked with what is staged already. `grants` are the active ones unless
-    given (the /draft mandate's: draft_git). The commit that ends a merge stopped by a conflict is such a commit too,
-    with the active grants (`commit`, or `pr`, which brings main in), on a `card/<issue>-<slug>` branch of this
+    (mandate_git_command) runs after this look, so each path it names inside the work tree, and each file it would
+    stage from a directory (directory_files), is checked with what is staged already. So do the lines before it that
+    write files: written_first looks at those. Where one of them, a directory or an empty index is what keeps the
+    commit out, `note` gets `commitRefusal`, the whole refusal: it asks for no Git review. `grants` are the active ones
+    unless given (the /draft mandate's: draft_git). The commit that ends a merge stopped by a conflict is such a commit
+    too, with the active grants (`commit`, or `pr`, which brings main in), on a `card/<issue>-<slug>` branch of this
     repository, when what it merges is the tip of the default branch (merged_default) or, with `commit`, of another
-    Card branch (merged_card: then every staged path lies in the grant), and also as
+    Card branch (merged_card), and also as
     `git commit --no-edit` (the message Git prepared, MERGE_MSG); every path staged against HEAD is checked alike,
-    but one staged with exactly the merged commit's content for that path came from main unchanged and passes, and
+    but one staged with exactly main's content for that path came from main unchanged and passes, and
     the look after it (look_after_commit) reads that merge commit against HEAD as it was and against what it merged.
-    The decision is COMMIT_TABLE over what shell_call, exit_grants, commit_call, exit_hooks and staged_paths read."""
+    The decision is COMMIT_TABLE over what shell_call, exit_grants, commit_call, exit_hooks and staged_paths (after
+    written_first, where lines before the commit write files) read."""
     drafted = grants is not None
 
     def granted(facts):
@@ -22113,10 +22685,16 @@ def commit_allow(runtime, payload, project, note, grants=None):
 
     def outside(facts):
         found = facts.answer("staged")
-        if found["own"]:
+        if found.get("fault"):
+            hit = granting(granted(facts), "commit") or granting(granted(facts), "pr")
+            note["commitRefusal"] = COMMIT_FORM.format(hit, found["fault"])
+        elif found.get("empty"):
+            note["commitRefusal"] = nothing_staged(facts.answer("commit-form"))
+        elif found["own"]:
             note["ownTree"] = found["own"]  # it passes from its own work tree, which the refusal names (open_answer)
         elif found["uncovered"]:
             note["uncovered"] = found["uncovered"]  # the refusal names them (open_answer)
+            note["ends"] = bool(facts.answer("commit-form")["merged"])  # and says what not to do to a merge
         return None
 
     def nothing(facts):
@@ -22132,6 +22710,11 @@ def commit_allow(runtime, payload, project, note, grants=None):
     def hooks(facts):  # a hook could stage, change or add to what the commit holds after this look
         call = facts.answer("commit-form")
         return exit_hooks(str(call["here"]), call["top"], call["ctx"], note=note), None
+
+    def staged(facts):
+        call = facts.answer("commit-form")
+        return call["writes"] and written_first(runtime, payload, project, call, granted(facts)) or \
+            staged_paths(project, call, granted(facts))
     return table_decision(Facts(runtime, payload, project, note, {
         "grant": ("reaches" if granting(grants, "commit") else "none", {"grants": grants, "hits": grants})}
         if drafted else None, {
@@ -22140,20 +22723,84 @@ def commit_allow(runtime, payload, project, note, grants=None):
         "grant": lambda f: exit_grants(runtime, payload, project, ("commit", "pr")),
         "commit-form": lambda f: commit_call(project, payload, drafted, granting(granted(f), "commit")),
         "commit-hook": hooks,
-        "staged": lambda f: staged_paths(project, f.answer("commit-form"), granted(f))}), COMMIT_TABLE, {
-        "nothing": nothing, "outside": outside, "allow": allow})
+        "staged": staged}), COMMIT_TABLE, {"nothing": nothing, "outside": outside, "allow": allow})
+
+
+# The settings of Git that name a file it reads beside its own, which the gate's look obeys too (written_first).
+GIT_NAMED_FILES = r"^(include(if\..*)?\.path|core\.(excludesfile|attributesfile))$"
+
+
+def written_first(runtime, payload, project, call, grants):
+    """(staged, what) where a line before the commit `call` (commit_call's) writes a file that none may write there
+    (`writes`): outside, with the `fault` that names the line and the file (COMMIT_FAULT); None where each may. The
+    gate looks before the lines run, so it would judge the old text of a file its look reads; and the commit's allow is
+    the whole call's, so it covers no write an edit of its own would not get. Refused, as COMMIT_WRITES says why:
+    judged: a protected place (edit_place: a Git directory, the ledger, an adapter's directory, an instruction file, the
+    notebook), any instruction file, Git's own files (`.gitignore`), one its settings name (GIT_NAMED_FILES), one in
+    the hooks' directory, the gate's state or its grant store, or the commit's message file (`-F`); outside: what no
+    path of the `grants` covers in the commit's work tree; held: a file a queued question holds (queued_touch)."""
+    top, here, ctx = call["top"], str(call["here"]), call["ctx"]
+    place, root = commit_place(project, call), ledger_root(project)
+    whole = lambda path: place.fold(os.path.realpath(path))  # one spelling where the file system ignores case
+    kept = [whole(path) for path in (*hook_places(here, top, ctx)[0], state_base(), grant_store())]
+    spoken = {whole(os.path.join(here, word)) for word in call["args"]}
+    settings = git_read(here, "config", "-z", "--get-regexp", GIT_NAMED_FILES, optional=True, ctx=ctx) or b""
+    named = {os.path.basename(entry.decode("utf-8", "surrogateescape").partition("\n")[2]).casefold()
+             for entry in settings.split(b"\0") if entry}
+    markers = held_markers(root)
+    for line, name, path in call["writes"]:
+        path = os.path.realpath(path)
+        base, where = os.path.basename(path).casefold(), edit_place(path, here, place, grants)[0]
+        held = {"edit": ([path], False), "shell": False, "root": root, "markers": markers}
+        why = "judged" if where == "protected" or whole(path) in spoken or inside(whole(path), kept) or base in named \
+            or instruction_name(base) or base.startswith(".git") else "outside" if where != "in-paths" else \
+            "held" if markers and queued_touch(runtime, payload, project, held)[0] != "clear" else None
+        if why:
+            return "outside", {"own": None, "uncovered": [],
+                               "fault": COMMIT_FAULT["writes"].format(line, name, COMMIT_WRITES[why])}
+    return None
+
+
+def nothing_staged(call):
+    """The refusal of a commit (commit_call's `call`) that would record nothing: COMMIT_EMPTY with the work tree the
+    gate looked at and the other one that has staged changes, if any (staged_tree); COMMIT_EMPTY_SECOND for one in the
+    project's second Git directory."""
+    if call["second"]:
+        return COMMIT_EMPTY_SECOND.format(call["top"], call["git_dir"])
+    other = staged_tree(call["top"])
+    return COMMIT_EMPTY.format(call["top"], COMMIT_EMPTY_ELSEWHERE.format(other, shlex.quote(other)) if other else "")
+
+
+def staged_tree(top):
+    """The work tree of the repository at `top`, other than that one, that has staged changes: of several the one whose
+    index changed last. None when none has, among the STAGED_TREES whose index changed last, or Git cannot say."""
+    trees = []
+    for line in (git_text(top, "worktree", "list", "--porcelain", optional=True) or "").splitlines():
+        tree = os.path.realpath(line[len("worktree "):]) if line.startswith("worktree ") else top
+        git_dir = own_git_directory(tree) if tree != top else None
+        try:
+            trees += [(os.path.getmtime(os.path.join(git_dir, "index")), tree)] if git_dir else []
+        except OSError:
+            continue  # it has no index
+    for _, tree in sorted(trees, reverse=True)[:STAGED_TREES]:
+        if git_read(tree, "diff", "--cached", "--no-relative", "--name-only", "-z", "--no-renames", optional=True):
+            return tree
+    return None
 
 
 def commit_noted(note, hit, call, found):
     """What the ledger and the look after it keep of a commit inside the grant `hit` (commit_call's `call`,
-    staged_paths' `found`): the allow, the paths it touches, the `commit` line's fields."""
+    staged_paths' `found`): the allow, the paths it touches, the files its lines write among them, the `commit` line's
+    fields."""
     top, git_dir, main, staged = call["top"], call["git_dir"], call["main"], found["staged"]
     note["allowed"] = {"kind": "commit", "id": hit, "grants": None}
-    note["touched"] = [os.path.join(top, name) for name in staged]
+    note["touched"] = [os.path.join(top, name) for name in staged] + [
+        os.path.realpath(path) for _, _, path in call["writes"]]
     note["committed"] = {"top": top, "gitDir": git_dir if call["second"] else None, "second": call["second"],
                          "own": call.get("own", top == call["root"]), "globs": found["globs"], "id": hit,
                          **({"named": found["named"]} if found.get("named") else {}),
-                         **({"merged": call["merged"]} if call["merged"] else {}), "head": found["head"]}
+                         **({"merged": call["merged"], "mains": found["mains"]} if call["merged"] else {}),
+                         "head": found["head"]}
     note["commit"] = {"repo": os.path.relpath(git_dir, main) if git_dir.startswith(main) else os.path.basename(git_dir),
                       "branch": call["branch"].removeprefix("refs/heads/"), "files": len(staged),
                       "subject": (call["message"].splitlines() or [""])[0], "id": hit}
@@ -22161,7 +22808,8 @@ def commit_noted(note, hit, call, found):
 
 def commit_call(project, payload, drafted, hit):
     """(commit-form, the commit) of a shell command as a mandate reads a commit: plain for `git commit -m <message>` or
-    `-F <file>` with a message (plain_commit; after a `git add <file>… &&`, mandate_git_command) on a branch of this
+    `-F <file>` with a message (plain_commit; after lines that only write files and a `git add <path>… &&`, and before
+    commands that only read: mandate_git_command) on a branch of this
     project's repository (its main or a linked work tree) or of its second Git directory (inside the root, not bare,
     its work tree the root, ignored by the main one), with no cherry-pick, revert or rebase under way, under a grant
     with `commit` (`hit`); and for the commit that ends a merge into a Card branch of this repository, of the default
@@ -22170,9 +22818,10 @@ def commit_call(project, payload, drafted, hit):
     /draft mandate (`drafted`). other for anything else. The commit: {here, ctx, adds, message, root, main, top,
     git_dir, second, own (it commits a protected file as its own: the second Git directory's, the tree the call runs in,
     or a Card's work tree below the ledger, which `git -C` names as well as a `cd` does), branch, merged, brought (what
-    is merged is the default branch's)}."""
-    command, cwd, adds = shell_command(payload.get("tool_input")), call_cwd(payload), []
-    here, kind, args, ctx = mandate_git_command(command, cwd, adds)
+    is merged is the default branch's), args (the commit's own), writes (what the lines before it write:
+    line_writes)}."""
+    command, cwd, adds, writes = shell_command(payload.get("tool_input")), call_cwd(payload), [], []
+    here, kind, args, ctx = mandate_git_command(command, cwd, adds, writes)
     if kind != "commit" or adds and ctx:
         return "other", None
     message = None if args == ["--no-edit"] else plain_commit(args, str(here))
@@ -22200,7 +22849,7 @@ def commit_call(project, payload, drafted, hit):
     if (git_meta / "MERGE_HEAD").exists():
         ours = not drafted and not ctx and PR_BRANCH.fullmatch(branch.removeprefix("refs/heads/"))
         merged = merged_default(str(here), git_meta) if ours else None
-        brought = merged is not None  # what main brought unchanged passes wherever it lies; a Card's branch no more
+        brought = merged is not None  # what main brought unchanged passes wherever it lies (staged_paths)
         if merged is None and ours and hit:
             merged = merged_card(str(here), git_meta)
         if merged is None:
@@ -22217,7 +22866,28 @@ def commit_call(project, payload, drafted, hit):
             return "other", None
     return "plain", {"here": here, "ctx": ctx, "adds": adds, "message": message, "root": root, "main": main,
                      "own": second or top == root or card_tree(top, main) == top and tree_card(top) is not None,
-                     "top": top, "git_dir": git_dir, "second": second, "branch": branch, "merged": merged, "brought": brought}
+                     "top": top, "git_dir": git_dir, "second": second, "branch": branch, "merged": merged,
+                     "brought": brought, "args": args, "writes": writes}
+
+
+def commit_place(project, call):
+    """The Place of the work tree a commit (commit_call's `call`) runs in."""
+    top = call["top"]
+    return Place(project if top == call["root"] or not call["own"] else project_decision(top), top)
+
+
+def directory_files(top, name, writes):
+    """The files `git add` of the directory `name` of the work tree `top` would stage, new, changed and deleted, as Git
+    lists them now without what it ignores; None where that cannot be decided: a symbolic link leads there, it holds a
+    repository of its own, or a line before the add writes in it (`writes`: line_writes)."""
+    full = os.path.join(top, name)
+    if os.path.realpath(full) != full or any(
+            inside(os.path.realpath(path).casefold(), [full.casefold()]) for _, _, path in writes):
+        return None
+    files = [file.decode("utf-8", "surrogateescape") for file in git_read(
+        top, "ls-files", "-z", "--others", "--modified", "--deleted", "--exclude-standard", "--",
+        ":(literal)" + name).split(b"\0") if file]
+    return None if any(file.endswith("/") or os.path.isdir(os.path.join(top, file)) for file in files) else files
 
 
 def exit_hooks(here, top, ctx=None, hooks=COMMIT_HOOKS, note=None):
@@ -22231,35 +22901,42 @@ def exit_hooks(here, top, ctx=None, hooks=COMMIT_HOOKS, note=None):
 
 def staged_paths(project, call, grants):
     """(staged, what) of the commit `call` (commit_call's) against the path globs of `grants`: inside when each path it
-    stages (git diff --cached), and each file a `git add` right before it stages (a file inside the work tree), is
-    covered by a glob, a protected file (the notebook, its history, an instruction or settings file) only where a grant
-    names it literally, or a Turn's covers the project's own history (covers_history), and as its own (commit_call's `own`); a merge's path staged with exactly what
-    the merged commit holds there came from main unchanged and passes ({staged, globs, head}: HEAD as it is now).
-    outside otherwise: nothing staged, a directory or a path outside the work tree added, a path that cannot be placed;
-    a protected file a grant names, staged in another work tree (`own`: that tree, which the refusal names); the staged
-    paths no glob covers, each with whether it is protected (`uncovered`, which the refusal names). `named`: the
-    protected files that passed."""
+    stages (git diff --cached), and each file a `git add` right before it stages (inside the work tree; from a directory
+    those directory_files lists), is covered by a glob, a protected file (the notebook, its history, an instruction or
+    settings file) only where a grant names it literally, or a Turn's covers the project's own history (covers_history),
+    and as its own (commit_call's `own`); a merge's path staged with exactly what main holds there (the merged commit,
+    or the newest one of main's in the Card branch it merges: default_within) came from main unchanged and passes
+    ({staged, globs, mains, head}: `mains` those commits, HEAD as it is now).
+    outside otherwise: nothing staged (`empty`, but for the end of a merge, which records one all the same); a directory
+    added whose files cannot be told (`fault`, COMMIT_FAULT's `add`); a path outside the work tree added, a path that
+    cannot be placed; a protected file a grant names, staged in another work tree (`own`: that tree, which the refusal
+    names); the staged paths no glob covers, each with whether it is protected (`uncovered`, which the refusal names).
+    `named`: the protected files that passed."""
     top, here, ctx, adds = call["top"], call["here"], call["ctx"], call["adds"]
-    merged = call["merged"] if call["brought"] else None
-    outside = {"own": None, "uncovered": []}
+    outside = {"own": None, "uncovered": [], "fault": None, "empty": False}
     staged = [name.decode("utf-8", "surrogateescape") for name in git_read(
         top, "diff", "--cached", "--no-relative", "--name-only", "-z", "--no-renames", ctx=ctx).split(b"\0") if name]
-    added = []  # what `git add` stages after this look: each a file inside this work tree
+    added = []  # what `git add` stages after this look, inside this work tree
     for path in adds:
         full = os.path.normpath(os.path.join(str(here), path))
         name = os.path.relpath(full, top).replace(os.sep, "/")
-        if os.path.isdir(full) or name == "." or name.startswith("../"):
+        if name == "." or name.startswith("../"):
             return "outside", outside
-        added.append(name)
+        files = directory_files(top, name, call["writes"]) if os.path.isdir(full) else [name]
+        if files is None:
+            return "outside", dict(outside, fault=COMMIT_FAULT["add"].format("git add " + shlex.quote(path)))
+        added += files
     staged = unique(staged + added)
     if not staged:
-        return "outside", outside
-    # A merge's path staged with exactly what the merged commit holds there came from main unchanged; one `git add`
-    # stages after this look is read as it is named.
-    unchanged = set(staged) - set(added) - {name.decode("utf-8", "surrogateescape") for name in git_read(
-        top, "diff", "--cached", "--no-relative", "--name-only", "-z", "--no-renames", merged).split(b"\0")
-        if name} if merged else set()
-    place = Place(project if top == call["root"] or not call["own"] else project_decision(top), top)
+        return "outside", dict(outside, empty=not call["merged"])
+    # A merge's path staged with exactly what main holds there, the merged commit or, for a Card's branch, the main it
+    # took in, came from main unchanged; one `git add` stages after this look is read as it is named.
+    mains = [call["merged"]] if call["brought"] else default_within(top, call["merged"]) if call["merged"] else []
+    unchanged = set(staged) - set(added) if mains else set()
+    for main in mains:
+        unchanged -= {name.decode("utf-8", "surrogateescape") for name in git_read(
+            top, "diff", "--cached", "--no-relative", "--name-only", "-z", "--no-renames", main).split(b"\0") if name}
+    place = commit_place(project, call)
     globs = [glob for record in grants for glob in record["grant"]["paths"]]
     uncovered, passed = [], []  # (staged path, protected) that no glob covers; the protected files that pass
     for name in staged:
@@ -22272,13 +22949,13 @@ def staged_paths(project, call, grants):
         if place.protected(compared):  # the notebook, its history, an instruction or settings file: named literally
             named = name in globs or any(covers_history(record, compared, place) for record in grants)
             if named and not call["own"]:
-                return "outside", {"own": top, "uncovered": []}
+                return "outside", dict(outside, own=top)
             (passed if named else uncovered).append(name if named else (name, True))
         elif not any(glob_matches(glob, parts) for glob in globs):
             uncovered.append((name, False))
     if uncovered:
-        return "outside", {"own": None, "uncovered": uncovered}
-    return "inside", {"staged": staged, "globs": globs, "named": passed,
+        return "outside", dict(outside, uncovered=uncovered)
+    return "inside", {"staged": staged, "globs": globs, "named": passed, "mains": mains,
                       "head": git_text(str(here), "rev-parse", "--verify", "--quiet", "HEAD", optional=True, ctx=ctx)}
 
 
@@ -23000,7 +23677,7 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
      "run"),
     ("card-form", ("allows", "refuses"), "a Card call from the lead in the one shape its verb takes", "card_form",
      "run"),
-    ("pr-merge", ("no", "yes"), "a pull request call that is `gh api` or `gh pr merge`", "pr_merge_call", "run"),
+    ("pr-merge", ("no", "yes"), "a pull request call that is `gh pr merge`, or a `gh api` that may write", "pr_merge_call", "run"),
     ("pr-form", ("allows", "refuses"), "a pull request call from the lead in the one shape its verb takes", "pr_form",
      "run"),
     ("turn-grant", ("none", "named"), "an active grant is a Turn's", "turn_grants", "run"),
@@ -23220,12 +23897,15 @@ def outgrown_hint(facts):
 
 
 def review_refusal_with_hint(facts):
-    """The Git review's refusal; for a protected file a grant names, staged in another work tree (commit_allow), with
+    """The Git review's refusal, or the refusal commit_allow noted in its place (`commitRefusal`: nothing is staged, or
+    what stands before the commit); for a protected file a grant names, staged in another work tree (commit_allow), with
     the hint to commit from its own work tree, or else with the staged paths no glob of the grant covers and those
     outside the /draft mandate in force (draft_git), or with the hook that keeps the commit out of the mandate, or with
     the mandate that is older than the contract (outgrown_hint)."""
     git_review = facts.answer("review")
     facts.note["rule"] = "git-review"
+    if facts.note.get("commitRefusal"):  # no Git review would let it through, or it needs none
+        return deny(facts.note.pop("commitRefusal"))
     hint = outgrown_hint(facts)
     if hint:
         return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] + hint)
@@ -23234,10 +23914,10 @@ def review_refusal_with_hint(facts):
                     OWN_TREE_HINT.format(own_tree_steps(facts.runtime, facts.note.pop("ownTree"))))
     if facts.note.pop("merging", False):
         return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] + MERGING_HINT)
-    uncovered, undrafted = facts.note.pop("uncovered", None), facts.note.pop("undrafted", None)
+    uncovered, undrafted, ends = (facts.note.pop(name, None) for name in ("uncovered", "undrafted", "ends"))
     if uncovered or undrafted:
         return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] +
-                    (uncovered_hint(uncovered) if uncovered else "") +
+                    (uncovered_hint(uncovered, merge=ends) if uncovered else "") +
                     (uncovered_hint(*undrafted) if undrafted else ""))
     if facts.note.get("hooked"):
         return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] +
@@ -25925,9 +26605,9 @@ def first_said(texts, error=None):
     return "no reason shown"
 
 
-def comment_said(words, cwd):
+def comment_said(words, cwd, sent=None):
     """(card, repo, its first line) of a `gh issue comment <n>` call (its words from gh on) whose body (--body, or a
-    --body-file read from `cwd`) is no holder line, or None."""
+    --body-file read from `cwd`, or as the call itself wrote it: `sent`, sent_out's) is no holder line, or None."""
     if words[1:3] != ["issue", "comment"]:
         return None
     options, targets, i = {}, [], 3
@@ -25951,8 +26631,7 @@ def comment_said(words, cwd):
     texts = list(options.get("--body") or [])
     for path in options.get("--body-file") or []:
         try:
-            with open(os.path.join(cwd, path), encoding="utf-8", errors="replace") as fh:
-                texts.append(fh.read(4096))
+            texts.append(body_begins(os.path.join(cwd, path), sent))
         except (OSError, ValueError):
             continue
     lines = [line.strip() for text in texts[:1] for line in text.splitlines() if line.strip()]
@@ -25990,6 +26669,7 @@ def tell_after_call(runtime, payload):
             return told
         texts, codes = response_parts(payload.get("tool_response"))
         failed = any(codes) or isinstance(payload.get("error"), str)
+        command, sent = sent_out(command)
         parts = split_segments(command) if literal_shell(command) else None
         for _, words, _ in gh_calls(command, parts)[0]:
             if words[1:3] == ["pr", "merge"] and failed:
@@ -25999,7 +26679,7 @@ def tell_after_call(runtime, payload):
             elif not failed:
                 if words[1:3] == ["issue", "comment"]:
                     note_comment(root, runtime, session, words, texts)
-                said = comment_said(words, call_cwd(payload))
+                said = comment_said(words, call_cwd(payload), sent)
                 if said:
                     tell_card_line(root, runtime, session, *said)
     except Exception:
@@ -26074,7 +26754,7 @@ def readied_next(runtime, payload, project, root, words):
     if not named:  # gh reads GH_REPO, else the work tree's
         named = gh_repository(shell_command(payload.get("tool_input")), call_cwd(payload))
     if not repo or not isinstance(named, str) or named.casefold() != repo.casefold() \
-            or repo_visibility(repo) != "PRIVATE":
+            or not visibility_fits(repo, repo_visibility(repo), notebook_file_text(project, project_root(project))):
         return []
     number = int(found[2])
     ledger_event(root, runtime, payload.get("session_id"), READIED_KIND, number=number, repo=repo)
@@ -26301,30 +26981,47 @@ def code_only_reads(nodes):
     return not any(isinstance(node, ast.Name) and node.id == "os" and id(node) not in reached for node in nodes)
 
 
-def code_acts(code):
+def code_nodes(code):
+    """The syntax nodes of the Python text `code`, or None when it does not parse. What Python would warn of in it (an
+    escape such as `"\\|"`) is not said: a hook's output is its answer alone."""
+    import ast
+    import warnings
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return list(ast.walk(ast.parse(code)))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+
+
+def code_acts(code, allows=None):
     """Why the Python text `code` may do more than read, compute and change files, as the refusal names it: the line
     and the name of an import outside CODE_MODULES and the gate's own (CODE_GATE_MODULES), of an attribute that starts a
     program or loads code (CODE_ACTS), or, in code that loads those, that runs a subcommand or writes what only the gate
     writes (CODE_GATE_ACTS), of a built-in that runs a text (CODE_RUNS), or, unless the code writes no file at all
     (code_only_reads), of a path only the gate writes (CODE_KEPT); or that it is no Python this gate parses. None when it
-    holds none: such code starts no program and runs no subcommand, whatever files it names."""
+    holds none: such code starts no program and runs no subcommand, whatever files it names. `allows`, when given, says
+    of a dotted name whether such code may import it too; code that does counts as code that may write a file."""
     import ast
-    try:
-        nodes = list(ast.walk(ast.parse(code)))
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+    nodes = code_nodes(code)
+    if nodes is None:
         return "it is no Python the gate can read"
-    reads, known = code_only_reads(nodes), CODE_MODULES | CODE_GATE_MODULES
+    known = CODE_MODULES | CODE_GATE_MODULES
     loads = {(name or "").partition(".")[0] for node in nodes for name in (
         [alias.name for alias in node.names] if isinstance(node, ast.Import) else
         [node.module] if isinstance(node, ast.ImportFrom) else [])}
     kept = CODE_GATE_ACTS if loads & CODE_GATE_MODULES else ()
+    reads = code_only_reads(nodes) and not (allows and loads - known)
+
+    def outside(name):
+        return name.partition(".")[0] not in known and not (allows and allows(name))
     for node in nodes:
         names = [alias.name for alias in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else []
         if isinstance(node, ast.ImportFrom):
-            wrong = node.module if node.level or (node.module or "").partition(".")[0] not in known else next(
+            wrong = node.module if node.level or any(outside(node.module + "." + name) for name in names) else next(
                 (name for name in names if CODE_ACTS.fullmatch(name) or name == "*" or name in kept), None)
         elif isinstance(node, ast.Import):
-            wrong = next((name for name in names if name.partition(".")[0] not in known), None)
+            wrong = next(filter(outside, names), None)
         elif isinstance(node, ast.Attribute):
             wrong = node.attr if CODE_ACTS.fullmatch(node.attr) or node.attr in kept else None
         elif isinstance(node, ast.Constant):
@@ -26336,13 +27033,89 @@ def code_acts(code):
     return None
 
 
+def project_above(folder):
+    """The top of the project that `folder` lies in: the directory above it, or itself, that holds `.git`, else the one
+    whose instruction file makes it a DDL project; None in no project."""
+    top = next((one for one in instruction_directories(folder) if os.path.exists(os.path.join(one, ".git"))), None)
+    decision = project_decision(folder) if top is None else {"ddl": False}
+    return project_root(decision) if decision["ddl"] else top
+
+
+def module_place(name, places):
+    """The file or directory that an import of the dotted `name` reads first in the directories `places`: a module or a
+    package by its first word, or by its first two where the first is a directory without `__init__.py`. None when none
+    holds it, or when it is an installed library's."""
+    first, _, rest = name.partition(".")
+    second = rest.partition(".")[0]
+    for place in places:
+        base = os.path.join(place, first)
+        tried = [base + ".py", os.path.join(base, "__init__.py")] + (
+            [os.path.join(base, second + ".py"), os.path.join(base, second, "")] if second else [])
+        found = next((os.path.realpath(path) for path in tried if os.path.exists(path)), None)
+        if found:
+            return None if {"site-packages", "dist-packages"} & set(found.split(os.sep)) else found
+    return None
+
+
+def peer_code_acts(code, places, read=()):
+    """Why the Python text `code` may do more than the Python of a Run's member may, as code_acts names it, or None.
+    Such code may also import CODE_PLAIN_MODULES, CODE_LIBRARIES and the project's own modules, which run as the
+    project's scripts do: found (module_place) in `places`, or in a directory that code which uses `sys.path` holds as a
+    string, and in a project (project_above). A module in a temporary place that belongs to none is read as `code` is
+    (`read`: those read on the way). The gate's entry is no such module. In code that imports `asyncio`, `urllib`,
+    `numpy` or `scipy`, a name that opens a connection, or reads from an address when it is given one, is such a reason
+    too (CODE_CONNECTS), and with `scipy` its `datasets`, which it fetches."""
+    import ast
+    nodes = code_nodes(code) or []
+    if any(isinstance(node, ast.Attribute) and node.attr == "path" and isinstance(node.value, ast.Name)
+           and node.value.id == "sys" for node in nodes):
+        named = [node.value for node in nodes if isinstance(node, ast.Constant) and isinstance(node.value, str)]
+        places = unique([*places, *(os.path.join(place, text) for text in named for place in places
+                                    if "\0" not in text and os.path.isdir(os.path.join(place, text)))])
+    loaded = set()  # what it imports of the standard library and the libraries, beyond what code_acts knows
+
+    def allows(name):
+        first = name.partition(".")[0]
+        if (name + ".").startswith("scipy.datasets."):
+            return False
+        if first in sys.stdlib_module_names or first in CODE_LIBRARIES:
+            loaded.add(first)
+            return first in CODE_LIBRARIES or any((name + ".").startswith(one + ".") for one in CODE_PLAIN_MODULES) \
+                and not name.startswith(("logging.handlers", "logging.config"))
+        path = None if first + ".py" in GATE_FILES else module_place(name, places)
+        if path is None or path in read or project_above(os.path.dirname(path)):
+            return path is not None
+        return inside(path, temporary_places()) and os.path.basename(path) != "__init__.py" \
+            and saved_code_acts(path, places, (*read, path)) is None
+    why = code_acts(code, allows)
+    if why or not loaded & {"asyncio", "numpy", "scipy", "urllib"}:
+        return why
+    for node in nodes:
+        names = [node.attr] if isinstance(node, ast.Attribute) else \
+            [alias.name for alias in node.names] if isinstance(node, ast.ImportFrom) else []
+        wrong = next((name for name in names if CODE_CONNECTS.fullmatch(name)
+                      or name == "datasets" and "scipy" in loaded), None)
+        if wrong:
+            return "`{}` on line {} of its code".format(shown(wrong, 40), node.lineno)
+    return None
+
+
+def saved_code_acts(path, places, read=()):
+    """peer_code_acts of the Python file at `path`, which imports from its own directory first."""
+    try:
+        code = small_file(path, CODE_BYTES).decode("utf-8")
+    except (OSError, ValueError):
+        return "it is no Python the gate can read"
+    return peer_code_acts(code, [os.path.dirname(path), *places], read)
+
+
 def code_places(code, places):
     """Why the Python text `code`, which code_acts passed, may reach what the gate's variables place: it reads the
     environment (CODE_ENVIRONMENT, as an attribute, a name or an import), or names one of `places` in a string of its
     own while it may write a file (code_only_reads). None when it does neither: a variable's name in it is then text it
     writes or compares."""
     import ast
-    nodes = list(ast.walk(ast.parse(code)))
+    nodes = code_nodes(code)
     places = () if code_only_reads(nodes) else places
     for node in nodes:
         names = [node.attr] if isinstance(node, ast.Attribute) else [node.id] if isinstance(node, ast.Name) else \
@@ -26353,6 +27126,101 @@ def code_places(code, places):
         if wrong:
             return "`{}` on line {} of its code".format(shown(wrong, 40), node.lineno)
     return None
+
+
+def code_files(code):
+    """The files the Python text `code` writes, by the names it gives them, when it does nothing but read, compute and
+    write those (code_acts, code_only_reads): each by `open(<file>, <mode>)`, `<path>.open(<mode>)`,
+    `<path>.write_text(…)` or `<path>.write_bytes(…)`, the file a string, `Path(…)`, a `/` or an `os.path.join` of such,
+    or a name that holds nothing else, from plain assignments and loops over a tuple or a list written out. None when it
+    may write, move or remove anything else, or a file cannot be told so: one the code builds, takes as an argument or
+    finds, or any after a change of directory."""
+    import ast
+    nodes = code_nodes(code)
+    if nodes is None or code_acts(code):
+        return None
+    given, placed, bound, known, files, written = {}, set(), set(), {}, [], set()
+
+    def gives(target, values):  # what a name or a tuple of names takes, value by value
+        if isinstance(target, ast.Name):
+            given.setdefault(target.id, []).extend(values)
+            placed.add(id(target))
+        elif isinstance(target, ast.Tuple) and all(
+                isinstance(value, ast.Tuple) and len(value.elts) == len(target.elts) for value in values):
+            for at, one in enumerate(target.elts):
+                gives(one, [value.elts[at] for value in values])
+
+    def paths(node):  # `Path` or `os.path.join`, which make one path of their operands, unless the code takes the name
+        name = node.id if isinstance(node, ast.Name) else ast.unparse(node) if isinstance(
+            node, ast.Attribute) and node.attr in ("Path", "join") else ""
+        first = name.partition(".")[0]
+        return name in ("Path", "pathlib.Path", "os.path.join") and first not in bound and first not in given
+
+    def texts(node):  # every text the expression may hold, or None
+        if id(node) not in known:
+            known[id(node)] = None  # one built from itself is not told
+            known[id(node)] = read(node)
+        return known[id(node)]
+
+    def read(node):
+        if isinstance(node, ast.Constant):
+            return {node.value} if isinstance(node.value, str) else None
+        if isinstance(node, ast.Name):
+            held = [None] if node.id in bound else [texts(value) for value in given.get(node.id, ())]
+            return set().union(*held) if held and None not in held else None
+        parts = [node.left, node.right] if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) else \
+            node.args if isinstance(node, ast.Call) and not node.keywords and paths(node.func) else []
+        found = {""} if parts else None
+        for part in parts:
+            more = texts(part)
+            if more is None or len(found) * len(more) > CODE_FILES:
+                return None
+            found = {os.path.join(one, other) for one in found for other in more}
+        return found
+    for node in nodes:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                gives(target, [node.value])
+        elif isinstance(node, (ast.For, ast.comprehension)) and isinstance(node.iter, (ast.Tuple, ast.List)):
+            gives(node.target, node.iter.elts)
+    for node in nodes:
+        names = [alias.name for alias in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else []
+        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load) and id(node) not in placed:
+            bound.add(node.id)
+        elif names:
+            module = node.module if isinstance(node, ast.ImportFrom) else None
+            if CODE_GATE_MODULES & {(module or name).partition(".")[0] for name in names} or "chdir" in names:
+                return None
+            known_as = ((None, "os"), (None, "os.path"), (None, "pathlib"), ("pathlib", "Path"))
+            bound |= {alias.asname or alias.name.partition(".")[0] for alias in node.names
+                      if alias.asname or (module, alias.name) not in known_as}
+        elif not isinstance(node, (ast.alias, ast.keyword)):  # a function, an argument, an exception, a pattern
+            bound |= {name for name in (getattr(node, field, None) for field in ("name", "arg", "rest"))
+                      if isinstance(name, str)}
+    for node in nodes:
+        func = node.func if isinstance(node, ast.Call) else None
+        name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
+        if name not in ("open", "write_text", "write_bytes"):
+            continue
+        bare, target = isinstance(func, ast.Name), None if isinstance(func, ast.Name) else func.value
+        if name == "open":
+            mode = [word.value for word in node.keywords if word.arg == "mode"] or node.args[1 if bare else 0:][:1]
+            if not mode or isinstance(mode[0], ast.Constant) and CODE_READ_MODE.fullmatch(str(mode[0].value)):
+                continue  # it reads, or code_only_reads says it does not
+            if any(word.arg not in ("mode", "encoding", "newline", "errors", "buffering") for word in node.keywords):
+                return None
+            target = node.args[0] if bare and node.args else target
+        named = texts(target) if target is not None else None
+        if named is None:
+            return None
+        files += sorted(named)
+        written.add(id(func))
+    if any(isinstance(node, ast.Attribute) and (not isinstance(node.ctx, ast.Load) or node.attr == "chdir"
+                                                or paths(node.value))
+           or isinstance(node, ast.Name) and node.id in ("setattr", "delattr") for node in nodes) \
+            or not code_only_reads([node for node in nodes if id(node) not in written]):
+        return None
+    return unique(files)
 
 
 def edit_code_out(command, acts=code_acts):
@@ -26414,6 +27282,87 @@ def short_code_out(command, acts):
         lambda found: found[0] if "\n" in found[0] else read(found), text))
 
 
+def python_places(command, cwd):
+    """The directories where Python that `command` runs from `cwd` finds the project's modules: `cwd` and each one that
+    a literal `cd` moves to, the top of the project above each (project_above) and its `src`, and those that a literal
+    `PYTHONPATH` names."""
+    text, cwds = heredoc_bodies_out(command)[0], [os.path.realpath(cwd)]
+    for raw in (split_segments(text) or ([],))[0]:
+        moved = re.fullmatch(r"\s*cd[ \t]+([\"']?)([^\"'$`*?\\]+)\1\s*", raw)
+        if moved:
+            cwds = unique(cwds + [os.path.realpath(os.path.join(where, moved[2].strip())) for where in cwds])
+    tops = [top for top in map(project_above, cwds) if top]
+    given = [path for found in re.finditer(r"(?<![\w$])PYTHONPATH=([\"']?)([^\s\"'$`;&|]+)\1", text)
+             for path in found[2].split(":") if path]
+    return unique(cwds + [path for top in tops for path in (top, os.path.join(top, "src"))]
+                  + [os.path.join(where, path) for path in given for where in cwds])
+
+
+def peer_code_out(command, cwd):
+    """(text, ran, written) of a member's command: the command without the Python it hands over that does no more than a
+    member's may (peer_code_acts), whichever way: by `-c` (CODE_STAND_IN stands for the code), on Python's input from a
+    here-document, or written to a `.py` file that nothing but Python runs (edit_code_out). `ran` is why another piece
+    that Python runs there does more: one of the first two ways, or a script saved before (saved_script_acts);
+    `written` why a piece does that the command writes to a file, which it may run or not. None where there is none.
+    Code whose text the shell may change is not read, and stays."""
+    places, whys = python_places(command, cwd), []
+
+    def harms(code):
+        why = peer_code_acts(code, places)
+        if why:
+            whys.append(why)
+        return why
+
+    def codes_out(text):  # each `-c` outside quotes; the number of lines stays
+        ends, out = [], []
+        parts = split_segments(text, ends)
+        for raw, masked, end in zip(*parts, ends) if parts else ():
+            def read(found, raw=raw, masked=masked):
+                words = slice(found.start(), found.start("code"))
+                if raw[words] != masked[words] or harms(shell_split(found["code"])[0]):
+                    return found[0]
+                return found["python"] + " " + CODE_STAND_IN + "\n" * found[0].count("\n")
+            out.append(CARRIED_CODE.sub(read, raw) + (end or ""))
+        return "".join(out) if parts else text
+    seen, lines = [], command.split("\n")
+    if heredoc_bodies_out(command, seen=seen)[1]:
+        for at, one, body, after in reversed(seen):
+            line, code = lines[at], [text.lstrip("\t") if one[1] else text for text in lines[body:after - 1]]
+            if sum(1 for other in seen if other[0] == at) > 1 or not one[2] and re.search(r"[$`\\]", "\n".join(code)):
+                continue
+            run = CARRIED_INPUT.fullmatch((split_segments(line[:one.start()]) or ([""],))[0][-1])
+            if run and (run["given"] or not re.sub(r"\d?>&?\s*\S+", "", run["words"]).strip()) \
+                    and not harms("\n".join(code)):
+                lines[at] = line[:one.start()] + line[one.end():]
+                del lines[body:after]
+    text = beside_bodies("\n".join(lines), codes_out)
+    ran = whys[0] if whys else None
+    text, written = edit_code_out(text, harms)
+    return text, ran or saved_script_acts(text, cwd, places), written
+
+
+def saved_script_acts(command, cwd, places):
+    """Why a script that a literal command gives to Python does more than a member's Python may (saved_code_acts), of
+    those saved in a temporary place that belongs to no project; None when none does. The project's own scripts run as
+    its functions do, and what the command itself writes to a file is not yet there to read."""
+    head, cwds = heredoc_head(command), [os.path.realpath(cwd)]
+    for words in shell_words(re.sub(r"[*?]", "x", command if head is None else head)) or []:
+        words = strip_redirect_tokens(words)
+        if words[:1] == ["cd"] and len(words) == 2:
+            cwds = unique(cwds + [os.path.realpath(os.path.join(where, words[1])) for where in cwds])
+        words = words[command_position(words) or 0:]
+        at = script_index(words)
+        if not at or not re.fullmatch(r"python(?:3(?:\.\d+)?)?", os.path.basename(words[0])) \
+                or re.search(r">\s*[\"']?" + re.escape(words[at]) + r"(?![\w./-])", command):
+            continue
+        for path in unique(os.path.realpath(os.path.join(where, words[at])) for where in cwds):
+            if os.path.isfile(path) and inside(path, temporary_places()) and not project_above(os.path.dirname(path)):
+                why = saved_code_acts(path, places)
+                if why:
+                    return why
+    return None
+
+
 def body_target(command, seen, one):
     """The path the here-document `one` (heredoc_bodies_out's `seen`) of `command` is written to and nothing else takes
     it: `cat` or `tee` alone before its operator, one file named literally, one here-document on its line, and no
@@ -26459,6 +27408,92 @@ def kept_text_out(command):
                 word for word in words if os.path.basename(target) in word or re.search(r"[$`*?\[]", word)]):
             del lines[body:after - 1]
     return "\n".join(lines)
+
+
+# A segment of sent_out's that writes a body: `cat` with one quoted here-document and one file by its whole path.
+BODY_WRITE = _Pattern("BODY_WRITE", r"""\s*cat\s*(?:>\s*(?P<a>["']?)(?P<first>/[\w./:=@%+,~-]+)(?P=a)\s*<<\s*(?P<b>["'])\w+(?P=b)"""
+                                    r"""|<<\s*(?P<c>["'])\w+(?P=c)\s*>\s*(?P<d>["']?)(?P<last>/[\w./:=@%+,~-]+)(?P=d))\s*""")
+
+
+def sent_out(command, placed=None):
+    """(text, sent) of a shell command that writes the body of a `gh` call and sends it in one go: the command without
+    those writes, and what each of the files they write then holds, by its real path. Such a command, all of it: first
+    the writes, each `cat > <file> <<'DELIM'` a line's last command that nothing pipes, backgrounds or makes
+    conditional, its file a whole path in the temporary directory (temporary_places), outside the project whose Place
+    `placed()` gives when it is given (a file there is judged as any write is), that no other one writes; then
+    `gh` calls on Cards or pull requests in literal words (gh_plain), each file the `--body-file` of one, beside
+    nothing but commands that only read (segment_is_read_only) and move no directory, no output going to a file. A
+    variable the command sets once for these paths is read as its value (set_once_out), its assignment left out too.
+    The command as it stands and no files for any other: the gate then knows no text of a file the call may have
+    changed."""
+    asis = command, {}
+    if "<<" not in command or "--body-file" not in command or not GH_WORD.search(command):
+        return asis
+    seen, ends, lines = [], [], command.split("\n")
+    rest, readable = heredoc_bodies_out(command, seen=seen)
+    parts, places = split_segments(set_once_out(rest), ends) if readable else None, temporary_places()
+    if not parts or "&" in ends or CALL_CHANGERS.search("".join(
+            masked + (end or "") for masked, end in zip(parts[1], ends))):
+        return asis
+    kept, sent, folded, named, before = [], {}, set(), set(), None
+    for raw, masked, end in zip(*parts, ends):
+        if not raw.strip():
+            continue
+        write = BODY_WRITE.fullmatch(raw)
+        if write:
+            at = len(sent)
+            place = os.path.realpath(write["first"] or write["last"])
+            if kept or at == len(seen) or end != "\n" or before not in (None, ";", "\n") \
+                    or not inside(place, places) or place.casefold() in folded \
+                    or placed and placed().locate(place)[1] is not None:
+                return asis
+            sent[place] = "".join(line + "\n" for line in lines[seen[at][2]:seen[at][3] - 1])
+            folded.add(place.casefold())
+            before = end
+            continue
+        try:
+            words = shell_split(raw) if literal_shell(raw) else []
+        except ValueError:
+            return asis
+        if not words:
+            return asis
+        if not kept and all(ASSIGNMENT.match(word) for word in words):
+            # Only a variable the command reads is a path's folder; another may be one that gh reads.
+            if end not in (";", "\n", "&&") or not all(
+                    re.search(r"\$\{?" + word.partition("=")[0] + r"(?!\w)", rest) for word in words):
+                return asis
+            before = ";" if before in (None, ";", "\n") else before
+            continue
+        call = gh_plain(strip_redirect_tokens(words))
+        if call and gh_kind(call) in ("card", "pr", "merge") and redirects_are_harmless(raw, masked):
+            for option, value in zip(call, call[1:] + [""]):
+                name, equal, given = option.partition("=")
+                value = given if equal else value
+                if name == "--body-file" and value.startswith("/"):
+                    named.add(os.path.realpath(value))
+        elif words[0] == "cd" or not segment_is_read_only(raw, masked):
+            return asis
+        kept.append(raw + (end or ""))
+        before = end
+    if len(sent) != len(seen) or not sent or not set(sent) <= named:
+        return asis
+    return "".join(kept), sent
+
+
+def body_sent(path, sent, limit):
+    """The text of the body file at `path` as the call sends it: what the call itself writes there (`sent`: sent_out),
+    else the file's (small_file, at most `limit` bytes; its OSError or ValueError)."""
+    written = (sent or {}).get(os.path.realpath(path))
+    return written if written is not None else small_file(path, limit).decode("utf-8", "replace")
+
+
+def body_begins(path, sent):
+    """The first 4,096 characters of that text, however long the file is (its OSError or ValueError)."""
+    written = (sent or {}).get(os.path.realpath(path))
+    if written is not None:
+        return written[:4096]
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        return fh.read(4096)
 
 
 def runs_unseen(argv, command):
@@ -26817,7 +27852,7 @@ def writes_nothing(text):
 
 def gh_views(text):
     """True when the shell text is literal and one pipeline of `gh issue` or `gh pr` calls that only read (gh_reads,
-    none that opens the browser) and of readers (only_reads), with no redirect into a file."""
+    none that opens the browser), of `gh api` reads (gh_kind) and of readers (only_reads), with no redirect into a file."""
     parts = split_segments(text) if literal_shell(text) else None
     for raw, masked in zip(*parts) if parts else ():
         try:
@@ -26825,8 +27860,8 @@ def gh_views(text):
         except ValueError:
             return False
         if not redirects_are_harmless(raw, masked) or network_redirect(raw, masked) or not (
-                words[:1] == ["gh"] and words[1:2] in (["issue"], ["pr"]) and gh_reads(words)
-                and not {"--web", "-w"} & set(words) or only_reads(raw)):
+                words[:1] == ["gh"] and (gh_kind(words) == "api" or words[1:2] in (["issue"], ["pr"]) and gh_reads(words)
+                                         and not {"--web", "-w"} & set(words)) or only_reads(raw)):
             return False
     return bool(parts)
 
@@ -26877,7 +27912,8 @@ def reads_apart(text, named):
 
 def turn_record_call(command, runtime, payload):
     """(turn-record, the refusals) of a shell command's calls of the gate's `turn`, read where they stand (past each
-    literal `cd`, and in the commands of keep): child-opens when the first it refuses is `turn open` in a child agent
+    literal `cd`, and in the commands of keep): child-opens when the first it refuses is `turn open` or `turn
+    contract` in a child agent
     (TURN_OPEN_CHILD: it may make its conversation the Turn's lead); not-the-lead when it is a call that records a
     Turn's events (card, begin, version, verdict, again, review, finding) from a conversation that is not that Turn's
     current lead, or the head, review and findings (STAGE_RECORDS) of a Run that is no Turn from one that is not its
@@ -26897,7 +27933,7 @@ def turn_record_call(command, runtime, payload):
         words, moved = launcher_words(words, i)  # `--cwd DIR` runs the call in DIR (launcher_cwd)
         if i is None or words[i + 1:i + 2] != ["turn"]:
             return False
-        if words[i + 2:i + 3] == ["open"] and payload.get("agent_id") \
+        if words[i + 2:i + 3] in (["open"], ["contract"]) and payload.get("agent_id") \
                 and any(is_gate_file(words[i], where) for where in cwds):
             refused.append(("turn-open-child", None, TURN_OPEN_CHILD))
             return True
@@ -27153,8 +28189,9 @@ def peer_guard(runtime, payload, project, note):
         found = member(facts)[0]
         note.update(rule="lead-only", id=found["run"])
         leaves = facts["membership"] == "peer" and not payload.get("agent_id")  # a runner's worker does not
+        why = facts.answer("call-kind")  # what its Python does, when that is the reason
         return deny(LEAD_ONLY.format(found["run"], facts.answer("run-lead"), found["peer"]) +
-                    (LEAVE_HINT.format(found["run"]) if leaves else ""))
+                    (LEAVE_HINT.format(found["run"]) if leaves else "") + (PEER_CARRIED.format(why) if why else ""))
     return table_decision(Facts(runtime, payload, project, note, readers={
         "turn-event": lambda f: as_refusal(turn_event_guard(command, runtime, payload, note)),
         "watch-event": lambda f: as_refusal(watch_call_guard(command, runtime, payload, note)),
@@ -27291,12 +28328,13 @@ def peer_mail_as(segments, member, peers, payload, project):
 
 
 def peer_call_kind(runtime, payload, shell, command):
-    """(call-kind, None) of a call as a Run's rules for a peer that is not the lead read it: question for a native
+    """(call-kind, why) of a call as a Run's rules for a peer that is not the lead read it: question for a native
     question or ExitPlanMode; outward for an MCP, connector or outward tool, and a shell command that leaves the
-    machine; git-write, preparation and worker-start for a shell command that writes Git, prepares a report or a Git
-    review, or starts a worker (`claude -p`, `codex exec`, the runner), read in that order; unread for a shell command
-    the gate cannot read, and when reading fails; other for any other call, a command that only reads first
-    (writes_nothing)."""
+    machine or whose Python may, whichever way the command hands it over (peer_code_out); git-write, preparation and
+    worker-start for a shell command that writes Git, prepares a report or a Git review, or starts a worker (`claude
+    -p`, `codex exec`, the runner), read in that order; unread for a shell command the gate cannot read, and when
+    reading fails; other for any other call, a command that only reads first (writes_nothing). `why`: what the
+    command's Python does more than a member's may, as the refusal names it; None when it does no more."""
     tool = payload.get("tool_name")
     try:
         if tool in QUESTION_TOOLS.get(runtime, set()) or tool == "ExitPlanMode":
@@ -27309,16 +28347,17 @@ def peer_call_kind(runtime, payload, shell, command):
             return "unread", None
         if writes_nothing(command):
             return "other", None  # a search or a listing, whatever words it looks for
-        command = edit_code_out(command)[0]  # Python that only reads and changes files records and sends nothing
+        command, ran, written = peer_code_out(command, call_cwd(payload))
+        why = ran or written
         if visible_git_write(command):
-            return "git-write", None
+            return "git-write", why
         if prepares(command):
-            return "preparation", None
+            return "preparation", why
         if starts_workers(command):
-            return "worker-start", None
-        if leaves_machine(command, call_cwd(payload)):
-            return "outward", None
-        return "other", None
+            return "worker-start", why
+        if ran or leaves_machine(command, call_cwd(payload)):
+            return "outward", why
+        return "other", None  # a script the command only writes sends nothing, whatever it holds
     except Exception:
         return "unread", None
 
@@ -27465,9 +28504,10 @@ def look_after_commit(runtime, payload):
             against = [checked["head"], commit] if ends else ["--no-commit-id", "-m", "--root", commit]
             names = [name.decode("utf-8", "surrogateescape") for name in git_read(
                 top, "diff-tree", "--name-only", "-r", "-z", *against, ctx=ctx).split(b"\0") if name]
-            if ends:  # a path the merge holds as the merged commit does came from main unchanged (commit_allow)
+            # A path the merge holds as the merged commit does, or as the main in it does, is no change of the merge's.
+            for one in unique([checked["merged"], *checked.get("mains", ())]) if ends else ():
                 names = set(names) & {name.decode("utf-8", "surrogateescape") for name in git_read(
-                    top, "diff-tree", "--name-only", "-r", "-z", checked["merged"], commit, ctx=ctx).split(b"\0") if name}
+                    top, "diff-tree", "--name-only", "-r", "-z", one, commit, ctx=ctx).split(b"\0") if name}
             outside = set()
             for name in names:
                 compared = place.locate(os.path.normpath(os.path.join(top, name)))[1]
@@ -27597,6 +28637,53 @@ def confirmed_decision(runtime, payload, project, note):
         return "failed", None
 
 
+# A turn that ends by asking the person in prose leaves no choice on record: what they say next may be read as an
+# answer it is not (a question back, the ways listed again, a number that counts something else). The turn's end keeps
+# a file for it, and the person's next prompt brings the conversation one line about it. Nothing is refused: a plain
+# instruction, which is the usual reply, goes ahead, and so does every question that prose may ask ("What are we making?").
+PROSE_ASKED = ".asked-in-prose"
+PROSE_QUESTION = _Pattern("PROSE_QUESTION", r"(?:[?？]|(?:です|ます|でしょう|ません|ました)か[。.]?)[\s\"'”’)\]」』）*_`]*\Z")
+PROSE_TOLD = ("DDL: you asked in prose, so no choice is on record. If this message plainly says what to do, "
+              "do it. If it asks back, lists the ways to go, or answers by a number or a place that could mean "
+              "something else, it decides nothing: change and send nothing, and ask with a prepared question "
+              "(Approval) whose options name each thing.")
+
+
+def asks_in_prose(message):
+    """True when the message that ends a turn closes by asking (PROSE_QUESTION at its end, code blocks aside) and holds
+    no decision report, whose own question is asked with the host's choice."""
+    return isinstance(message, str) and not has_report(message) and PROSE_QUESTION.search(
+        re.sub(r"(?s)```.*?(?:```|\Z)", "", message)) is not None
+
+
+def note_prose_question(payload, closed):
+    """Keep the file that says a turn ended by asking in prose (asks_in_prose), until the person's next prompt takes it
+    (prose_told): a later turn that a worker's notice began, and that asks nothing, leaves it. A report that waits for
+    its answer (`closed`) takes it away, since that question is asked with the host's choice; a worker's turn does
+    nothing."""
+    if payload.get("agent_id") or not isinstance(payload.get("session_id"), str):
+        return
+    path = session_file(payload["session_id"], PROSE_ASKED)
+    if not closed and asks_in_prose(payload.get("last_assistant_message")):
+        path.write_text(str(time.time()))
+    elif closed:
+        path.unlink(missing_ok=True)
+
+
+def prose_told(runtime, payload, root, answered):
+    """PROSE_TOLD for the person's prompt after a turn that ended by asking in prose, once, with an `asked-in-prose`
+    ledger line; None without one, for a command they typed, which says plainly what to do, and for the submitted
+    answer of a prepared question (`answered`)."""
+    path = session_file(payload.get("session_id"), PROSE_ASKED)
+    if not path.exists():
+        return None
+    path.unlink(missing_ok=True)
+    if answered or re.match(r"\s*(?:[/$][a-z]|<command-)", str(payload.get("prompt") or "")):
+        return None
+    ledger_event(root, runtime, payload.get("session_id"), "asked-in-prose")
+    return PROSE_TOLD
+
+
 def handle_stop(runtime, payload):
     project = session_project(payload)
     if not project["ddl"]:
@@ -27614,6 +28701,10 @@ def handle_stop(runtime, payload):
         # with the pitches that are all it waits on, so that their answers end it though the record cannot be read
         marker_path(payload.get("session_id")).write_text(
             " ".join([str(time.time()), *waited_pitches(runtime, payload)]))
+    try:  # a question in prose is remembered for the prompt that follows it
+        note_prose_question(payload, closed)
+    except Exception:
+        pass
     try:  # the fallback for an answer no tool call has seen: the turn can end right after it
         root = ledger_root(project) if closed or os.path.exists(asked_marker(payload.get("session_id"))) else None
         if closed:
@@ -27969,7 +29060,11 @@ def handle_user_prompt_submit(runtime, payload):
         left = leave_typed(runtime, payload, project)
     except Exception:
         left = None
-    said = [text for text in (OLDER_SAY.format(older) if older else None, left, reask) if text]
+    try:  # what follows a question asked in prose may be no answer to it
+        prose = prose_told(runtime, payload, ledger_root(project), matching_submission)
+    except Exception:
+        prose = None
+    said = [text for text in (OLDER_SAY.format(older) if older else None, left, reask, prose) if text]
     if said:
         return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n\n".join(said)}}
     return None
@@ -28742,7 +29837,7 @@ def hook_version():
 
 DDL_SOURCE = (("tools", "ddl_gate_core.py"), ("tools", "build.py"))  # what DDL's own source repository holds
 BEHIND_TEXT = {"en": "This machine's DDL is {0} commits behind main; fixes not yet released: {0}",
-               "ja": "このマシンの DDL は main より {0} コミット古い（まだリリースされていない直し）"}
+               "ja": "このマシンのDDLはmainより{0}コミット遅れています（未リリースの修正があります）"}
 
 
 def behind_line(root, language="en"):
@@ -28961,8 +30056,16 @@ def handle_session_start(runtime, payload):
     parts, source = [], payload.get("source")
     if source in ("compact", "resume", "fork", "clear"):
         now = str(time.time())
-        session_file(payload.get("session_id"), ".git-epoch").write_text(now)
-        session_file(payload.get("session_id"), ".session-epoch").write_text(now)  # no later prompt's epoch hides it
+        if source == "compact":
+            try:  # an answer given just before it, which no tool call has seen, is recorded before its question retires
+                observe_answers(runtime, payload, ledger_root(project))
+            except Exception:
+                pass
+            with open(session_file(payload.get("session_id"), ".compactions"), "a", encoding="utf-8") as fh:
+                fh.write(now + "\n")  # apart from the epochs: it voids no preparation answered before it
+        else:
+            session_file(payload.get("session_id"), ".git-epoch").write_text(now)
+            session_file(payload.get("session_id"), ".session-epoch").write_text(now)  # no later prompt's hides it
         disarm(payload.get("session_id"))  # the asked report now predates the epoch; a recorded grant stays
     try:
         # The conversation record's path, for `context --session` and `--run`; one the ledger would cut is left out.
@@ -29529,46 +30632,47 @@ SONATA_TEXT = {
                     "again.",
            "changed": "Not recorded: these files changed after it was shown: {}. Run show again.",
            "recorded": "Recorded {} on {}: {}, \"{}\".", "files": lambda n: counted(n, "file")},
-    "ja": {"codex": "この呼び出しはCodexの会話のためのもので、ここでは会話が名指されていません。何もしていません。"
+    "ja": {"codex": "この呼び出しはCodexの会話で使うものですが、ここではCodexの会話を特定できないため、何も実行していません。"
                     "Claudeでは、Gitの確認とコミットはこれまでどおりです。",
-           "sonata": "この呼び出しはSonataで動くプロジェクトのためのものです。何もしていません。",
-           "failed": "検査が落ちたので（どれが落ち、出力がどこにあるかは上の行にあります）、記録する中身は見せていません。"
-                     "直してから、もう一度 show を打ちます。",
-           "not run": "走らなかった検査があるので（どれか、なぜかは上の行にあります）、記録する中身は見せていません。"
-                      "走るようにしてから、もう一度 show を打ちます。",
-           "staged": "{}。Gitのステージングエリアにある {} の変更は、最後のコミットにも作業ツリーにもありません。コミッ"
-                     "トは各ファイルを作業ツリーのいまの中身で記録するので、その変更は失われます。どちらを残すかを決め"
-                     "てから（ファイルに戻すか、ステージングエリアから外すか）、もう一度 show を打ちます。",
-           "staged by": ("見せていません", "記録していません"),
-           "unrefreshed": "コミットはできましたが、Gitのステージングエリアを新しくできませんでした（{}）。Gitが記録"
-                          "したファイルを変わったものとして示すことがあります。新しくするには、次を打ちます: "
-                          "git reset -q（ファイルは変わりません）。",
-           "unchanged": "記録するものはありません。作業ツリーは {} の最後のコミットと同じです。",
-           "ask": "この問いを、最後の行の依頼のまま質問のツールで聞きます。答えが OK なら、はじめからサンドボックス"
-                  "の外で（sandbox_permissions は require_escalated。サンドボックスの中ではGitに書けず、外でも人にはもう聞か"
-                  "れません）、次だけを打ちます: {}",
-           "unknown": "{} は、このゲートが用意したGitの確認ではありません。何も記録していません。",
-           "not shown": "{} は、show が用意したGitの確認ではありません。何も記録していません。",
-           "no record": "記録していません。ゲートがこの会話の記録を知らないので、答えを読めません。",
-           "say more": "記録していません。{} への答えは「{}」でした。直したいことを聞き、直したあとでもう一度見せます。",
-           "no ok": "記録していません。この会話の最新の答えが {} への OK ではありません（{}）。",
-           "other": "記録していません。この会話の最新の答えは {} への OK で、{} へのものではありません。",
-           "moved": "記録していません。作業ツリーはいま {} の {} にあり、見せたときの {} の {} ではありません。"
-                    "もう一度 show を打ちます。",
-           "changed": "記録していません。見せたあとで、次のファイルが変わりました: {}。もう一度 show を打ちます。",
-           "recorded": "{0} を {1} に記録しました（{2}、「{3}」）。", "files": "{} ファイル".format}}
+           "sonata": "この呼び出しはSonataで進めるプロジェクト用のため、何も実行していません。",
+           "failed": "チェックが失敗したため、コミットの内容は表示していません（失敗したチェックと出力の場所は上の行にあります）。"
+                     "修正してから、もう一度showを実行してください。",
+           "not run": "実行できなかったチェックがあるため、コミットの内容は表示していません（どのチェックかとその理由は上の行に"
+                      "あります）。実行できるようにしてから、もう一度showを実行してください。",
+           "staged": "{}。Gitのステージングエリアにある{}の変更は、最後のコミットにもワークツリーにもありません。コミットには"
+                     "ワークツリーの現在の内容が記録されるため、その変更は失われます。どちらを残すかを決め（ファイルに戻すか、"
+                     "ステージングエリアから外す）、もう一度showを実行してください。",
+           "staged by": ("表示していません", "記録していません"),
+           "unrefreshed": "コミットは作成しましたが、Gitのステージングエリアを更新できませんでした（{}）。記録済みのファイルが"
+                          "変更ありと表示されることがあります。更新するには、次を実行してください: "
+                          "git reset -q（ファイルは変更されません）。",
+           "unchanged": "ワークツリーは{}の最後のコミットと同じで、記録するものはありません。",
+           "ask": "最後の行のリクエストを変えずに、この質問を質問ツールで聞いてください。回答がOKなら、最初からサンドボックス"
+                  "の外で（sandbox_permissionsはrequire_escalated。サンドボックスの中ではGitに書き込めず、外でも権限の確認は"
+                  "もう表示されません）、次のコマンドだけを実行してください: {}",
+           "unknown": "{}はこのゲートが用意したGitの確認ではないため、何も記録していません。",
+           "not shown": "{}はshowが用意したGitの確認ではないため、何も記録していません。",
+           "no record": "記録していません。ゲートがこの会話の記録を見つけられないため、回答を読み取れません。",
+           "say more": "記録していません。{}への回答は「{}」でした。直してほしいことを聞き、修正してから、もう一度表示してください。",
+           "no ok": "記録していません。この会話の最新の回答は{}へのOKではありません（{}）。",
+           "other": "記録していません。この会話の最新の回答は{}へのOKで、{}への回答ではありません。",
+           "moved": "記録していません。ワークツリーは現在{}の{}にあり、表示したときの{}の{}とは異なります。"
+                    "もう一度showを実行してください。",
+           "changed": "記録していません。表示したあとに次のファイルが変更されました: {}。もう一度showを実行してください。",
+           "recorded": "{0}を{1}に記録しました（{2}、「{3}」）。", "files": "{}ファイル".format}}
 # What a plain `git commit` runs or adds and record, which makes the commit itself, does not (record_skips): the
 # question's consequence line, the report and record's own lines say it (skips_phrase), since a hook may be a check.
 RECORD_HOOKS = ("pre-commit", "prepare-commit-msg", "commit-msg", "post-commit")
-SKIPS_PHRASE = {"ja": ("この記録ではプロジェクトのコミットのフック（{}）が走らない", "この記録には設定の署名が付かない", "。"),
+SKIPS_PHRASE = {"ja": ("このコミットではプロジェクトのコミットフック（{}）が実行されない",
+                       "このコミットにはGitの設定にある署名が付かない", "。"),
                 "en": ("the project's commit hooks ({}) do not run for it", "it gets no signature, which the Git settings "
                        "ask for", "; ")}
 # What the question's consequence line (since_phrase) and the report (since_lines) say of a commit shown again.
-SINCE_PHRASE = {"ja": ("。前に見せたものから変わったもの: {}", "。前に見せたものから変わっていない",
-                       ("加わったファイル {}", "外れたファイル {}", "変わったファイル {}", "メッセージ"), "、"),
+SINCE_PHRASE = {"ja": ("。前回の表示からの変更: {}", "。前回の表示から変更なし",
+                       ("追加{}ファイル", "削除{}ファイル", "変更{}ファイル", "メッセージ"), "、"),
                 "en": ("; since the review shown before: {}", "; nothing changed since the review shown before",
                        ("{} added", "{} removed", "{} changed", "a new message"), ", ")}
-SINCE_LINES = {"ja": ("前に見せた確認 {} との違い:", "加わった", "外れた", "変わった", "メッセージが変わった", "変わっていない"),
+SINCE_LINES = {"ja": ("前回表示した確認{}からの変更:", "追加", "削除", "変更", "メッセージを変更", "変更なし"),
                "en": ("Since the review shown before ({}):", "added", "removed", "changed", "The message changed",
                       "Nothing changed")}
 
@@ -29600,9 +30704,9 @@ def shown_reason(checks, ja):
     """The recommendation of a commit show prepared, with its reason: how many checks the project names (`checks`), all
     of which passed just before, and that only the listed files go in."""
     if not checks:
-        return ("記録する。入るのは全文に並べたファイルだけである（このプロジェクトに決まった検査は無い）" if ja else
+        return ("記録する。コミットに入るのは、全文に記載したファイルだけ（このプロジェクトにはチェックの指定がない）" if ja else
                 "Record it: only the files listed in the report go in (this project names no check)")
-    return ("記録する。プロジェクトの検査{}件はすべて通り、入るのは全文に並べたファイルだけである".format(checks) if ja else
+    return ("記録する。プロジェクトのチェック{}件はすべて合格。コミットに入るのは、全文に記載したファイルだけ".format(checks) if ja else
             "Record it: {} of the project passed, and only the files listed in the report go in".format(
                 counted(checks, "check")))
 

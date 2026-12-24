@@ -27,7 +27,7 @@ A command run from a user-level install follows the project's own copy when one 
 2. Read the project's guidance file when it is not already in context (the host loads `AGENTS.md` for Codex, and `CLAUDE.md` or `.claude/CLAUDE.md` for Claude Code, at session start), and any applicable command overlay.
 3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, read that section's body in the original (Notebook).
 4. Extract the `## Turn` contract (its Watch line) and `## GitHub` (Notebook)
-5. If no `design.md` exists, or it has no `## Turn` → refuse in one line ("Write the Turn contract with `/draft` first")
+5. No `## Turn` → go on: `watch open` adds Symphony's usual one
 
 Read the Turn operation before opening or closing: the Watch's rules are there.
 
@@ -40,8 +40,8 @@ Only the principal's typed `/watch` runs this phase; a scheduled wake, mail or a
 1. `/watch close`: run the gate's `watch close`; the notice is what it prints (closed, or the conversation that opened it); the rest does not apply.
 2. A Watch already open, here or in another conversation, or this conversation in the middle of a Draft or a Stage (the gate's `conversations` lines, or `watch open` refusing): the notice says it, naming the conversation and expiry or the unfinished work; nothing opens.
 3. A Watch mandate this conversation asked, still in force: run the gate's `watch open --projects …` without asking; the notice is what it prints.
-4. Otherwise run the gate's `watch open` without `--projects`, which prints what the question names: for DDL's Watch the candidates (or those named after `/watch`), for any other this project alone. What it says is missing (`## Turn`, `## GitHub`, Symphony), or another project named there, is the notice, in one line; nothing opens.
-5. Prepare the Watch mandate (Turn): a plan-kind report (Approval Formats) whose `grant` has the class `card` alone, no paths, 7 days at most.
+4. Otherwise run the gate's `watch open` without `--projects`, which prints what the question names: for DDL's Watch the candidates (or those named after `/watch`), for any other this project alone. At its line on a repository, ask it (Approval), run `turn contract --repository <owner>/<repo>` (`--internal` if chosen), then this again. Anything else missing, or another project named there, is the notice, in one line; nothing opens.
+5. Prepare the Watch mandate (Turn): a plan-kind report whose `grant` has the class `card` alone, no paths, 7 days at most.
 
 +++DETECT:
   D1: Opened Unbidden — `watch open --projects` ran without the principal's typed `/watch` or Open to its question

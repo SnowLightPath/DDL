@@ -56,4 +56,4 @@ A worker's longer report by mail:
 
 ## Implementation
 
-The host's implementation, [{Host}](hosts/{host}/flow.md), is folded in below once installed.
+The host's implementation, [{Host}](../hosts#flow), is folded in below once installed.

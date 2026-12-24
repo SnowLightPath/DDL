@@ -62,18 +62,17 @@ Choices: Aria, Sonata and Symphony, in one question.
 
 **Pre-condition.** Enter this phase only after explicit user approval of its scope at the Phase 2 STOP gate (per Approval), or from Phase 1 with a name typed after `/ddl`. If the actual answer does not authorize this work, return to Phase 2 and re-present the current decision.
 
-1. What the project runs as already: change nothing and say so in one line. Below it while a Card or pull request is open (D1): change nothing and say it waits until they close.
+1. What the project runs as already: change nothing and say so in one line, but Symphony gets step 3's contract when it has none. Below it while a Card or pull request is open (D1): change nothing and say it waits until they close.
 2. Write the host's instruction file (`.claude/CLAUDE.md` in Claude Code, `AGENTS.md` in Codex) from `guidance.md` beside this file, changing only these lines; in a project, change the same lines in each instruction file it has, from what it runs as to the choice, and keep the rest:
    - Aria: `→ DDL-PROTOCOL` becomes `→ DDL-ARIA`, `→ Read the DDL protocol before executing any` becomes `→ Read Aria's copy of the DDL protocol (it keeps only what Aria uses: skip a step that needs what it lacks) before executing any`, `ddl-protocol/SKILL.md` becomes `ddl/aria/protocol.md`, `@../.ddl/outline/design.md` becomes `@../design.md` and `when the hooks are not trusted, read` becomes `since no hook injects it here, at the start read` where the file has them
    - Sonata or Symphony: `→ DDL-SONATA` or `→ DDL-SYMPHONY` goes on the line after `→ DDL-PROTOCOL`; up from Aria, each Aria change above goes back first (`→ DDL-ARIA` to `→ DDL-PROTOCOL`, the Read line, the protocol path, the notebook line)
 3. Add what the choice needs, rewriting nothing in the notebook:
    - Up from Aria: the history `design-history.md` beside the notebook, its title line alone (Notebook)
-   - Sonata or Symphony in a folder that is no Git repository: make one, stage the folder and show the new repository and its first commit in one Git review
-   - Symphony without a private `## GitHub` or a `## Turn` in the notebook: ask for what is missing, draft it as `/draft` does and save it only through its save question
-4. Say it in one line and ask what to make (`Started as Aria. What are we making?`). What the person says next is drafted as `/draft` does, from its Phase 1 with the protocol the instruction file now names: the experience at once, or after talking; it is shown and saved only through draft's save question, and nothing is built before it. Name no next command.
+   - Sonata or Symphony in a folder that is no Git repository: make one
+   - Symphony: the gate's `turn contract` adds the usual `## GitHub` and `## Turn` to a notebook without them. At `needs`, ask its `reason` (Approval), run it with `--repository <owner>/<repo>` (`--internal` if chosen)
+   - Sonata or Symphony: show what was set up, in a repository made here the whole folder, as one commit in a Git review
+4. Say it in one line and ask what to make (`Started as Aria. What are we making?`; Symphony: `/turn and /watch open now`). What the person says next is drafted as `/draft` does, from its Phase 1 with the protocol the instruction file now names: the experience at once, or after talking; it is shown and saved only through draft's save question, and nothing is built before it. Name no next command.
 
 ## Constraints
 
-+++NEVER: Change what the project runs as without a name typed after `/ddl` or the person's answer
 +++NEVER: Move a project below what it runs as while a Card or pull request is open
-+++NEVER: Build anything before the draft's save question is answered

@@ -19,8 +19,8 @@ class ReleaseOneConfirmationTest(unittest.TestCase):
                                             {"number": 3, "closedAt": "2020-01-01T00:00:00Z"}])
         code, out, err = project.gate("release", "--language", "ja")
         self.assertEqual((code, err), (0, ""))
-        self.assertEqual(out.splitlines(), ["リリース v2: main {} にタグ → 公開版 → 個人環境のピン。前のリリースから 2 件"
-                                            "（閉じた Card 1 枚）".format(head[:7])])
+        self.assertEqual(out.splitlines(), ["リリースv2: main {}にタグ → 公開版 → 個人環境のピン。前回のリリースから2件"
+                                            "（クローズしたCard 1件）".format(head[:7])])
 
 
 if __name__ == "__main__":

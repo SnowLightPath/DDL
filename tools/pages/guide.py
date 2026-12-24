@@ -11,23 +11,24 @@ draws in a way of its own:
 The title and the first section of the documents are left out: the page opens with its own.
 """
 import re
-from html import escape
+from html import escape, unescape
 
 DOCUMENT = "docs/{lang}/design_philosophy.md"
 PICTURE = re.compile(r"!\[([^\]]+)\]\(\.\./\.\./assets/guide/([\w-]+)\.(ja|en)\.svg\)")
 TITLE = re.compile(r"\*\*([^*]+)\*\*")
 CAPTION = re.compile(r"<sub>(.+)</sub>")
 CHOICES = re.compile(r"^(.*?)\s*\[([^\[\]]+ / [^\[\]]+)\]$")
+WIDTH, CELL = re.compile(r'<th width="(\d+)">'), re.compile(r"<t[hd]\b[^>]*>(.*?)</t[hd]>")
 INTENT = re.compile(r"\*\*Intent:\*\*\s*(.+)")
 PUBLIC = "https://github.com/SnowLightPath/DDL/blob/main/"
 SITE = "https://snowlightpath.github.io/DDL/experience/"  # where the documents link to the pages
 PAGES = {"design_philosophy_extended.md": "philosophy.html"}
 # The chapters of the page: each second-level heading of the documents after the first, in order; the name of a chapter
 # in the list of chapters, or none for one the list leaves out.
-CHAPTERS = (("why", ("なぜ要るか", "Why")), ("doc", ("設計書", "Design doc")), ("ways", ("Aria、Sonata、Symphony", "Aria, Sonata, Symphony")),
-            ("loop", ("ループ", "The loop")), ("shape", ("同じ形", "One shape")), ("day", ("1日", "A day")),
-            ("card", ("Cardとピッチ", "Cards")), ("budget", ("注意と委任", "Mandates")), ("always", ("いつも", "Always")),
-            ("roles", ("役割", "Roles")), ("avoid", ("避けること", "Avoid")), ("summary", None), ("references", None))
+CHAPTERS = (("why", ("なぜ必要か", "Why")), ("doc", ("デザイン", "Design doc")), ("ways", ("Aria、Sonata、Symphony", "Aria, Sonata, Symphony")),
+            ("loop", ("ループ", "The loop")), ("shape", ("同じ構成", "One shape")), ("day", ("1日", "A day")),
+            ("card", ("Cardとピッチ", "Cards")), ("budget", ("注意力と委任", "Mandates")), ("always", ("常に守ること", "Always")),
+            ("roles", ("役割", "Roles")), ("avoid", ("避けたいこと", "Avoid")), ("summary", None), ("references", None))
 
 
 class GuideError(Exception):
@@ -59,9 +60,20 @@ def blocks(text):
         else:
             while at < len(lines) and lines[at].strip() and not re.match(r"```|#+ |</?(details|summary)\b", lines[at]):
                 at += 1
-            kind = {"|": "table", "-": "list", ">": "quote"}.get(line[0], "paragraph")
+            kind = "table" if line == "<table>" else {"|": "table", "-": "list", ">": "quote"}.get(line[0], "paragraph")
             found.append((kind, "", "\n".join(lines[start:at]), start + 1))
     return found
+
+
+def address(target):
+    """Where a link of the documents leads from the page: the page beside it, another site, or the file on GitHub."""
+    path = target.partition("#")[0]
+    name = path.rsplit("/", 1)[-1]
+    if path.startswith(SITE):
+        return name
+    if target.startswith("http"):
+        return target
+    return PAGES[name] if name in PAGES else PUBLIC + re.sub(r"^(\.\./)+", "", path)
 
 
 def inline(text):
@@ -73,17 +85,7 @@ def inline(text):
         return f"\0{len(held) - 1}\0"
 
     def link(found):
-        path, _, _ = found[2].partition("#")
-        name = path.rsplit("/", 1)[-1]
-        if path.startswith(SITE):
-            url = name  # the page beside this one
-        elif found[2].startswith("http"):
-            url = found[2]
-        elif name in PAGES:
-            url = PAGES[name]
-        else:
-            url = PUBLIC + re.sub(r"^(\.\./)+", "", path)
-        return hold(f'<a href="{escape(url)}">') + found[1] + hold("</a>")
+        return hold(f'<a href="{escape(address(found[2]))}">') + found[1] + hold("</a>")
 
     text = re.sub(r"`([^`]+)`", lambda found: hold(f"<code>{escape(found[1], quote=False)}</code>"), text)
     text = re.sub(r"\[([^\[\]]+)\]\(([^)\s]+)\)", link, text)
@@ -112,12 +114,21 @@ def points(texts):
 
 
 def table(texts):
+    """A table of the documents. One written in HTML says how wide each column is, and is as wide in proportion here."""
     out = []
     for lang, text in zip(("ja", "en"), texts):
-        rows = [[cell.strip() for cell in row.strip().strip("|").split("|")] for row in text.split("\n")]
-        head = "".join(f'<th scope="col">{inline(cell)}</th>' for cell in rows[0])
-        body = "\n".join("<tr>" + "".join(f"<td>{inline(cell)}</td>" for cell in row) + "</tr>" for row in rows[2:])
-        out.append(f'<table lang="{lang}"><thead><tr>{head}</tr></thead>\n<tbody>\n{body}\n</tbody></table>')
+        opening, widths = f'<table lang="{lang}">', [int(width) for width in WIDTH.findall(text)]
+        if widths:
+            linked = re.sub(r'(<a\b[^>]*\bhref=")([^"]+)', lambda found: found[1] + escape(address(unescape(found[2]))), text)
+            rows = [CELL.findall(row) for row in linked.split("\n")[1:-1]]
+            opening = (f'<table lang="{lang}" class="even"><colgroup>' + "".join(
+                f'<col style="width: {100 * width / sum(widths):.0f}%">' for width in widths) + "</colgroup>")
+        else:
+            rows = [[inline(cell.strip()) for cell in row.strip().strip("|").split("|")] for row in text.split("\n")]
+            del rows[1]
+        head = "".join(f'<th scope="col">{cell}</th>' for cell in rows[0])
+        body = "\n".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows[1:])
+        out.append(f"{opening}<thead><tr>{head}</tr></thead>\n<tbody>\n{body}\n</tbody></table>")
     return '<div class="tbl"><div class="scroll">\n' + "\n".join(out) + "\n</div></div>"
 
 

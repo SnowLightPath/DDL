@@ -278,7 +278,7 @@ Re-scan the changed scopes and summarize. Name a next command only when work thi
 
 ## Implementation
 
-- The host's start implementation, [{Host}](hosts/{host}/start.md), names the
+- The host's start implementation, [{Host}](../hosts#start), names the
   adapter paths a command's Phase 0 and the gate rely on; the project skill
   path is in Operation step 1 and the frontmatter in Formats.
 - In the DDL repository, `tools/build.py` renders both hosts' layouts from the

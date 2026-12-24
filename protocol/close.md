@@ -74,4 +74,4 @@ Choices: none
 
 ## Implementation
 
-Step 5 uses the Git review implementation: [{Host}](hosts/{host}/git-review.md). No adapter enforces steps 1–4 or the Reflect edits' content; the gate covers only the pending-STOP denial (Approval), a mandate's calls (Run) and step 5's commit, push and pull request (Git review).
+Step 5 uses the Git review implementation: [{Host}](../hosts#git-review). No adapter enforces steps 1–4 or the Reflect edits' content; the gate covers only the pending-STOP denial (Approval), a mandate's calls (Run) and step 5's commit, push and pull request (Git review).

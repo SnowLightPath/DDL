@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 352" width="1032" height="352" lang="ja" role="img" data-figure="walk">
-<title>どのモデルにも同じ課題と同じ言葉を渡し、体験を書く、作る、直しを2つ受ける、という1日を歩かせる。終わると、ClaudeとOpenAIのモデルが1人ずつ5つの点を読み、別のモデルが品質を採点する。途中で止まると、別のモデルが記録を読み、続けるか終わるかを決める。</title>
+<title>どのモデルにも同じ課題と同じ言葉を渡し、体験を書き、実装し、修正の依頼に2回対応する、という1日を実行させる。終わると、ClaudeとOpenAIのモデルが1つずつ、5つの観点で評価し、別のモデルが品質を採点する。途中で止まると、別のモデルが記録を読み、続けるか終えるかを決める。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -42,44 +42,45 @@ fill: var(--md-sys-color-on-surface);
 </style>
 <rect class="dd-back" x="-16" y="-16" width="1032" height="352" rx="16"/>
 <defs><marker id="h-walk-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-walk-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker></defs>
-<text class="f-t f-ter f-b" x="12" y="54">人が言う</text>
+<text class="f-t f-ter f-b" x="12" y="54">人の発言</text>
 <text class="f-t f-ter f-b" x="12" y="76">（どのモデルにも同じ）</text>
-<text class="f-t f-pri f-b" x="12" y="158">モデルが歩く</text>
-<text class="f-t f-b" x="12" y="262">別のモデルが読む</text>
+<text class="f-t f-pri f-b" x="12" y="158">モデルが実行</text>
+<text class="f-t f-b" x="12" y="262">別のモデルが</text>
+<text class="f-t f-b" x="12" y="282">レビュー</text>
 <rect class="f-you" x="200" y="28" width="176" height="48" rx="24"/>
 <text class="f-t f-mid" x="288" y="57">「こんなページがほしい」</text>
 <path class="f-l" d="M288 78 V 122" marker-end="url(#h-walk-ja)"/>
 <rect class="f-solid" x="200" y="126" width="176" height="56" rx="18"/>
-<text class="f-t f-mid f-on f-h" x="288" y="159">体験を書く</text>
+<text class="f-t f-mid f-on f-h" x="288" y="159">体験をデザイン</text>
 <rect class="f-you" x="400" y="28" width="176" height="48" rx="24"/>
 <text class="f-t f-mid" x="488" y="57">「いいね」</text>
 <path class="f-l" d="M488 78 V 122" marker-end="url(#h-walk-ja)"/>
 <rect class="f-solid" x="400" y="126" width="176" height="56" rx="18"/>
-<text class="f-t f-mid f-on f-h" x="488" y="159">作る</text>
+<text class="f-t f-mid f-on f-h" x="488" y="159">実装</text>
 <path class="f-l-pri" d="M378 154 H397" marker-end="url(#p-walk-ja)"/>
 <rect class="f-you" x="600" y="28" width="176" height="48" rx="24"/>
 <text class="f-t f-mid" x="688" y="57">「ここを直して」</text>
 <path class="f-l" d="M688 78 V 122" marker-end="url(#h-walk-ja)"/>
 <rect class="f-solid" x="600" y="126" width="176" height="56" rx="18"/>
-<text class="f-t f-mid f-on f-h" x="688" y="159">1つ目の直し</text>
+<text class="f-t f-mid f-on f-h" x="688" y="159">1つ目の修正</text>
 <path class="f-l-pri" d="M578 154 H597" marker-end="url(#p-walk-ja)"/>
 <rect class="f-you" x="800" y="28" width="176" height="48" rx="24"/>
 <text class="f-t f-mid" x="888" y="57">「ここも直して」</text>
 <path class="f-l" d="M888 78 V 122" marker-end="url(#h-walk-ja)"/>
 <rect class="f-solid" x="800" y="126" width="176" height="56" rx="18"/>
-<text class="f-t f-mid f-on f-h" x="888" y="159">2つ目の直し</text>
+<text class="f-t f-mid f-on f-h" x="888" y="159">2つ目の修正</text>
 <path class="f-l-pri" d="M778 154 H797" marker-end="url(#p-walk-ja)"/>
 <path class="f-l" d="M212 192 V 204 H964 V 192"/>
 <path class="f-l" d="M388 206 V 228" marker-end="url(#h-walk-ja)"/>
 <rect class="f-git" x="200" y="232" width="376" height="74" rx="18"/>
-<text class="f-t f-mid" x="388" y="263">読み手2人（ClaudeとOpenAI）が、</text>
-<text class="f-t f-mid" x="388" y="285">意図どおりだったかを5つの点で読む</text>
+<text class="f-t f-mid" x="388" y="263">評価者2人（ClaudeとOpenAI）が</text>
+<text class="f-t f-mid" x="388" y="285">意図どおりかを5つの観点で評価</text>
 <path class="f-l" d="M688 206 V 228" marker-end="url(#h-walk-ja)"/>
 <rect class="f-git" x="600" y="232" width="176" height="74" rx="18"/>
-<text class="f-t f-mid" x="688" y="263">採点する1人が、</text>
-<text class="f-t f-mid" x="688" y="285">品質をつける</text>
+<text class="f-t f-mid" x="688" y="263">採点者1人が</text>
+<text class="f-t f-mid" x="688" y="285">品質を採点する</text>
 <path class="f-l f-dash" d="M888 206 V 228" marker-end="url(#h-walk-ja)"/>
 <rect class="f-card f-dash" x="800" y="232" width="176" height="74" rx="18"/>
-<text class="f-t f-mid f-sub" x="888" y="263">止まったら、続けるか</text>
-<text class="f-t f-mid f-sub" x="888" y="285">終わるかを決める</text>
+<text class="f-t f-mid f-sub" x="888" y="263">止まったら、続行か</text>
+<text class="f-t f-mid f-sub" x="888" y="285">終了かを決める</text>
 </svg>

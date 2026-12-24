@@ -211,8 +211,8 @@ class WalkHostsTest(unittest.TestCase):
                      "python3 .codex/hooks/ddl_gate.py status", "## Step 1: passed", "## Step 2: failed", "> no idea",
                      "Expected: `[0-9]:[0-9]{2}`: not matched"):
             self.assertIn(part, walked)
-        for part in ("Codex 1.2.3", "m-sol", "> now?", "> no idea", "`[0-9]:[0-9]{2}` に合うものが", "2.2M", "3.4 分",
-                     "閉じる条件", "--host codex", "\n---\n\n# clock: Codex 1.2.3", "yes" + "." * 5000):
+        for part in ("Codex 1.2.3", "m-sol", "> now?", "> no idea", "`[0-9]:[0-9]{2}`に一致するものが", "2.2M", "3.4分",
+                     "完了の条件", "--host codex", "\n---\n\n# clock: Codex 1.2.3", "yes" + "." * 5000):
             self.assertIn(part, card)
         self.assertIn("characters in all", walked)
         self.assertIn("Other commands and tools it ran: 1 (1 failed)", walked)

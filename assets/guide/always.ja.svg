@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 264" width="1032" height="264" lang="ja" role="img" data-figure="always">
-<title>3つの場所と、そのあいだを通るもの。会話と承認はこのマシンから出ない。コードと設計書は非公開の正本とこのマシンに置く。公開に届くのは、Principalのリリースと、本人が全文を読んで送るField noteだけである。</title>
+<title>3つの場所と、その間でやり取りするもの。会話と承認はこのマシンの外に出ない。コードとデザインは非公開のソースリポジトリとこのマシンに置く。公開されるのはPrincipalのリリースと、本人が全文を読んで送るField noteだけである。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -44,11 +44,11 @@ fill: var(--md-sys-color-on-surface);
 <defs><marker id="h-always-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-always-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker><marker id="t-always-ja" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-ter" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <rect class="f-ddl" x="12" y="20" width="280" height="130" rx="24"/>
 <text class="f-t f-mid f-h" x="152" y="56">このマシン</text>
-<text class="f-t f-mid" x="152" y="88">会話と承認は、</text>
-<text class="f-t f-mid" x="152" y="112">ここから出ない</text>
+<text class="f-t f-mid" x="152" y="88">会話と承認は</text>
+<text class="f-t f-mid" x="152" y="112">外に出ない</text>
 <rect class="f-git" x="400" y="20" width="240" height="130" rx="24"/>
-<text class="f-t f-mid f-h" x="520" y="56">非公開の正本</text>
-<text class="f-t f-mid" x="520" y="88">コード、設計書、</text>
+<text class="f-t f-mid f-h" x="520" y="56">非公開ソース</text>
+<text class="f-t f-mid" x="520" y="88">コード、デザイン</text>
 <text class="f-t f-mid" x="520" y="112">Card、PR</text>
 <rect class="f-field" x="780" y="20" width="208" height="130" rx="24"/>
 <text class="f-t f-mid f-h" x="884" y="56">公開</text>
