@@ -15,6 +15,7 @@ parts as they are; this script fills the blocks named here, and nothing else in 
   <!-- dd: bar -->, <!-- dd: pages -->
                              the bar and the other pages, by PAGES below
   <!-- dd: chapters -->      the guide's or the benchmark's list of chapters
+  <!-- dd: opening -->       the guide's first section (guide.py), from the same documents
   <!-- dd: guide -->         the guide's text and figures (guide.py), from docs/ja and docs/en/design_philosophy.md
   <!-- dd: lead -->, <!-- dd: results -->, <!-- dd: cost -->, <!-- dd: reasons -->, <!-- dd: states -->,
   <!-- dd: points -->, <!-- dd: walk -->, <script id="dd-results">
@@ -225,7 +226,7 @@ def build(root, shots=None):
     tokens, rules = held(INDEX, index, "dd-tokens"), held(IDEAS, ideas, "dd-figures")
     reading = {"dd-tokens": tokens, **shared}
     try:
-        chapters, text = guide.page(root, figures.GUIDE)
+        chapters, opening, text = guide.page(root, figures.GUIDE)
     except (guide.GuideError, OSError) as exc:
         raise SourceError(str(exc)) from None
     results = results_of(root)
@@ -234,11 +235,12 @@ def build(root, shots=None):
     contents = {
         INDEX: {"dd-site": shared["dd-site"], "dd-carry": shared["dd-carry"]},
         IDEAS: reading,
-        GUIDE: {**reading, "dd-figures": rules, "chapters": lines(chapters), "guide": lines(text)},
+        GUIDE: {**reading, "dd-figures": rules, "chapters": lines(chapters), "opening": lines(opening),
+                "guide": lines(text)},
         BENCHMARK: {**reading, "dd-figures": rules, "chapters": lines(benchmark.chapters(results)),
                     "lead": lines(benchmark.lead(results)), "results": lines(benchmark.results_section(results)),
                     "cost": lines(benchmark.cost_section(results)), "reasons": lines(benchmark.reasons_section(results)),
-                    "states": lines(benchmark.states_table()), "points": lines(benchmark.points_list()),
+                    "states": lines(benchmark.states_table(results)), "points": lines(benchmark.points_list()),
                     "walk": lines("\n".join(figures.walk(lang).svg() for lang in LANGS)),
                     "dd-results": benchmark.data(results),
                     "dd-shots": json.dumps(kept, separators=(",", ":")).replace("</", "<\\/")},

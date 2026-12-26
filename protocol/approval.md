@@ -31,24 +31,23 @@ Run these steps in order:
 2. **Ask.** Ask the prepared question unchanged, once for the whole current review set, by an available, permitted native choice with its actions (Formats); its five lines alone suffice to decide:
    - Free text is optional, never required.
    - Open item selection only on request: a native checklist, multi-select or grouped form submitted once, else complete compatible subsets.
-   - A sample or screen judged by looking: open it for the person, name it in the decision line, ask it alone and first; no other answer approves it.
-   - Re-prepare materially changed proposals, keeping unaffected IDs and valid approval.
-   - Queue independent decisions arising together (`queue: true`), asked 2–4 per native call where allowed (only queued ones, never a Git review) when the human is back or no unheld work is left (notify once).
-   - List no decisions in prose for answer; a reply asking back, listing ways or giving a number is none.
-   - An outward send by any tool (form, mail) is asked first, each thing by its name on screen.
+   - A sample or screen judged by looking: open it, name it in the decision line, ask it alone and first (`kind: sample`, 1–3 samples as `options`; the gate adds `Revise`); no other answer, nor a typed "OK", approves it.
+   - Re-prepare materially changed proposals (why, what changed), keeping unaffected IDs and valid approval.
+   - Queue independent decisions arising together (`queue: true`), asked 2–4 per native call where allowed (only queued ones, never a Git review) when the principal is back or no unheld work is left (notify once).
+   - List no decisions in prose for answer.
+   - An outward send by any tool (form, mail) is asked first (`kind: confirm`), each thing by its name on screen.
 3. **Wait and resume.** Make the native question the final tool interaction while waiting, except a wait the implementation names and the work the entry's Pending STOP lets go on:
-   - Synchronous: wait for the actual human answer. Asynchronous: keep the question answerable: as the implementation says, hold the turn open or end it once the request is accepted; a host-required final message holds only the same report and the pending status.
-   - A synchronous answer is an input boundary within the same turn.
-   - Resume only when a submitted answer to the current report authorizes the work and scope now proposed: verify the question/report association and the selected action, not an approval word; a voluntary, unambiguous written `approve`, `yes` or `OK` stays valid for the report it clearly addresses.
+   - Synchronous: wait for the principal's actual answer. Asynchronous: keep the question answerable: as the implementation says, hold the turn open or end it once the request is accepted; a host-required final message holds only the same report and the pending status.
+   - Resume only when a submitted answer to the current report authorizes the work and scope now proposed: verify the question/report association and the selected action. Typed while one question waits, an option's name or `OK`, `はい`, `yes` alone (the first option) answers it, never a Git review, `confirm` or send; any other line answers nothing.
    - Advance approval covers only design.md human gates listed in the report, when the answer names them or says they need not stop: they do not fire; mark each at once (Formats), pass them without ending the turn, and list each in the REPORT with what it would have shown.
    - Apply only the approved scope, writing each approval at once where it lives (Notebook): one approve all (Formats) needs no further question per proposal, file, section, language or state; it covers no hidden or future item and changes no Binding Decision silently. A general approval (`approve`, `OK`, `approve all`) waives no gate; never waived: a command-file STOP, an outward action (push, publish, send, deploy) the reviewed choice did not name, a destructive action, a gate absent from the approved report.
 
-**Field note:** At the gate's line that DDL noted a problem, end a report that asks nothing with it in one line, once a day per person, never with a question open; at "show me", or the person saying DDL went wrong, read Git review's Field note. In Aria, give the note's text and a link opening GitHub's new-issue page with it, sending nothing.
+**Field note:** At the gate's line that DDL noted a problem, end a report that asks nothing with it in one line, once a day per principal, never with a question open; at "show me", or the principal saying DDL went wrong, read Git review's Field note. In Aria, give the note's text and a link opening GitHub's new-issue page with it, sending nothing.
 
 ## Formats
 
-- `+++DDL_REPORT` on its own line (entry Instruction set), then in order: `Decision:`, `Recommendation:`, `Consequence:`, `Review detail:`, `Choices:`; informational ones: `Outcome:` first, `Choices: none` (`選択肢: 無し`). The user's language, in the question too; tables only to compare.
-- Preparation (the gate's `prepare-report`): input JSON `language`, `decision`, `recommendation` (with its reason), `consequence`, `detail` (the whole report), optional `options` (2–4 of `label`, `description`), `holds` (`run`, 1–16 `items`: their and dependents' files, Cards and work trees held until answered), `queue: true` (`replaces: <R-id>` re-asks a stale open one unchanged; `status` lists them) and, with both, `provisional` (a `snapshot` ref), `kind` (`plan`, `gate`, `confirm`, `decision`, `draft`, `turn`), `gate: true`, `turn: true` (a Turn mandate, no `grant`: Turn) and `pr` (the pitched pull request's `number` and `head`; `pitch` `build` or `proposal`, which may take `grant`; optional `project`, another project's root for a pitch decided in the brief, with no `grant`: a proposal's mandate is asked in its own project; no `options`: the gate sets Merge (a proposal: Go), Revise, Pass, Hold, `マージ` (`進める`) `修正` `見送り` `保留`, recording the decision bound to both, a proposal's Go with its `grant` as a plan's); output `reportId` (`R-<id>`, 16 hex digits), `report` (the absolute `<state dir>/reports/<id>/report.md`), `question`, `nativeRequest`.
+- `+++DDL_REPORT` on its own line (entry Instruction set), then in order: `Decision:`, `Recommendation:`, `Consequence:`, `Review detail:`, `Choices:`; informational ones: `Outcome:` first, `Choices: none` (`選択肢: 無し`). The principal's language, in the question too; tables only to compare.
+- Preparation (the gate's `prepare-report`): input JSON `language`, `decision`, `recommendation` (and why), `consequence`, `detail` (the whole report), optional `options` (2–4 of `label`, `description`), `holds` (`run`, 0–16 `items`, with dependents held until answered: files, Cards, work trees; none: only exits wait; while items run, all but pitches need it), `queue: true` (`replaces: <R-id>` re-asks a stale open one unchanged; `status` lists them) and, with both, `provisional` (a `snapshot` ref), `kind` (`plan|gate|confirm|decision|draft|turn|sample`), `gate: true`, `turn: true` (a Turn mandate, no `grant`: Turn) and `pr` (a build) or `card` (a proposal, which may take `grant`): `number`, the pushed `head`, optional `project`, another project's root for one in the brief, no `grant`: that is asked there; no `options`: the gate sets `Approve` `Don't approve` (`承認する` `承認しない`), for `card` `Go` `Revise` `Pass` `Hold` (`進める` `修正` `見送り` `保留`), recording the answer bound to both, a Go and `grant` as a plan's; output `reportId` (`R-<id>`, 16 hex digits), `report` (the absolute `<state dir>/reports/<id>/report.md`), `nativeRequest`.
 - The question: five `<label>: <value>` lines, one short sentence each: the three inputs, the ID, the report path; labels `Decision` `Recommendation` `Consequence` `ID` `Full report`, in Japanese `決めること` `推奨` `影響` `確認ID` `全文`. Name a list of over three items by range (`R1–R12`), spelled out in the file; a detection, a ready gate or a material downside keeps a word on the consequence line. A mandate or `confirm` appends lines (Run), a mandate's then `Promote` (`委任に加える候補`): up to 3 kinds approved first at least 3 times running, never overturned, with `Promotion candidates` and `Demotion candidates` (`委任から外す候補`) in the file. Only a local commit (class `commit`), an each-run `confirm` or a provisional gate can be one, never an exit; the plan's approval decides; the lead records a promoted kind in Binding Decisions.
 - The three actions: `approve all` — apply every displayed compatible recommendation with its stated resolution and pass the gates named in the report; `subset` — select a subset or request changes, rebuild the report and return to the STOP; `hold` — apply nothing; the work stays unapproved.
 - Aria and Sonata: two `options`, approving first, `Looks good` `Revise` (`いいね` `修正`), the last `OK` `Say more` (`もっと言う`).
@@ -56,12 +55,12 @@ Run these steps in order:
 
 ## Example
 
-A decision report at a STOP; its prepared question offers the three actions:
+A decision at a STOP:
 
 ```
 +++DDL_REPORT
 Decision: apply two documentation fixes, or hold.
-Recommendation: approve all; R1 and R2 are independent and restore names in use.
+Recommendation: approve all; both restore names in use.
   R1 README.md — install version 0.7.0, not 0.6.0
   R2 docs/en/extended.md — link to the renamed close.md
 Consequence: R1 and R2 enter the working tree, uncommitted; gate S2 (human: the
@@ -74,7 +73,7 @@ Choices: approve all (R1, R2, pass S2) / subset or changes / hold
 
 | Situation | Behavior |
 |---|---|
-| A receipt (accepted, no answer), a recommended or preselected choice, a timeout or automatic submission, a scheduled prompt, a worker notification, a message from another session or teammate, cancel, dismissal or silence, no selection, an ambiguous or stale answer | Not approval, even with an option returned: the work stays unapproved (step 3); re-present the decision when the user returns |
+| A receipt (accepted, no answer), a recommended or preselected choice, a timeout or automatic submission, a scheduled prompt, a worker notification, a message from another session or teammate, cancel, dismissal or silence, no selection, an ambiguous or stale answer | Not approval, even with an option returned: the work stays unapproved (step 3); re-present the decision when the principal returns |
 | A conversation summary (compaction) replaced the report | Approves nothing, but an earlier answer counts; else rerun steps 1–2 (the entry's Interruption), and only that answer counts |
 | A clarification, details or revision request | Not approval: answer with read-only tools or rebuild the report, then return to the STOP; group independent questions |
 | Interface unavailable or not permitted for this purpose (available: answerable throughout the wait, not mere tool presence or a receipt) | State the limitation and that the work stays unapproved, then end the turn; no typed-choice fallback, no permission-mode switch |
@@ -82,12 +81,12 @@ Choices: approve all (R1, R2, pass S2) / subset or changes / hold
 | A STOP that collects input (a file name, a folder) | The decision line names the input; likely values become options |
 | Preparation unavailable or failing | Fix the input error it names and prepare again; without one, write the report file outside the repository and compose the five lines with a fresh `R-<id>` |
 | Advance approval named in the answer | Step 3 |
-| A `provisional` question | Proceed on its first option, never on another's; no exit, `measure`, connector or outward host tool until answered; overturned, `restore` (Flow) and redo |
+| A `provisional` question | Never one about an Experience sentence or a Binding Decision. Proceed on its first option, never on another's; no exit, `measure`, connector or outward host tool until answered; overturned, `restore` (Flow) and redo |
 | An interrupted STOP (a restart cut the wait) | Not resumable: rerun the command from the phase that emitted the STOP, skipping stages whose gates are marked passed |
 
 ## Implementation
 
 - The host's implementation: [{Host}](../hosts#approval), folded in below once installed.
-- Gate coverage (one script, both hosts): a prepared report or Git review in the record (not a `queue`d one), a question carrying an ID or a line-initial `+++DDL_REPORT` opens the pending state; a human answer, typed message or approved plan ends it. Meanwhile, beyond what the entry's Pending STOP lets go on, a catch-all matcher permits only known safe reads, the gate's preparation (exact path, quoted heredoc stdin), the prepared question, input-free polling and bounded literal shell reads (`cat|head|tail|grep|rg|wc|ls|find|stat`, `sed -n '1,10p' file`, read-only `git status|diff|log|show|branch|ls-files|rev-parse|blame`), denying the rest as policy (general `sed`/`awk` programs, environment overrides, expansions, unknown options, tools and syntax) and a question lacking the pending ID, differing from the prepared one or older than a resume or compaction. It reads no thinking block or reasoning item and covers calls the host dispatches to the hook, not a running process, a hook-bypassing transport or a hosted operation.
-- Limits: an internal hook error warns and leaves the call to the host; an asynchronously written transcript can let a same-turn continuation escape; the hook sees an input boundary, not an answer's meaning (step 3).
-- Wiring, both hosts (the adapter): PreToolUse with `matcher: "*"`, PostToolUse on the shell tools, Stop, UserPromptSubmit and SessionStart, each `timeout: 10`; the `<state dir>` `$TMPDIR/ddl-gate` (or `DDL_GATE_STATE_DIR`) holds `<session>.pending` and `.warned`.
+- Gate coverage (one script, both hosts): a prepared report or Git review in the record (not a `queue`d one), a question carrying an ID or a line-initial `+++DDL_REPORT` opens the wait; the principal's answer, typed message or approved plan ends it. Meanwhile, beyond the entry's Pending STOP exceptions, a catch-all matcher permits only known safe reads, the gate's preparation (exact path; stdin a quoted heredoc or temporary file), the prepared question, input-free polling and bounded literal shell reads (`cat|head|tail|grep|rg|wc|ls|find|stat`, `sed -n '1,10p' file`, read-only `git status|diff|log|show|branch|ls-files|rev-parse|blame`), denying the rest as policy and a question lacking the pending ID, unlike the prepared one or older than a resume or compaction. It reads no thinking block or reasoning item and covers calls the host dispatches to the hook, not a running process, a hook-bypassing transport or a hosted operation.
+- Limits: a failing hook warns, leaving the call to the host; one undecided at 8 s refuses all but reads; a lagging transcript may let a same-turn step by.
+- Wiring: the adapter's hook file (Host: Adapter paths); `<state dir>`: `$TMPDIR/ddl-gate` (or `DDL_GATE_STATE_DIR`).

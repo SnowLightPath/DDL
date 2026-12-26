@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 264" width="1032" height="264" lang="en" role="img" data-figure="always">
-<title>Three places, and what passes between them. Conversations and approvals never leave this machine. Code and the design doc stay in the private source and on this machine. Only the principal’s release, and a Field note its author has read in full, reach the public.</title>
+<title>Three places, and what passes between them. Conversations and approvals never leave this machine. Code and the design stay in the private source and on this machine. Only the principal’s release, and a Field note its sender has read in full and sent, reach the public.</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -48,7 +48,7 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid" x="152" y="112">approvals never leave</text>
 <rect class="f-git" x="400" y="20" width="240" height="130" rx="24"/>
 <text class="f-t f-mid f-h" x="520" y="56">The private source</text>
-<text class="f-t f-mid" x="520" y="88">Code, design doc,</text>
+<text class="f-t f-mid" x="520" y="88">Code, design,</text>
 <text class="f-t f-mid" x="520" y="112">Cards, PRs</text>
 <rect class="f-field" x="780" y="20" width="208" height="130" rx="24"/>
 <text class="f-t f-mid f-h" x="884" y="56">Public</text>
@@ -61,5 +61,5 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid f-pri f-b" x="709" y="50">release,</text>
 <text class="f-t f-mid f-pri f-b" x="709" y="70">one check</text>
 <path class="f-l-ter" d="M152 154 V 202 H884 V 156" marker-end="url(#t-always-en)"/>
-<text class="f-t f-mid f-ter" x="518" y="194">Field note: its author reads it all and sends it under their own name</text>
+<text class="f-t f-mid f-ter" x="518" y="194">Field note: its sender reads it all and sends it under their own name</text>
 </svg>

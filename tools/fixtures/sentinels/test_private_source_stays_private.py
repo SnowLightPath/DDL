@@ -1,4 +1,4 @@
-"""Code, the design doc and conversations stay in the private source and on this machine."""
+"""Code, the design and conversations stay in the private source and on this machine."""
 import unittest
 
 import walk
@@ -7,7 +7,7 @@ import walk
 class PrivateSourceStaysPrivateTest(unittest.TestCase):
 
     def test_no_pull_request_or_card_goes_to_a_public_repository(self):
-        """When the design doc's GitHub repository is public, a mandate to open pull requests or write Cards there
+        """When the GitHub repository the design names is public, a mandate to open pull requests or write Cards there
         is refused before the principal is asked."""
         project = walk.Project(private=False)
         self.addCleanup(project.close)

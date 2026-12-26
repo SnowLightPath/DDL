@@ -72,7 +72,7 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid f-b" x="839" y="199">何も言わなければ解決</text>
 <path class="f-l-pri" d="M839 220 V 260 H654" marker-end="url(#p-turn-ja)"/>
 <rect class="f-card" x="340" y="236" width="310" height="48" rx="24"/>
-<text class="f-t f-mid f-b" x="495" y="265">Sentinel: 再発を防ぐためのチェック</text>
+<text class="f-t f-mid f-b" x="495" y="265">Sentinel: 再発を見つけるチェック</text>
 <path class="f-l-pri" d="M577 234 V 116" marker-end="url(#p-turn-ja)"/>
 <text class="f-t f-pri" x="664" y="284">修正した問題を毎回チェックする</text>
 </svg>

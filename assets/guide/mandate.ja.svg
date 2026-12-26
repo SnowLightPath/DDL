@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 332" width="1032" height="332" lang="ja" role="img" data-figure="mandate">
-<title>委任の範囲内の作業は確認なしで進み、記録に残る。あなたに確認するのは構想のピッチ、実装のピッチ、確定事項の変更、リリースである。範囲外の編集や指定していないマシンの使用は、ゲートが拒否する。</title>
+<title>委任の範囲内の作業は確認なしで進み、記録に残る。あなたに確認するのは提案、実装のピッチ、確定事項の変更、リリースである。範囲外の編集や指定していないマシンの使用は、ゲートが拒否する。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -60,7 +60,7 @@ fill: var(--md-sys-color-on-surface);
 <rect class="f-you" x="516" y="14" width="472" height="162" rx="28"/>
 <text class="f-t f-h f-ter" x="540" y="48">あなたに確認</text>
 <rect class="f-card" x="540" y="64" width="206" height="40" rx="20"/>
-<text class="f-t f-mid f-b" x="643" y="89">構想のピッチ</text>
+<text class="f-t f-mid f-b" x="643" y="89">提案</text>
 <rect class="f-card" x="756" y="64" width="206" height="40" rx="20"/>
 <text class="f-t f-mid f-b" x="859" y="89">実装のピッチ</text>
 <rect class="f-card" x="540" y="116" width="206" height="40" rx="20"/>

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 784" width="1032" height="784" lang="en" role="img" data-figure="system">
-<title>The system of DDL in five layers. From the top: you, the principal; the conversations (Draft, Stage, Turn, Watch); what DDL stands on (the shared design doc, the protocol and commands, the gate, the harness); Git and GitHub (Card, branch, PR, main, release, public edition); and the field. A loop runs from the public edition, used in the field, through Watch, which reads from the field.</title>
+<title>The system of DDL in five layers. From the top: you, the principal; the conversations (Draft, Stage, Turn, Watch); what DDL stands on (the shared design, the protocol and commands, the gate, the harness); Git and GitHub (Card, branch, PR, main, release, public edition); and the field. A loop runs from the public edition, used in the field, through Watch, which reads from the field.</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -58,7 +58,7 @@ fill: var(--md-sys-color-on-surface);
 <rect class="f-card" x="146" y="152" width="191" height="106" rx="12"/>
 <text class="f-t f-h" x="160" y="178">Draft</text>
 <text class="f-t f-sub" x="160" y="201">Writes the experience,</text>
-<text class="f-t f-sub" x="160" y="220">pitches the proposal</text>
+<text class="f-t f-sub" x="160" y="220">proposes it on a Card</text>
 <rect class="f-card" x="345" y="152" width="191" height="106" rx="12" data-chains="4"/>
 <text class="f-t f-h" x="359" y="178">Stage</text>
 <text class="f-t f-sub" x="359" y="201">Builds a proposal</text>
@@ -76,9 +76,9 @@ fill: var(--md-sys-color-on-surface);
 <rect class="f-ddl" x="130" y="318" width="820" height="162" rx="20"/>
 <text class="f-t f-h" x="8" y="404">Foundation</text>
 <rect class="f-card" x="146" y="334" width="256" height="88" rx="12" data-chains="1 7"/>
-<text class="f-t f-h" x="160" y="360">Shared design doc</text>
+<text class="f-t f-h" x="160" y="360">Shared design</text>
 <text class="f-t f-sub" x="160" y="384">design.md: the current design</text>
-<text class="f-t f-sub" x="160" y="403">history: the human's words</text>
+<text class="f-t f-sub" x="160" y="403">history: the principal's words</text>
 <rect class="f-card" x="412" y="334" width="256" height="88" rx="12" data-chains="8"/>
 <text class="f-t f-h" x="426" y="360">Protocol and commands</text>
 <text class="f-t f-sub" x="426" y="384">the instruction set, nine</text>
@@ -93,14 +93,14 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-h" x="8" y="564">Git, GitHub</text>
 <text class="f-t f-sub" x="8" y="585">private source</text>
 <rect class="f-card" x="146" y="543" width="118" height="52" rx="26"/>
-<text class="f-t f-mid" x="205" y="574">Card (Issue)</text>
+<text class="f-t f-mid" x="205" y="564.5">Card (Issue):</text>
+<text class="f-t f-mid" x="205" y="583.5">proposal</text>
 <path class="f-l" d="M265.5 569 H283.5" marker-end="url(#ah-system-en)"/>
 <rect class="f-card" x="286" y="543" width="92" height="52" rx="26"/>
 <text class="f-t f-mid" x="332" y="574">Branch</text>
 <path class="f-l" d="M379.5 569 H397.5" marker-end="url(#ah-system-en)"/>
 <rect class="f-card" x="400" y="543" width="172" height="52" rx="26" data-chains="3"/>
-<text class="f-t f-mid" x="486" y="564.5">PR: proposal pitch,</text>
-<text class="f-t f-mid" x="486" y="583.5">build pitch</text>
+<text class="f-t f-mid" x="486" y="574">PR: build pitch</text>
 <path class="f-l" d="M573.5 569 H591.5" marker-end="url(#ah-system-en)"/>
 <rect class="f-card" x="594" y="543" width="76" height="52" rx="26"/>
 <text class="f-t f-mid" x="632" y="574">main</text>
@@ -119,9 +119,9 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid" x="732" y="693.5">Conversations of projects that run on DDL,</text>
 <text class="f-t f-mid" x="732" y="712.5">Field notes people send</text>
 <path class="f-l-ter" d="M272 95 V133" marker-start="url(#ah-ter-system-en)" marker-end="url(#ah-ter-system-en)"/>
-<text class="f-t f-ter" x="284" y="119">pitches and decisions</text>
+<text class="f-t f-ter" x="284" y="119">what you want, pitches, decisions</text>
 <path class="f-l-ter" d="M640 95 V133" marker-end="url(#ah-ter-system-en)"/>
-<text class="f-t f-ter" x="652" y="119">says what is wrong</text>
+<text class="f-t f-ter" x="652" y="119">what you notice in use</text>
 <path class="f-l" d="M272 277 V315" marker-start="url(#ah-system-en)" marker-end="url(#ah-system-en)"/>
 <text class="f-t f-sub" x="284" y="301">read the outline, write agreements</text>
 <path class="f-l" d="M540 315 V277" marker-end="url(#ah-system-en)"/>

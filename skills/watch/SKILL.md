@@ -1,6 +1,6 @@
 ---
 name: watch
-description: Make this conversation the project's Watch, which reads the field and raises Cards, or close it
+description: Make this conversation the project's Watch: it reads how the thing is used and raises what to fix as Cards
 argument-hint: "[project…] | close"
 disable-model-invocation: true
 metadata:
@@ -9,7 +9,7 @@ metadata:
 
 # watch
 
-Make this conversation the project's Watch until it is closed or expires.
+Make this conversation the project's Watch: it reads how the thing is used and raises what to fix as Cards.
 
 ## Usage
 
@@ -21,10 +21,10 @@ Make this conversation the project's Watch until it is closed or expires.
 
 ### Phase 0: INIT
 
-A command run from a user-level install follows the project's own copy when one exists (`.claude/skills/<name>/SKILL.md` in Claude Code, `.agents/skills/<name>/SKILL.md` in Codex, or the file the project's instruction file names as the command's source): the project's version is the one that runs.
+A command run from a user-level install follows the project's own copy when one exists (`.claude/skills/<name>/SKILL.md`, or the file the project's instruction file names as the command's source): the project's version is the one that runs.
 
-1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `.agents/skills/ddl-protocol/SKILL.md` in Codex, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `$HOME/.codex/skills/ddl-protocol/SKILL.md` in Codex). Follow its Start steps before continuing.
-2. Read the project's guidance file when it is not already in context (the host loads `AGENTS.md` for Codex, and `CLAUDE.md` or `.claude/CLAUDE.md` for Claude Code, at session start), and any applicable command overlay.
+1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md`, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md`). Follow its Start steps before continuing.
+2. Read the project's guidance file when it is not already in context (the host loads `CLAUDE.md` or `.claude/CLAUDE.md` at session start), and any applicable command overlay.
 3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, read that section's body in the original (Notebook).
 4. Extract the `## Turn` contract (its Watch line) and `## GitHub` (Notebook)
 5. No `## Turn` → go on: `watch open` adds Symphony's usual one
@@ -64,7 +64,7 @@ Choices: the one question through Approval; none for a notice.
 
 ### Phase 3: EXECUTE
 
-**Pre-condition.** Enter this phase only after explicit user approval of its scope at the Phase 2 STOP gate (per Approval). If the actual answer does not authorize this work, return to Phase 2 and re-present the current decision.
+**Pre-condition.** Enter this phase only after the principal's explicit approval of its scope at the Phase 2 STOP gate (per Approval). If the actual answer does not authorize this work, return to Phase 2 and re-present the current decision.
 
 Run the gate's `watch open --projects <as its line says> --days <n>`, as approved, and say what it prints in one line. From here the conversation is the Watch (Turn).
 

@@ -42,7 +42,7 @@ fill: var(--md-sys-color-on-surface);
 </style>
 <rect class="dd-back" x="-16" y="-16" width="1032" height="352" rx="16"/>
 <defs><marker id="h-walk-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-walk-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker></defs>
-<text class="f-t f-ter f-b" x="12" y="54">The person says</text>
+<text class="f-t f-ter f-b" x="12" y="54">The principal says</text>
 <text class="f-t f-ter f-b" x="12" y="76">(the same to all)</text>
 <text class="f-t f-pri f-b" x="12" y="158">The model walks</text>
 <text class="f-t f-b" x="12" y="262">Other models read</text>

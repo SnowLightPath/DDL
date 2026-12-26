@@ -31,8 +31,8 @@ class SymphonyOpensAtOnceTest(unittest.TestCase):
     def opened(self, project, before):
         """The Turn opened with its one question, as /turn asks it; the conversation's record."""
         out = project.prepare(kind="turn", turn=True, queue=True, decision="Turn を開くか", recommendation="開く")
-        self.assertIn("編集範囲はすべてのファイル、design.md、design-history.md", out["question"])
-        self.assertNotIn("Delivery", out["question"])  # there is none yet, so the mandate names none
+        self.assertIn("編集範囲はすべてのファイル、design.md、design-history.md", walk.question(out))
+        self.assertNotIn("Delivery", walk.question(out))  # there is none yet, so the mandate names none
         record = project.principal_answers(out, walk.labels(out)[0], before=before)
         run = project.lead_run(out["reportId"], record, turn=True)
         self.assertEqual(self.said(project, "turn", "open")["run"], run)
@@ -51,8 +51,8 @@ class SymphonyOpensAtOnceTest(unittest.TestCase):
         self.assertIn("非公開のリポジトリ", asked["reason"])
         self.assertEqual(self.notebook(project), "# App\n")  # nothing is written before the name is known
         added = self.said(project, "turn", "contract", "--repository", "owner/repo")
-        self.assertEqual(added, {"state": "added", "repository": "owner/repo", "notebook": "design.md",
-                                 "sections": ["## GitHub", "## Turn"], "private": True})
+        self.assertEqual(added, {"state": "added", "notebook": "design.md", "sections": ["## GitHub", "## Turn"],
+                                 "private": True})
         self.assertEqual(self.notebook(project), "# App\n\n## GitHub\n\n- Repository: owner/repo\n" + USUAL)
         self.assertEqual(self.said(project, "turn", "contract")["state"], "there")
         project.git("add", "-A")
@@ -187,7 +187,7 @@ class SymphonyOpensAtOnceTest(unittest.TestCase):
         found = self.said(project, "turn", "open")
         self.assertEqual((found["state"], found["commit"]), ("ask", "design.md"))  # the choice and the usual lines alone
         out = project.prepare(kind="turn", turn=True, queue=True, decision="Turn を開くか", recommendation="開く")
-        self.assertIn("GitHub（owner/repo、社内公開）", out["question"])
+        self.assertIn("GitHub（owner/repo、社内公開）", walk.question(out))
         record = project.principal_answers(out, walk.labels(out)[0], before=walk.command("turn"))
         project.lead_run(out["reportId"], record, turn=True)
         self.assertEqual(project.hook("pre-tool-use", "gh issue create --repo owner/repo --title 'The page is empty' "

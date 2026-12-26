@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 286" width="1032" height="286" lang="en" role="img" data-figure="media">
-<title>Above, the navigation team: state moves from the bearings of landmarks to the intercom, the recorder's log, the position lines on the chart and the ship's position. Below, DDL: it moves from what the principal says to the Card, the design doc, the worker's prompt, the code and the record of use, and from the record back to the next thing said.</title>
+<title>Above, the navigation team: state moves from the bearings of landmarks to the intercom, the recorder's log, the position lines on the chart and the ship's position. Below, DDL: it moves from what the principal says to the Card, the design, the worker's prompt, the code and the record of use, and from the record back to the next thing said.</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -71,7 +71,7 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid" x="334" y="162">Card</text>
 <path class="f-l-pri" d="M376 157 H397" marker-end="url(#ah-pri-media-en)"/>
 <rect class="f-ddl" x="400" y="130" width="106" height="54" rx="12"/>
-<text class="f-t f-mid" x="453" y="162">Design doc</text>
+<text class="f-t f-mid" x="453" y="162">Design</text>
 <path class="f-l-pri" d="M508 157 H529" marker-end="url(#ah-pri-media-en)"/>
 <rect class="f-ddl" x="532" y="130" width="170" height="54" rx="12"/>
 <text class="f-t f-mid" x="617" y="162">Worker's prompt</text>

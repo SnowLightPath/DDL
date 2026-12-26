@@ -56,7 +56,7 @@ class WatchOpensWithOneQuestionTest(unittest.TestCase):
             "このプロジェクトのWatchが読み取るのはこのプロジェクトだけです",
             "読み取る対象: 利用記録（~/Documents/App/runs/。まだありません。記録ができたら、次の読み取りから対象にします）と、このプロジェクトの会話の記録",
             "実行するコマンド: {}（利用記録を集めます）".format(GATHER), "書き込み先: owner/repoのCard",
-            "開くコマンド: watch open --projects project"])
+            "開くコマンド: `python3 {} watch open --projects project`".format(project.gate_file)])
         code, out, err = self.watch_open(project)
         self.assertNotEqual(code, 0, out)
         self.assertIn("このプロジェクトのWatchが読み取るのはこのプロジェクトだけです", err)

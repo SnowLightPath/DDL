@@ -41,14 +41,14 @@ and this operation supplies the grammar, the checks and the template
 +++DETECT:                        1+ per command
   D<n>: <name> — <trigger>        indented; unique and ascending from D1 across the command
 
-+++STOP: on D<n>                  0+; a detection that needs a human decision
++++STOP: on D<n>                  0+; a detection that needs the principal's decision
 
 ### Phase N: REPORT
 
 +++STOP: always                   required here
 
 +++Report:
-<Label>: <what the user reviews>  labels in Formats
+<Label>: <what the principal reviews>  labels in Formats
 
 ### Phase N+1: NAME
 
@@ -75,9 +75,11 @@ and this operation supplies the grammar, the checks and the template
 1. Copy the template in Example below into the host's project skill path
    (`.claude/skills/<name>/SKILL.md` in Claude, `.agents/skills/<name>/SKILL.md`
    in Codex), or into `skills/<name>/SKILL.md` of the DDL repository for a
-   command shipped with DDL; the template is the Claude form, and a project in
-   Codex writes that host's form (Formats). Set `name` in the frontmatter to
-   the directory name.
+   command shipped with DDL; the template is the Claude form, its shared lines
+   with this host's paths, and a project in Codex writes that host's form
+   (Formats). In the DDL repository, copy the template from the source of this
+   operation, whose shared lines keep Claude's paths: the build writes Codex's.
+   Set `name` in the frontmatter to the directory name.
 2. Keep the shared Phase 0 lines (Formats) verbatim and edit lines 4 and 5
    only; the checker compares every command against the template.
 3. Define the phases, numbered from 0 and consecutive, with the roles and
@@ -85,8 +87,8 @@ and this operation supplies the grammar, the checks and the template
 4. Write the detection targets: one `+++DETECT:` block per phase that needs
    them, `D<n>` lines unique and ascending from D1 across the whole command,
    each trigger operationally verifiable.
-5. Place `+++STOP: on D<n>` where a detection needs a human decision, and open
-   the phase after a `+++STOP: always` with the `**Pre-condition.**` line in
+5. Place `+++STOP: on D<n>` where a detection needs the principal's decision,
+   and open the phase after a `+++STOP: always` with the `**Pre-condition.**` line in
    Formats.
 6. Write a `+++SWARM:` condition and operand block for each phase that fans
    out, by the Syntax and Operands of [Parallel work](parallel-work.md); keep
@@ -103,8 +105,8 @@ and this operation supplies the grammar, the checks and the template
     `tools/build.py` then renders the one source skill into both hosts'
     layouts (`dist/claude/.claude/skills/`, `dist/codex/.agents/skills/`),
     applying the Codex differences: no `argument-hint` or
-    `disable-model-invocation`, `/name` rewritten to `$name`, and
-    `agents/openai.yaml` added.
+    `disable-model-invocation`, `/name` rewritten to `$name`, Codex's paths in
+    the shared Phase 0 lines, and `agents/openai.yaml` added.
 
 ## Formats
 
@@ -144,18 +146,17 @@ policy:
 - Detection block: `+++DETECT:` on its own line, then indented lines of the
   form `D1: name — trigger`.
 - STOP forms: `+++STOP: always` and `+++STOP: on D<n>`.
-- Pre-condition line: `**Pre-condition.** Enter this phase only after explicit
-  user approval of its scope at the Phase N STOP gate (per Approval). If the
-  actual answer does not authorize this work, return to Phase N and re-present
-  the current decision.` A phase that several STOPs can precede names them in
+- Pre-condition line: `**Pre-condition.** Enter this phase only after the
+  principal's explicit approval of its scope at the Phase N STOP gate (per
+  Approval). If the actual answer does not authorize this work, return to
+  Phase N and re-present the current decision.` A phase that several STOPs can precede names them in
   place of `the Phase N STOP gate`.
 - Report contract: `+++Report:` followed by `Decision:`, `Recommendation:`,
   `Consequence:`, `Review detail:`, and `Choices:` lines; an informational
   report writes `Outcome:` in place of `Decision:`.
 - Constraint: `+++NEVER:` followed by one prohibition in the imperative.
 - Output markers `+++DDL_PHASE: <PhaseName>` and `+++DDL_REPORT`: a command
-  file writes them only inside a rule, never as literal output (entry:
-  Instruction set).
+  file writes them only inside a rule, never as literal output.
 - Shared Phase 0 lines: the project-copy sentence and numbered lines 1 to 3
   of the template in Example, the only copy; no other section repeats them.
 
@@ -187,10 +188,10 @@ One-line intent.
 
 ### Phase 0: INIT
 
-A command run from a user-level install follows the project's own copy when one exists (`.claude/skills/<name>/SKILL.md` in Claude Code, `.agents/skills/<name>/SKILL.md` in Codex, or the file the project's instruction file names as the command's source): the project's version is the one that runs.
+A command run from a user-level install follows the project's own copy when one exists (`.claude/skills/<name>/SKILL.md`, or the file the project's instruction file names as the command's source): the project's version is the one that runs.
 
-1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `.agents/skills/ddl-protocol/SKILL.md` in Codex, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `$HOME/.codex/skills/ddl-protocol/SKILL.md` in Codex). Follow its Start steps before continuing.
-2. Read the project's guidance file when it is not already in context (the host loads `AGENTS.md` for Codex, and `CLAUDE.md` or `.claude/CLAUDE.md` for Claude Code, at session start), and any applicable command overlay.
+1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md`, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md`). Follow its Start steps before continuing.
+2. Read the project's guidance file when it is not already in context (the host loads `CLAUDE.md` or `.claude/CLAUDE.md` at session start), and any applicable command overlay.
 3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, read that section's body in the original (Notebook).
 4. Extract relevant items
 5. If no `design.md` exists → fallback behavior
@@ -237,7 +238,7 @@ Choices: {one batch approval interaction through Approval; item selection only w
 
 ### Phase 4: EXECUTE
 
-**Pre-condition.** Enter this phase only after explicit user approval of its scope at the Phase 3 STOP gate (per Approval). If the actual answer does not authorize this work, return to Phase 3 and re-present the current decision.
+**Pre-condition.** Enter this phase only after the principal's explicit approval of its scope at the Phase 3 STOP gate (per Approval). If the actual answer does not authorize this work, return to Phase 3 and re-present the current decision.
 
 +++SWARM: 2+ approved changes across scopes
 

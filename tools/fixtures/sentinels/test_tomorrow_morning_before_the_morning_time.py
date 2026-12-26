@@ -23,8 +23,8 @@ class TomorrowMorningBeforeTheMorningTimeTest(unittest.TestCase):
         self.assertLess(day, date)  # still the previous date's day
         code, out, err = project.gate("clock", "--at", "morning")
         self.assertEqual((code, err), (0, ""), out)
-        named = re.match(r"\w{3} (\d{4}-\d\d-\d\d) 07:00 [+-]\d\d:\d\d · this machine \w{3} \1 07:00 · "
-                         r"in (\d+) s", out)
+        named = re.match(r"\w{3} (\d{4}-\d\d-\d\d) 07:00 [+-]\d\d:\d\d · book the wake 2 min after that: this machine "
+                         r"\w{3} \1 07:02 · in (\d+) s", out)
         self.assertTrue(named, out)
         self.assertEqual(named.group(1), date)  # the same calendar date, not the next day's
         self.assertTrue(5 * 3600 <= int(named.group(2)) <= 5.6 * 3600, out)  # a few hours ahead

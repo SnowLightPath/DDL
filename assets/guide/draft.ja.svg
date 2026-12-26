@@ -52,7 +52,7 @@ fill: var(--md-sys-color-on-surface);
 <path class="f-l-pri" d="M314 130 C350 130 350 46 386 46" marker-end="url(#p-draft-ja)"/>
 <rect class="f-solid" x="392" y="10" width="596" height="72" rx="16"/>
 <text class="f-t f-h f-on" x="412" y="40">体験</text>
-<text class="f-t f-on" x="412" y="64">使う人に見えること</text>
+<text class="f-t f-on" x="412" y="64">使う人が見るもの、すること、起きること</text>
 <text class="f-t f-end f-b f-on" x="970" y="40">答えを生成しながら表示する</text>
 <path class="f-l-pri" d="M314 156 C350 156 350 128 386 128" marker-end="url(#p-draft-ja)"/>
 <rect class="f-card" x="392" y="92" width="596" height="72" rx="16"/>

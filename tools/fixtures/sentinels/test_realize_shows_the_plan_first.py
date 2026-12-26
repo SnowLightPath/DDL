@@ -3,7 +3,7 @@ import unittest
 
 import walk
 
-PLAN = "計画: 絞り込みの処理と一覧の画面を直し、月を 3 つ選んで動かして確かめます。これで作りますか"
+PLAN = "計画: 絞り込みの処理と一覧の画面を直し、月を 3 つ選んで動かして確認します。これで作りますか"
 
 
 class RealizeShowsThePlanFirstTest(unittest.TestCase):

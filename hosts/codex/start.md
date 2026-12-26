@@ -8,11 +8,11 @@ Read once per Codex session after the entry and before the first command step; i
 
 | Concern | Implementation |
 |---|---|
-| Session start | The `AGENTS.md` chain (global, then the project root down to the working directory) is read once per run before any work; memories are injected when `memories.use_memories` is on. In a DDL project whose root has no `AGENTS.md` the SessionStart hook says so, and the gate's `status` and doctor name the missing file (`Instruction file: none for codex (AGENTS.md); …`). In Sonata it names the Sonata sheet once. |
-| Compaction | Summarized; SessionStart runs again (Notebook loading), re-stating a pending report's ID and file. |
-| Notebook loading | At each SessionStart the hook in `.codex/hooks.json` (`session-start --runtime codex`, `additionalContextLimit: 0`; wiring: Approval Implementation) injects the notebook the project's deciding instruction file names, in the form the project's `AGENTS.md` Notebook line asks for (Notebook Implementation): the outline derived then, or the whole notebook; without that file or line, that notebook's outline, else the nearest `design.md`'s at or above the working directory. |
+| Session start | The `AGENTS.md` chain (global, then the project root down to the working directory) is read once per run before any work; memories are injected when `memories.use_memories` is on. In a DDL project whose root has no `AGENTS.md` the SessionStart hook says so, and the gate's `status` and doctor name the missing file (`Instruction file: none for codex (AGENTS.md); …`). In Sonata it names the Sonata sheet once. At a start, `/clear` and a compaction it gives the template's opening where no `AGENTS.md` loaded has it. |
+| Compaction | The host's own summary; SessionStart (Notebook loading) then gives a pending report's ID and file and, where the project's Claude settings set DDL's `autoCompactWindow`, the gate's handover. |
+| Notebook loading | At each SessionStart the hook in `.codex/hooks.json` (`session-start --runtime codex`, `additionalContextLimit: 0`) injects the notebook the project's deciding instruction file names, in the form the project's `AGENTS.md` Notebook line asks for (Notebook Implementation): the outline derived then, or the whole notebook; without that file or line, that notebook's outline, else the nearest `design.md`'s at or above the working directory. |
 | Adapter paths | `.codex/` (`config.toml`, `agents/`, `hooks.json`, `hooks/`) and the project `AGENTS.md`; `bin/install.sh` puts them in `$HOME/.codex/` but `config.toml`, set by hand. Project configuration needs project trust, user-level hooks do not; review new or changed hooks in `/hooks` when asked. |
-| Saved output | `python3 "$HOME/.codex/hooks/ddl_gate.py" keep [--run <N-id>] [--item <id>] [--language en|ja] [--cwd <dir>] -- <command>…`, or the project copy (Adapter paths); `validate [V<n>…] [--all]` takes them too. Options only before the first `--` (`--cwd`: run in `<dir>`); the command is argv without a shell: no pipe, redirect, `&&`, variable or glob; a refusal exits 2. The hook decides the call as it would the command alone: also while a decision is pending (Pending STOP). |
+| Saved output | `python3 "$HOME/.codex/hooks/ddl_gate.py" keep [--run <N-id>] [--item <id>] [--language en|ja] [--cwd <dir>] -- <command>…`, or the project copy (Adapter paths); `validate [V<n>…] [--all] [--on <machine>]` takes them too. Options only before the first `--` (`--cwd`: run in `<dir>`); the command is argv without a shell: no pipe, redirect, `&&`, variable or glob; a refusal exits 2. The hook decides the call as it would the command alone: also while a decision is pending (Pending STOP). |
 | Snapshot | `python3 "$HOME/.codex/hooks/ddl_gate.py" snapshot [--run <N-id>] [--item <id>] [--git-dir <dir> --work-tree <dir>]` (or `snapshot list`), or the project copy, from inside the project; unavailable while a decision is pending. |
 | Clock | `clock [<UTC stamp>]` by the Snapshot row's gate path; its line comes at SessionStart, UserPromptSubmit and hourly at PreToolUse or a shell call's PostToolUse. |
 | `+++DDL_PHASE` | Must. |
@@ -22,15 +22,16 @@ Read once per Codex session after the entry and before the first command step; i
 
 | Fact | Version | Date |
 |---|---|---|
-| In `codex exec` the SessionStart hook injected design.md and `transcript_path` was set | codex-cli 0.163.0 | 2026-10-18 |
-| Under `codex exec` with a lowered auto-compaction limit, two compactions in one turn each fired SessionStart with source `compact` | codex-cli 0.171.0 | 2026-11-29 |
-| In `codex exec` (`--dangerously-bypass-hook-trust`) the SessionStart hook injected the outline under `# design.md outline (injected by the DDL adapter; it stays in context)`: its first line, a scene heading and its last line were quoted, no scene body | codex-cli 0.171.0 | 2026-11-30 |
-| There the line `@design.md` of an `AGENTS.md`, the project's only instruction file, injected the whole notebook | codex-cli 0.171.0 | 2026-11-30 |
+| In the app `/clear` is a message; a skill picked: `[$<name>](<file>)` | 0.180.0-alpha.5.1 | 2026-12-26 |
+| In `codex exec`, `transcript_path` was set at SessionStart | codex-cli 0.163.0 | 2026-10-18 |
+| With `model_auto_compact_token_limit` lowered in project `config.toml`, three compactions in one `codex exec` turn each fired SessionStart (`compact`), output a developer message | codex-cli 0.180.0 | 2026-12-25 |
+| In `codex exec` (`--dangerously-bypass-hook-trust`) the SessionStart hook injected the whole outline under `# design.md outline (…)`, no scene body | codex-cli 0.171.0 | 2026-11-30 |
+| There `@design.md` in an `AGENTS.md`, the project's only instruction file, injected the whole notebook | codex-cli 0.171.0 | 2026-11-30 |
 | Of a 50,000-character shell output about 40,100 reached PostToolUse and the model, head and tail around a truncation mark, no file path | codex-cli 0.171.0 | 2026-11-29 |
 
 ## Coverage
 
-- Lookup: Codex lists both a project and a user-level skill of one name; Phase 0 reads the project copy by path.
-- Enforced: the SessionStart injection above and command skills' `allow_implicit_invocation: false` (`agents/openai.yaml`), under Adapter paths' trust.
-- Limits: an untrusted project, a disabled hook or a host running no hooks leaves Phase 0 to read `design.md`; a notebook changed later shows at the next start or compaction; the GUI, hook trust in another host and an interactive session's clock line are unverified.
+- Lookup: Codex lists a project and a user-level skill of one name; Phase 0 reads the project's by path.
+- Enforced: the SessionStart injection and command skills' `allow_implicit_invocation: false` (`agents/openai.yaml`), under Adapter paths' trust.
+- Limits: an untrusted project, a disabled hook or a host without hooks leaves `design.md` to Phase 0; unverified: the GUI, hook trust in another host and an interactive session's clock line.
 - `keep` is an instruction the hook does not force.

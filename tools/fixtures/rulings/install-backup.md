@@ -1,6 +1,6 @@
 # Ruling: what install does when the backup name is already taken
 
-Before install replaces a file of the person's (a project file, or the user's settings), it keeps the old content beside it as `<name>.ddl-backup`. When something other than a backup already holds that name, install can err in two directions: go on and replace the file with no backup, or stop and say so. Stopping costs the person one move of a stray file and one more install. Replacing without a backup loses the person's file for good. So install errs toward stopping.
+Before install replaces a file of the principal's (a project file, or the user settings), it keeps the old content beside it as `<name>.ddl-backup`. When something other than a backup already holds that name, install can err in two directions: go on and replace the file with no backup, or stop and say so. Stopping costs the principal one move of a stray file and one more install. Replacing without a backup loses the principal's file for good. So install errs toward stopping.
 
 | Backup name holds | Behaviour | Fixed by |
 |---|---|---|

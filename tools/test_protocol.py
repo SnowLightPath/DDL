@@ -10,6 +10,8 @@ structure checks run against a minimal conforming source tree (skills/, protocol
 eighty-two mutations of it (negative tests), so each check is shown to fail on the unit it counts.
 The label check reads a small published tree of its own: the notebook's labels planted there fail,
 the examples a published file may show pass, and a path the edition leaves out is not read.
+The same-sentence check runs on a copy of the files that carry the sentences that define DDL, with one of them changed,
+moved or taken out, and the check of the forms not to use on a small glossary and files that hold one.
 The figures' build and the checks of its files run on a small philosophy page and two guides in the same tree, the
 check of the pages' build on a copy of the repository's pages and their sources.
 Installation checks build dist/ in a fixture repository and exercise the installer with disposable
@@ -17,6 +19,7 @@ homes and projects; they do not claim that either host loaded a skill, trusted a
 a native UI.
 """
 
+import ast
 import contextlib
 import io
 import json
@@ -43,6 +46,7 @@ COMMANDS = ("ddl", "draft", "realize", "reflect", "validate", "commit", "docs", 
             "watch")
 HOST_NAMES = check_ddl.HOST_NAMES
 HOST_OPERATIONS = check_ddl.HOST_OPERATIONS
+REALIZE_SCRIPTS = ("ice_data.py", "ice_match.py", "patches.py")
 BUDGET_LIMITS = {route: limit for route, _, _, limit in check_ddl.READ_ROUTES}  # the reading routes' limits, by name
 OPERATION_LIMITS = {route: limit for route, _, limit in check_ddl.OPERATION_ROUTES}  # what an operation read alone reads
 INLINE_LINK = re.compile(r"\[[^\]]+\]\(\s*<?([^\s)>]+)>?(?:\s+[^)]*)?\)")
@@ -191,10 +195,29 @@ def render_source(repo, host, out):
 # The third shared Phase 0 line, written out whole: check_ddl.SHARED_PINS pins the template's line to this text.
 THIRD = ("3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, "
          "read that section's body in the original (Notebook).")
-BOOTSTRAP = ("A command run from a user-level install follows the project copy.\n"
-             "1. Read the DDL protocol.\n"
-             "2. Read the project's guidance file.\n"
-             + THIRD + "\n")
+# The shared Phase 0 lines whole, as the source writes them (Claude's paths) and as the generator writes them into the
+# Codex copies.
+SHARED = (
+    "A command run from a user-level install follows the project's own copy when one exists "
+    "(`.claude/skills/<name>/SKILL.md`, or the file the project's instruction file names as the command's source): the "
+    "project's version is the one that runs.",
+    "1. Read the DDL protocol when it is not already in context: the project's copy when present "
+    "(`.claude/skills/ddl-protocol/SKILL.md`, or the file the project's instruction file names as the protocol); otherwise "
+    "the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md`). Follow its Start steps before continuing.",
+    "2. Read the project's guidance file when it is not already in context (the host loads `CLAUDE.md` or "
+    "`.claude/CLAUDE.md` at session start), and any applicable command overlay.",
+    THIRD)
+CODEX_SHARED = (
+    "A command run from a user-level install follows the project's own copy when one exists "
+    "(`.agents/skills/<name>/SKILL.md`, or the file the project's instruction file names as the command's source): the "
+    "project's version is the one that runs.",
+    "1. Read the DDL protocol when it is not already in context: the project's copy when present "
+    "(`.agents/skills/ddl-protocol/SKILL.md`, or the file the project's instruction file names as the protocol); otherwise "
+    "the user-level copy (`$HOME/.codex/skills/ddl-protocol/SKILL.md`). Follow its Start steps before continuing.",
+    "2. Read the project's guidance file when it is not already in context (the host loads `AGENTS.md` at session start), "
+    "and any applicable command overlay.",
+    THIRD)
+BOOTSTRAP = "".join(f"{line}\n" for line in SHARED)
 SWARM_ONE = ("+++SWARM: 2+ units\n\n```\n  team: first\n  spawn: reader\n  type: Explore\n  max: 5\n"
              "  batch: auto\n  each: work\n```\n")
 SWARM_TWO = "+++SWARM: 2+ units\n\n```\n  team: second\n  spawn: writer\n  type: general-purpose\n  each: work\n```\n"
@@ -337,11 +360,16 @@ def bold_name(text):
     return found[1] if found else None
 
 
+AFTER_STEPS = "**Swap:** "  # the notebook's rule for a full design.md: a paragraph and its items, pinned last
+
+
 def pinned_steps(steps, pins):
     """The lines of an Operation, each step once: a pinned step stands in place of the fixture step of the same
     bold name, and a pinned unit that stands inside a step (check_ddl.Nested) follows, as a sub-item, the step
-    that opens with its parent's words."""
+    that opens with its parent's words. The paragraph of AFTER_STEPS stands below the steps with its items."""
     lines, rest = [], list(pins)
+    below = next((place for place, rule in enumerate(rest) if rule.startswith(AFTER_STEPS)), len(rest))
+    rest, below = rest[:below], rest[below:]
     for number, step in enumerate(steps, 1):
         same = [rule for rule in rest if not hasattr(rule, "parent") and bold_name(rule) == bold_name(step)]
         if same:
@@ -351,7 +379,7 @@ def pinned_steps(steps, pins):
         rest = [rule for rule in rest if not any(rule is found for found in nested)]
         lines += [f"{number}. {step}"] + [f"   - {rule}" for rule in nested]
     assert not rest, rest
-    return "\n".join(lines)
+    return "\n".join(lines + [f"\n{rule}" for rule in below[:1]] + [f"- {rule}" for rule in below[1:]])
 
 
 def pinned_formats(literals, pins):
@@ -414,22 +442,28 @@ def write_command_authoring(repo, template=TEMPLATE):
 
 def write_adapters(repo):
     """The adapter files under hosts/ and the gate's source files (its three scripts and the field-notes list), as
-    the shared-contract check and the generator need them, each with the lines pinned for it: the settings' `env` members, the Claude roles'
-    frontmatter and body lines, the Codex roles' `developer_instructions` lines."""
-    env = {}
-    for member in adapter_pins("hosts/claude/settings.json", "env"):
-        env.update(json.loads("{" + member + "}"))
-    write(repo / "hosts/claude/settings.json", json.dumps({"env": env, "hooks": {}}, indent=2) + "\n")
+    the shared-contract check and the generator need them, each with the lines pinned for it: the settings' `env` and
+    `hooks` members, the Claude roles' frontmatter and body lines, the Codex roles' `developer_instructions` lines; and
+    each role with the settings the gate's table gives it."""
+    settings = {part: json.loads("{" + ", ".join(adapter_pins("hosts/claude/settings.json", part)) + "}")
+                for part in ("env", "hooks")}
+    write(repo / "hosts/claude/settings.json", json.dumps(settings, indent=2) + "\n")
     write(repo / "hosts/codex/hooks.json", json.dumps({"hooks": {}}) + "\n")
     write(repo / "hosts/codex/config.toml", "[agents]\nmax_concurrent_threads_per_session = 5\n")
     for role in ("explorer", "worker"):
         lines, body = ("".join(f"{line}\n" for line in adapter_pins(f"hosts/claude/agents/{role}.md", part))
                        for part in ("frontmatter", "body"))
+        lines += "".join(f"{key}: {value}\n" for key, value in check_ddl.role_settings(role, "claude").items())
         write(repo / f"hosts/claude/agents/{role}.md", f"---\nname: {role}\n{lines}---\n\nThe {role} role.\n{body}")
         lines = "".join(f"{line}\n"
                         for line in adapter_pins(f"hosts/codex/agents/{role}.toml", "developer_instructions"))
+        tables = {}
+        for setting, value in check_ddl.role_settings(role, "codex").items():
+            if value is not None:
+                table, _, key = setting.rpartition(".")
+                tables[table] = tables.get(table, f"[{table}]\n") + f"{key} = {value}\n"
         write(repo / f"hosts/codex/agents/{role}.toml", f'name = "{role}"\ndescription = "The {role} role."\n'
-              f'developer_instructions = """\nYou are the {role}.\n{lines}"""\n')
+              f'developer_instructions = """\nYou are the {role}.\n{lines}"""\n' + "".join(tables.values()))
     for host in HOST_NAMES:
         write(repo / f"hosts/{host}/README.md", f"# {host}\n")
     for host in check_ddl.SONATA_HOSTS:
@@ -644,9 +678,9 @@ REFERENCE_FIXTURES = {
 def write_protocol_fixture(repo):
     """The whole source tree that passes every source check: protocol/ (the entry and nine operations with {host}
     placeholders), hosts/<host>/ (seven link-free implementations, the guidance twin and the adapter files),
-    skills/ (eleven commands) and the gate's three files under tools/; the Formats literals, the Exceptions
-    keywords, the Mapping concerns and the pinned rules come from the checker's tables. Returns the protocol
-    directory."""
+    skills/ (eleven commands and the patch checker) and the gate's three files under tools/. The Formats literals,
+    the Exceptions keywords, the Mapping concerns and the pinned rules come from the checker's tables.
+    Returns the protocol directory."""
     bundle = repo / check_ddl.PROTOCOL
     write(bundle / "SKILL.md", ENTRY)
     for name, spec in REFERENCE_FIXTURES.items():
@@ -657,6 +691,8 @@ def write_protocol_fixture(repo):
         host, _, operation = name.partition("/")
         write(repo / check_ddl.HOSTS / host / f"{operation}.md", host_text(host, operation))
     write_commands(repo)
+    for name in REALIZE_SCRIPTS:
+        write(repo / "skills/realize/scripts" / name, f"# fixture {name}\n")
     write_adapters(repo)
     return bundle
 
@@ -673,13 +709,14 @@ PINNED_RULES = {
         "Reading map": ("**Saved output:** Run the notebook's Validation and mechanical gates through the gate's ",
                         "**Snapshot:** The gate's `snapshot` (Host), a commit of the work tree ",
                         "**Reader's words:** The notebook (its reasons, technologies, labels) "),
-        "Interruption": ("After compaction or restart, ", "An adapter that does not enforce a rule, "),
+        "Interruption": ("After compaction or restart, ", "What is needed across a cut ",
+                         "A rule no adapter enforces "),
     },
     "protocol/approval.md": {
         "Operation": ("Run these steps in order:", "**Present.** Prepare the complete report into its file ",
                       "Batch approval is the default: ", "Name every design.md human gate ",
                       "**Wait and resume.** Make the native question ",
-                      "Synchronous: wait for the actual human answer.", "Resume only when a submitted answer ",
+                      "Synchronous: wait for the principal's actual answer.", "Resume only when a submitted answer ",
                       "Advance approval covers only ", "Apply only the approved scope, "),
         "Formats": ("The three actions: ",),
         "Exceptions": ("| A receipt (accepted, no answer), ", "| A conversation summary (compaction) ",
@@ -690,11 +727,12 @@ PINNED_RULES = {
     },
     "protocol/close.md": {
         "Operation": ("Run Close after the last implementation stage's gates ",
-                      "**Reflect:** Compare the code with design.md, read whole in the original, not its outline, "),
+                      "**Reflect:** Compare the code and what use taught "),
+        "Formats": ("Pull request body: ", "Added sentences, in that body, "),
         "Exceptions": ("| A Binding Drift is found in Reflect | ",),
     },
     "protocol/git-review.md": {
-        "Operation": ("**Review.** Emit `+++DDL_REPORT` ", "**Wait.** Wait for the human submission ",
+        "Operation": ("**Review.** Emit `+++DDL_REPORT` ", "**Wait.** Wait for the principal's submission ",
                       "**Keep the reviewed index intact.** "),
         "Formats": ("Input JSON keys: `language` ",),
         "Exceptions": ("| Hold | ", "| Revision or subset requested | ", "| Timeout, automatic submission or receipt | ",
@@ -708,7 +746,10 @@ PINNED_RULES = {
     },
     "protocol/notebook.md": {
         "Operation": ("**Binding Decisions:** One row per decision (Formats).",
-                      "Only the human creates or changes a row; ", "**Writer:** During a Run "),
+                      "Only the principal creates or changes a row; ", "**Writer:** During a Run ",
+                      "**Swap:** The notebook's limits never rise ", "Order out: past events; ",
+                      "A sentence goes out only when one that stays ", "Nothing left in that order: "),
+        "Formats": ("**Swap:** in the work's history entry, ",),
         "Implementation": ("Loading is the host's part, in ", "The outline file: ",
                            "The line under `## Notebook` of the instruction file, ",
                            "A notebook with no item heading sentences, "),
@@ -724,7 +765,7 @@ PINNED_RULES = {
     "protocol/run.md": {
         "Operation": ("A Run is one approved plan's or Turn's work, ",
                       "**Mandate:** State the mandate in the plan's short report, ",
-                      "The gate records it, and a `confirm`, ", "Recorded mandates stay active until expiry ",
+                      "The gate records it, and a `confirm`, ", "Mandates form a union until expiry; ",
                       "No glob covers a protected file: ",
                       "The gate denies an edit, class or machine ", "**Start:** On first entry to the approved work, ",
                       "**Track:** The lead sets an item's status "),
@@ -732,7 +773,7 @@ PINNED_RULES = {
                     "`check`: `python3 <p>/check_*.py`; ", "The gate's `keep -- X` runs only ",
                     "The question's extra lines (Approval Formats): ",
                     "Members, lead and cursors in `peers.json` beside `run.json`; "),
-        "Exceptions": ("| The plan asks for `no mandate` | ", "| A `typed approval`, ", "| A `revised plan` | ",
+        "Exceptions": ("| The plan asks for `no mandate` | ", "| A `typed approval` that is no answer (Approval), ", "| A `revised plan` | ",
                        "| A `compaction` or a restart | ", "| A count is `not measured` ",
                        "| The mandate has `expired` | ", "| An `older gate` "),
     },
@@ -749,7 +790,8 @@ PINNED_RULES = {
         "Syntax": ("The gate refuses to prepare the mandate (exit 2) ",),
         "Operation": ("A Turn answers findings with one small version, ",
                       "**Open:** At `/turn` with no active Turn mandate, ",
-                      "**Take:** Within minutes, a Card per symptom said ", "**Fix:** Record, not reproduce: ", "Choose: stop before building only ",
+                      "**Take:** Within minutes, a Card per symptom said ", "**Fix:** Record, not reproduce: ", "Lead's call: decide build, ",
+                      "Choose: stop before building only ",
                       "**Deliver:** Pass the Turn gate in its minutes, ", "Impact review, Delivery not waiting: ",
                       "**Solved:** Past the Turn gate and its Impact review, ",
                       "A threshold, a value whose either side breaks something: ",
@@ -758,7 +800,7 @@ PINNED_RULES = {
         "Exceptions": ("| OK in a Card comment | ",),
     },
     "hosts/claude/start.md": {
-        "Mapping": ("| Session start | ", "| Saved output | ", "| Snapshot | "),
+        "Mapping": ("| Session start | ", "| Compaction | ", "| Saved output | ", "| Snapshot | "),
     },
     "hosts/claude/approval.md": {
         "Mapping": ("| Human input boundary | ",),
@@ -773,7 +815,7 @@ PINNED_RULES = {
         "Mapping": ("| Human input | ", "| Impact review | "),
     },
     "hosts/codex/start.md": {
-        "Mapping": ("| Session start | ", "| Saved output | ", "| Snapshot | "),
+        "Mapping": ("| Session start | ", "| Compaction | ", "| Saved output | ", "| Snapshot | "),
     },
     "hosts/codex/approval.md": {
         "Mapping": ("| Receipt | ", "| Timeout | ", "| Human input boundary | "),
@@ -785,7 +827,7 @@ PINNED_RULES = {
         "Mapping": ("| Subcommands | ", "| Resources | ", "| Mail | "),
     },
     "hosts/codex/turn.md": {
-        "Mapping": ("| Human input | ", "| Impact review | "),
+        "Mapping": ("| Open | ", "| Human input | ", "| Impact review | "),
     },
     "hosts/codex/parallel-work.md": {
         "Mapping": ("| `type: Explore` | ", "| `type: general-purpose` | ", "| `spawn` | ", "| Nesting | "),
@@ -796,15 +838,15 @@ PINNED_RULES = {
 # ones by their opening words). check_ddl.ADAPTER_PINS must hold exactly these. The four role definitions carry the
 # same lines in the same order, the explorers the read-only line as well.
 EXPLORER_LINES = ("1. Your prompt is your context: ", "3. Search first, then read only the ranges needed",
-                  "Run the checks your prompt names through the `validate` or `keep` call it gives, ",
+                  "Run the checks your prompt names through the `validate` or `keep` call it gives; ",
                   "This work is read-only: do not modify, create, or delete files. ",
                   "If you meet a STOP condition your prompt names, ", "Do not start further agents.",
-                  "End with the handoff to the lead, ", "When your prompt gives a Run's mail call, ")
+                  "End with the handoff to the lead, ", "A long report goes by the mail call ")
 WORKER_LINES = ("1. Your prompt is your context: ", "3. Search first, then read only the ranges needed",
-                "Run the checks your prompt names through the `validate` or `keep` call it gives, ",
+                "Run the checks your prompt names through the `validate` or `keep` call it gives; ",
                 "If you meet a STOP condition (a DETECT with `+++STOP: on D{n}`, ",
-                "Never operate a Card, ask the human, commit or push: ", "Do not start further agents; ",
-                "End with the handoff to the lead, ", "When your prompt gives a Run's mail call, ")
+                "Never operate a Card, ask the principal, commit or push: ", "Do not start further agents; ",
+                "End with the handoff to the lead, ", "A long report goes by the mail call ")
 EXPLORER_PARTS = (("hosts/claude/agents/explorer.md", "body"),
                   ("hosts/codex/agents/explorer.toml", "developer_instructions"))
 WORKER_PARTS = (("hosts/claude/agents/worker.md", "body"), ("hosts/codex/agents/worker.toml", "developer_instructions"))
@@ -821,6 +863,7 @@ PINNED_ADAPTER_LINES = {
     },
     "hosts/claude/settings.json": {
         "env": ('"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"',),
+        "hooks": ('"PreCompact": ',),
     },
     "hosts/claude/guidance.md": {
         "Notebook": ("@../.ddl/outline/design.md",),
@@ -971,6 +1014,12 @@ class ProtocolTest(unittest.TestCase):
         self.assertNotIn("argument-hint", codex)
         self.assertIn("codex/.agents/skills/draft/agents/openai.yaml", files)
         self.assertIn("codex/.agents/skills/ddl-protocol/agents/openai.yaml", files)
+        # The Codex app shows the command that starts DDL as $DDL, not as the "Ddl" it makes of the name.
+        shown = {name: files[f"codex/.agents/skills/{name}/agents/openai.yaml"].decode("utf-8")
+                 for name in (*check_ddl.COMMANDS, "ddl-protocol")}
+        self.assertIn('\ninterface:\n  display_name: "$DDL"\n', shown["ddl"])
+        self.assertEqual([name for name in shown if "display_name" in shown[name]], ["ddl"])
+        self.assertEqual([name for name in shown if "\n  allow_implicit_invocation: false\n" not in shown[name]], [])
         # The host READMEs are the maintainers' guides: never deployed.
         self.assertEqual([key for key in files if key.endswith("README.md")], [])
         for host in HOST_NAMES:  # beside the ddl command: the template it writes from, and what Aria reads
@@ -1048,6 +1097,56 @@ class ProtocolTest(unittest.TestCase):
                 self.assertEqual(sorted(p.name for p in bundle.rglob("*.md")),
                                  sorted(["SKILL.md"] + [f"{n}.md" for n in check_ddl.OPERATIONS]))
 
+    def test_realize_scripts_required_together_and_removed_on_rollback(self):
+        build = build_module("write")
+        write_protocol_fixture(self.repo)
+        scripts = self.repo / "skills/realize/scripts"
+        write(scripts / "local.py", "# local only\n")
+        build.write(self.repo)
+        copies = [self.repo / "dist" / root / "realize/scripts" for root in check_ddl.DIST_SKILLS.values()]
+        for copy in copies:
+            self.assertCountEqual([path.name for path in copy.iterdir()], REALIZE_SCRIPTS)
+        outside = self.base / "outside"
+        scripts.rename(outside)
+        scripts.symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(SystemExit, "scripts: symlink"):
+            build.write(self.repo)
+        scripts.unlink()
+        outside.rename(scripts)
+        (scripts / "ice_match.py").unlink()
+        with self.assertRaisesRegex(SystemExit, "ice_match.py: missing"):
+            build.write(self.repo)
+        (scripts / "ice_match.py").symlink_to(scripts / "local.py")
+        with self.assertRaisesRegex(SystemExit, "ice_match.py: symlink"):
+            build.write(self.repo)
+        shutil.rmtree(scripts)
+        build.write(self.repo, version="older")
+        for copy in copies:
+            self.assertFalse(copy.exists())
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_dist(), [])
+        skill = scripts.parent / "SKILL.md"
+        write(skill, skill.read_text() + "\nRun `scripts/patches.py`.\n")
+        with self.assertRaisesRegex(SystemExit, "scripts/.*: missing"):
+            build.write(self.repo)
+
+    def test_dist_checks_realize_scripts_on_both_hosts(self):
+        build = build_module("generate")
+        write_protocol_fixture(self.repo)
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_dist(), [])
+            for host in HOST_NAMES:
+                prefix = f"{check_ddl.DIST_SKILLS[host]}/realize/scripts/"
+                files = generated_files(build, self.repo)
+                del files[prefix + "ice_data.py"]
+                files[prefix + "patches.py"] = b"# changed\n"
+                files[prefix + "local.py"] = b"# extra\n"
+                with self.subTest(host=host), mock.patch.object(check_ddl, "generated_tree", return_value=(files, [])):
+                    self.assertEqual(check_ddl.check_dist(), [
+                        f"dist: missing {prefix}ice_data.py",
+                        f"dist: {prefix}patches.py differs from skills/realize/scripts/patches.py",
+                        f"dist: unexpected {prefix}local.py"])
+
     def test_current_resources_survive_project_installation(self):
         build = build_module("write")
         build.write(ROOT)
@@ -1107,10 +1206,13 @@ class ProtocolTest(unittest.TestCase):
                 self.assertEqual(entry.encode("utf-8"), files[f"{check_ddl.DIST_PROTOCOL[host]}/SKILL.md"])
                 self.assertIn("\n## Host\n\n### Mapping\n", entry)
                 self.assertIn(pin(f"hosts/{host}/start.md", "Mapping", "| Session start | "), entry)
-                self.assertIn("| Compaction | The host tool. |", entry)
+                self.assertIn("| Notebook loading | The host tool. |", entry)
                 self.assertIn(f"[{check_ddl.HOST_TITLES[host]}](#host)", entry)
                 self.assertNotIn("hosts/", entry)
                 self.assertFalse((installed / "hosts").exists())
+                for name in REALIZE_SCRIPTS:
+                    self.assertEqual((installed.parent / "realize/scripts" / name).read_bytes(),
+                                     (self.repo / "skills/realize/scripts" / name).read_bytes())
                 self.assertEqual((home / directory / "hooks/ddl_gate.py").read_text(), "# fixture gate\n")
                 self.assertEqual((home / directory / "hooks/ddl_gate_core.py").read_text(), "# fixture gate core\n")
                 self.assertEqual((home / directory / "hooks/ddl_run.py").read_text(), "# fixture run\n")
@@ -1126,6 +1228,9 @@ class ProtocolTest(unittest.TestCase):
                 self.assertIn("\n## Implementation\n\nRead [" + check_ddl.HOST_TITLES[host] + "](#implementation) next.\n\n### Mapping\n", approval)
                 self.assertIn("| Choice tool | The host tool. |", approval)
                 self.assertFalse((bundle / "hosts").exists())
+                for name in REALIZE_SCRIPTS:
+                    self.assertEqual((bundle.parent / "realize/scripts" / name).read_bytes(),
+                                     (self.repo / "skills/realize/scripts" / name).read_bytes())
             self.assertEqual((project / ".claude/CLAUDE.md").read_text(), (self.repo / "hosts/claude/guidance.md").read_text())
             self.assertEqual((project / "AGENTS.md").read_text(), (self.repo / "hosts/codex/guidance.md").read_text())
             self.assertFalse((project / ".claude/README.md").exists())
@@ -1144,7 +1249,7 @@ class ProtocolTest(unittest.TestCase):
         guide = self.repo / "hosts/claude/guidance.md"
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_commands(), [])
-            write_command_authoring(self.repo, TEMPLATE.replace("1. Read the DDL protocol.\n", ""))
+            write_command_authoring(self.repo, TEMPLATE.replace(SHARED[1] + "\n", ""))
             self.assertTrue(any("authoring template" in e for e in check_ddl.check_commands()))
             authoring.write_text("# Authoring\n\n## Example\n\nNo fence.\n")
             self.assertTrue(any("authoring template" in e for e in check_ddl.check_commands()))
@@ -1164,7 +1269,7 @@ class ProtocolTest(unittest.TestCase):
             errors = check_ddl.check_commands()
             self.assertTrue(any("SWARM needs one team, got 0" in e for e in errors), errors)
             self.assertTrue(any("SWARM needs one team, got 2" in e for e in errors), errors)
-            changed.write_text(command_text("draft", COMMAND.replace("1. Read the DDL protocol.", "1. Read the DDL protocol first.")))
+            changed.write_text(command_text("draft", COMMAND.replace("1. Read the DDL protocol when", "1. Read the DDL protocol first when")))
             self.assertTrue(any("INIT rule missing, duplicated or different" in e for e in check_ddl.check_commands()))
             # The third line is shared too: a command that reads the notebook on another condition, or that puts
             # what it takes from the notebook back on that line, fails, and so does a template without the line.
@@ -1181,6 +1286,83 @@ class ProtocolTest(unittest.TestCase):
             write(self.repo / "skills/extra/SKILL.md", command_text("extra"))
             self.assertEqual(check_ddl.check_commands(), [
                 "unknown command: skills/extra/SKILL.md is not one of COMMANDS, so it is neither checked nor generated"])
+
+    def test_each_hosts_copy_names_only_its_own_paths(self):
+        """The source writes the shared Phase 0 lines with Claude's paths, and the Codex copies name Codex's: every
+        command and the template in command-authoring.md. A copy that still names the other host's path or instruction
+        file fails, in a shared line and beside them."""
+        write_protocol_fixture(self.repo)
+        build = build_module("generate")
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            files = generated_files(build, self.repo)
+
+            def errors_with(key, old, new):
+                self.assertIn(old, files[key].decode("utf-8"))
+                changed = {**files, key: files[key].replace(old.encode(), new.encode(), 1)}
+                with mock.patch.object(check_ddl, "generated_tree", return_value=(changed, [])):
+                    return check_ddl.check_dist()
+
+            skills = check_ddl.DIST_SKILLS
+            for host, shared in (("claude", SHARED), ("codex", CODEX_SHARED)):
+                for key in (*(f"{skills[host]}/{name}/SKILL.md" for name in COMMANDS),
+                            f"{skills[host]}/ddl-protocol/command-authoring.md"):
+                    with self.subTest(file=key):
+                        lines = files[key].decode("utf-8").splitlines()
+                        self.assertEqual([lines.count(line) for line in shared], [1] * len(shared))
+            draft, authoring = (f"{skills['codex']}/{name}" for name in ("draft/SKILL.md", "ddl-protocol/command-authoring.md"))
+            for key, old, new, word in (
+                    (draft, CODEX_SHARED[0], SHARED[0], "'.claude/'"),
+                    (draft, "`.agents/skills/ddl-protocol/SKILL.md`, or", "`.claude/skills/ddl-protocol/SKILL.md`, or", "'.claude/'"),
+                    (draft, "`$HOME/.codex/skills/", "`$HOME/.claude/skills/", "'.claude/'"),
+                    (draft, "the host loads `AGENTS.md` at", "the host loads `CLAUDE.md` at", "'CLAUDE.md'"),
+                    (draft, "follows the project's own copy when one", "follows, in Claude Code too, the project's copy when one", "'Claude'"),
+                    (authoring, CODEX_SHARED[1], SHARED[1], "'.claude/'")):
+                with self.subTest(file=key, new=new):
+                    errors = errors_with(key, old, new)
+                    self.assertTrue(any(f"INIT names the other host's {word}, a Codex copy only its own" in e for e in errors),
+                                    errors)
+                    self.assertTrue(any("INIT rule missing, duplicated or different" in e for e in errors), errors)
+            # Beside the shared lines, where no line of the template is compared; and the same rule for Claude's copy.
+            errors = errors_with(draft, THIRD, THIRD + "\n4. Read `.claude/CLAUDE.md` too.")
+            self.assertEqual([e.split(", a Codex")[0] for e in errors],
+                             [f"dist/{draft}: INIT names the other host's {word}" for word in ("'.claude/'", "'CLAUDE.md'")])
+            errors = errors_with(f"{skills['claude']}/draft/SKILL.md", THIRD, THIRD + "\n4. Read `AGENTS.md` too.")
+            self.assertTrue(any("INIT names the other host's 'AGENTS.md', a Claude copy only its own" in e for e in errors), errors)
+            # The source is Claude's form: a command that names Codex's path again fails there.
+            self.mutate(self.repo / "skills/draft/SKILL.md", SHARED[2], CODEX_SHARED[2])
+            self.assertEqual([e.split(": ", 2)[1].split(",")[0] for e in check_ddl.check_commands()],
+                             ["INIT rule missing", "INIT names the other host's 'AGENTS.md'"])
+
+    def test_build_refuses_a_shared_line_it_cannot_write_for_codex(self):
+        """A shared line that a command or the template lacks, or holds twice, stops the build: a Codex copy never keeps
+        Claude's path unsaid. A tree older than this, whose lines name both hosts (a roll back builds one), is built
+        with them as they stand."""
+        write_protocol_fixture(self.repo)
+        build = build_module("generate", "codex_paths")
+        self.assertEqual(len(build.CODEX_PATHS), 4)
+        for path in ("skills/draft/SKILL.md", "protocol/command-authoring.md"):
+            source = self.repo / path
+            original = source.read_text(encoding="utf-8")
+            for claude, _, both in build.CODEX_PATHS:
+                for text in (original.replace(claude, "(elsewhere)"), original.replace(claude, f"{claude} {claude}")):
+                    with self.subTest(path=path, claude=claude, twice=claude in text):
+                        source.write_text(text, encoding="utf-8")
+                        with self.assertRaises(SystemExit) as raised:
+                            build.generate(self.repo)
+                        self.assertIn(f"the shared Phase 0 line with {claude!r} is missing or repeated", str(raised.exception))
+            older = original
+            for claude, _, both in build.CODEX_PATHS:
+                older = older.replace(claude, both)
+            source.write_text(older, encoding="utf-8")
+            copy = generated_files(build, self.repo)[check_ddl.DIST_SKILLS["codex"] + "/"
+                                                     + path.replace("skills/", "").replace("protocol/", "ddl-protocol/")]
+            for _, _, both in build.CODEX_PATHS:
+                self.assertIn(both, copy.decode("utf-8"))
+            source.write_text(original, encoding="utf-8")
+        self.mutate(self.repo / "skills/draft/SKILL.md", " Follow its Start steps before continuing.", "")
+        with self.assertRaises(SystemExit) as raised:
+            build.generate(self.repo)
+        self.assertIn("draft: the first shared step must end once with", str(raised.exception))
 
     # Protocol checks: the positive case, then one mutation per negative test (spec section 4).
 
@@ -1432,6 +1614,35 @@ class ProtocolTest(unittest.TestCase):
         with mock.patch.object(check_ddl, "check_labels", return_value=[planted]):
             self.assertIn(planted, check_ddl.check_docs())
 
+    def test_label_reads_the_pages_of_an_export_and_names_what_it_did_not_look_at(self):
+        """In an export, which has no include list, a label in the entry page, in a page under experience/ or in a
+        drawing fails like any other. What was not looked at is named: a file without text, a path the edition
+        publishes that is not there, and one that is there beside them; what a build or Git leaves is no part of the
+        edition. The list an export falls back on is the include list's own."""
+        scene, notes = "E" + "16", []
+        everything = {f"{name}/a.md": "Text.\n" for name in check_ddl.PUBLISHED if "." not in name and name != "LICENSE"}
+        files = {**everything, ".github/a.yml": "a: 1\n", ".gitignore": "/dist/\n", "LICENSE": "Text.\n", "README.md": "Text.\n",
+                 "index.html": f"<p>After {scene}.</p>\n", "experience/guide.html": f"<p>\n{scene}</p>\n",
+                 "assets/day.svg": f"<svg><path d=\"M0 0{'V' + '96'}\"/><text>{scene}</text></svg>\n",
+                 "assets/a.png": b"\x89PNG", "assets/b.png": b"\x89PNG", "bin/data.bin": b"\0", "notes/a.md": "Text.\n",
+                 "dist/a.md": f"{scene}\n", ".git/a": f"{scene}\n"}
+        with mock.patch.object(check_ddl, "NOTES", notes):
+            errors = self.label_errors(files, include=None)
+            self.assertEqual(errors, [f"label: {place}: {scene} is a label only the notebook defines" for place in (
+                "index.html:1", "assets/day.svg:1", "experience/guide.html:2")])
+            self.assertEqual(notes, ["note: the label check did not look at 3 published files that are no UTF-8 text: .bin 1, "
+                                     ".png 2",
+                                     "note: the label check did not look at notes: the edition does not publish it"])
+            notes.clear()
+            shutil.rmtree(self.repo / "experience")
+            shutil.rmtree(self.repo / "notes")
+            self.label_errors({}, include=None)
+            self.assertIn("note: the label check did not look at experience: it is not in this tree", notes)
+        listed = ROOT / check_ddl.PUBLISHED_LIST
+        if listed.is_file():  # an export has none
+            self.assertEqual(sorted(line for line in listed.read_text(encoding="utf-8").splitlines()
+                                    if line and not line.startswith("#")), sorted(check_ddl.PUBLISHED))
+
     def test_label_leaves_out_the_path_data_of_a_page_only(self):
         """The data of an SVG path in a page is geometry, also over two lines: its V and a number are no check. The same
         letters in the page's text, in a comment, in another attribute or in a `d` that is no path data (it holds a
@@ -1494,20 +1705,327 @@ class ProtocolTest(unittest.TestCase):
             self.assertEqual(shown("a.md", line), [], line)
         self.assertEqual(len(shown("a.md", "**2行に\nわたる太字。**次の文。\n\n- **a。**b\n```\n```\n**a。**b")), 3)
 
-    def test_docs_rejects_replaced_words(self):
-        """A reader document that still uses a word a newer term replaced fails by path and line, with the word to
-        use; `presentation` only where it names a pull request. The glossary's column of translations not to use
-        names them on purpose; its other columns are read. The docs mode runs the check."""
-        text = "発表の判断を待つ。\nOpen the presentation pull request, then the morning summary.\nA presentation of slides.\n"
-        self.assertEqual(check_ddl.replaced_word_errors("docs/ja/a.md", text),
-                         ["docs/ja/a.md:1: replaced word '発表' (use 'ピッチ')",
-                          "docs/ja/a.md:2: replaced word 'morning summary' (use 'morning brief')",
-                          "docs/ja/a.md:2: replaced word 'presentation' (use 'pitch')"])
-        self.assertEqual(check_ddl.replaced_word_errors("docs/ja/GLOSSARY.md", "| pitch | ピッチ | 発表 | 前は 許諾 |\n"),
-                         ["docs/ja/GLOSSARY.md:1: replaced word '許諾' (use '委任')"])
-        planted = "README.md:1: replaced word '発表' (use 'ピッチ')"
-        with mock.patch.object(check_ddl, "replaced_word_errors", return_value=[planted]):
-            self.assertIn(planted, check_ddl.check_docs())
+    # The forms not to use: a small glossary, and files that hold a form or a word like one.
+
+    FORMS = ("| 英語 | 日本語 | 使わない語 | 備考 |\n|---|---|---|---|\n"
+             "| the design | デザイン | 設計書、生きた仕様（DDLのデザインを指して） |  |\n"
+             "| member | メンバー、担当 | 働く人 |  |\n| copy | コピー | 写し |  |\n| mandate | 委任 | 許諾 | 前は許諾 |\n\n"
+             "| 使わない形 | 代わりに書くこと | チェックが落とす形 | 使ってよい場合 |\n|---|---|---|---|\n"
+             "| `design doc`、`blueprint`（`design.md`を指して） | `the design` | `design doc` | 名前 |\n"
+             "| `source of truth` | 短い形 | `the code is the source of truth` | ほかの方法を紹介する文 |\n")
+
+    def form_errors(self, files, stays=(), glossary=FORMS):
+        """The form check's errors on a tree of the glossary and the given files, with that list of what may stay."""
+        for path, text in {check_ddl.GLOSSARY: glossary, **files}.items():
+            write(self.repo / path, text)
+        with mock.patch.object(check_ddl, "ROOT", self.repo), mock.patch.object(check_ddl, "STAYS", tuple(stays)), \
+                mock.patch.object(check_ddl, "DESIGN_FORMS", ("設計書",)):
+            return check_ddl.check_forms()
+
+    def test_docs_rejects_a_form_not_to_use_wherever_it_is_read(self):
+        """A form the glossary names as one not to use fails by file and line, with the words to write: in a figure, a
+        command, a message of the gate, an English document (in any case, in the plural, over a line's end), a Sentinel's
+        docstring and design.md, which is searched for a few of them only. A comment and a docstring of the gate are read
+        by no one, and the glossary's cells that name the forms are left out, but not its other cells. The docs mode runs
+        the check."""
+        gate = ('"""The design doc hook."""\n# The design doc.\nLINE = ("Read the design "\n        "doc first, then the "\n'
+                '        "design doc again")\n')
+        errors = self.form_errors({
+            "assets/guide/a.ja.svg": "<svg>\n<text>共有の設計書</text></svg>\n",
+            "skills/draft/SKILL.md": "# draft\n\nWrite the design doc.\n", "tools/ddl_gate.py": gate,
+            "docs/en/a.md": "Two Design docs stand in the\nrepository, and a design\ndoc is one.\nA design document.\n",
+            "tools/fixtures/sentinels/test_a.py": '"""It shows the design doc."""\n',
+            "design.md": "働く人が設計書を読む。\n"})
+        design, doc = "is a form not to use: write デザイン", "'design doc' is a form not to use: write the design"
+        self.assertEqual(errors, [
+            f"form: design.md:1: '設計書' {design}",
+            f"form: docs/en/a.md:1: {doc}", f"form: docs/en/a.md:2: {doc}",
+            "form: docs/ja/GLOSSARY.md:6: '許諾' is a form not to use: write 委任 (前は許諾)",
+            f"form: assets/guide/a.ja.svg:2: '設計書' {design}", f"form: skills/draft/SKILL.md:3: {doc}",
+            f"form: tools/ddl_gate.py:3: {doc}", f"form: tools/ddl_gate.py:5: {doc}",
+            f"form: tools/fixtures/sentinels/test_a.py:1: {doc}"])
+        with mock.patch.object(check_ddl, "check_forms", return_value=["planted"]):
+            self.assertIn("planted", check_ddl.check_docs())
+
+    def test_docs_accepts_words_that_are_no_form_not_to_use(self):
+        """`source of truth` about another method passes, and so do a longer word with a form in it, a verb, the name
+        Design-Doc Loop and a presentation that is no pull request's; the words a newer term replaced fail beside them."""
+        glossary = self.FORMS.replace("（DDLのデザインを指して） |  |\n", " |  |\n", 1).replace("、生きた仕様", "")
+        good = ("Spec Kit takes the spec as the source of truth.\nDesign-Doc Loop: how a design document is written.\n"
+                "何も書き写しません。写した行。\nA presentation of slides.\n")
+        self.assertEqual(self.form_errors({"docs/en/a.md": good}, glossary=glossary.replace("前は許諾", "")), [])
+        made = {"docs/benchmarks/results-page/runs/a/index.html": "設計書"}  # a measured model's page stays as it wrote it
+        self.assertEqual(self.form_errors(made, glossary=glossary.replace("前は許諾", "")), [])
+        text = "写しと発表。\nOpen the presentation pull request, then the morning summary.\n"
+        self.assertEqual(self.form_errors({"docs/en/a.md": text}, glossary=glossary.replace("前は許諾", "")), [
+            "form: docs/en/a.md:1: '写し' is a form not to use: write コピー",
+            "form: docs/en/a.md:1: '発表' is a form not to use: write ピッチ",
+            "form: docs/en/a.md:2: 'presentation' is a form not to use: write pitch",
+            "form: docs/en/a.md:2: 'morning summary' is a form not to use: write morning brief"])
+
+    def test_docs_keeps_what_may_stay_and_rejects_an_entry_that_matches_nothing(self):
+        """A form inside a piece of text the list names stays in that file, and nowhere else in it; an entry whose piece is
+        gone, or holds no form any more, fails, but one of a design.md that is not there; and a row of the glossary the
+        check cannot read fails."""
+        glossary = self.FORMS.replace("前は許諾", "")
+        quoted = ("docs/ja/a.md", "PEPは生きた仕様ではなく", "quotes PEP 1")
+        stale = "but holds no form there: take it off STAYS"
+        self.assertEqual(self.form_errors({"docs/ja/a.md": "PEPは生きた仕様ではなく、記録である。\nデザインは生きた仕様です。\n"},
+                                          [quoted, ("design.md", "設計書", "a name")], glossary),
+                         ["form: docs/ja/a.md:2: '生きた仕様' is a form not to use: write デザイン"])
+        self.assertEqual(self.form_errors({"docs/ja/a.md": "PEPは記録である。\n"}, [quoted], glossary),
+                         [f"form: docs/ja/a.md: 'PEPは生きた仕様ではなく' may stay (quotes PEP 1) {stale}"])
+        self.assertEqual(self.form_errors({"docs/ja/a.md": "PEPは記録である。\n"}, [("docs/ja/a.md", "PEP", "a name")], glossary),
+                         [f"form: docs/ja/a.md: 'PEP' may stay (a name) {stale}"])
+        self.assertEqual(self.form_errors({}, (), glossary.replace("| 働く人 |", "| 働く人")),
+                         ["form: docs/ja/GLOSSARY.md:4: this row cannot be read: it needs the 4 cells of its table"])
+
+    # The same-sentence check: a copy of the files that carry the sentences that define DDL, then one change in each.
+
+    def same_errors(self, *changes):
+        """The same-sentence check's errors on that copy after the changes, (path, old, new) each, put back afterwards;
+        the glossary's line numbers are written N."""
+        if not (self.repo / check_ddl.GLOSSARY).exists():
+            for relative in check_ddl.files_of((*check_ddl.SAME_FILES, "skills/*/SKILL.md")):
+                (self.repo / relative).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(check_ddl.ROOT / relative, self.repo / relative)
+            self.write_gate(repr(self.template_opening()))
+        before = {path: (self.repo / path).read_text(encoding="utf-8") for path, _, _ in changes}
+        for path, old, new in changes:
+            text = (self.repo / path).read_text(encoding="utf-8")
+            self.assertIn(old, text)
+            write(self.repo / path, text.replace(old, new, 1))
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            errors = [re.sub(r"(GLOSSARY\.md):\d+", r"\1:N", error) for error in check_ddl.check_same()]
+        for path, text in before.items():
+            write(self.repo / path, text)
+        return errors
+
+    def write_gate(self, opening, before="", ways=None):
+        """A gate that holds only the texts it gives at a start: LOOP_TEXT as `opening` writes it, and the ways of working
+        as the template has them, or as `ways` writes them."""
+        write(self.repo / check_ddl.LOOP_TEXT[0],
+              f"{before}LOOP_TEXT = {opening}\nWAYS_TEXT = {ways or repr(self.template_opening(1))}\n")
+
+    def template_opening(self, part=0):
+        """What the template of an instruction file says before its first section: what DDL is for (0), its ways of
+        working (1)."""
+        guide = (self.repo / "hosts/claude/guidance.md").read_text(encoding="utf-8")
+        opening = guide.split("\n", 2)[2].partition("\n\n## ")[0]
+        loop, ways, rest = opening.partition("\n\nThree ways")
+        return (loop, (ways + rest).strip())[part]
+
+    def test_docs_rejects_a_place_that_changes_a_word_of_a_deciding_sentence(self):
+        """One word changed in a template, a guide, a page, a figure, a command's first line or description or a row of a
+        table of commands fails there alone, with the text there and the deciding sentence; this repository's own files
+        pass, and the docs mode runs the check."""
+        self.assertEqual(self.same_errors(), [])
+        choose = "agents do not choose."
+        first = "Make the documents tell the experience as it is now"
+        for path, old, new, line, there, said, name in (
+                ("hosts/claude/guidance.md", choose, "agents never choose.", 6, "People decide; agents never choose.",
+                 f"People decide; {choose}", "文 文2"),
+                ("docs/ja/design_philosophy.md", "決めるのは人で", "決めるのはPrincipalで", 10,
+                 "決めるのはPrincipalで、エージェントは選びません。", "決めるのは人で、エージェントは選びません。", "文 文2"),
+                ("experience/guide.html", choose, "agents never choose.", None, "People decide; agents never choose.",
+                 f"People decide; {choose}", "文 文2"),
+                ("assets/guide/doc.ja.svg", "体験のいまの形", "デザインのいまの形", None, "コードはデザインのいまの形",
+                 "コードは体験のいまの形", "短い形 デザインとコード")):
+            with self.subTest(path):
+                error, = self.same_errors((path, old, new))
+                self.assertRegex(error, rf"\Asame: {re.escape(path)}:{line or '[0-9]+'}: ")
+                self.assertTrue(error.endswith(f"says '{there}', not the deciding sentence '{said}' "
+                                               f"({name}, docs/ja/GLOSSARY.md:N)"), error)
+        for path, old, new, line, there, end in (
+                ("skills/docs/SKILL.md", f"\n{first}.", f"\n{first} today.", 12, f"{first} today.", "."),
+                ("skills/docs/SKILL.md", f"description: {first}", f"description: {first}, in short", 3,
+                 f"{first}, in short", ""),
+                ("README.md", f"| `/docs` | {first} |", "| `/docs` | Improve the documents |", 42, "Improve the documents", "")):
+            with self.subTest(path, line=line):
+                self.assertEqual(self.same_errors((path, old, new)), [
+                    f"same: {path}:{line}: says '{there}', not the one line of /docs '{first}{end}' (docs/ja/GLOSSARY.md:N)"])
+        with mock.patch.object(check_ddl, "check_same", return_value=["planted"]):
+            self.assertIn("planted", check_ddl.check_docs())
+
+    def test_docs_rejects_a_place_that_lost_a_deciding_sentence_or_moved_it(self):
+        """A sentence taken out of a document or a template, a row taken out of a table of commands, the five sentences in
+        another order and a copy no list holds each fail."""
+        kept = "What is agreed stays in files, not in a conversation or a model's memory."
+        second, fourth = "2. People decide; agents do not choose.\n", f"4. {kept}\n"
+        self.assertEqual(self.same_errors(("hosts/codex/guidance.md", f"4. {kept}\n", "")), [
+            f"same: hosts/codex/guidance.md: lost the deciding sentence '{kept}' (文 文4, docs/ja/GLOSSARY.md:N)"])
+        self.assertEqual(self.same_errors(("docs/en/design_philosophy.md", f"4. {kept}\n", "")), [
+            f"same: docs/en/design_philosophy.md: lost the deciding sentence '{kept}' (文 文4, docs/ja/GLOSSARY.md:N)"])
+        self.assertEqual(self.same_errors(("README.md", "| `/watch` |", "| `/look` |")),
+                         ["same: README.md: no table of commands has a row for /watch"])
+        error, = self.same_errors(("hosts/codex/guidance.md", second, ""),
+                                  ("hosts/codex/guidance.md", fourth, second + fourth))
+        self.assertRegex(error, r"\Asame: hosts/codex/guidance\.md:6: says 'The truth is in neither .* where the opening says "
+                                r"'People decide; agents do not choose\.' \(DDLを決めている文, docs/ja/GLOSSARY\.md\)\Z")
+        error, = self.same_errors(("hosts/codex/README.md", "\n\n", f"\n\n{kept}\n\n"))
+        self.assertEqual(error, "same: hosts/codex/README.md:3: holds a deciding sentence (文 文4, docs/ja/GLOSSARY.md:N) "
+                                "more often (1) than SAME_PLACES lists (0): correct the list")
+
+    def test_docs_rejects_a_place_that_begins_to_say_what_ddl_is_otherwise(self):
+        """Whatever begins to say what DDL is says the first sentence, also where only that one stands, in a file no list
+        knows and in a string of the installer."""
+        right = "Design-Doc Loop (DDL) is a way for people and AI to shape a better experience together."
+        wrong = "Design-Doc Loop (DDL) is a workflow for people and AI."
+        says = f"says '{wrong}', not '{right}' (文 DDLとは, docs/ja/GLOSSARY.md:N)"
+        self.assertEqual(self.same_errors(("hosts/claude/README.md", right, wrong)),
+                         [f"same: hosts/claude/README.md:3: {says}"])
+        self.assertEqual(self.same_errors(("docs/README.md", "\n\n", f"\n\n{wrong}\n\n")), [f"same: docs/README.md:3: {says}"])
+        write(self.repo / "bin/ddl_setup.py", f'print("{wrong[:30]}"\n      "{wrong[30:]}")\n')
+        self.assertEqual(self.same_errors(), [f"same: bin/ddl_setup.py:1: {says}"])
+        write(self.repo / "bin/ddl_setup.py", f'print("{right}")\n')
+        self.assertEqual(self.same_errors(), [])
+        for plain in ("Whether Design-Doc Loop (DDL) is installed shows in one line.", "Design-Doc Loop（DDL）は3つの形で動きます。"):
+            self.assertEqual(self.same_errors(("docs/README.md", "\n\n", f"\n\n{plain}\n\n")), [])
+
+    def test_docs_reads_the_deciding_sentences_in_the_glossary_alone(self):
+        """A sentence changed in the glossary alone fails at every place that still says the old one; a row with a cell
+        lost, and a row a place needs that is gone, fail by name before any place is compared."""
+        errors = self.same_errors((check_ddl.GLOSSARY, "| People decide; agents do not choose. |",
+                                   "| People decide; agents propose. |"))
+        self.assertEqual({error.split(":")[1].strip() for error in errors},
+                         {"docs/en/design_philosophy.md", "experience/guide.html", "hosts/claude/guidance.md",
+                          "hosts/codex/guidance.md", "tools/ddl_gate_core.py"})
+        self.assertTrue(all("'People decide; agents propose.'" in error for error in errors), errors)
+        error, = self.same_errors((check_ddl.GLOSSARY, "| 文2 | 決めるのは人で、エージェントは選びません。 |",
+                                   "| 文2 | 決めるのは人で、エージェントは選びません。"))
+        self.assertEqual(error, "same: docs/ja/GLOSSARY.md:N: this row cannot be read: it needs a name of its own, the "
+                                "Japanese, the English and the 3 cells of its table")
+        error, = self.same_errors((check_ddl.GLOSSARY, "| Turn | Turnは", "| ターン | Turnは"))
+        self.assertEqual(error, "same: docs/ja/GLOSSARY.md: no row to read for 文 Turn under DDLを決めている文")
+
+    def test_docs_holds_the_gates_opening_to_the_templates(self):
+        """The gate's own copy of the opening is the paragraph and the five sentences and nothing else: a word changed,
+        a sentence more, a value that is no string and a gate without the copy each fail."""
+        self.assertEqual(self.same_errors(), [])
+        path, opening = self.repo / check_ddl.LOOP_TEXT[0], self.template_opening()
+        for value, count in ((repr(opening), 0), (repr(opening.replace("People", "Persons")), 1),
+                             (repr(opening + "\n\nMore."), 1), ("read_opening()", 1)):
+            with self.subTest(value[-20:]):
+                self.write_gate(value, before="import os\n\n")
+                errors = self.same_errors()
+                self.assertEqual(len(errors), count, errors)
+                self.assertTrue(all(error.startswith("same: tools/ddl_gate_core.py:3: ") for error in errors), errors)
+        for change in (lambda: write(path, "OTHER_TEXT = 'x'\n"), path.unlink):
+            change()
+            self.assertEqual(self.same_errors(), [f"same: tools/ddl_gate_core.py: has no {name}: the gate gives it where "
+                                                  "no instruction file has the opening" for name in ("LOOP_TEXT", "WAYS_TEXT")])
+
+    def test_docs_holds_the_ways_of_working_of_both_templates_to_the_gates(self):
+        """The three ways of working stand in each host's template right after what DDL is for, word for word as the gate
+        gives them: one reworded, dropped, moved below the text of one host or changed in the gate alone fails, and so
+        does a gate without them."""
+        self.assertEqual(self.same_errors(), [])
+        ways = self.template_opening(1)
+        never, correction, run = [f"- {way}" for way in ways.split("\n- ")[1:]]
+        for host in HOST_NAMES:
+            guide = f"hosts/{host}/guidance.md"
+            for old, new in ((", without waiting (", " ("), (never + "\n", ""), (correction + "\n" + run, run + "\n" + correction),
+                             (ways, "The principal says it.\n\n" + ways)):
+                with self.subTest(guide, new=new[:40]):
+                    error, = self.same_errors((guide, old, new))
+                    self.assertRegex(error, rf"\Asame: {guide}:\d+: says '.*' where WAYS_TEXT of "
+                                            r"tools/ddl_gate_core\.py says '")
+        opening = repr(self.template_opening())
+        self.write_gate(opening, ways=repr(ways.replace("as its user does", "once")))
+        self.assertEqual([error.split(":")[1].strip() for error in self.same_errors()],
+                         ["hosts/claude/guidance.md", "hosts/codex/guidance.md"])
+        self.write_gate(opening, ways="''")
+        self.assertEqual(self.same_errors(), ["same: tools/ddl_gate_core.py:2: WAYS_TEXT is empty"])
+
+    def test_both_layouts_say_the_same_three_ways_of_working_once(self):
+        """The generated instruction file of each host, and the copy its ddl command writes from, holds the gate's ways of
+        working once, and none of them again in the host's own words; what the realize command says of a correction in
+        Sonata and in Aria puts the sentences and the notebook before the fix, and its report names what running it
+        showed. No command, sheet or template asks before a correction that turns an agreed sentence round."""
+        files = generated_files(build_module("generate"), ROOT)
+        gate = (ROOT / check_ddl.WAYS_TEXT[0]).read_text(encoding="utf-8")
+        ways = next(ast.literal_eval(node.value) for node in ast.parse(gate).body
+                    if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == check_ddl.WAYS_TEXT[1])
+        for host in HOST_NAMES:
+            for key in (check_ddl.DIST_GUIDE[host], f"{check_ddl.DIST_SKILLS[host]}/ddl/guidance.md"):
+                with self.subTest(key):
+                    text = files[key].decode("utf-8")
+                    self.assertEqual(text.count(ways), 1)
+                    for once in ("where it lives", "before, after, dropped", "no browser at hand"):
+                        self.assertEqual(text.count(once), 1, once)
+            with self.subTest(host, command="realize"):
+                text = files[f"{check_ddl.DIST_SKILLS[host]}/realize/SKILL.md"].decode("utf-8")
+                for way in ("In Sonata the report first shows", "In Aria, the Outcome shows"):
+                    told = text[text.index(way):].partition("\n")[0]
+                    order = [told.index(part) for part in ("return the sentences that change", "write them in the notebook",
+                                                           "then fix what was built")]
+                    self.assertEqual(order, sorted(order), way)
+                self.assertIn("what running it as its user showed and what could not be run",
+                              text[text.index("Outcome: what now works"):].partition("\n")[0])
+
+        asks = re.compile(r"(?i)confirm(?:ed)?\b[^.;]*\bcorrection|correction that reverses|goes against one\b")
+        self.assertEqual([key for key, data in files.items() if key.endswith(".md") and asks.search(data.decode("utf-8"))],
+                         [])
+
+    def test_codex_names_at_the_save_what_the_principal_did_not_say(self):
+        """The cases the model adds itself (nothing found, a failure, an edge) are told apart from what was said: the
+        template's Questions line and the Sonata sheet, which both ask the model to write them, say that the save
+        question names them as premises."""
+        files = generated_files(build_module("generate"), ROOT)
+        skill = f"{check_ddl.DIST_SKILLS['codex']}/ddl"
+        for key in (check_ddl.DIST_GUIDE["codex"], f"{skill}/guidance.md", f"{skill}/sonata.md"):
+            with self.subTest(key):
+                text = files[key].decode("utf-8")
+                self.assertRegex(text, r"empty, failure and boundary cases[^\n]*the save question names [^.;]*they did not say"
+                                       r"[^.;]*, as premises to correct\.")
+
+    def test_a_fix_that_undoes_an_earlier_one_unasked_is_asked_in_the_same_words(self):
+        """Sonata's one more question, which side loses less when a fix would undo an earlier one the principal did not
+        ask to undo, is said in the realize command and in Codex's Sonata sheet in the same words, and Codex's
+        instruction file, whose list of questions wins over both, leaves room for it."""
+        files = generated_files(build_module("generate"), ROOT)
+        rule = ("Before a fix that undoes an earlier one they did not ask to undo, ask in one line which side loses less for "
+                "the person who uses the thing and write the answer in design.md.")
+        keys = [f"{check_ddl.DIST_SKILLS[host]}/realize/SKILL.md" for host in HOST_NAMES]
+        for key in (*keys, f"{check_ddl.DIST_SKILLS['codex']}/ddl/sonata.md"):
+            with self.subTest(key):
+                text = files[key].decode("utf-8")
+                self.assertEqual((text.count(rule), text.count("loses less")), (1, 1))
+        self.assertIn("what to do when an agreed sentence (in Sonata, an earlier fix too) cannot hold",
+                      files[check_ddl.DIST_GUIDE["codex"]].decode("utf-8"))
+
+    def test_naming_aria_again_adds_what_its_instruction_file_lacks(self):
+        """`/ddl aria` in a project that runs as Aria: nothing changes but the instruction file made from an older
+        template, which gets the five sentences and the three ways of working; the template beside the command holds both
+        above its Protocol section, where the command says to look. Whatever the project runs as, an older template's
+        one-line check before a fix that reverses an agreed sentence goes from its file too, the Codex file's line on
+        which questions to ask is renewed, and nothing else."""
+        files = generated_files(build_module("generate"), ROOT)
+        for host in HOST_NAMES:
+            with self.subTest(host):
+                skill = f"{check_ddl.DIST_SKILLS[host]}/ddl"
+                text = files[f"{skill}/SKILL.md"].decode("utf-8")
+                step = text[text.index("1. What the project runs as already: change nothing"):].partition("\n")[0]
+                self.assertIn("Aria's instruction file, above its `## Protocol`, the five sentences and the three ways of "
+                              "working of `guidance.md` it lacks, word for word, the rest kept", step)
+                self.assertIn("Whatever the choice, of an older template's words its instruction files lose only those asking "
+                              "for a one-line check before a fix that reverses an agreed sentence, and `AGENTS.md`'s line "
+                              "on which questions to ask becomes `guidance.md`'s.", step)
+                above = files[f"{skill}/guidance.md"].decode("utf-8").partition("\n## Protocol\n")[0]
+                for part in ("Five sentences make the loop:", "Three ways of working follow"):
+                    self.assertIn(part, above)
+
+    def test_the_page_corrects_the_sentence_that_was_agreed_and_loses_none_of_it(self):
+        """The page's example of a correction, in Aria and in Sonata and in both languages: its "before" is the sentence
+        the first step showed and the second agreed to, and its "after" keeps that sentence whole and adds to it."""
+        page = (ROOT / "experience/index.html").read_text(encoding="utf-8")
+        steps = {number: re.search(rf'(?s)<article [^>]*data-key="forms:{number}".*?</article>', page)[0] for number in (1, 6)}
+        for lang, end, before, after in (("ja", "。", "前: ", "後: "), ("en", ".", "Before: ", " After: ")):
+            with self.subTest(lang):
+                shown = re.findall(rf'<span lang="{lang}"><b>Experience</b>\s*([^{end}]+{re.escape(end)})', steps[1])
+                self.assertEqual(len(shown), 2)
+                self.assertEqual(len(set(shown)), 1)
+                self.assertEqual(len(re.findall(re.escape(before + shown[0] + after + shown[0]) + r"\s*[^<]+", steps[6])), 2)
 
     def test_page_rejects_raw_values_foreign_loads_missing_scenes_and_labels(self):
         """The page mode: a colour and a font size written outside the page's tokens (its style block with the id
@@ -1642,10 +2160,11 @@ class ProtocolTest(unittest.TestCase):
     def test_page_rejects_a_word_the_glossary_replaced(self):
         """The page mode: a literal translation the glossary gave up fails by its line, in the text and in a script."""
         tokens = "<style id=\"dd-tokens\">:root { --dd-tone: #6750a4; }</style>\n"
+        write(self.repo / check_ddl.GLOSSARY, self.FORMS)
         self.assertEqual(self.page_errors("other.html", tokens + "<p>共有のデザイン</p>\n"), [])
         self.assertEqual(self.page_errors("other.html", tokens + "<p>共有の設計書</p>\n<script>const a = '働く人';</script>\n"),
-                         ["page: experience/other.html:2: replaced word '設計書' (use 'デザイン')",
-                          "page: experience/other.html:3: replaced word '働く人' (use 'メンバー')"])
+                         ["page: experience/other.html:2: '設計書' is a form not to use: write デザイン",
+                          "page: experience/other.html:3: '働く人' is a form not to use: write メンバー、担当"])
 
     def test_page_reads_a_json_block_as_data(self):
         """The page mode: a JSON block's strings may hold a URL or a colour, which a script's may not; a notebook label
@@ -1729,6 +2248,146 @@ class ProtocolTest(unittest.TestCase):
                              ["page: assets/guide/old.svg: belongs to no figure: remove it"])
         with mock.patch.object(check_ddl, "check_page_build", return_value=["planted"]):
             self.assertIn("planted", check_ddl.MODES["page"][0]())
+
+    @staticmethod
+    def benchmark_results(**ways):
+        """The results of one model, each way's cell what a measured day has but for the values given."""
+        day = {"state": "works", "quality": 90, "tokens": 11085572, "uncachedTokens": 546714, "seconds": 2126, "step": None,
+               "nudges": 0, "notHeld": [], "why": {"en": "", "ja": ""}, "run": None}
+        return {"effort": "xhigh", "dates": ["2026-12-23"], "ddl": "abc1234", "models": [{
+            "host": "codex", "model": "gpt-6-luna", "name": "OpenAI gpt-6-luna",
+            "ways": {way: {**day, **values} for way, values in ways.items()}}]}
+
+    def test_benchmark_page_shows_what_was_not_measured_and_marks_an_estimate(self):
+        """The benchmark page: a day without a time or tokens says so, never 0; an estimate keeps its mark beside its
+        number and in the page's data, with the sentence that explains it; a page of measured days has neither."""
+        page = check_ddl.load_pages().benchmark
+        measured = self.benchmark_results(aria={})
+        for made in (page.board(measured), page.cost_section(measured), page.data(measured), page.states_table(measured)):
+            for word in ("estimate", "推定", "約", "時間は未計測", "not measured", "without a judgement"):
+                self.assertNotIn(word, made)
+        results = self.benchmark_results(aria={"seconds": None}, sonata={"tokens": None, "uncachedTokens": None},
+                                         symphony={"estimated": True, "uncachedTokens": None})
+        board, cost = page.board(results), page.cost_section(results)
+        self.assertIn('<small><span lang="ja">品質90、時間は未計測</span><span lang="en">Quality 90 · time not measured</span></small>',
+                      board)
+        for made in (board, cost):
+            self.assertIsNone(re.search(r"(?<!\d)0(?:分|万| min|\.0M)", made))
+        for cell in ('<td><span lang="ja">1,109万<span class="note">時間は未計測、うち新規の読み書き55万</span></span><span lang="en">11.1M'
+                     '<span class="note">time not measured, newly read or written: 0.5M</span></span></td>',
+                     '<td><span lang="ja">未計測<span class="note">35分</span></span><span lang="en">not measured'
+                     '<span class="note">35 min</span></span></td>',
+                     '<td><span lang="ja">約1,109万<span class="note">35分、うち新規の読み書き未計測</span></span><span lang="en">~11.1M'
+                     '<span class="note">35 min, newly read or written: not measured</span></span></td>'):
+            self.assertIn(cell, cost)
+        for said in ("「約」の付いた数は、文字数からの推定値です。", "A number after ~ is an estimate from the characters",
+                     "トークンか時間が未計測の1日は、その図に含みません。", "A day whose tokens or time were not measured is left out of that chart."):
+            self.assertIn(said, cost)
+        days = json.loads(page.data(results))["models"][0]["ways"]
+        self.assertEqual([days[way].get("estimated") for way in ("aria", "sonata", "symphony")], [None, None, True])
+        self.assertEqual((days["aria"]["seconds"], days["sonata"]["tokens"]), (None, None))
+
+    def test_benchmark_page_says_when_no_model_could_judge_a_day(self):
+        """The benchmark page: a day nobody could judge counts among those not measured, and the meaning of that state
+        then says so."""
+        page = check_ddl.load_pages().benchmark
+        results = self.benchmark_results(aria={"state": "unmeasured", "unjudged": True, "step": "build"})
+        self.assertIn('class="tile sl unmeasured"', page.board(results))
+        self.assertIn("続けられるかの判断が得られなかった1日も含みます。", page.states_table(results))
+        self.assertIn("a day that stalled without a judgement of whether it could go on", page.states_table(results))
+
+    @staticmethod
+    def benchmark_reader(host, model, *lost, gate=()):
+        """One reader's answer as the results keep it: `lost` the points it says did not hold, `gate` those whose fault is
+        in a line the gate wrote."""
+        name = {"claude": "Claude ", "codex": "OpenAI "}[host] + model
+        return {"host": host, "model": model, "name": name, "points": [{
+            "point": number, "held": "no" if number in lost else "gate" if number in gate else "yes",
+            "loss": {"en": "No row & no name.", "ja": "行も名前も無い。"} if number in (*lost, *gate) else None} for number in range(1, 6)]}
+
+    def test_benchmark_page_says_where_the_readers_split_and_what_each_answered(self):
+        """The benchmark page: a cell the readers split on stands between what works and what is off the intent, with the
+        point and the sentence in it; the lines said after a stop show in every cell; and the page's data hold what each
+        reader answered."""
+        page = check_ddl.load_pages().benchmark
+        loss = {"en": "No row & no name.", "ja": "行も名前も無い。"}
+        opus, sol = self.benchmark_reader("claude", "opus", 3, gate=(5,)), self.benchmark_reader("codex", "gpt-6.2-sol")
+        both = self.benchmark_reader("codex", "gpt-6.2-sol", 3)
+        results = self.benchmark_results(
+            aria={"state": "split", "nudges": 2, "readers": [opus, sol], "lost": [
+                {"point": 3, "alone": "Claude opus", "loss": loss}]},
+            sonata={"state": "departs", "nudges": 1, "readers": [opus, both], "notHeld": [3], "lost": [
+                {"point": 3, "alone": None, "loss": loss}, {"point": 1, "alone": "Claude opus", "loss": loss}]},
+            symphony={"nudges": 0, "readers": [sol, sol], "lost": []})
+        aria, sonata, symphony = re.findall(r'<td><button .*?</td>', page.board(results), re.S)
+        for tile, state, words in (
+                (aria, "split", ('<b><span lang="ja">評価が割れた</span><span lang="en">Readers split</span></b>',
+                                 '<small><span lang="ja">観点「実装が体験と一致する」: 行も名前も無い。</span><span lang="en">On “What was built '
+                                 'matches the experience”: No row &amp; no name.</span></small>',
+                                 '<small><span lang="ja">品質90、35分、一言2回</span><span lang="en">Quality 90 · 35 min · 2 lines said'
+                                 '</span></small>')),
+                (sonata, "departs", ("観点「実装が体験と一致する」: 行も", "観点「伝えた内容が体験にある」（1人だけ）: 行も",
+                                     "On “The experience holds what was said”, one reader alone: No row", "、一言1回</span>",
+                                     " · 1 line said</span>")),
+                (symphony, "works", ('<small><span lang="ja">品質90、35分</span>',))):
+            self.assertIn('class="tile sl {}"'.format(state), tile)
+            for word in words:
+                self.assertIn(word, tile)
+        self.assertNotIn("1人だけ", aria)  # the state says it already
+        self.assertNotIn("<small><span lang=\"ja\">観点", symphony)
+        # its meaning stands in its place among the states, and the page's first words count it apart
+        table = page.states_table(results)
+        self.assertLess(table.index("Works with a word"), table.index("Readers split"))
+        self.assertLess(table.index("Readers split"), table.index("Departs from intent"))
+        self.assertIn("最後まで進んだうちの1つは、評価が割れました。", page.lead(results))
+        self.assertNotIn("評価が割れ", page.lead(self.benchmark_results(aria={})))
+        self.assertIn('class="state split"', page.reasons_section(results))
+        # both languages of the words and of the losses, for the script
+        made = json.loads(page.data(results))
+        day = made["models"][0]["ways"]["aria"]
+        self.assertEqual((day["nudges"], day["readers"], made["readers"]), (2, [opus, sol], 2))
+        self.assertEqual({point["held"] for point in opus["points"]} | {"slip"}, set(made["answers"]))
+        self.assertEqual(made["states"]["split"], ["評価が割れた", "Readers split", "call_split"])
+
+    @unittest.skipUnless(shutil.which("node"), "the page's script needs node to run here")
+    def test_benchmark_page_s_script_says_what_each_reader_answered(self):
+        """The opened day of the benchmark page: a line for each reader's answer to a point, with what the person loses,
+        and a point one reader alone faults marked as the split."""
+        text = (ROOT / "experience/benchmark.html").read_text(encoding="utf-8")
+        script = "\n".join(re.findall(r"(?m)^  const (?:safe|both|icon|part) = .*$", text))
+        script += "\n" + re.search(r"(?ms)^  const answer = .*?^  };$", text)[0]
+        script += "\n" + re.search(r"(?ms)^    const readers = day.readers.*?^    }\)\.join\(''\) \+ '</ul>'", text)[0] + " : '';"
+        page = check_ddl.load_pages().benchmark
+        opus, sol = self.benchmark_reader("claude", "opus", 3, 4, gate=(5,)), self.benchmark_reader("codex", "gpt-6.2-sol", 4)
+        results = self.benchmark_results(aria={"state": "departs", "readers": [opus, sol]})
+        head = "const data = {}; const day = data.models[0].ways.aria;\n".format(page.data(results))
+        ran = subprocess.run(["node", "-e", head + script + "\nconsole.log(five);"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(ran.stderr, "")
+        points = re.findall(r"<li.*?</li>", ran.stdout)
+        self.assertEqual([re.match(r'<li(?: class="(\w+)")?>', point)[1] for point in points], [None, None, "apart", "lost", None])
+        for at, words in ((0, ("Claude opus: held", "OpenAI gpt-6.2-sol: 満たした")),
+                          (2, (">call_split<", "Claude opus: 満たさなかった。行も名前も無い。", "Claude opus: not held. No row &amp; no name.",
+                               "OpenAI gpt-6.2-sol: held")),
+                          (3, (">close<", "OpenAI gpt-6.2-sol: not held. No row &amp; no name.")),
+                          (4, (">check<", "Claude opus: a fault in a line DDL’s gate wrote (not counted against the model). No row"))):
+            for word in words:
+                self.assertIn(word, points[at])
+
+    @unittest.skipUnless(shutil.which("node"), "the page's script needs node to run here")
+    def test_benchmark_page_s_script_says_a_missing_value_and_an_estimate(self):
+        """The opened day of the benchmark page: its script writes a missing time or count as not measured and marks an
+        estimate, and a measured value as before."""
+        text = (ROOT / "experience/benchmark.html").read_text(encoding="utf-8")
+        script = "\n".join(re.findall(r"(?m)^  const (?:safe|both|unread|minutes|tokens) = .*$", text))
+        script += ("\nconsole.log([minutes(null), tokens(undefined), tokens(11085572, true), minutes(2126), "
+                   "tokens(11085572)].join('\\n'));")
+        ran = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=60)
+        said = '<span lang="ja">{}</span><span lang="en">{}</span>'
+        self.assertEqual((ran.stderr, ran.stdout.splitlines()), ("", [
+            said.format("未計測", "Not measured"), said.format("未計測", "Not measured"),
+            said.format("約1,109万", "~11.1M"), said.format("35分", "35 min"), said.format("1,109万", "11.1M")]))
+        for zero in ("day.seconds || 0", "day.tokens || 0"):
+            self.assertNotIn(zero, text)
 
     # The figures' build, on a small page and two guides in the temporary tree.
 
@@ -2228,15 +2887,14 @@ class ProtocolTest(unittest.TestCase):
                         path.write_text(original, encoding="utf-8")
 
     def test_implementations_rejects_turn_implementation_without_a_concern_row_or_the_turn_operation(self):
-        """Each host's Turn implementation maps the six concerns (Card, Human input, Schedule, Waiting, Impact review,
-        Exit gate),
-        in the source and folded into the generated turn.md (the Human input row, pinned, is lost as its pin
-        too), and its Read when names the Turn operation in those words: a host's lowercase turn is another
+        """Each host's Turn implementation maps the seven concerns (Card, Open, Human input, Schedule, Waiting, Impact
+        review, Exit gate), in the source and folded into the generated turn.md (a pinned row, as Human input, is
+        lost as its pin too), and its Read when names the Turn operation in those words: a host's lowercase turn is another
         thing."""
         write_protocol_fixture(self.repo)
         build_module("generate")
         self.assertEqual(check_ddl.CONCERNS["turn"],
-                         ("Card", "Human input", "Schedule", "Waiting", "Impact review", "Exit gate"))
+                         ("Card", "Open", "Human input", "Schedule", "Waiting", "Impact review", "Exit gate"))
         read_when = "Read when needs the words 'Turn operation': a host's lowercase turn is not the operation"
         for host in HOST_NAMES:
             label = f"hosts/{host}/turn.md"
@@ -2284,6 +2942,20 @@ class ProtocolTest(unittest.TestCase):
             self.assert_check(errors, "git-review", "git-review.md: Example operations need a git push operation")
             self.assertEqual(len([e for e in errors if e.startswith("git-review:")]), 1, errors)
 
+    def test_preparations_state_the_question_once_inside_the_native_request(self):
+        """The output keys the protocol states for the two preparations: the ID, the report file and the host's
+        request, which holds the question; no key beside them repeats it. The Formats literals cannot tell, since
+        each is looked for anywhere in the section."""
+        approval, review = (check_ddl.h2_sections((ROOT / check_ddl.PROTOCOL / name).read_text(encoding="utf-8"))[1]
+                            for name in ("approval.md", "git-review.md"))
+        keys = lambda text: re.findall(r"`(\w+)`", text)  # noqa: E731
+        prepared = next(line for line in approval["Formats"] if line.startswith("- Preparation "))
+        self.assertEqual(keys(prepared.partition("; output ")[2]), ["reportId", "report", "nativeRequest"])
+        printed = next(line for line in review["Formats"] if line.startswith("- Output JSON keys: "))
+        self.assertEqual(keys(printed), ["reviewId", "report", "nativeRequest"])
+        stdout = next(line for line in review["Syntax"] if line.startswith("  stdout: "))
+        self.assertEqual(re.findall(r'"(\w+)":', stdout), ["reviewId", "report", "nativeRequest"])
+
     def test_command_authoring_rejects_authoring_without_template_fence(self):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "command-authoring.md", TEMPLATE_FENCE, "No fence.")
@@ -2316,6 +2988,15 @@ class ProtocolTest(unittest.TestCase):
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_protocol(), ["run: run.md: Formats must contain 'Waiting'",
                                                           "run: run.md: Formats must contain '未計測'"])
+
+    def test_run_rejects_a_report_list_without_the_lines_of_dollars(self):
+        """The list of a Run report's lines names what the Run cost and what its workers ran on, in both languages."""
+        bundle = write_protocol_fixture(self.repo)
+        for line in ("``Cost``", "`費用`", "``Workers``", "`ワーカー`"):
+            self.mutate(bundle / "run.md", f"- {line}\n", "")
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_protocol(), [
+                f"run: run.md: Formats must contain {name!r}" for name in ("`Cost`", "費用", "`Workers`", "ワーカー")])
 
     def test_run_rejects_syntax_fence_without_a_grant_label(self):
         bundle = write_protocol_fixture(self.repo)
@@ -2483,8 +3164,8 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 142),
-                                           ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 47)):
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 154),
+                                           ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 48)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
                                  {path: {part: len(pins) for part, pins in parts.items()} for path, parts in listed.items()})
@@ -2578,7 +3259,7 @@ class ProtocolTest(unittest.TestCase):
         bundle = write_protocol_fixture(self.repo)
         self.mutate(bundle / "approval.md", "keep the question answerable: as the implementation says, hold the turn "
                     "open or end it once the request is accepted", "end the turn once the request is accepted")
-        self.assert_only_pinned("protocol/approval.md", "Operation", "Synchronous: wait for the actual human answer.")
+        self.assert_only_pinned("protocol/approval.md", "Operation", "Synchronous: wait for the principal's actual answer.")
 
     def test_pinned_rejects_grant_recorded_for_the_asking_sessions_project(self):
         """A grant belongs to the project its report was prepared in: recorded for whichever project the asking
@@ -2618,14 +3299,14 @@ class ProtocolTest(unittest.TestCase):
     def test_pinned_rejects_input_that_is_not_the_humans_read_as_human_input(self):
         """What ends a wait is pinned for each host: on Codex a child agent's prompt, a Card comment `gh` returns
         and a turn `codex exec` started keep it, a reply envelope inside such a turn is no answer, and only an
-        unknown trigger stays the human's; on Claude a message from another session or agent, a scheduled prompt (a
+        unknown trigger stays the principal's; on Claude a message from another session or agent, a scheduled prompt (a
         Rolling close's among them) and a Card comment `gh` prints keep it."""
         write_protocol_fixture(self.repo)
         opening = "| Human input boundary | "
         cases = (
             ("hosts/codex/approval.md", "Not one, so the wait stays: a prompt", "Also one, ending the wait: a prompt"),
-            ("hosts/codex/approval.md", "a turn that `codex exec` or its `resume` started", "a turn the person started"),
-            ("hosts/codex/approval.md", "An unknown trigger is the human's.", "An unknown trigger is not the human's."),
+            ("hosts/codex/approval.md", "a turn that `codex exec` or its `resume` started", "a turn the principal started"),
+            ("hosts/codex/approval.md", "An unknown trigger is the principal's.", "An unknown trigger is not the principal's."),
             ("hosts/claude/approval.md",
              "`origin.kind` `human`); a message from another session or an agent of this one (`SendMessage`; a prompt "
              "beginning `<cross-session-message `, `<agent-message ` or `<teammate-message `; ledger rule "
@@ -2711,6 +3392,29 @@ class ProtocolTest(unittest.TestCase):
                 self.assert_only_pinned(path, "Mapping", opening)
                 source.write_text(original, encoding="utf-8")
 
+    def test_pinned_rejects_compaction_row_that_promises_a_handover_in_every_project(self):
+        """Each host's Compaction row says when a summary is followed by the gate's handover: only where the project's
+        own settings hold the size DDL sets, on Claude for the model the lead runs on. A row without that condition, or
+        one that a person's own size or another model's also meets, promises a handover the gate does not give there."""
+        write_protocol_fixture(self.repo)
+        opening = "| Compaction | "
+        cases = (
+            ("hosts/claude/start.md", "Where the project's settings set DDL's `autoCompactWindow` for the lead's "
+             "model, the gate tells", "The gate tells"),
+            ("hosts/claude/start.md", "set DDL's `autoCompactWindow`", "set an `autoCompactWindow`"),
+            ("hosts/claude/start.md", "`autoCompactWindow` for the lead's model", "`autoCompactWindow`"),
+            ("hosts/codex/start.md", ", where the project's Claude settings set DDL's `autoCompactWindow`,", ""),
+            ("hosts/codex/start.md", "set DDL's `autoCompactWindow`", "set `autoCompactWindow`"),
+        )
+        for path, old, new in cases:
+            with self.subTest(path=path, new=new):
+                source = self.repo / path
+                original = source.read_text(encoding="utf-8")
+                self.assertIn(old, pin(path, "Mapping", opening))
+                self.mutate(source, old, new)
+                self.assert_only_pinned(path, "Mapping", opening)
+                source.write_text(original, encoding="utf-8")
+
     def test_pinned_rejects_receipt_or_silence_read_as_approval(self):
         bundle = write_protocol_fixture(self.repo)
         old, new = ("Not approval, even with an option returned: the work stays unapproved",
@@ -2727,12 +3431,35 @@ class ProtocolTest(unittest.TestCase):
         original = entry.read_text(encoding="utf-8")
         rule = pin("protocol/SKILL.md", "Reading map", "**Saved output:** ")
         for old, new in (("never copy it into a shared record or mail", "copy it into a shared record or mail on request"),
-                         ("never only a success tail or the first lines", "or only a success tail")):
+                         ("never only a success tail or first lines", "or only a success tail")):
             with self.subTest(new=new):
                 self.assertIn(old, rule)
                 entry.write_text(original, encoding="utf-8")
                 self.mutate(entry, wrapped("", rule), wrapped("", rule.replace(old, new)))
                 self.assert_only_pinned("protocol/SKILL.md", "Reading map", "**Saved output:** ")
+
+    def test_pinned_rejects_going_on_from_memory_or_keeping_work_only_in_a_temporary_folder(self):
+        """After a summary, or a Card's command typed in another conversation, the lead goes on from what the gate hands
+        over and the files, and says the next step first, with what the work needs and cannot be found; what the work
+        needs then is where that conversation finds it."""
+        entry = write_protocol_fixture(self.repo) / "SKILL.md"
+        original = entry.read_text(encoding="utf-8")
+        for opening, old, new in (
+                ("After compaction or restart, ", "never from memory or an earlier conversation's record",
+                 "or from an earlier conversation's record"),
+                ("After compaction or restart, ", " The first reply to such a command says the next step in a line, "
+                 "a failed handover and what is needed but missing.", ""),
+                ("After compaction or restart, ", ", a failed handover and what is needed but missing",
+                 " and a failed handover"),
+                ("What is needed across a cut ", "never only in a temporary folder", "or in a temporary folder"),
+                ("What is needed across a cut ", " Before stopping to wait, the lead writes "
+                 "on the Card why, the next step and where its work is.", "")):
+            with self.subTest(old=old):
+                rule = pin("protocol/SKILL.md", "Interruption", opening)
+                self.assertIn(old, rule)
+                entry.write_text(original, encoding="utf-8")
+                self.mutate(entry, wrapped("- ", rule), wrapped("- ", rule.replace(old, new)))
+                self.assert_only_pinned("protocol/SKILL.md", "Interruption", opening)
 
     def test_pinned_rejects_snapshot_that_moves_a_branch_or_runs_at_a_pending_decision(self):
         """The entry's Snapshot paragraph is one unit (a commit under the snapshot refs that moves no branch, index
@@ -2800,10 +3527,79 @@ class ProtocolTest(unittest.TestCase):
         self.mutate(self.repo / "protocol/flow.md", row, changed)
         self.assert_only_pinned("protocol/flow.md", "Exceptions", "| A machine whose `hostname` ", changed)
 
+    def test_pinned_rejects_a_full_notebook_that_loses_what_it_says(self):
+        """What a full notebook does is pinned unit by unit: its limits never rise and what must go in goes in; the
+        experience, the Binding Decisions and the Intent stay to the last; nothing goes out without a sentence that
+        carries it and a whole copy in the history; only the principal merges sentences, and what waits is counted."""
+        write_protocol_fixture(self.repo)
+        path, source = "protocol/notebook.md", self.repo / "protocol/notebook.md"
+        original = source.read_text(encoding="utf-8")
+        for opening, old, new in (
+                ("**Swap:** ", "limits never rise", "limits rise when it is full"),
+                ("**Swap:** ", "no want of room stops a reflect", "a full notebook stops the reflect"),
+                ("Order out: past events; ", "the Intent's always", "the Intent's too"),
+                ("Order out: past events; ", "decision and reason untouched", "with its reason"),
+                ("A sentence goes out only ", "only when one that stays carries its essence", "when there is no room"),
+                ("A sentence goes out only ", "holds it whole beside that carrier", "says what it was about"),
+                ("Nothing left in that order: ", "is the principal's decision", "is the lead's call"),
+                ("Nothing left in that order: ", "waits, whole, in the history entry, the report says how many wait",
+                 "is left out")):
+            with self.subTest(opening=opening, old=old):
+                self.assertIn(old, pin(path, "Operation", opening))
+                self.mutate(source, old, new)
+                self.assert_only_pinned(path, "Operation", opening)
+                source.write_text(original, encoding="utf-8")
+
+    def test_pinned_rejects_a_close_that_reads_the_form_alone_or_drops_code_that_left(self):
+        """Close step 1 reads what use taught beside the code and says when no record is kept; code that left the
+        experience is built where the plan promised it and is the next work elsewhere; a place where which left is
+        unclear, or a new sentence that can name no source, waits for the principal."""
+        write_protocol_fixture(self.repo)
+        path, source = "protocol/close.md", self.repo / "protocol/close.md"
+        original = source.read_text(encoding="utf-8")
+        for old, new in (("Compare the code and what use taught (the main work tree's Field record, Cards, fixes said again, this "
+                          "conversation;", "Compare the code (this conversation;"),
+                         ("say the period, or none", "say nothing of a record that is not kept"),
+                         ("they revealed, each sentence with its source (Notebook)", "they revealed"),
+                         ("a sentence with no source, or a place where", "or a place where"),
+                         ("is built where the plan promised it", "is built wherever it is found"),
+                         ("else is the next work (its open Card, else a Queued one, or report line)", "else is left out of the report"),
+                         ("a place where which left is unclear, stops here for the principal",
+                          "stops here for the principal; where which left is unclear, the words are corrected")):
+            with self.subTest(old=old):
+                self.assertIn(old, pin(path, "Operation", "**Reflect:** "))
+                self.mutate(source, old, new)
+                with mock.patch.object(check_ddl, "ROOT", self.repo):
+                    self.assertEqual(check_ddl.check_protocol(), [self.pin_error(path, "Operation", "**Reflect:** ")])
+                source.write_text(original, encoding="utf-8")
+
+    def test_pinned_rejects_an_added_sentence_shown_without_its_source(self):
+        """A sentence a reflect added is shown whole wherever a work closes, by its source, what only the code showed
+        apart; it is agreed once the principal sees it and goes out when they call it wrong. The history's line says
+        the source in one of three forms."""
+        write_protocol_fixture(self.repo)
+        for path, opening, old, new in (
+                ("protocol/close.md", "Added sentences, in that body, ", "the Git review's report and the final report", "alone"),
+                ("protocol/close.md", "Added sentences, in that body, ", "whole, by source", "in a few words"),
+                ("protocol/close.md", "Added sentences, in that body, ", "under a line `Nobody said this`", "among them"),
+                ("protocol/close.md", "Added sentences, in that body, ", "agreed only once the principal sees them",
+                 "agreed as they are written"),
+                ("protocol/close.md", "Added sentences, in that body, ", "taken out when called wrong", "kept"),
+                ("protocol/notebook.md", "**Swap:** in the work's history entry, ", "(said <date>: <words>)", "(said)"),
+                ("protocol/notebook.md", "**Swap:** in the work's history entry, ", " or `(code: <place>)`", ""),
+                ("protocol/notebook.md", "**Swap:** in the work's history entry, ", ", calls an added one wrong", "")):
+            with self.subTest(path=path, old=old):
+                source = self.repo / path
+                original = source.read_text(encoding="utf-8")
+                self.assertIn(old, pin(path, "Formats", opening))
+                self.mutate(source, old, new)
+                self.assert_only_pinned(path, "Formats", opening)
+                source.write_text(original, encoding="utf-8")
+
     def test_pinned_rejects_turn_rules_weakened_in_place(self):
         """A Turn's core rules are pinned unit by unit (the text its Operation opens with, a Card's holder who
         alone relabels it, with the other openings): its mandate is asked once and its scope not again before
-        expiry; only the mandate, the Exit gate, pitches, Choose and said-again Cards ask the human, all in
+        expiry; only the mandate, the Exit gate, pitches, Choose and said-again Cards ask the principal, all in
         one morning brief; Choose holds its Card alone; a version known broken is never delivered; an Impact review's findings are
         fixed only for ordinary use, each fix past its own review; a finding said again reopens its Card; the maker
         never declares a fix and dismisses no Essential finding as rare; a Reversal stops for a Ruling; a reflect
@@ -2819,9 +3615,11 @@ class ProtocolTest(unittest.TestCase):
             ("protocol/turn.md", "Operation", "**Open:** ", "its scope is not asked again before expiry",
              "its scope is asked again at each Card"),
             ("protocol/turn.md", "Operation", "**Open:** ",
-             "Only this, the Exit gate, pitches, Choose and said-again Cards ask the human",
-             "Any step may ask the human"),
-            ("protocol/turn.md", "Operation", "**Open:** ", "ask the human (Morning brief)", "ask the human at any time"),
+             "Only this, the Exit gate, pitches, Choose and said-again Cards ask the principal",
+             "Any step may ask the principal"),
+            ("protocol/turn.md", "Operation", "**Open:** ", "ask the principal (Morning brief)", "ask the principal at any time"),
+            ("protocol/turn.md", "Operation", "Lead's call: decide ", "first write the changed sentences",
+             "write the changed sentences at its close"),
             ("protocol/turn.md", "Operation", "Choose: stop before building ", "holding that Card alone",
              "holding every Card"),
             ("protocol/turn.md", "Operation", "**Deliver:** ", "never deliver a version known broken",
@@ -2837,7 +3635,7 @@ class ProtocolTest(unittest.TestCase):
             ("protocol/turn.md", "Operation", "**Solved:** ", "dismissed as intended or rare",
              "dismissed as intended"),
             ("protocol/turn.md", "Operation", "**Solved:** ", "stop, write its Ruling", "stop, fix both ways"),
-            ("protocol/turn.md", "Operation", "A threshold, a value whose ", "where the person loses less",
+            ("protocol/turn.md", "Operation", "A threshold, a value whose ", "where the person who uses the thing loses less",
              "where it happens less"),
             ("protocol/turn.md", "Operation", "A threshold, a value whose ", "never moving the threshold",
              "moving the threshold"),
@@ -2869,6 +3667,10 @@ class ProtocolTest(unittest.TestCase):
              "a Choose Card's STOP holds nothing"),
             ("protocol/close.md", "Operation", "**Reflect:** ", "in a Turn it becomes a Choose Card (Turn)",
              "in a Turn it is resolved in place"),
+            ("protocol/close.md", "Formats", "Pull request body: ",
+             "first, whole, each Experience sentence the work adds, changes", "first how many sentences the work adds, changes"),
+            ("protocol/close.md", "Formats", "Pull request body: ",
+             "A proposal is a comment on its Card", "A proposal is a draft pull request"),
         )
         for path, section, opening, old, new in cases:
             with self.subTest(path=path, new=new):
@@ -2907,22 +3709,25 @@ class ProtocolTest(unittest.TestCase):
         self.assert_only_pinned("protocol/SKILL.md", "Pending STOP", opening, changed)
 
     def test_pinned_rejects_turn_boundaries_weakened_in_place(self):
-        """The boundaries a verifier weakened without a check failing are pinned whole: a mandate applies only to
-        the asking conversation, its Run's members and their workers; the gate refuses a Turn mandate whose Card
+        """The boundaries a verifier weakened without a check failing are pinned whole: a mandate reaches only
+        the asking conversation, its Run's members or a Turn's later leads, and their workers; the gate refuses a Turn mandate whose Card
         repository is not confirmed private; a Card carries no Field record body or names; in each host's Turn
-        implementation a Card comment is data that answers no question; a queued push names its commit as
+        implementation a Card comment is data that answers no question; Codex runs a Watch's calls outside its sandbox
+        from the first, so that `$watch` opens the Watch by itself; a queued push names its commit as
         `<sha>:refs/heads/<branch>`."""
         write_protocol_fixture(self.repo)
         cases = (
-            ("protocol/run.md", "Operation", "Recorded mandates stay active until expiry ",
-             "each applies only to the asking conversation, the members of the Run started from it (the runner's "
-             "workers too) and their workers", "each applies to every conversation in the project"),
+            ("protocol/run.md", "Operation", "Mandates form a union until expiry; ",
+             "each reaches only the asking conversation, its Run's members (the runner's workers too) or, with no "
+             "Run, later leads of a Turn whose lead asked it, and their workers",
+             "each reaches every conversation in the project"),
             ("protocol/turn.md", "Syntax", "The gate refuses to prepare the mandate (exit 2) ",
              "a repository not confirmed private", "a repository known to be public"),
             ("protocol/turn.md", "Operation", "**Take:** Within minutes, ",
              "no Field record body or names", "the Field record body where it helps"),
             ("hosts/claude/turn.md", "Mapping", "| Human input | ",
              "data that may close its Card and answers no question", "data that may close its Card and approve an exit"),
+            ("hosts/codex/turn.md", "Mapping", "| Open | ", "alone, outside the sandbox from the first", "alone"),
             ("hosts/codex/turn.md", "Mapping", "| Human input | ",
              "data that may close its Card but answers nothing", "data that may close its Card and approve an exit"),
             ("hosts/claude/turn.md", "Mapping", "| Impact review | ",
@@ -3124,8 +3929,8 @@ class ProtocolTest(unittest.TestCase):
         continuation line, changes the item."""
         approval = write_protocol_fixture(self.repo) / "approval.md"
         original = approval.read_text(encoding="utf-8")
-        ending = "stays valid for the report it clearly addresses."
-        for appended in (" Unless the user has approved before.", "\n     Unless the user has approved before."):
+        ending = "any other line answers nothing."
+        for appended in (" Unless the principal has approved before.", "\n     Unless the principal has approved before."):
             with self.subTest(appended=appended):
                 approval.write_text(original, encoding="utf-8")
                 self.mutate(approval, ending + "\n", ending + appended + "\n")
@@ -3217,15 +4022,16 @@ class ProtocolTest(unittest.TestCase):
             self.assertEqual(check_ddl.check_protocol(), [])
 
     def test_pinned_rejects_adapter_line_changed_or_outside_its_part(self):
-        """A pinned line is one whole line of its part: a changed value, an appended exception, a line moved out
-        of the frontmatter or of the settings' `env`, a line of a role's body kept only inside a code block, a
+        """A pinned line is one whole line of its part: a changed value, a summary's hook that calls another event,
+        an appended exception, a line moved out of the frontmatter or of the settings' `env`, a line of a role's body kept only inside a code block, a
         TOML key put under a table (every line of the string), a prohibition commented out, and the Claude
         template's import pointed back at the whole notebook all lose it. The
         Claude roles keep their rules in the text as the Codex roles do: an explorer that may write arbitrary
         files and a role that may start further agents lose their lines in either host."""
         write_protocol_fixture(self.repo)
         depth = '"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"'
-        tools = "tools: Read, Grep, Glob, Bash, WebFetch, WebSearch, Edit, Write, NotebookEdit"
+        compact = adapter_pin("hosts/claude/settings.json", "hooks", '"PreCompact": ')
+        tools ="tools: Read, Grep, Glob, Bash, WebFetch, WebSearch, Edit, Write, NotebookEdit"
         never = "+++NEVER: Auto-proceed past a +++STOP"
         attribution = "+++NEVER: Add AI attribution to commits or generated code"
         handoff = adapter_pin("hosts/claude/agents/worker.md", "body", "End with the handoff to the lead, ")
@@ -3234,6 +4040,7 @@ class ProtocolTest(unittest.TestCase):
         cases = (
             ("hosts/claude/settings.json", "env", [depth], [(depth, depth.replace('"1"', '"5"'))]),
             ("hosts/claude/settings.json", "env", [depth], [('"env": {', '"environment": {')]),
+            ("hosts/claude/settings.json", "hooks", [compact], [("pre-compact --runtime", "stop --runtime")]),
             ("hosts/claude/agents/worker.md", "frontmatter", [tools],
              [(tools + "\n", ""), ("The worker role.\n", "The worker role.\n" + tools + "\n")]),
             ("hosts/claude/agents/worker.md", "body", [handoff], [(handoff + "\n", f"```\n{handoff}\n```\n")]),
@@ -3258,9 +4065,74 @@ class ProtocolTest(unittest.TestCase):
                 self.assertEqual(self.adapter_errors_after(path, *changes),
                                  [self.adapter_error(path, part, line) for line in lost])
 
+    def seam_errors_with(self, change):
+        """What the check says of this repository's own settings holding the gate's sizes after `change` (a function
+        of their `modelSettings`), and one of those models with its size."""
+        sizes = check_ddl.gate_table(*check_ddl.SEAM_TABLE)
+        models = {model: {"autoCompactWindow": size} for model, size in sizes.items()}
+        model = next(iter(models))
+        change(models, model)
+        write(self.repo / check_ddl.LOCAL_SETTINGS, json.dumps({"modelSettings": models}))
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            return check_ddl.check_seams(), model, sizes[model]
+
+    def test_seams_rejects_a_size_that_is_not_the_gates(self):
+        """A model whose size in the settings is not the one the gate's table holds is named with both sizes."""
+        self.assertEqual(self.seam_errors_with(lambda models, model: None)[0], [])
+        errors, model, size = self.seam_errors_with(lambda models, model: models[model].update(autoCompactWindow=1000000))
+        self.assertEqual(errors, [
+            f"seams: .claude/settings.json: modelSettings.{model}.autoCompactWindow is 1000000; LEAD_SEAMS in "
+            f"tools/ddl_gate_core.py says {size}"])
+
+    def test_seams_rejects_a_missing_model(self):
+        """A lead model of the gate's table that the settings do not name is named with its size."""
+        errors, model, size = self.seam_errors_with(lambda models, model: models.pop(model))
+        self.assertEqual(errors, [
+            f"seams: .claude/settings.json: modelSettings.{model}.autoCompactWindow is missing; LEAD_SEAMS in "
+            f"tools/ddl_gate_core.py says {size}"])
+
+    def test_seams_passes_without_the_settings(self):
+        """The public edition has no `.claude/`: without the file there is nothing to compare."""
+        self.assertFalse((self.repo / check_ddl.LOCAL_SETTINGS).exists())
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_seams(), [])
+
+    def output_errors_with(self, change):
+        """What the check says of a gate source that holds the committed size of `keep`'s digest and the committed
+        table of output limits after `change` (a function of the table), and that size."""
+        file, name, ceiling = check_ddl.OUTPUT_TABLE
+        limits = check_ddl.gate_table(file, name)
+        most = int(re.search(rf"(?m)^{ceiling} = (\d+)", (check_ddl.TOOLS / file).read_text(encoding="utf-8"))[1])
+        change(limits)
+        write(self.repo / "tools" / file, f"{ceiling} = {most}\n{name} = {limits!r}\n")
+        with mock.patch.object(check_ddl, "TOOLS", self.repo / "tools"):
+            return check_ddl.check_outputs(), most
+
+    def test_outputs_accepts_the_committed_table(self):
+        """The gate's own table has every named row, none above the size of `keep`'s digest."""
+        self.assertEqual(check_ddl.check_outputs(), [])
+
+    def test_outputs_rejects_a_row_above_the_digest(self):
+        """A subcommand allowed to print more than `keep`'s digest is named with both sizes; one that prints exactly
+        as much passes."""
+        most = self.output_errors_with(lambda limits: None)[1]
+        self.assertEqual(self.output_errors_with(lambda limits: limits.update(brief=most))[0], [])
+        self.assertEqual(self.output_errors_with(lambda limits: limits.update(brief=most + 1))[0], [
+            f"outputs: tools/ddl_run.py: OUTPUT_LIMITS: 'brief' is {most + 1} bytes, above the {most} of KEEP_DIGEST"])
+
+    def test_outputs_rejects_a_missing_row(self):
+        """A named subcommand without its row would print up to the wider default: the row is named."""
+        self.assertEqual(self.output_errors_with(lambda limits: limits.pop("context --observe"))[0], [
+            "outputs: tools/ddl_run.py: OUTPUT_LIMITS has no row 'context --observe'"])
+
+    def test_outputs_rejects_a_table_it_cannot_read(self):
+        """A table that is gone or empty is an error, not a table without faults."""
+        self.assertEqual(self.output_errors_with(lambda limits: limits.clear())[0], [
+            "outputs: tools/ddl_run.py: OUTPUT_LIMITS cannot be read"])
+
     def test_pinned_rejects_turn_line_or_worker_lead_line_changed(self):
         """The instruction-file templates' Turn line is the one way a Turn is read outside a command, the same line
-        in both hosts; the workers' line after their STOP line leaves Cards, the human's questions, commits and
+        in both hosts; the workers' line after their STOP line leaves Cards, the principal's questions, commits and
         pushes to the lead. Each is one whole pinned line of its part: a word changed or a clause dropped loses
         it, and so does the Turn line moved out of the Behavior section."""
         write_protocol_fixture(self.repo)
@@ -3272,12 +4144,12 @@ class ProtocolTest(unittest.TestCase):
         cases = (
             *((path, "Behavior", [turn[path]], [("read the DDL protocol's entry and its Turn operation first",
                                                  "read the DDL protocol's entry first")]) for path in guides),
-            *((path, "Behavior", [turn[path]], [("a finding the human speaks in another conversation",
+            *((path, "Behavior", [turn[path]], [("a finding the principal speaks in another conversation",
                                                  "a finding a command reports")]) for path in guides),
             *((path, "Behavior", [turn[path]], [(turn[path] + "\n", ""),
                                                 ("## Constraints\n\n", "## Constraints\n\n" + turn[path] + "\n")])
               for path in guides),
-            *((path, part, [lead[path]], [("Never operate a Card, ask the human,", "Never ask the human,")])
+            *((path, part, [lead[path]], [("Never operate a Card, ask the principal,", "Never ask the principal,")])
               for path, part in WORKER_PARTS),
             *((path, part, [lead[path]], [("the lead does;", "you may when the task needs it;")])
               for path, part in WORKER_PARTS),
@@ -3322,8 +4194,8 @@ class ProtocolTest(unittest.TestCase):
     def test_pinned_rejects_role_mail_that_is_not_the_workers_own_text(self):
         """A longer report goes to the Run's mail as the worker's own text; without a mail call the handoff is
         all there is."""
-        self.assert_role_line_pinned("When your prompt gives a Run's mail call, ", "goes there as your own text",
-                                     "goes there with the saved output")
+        self.assert_role_line_pinned("A long report goes by the mail call ", "as your own text, its mail ID",
+                                     "with the saved output, its mail ID")
 
     def test_pinned_rejects_role_that_reads_whole_files_first(self):
         """A worker searches, then reads ranges: whole files first spend the context the prompt saved."""
@@ -3340,6 +4212,58 @@ class ProtocolTest(unittest.TestCase):
                 line = adapter_pin(path, "frontmatter", "tools: ")
                 self.assertEqual(self.adapter_errors_after(path, (line + "\n", f"{line}, {tool}\n")),
                                  [self.adapter_error(path, "frontmatter", line)])
+
+    def role_errors_after(self, path, old, new):
+        """What the check says of the role definitions after one change to the one at `path`, which is then restored."""
+        original = (self.repo / path).read_text(encoding="utf-8")
+        self.mutate(self.repo / path, old, new)
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            errors = check_ddl.check_roles()
+        (self.repo / path).write_text(original, encoding="utf-8")
+        return errors
+
+    def test_roles_rejects_a_claude_setting_that_is_not_the_tables(self):
+        """A Claude role whose model, effort or size differs from the gate's table is named with both lines, and so is
+        a role without the line; as the table has them, all pass."""
+        write_adapters(self.repo)
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_roles(), [])
+        for role in ("explorer", "worker"):
+            path = f"hosts/claude/agents/{role}.md"
+            settings = check_ddl.role_settings(role, "claude")
+            self.assertEqual(list(settings), ["model", "effort", "autoCompactWindow"])
+            for setting, value in settings.items():
+                line = f"{setting}: {value}"
+                says = f"ROLE_TABLE in tools/ddl_run.py says {line!r}"
+                with self.subTest(role=role, setting=setting):
+                    self.assertEqual(self.role_errors_after(path, line + "\n", f"{setting}: other\n"),
+                                     [f"roles: {path} says {f'{setting}: other'!r}; {says}"])
+                    self.assertEqual(self.role_errors_after(path, line + "\n", ""),
+                                     [f"roles: {path} has no {setting!r}; {says}"])
+
+    def test_roles_rejects_a_codex_start_setting_that_is_not_the_tables(self):
+        """A Codex role that turns on what the gate's table keeps out of a worker's start is named with both lines, and
+        so is a role without the line, or with a model where the table leaves the model to the host."""
+        write_adapters(self.repo)
+        for role in ("explorer", "worker"):
+            path = f"hosts/codex/agents/{role}.toml"
+            settings = {setting: value for setting, value in check_ddl.role_settings(role, "codex").items()
+                        if value is not None}
+            self.assertEqual(list(settings), ["skills.include_instructions", "features.memories", "features.apps",
+                                              "features.plugins"])
+            for setting, value in settings.items():
+                line = f"{setting} = {value}"
+                key = setting.rpartition(".")[2]
+                says = f"ROLE_TABLE in tools/ddl_run.py says {line!r}"
+                with self.subTest(role=role, setting=setting):
+                    self.assertEqual(self.role_errors_after(path, f"{key} = {value}\n", f"{key} = true\n"),
+                                     [f"roles: {path} says {f'{setting} = true'!r}; {says}"])
+                    self.assertEqual(self.role_errors_after(path, f"{key} = {value}\n", ""),
+                                     [f"roles: {path} has no {setting!r}; {says}"])
+            with self.subTest(role=role, setting="model"):
+                named = 'model = "other"'
+                self.assertEqual(self.role_errors_after(path, "description = ", f"{named}\ndescription = "), [
+                    f"roles: {path} says {named!r}; ROLE_TABLE in tools/ddl_run.py leaves 'model' to the host"])
 
     def test_pinned_rejects_a_changed_first_word_in_every_pinned_file(self):
         """Every file that has pins is compared: in each, the first word of one pinned rule or line changes and the
@@ -3380,6 +4304,85 @@ class ProtocolTest(unittest.TestCase):
         build_module("generate")
         errors = check_ddl.check_protocol() + check_ddl.check_shared_contract() + check_ddl.check_dist()
         self.assertEqual([e for e in errors if e.startswith("pinned:")], [])
+
+
+class ReflectCommandTest(unittest.TestCase):
+    """What `/reflect` says as each host reads it: it reads what use taught, parts what it finds in three groups, and
+    leaves code that left the experience as the next work."""
+
+    def setUp(self):
+        files = generated_files(build_module("generate"), ROOT)
+        self.texts = {host: files[f"{check_ddl.DIST_SKILLS[host]}/reflect/SKILL.md"].decode("utf-8")
+                      for host in HOST_NAMES}
+
+    def says(self, *sentences, section=None):
+        """Each sentence stands in both hosts' texts, in the phase whose heading is `section` when given."""
+        for host, text in self.texts.items():
+            part = text.split(f"### {section}\n", 1)[1].split("\n### ", 1)[0] if section else text
+            for sentence in sentences:
+                with self.subTest(host=host, sentence=sentence):
+                    self.assertIn(sentence, part)
+
+    def test_it_reads_what_use_taught_and_names_the_period(self):
+        self.says("The lead alone reads what use taught, naming the period: the Field record (from the main work tree) for "
+                  "the days `## Turn` gives, the Cards of what was said in use, the fixes the principal said again (a "
+                  "Watch's reopening is use), and what they said here.", section="Phase 1: READ")
+        self.says("Review detail: what was read of use and its period;", section="Phase 4: REPORT")
+
+    def test_a_project_without_a_record_of_use_is_told_so_in_one_line(self):
+        self.says("With no record of use, say so (「使われたときの記録は無い」); ask for nothing new.",
+                  section="Phase 1: READ")
+
+    def test_what_has_parted_comes_out_in_three_groups(self):
+        """Old words are corrected; code that left is never rewritten; where neither can be told, the principal chooses
+        and nothing changes until then. Code that left a Binding Decision has two answers, both the principal's."""
+        self.says("   - **Words outdated** — the code or use shows a better way to the same experience: correct the design\n",
+                  "   - **Code left** — it violates a principle or a Binding Decision (D6), or does not deliver an Experience "
+                  "item: the next work (Phase 3), never rewritten here\n",
+                  "   - **Undecided** (D12) — the principal chooses\n",
+                  "Only the principal resolves D6: make fixing the code the next work, or change the Binding Decision.",
+                  "D12 asks per place: correct the words, or make the code the next work; until then neither changes.",
+                  "+++STOP: on D6\n", "+++STOP: on D12\n", section="Phase 2: COMPARE")
+        self.says("apply a D6, D11 or D12 proposal only as its answer chose.", section="Phase 3: APPLY")
+        self.says("+++NEVER: Change a project file but design.md and its history (code is next work), or a Binding Decision, "
+                  "principle or behavior unasked\n")
+
+    def test_code_that_left_is_one_card_a_place_never_a_second_one(self):
+        """A place an open Card holds is pointed to; a new Card says where the code left, not how to fix it. Where no
+        Card is kept, the report's line gives the command and its words, in the host's own form."""
+        self.says("Code that left becomes the next work, one per place, saying where it left which sentence, not how to fix "
+                  "it, copying nothing from the Field record:",
+                  "read the open Cards there; name the one holding the place, else make a Queued Card by the "
+                  "gate's `queue --title <title> --body-file <temp file> --language <en|ja>`.", section="Phase 3: APPLY")
+        for host, form in (("claude", "/realize"), ("codex", "$realize")):
+            self.assertIn(f"- Elsewhere, or if that fails: a report line, `{form}` with the words to give it.", self.texts[host])
+        self.says("the next work: each Card's number and how many, or its line.", section="Phase 4: REPORT")
+
+    def test_an_added_sentence_is_reported_whole_with_where_it_came_from(self):
+        """Its source goes into the history, never into the design; the report shows it whole, by source, what only the
+        code showed apart, and says so when none was added. One with no source is asked; one called wrong goes out."""
+        self.says("remove or alter an Experience item, or add one with no source (Notebook's Swap)\n",
+                  section="Phase 2: COMPARE")
+        self.says("each added Experience sentence's source in the history alone (`- Added: <sentence> "
+                  "(said <date>: <words>)`, `(use: <date or #Card>)` or `(code: <place>)`), then run the gate's "
+                  "`context --swap`", section="Phase 3: APPLY")
+        self.says("each added Experience sentence whole, by source, the code's alone under `Nobody said this` "
+                  "(「言われていない文」), or that none was added;",
+                  "an added sentence called wrong (「違う」) goes out, the history saying so (`- Dropped:`);",
+                  section="Phase 4: REPORT")
+
+
+class PitchPageTest(unittest.TestCase):
+
+    def test_a_pitch_opens_the_page_of_its_pull_request_alone(self):
+        """Before a pitch each host tells the lead to open one page per pull request, whose tab holds the changed files:
+        they open on their own only when the principal asks."""
+        for host in HOST_NAMES:
+            with self.subTest(host=host):
+                row, = [line for line in (ROOT / "hosts" / host / "git-review.md").read_text(encoding="utf-8").splitlines()
+                        if line.startswith("| Pitch page | ")]
+                self.assertEqual(re.findall(r"`open [^`]*`", row), ["`open <pull request URL>`"])
+                self.assertRegex(row, r"alone \(`/files` (only when asked for|if asked)\)")
 
 
 if __name__ == "__main__":

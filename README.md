@@ -2,67 +2,60 @@
 
 **People and AI, shaping a better experience together.**
 
-Design-Doc Loop (DDL) designs the experience of the person who uses it, not a spec for whoever codes it. People and agents share it in `design.md`, with its binding decisions and checks. Use it wherever it helps; the commands are optional.
+Design-Doc Loop (DDL) is a way for people and AI to shape a better experience together. Its core is one loop: Draft puts the experience people want into words first, Realize gives the words a form, and Reflect brings what use teaches and what the form tells back into words. The words stay in `design.md`, the design: not a spec for whoever codes it, but what the person who uses the thing sees, does and gets.
 
 ![You say what you want, the agent writes the experience, and what you agree to goes into design.md; it builds from an approved plan, fixes what bothers you, and your OK closes the work](./assets/loop.en.svg)
 
-See the [guide](https://snowlightpath.github.io/DDL/experience/guide.html), the [workflow](https://snowlightpath.github.io/DDL/experience/index.html) step by step (on a computer), the [ideas](https://snowlightpath.github.io/DDL/experience/philosophy.html), and [benchmark](https://snowlightpath.github.io/DDL/experience/benchmark.html).
+See the [guide](https://snowlightpath.github.io/DDL/experience/guide.html), the [workflow](https://snowlightpath.github.io/DDL/experience/index.html) (on a computer), the [ideas](https://snowlightpath.github.io/DDL/experience/philosophy.html), and the [benchmark](https://snowlightpath.github.io/DDL/experience/benchmark.html).
 
 ## Install
 
-Python 3.11 or later is required: run the installer with it, and the hooks use that same interpreter. Install once for the Claude or Codex environment on your machine; the installer keeps your existing settings.
+With Python 3.11 or later, install once for Claude or Codex on your machine; your settings stay.
 
 ```bash
 git clone https://github.com/SnowLightPath/DDL.git
 bash DDL/bin/install.sh
 ```
 
-In the Codex GUI, DDL keeps its question open and waits for your answer.
-
-DDL's model table ([English](./docs/model-table.md), [日本語](./docs/ja/model-table.md)) says which models work as Aria, Sonata and Symphony; the benchmark page shows what they built.
+The model table ([English](./docs/model-table.md), [日本語](./docs/ja/model-table.md)) says which models work as Aria, Sonata and Symphony.
 
 ## First command
 
-Open your project and type `/ddl` (Claude) or `$ddl` (Codex). Pick how the project runs, then say what to make:
+Open your project and type `/ddl` (Claude) or `$ddl` (the Codex GUI, where every command starts with `$`). Pick how the project runs, then say what experience you want:
 
-- **Aria**: a folder and its design doc, no Git. Write, build, say what to fix.
+- **Aria**: a folder and its design, no Git.
 - **Sonata**: Git. One lead takes one draft to one commit.
-- **Symphony**: GitHub, Cards and pull requests, a Turn and a Watch, conversations side by side.
+- **Symphony**: GitHub, Cards and pull requests, conversations side by side.
 
-The flow is the same in all three: you see the draft before it is saved, the plan before it is built, and the result before it closes. Moving up later only adds. `/draft` in a folder with no design doc starts as Aria.
+In all three you review the draft, plan and result. Moving up only adds. ICE checks advisories locally. You decide which security fixes to take.
 
-| Use it to… | Claude | Codex |
-|---|---|---|
-| Start a project as Aria, Sonata or Symphony | `/ddl` | `$ddl` |
-| Draft the desired experience | `/draft` | `$draft` |
-| Open the Turn that fixes what you find | `/turn` | `$turn` |
-| Open the Watch that finds what to fix in your project (`/watch close` ends it) | `/watch` | `$watch` |
-| Implement an approved plan | `/realize` | `$realize` |
-| Align the design with what was built | `/reflect` | `$reflect` |
-| Run the project's checks | `/validate` | `$validate` |
-| Reconcile language versions | `/resonate` | `$resonate` |
-| Review documentation | `/docs` | `$docs` |
-| Review code quality | `/refactoring` | `$refactoring` |
-| Commit verified changes | `/commit` | `$commit` |
+| Command | What it does |
+|---|---|
+| `/ddl` | Start a project as Aria, Sonata or Symphony, then ask what experience is wanted |
+| `/draft` | Put the experience people want into words first |
+| `/realize` | Manifest the experience written in design.md as working code |
+| `/reflect` | Detect where code or use has parted from the experience in design.md, then reconcile |
+| `/turn` | Make this conversation the project's Turn: what the principal notices in use is fixed, delivered as a small version, and used again |
+| `/watch` | Make this conversation the project's Watch: it reads how the thing is used and raises what to fix as Cards |
+| `/validate` | Run the project's checks, to find what is broken before people use it |
+| `/resonate` | Keep the documents saying the same in every language |
+| `/docs` | Make the documents tell the experience as it is now |
+| `/refactoring` | Improve the code without changing the experience |
+| `/commit` | Bring what the form tells back into the words, then record the verified changes |
 
-## The loop
-
-Draft the design, realize it with an approved plan, then try the result and say what to fix; OK closes the work (in Sonata, OK is the commit you saw as a diff and message). In Symphony, the Turn fixes what you find in ordinary use and delivers each fix as a small numbered version (x.y.z) you can accept or roll back ([turn](./protocol/turn.md)).
-
-How approvals, mandates, Runs and the Git review work is in the host guides: [Claude](./hosts/claude/README.md) and [Codex](./hosts/codex/README.md).
+You are the principal, who says what they want, says what they notice in use, and decides. The host guides say how approvals work: [Claude](./hosts/claude/README.md), [Codex](./hosts/codex/README.md).
 
 ## When DDL gets in your way
 
-Say so in the conversation: DDL writes a Field note from its own records, with nothing from your project.
-You read the whole text before anything is sent, as a public issue under your own GitHub account; DDL sends nothing else.
-To write one by hand, use the [issue form](https://github.com/SnowLightPath/DDL/issues/new?template=field-note.yml).
+The mechanism is there for the loop, so the defect is DDL's. Say so in the conversation: DDL writes a Field note, with nothing from your project, and sends it only after you read it all, as a public issue under your account. Or use the [form](https://github.com/SnowLightPath/DDL/issues/new?template=field-note.yml).
+
+- **Lighter**: `/ddl aria` keeps the design alone, once open Cards and pull requests are closed.
+- **Out**: run `bash DDL/bin/uninstall.sh` and delete the lines that start with `→ DDL-` or `→ Read the DDL protocol` from each project's instruction file. `design.md` stays yours.
 
 ## Read more
 
 - [All documentation](./docs/README.md)
 - The idea behind DDL: [English](./docs/en/design_philosophy.md) · [日本語](./docs/ja/design_philosophy.md)
-- [Codex host limits](./hosts/codex/README.md#host-limits)
-- [Maintainer reference](./docs/maintainers/README.md)
 
 ## License
 

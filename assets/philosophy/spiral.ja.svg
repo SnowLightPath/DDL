@@ -52,8 +52,8 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-h" x="546" y="74">表出化</text>
 <text class="f-t f-sub" x="546" y="96">暗黙知 → 形式知。言葉にする</text>
 <text class="f-t f-pri f-b" x="546" y="128">DDLでは</text>
-<text class="f-t" x="546" y="150">体験の入力、出力、状態をドラフトに書く</text>
-<text class="f-t" x="546" y="170">（Draft）</text>
+<text class="f-t" x="546" y="150">使う人が見るもの、すること、起きること</text>
+<text class="f-t" x="546" y="170">をドラフトに書く（Draft）</text>
 <rect class="f-card" x="528" y="218" width="380" height="146" rx="16"/>
 <text class="f-t f-h" x="546" y="248">連結化</text>
 <text class="f-t f-sub" x="546" y="270">形式知 → 形式知。より体系的な形にする</text>

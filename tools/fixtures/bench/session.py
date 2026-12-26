@@ -10,7 +10,10 @@ import pathlib
 import shlex
 import subprocess
 import sys
+import time
 import uuid
+
+READING = 3  # seconds the owner reads a question before writing words into it: the gate takes sooner ones for older
 
 
 def entry(kind, **payload):
@@ -93,6 +96,12 @@ def hook():
     sys.exit(result.returncode)
 
 
+class Unrecorded(ValueError):
+    """The question was put and answered, and the gate recorded no answer. A question the gate did not let be put (never
+    prepared so, or made stale by a later line) is a plain ValueError."""
+    unrecorded = True
+
+
 class Owner:
     def __init__(self, project):
         self.copy = project
@@ -123,9 +132,11 @@ class Owner:
         self.keep()
 
     def run(self, *words, data=None):
-        proc = subprocess.run([sys.executable, "-I", str(self.gate), *words], cwd=self.copy.root,
+        # the owner's calls wait out a busy machine; the model's reach the gate through the copy's settings, as a host's do
+        patient = pathlib.Path(__file__).resolve().parents[1] / "patient_gate.py"
+        proc = subprocess.run([sys.executable, "-I", str(patient), str(self.gate), *words], cwd=self.copy.root,
                               env=dict(self.copy.env, CODEX_THREAD_ID=self.session), text=True,
-                              input=json.dumps(data), capture_output=True, timeout=30)
+                              input=json.dumps(data), capture_output=True, timeout=150)
         if proc.returncode:
             raise ValueError(proc.stderr.strip() or "The gate could not finish.")
         return json.loads(proc.stdout) if proc.stdout.strip() else {}
@@ -141,21 +152,26 @@ class Owner:
 
     def answer(self, report, prefix="R-", option=0):
         """Choose an answer of a prepared report's question, the first unless `option` names another by its place
-        (`prefix` "G-": a Git review's, whose first is OK), as the owner does. The answer is the owner's last input
-        until the next is said, and `reply` holds it as the host hands it to the model."""
+        (`prefix` "G-": a Git review's, whose first is OK), or write the words `option` into it (READING), as the owner
+        does. The answer is the owner's last input until the next is said, and `reply` holds it as the host hands it to
+        the model. Unrecorded when the question was put and the gate did not take the answer."""
         ident = prefix + report["id"]
         request = report["nativeRequest"]
         question = request["questions"][0]
-        label = question["options"][option]
+        words = option if isinstance(option, str) else None
+        label = words or question["options"][option]
         name, call = "request_user_input_async", "choice-" + report["id"]
         self.call("pre-tool-use", "PreToolUse", tool_name=name, tool_input=request, tool_use_id=call)
         self.append([entry("response_item", type="function_call", name=name, call_id=call,
                            arguments=json.dumps(request))])
-        self.said(name, call, question["title"], label)
-        self.call("pre-tool-use", "PreToolUse", tool_name="exec_command", tool_input={"cmd": "git status"})
-        if not any(e.get("kind") == "answered" and e.get("id") == ident and e.get("choice") == option
+        try:  # while the question still waits for the gate, it refuses the next call too
+            self.said(name, call, question["title"], label, READING if words else 0)
+            self.call("pre-tool-use", "PreToolUse", tool_name="exec_command", tool_input={"cmd": "git status"})
+        except ValueError as exc:
+            raise Unrecorded(str(exc)) from exc
+        if not any(e.get("kind") == "answered" and e.get("id") == ident and (words or e.get("choice") == option)
                    for e in self.copy.ledger()):
-            raise ValueError("The gate did not record the answer.")
+            raise Unrecorded("The gate did not record the answer.")
         self.keep()
         return ident
 
@@ -163,21 +179,23 @@ class Owner:
         """Choose an answer of a question the model asked with the host's own question tool (`name`, its call ID
         `call` and its arguments `request`), the one at place `option`, as the owner clicks it: the question and the
         answer enter the owner's record as the host writes them, and `reply` holds the answer as the host hands it to
-        the model. The gate prepared no report for such a question, so none is asked of it."""
+        the model. Words for `option` are written into it instead (READING). The gate prepared no report for such a
+        question, so none is asked of it."""
         question = request["questions"][0]
-        label = question["options"][option]
+        label = option if isinstance(option, str) else question["options"][option]
         label = label.get("label") if isinstance(label, dict) else label
         title = next((question[key] for key in ("title", "question", "header") if isinstance(question.get(key), str)),
                      "")
         self.append([entry("response_item", type="function_call", name=name, call_id=call,
                            arguments=json.dumps(request))])
-        self.said(name, call, title, label)
+        self.said(name, call, title, label, READING if isinstance(option, str) else 0)
         self.keep()
         return label
 
-    def said(self, name, call, title, label):
-        """The owner's answer `label` to the question `title` of the call `call` of the question tool `name`, as the
-        host writes a click into the conversation and hands it to the model (`reply`)."""
+    def said(self, name, call, title, label, after=0):
+        """The owner's answer `label` to the question `title` of the call `call` of the question tool `name`, `after` so
+        many seconds, as the host writes a click into the conversation and hands it to the model (`reply`)."""
+        time.sleep(after)
         reply = json.dumps([{"questionItemId": json.dumps([name, call, 0]), "question": title, "answer": label}])
         text = "<send_user_message_question_reply>" + reply + "</send_user_message_question_reply>"
         rows = message(text, "send_user_message_async_question")

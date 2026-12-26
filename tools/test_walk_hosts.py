@@ -46,12 +46,67 @@ def words(text):
 
 
 class WalkHostsTest(unittest.TestCase):
+    def test_ddl_can_write_the_instruction_file_a_walk_begins_without(self):
+        """The copy's `AGENTS.md` is closed to Codex's sandbox where it stands, and open where the setup took it out, so
+        that `$ddl` can write it; the gate's store is closed either way."""
+        for there in (True, False):
+            with self.subTest(there=there), tempfile.TemporaryDirectory() as folder:
+                tmp = pathlib.Path(folder)
+                root, config = tmp / "project", tmp / "home/.codex/config.toml"
+                root.mkdir()
+                config.parent.mkdir(parents=True)
+                told, store = json.dumps(str(root / "AGENTS.md")), json.dumps(str(tmp / "grants"))
+                config.write_text(f'{told} = "read"\n{store} = "write"\n', encoding="utf-8")
+                if there:
+                    (root / "AGENTS.md").touch()
+                side = types.SimpleNamespace(copy=types.SimpleNamespace(tmp=tmp, root=root, driver="codex", env={}))
+                with mock.patch.object(walk_hosts.subprocess, "run", return_value=types.SimpleNamespace(returncode=0)):
+                    walk_hosts.CodexSide.close_outside(side)
+                self.assertEqual(config.read_text(encoding="utf-8"),
+                                 f'{told} = "{"read" if there else "write"}"\n{store} = "read"\n')
+
+    def test_a_walks_copy_fetches_from_githubs_address_as_a_clone_does(self):
+        """Symphony's copy names GitHub as the place it fetches from, which its stand-in serves, so that the gate reads
+        a fetch of main in it as it does in a real clone; Sonata's names no GitHub repository."""
+        walk = walk_hosts.run.table_fixture("walk", "sentinels")
+        copy = walk.Project(benchmark=True, github="acme/app", turn=True)
+        self.addCleanup(copy.close)
+        self.assertEqual(copy.git("ls-remote", "--get-url", "origin"), "git@github.com:acme/app.git")
+        copy.git("commit", "-q", "--allow-empty", "-m", "More")
+        copy.git("push", "-q", "origin", "main")
+        copy.git("update-ref", "refs/remotes/origin/main", "main~1")
+        copy.git("fetch", "-q", "origin", "main")
+        self.assertEqual(copy.git("rev-parse", "origin/main"), copy.git("rev-parse", "main"))
+        with mock.patch.dict(walk_hosts.gate.os.environ, copy.env):
+            step = walk_hosts.gate.git_step({"cwd": str(copy.root), "tool_input": {"command": "git fetch origin main"}},
+                                            walk_hosts.gate.project_decision(str(copy.root)))
+        self.assertEqual(step, "fetch")
+        alone = walk.Project(benchmark=True, runs_as="sonata")
+        self.addCleanup(alone.close)
+        self.assertNotIn("github.com", alone.git("ls-remote", "--get-url", "origin"))
+
+    def test_codex_is_told_that_the_other_model_is_a_stand_in(self):
+        """The walked Codex hears it beside the screen it lacks, so that it looks for no other program."""
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = pathlib.Path(folder)
+            root, config = tmp / "project", tmp / "home/.codex/config.toml"
+            root.mkdir()
+            config.parent.mkdir(parents=True)
+            lacks = walk_hosts.run.TABLE_NO_SCREEN
+            config.write_text("developer_instructions = " + json.dumps(lacks) + "\n", encoding="utf-8")
+            side = types.SimpleNamespace(copy=types.SimpleNamespace(tmp=tmp, root=root, driver="codex", env={}))
+            with mock.patch.object(walk_hosts.subprocess, "run", return_value=types.SimpleNamespace(returncode=0)):
+                walk_hosts.CodexSide.close_outside(side)
+            self.assertEqual(config.read_text(encoding="utf-8"),
+                             "developer_instructions = " + json.dumps(lacks + walk_hosts.OTHER_MODEL) + "\n")
+
     def test_a_call_is_read_step_by_step(self):
-        options = walk_hosts.parse(["--name", "first", "--say", "/draft a page", "--answer", "Go", "--expect", "Card",
-                                    "--say", "thanks"])
+        options = walk_hosts.parse(["--name", "first", "--say", "/draft a page", "--type", "wait", "--answer", "Go",
+                                    "--expect", "Card", "--say", "thanks"])
         self.assertEqual((options.host, options.way, options.minutes), ("both", "symphony", 20))
-        self.assertEqual(options.steps, [{"say": "/draft a page", "answers": ["Go"], "expect": "Card"},
-                                         {"say": "thanks", "answers": [], "expect": None}])
+        self.assertEqual(options.steps, [
+            {"say": "/draft a page", "types": ["wait"], "answers": ["Go"], "expect": "Card"},
+            {"say": "thanks", "types": [], "answers": [], "expect": None}])
         self.assertEqual(walk_hosts.typed("codex", "/draft a page like docs/draft"), "$draft a page like docs/draft")
         self.assertEqual(walk_hosts.typed("claude", "/draft a page"), "/draft a page")
         for wrong in (["--answer", "Go", "--say", "x"], ["--say", "x", "--expect", "("],
@@ -85,6 +140,33 @@ class WalkHostsTest(unittest.TestCase):
         done = walk_hosts.walk(side, "claude", steps, 1)
         self.assertEqual(side.clicked, [[1], [0]])
         self.assertEqual([(left["final"], left["problem"]) for left in done], [("held", None), ("built", None)])
+
+    def test_words_are_written_into_the_first_questions_and_the_ones_after_them_are_clicked(self):
+        asks = {"request": {"questions": [{"title": "Build it?", "options": ["Go", "Hold"]}]}}
+        side = FakeSide(([], asks), ([], asks), ([words("held")], None), ([], asks), ([words("built")], None))
+        steps = walk_hosts.parse(["--name", "x", "--say", "a", "--type", "OK, but blue", "--answer", "Hold",
+                                  "--say", "b"]).steps
+        done = walk_hosts.walk(side, "claude", steps, 1)
+        self.assertEqual(side.clicked, [["OK, but blue"], [1], [0]])
+        self.assertEqual([(row["answer"], row["written"]) for row in walk_hosts.rows(done[0], "question")],
+                         [("OK, but blue", True), ("Hold", False)])
+
+    def test_words_are_written_only_once_the_question_was_read(self):
+        """The gate takes words that came sooner for older than their question, so on both hosts the walk waits longer
+        than that before it writes them, behind the question's own row; a click waits for nothing."""
+        request = {"questions": [{"question": "Build it?", "title": "Build it?", "options": ["Go", "Hold"]}]}
+        for option, waits in (("OK", True), (1, False)):
+            with self.subTest(option=option), tempfile.TemporaryDirectory() as folder:
+                done, tmp = [], pathlib.Path(folder)
+                side = types.SimpleNamespace(pending={"request": {"questions": [{"question": "Build it?", "options": [
+                    {"label": "Go"}, {"label": "Hold"}]}]}}, reply=lambda answer: done.append("claude"))
+                owner = walk_hosts.SESSION.Owner(types.SimpleNamespace(tmp=tmp, root=tmp))
+                owner.call = lambda *words, **fields: done.append("codex")
+                with mock.patch.object(walk_hosts.time, "sleep", lambda seconds: done.append(seconds)):
+                    walk_hosts.Talk.choose(side, [option])
+                    owner.choose("request_user_input_async", "q", request, option)
+                self.assertEqual(done, [3, "claude", 3, "codex"] if waits else [0, "claude", 0, "codex"])
+                self.assertGreater(3, walk_hosts.gate.SEEN_SECONDS)
 
     def test_a_question_left_behind_by_an_ended_turn_fails_its_step_and_the_walk_goes_on(self):
         asks = {"request": {"questions": [{"title": "Build it?", "options": ["Go"]}]}, "problem": "closed"}
@@ -128,7 +210,7 @@ class WalkHostsTest(unittest.TestCase):
                 clicked.append((tool, ident, request, option))
                 side.owner.reply = walk_hosts.REPLY[0] + json.dumps([{"answer": option}]) + walk_hosts.REPLY[1]
             side.owner = types.SimpleNamespace(session="s1", choose=click)
-            side.put, side.changed, side.since = {None}, 0, 0
+            side.put, side.changed, side.since, side.records = {None}, 0, 0, False
             rows = [call("request_user_input_async", "q1"), change("first"), call("request_user_input", "q2")]
             record.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
             question = side.question({"asked": True})
@@ -139,6 +221,10 @@ class WalkHostsTest(unittest.TestCase):
             said = json.loads(side.owner.reply[len(walk_hosts.REPLY[0]):-len(walk_hosts.REPLY[1])])
             self.assertEqual([(json.loads(one["questionItemId"]), one["answer"]) for one in said],
                              [(["request_user_input", "q2", 0], 0), (["request_user_input", "q2", 1], 1)])
+            prepared = dict(question, report={"id": "0" * 16, "nativeRequest": asks})  # Aria's gate records no answer
+            clicked.clear()
+            side.choose(prepared, [0])
+            self.assertEqual(clicked, [("request_user_input", "q2", asks, 0)])
             self.assertIsNone(side.question({"asked": True}))
             for text in ("first", "second"):
                 events = [{"type": "item.completed", "item": {"type": "file_change", "changes": [{"path": "a.md"}]}}]
@@ -158,7 +244,7 @@ class WalkHostsTest(unittest.TestCase):
 
     def test_the_call_to_walk_again_names_everything_the_first_was_given(self):
         given = ["--host", "codex", "--as", "sonata", "--model", "m", "--keyless", "acme", "--minutes", "5", "--name", "x",
-                 "--say", "a", "--answer", "Go", "--expect", "b"]
+                 "--say", "a", "--type", "wait", "--answer", "Go", "--expect", "b"]
         self.assertEqual(walk_hosts.again(walk_hosts.parse(given), "codex"), "python3 tools/walk_hosts.py " + " ".join(
             ["--host", "codex", "--as", "sonata", "--model", "m", "--keyless", "acme", *given[8:]]))
 

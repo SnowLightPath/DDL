@@ -2,7 +2,7 @@
 
 A figure is 1000 units wide and uses only the classes of the ideas page's figure rules (`dd-figures`), so a page draws it
 in its own colors, light and dark, and tools/pages/build.py writes the same drawing as a file that stands alone. Blue
-(`you`) is what the human does, violet (`ddl`, `solid`) what DDL does, pale blue (`git`) what is kept.
+(`you`) is what the principal does, violet (`ddl`, `solid`) what DDL does, pale blue (`git`) what is kept.
 """
 from html import escape
 
@@ -74,7 +74,7 @@ def gap(lang):
     f = Figure("gap", lang, 318,
                "共有のデザインがないと、会話が途切れるたびに最初から説明し直す。共有のデザインがあると、次の会話も、別のハーネスも、"
                "ワーカーも、合意した内容から始められる。",
-               "Without a design doc, every new conversation starts over. With a shared design doc, the next conversation, "
+               "Without a shared design, every new conversation starts over. With a shared design, the next conversation, "
                "another harness and a worker all start from what was agreed.")
     heads = (("会話1", "Conversation 1", "Claude Code", "Claude Code"),
              ("会話2", "Conversation 2", "翌日のCodex", "Codex, the next day"),
@@ -84,11 +84,11 @@ def gap(lang):
         f.text(x + 115, 46, under, below, "f-mid f-sub")
     for x in (450, 720):
         f.line(f"M{x} 12 V 306", "dash", end=False)
-    f.text(12, 103, "デザインが|ないとき", "Without a|design doc", "f-h", 22)
+    f.text(12, 103, "デザインが|ないとき", "Without a|shared design", "f-h", 22)
     f.box(200, 74, 230, 60, "合意する", "Agree on the design")
     for x in (470, 740):
         f.box(x, 74, 230, 60, "最初から説明し直す", "Start over", "f-card f-dash", "f-sub")
-    f.text(12, 197, "デザインが|あるとき", "With a|design doc", "f-h f-pri", 22)
+    f.text(12, 197, "デザインが|あるとき", "With a|shared design", "f-h f-pri", 22)
     f.box(200, 168, 230, 60, "合意する", "Agree on the design", "f-you", "f-b")
     for x in (470, 740):
         f.box(x, 168, 230, 60, "合意した内容から始める", "Start from the agreement", "f-ddl", "f-b")
@@ -97,38 +97,39 @@ def gap(lang):
     for x in (585, 855):
         f.line(f"M{x} 262 V 232", "pri")
         f.text(x + 10, 250, "読む", "read", "f-pri")
-    f.box(200, 264, 770, 42, "共有のデザイン: 人間が合意した内容", "The shared design doc: what the human agreed to", "f-solid",
+    f.box(200, 264, 770, 42, "共有のデザイン: 人間が合意した内容", "The shared design: what the principal agreed to", "f-solid",
           "f-on f-h", 21)
     return f
 
 
 def doc(lang):
     f = Figure("doc", lang, 330,
-               "左は共有のデザインが人間とLLMをつなぐ図。コードはデザインに基づいて書かれ、見つかった問題はデザインに反映される。"
+               "左は共有のデザインが人間とAIをつなぐ図。コードはデザインに基づいて書かれ、使って分かったことと形が語ることがデザインに戻る。"
                "右は現在のデザインを書くdesign.mdと、経緯を残すdesign-history.md。",
-               "On the left, the shared design doc joins the human and the LLM; the code is written from it, and problems "
-               "found on the way go back into it. On the right, design.md, the design that stands now, and design-history.md, "
-               "how it came about.")
-    f.box(12, 58, 130, 64, "人間", "Human", "f-you", "f-h", 32)
-    f.box(222, 50, 180, 80, "共有のデザイン", "The shared|design doc", "f-solid", "f-on f-h", 20, 22)
-    f.box(482, 58, 130, 64, "LLM", None, "f-ddl", "f-h", 32)
+               "On the left, the shared design joins people and AI; the code is written from it, and what use teaches and "
+               "what the form tells go back into it. On the right, design.md, the design that stands now, and "
+               "design-history.md, how it came about.")
+    f.box(12, 58, 130, 64, "人間", "People", "f-you", "f-h", 32)
+    f.box(222, 50, 180, 80, "共有のデザイン", "The shared|design", "f-solid", "f-on f-h", 20, 22)
+    f.box(482, 58, 130, 64, "AI", None, "f-ddl", "f-h", 32)
     f.line("M146 90 H216", start=True)
     f.line("M408 90 H478", start=True)
     f.line("M290 134 V 214", "pri")
     f.line("M336 218 V 138")
     f.text(280, 180, "基づいて書く", "write from it", "f-pri f-end")
-    f.text(348, 172, "見つかった問題を|反映", "problems found|go back", "f-sub")
+    f.text(348, 172, "使って分かったことと|形が語ること", "what use teaches and|what the form tells", "f-sub")
     f.box(222, 222, 180, 56, "コード", "Code", "f-git", "f-h", 20)
-    f.text(312, 306, "最終的に信頼できる情報源はコード", "In the end the code is the source of truth", "f-mid f-sub")
+    f.text(312, 306, "コードは体験のいまの形", "The code is the present form of the experience", "f-mid f-sub")
     f.rect(702, 40, 286, 270)
     f.rect(692, 30, 286, 270)
     f.rect(656, 16, 284, 150, "f-solid")
     f.text(676, 46, "design.md", None, "f-on f-h")
-    f.text(676, 76, "確定した現在の考えとデザイン|現在形で簡潔に書く|どの会話も開始時に読む",
-           "the design that stands now|in the present tense|read at every start", "f-on", 24)
+    f.text(676, 76, "使う人の体験と、|体験と切り離せない決定|現在形で簡潔に書く|どの会話も開始時に読む",
+           "the experience of the person who|uses the thing, and the decisions|bound to it, in the present tense|"
+           "read at every start", "f-on", 24)
     f.text(712, 204, "design-history.md", None, "f-h")
     f.text(712, 230, "発言の原文、採用しなかった案|段階と結果、測定値|理由や根拠が必要なときに読む",
-           "the human’s words, rejected ideas|stages, outcomes, measured values|read when a reason is needed", "f-sub", 24)
+           "the principal’s words, rejected ideas|stages, outcomes, measured values|read when a reason is needed", "f-sub", 24)
     return f
 
 
@@ -137,11 +138,11 @@ def ways(lang):
                "Aria、Sonata、Symphonyの構成を積み上げた図。Ariaはデザインだけ。Sonataは履歴ファイル、Gitとゲート、最後に1回のレビューを加える。"
                "SymphonyはGitHubのCardとPR、複数の会話とワーカー、Turn、Watchを加え、レビューはタスクごとに行う。"
                "作業の流れと、あなたが判断する3回の場面は、どれも同じである。",
-               "What Aria, Sonata and Symphony hold, stacked up. Aria is the design doc alone. Sonata adds the history file, "
+               "What Aria, Sonata and Symphony hold, stacked up. Aria is the design alone. Sonata adds the history file, "
                "Git and the gate, and a reviewer once at the end. Symphony adds Cards and pull requests on GitHub, "
                "conversations and workers side by side, the Turn and Watch, and its reviewer checks each item. The flow, and "
                "your three turns in it, are the same in all three.")
-    aria = (("デザイン", "The design doc"),)
+    aria = (("デザイン", "The design"),)
     sonata = (("履歴ファイル", "The history file"), ("Gitとゲート", "Git and the gate"),
               ("最後に1回のレビュー", "A reviewer, once at the end"))
     symphony = (("GitHubのCardとPR", "Cards and PRs on GitHub"),
@@ -149,9 +150,9 @@ def ways(lang):
                 ("Turn: 使いながら修正", "Turn: fix by use"), ("Watch: 利用状況をモニタリング", "Watch: read the field"))
     each = sonata[:-1] + (("タスクごとのレビュー", "A reviewer for each item"),)
     for x, name, ja, en, stack, new in (
-            (12, "Aria", "デザインだけで作る", "Just a design doc, and you build", aria, 1),
+            (12, "Aria", "デザインだけで作る", "Built from the design alone", aria, 1),
             (346, "Sonata", "リード1人で、1コミットまで", "One lead, through to one commit", aria + sonata, 1),
-            (680, "Symphony", "複数の会話で、毎日改善", "Conversations side by side, every day", aria + each + symphony, 4)):
+            (680, "Symphony", "複数の会話で、毎日改善", "Conversations side by side, better every day", aria + each + symphony, 4)):
         top = 350 - len(stack) * 34
         f.text(x + 4, top - 30, name, None, "f-h f-pri")
         f.text(x + 4, top - 10, ja, en, "f-sub")
@@ -176,16 +177,18 @@ def ways(lang):
 
 def loops(lang):
     f = Figure("loops", lang, 334,
-               "2つのループがコードでつながる図。左のStageのループはDraftでデザインを書き、Realizeでコードにし、Reflectでデザインに反映する。"
-               "右のTurnのループは小さなバージョンを提供し、使って伝えられたことをCardにして修正し、コードに戻る。",
-               "Two loops that meet at the code. On the left, the Stage loop: Draft writes the design doc, Realize turns it "
-               "into code, and Reflect brings back what was learned. On the right, the Turn loop: a small version is "
-               "delivered and used, and what is said becomes a Card, is fixed and returns to the code.")
-    f.text(250, 24, "Stageのループ: 作る前に書く", "The Stage loop: write before building", "f-mid f-h f-pri")
-    f.text(750, 24, "Turnのループ: 使って学ぶ", "The Turn loop: learn by use", "f-mid f-h f-ter")
+               "1つのループが2つの大きさで進み、コードでつながる図。左のStageではDraftで体験を言葉にして先に書き、Realizeで言葉から形にし、"
+               "Reflectで形が語ることを言葉に戻す。右のTurnでは小さなバージョンを届け、使って気づいたことをCardにして修正し、"
+               "使って分かったことをループに戻す。",
+               "One loop at two sizes, joined at the code. On the left, a Stage: Draft puts the experience into words first, "
+               "Realize gives the words a form, and Reflect brings what the form tells back into the words. On the right, a "
+               "Turn: a small version is delivered, what is noticed in use becomes a Card and is fixed, and what use teaches "
+               "goes back into the loop.")
+    f.text(250, 24, "Stage: 体験を先に書いてから作る", "Stage: write the experience, then build it", "f-mid f-h f-pri")
+    f.text(750, 24, "Turn: 使って分かったことを戻す", "Turn: bring back what use teaches", "f-mid f-h f-ter")
     f.box(24, 52, 150, 44, "Draft", None, "f-you", "f-h", 22)
     f.line("M99 98 V 150", "pri")
-    f.box(24, 154, 150, 60, "デザイン", "Design doc", "f-solid", "f-on f-h", 20)
+    f.box(24, 154, 150, 60, "デザイン", "Design", "f-solid", "f-on f-h", 20)
     f.box(425, 154, 150, 60, "コード", "Code", "f-git", "f-h", 20)
     f.box(826, 154, 150, 60, "使う", "Use", "f-you", "f-h", 20)
     f.line("M110 216 C130 292 400 292 462 218", "pri")
@@ -193,10 +196,10 @@ def loops(lang):
     f.line("M538 150 C590 84 820 84 888 150", "ter")
     f.line("M888 218 C830 292 600 292 538 218", "ter")
     for x, y, below, name, under in (
-            (224, 252, 314, ("Realize", None), ("計画を承認して実装", "build from an approved plan")),
-            (236, 80, 140, ("Reflect", None), ("学びをデザインへ", "bring back what was learned")),
+            (224, 252, 314, ("Realize", None), ("体験を動くコードにする", "turn it into working code")),
+            (236, 80, 140, ("Reflect", None), ("形が語ることを言葉に戻す", "bring back into words|what the form tells")),
             (638, 80, 140, ("提供", "Deliver"), ("戻せる小さな更新", "in small versions, reversible")),
-            (638, 252, 314, ("Cardにして修正", "Card and fix"), ("伝えたことを、数分で", "what you say, in minutes"))):
+            (638, 252, 314, ("Cardにして修正", "Card and fix"), ("気づいたことを、数分で", "what you notice, in minutes"))):
         f.box(x, y, 150, 40, *name, "f-card", "f-h", 20)
         f.text(x + 75, below, *under, "f-mid f-sub")
     return f
@@ -211,10 +214,11 @@ def draft(lang):
     f.text(34, 138, "「質問への答えを生成しながら|表示する画面がほしい。|Next.jsで作りたい。|まず画面だけ見せて。|読み込みは1秒以内で」",
            "“I want a screen that shows the|answer as it is being written.|Build it with Next.js.|Show me the screen "
            "first.|Loading within one second.”", "", 25)
-    rows = (("体験", "Experience", "使う人に見えること", "what the user sees",
+    rows = (("体験", "Experience", "使う人が見るもの、すること、起きること",
+             "what the person who uses the thing sees, does and gets",
              "答えを生成しながら表示する", "The answer shows as it is written"),
             ("Binding Decisions", None, "体験と切り離せない決定。理由と出典を添える",
-             "fixed with the experience, with a reason and a source", "Next.jsで作る", "Next.js"),
+             "bound to the experience, with a reason and a source", "Next.jsで作る", "Next.js"),
             ("Direction", None, "実装までの見通し。約束ではない", "an outlook on the path, not a promise",
              "画面だけを先に見せ、中身はそのあと", "The screen first, then what is behind it"),
             ("Acceptance Gates", None, "完了と判断する条件", "what must hold when it is done",
@@ -255,7 +259,7 @@ def turn(lang):
     f.line("M905 114 V 166", "ter")
     f.box(700, 170, 278, 48, "何も言わなければ解決", "Silence means solved", "f-you", "f-b", 24)
     f.line("M839 220 V 260 H654", "pri")
-    f.box(340, 236, 310, 48, "Sentinel: 再発を防ぐためのチェック", "Sentinel: a check so it stays fixed", "f-card", "f-b", 24)
+    f.box(340, 236, 310, 48, "Sentinel: 再発を見つけるチェック", "Sentinel: a check that|catches it if it returns", "f-card", "f-b", 24)
     f.line("M577 234 V 116", "pri")
     f.text(664, 284, "修正した問題を毎回チェックする", "a fixed finding joins every later check", "f-pri")
     return f
@@ -274,7 +278,7 @@ def shape(lang):
              (472, 180, "非公開ソース", "Private source", "f-git"), (678, 130, "公開", "Public", "f-git"),
              (830, 158, "フィールド", "Field", "f-field"))
     project = (("あなた", "you"), ("Turn、Draft、Stage、Watch", "Turn, Draft, Stage, Watch"),
-               ("コード、デザイン、Card", "code, design doc, Cards"), ("製品のリリース", "its releases"),
+               ("コード、デザイン、Card", "code, design, Cards"), ("製品のリリース", "its releases"),
                ("製品を使う場所", "where it is used"))
     ddl = (("あなた", "you"), ("DDLの会話", "DDL’s conversations"), ("DDL本体", "DDL’s own source"),
            ("DDLのリリース", "DDL’s releases"), ("プロジェクトの会話", "projects at work"))
@@ -331,43 +335,53 @@ def day(lang):
 
 
 def card(lang):
-    f = Figure("card", lang, 304,
-               "Card 1枚をブランチ1本、PR 1本で進める図。体験を書いたドラフトPRで構想をピッチし、「進める」で同じブランチに実装し、"
-               "レビュー可能にした同じPRで実装をピッチし、「マージ」でmainに入り、Cardがクローズされる。",
-               "One Card goes through one branch and one pull request. The draft PR holding the experience is the proposal "
-               "pitch; on Go, the work is built on the same branch; the same PR, ready for review, is the build pitch; "
-               "Merge takes it into main, and the Card closes.")
-    f.text(12, 48, "PR", None, "f-h")
+    f = Figure("card", lang, 378,
+               "Card 1枚をブランチ1本、PR 1本で進める図。提案はCardで聞き、変わる体験の文が前と後で並ぶ。「進める」で同じブランチに実装し、"
+               "実装しているあいだはPRが無い。できあがるとPRを立てて実装をピッチし、「承認する」でmainに入り、Cardがクローズされる。"
+               "「承認しない」ならPRを閉じる。直すときは、直してから同じPRを開き直す。やめるときは、理由を残してCardをクローズし、仕事はそこで終わる。",
+               "One Card goes through one branch and one pull request. The proposal is asked on the Card, with the "
+               "experience sentences that change, before and after. On Go, the work is built on the same branch, with no pull "
+               "request meanwhile. Once it is finished, a pull request goes up as the build pitch: Approve takes it into "
+               "main, and the Card closes. On Don’t approve the pull request closes: to fix it, the work is fixed and the same "
+               "one is opened again; to stop, the Card closes with the reason, and the work ends there.")
+    f.text(12, 48, "見せる場所", "Where you|see it", "f-h")
     f.text(12, 158, "ブランチ", "Branch", "f-h")
-    f.text(12, 268, "main", None, "f-h")
-    f.box(214, 22, 420, 42, "ドラフトPR", "Draft PR", "f-card f-dash", "f-sub", 21)
-    f.box(644, 22, 236, 42, "レビュー可", "Ready for review", "f-git", "f-b", 21)
-    f.line("M110 262 H984", end=False)
-    f.line("M140 262 C180 262 170 152 214 152 H312", "pri", end=False)
+    f.text(12, 342, "main", None, "f-h")
+    f.box(214, 22, 300, 42, "Card: 変わる体験の文が、前と後で", "Card: the sentences, before and after", "f-git", "f-b", 21)
+    f.box(524, 22, 170, 42, "PRはまだ無い", "no pull request yet", "f-card f-dash", "f-sub", 21)
+    f.box(704, 22, 236, 42, "PR: できあがったもの", "Pull request: finished work", "f-git", "f-b", 21)
+    f.line("M110 336 H984", end=False)
+    f.line("M140 336 C180 336 170 152 214 152 H312", "pri", end=False)
     f.line("M442 152 H704", "pri", end=False)
-    f.line("M834 152 H884 C930 152 902 262 942 262", "pri", end=False)
+    f.line("M834 152 H884 C930 152 902 336 942 336", "pri", end=False)
     for x in (228, 490, 545, 600):
         f.dot(x, 152)
     for x, ja, en in ((140, "Cardに着手", "take a Card"), (942, "Cardクローズ", "the Card closes")):
-        f.dot(x, 262)
-        f.text(x, 292, ja, en, "f-mid f-sub")
+        f.dot(x, 336)
+        f.text(x, 366, ja, en, "f-mid f-sub")
     f.text(222, 186, "デザイン|だけを書く", "write the|experience", "f-sub")
     f.text(545, 186, "タスクごとに実装、|別のモデルがレビュー", "build item by item,|checked by another model", "f-mid f-sub")
-    for x, answer, pitch in ((312, ("①進める", "1 Go"), ("構想のピッチ", "proposal pitch")),
-                             (704, ("②マージ", "2 Merge"), ("実装のピッチ", "build pitch"))):
+    for x, answer, pitch in ((312, ("①進める", "1 Go"), ("提案", "proposal")),
+                             (704, ("②承認する", "2 Approve"), ("実装のピッチ", "build pitch"))):
         f.box(x, 130, 130, 44, *answer, "f-you", "f-h f-ter", 22)
         f.text(x + 65, 118, *pitch, "f-mid f-b")
         f.text(x + 65, 196, "あなたが判断", "you decide", "f-mid f-ter")
         f.line(f"M{x + 65} 100 V 68", "dash")
+    f.text(781, 224, "承認しない", "Don’t approve", "f-ter")
+    f.line("M769 206 V 240 H545 V 216", "ter")
+    f.text(650, 262, "直す: 同じPRを開き直す", "To fix: the same one reopened", "f-mid f-ter")
+    f.line("M769 240 V 270", "ter")
+    f.box(606, 274, 290, 36, "やめる: 理由を残してCardをクローズ", "To stop: the Card closes with the reason",
+          "f-card f-dash", "f-sub", 18)
     return f
 
 
 def mandate(lang):
     f = Figure("mandate", lang, 300,
-               "委任の範囲内の作業は確認なしで進み、記録に残る。あなたに確認するのは構想のピッチ、実装のピッチ、確定事項の変更、"
+               "委任の範囲内の作業は確認なしで進み、記録に残る。あなたに確認するのは提案、実装のピッチ、確定事項の変更、"
                "リリースである。範囲外の編集や指定していないマシンの使用は、ゲートが拒否する。",
-               "Work inside the mandate goes on without asking and is recorded. You are asked about proposal pitches, build "
-               "pitches, changes to a rule and releases. The gate refuses edits outside the scope and machines not named.")
+               "Work inside the mandate goes on without asking and is recorded. You are asked about proposals, build pitches, "
+               "changes to a Binding Decision and releases. The gate refuses edits outside the scope and machines not named.")
     f.rect(12, 14, 480, 272, "f-ddl", 28)
     f.text(36, 48, "委任内: 確認なしで進む", "Inside the mandate: goes on without asking", "f-h f-pri")
     f.text(36, 74, "範囲、予算、期限を1回の承認で決める", "Scope, budget and expiry, set by one approval", "f-sub")
@@ -379,7 +393,7 @@ def mandate(lang):
     f.text(36, 270, "すべて記録し、件数を数える", "All of it is recorded and counted", "f-sub")
     f.rect(516, 14, 472, 162, "f-you", 28)
     f.text(540, 48, "あなたに確認", "You are asked", "f-h f-ter")
-    asked = (("構想のピッチ", "Proposal pitch"), ("実装のピッチ", "Build pitch"), ("確定事項の変更", "Changing a rule"),
+    asked = (("提案", "Proposal"), ("実装のピッチ", "Build pitch"), ("確定事項の変更", "Binding Decision change"),
              ("リリース", "Release"))
     for place, words in enumerate(asked):
         f.box(540 + place % 2 * 216, 64 + place // 2 * 52, 206, 40, *words, "f-card", "f-b", 20)
@@ -393,14 +407,14 @@ def mandate(lang):
 def always(lang):
     f = Figure("always", lang, 232,
                "3つの場所と、その間でやり取りするもの。会話と承認はこのマシンの外に出ない。コードとデザインは非公開のソースリポジトリとこのマシンに置く。"
-               "公開されるのはPrincipalのリリースと、本人が全文を読んで送るField noteだけである。",
+               "公開されるのはPrincipalのリリースと、送る人が全文を読んで送るField noteだけである。",
                "Three places, and what passes between them. Conversations and approvals never leave this machine. Code and "
-               "the design doc stay in the private source and on this machine. Only the principal’s release, and a Field "
-               "note its author has read in full, reach the public.")
+               "the design stay in the private source and on this machine. Only the principal’s release, and a Field "
+               "note its sender has read in full and sent, reach the public.")
     for x, width, name, under, kind in (
             (12, 280, ("このマシン", "This machine"), ("会話と承認は|外に出ない", "Conversations and|approvals never leave"),
              "f-ddl"),
-            (400, 240, ("非公開ソース", "The private source"), ("コード、デザイン|Card、PR", "Code, design doc,|Cards, PRs"), "f-git"),
+            (400, 240, ("非公開ソース", "The private source"), ("コード、デザイン|Card、PR", "Code, design,|Cards, PRs"), "f-git"),
             (780, 208, ("公開", "Public"), ("リリースした|ものだけ", "Only what was|released"), "f-field")):
         f.rect(x, 20, width, 130, kind, 24)
         f.text(x + width / 2, 56, *name, "f-mid f-h")
@@ -410,8 +424,8 @@ def always(lang):
     f.line("M644 85 H774", "pri")
     f.text(709, 50, "リリース|1回の確認", "release,|one check", "f-mid f-pri f-b")
     f.line("M152 154 V 202 H884 V 156", "ter")
-    f.text(518, 194, "Field note: 本人が全文を読み、自分の名前で送る",
-           "Field note: its author reads it all and sends it under their own name", "f-mid f-ter")
+    f.text(518, 194, "Field note: 送る人が全文を読み、自分の名前で送る",
+           "Field note: its sender reads it all and sends it under their own name", "f-mid f-ter")
     return f
 
 
@@ -429,7 +443,7 @@ def walk(lang):
                "Every model gets the same task and the same words for a day: write the experience, build it, take two "
                "corrections. Then a Claude and an OpenAI model each read five points, and another model scores the quality. "
                "When the day stalls, another model reads the record and decides whether to go on or stop.")
-    f.text(12, 54, "人の発言|（どのモデルにも同じ）", "The person says|(the same to all)", "f-ter f-b", 22)
+    f.text(12, 54, "人の発言|（どのモデルにも同じ）", "The principal says|(the same to all)", "f-ter f-b", 22)
     f.text(12, 158, "モデルが実行", "The model walks", "f-pri f-b")
     f.text(12, 262, "別のモデルが|レビュー", "Other models read", "f-b")
     says = (("「こんなページがほしい」", "“I want a page like this”"), ("「いいね」", "“Looks good”"), ("「ここを直して」", "“Fix this”"),
@@ -457,16 +471,13 @@ def walk(lang):
 
 def loop(lang):
     f = Figure("loop", lang, 420,
-               "Design-Doc Loopの流れ。あなたがほしいものを伝え、エージェントが体験を書き、「いいね」でdesign.mdに保存する。計画に「いいね」と"
-               "答えると実装し、使って気になったことを伝えると反映し、「OK」で完了する。どの会話もdesign.mdから始まる。進め方はAria、Sonata、"
-               "Symphonyの3つである。",
-               "The flow of Design-Doc Loop. You say what you want, the agent writes the experience, and your “Looks good” "
-               "puts it in design.md. At your “Looks good” to the plan it builds; you use it and say what bothers you, it "
-               "fixes that, and your OK closes the work. Every conversation starts from design.md. A project runs as "
-               "Aria, Sonata or Symphony.")
+               "あなたがほしいものを言うと、エージェントが体験を書き、合意したことがdesign.mdに入る。エージェントは承認された計画から作り、"
+               "使って気になったことを修正し、あなたの「OK」で完了する",
+               "You say what you want, the agent writes the experience, and what you agree to goes into design.md; it builds "
+               "from an approved plan, fixes what bothers you, and your OK closes the work")
     f.text(12, 60, "あなた", "You", "f-h f-ter")
     f.text(12, 156, "エージェント", "The agent", "f-h f-pri")
-    f.text(12, 246, "共有の|デザイン", "The shared|design doc", "f-h", 22)
+    f.text(12, 246, "共有の|デザイン", "The shared|design", "f-h", 22)
     yours = ((130, 150, ("ほしいものを言う", "Say what|you want"), ""), (298, 116, ("①いいね", "1 Looks good"), "f-ter"),
              (548, 116, ("②いいね", "2 Looks good"), "f-ter"), (700, 168, ("使って気になった|ことを伝える", "Use it, and say|what bothers you"), ""),
              (886, 102, ("③OK", "3 OK"), "f-ter"))
@@ -483,11 +494,11 @@ def loop(lang):
     f.line("M684 151 H691 V 55 H697")
     f.line("M870 151 H937 V 86")
     f.box(130, 216, 858, 52, "design.md: 合意した体験、確定事項、完了の条件。どの会話もここから始まる",
-          "design.md: the experience, the decisions that bind it, what must hold. Every conversation starts from it",
+          "design.md: the experience, the decisions bound to it, what must hold. Every conversation starts from it",
           "f-solid", "f-on f-b", 26)
     f.line("M356 178 V 212", "pri")
     f.line("M937 178 V 212", "pri")
-    for x, name, words in ((130, "Aria", ("デザインだけで作る", "a folder and its design doc")),
+    for x, name, words in ((130, "Aria", ("デザインだけで作る", "a folder and its design")),
                            (420, "Sonata", ("Git。リード1人で、1コミットまで", "Git: one lead, one commit")),
                            (710, "Symphony", ("GitHub。複数の会話で、毎日", "GitHub: side by side, every day"))):
         f.rect(x, 306, 278, 86, corner=20)

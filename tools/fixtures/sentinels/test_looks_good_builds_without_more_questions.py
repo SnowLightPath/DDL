@@ -32,7 +32,7 @@ class LooksGoodBuildsWithoutMoreQuestionsTest(unittest.TestCase):
         another question; those two are the only questions asked, and nothing is committed along the way."""
         project = walk.Project(runs_as="sonata")
         self.addCleanup(project.close)
-        draft = project.prepare(kind="draft", decision="この設計を保存するか", recommendation="保存する",
+        draft = project.prepare(kind="draft", decision="このデザインを保存するか", recommendation="保存する",
                                 consequence="design.md に保存する", detail="## Experience\n\n- 月を選ぶ。\n",
                                 options=LOOKS_GOOD)
         project.principal_answers(draft, "いいね", before=walk.command("draft", "注文一覧を月ごとに"))

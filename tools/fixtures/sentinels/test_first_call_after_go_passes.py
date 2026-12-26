@@ -16,12 +16,9 @@ class FirstCallAfterGoPassesTest(unittest.TestCase):
         told, its next such call makes it the Run's lead."""
         project = walk.Project()
         self.addCleanup(project.close)
-        notebook = (project.root / "design.md").read_text(encoding="utf-8")
-        head = project.commit_on("card/12-lantern", {
-            "design.md": notebook + "\n- The lantern board keeps the last errand.\n",
-            "design-history.md": "# History\n\n- Why the board keeps the errand.\n"}, "Write the proposal")
-        out = project.prepare(kind="plan", pr={"number": 13, "head": head, "pitch": "proposal"},
-                              grant=walk.mandate(["src/**"], ["test", "commit", "pr"]))
+        card = project.proposed("card/12-lantern", "The lantern board keeps the last errand.")
+        out = project.prepare(kind="plan", card=card,
+                              grant=walk.mandate(["src/**", *walk.NOTES], ["test", "commit", "pr"]))
         before = walk.said("ランタンの提案を見せて")
         asking = project.transcript(before, walk.prepared(out))
         self.assertEqual(project.hook("pre-tool-use", out["nativeRequest"], asking, tool="AskUserQuestion",

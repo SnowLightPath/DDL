@@ -1,6 +1,6 @@
 # Ruling: how the model table shows rows recorded before the grader was counted apart
 
-Rows recorded before this change hold the walked model's tokens and time together with the grader's; rows recorded after hold the walked model's alone. Showing both can err in two directions: leave the old rows in the comparison, where their cost and time look larger than the walked model's own, or take them out of the comparison and the frontier, which empties the table and the frontier until every pair is walked again. The person loses less by a marked row that may look too costly than by a table with no comparison at all, and every pair being walked again replaces its row with an exact one. So the table errs toward keeping old rows, marked.
+Rows recorded before this change hold the walked model's tokens and time together with the grader's; rows recorded after hold the walked model's alone. Showing both can err in two directions: leave the old rows in the comparison, where their cost and time look larger than the walked model's own, or take them out of the comparison and the frontier, which empties the table and the frontier until every pair is walked again. The principal loses less by a marked row that may look too costly than by a table with no comparison at all, and every pair being walked again replaces its row with an exact one. So the table errs toward keeping old rows, marked.
 
 | Row near the boundary | Behaviour | Fixed by |
 |---|---|---|

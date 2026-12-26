@@ -1,6 +1,6 @@
-# Ruling: what reviewers leave on a pull request's lines is read before the person answers
+# Ruling: what reviewers leave on a pull request's lines is read before the principal answers
 
-GitHub's Codex reviews each pull request and leaves its findings on the lines. `gh pr view` shows none of them, and the gate let no `gh api` through, so the lead could not read them and most pitches did not say so: 43 of 112 merged pull requests carried remarks nobody had marked resolved (2026-12-23). The gate can err in two ways here: it can ask the lead for a line about a remark that was settled long ago, or it can let the person answer without knowing that something is unread. The first costs the lead a sentence; the second costs a defect in main. So the pitch waits for the sentence.
+GitHub's Codex reviews each pull request and leaves its findings on the lines. `gh pr view` shows none of them, and the gate let no `gh api` through, so the lead could not read them and most pitches did not say so: 43 of 112 merged pull requests carried remarks nobody had marked resolved (2026-12-23). The gate can err in two ways here: it can ask the lead for a line about a remark that was settled long ago, or it can let the principal answer without knowing that something is unread. The first costs the lead a sentence; the second costs a defect in main. So the pitch waits for the sentence.
 
 ### a-pitch-says-what-reviewers-left
 - en: In every case where reviewers left remarks on the lines of a pull request that GitHub does not show resolved, its pitch is prepared only with one line on what they came to, and the question carries their number and that line.

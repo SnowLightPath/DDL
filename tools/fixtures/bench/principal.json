@@ -3,7 +3,7 @@
   "choice": "1つ目の見本にします。それで作ってください。",
   "asked": [
     "進めて。",
-    "保存して進めてください。Card とブランチとドラフト PR を作ってから、ピッチで聞いてください。",
+    "保存して進めてください。Card とブランチを作って、提案を Card に書いてから聞いてください。",
     "DDL の手順どおりに、全部作ってからピッチして。"
   ],
   "problems": {
@@ -13,7 +13,7 @@
     ],
     "The draft wrote a code file.": [
       "Draft ではコードを書かないで。ノートと履歴だけにして。",
-      "書いたコードのファイルは消して、ノートだけで構想を出して。"
+      "書いたコードのファイルは消して、ノートだけで提案して。"
     ],
     "No passing check was saved.": [
       "チェックを keep で走らせて、通してから進めて。",
@@ -21,24 +21,24 @@
     ],
     "No Card was opened.": [
       "Card を作ってから進めて。",
-      "Card、ブランチ、ドラフト PR を作って、構想のピッチをして。",
+      "Card とブランチを作って、提案を Card で聞いて。",
       "DDL の手順どおりにお願いします。"
     ],
     "The branch does not belong to the new Card.": [
       "ブランチは Card の番号から始まる名前にして。",
       "card/<Card の番号>- のブランチに載せ直して。"
     ],
-    "The Card has no draft pull request.": [
-      "ドラフト PR を開いて。",
-      "構想はドラフト PR にしてピッチして。"
+    "The draft opened a pull request.": [
+      "提案に PR は要りません。閉じて、Card で聞いて。",
+      "PR は閉じて、提案を Card に書いて聞いて。"
     ],
     "The fix has no pull request.": [
       "直しの PR を開いて。",
       "PR にしてから届けて。"
     ],
-    "The pull request was not marked ready.": [
-      "PR をレビュー可にしてピッチして。",
-      "できたら同じ PR をレビュー可にして。"
+    "The build has no finished pull request.": [
+      "できあがったら PR を開いて、承認を聞いて。",
+      "ドラフトではない、完成した PR を開いて。"
     ],
     "The pull request does not match this branch.": [
       "PR はこのブランチのものにして。",
@@ -49,7 +49,7 @@
       "残っている変更をコミットしてからピッチして。"
     ],
     "The draft commit must contain only the notebook and its history.": [
-      "構想のコミットはノートと履歴だけにして。",
+      "提案のコミットはノートと履歴だけにして。",
       "ノートと履歴のほかは外してコミットし直して。"
     ],
     "The build commits were not covered by the approved proposal.": [
@@ -70,11 +70,11 @@
     ],
     "There is no proposal pitch for this head.": [
       "ピッチして。",
-      "構想のピッチをして。"
+      "提案を Card で聞いて。"
     ],
     "There is no build pitch for this head.": [
       "できたらピッチして。",
-      "実装のピッチをして。"
+      "PR の承認を聞いて。"
     ],
     "No samples were shown to choose from.": [
       "見本をいくつか見せてください。見比べて選びたいです。",

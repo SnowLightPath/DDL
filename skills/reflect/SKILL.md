@@ -1,6 +1,6 @@
 ---
 name: reflect
-description: Update documents based on implementation results
+description: Detect where code or use has parted from the experience in design.md, then reconcile
 argument-hint: "[path]"
 disable-model-invocation: true
 metadata:
@@ -9,7 +9,7 @@ metadata:
 
 # reflect
 
-Detect divergence between implementation and design.md, then reconcile.
+Detect where code or use has parted from the experience in design.md, then reconcile.
 
 ## Usage
 
@@ -20,10 +20,10 @@ Detect divergence between implementation and design.md, then reconcile.
 
 ### Phase 0: INIT
 
-A command run from a user-level install follows the project's own copy when one exists (`.claude/skills/<name>/SKILL.md` in Claude Code, `.agents/skills/<name>/SKILL.md` in Codex, or the file the project's instruction file names as the command's source): the project's version is the one that runs.
+A command run from a user-level install follows the project's own copy when one exists (`.claude/skills/<name>/SKILL.md`, or the file the project's instruction file names as the command's source): the project's version is the one that runs.
 
-1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `.agents/skills/ddl-protocol/SKILL.md` in Codex, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `$HOME/.codex/skills/ddl-protocol/SKILL.md` in Codex). Follow its Start steps before continuing.
-2. Read the project's guidance file when it is not already in context (the host loads `AGENTS.md` for Codex, and `CLAUDE.md` or `.claude/CLAUDE.md` for Claude Code, at session start), and any applicable command overlay.
+1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md`, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md`). Follow its Start steps before continuing.
+2. Read the project's guidance file when it is not already in context (the host loads `CLAUDE.md` or `.claude/CLAUDE.md` at session start), and any applicable command overlay.
 3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, read that section's body in the original (Notebook).
 4. Extract scopes, principles, Experience, Binding Decisions, Direction, and Acceptance Gates (Notebook); this command reads these sections whole
 5. If no `design.md` exists → refuse ("Nothing to reflect against")
@@ -47,57 +47,67 @@ When a STOP needs a decision, read the Approval operation and its implementation
     Scan {scope} for current implementation state,
     including the technology it uses (manifests, lockfiles, config, entry points).
     End with the handoff (Parallel work Formats), one `Needs` line per finding.
-  collect: lead also inspects design.md for consistency, then integrates results
+  collect: lead also inspects design.md for consistency
 ```
+
+The lead alone reads what use taught, naming the period: the Field record (from the main work tree) for the days `## Turn` gives, the Cards of what was said in use, the fixes the principal said again (a Watch's reopening is use), and what they said here. With no record of use, say so (「使われたときの記録は無い」); ask for nothing new.
 
 ### Phase 2: COMPARE
 
-Lead integrates results and analyzes across scopes:
+The lead:
 
-1. Compare each scope's implementation against `design.md` principles and Binding Decisions
-2. Compare behavior against Experience: states the code handles that Experience omits, and Experience items the code does not deliver
-3. Compare finished work against Direction and Acceptance Gates through their passed marks (Notebook): which stages have every gate marked passed, which deviated, and whether every Acceptance Gate is marked passed
-4. Compare Scopes and Validation against the repository: missing scope paths and Validation commands that cannot run
+1. Compare each scope's implementation against the principles and Binding Decisions
+2. Compare behavior and what use taught against Experience (D9)
+3. Compare finished work against Direction and Acceptance Gates through their passed marks (Notebook; D7, D8), and which stages deviated
+4. Compare Scopes and Validation against the repository (D4)
 5. Classify divergences:
-   - **Code drifted** — implementation violates a principle or a Binding Decision, or does not deliver an Experience item
-   - **Philosophy outdated** — code shows better approach
-   - **New pattern** — code introduced something `design.md` doesn't cover
-   - **Direction spent** — stages whose gates are all marked passed; retire them to the history with the `Approved plan` lines that served them (Notebook)
-   - **Acceptance Gates spent** — every gate is marked passed, so the work was accepted; move gates that should keep running into Validation, then retire the section to the history (Notebook)
-   - **Past kept** — a dated event, a finished stage's outcome, or a measurement of a past run that design.md still holds outside the lines, marks and cells Notebook Formats define; move it to the history (Notebook), which also brings the notebook under its body budget
-6. If the project keeps its own headings for these sections (for example `Stack` or `Execution plan`), propose one mapping onto Notebook; never force a rename
-7. When the notebook's outline is over its start-up limit, propose retirement and tidier item heading sentences
+   - **Words outdated** — the code or use shows a better way to the same experience: correct the design
+   - **Code left** — it violates a principle or a Binding Decision (D6), or does not deliver an Experience item: the next work (Phase 3), never rewritten here
+   - **Undecided** (D12) — the principal chooses
+   - **New pattern** (D2)
+   - **Spent** (D7, D8) — retire them to the history, gates that keep running to Validation first (Notebook)
+   - **Past kept** (D10) — move it to the history (Notebook)
+   - **No room** — what must go in does not fit under a limit, or an earlier change used the room kept; swap (Notebook's Swap), never drop it
+6. Where the project keeps its own headings for these sections (`Stack`, `Execution plan`), propose one mapping (Notebook Exceptions)
+7. When a swap's order has nothing left to take out, propose the sentences to merge, before and after (D11)
 
 +++DETECT:
   D1: Drift — Implementation contradicts a stated principle
-  D2: New Pattern — Code exhibits a pattern not captured in design.md
+  D2: New Pattern — Code has a pattern design.md lacks
   D3: Outdated Principle — Principle references removed/changed behavior
-  D4: Stale Reference — design.md links, paths, or Scopes paths no longer exist, or a Validation command cannot run
-  D5: Self-Contradiction — Two principles in design.md conflict with each other
+  D4: Stale Reference — a link or path of design.md no longer exists, or a Validation command cannot run
+  D5: Self-Contradiction — Two principles conflict
   D6: Binding Drift — Code uses a technology that replaces, bypasses, or contradicts a Binding Decision, or the reason a Binding Decision gives no longer holds
-  D7: Spent Direction — Direction lists a stage whose gates are all marked passed, or the section remains after every stage is done
-  D8: Spent Acceptance Gates — every gate in Acceptance Gates is marked passed and the section remains
+  D7: Spent Direction — a stage whose gates are all marked passed, or the section after every stage is done
+  D8: Spent Acceptance Gates — every gate is marked passed and the section remains
   D9: Experience Gap — code handles a state Experience does not describe, or does not deliver an Experience item
-  D10: Past Kept — design.md holds a dated event, a finished stage's outcome, or a measurement of a past run outside the lines, marks and cells that Notebook Formats define
-  D11: Design Change — a proposal would add, change or remove a principle or a Binding Decision, or remove or alter an Experience item
+  D10: Past Kept — design.md holds a dated event, a finished stage's outcome, or a measurement of a past run outside the lines, marks and cells Notebook Formats define
+  D11: Design Change — a proposal would add, change or remove a principle or a Binding Decision, remove or alter an Experience item, or add one with no source (Notebook's Swap)
+  D12: Undecided — the words and the code differ, and neither the history nor what use taught tells which left
 
-Only the user resolves D6: fix the code, or change the Binding Decision. D11 asks with options: apply the proposal, leave it unapplied, or revise it.
+Only the principal resolves D6: make fixing the code the next work, or change the Binding Decision. D11 asks with options: apply the proposal, leave it unapplied, or revise it. D12 asks per place: correct the words, or make the code the next work; until then neither changes.
 
 +++STOP: on D6
 +++STOP: on D11
++++STOP: on D12
 
 ### Phase 3: APPLY
 
-Make a snapshot by the entry's Snapshot rule (the gate's `snapshot`) before the first change.
+Make a snapshot (the entry's rule; the gate's `snapshot`) before the first change.
 
 +++DETECT:
-  D12: No Snapshot — the snapshot cannot be made (no gate, no Git repository, or a failure)
+  D13: No Snapshot — the snapshot cannot be made (no gate, no Git repository, or a failure)
 
-D12 asks with options: apply without a snapshot, or apply nothing.
+D13 asks with options: apply without a snapshot, or apply nothing.
 
-+++STOP: on D12
++++STOP: on D13
 
-Apply every proposal inside design.md and its history (a retirement also cuts the notebook to its body budget), and a D6 or D11 proposal only as its answer chose; a fix lying elsewhere (code) is reported, not applied.
+Apply every proposal inside design.md and its history, swaps included, each added Experience sentence's source in the history alone (`- Added: <sentence> (said <date>: <words>)`, `(use: <date or #Card>)` or `(code: <place>)`), then run the gate's `context --swap` and have its pairs read (Notebook's Swap); apply a D6, D11 or D12 proposal only as its answer chose.
+
+Code that left becomes the next work, one per place, saying where it left which sentence, not how to fix it, copying nothing from the Field record:
+
+- With `## GitHub` or `## Turn`, in Symphony: read the open Cards there; name the one holding the place, else make a Queued Card by the gate's `queue --title <title> --body-file <temp file> --language <en|ja>`.
+- Elsewhere, or if that fails: a report line, `/realize` with the words to give it.
 
 +++SWARM: 2+ changes across scopes
 
@@ -117,18 +127,17 @@ Apply every proposal inside design.md and its history (a retirement also cuts th
 
 +++STOP: always
 
-Report what was applied; ask nothing (Approval Exceptions: informational).
+Ask nothing (Approval Exceptions: informational).
 
 +++Report:
-Outcome: the applied changes, numbered with stable IDs, each naming the affected principle, Binding Decision, Direction stage, or section as its `Target` and its effect, and the snapshot ref that undoes them.
-Consequence: the changes stand in the working tree, uncommitted; restoring the snapshot undoes them all.
-Review detail: each change's type, target, finding and supporting file/line evidence; what each retirement moved to the history; each finding left unapplied, with its reason; when a change touched a document that has a language counterpart, that pair and the reason it still needs syncing (standalone, that work is `/resonate`; inside the Close stage the Close operation covers it).
-Choices: none; the report asks nothing. With no findings, state that nothing changed.
+Outcome: the applied changes, numbered with stable IDs, each with its target (principle, Binding Decision, Direction stage or section) and effect, what went in, each added Experience sentence whole, by source, the code's alone under `Nobody said this` (「言われていない文」), or that none was added; what went out and its carrier, how many wait; the snapshot ref; the next work: each Card's number and how many, or its line.
+Consequence: the changes stand uncommitted; an added sentence called wrong (「違う」) goes out, the history saying so (`- Dropped:`); the snapshot undoes all but a Card made here: say how to withdraw it (`queue`'s `change`).
+Review detail: what was read of use and its period; each change's type, finding and file/line evidence; what each retirement moved to the history; each finding left unapplied and why; each changed document whose language counterpart needs syncing, and why (`/resonate`).
+Choices: none. With no findings, state that nothing changed.
 
 ## Constraints
 
-+++NEVER: Apply a change outside design.md and its history, or a Binding Decision, principle or behavior change unasked
++++NEVER: Change a project file but design.md and its history (code is next work), or a Binding Decision, principle or behavior unasked
 +++NEVER: Hardcode scopes — they come from design.md
-+++NEVER: Skip meta-reflection — can reflect on design.md itself
-+++NEVER: Rewrite a Binding Decision to match drifted code without the user's approval
-+++NEVER: Add a Binding Decision row for a technology found only in code — report it as an existing premise until the user gives the reason
++++NEVER: Skip meta-reflection (design.md itself)
++++NEVER: Add a Binding Decision row for a technology found only in code (an existing premise: Notebook Exceptions)

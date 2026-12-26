@@ -11,7 +11,7 @@ COMMIT = "git commit --cleanup=verbatim -m " + MESSAGE
 class OkClosesTheWorkTest(unittest.TestCase):
 
     def test_in_aria_ok_leaves_the_design_doc_as_the_only_record(self):
-        """In Aria, OK closes the work: in either host the gate says nothing, and the folder ends with the design doc
+        """In Aria, OK closes the work: in either host the gate says nothing, and the folder ends with the design
         as its only record, no history and no Git."""
         project = walk.Project(runs_as="aria")
         self.addCleanup(project.close)
@@ -36,7 +36,7 @@ class OkClosesTheWorkTest(unittest.TestCase):
         project.git("add", "-A")
         review = project.git_review(json.dumps({"language": "ja", "operations": [
             {"cwd": str(project.root), "command": COMMIT}]}))
-        self.assertEqual(review["question"]["options"][0], "OK")
+        self.assertEqual(walk.labels(review)[0], "OK")
         record = project.transcript(walk.said("見せて"), walk.git_reviewed(review, "OK"))
         found = project.hook("pre-tool-use", COMMIT, record)
         self.assertEqual(found[0], "allow", found)

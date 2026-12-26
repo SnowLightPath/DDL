@@ -8,7 +8,8 @@ draws in a way of its own:
                                a panel beside the text
   a text block with `[A / B]`  the screen it stands for, each choice a button
   `**Intent:** …`              the line under a heading that says what the part is for
-The title and the first section of the documents are left out: the page opens with its own.
+The first section of the documents opens the page under the page's own title, its first paragraph large. Left out are
+the documents' title and the last paragraph of that section, which says how to read the document.
 """
 import re
 from html import escape, unescape
@@ -25,9 +26,9 @@ SITE = "https://snowlightpath.github.io/DDL/experience/"  # where the documents 
 PAGES = {"design_philosophy_extended.md": "philosophy.html"}
 # The chapters of the page: each second-level heading of the documents after the first, in order; the name of a chapter
 # in the list of chapters, or none for one the list leaves out.
-CHAPTERS = (("why", ("なぜ必要か", "Why")), ("doc", ("デザイン", "Design doc")), ("ways", ("Aria、Sonata、Symphony", "Aria, Sonata, Symphony")),
+CHAPTERS = (("why", ("なぜ必要か", "Why")), ("doc", ("デザイン", "Design")), ("ways", ("Aria、Sonata、Symphony", "Aria, Sonata, Symphony")),
             ("loop", ("ループ", "The loop")), ("shape", ("同じ構成", "One shape")), ("day", ("1日", "A day")),
-            ("card", ("Cardとピッチ", "Cards")), ("budget", ("注意力と委任", "Mandates")), ("always", ("常に守ること", "Always")),
+            ("card", ("Cardとピッチ", "Cards")), ("budget", ("質問と委任", "Questions and mandates")), ("always", ("常に守ること", "Always")),
             ("roles", ("役割", "Roles")), ("avoid", ("避けたいこと", "Avoid")), ("summary", None), ("references", None))
 
 
@@ -60,20 +61,22 @@ def blocks(text):
         else:
             while at < len(lines) and lines[at].strip() and not re.match(r"```|#+ |</?(details|summary)\b", lines[at]):
                 at += 1
-            kind = "table" if line == "<table>" else {"|": "table", "-": "list", ">": "quote"}.get(line[0], "paragraph")
+            kind = ("table" if line == "<table>" else "steps" if re.match(r"\d+\. ", line)
+                    else {"|": "table", "-": "list", ">": "quote"}.get(line[0], "paragraph"))
             found.append((kind, "", "\n".join(lines[start:at]), start + 1))
     return found
 
 
 def address(target):
-    """Where a link of the documents leads from the page: the page beside it, another site, or the file on GitHub."""
-    path = target.partition("#")[0]
+    """Where a link of the documents leads from the page: the page beside it, another site, or the file on GitHub,
+    at the heading the link names."""
+    path, mark, heading = target.partition("#")
     name = path.rsplit("/", 1)[-1]
     if path.startswith(SITE):
         return name
     if target.startswith("http"):
         return target
-    return PAGES[name] if name in PAGES else PUBLIC + re.sub(r"^(\.\./)+", "", path)
+    return PAGES[name] if name in PAGES else PUBLIC + re.sub(r"^(\.\./)+", "", path) + mark + heading
 
 
 def inline(text):
@@ -111,6 +114,12 @@ def points(texts):
         items = re.split(r"\n(?=- )", text)
         out.append(f'<ul class="points" lang="{lang}">' + "".join(f"<li>{inline(item[2:])}</li>" for item in items) + "</ul>")
     return "\n".join(out)
+
+
+def steps(texts):
+    """A numbered list, its numbers from 1."""
+    return "\n".join(f'<ol lang="{lang}">' + "".join(f"<li>{inline(item)}</li>" for item in re.split(r"(?:^|\n)\d+\. ", text)[1:])
+                     + "</ol>" for lang, text in zip(("ja", "en"), texts))
 
 
 def table(texts):
@@ -169,7 +178,7 @@ def code(texts):
 
 
 def page(root, figures):
-    """(the list of chapters, the chapters) as HTML; `figures` are the guide's drawings by name."""
+    """(the list of chapters, the opening, the chapters) as HTML; `figures` are the guide's drawings by name."""
     names = [DOCUMENT.format(lang=lang) for lang in ("ja", "en")]
     pair = [blocks((root / name).read_text(encoding="utf-8")) for name in names]
     for ja, en in zip(*pair):
@@ -178,7 +187,7 @@ def page(root, figures):
                              "documents the same blocks")
     if len(pair[0]) != len(pair[1]):
         raise GuideError(f"{names[0]}: {len(pair[0])} blocks, {names[1]}: {len(pair[1])}: give both the same blocks")
-    out, chapter, wide, seen = [], -1, True, []
+    out, opening, chapter, wide, seen = [], [], -1, True, []
     rows = list(zip(*pair))
 
     def column(on):
@@ -206,6 +215,11 @@ def page(root, figures):
                 out.append(f"<h2>{both(texts)}</h2>")
             continue
         if chapter < 1:
+            shown = {"paragraph": paragraphs, "steps": steps}.get(kind)
+            if not shown:
+                raise GuideError(f"{names[0]}:{line}: the first section holds a {kind}, and the page's opening shows "
+                                 "paragraphs and numbered lists")
+            opening.append(shown(texts) if opening else f'<p class="thesis">{both(texts)}</p>')
             continue
         following = rows[at] if at < len(rows) else None
         title = [TITLE.fullmatch(text) for text in texts]
@@ -247,7 +261,7 @@ def page(root, figures):
             column(True)
             intents = [INTENT.fullmatch(text) for text in texts]
             out.append(f'<p class="kicker">{both([found[1] for found in intents])}</p>' if all(intents) else
-                       {"list": points, "quote": quote}.get(kind, paragraphs)(texts))
+                       {"list": points, "quote": quote, "steps": steps}.get(kind, paragraphs)(texts))
     column(False)
     out.append("</section>")
     if chapter != len(CHAPTERS):
@@ -256,4 +270,4 @@ def page(root, figures):
     if missing := [name for name in figures if name not in seen]:
         raise GuideError(f"{names[0]}: no picture of {', '.join(missing)}")
     listed = "\n".join(f'    <li><a class="sl t-ll" href="#{name}">{both(words)}</a></li>' for name, words in CHAPTERS if words)
-    return listed, "\n".join(out)
+    return listed, "\n".join(opening[:-1]), "\n".join(out)

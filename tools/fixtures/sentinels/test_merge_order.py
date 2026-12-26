@@ -9,9 +9,9 @@ MERGE = "gh pr merge {} --repo owner/repo --match-head-commit {} --merge"
 
 class MergeOrderTest(unittest.TestCase):
 
-    def test_the_later_answered_pull_request_waits_for_the_one_ahead_and_hears_its_turn(self):
-        """Two conversations each hold a Card whose pull request changes src/app.py, and the principal answers Merge
-        to #13, then to #16. Both hear the order; the holder of #16 is refused its merge with the pull request ahead
+    def test_the_later_approved_pull_request_waits_for_the_one_ahead_and_hears_its_turn(self):
+        """Two conversations each hold a Card whose pull request changes src/app.py, and the principal approves
+        #13, then #16. Both hear the order; the holder of #16 is refused its merge with the pull request ahead
         named, while #13 merges. Once main took #13, the holder of #16 hears it is its turn, and its merge goes
         through."""
         project = walk.Project()
@@ -28,7 +28,7 @@ class MergeOrderTest(unittest.TestCase):
         project.gh_answer("pr", "list", pulls)
         for number in (13, 16):
             project.principal_answers(project.prepare(pr={"number": number, "head": heads[number], "pitch": "build"}),
-                                      "マージ", before=walk.said("ピッチを見せて"))
+                                      "承認する", before=walk.said("ピッチを見せて"))
         told = project.hook("user-prompt-submit", None, records["listing"], session_id="listing", prompt="続けて")[1]
         self.assertIn("Order for src/app.py: #13 → #16. Yours (#16) is second; #13 is merging now.", told or "")
         waits = project.hook("pre-tool-use", MERGE.format(16, heads[16]), records["listing"], session_id="listing")

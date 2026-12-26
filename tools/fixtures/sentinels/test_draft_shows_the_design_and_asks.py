@@ -34,12 +34,12 @@ class DraftShowsTheDesignAndAsksTest(unittest.TestCase):
         self.assertEqual([path.name for path in (project.tmp / "state").iterdir()], [walk.SESSION + ".project"])
 
     def test_in_sonata_nothing_is_saved_before_the_answer(self):
-        """In Sonata, /draft asks the same question; until the answer the design doc is not written, main keeps its one
+        """In Sonata, /draft asks the same question; until the answer the design is not written, main keeps its one
         commit and nothing goes to GitHub."""
         project = walk.Project(runs_as="sonata")
         self.addCleanup(project.close)
         typed = walk.command("draft", TYPED[len("/draft "):])
-        out = project.prepare(kind="draft", decision="この設計を保存するか", recommendation="保存する",
+        out = project.prepare(kind="draft", decision="このデザインを保存するか", recommendation="保存する",
                               consequence="design.md に保存する。作るのは計画のあと", detail=DESIGN)
         choices = [option["label"] for option in out["nativeRequest"]["questions"][0]["options"]]
         self.assertEqual(choices, ["いいね", "修正"])  # the page's words, with no options given

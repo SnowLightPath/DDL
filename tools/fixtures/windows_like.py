@@ -11,8 +11,10 @@ import subprocess  # noqa: F401
 import sys
 import types
 
-tools = str(pathlib.Path(__file__).resolve().parents[1])
-sys.path.insert(0, tools)
+fixtures = pathlib.Path(__file__).resolve().parent
+tools = str(fixtures.parent)
+sys.path[:0] = [tools, str(fixtures)]
+import patient_gate  # noqa: E402
 import ddl_gate  # noqa: E402
 import fcntl  # noqa: E402  # only `msvcrt` below still sees it
 
@@ -47,6 +49,6 @@ for stream in (sys.stdin, sys.stdout, sys.stderr):
 ddl_gate.WINDOWS = True
 import ddl_gate_core  # noqa: E402
 
-ddl_gate_core.WINDOWS = True
+patient_gate.lengthen(ddl_gate_core).WINDOWS = True
 ddl_gate.__file__ = os.path.join(tools, "ddl_gate.py")
 sys.exit(ddl_gate.main(sys.argv[1:]))

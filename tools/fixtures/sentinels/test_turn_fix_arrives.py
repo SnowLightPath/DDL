@@ -9,8 +9,9 @@ MERGE = "gh pr merge 31 --repo owner/repo --match-head-commit {} --merge"
 class TurnFixArrivesTest(unittest.TestCase):
 
     def test_a_fix_the_principal_said_in_the_turn_merges_without_a_pitch(self):
-        """In a live Turn, the fix of a Card the principal said there, which changes no design doc and passed another
-        model's Impact review at its head, merges without asking the principal."""
+        """In a live Turn, the fix of a Card the principal said there, which brings the thing in line with a standing
+        Experience sentence, does not change the design and passed another model's Impact review at its head, merges
+        without asking the principal."""
         project = walk.Project(turn=True)
         self.addCleanup(project.close)
         run, record = project.turn_begun()

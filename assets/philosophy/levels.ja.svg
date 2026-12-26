@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 284" width="1032" height="284" lang="ja" role="img" data-figure="levels">
-<title>仕様駆動開発の3つのレベルを階段で描いた図。下から順に、spec-firstは仕様を先に書いてその作業に使う。spec-anchoredは作業のあとも仕様を維持し、発展と保守に使う。spec-as-sourceは人間が仕様だけを編集し、コードには触れない。DDLは先に書く点でspec-firstと同じで、コードに反映したデザインの本文をdesign.mdから履歴ファイルに移せる点と、コードを信頼できる情報源とする点で、上の2つと異なる。</title>
+<title>仕様駆動開発の3つのレベルを階段で描いた図。下から順に、spec-firstは仕様を先に書いてその作業に使う。spec-anchoredは作業のあとも仕様を維持し、発展と保守に使う。spec-as-sourceは人間が仕様だけを編集し、コードには触れない。DDLは先に書く点でspec-firstと同じで、実装し終えた体験の本文を履歴ファイルに移せる点と、拠り所が文書でもコードでもなく使う体験である点で、上の2つと異なる。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -47,15 +47,15 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-sub" x="110" y="64">人間は仕様だけを編集し、コードには触れない</text>
 <path class="f-l f-dash" d="M460 46 H543"/>
 <rect class="f-field" x="548" y="12" width="440" height="68" rx="14"/>
-<text class="f-t f-h" x="566" y="41">DDLは逆です</text>
-<text class="f-t" x="566" y="64">信頼できる情報源はコードで、人間は使って修正します</text>
+<text class="f-t f-h" x="566" y="41">DDLは拠り所が違います</text>
+<text class="f-t" x="566" y="64">拠り所は文書でもコードでもなく、使う体験です</text>
 <rect class="f-card" x="52" y="92" width="366" height="68" rx="14"/>
 <text class="f-t f-h" x="70" y="121">spec-anchored</text>
 <text class="f-t f-sub" x="70" y="144">作業後も仕様を維持し、発展と保守に使う</text>
 <path class="f-l f-dash" d="M420 126 H543"/>
 <rect class="f-field" x="548" y="92" width="440" height="68" rx="14"/>
-<text class="f-t f-h" x="566" y="121">DDLは維持を求めません</text>
-<text class="f-t" x="566" y="144">実装済みのデザインの本文は履歴ファイルに移せます</text>
+<text class="f-t f-h" x="566" y="121">DDLが残すのは現在の内容です</text>
+<text class="f-t" x="566" y="144">実装し終えた体験の本文は履歴ファイルに移せます</text>
 <rect class="f-card" x="12" y="172" width="366" height="68" rx="14"/>
 <text class="f-t f-h" x="30" y="201">spec-first</text>
 <text class="f-t f-sub" x="30" y="224">よく練った仕様を先に書き、その作業に使う</text>

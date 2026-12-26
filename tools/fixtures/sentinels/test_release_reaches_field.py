@@ -22,8 +22,10 @@ class ReleaseReachesFieldTest(unittest.TestCase):
         head = project.commit_on("card/12-fix", {"src/app.py": "print('App')\n"}, "Fix what the principal said")
         found = project.hook("pre-tool-use", "python3 tools/deliver.py", record)
         self.assertEqual(found[0], "allow", found)
-        delivered = project.turn(run, "version", "1.1", "C12")
-        self.assertEqual((delivered["event"], delivered["version"], delivered["commit"]), ("delivery", "1.1", head))
+        self.assertEqual(project.turn(run, "version", "1.1", "C12", *walk.served(walk.SENTENCE)),
+                         {"event": "delivery", "commit": head})
+        self.assertEqual([(event["version"], event["commit"]) for event in project.ledger()
+                          if event["kind"] == "delivery"], [("1.1", head)])
         version = project.git("-C", str(walk.TOOLS), "rev-parse", "--short", "HEAD")
         project.started(project.kept(project.root, NEXT, walk.said("続けて")), NEXT)
         self.assertEqual([(event["session"], event.get("version")) for event in project.ledger()

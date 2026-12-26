@@ -59,7 +59,7 @@ fill: var(--md-sys-color-on-surface);
 <rect class="f-ddl" x="316.75" y="345.28" width="115.25" height="32" rx="8"/>
 <text class="f-t f-mid" x="374.375" y="366.3">行動する</text>
 <text class="f-t f-sub f-mid" x="246" y="403.28">ユーザーの目的の確からしさ（0から1）</text>
-<text class="f-t f-h" x="484" y="24">DDLは操作の種類で決める</text>
+<text class="f-t f-h" x="484" y="24">確認の方法は操作の種類で決まる</text>
 <rect class="f-you" x="484" y="40" width="504" height="82" rx="14"/>
 <text class="f-t f-b" x="502" y="65">先に決める</text>
 <text class="f-t" x="502" y="86">体験、確定事項、計画と委任。</text>

@@ -13,7 +13,7 @@ BODY = "The same check failed three times in a row after the last delivery.\n"
 class ProjectWatchOwnCardsTest(unittest.TestCase):
 
     def test_a_watch_raises_cards_in_its_own_repository_and_nowhere_else(self):
-        """A project's Watch may raise a Card in the repository its design doc names, and a Card it would raise in
+        """A project's Watch may raise a Card in the repository its design names, and a Card it would raise in
         another repository is refused."""
         project = walk.Project(turn=True)
         self.addCleanup(project.close)

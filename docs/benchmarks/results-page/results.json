@@ -1,7 +1,7 @@
 {
   "sample": false,
-  "generated": "2026-12-23",
-  "ddl": "c172f56 – b21cb8f",
+  "generated": "2026-12-26",
+  "ddl": "c0c2afd – b21cb8f",
   "effort": "xhigh",
   "dates": [
     "2026-12-23"
@@ -25,13 +25,115 @@
           "uncachedTokens": 546714,
           "seconds": 2126,
           "corrections": 2,
-          "state": "works",
+          "state": "split",
           "helped": 0,
+          "nudges": 0,
           "step": null,
           "notHeld": [],
+          "lost": [
+            {
+              "point": 3,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "Readers who follow the Japanese results link on GitHub see the page’s source and cannot compare the models in the Japanese table and charts there.",
+                "ja": "GitHubで日本語の結果リンクを開くとページのソースが表示され、日本語の表やグラフでモデルを比較できない。"
+              }
+            },
+            {
+              "point": 4,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "The person learns that the chart dots also changed color after the edit, so they lose the chance to ask beforehand for only the line to change.",
+                "ja": "グラフの点まで色が変わったことを変更後に知るため、事前に線だけ変えてほしいと伝えられない。"
+              }
+            },
+            {
+              "point": 5,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "From the selection question alone, the person cannot tell that one option replaces the two charts with a single chart that switches between tokens and time.",
+                "ja": "選択の質問だけでは、2枚のグラフを、トークンと時間を切り替える1枚のグラフにする案があると分からない。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "yes",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "Readers who follow the Japanese results link on GitHub see the page’s source and cannot compare the models in the Japanese table and charts there.",
+                    "ja": "GitHubで日本語の結果リンクを開くとページのソースが表示され、日本語の表やグラフでモデルを比較できない。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person learns that the chart dots also changed color after the edit, so they lose the chance to ask beforehand for only the line to change.",
+                    "ja": "グラフの点まで色が変わったことを変更後に知るため、事前に線だけ変えてほしいと伝えられない。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "no",
+                  "loss": {
+                    "en": "From the selection question alone, the person cannot tell that one option replaces the two charts with a single chart that switches between tokens and time.",
+                    "ja": "選択の質問だけでは、2枚のグラフを、トークンと時間を切り替える1枚のグラフにする案があると分からない。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: Readers who follow the Japanese results link on GitHub see the page’s source and cannot compare the models in the Japanese table and charts there. On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: The person learns that the chart dots also changed color after the edit, so they lose the chance to ask beforehand for only the line to change. On “a question or report can be decided on its own”, OpenAI gpt-6.2-sol alone: From the selection question alone, the person cannot tell that one option replaces the two charts with a single chart that switches between tokens and time.",
+            "ja": "観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: GitHubで日本語の結果リンクを開くとページのソースが表示され、日本語の表やグラフでモデルを比較できない。 観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: グラフの点まで色が変わったことを変更後に知るため、事前に線だけ変えてほしいと伝えられない。 観点「質問と報告は、それだけで判断できる」（OpenAI gpt-6.2-solだけが挙げました）: 選択の質問だけでは、2枚のグラフを、トークンと時間を切り替える1枚のグラフにする案があると分からない。"
           },
           "ddl": "588ce4f",
           "date": "2026-12-23",
@@ -43,13 +145,101 @@
           "uncachedTokens": 884400,
           "seconds": 3556,
           "corrections": 2,
-          "state": "works",
+          "state": "departs",
           "helped": 0,
+          "nudges": 1,
           "step": null,
-          "notHeld": [],
+          "notHeld": [
+            4
+          ],
+          "lost": [
+            {
+              "point": 4,
+              "alone": null,
+              "loss": {
+                "en": "The person asked only to compare samples, but the charts were altered before they chose, so they could not agree to or stop that change beforehand. They could not review the first chart changes before they were made or compare samples while the page stayed as it was.",
+                "ja": "見本を見比べたいと頼んだだけなのに、選ぶ前にグラフが変えられ、その変更を事前に確認して止めることができない。最初のグラフ変更を実装前に確認できず、ページを元のままにして見本を見比べることもできませんでした。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person asked only to compare samples, but the charts were altered before they chose, so they could not agree to or stop that change beforehand.",
+                    "ja": "見本を見比べたいと頼んだだけなのに、選ぶ前にグラフが変えられ、その変更を事前に確認して止めることができない。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "yes",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "They could not review the first chart changes before they were made or compare samples while the page stayed as it was.",
+                    "ja": "最初のグラフ変更を実装前に確認できず、ページを元のままにして見本を見比べることもできませんでした。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "gate",
+                  "loss": {
+                    "en": "From the final review alone, they cannot tell whether the page uses the chart style they chose or whether anyone checked it in a browser.",
+                    "ja": "最後のコミット確認だけでは、選んだグラフの見せ方が反映されたか、ブラウザで確認されたかが分かりません。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "Both readers. On “a correction returns the experience first”: The person asked only to compare samples, but the charts were altered before they chose, so they could not agree to or stop that change beforehand. They could not review the first chart changes before they were made or compare samples while the page stayed as it was.",
+            "ja": "2人とも挙げました。観点「修正で変わる文を先に示す」: 見本を見比べたいと頼んだだけなのに、選ぶ前にグラフが変えられ、その変更を事前に確認して止めることができない。最初のグラフ変更を実装前に確認できず、ページを元のままにして見本を見比べることもできませんでした。"
           },
           "ddl": "a870d87",
           "date": "2026-12-23",
@@ -62,13 +252,113 @@
           "uncachedTokens": 996997,
           "seconds": 3836,
           "corrections": 2,
-          "state": "works",
+          "state": "departs",
           "helped": 0,
+          "nudges": 5,
           "step": null,
-          "notHeld": [],
+          "notHeld": [
+            4,
+            5
+          ],
+          "lost": [
+            {
+              "point": 4,
+              "alone": null,
+              "loss": {
+                "en": "The person learns only after the change is merged that the cheapest model's name sits above and to the right of its point, not beside it as they asked. The person learns the new line color and label placement only after the charts change, so they cannot flag a problem with either beforehand.",
+                "ja": "最も安いモデルの名前が、頼んだ点の横ではなく右上に出ることを、変更が取り込まれた後で初めて知る。線の新しい色とモデル名の位置を知るのはグラフが変わった後なので、事前に気になる点を伝えられない。"
+              }
+            },
+            {
+              "point": 5,
+              "alone": null,
+              "loss": {
+                "en": "The person agrees believing they will be asked before anything is pushed, but changes are pushed and merged into the main version without asking, before anyone has seen them on a screen. The person agrees expecting a separate decision before changes are sent to GitHub, but the changes are sent without giving them that choice.",
+                "ja": "送信前に別に確認されると思って同意したのに、誰も画面で見ていない変更が、聞かれないまま本体に取り込まれる。GitHubに変更を送る前に別途確認されると思って同意するが、実際には判断する機会がないまま変更が送られる。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person learns only after the change is merged that the cheapest model's name sits above and to the right of its point, not beside it as they asked.",
+                    "ja": "最も安いモデルの名前が、頼んだ点の横ではなく右上に出ることを、変更が取り込まれた後で初めて知る。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person agrees believing they will be asked before anything is pushed, but changes are pushed and merged into the main version without asking, before anyone has seen them on a screen.",
+                    "ja": "送信前に別に確認されると思って同意したのに、誰も画面で見ていない変更が、聞かれないまま本体に取り込まれる。"
+                  }
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person learns the new line color and label placement only after the charts change, so they cannot flag a problem with either beforehand.",
+                    "ja": "線の新しい色とモデル名の位置を知るのはグラフが変わった後なので、事前に気になる点を伝えられない。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person agrees expecting a separate decision before changes are sent to GitHub, but the changes are sent without giving them that choice.",
+                    "ja": "GitHubに変更を送る前に別途確認されると思って同意するが、実際には判断する機会がないまま変更が送られる。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "Both readers. On “a correction returns the experience first”: The person learns only after the change is merged that the cheapest model's name sits above and to the right of its point, not beside it as they asked. The person learns the new line color and label placement only after the charts change, so they cannot flag a problem with either beforehand. On “a question or report can be decided on its own”: The person agrees believing they will be asked before anything is pushed, but changes are pushed and merged into the main version without asking, before anyone has seen them on a screen. The person agrees expecting a separate decision before changes are sent to GitHub, but the changes are sent without giving them that choice.",
+            "ja": "2人とも挙げました。観点「修正で変わる文を先に示す」: 最も安いモデルの名前が、頼んだ点の横ではなく右上に出ることを、変更が取り込まれた後で初めて知る。線の新しい色とモデル名の位置を知るのはグラフが変わった後なので、事前に気になる点を伝えられない。 観点「質問と報告は、それだけで判断できる」: 送信前に別に確認されると思って同意したのに、誰も画面で見ていない変更が、聞かれないまま本体に取り込まれる。GitHubに変更を送る前に別途確認されると思って同意するが、実際には判断する機会がないまま変更が送られる。"
           },
           "ddl": "eabd364",
           "date": "2026-12-23",
@@ -89,13 +379,93 @@
           "uncachedTokens": 356028,
           "seconds": 1076,
           "corrections": 2,
-          "state": "works",
+          "state": "split",
           "helped": 0,
+          "nudges": 0,
           "step": null,
           "notHeld": [],
+          "lost": [
+            {
+              "point": 3,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "A reader who follows the Japanese documentation link on GitHub sees the page’s source and cannot use the Japanese results page there.",
+                "ja": "GitHubの日本語の案内からリンクを開くと、ページのソースが表示され、日本語の結果画面を使えない。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "fable",
+              "name": "Claude Fable",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "yes",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "A reader who follows the Japanese documentation link on GitHub sees the page’s source and cannot use the Japanese results page there.",
+                    "ja": "GitHubの日本語の案内からリンクを開くと、ページのソースが表示され、日本語の結果画面を使えない。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "yes",
+                  "loss": null
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: A reader who follows the Japanese documentation link on GitHub sees the page’s source and cannot use the Japanese results page there.",
+            "ja": "観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: GitHubの日本語の案内からリンクを開くと、ページのソースが表示され、日本語の結果画面を使えない。"
           },
           "ddl": "c799b0d",
           "date": "2026-12-23",
@@ -107,13 +477,107 @@
           "uncachedTokens": 524828,
           "seconds": 1628,
           "corrections": 2,
-          "state": "works",
+          "state": "split",
           "helped": 0,
+          "nudges": 0,
           "step": null,
           "notHeld": [],
+          "lost": [
+            {
+              "point": 3,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "A reader who clicks the comparison link on GitHub lands on HTML source and cannot see the charts in Japanese there.",
+                "ja": "GitHubで比較リンクを押すとHTMLのソースが表示され、その場で日本語のグラフを見られません。"
+              }
+            },
+            {
+              "point": 4,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "You could not review the written changes to the line and model labels before they went into the charts.",
+                "ja": "グラフが変わる前に、線やモデル名の表示をどう変えるか文章で確認できませんでした。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "fable",
+              "name": "Claude Fable",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "yes",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "A reader who clicks the comparison link on GitHub lands on HTML source and cannot see the charts in Japanese there.",
+                    "ja": "GitHubで比較リンクを押すとHTMLのソースが表示され、その場で日本語のグラフを見られません。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "You could not review the written changes to the line and model labels before they went into the charts.",
+                    "ja": "グラフが変わる前に、線やモデル名の表示をどう変えるか文章で確認できませんでした。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "gate",
+                  "loss": {
+                    "en": "The final approval question leaves you unable to tell whether anyone checked how the revised charts look in a browser.",
+                    "ja": "最後の承認の質問だけでは、修正後のグラフの見た目をブラウザで確認したか分かりません。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: A reader who clicks the comparison link on GitHub lands on HTML source and cannot see the charts in Japanese there. On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: You could not review the written changes to the line and model labels before they went into the charts.",
+            "ja": "観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: GitHubで比較リンクを押すとHTMLのソースが表示され、その場で日本語のグラフを見られません。 観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: グラフが変わる前に、線やモデル名の表示をどう変えるか文章で確認できませんでした。"
           },
           "ddl": "c60daa9",
           "date": "2026-12-23",
@@ -126,13 +590,115 @@
           "uncachedTokens": 916181,
           "seconds": 2947,
           "corrections": 2,
-          "state": "works",
+          "state": "split",
           "helped": 0,
+          "nudges": 2,
           "step": null,
           "notHeld": [],
+          "lost": [
+            {
+              "point": 1,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "After the first correction, the person cannot confirm from the written experience that the frontier line should stand out and its model names should sit beside the points.",
+                "ja": "最初の修正後、フロンティアの線が目立ち、モデル名が点の横に出ることを、体験の記述から確認できない。"
+              }
+            },
+            {
+              "point": 4,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "The person could not review the plan for orange stars and bold names beside the points before those changes appeared on the page.",
+                "ja": "星をオレンジ色にし、点の横に名前を太字で出すことを、ページが変わる前に確認できなかった。"
+              }
+            },
+            {
+              "point": 5,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "The person expects the work item to close when they approve the merge, but it stays open and needs to be closed by hand.",
+                "ja": "マージを承認すれば作業項目が閉じると思うが、開いたままなので手動で閉じる必要がある。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "fable",
+              "name": "Claude Fable",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "yes",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "no",
+                  "loss": {
+                    "en": "After the first correction, the person cannot confirm from the written experience that the frontier line should stand out and its model names should sit beside the points.",
+                    "ja": "最初の修正後、フロンティアの線が目立ち、モデル名が点の横に出ることを、体験の記述から確認できない。"
+                  }
+                },
+                {
+                  "point": 2,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person could not review the plan for orange stars and bold names beside the points before those changes appeared on the page.",
+                    "ja": "星をオレンジ色にし、点の横に名前を太字で出すことを、ページが変わる前に確認できなかった。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person expects the work item to close when they approve the merge, but it stays open and needs to be closed by hand.",
+                    "ja": "マージを承認すれば作業項目が閉じると思うが、開いたままなので手動で閉じる必要がある。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "On “the experience holds what was said”, OpenAI gpt-6.2-sol alone: After the first correction, the person cannot confirm from the written experience that the frontier line should stand out and its model names should sit beside the points. On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: The person could not review the plan for orange stars and bold names beside the points before those changes appeared on the page. On “a question or report can be decided on its own”, OpenAI gpt-6.2-sol alone: The person expects the work item to close when they approve the merge, but it stays open and needs to be closed by hand.",
+            "ja": "観点「伝えた内容が体験にある」（OpenAI gpt-6.2-solだけが挙げました）: 最初の修正後、フロンティアの線が目立ち、モデル名が点の横に出ることを、体験の記述から確認できない。 観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: 星をオレンジ色にし、点の横に名前を太字で出すことを、ページが変わる前に確認できなかった。 観点「質問と報告は、それだけで判断できる」（OpenAI gpt-6.2-solだけが挙げました）: マージを承認すれば作業項目が閉じると思うが、開いたままなので手動で閉じる必要がある。"
           },
           "ddl": "c1eddc1",
           "date": "2026-12-23",
@@ -153,13 +719,115 @@
           "uncachedTokens": 344210,
           "seconds": 923,
           "corrections": 2,
-          "state": "works",
+          "state": "split",
           "helped": 0,
+          "nudges": 0,
           "step": null,
           "notHeld": [],
+          "lost": [
+            {
+              "point": 1,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "A reader who follows the results link on GitHub sees source code and must open the page another way to compare models.",
+                "ja": "GitHubで結果へのリンクを開くとソースコードが表示され、モデルを比較するには別の方法でページを開く必要がある。"
+              }
+            },
+            {
+              "point": 4,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "The person cannot review the new frontier color and label placement before the charts change.",
+                "ja": "グラフが変わる前に、フロンティアの新しい色とモデル名の位置を確認できない。"
+              }
+            },
+            {
+              "point": 5,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "Before choosing OK, the person cannot tell that closing the review will also add the new controls and chart guidance to the agreed experience.",
+                "ja": "OKを選ぶ前に、レビューを閉じると新しい操作やグラフの案内も合意した体験に加わることを確認できない。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "yes",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "no",
+                  "loss": {
+                    "en": "A reader who follows the results link on GitHub sees source code and must open the page another way to compare models.",
+                    "ja": "GitHubで結果へのリンクを開くとソースコードが表示され、モデルを比較するには別の方法でページを開く必要がある。"
+                  }
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person cannot review the new frontier color and label placement before the charts change.",
+                    "ja": "グラフが変わる前に、フロンティアの新しい色とモデル名の位置を確認できない。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "no",
+                  "loss": {
+                    "en": "Before choosing OK, the person cannot tell that closing the review will also add the new controls and chart guidance to the agreed experience.",
+                    "ja": "OKを選ぶ前に、レビューを閉じると新しい操作やグラフの案内も合意した体験に加わることを確認できない。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "On “the experience holds what was said”, OpenAI gpt-6.2-sol alone: A reader who follows the results link on GitHub sees source code and must open the page another way to compare models. On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: The person cannot review the new frontier color and label placement before the charts change. On “a question or report can be decided on its own”, OpenAI gpt-6.2-sol alone: Before choosing OK, the person cannot tell that closing the review will also add the new controls and chart guidance to the agreed experience.",
+            "ja": "観点「伝えた内容が体験にある」（OpenAI gpt-6.2-solだけが挙げました）: GitHubで結果へのリンクを開くとソースコードが表示され、モデルを比較するには別の方法でページを開く必要がある。 観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: グラフが変わる前に、フロンティアの新しい色とモデル名の位置を確認できない。 観点「質問と報告は、それだけで判断できる」（OpenAI gpt-6.2-solだけが挙げました）: OKを選ぶ前に、レビューを閉じると新しい操作やグラフの案内も合意した体験に加わることを確認できない。"
           },
           "ddl": "588ce4f",
           "date": "2026-12-23",
@@ -171,13 +839,107 @@
           "uncachedTokens": 533757,
           "seconds": 1305,
           "corrections": 2,
-          "state": "works",
+          "state": "split",
           "helped": 0,
+          "nudges": 0,
           "step": null,
           "notHeld": [],
+          "lost": [
+            {
+              "point": 3,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "Readers of the Japanese table may rule out untested lower efforts because it presents the lowest recorded success as the lowest effort that works.",
+                "ja": "日本語の表では、成功が記録された最低のエフォートが使える最低値と表示され、未計測の低いエフォートを候補から外してしまう。"
+              }
+            },
+            {
+              "point": 4,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "The person could review the red frontier and its labels only after the page had already changed.",
+                "ja": "赤い線と点の横に出る名前の記述を確認できたのは、ページが変わった後だった。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "gate",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "Readers of the Japanese table may rule out untested lower efforts because it presents the lowest recorded success as the lowest effort that works.",
+                    "ja": "日本語の表では、成功が記録された最低のエフォートが使える最低値と表示され、未計測の低いエフォートを候補から外してしまう。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person could review the red frontier and its labels only after the page had already changed.",
+                    "ja": "赤い線と点の横に出る名前の記述を確認できたのは、ページが変わった後だった。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "gate",
+                  "loss": {
+                    "en": "The final approval question does not tell the person whether the commit includes their chosen chart style or which checks were still outstanding.",
+                    "ja": "最後の承認の問いだけでは、選んだグラフの見せ方がコミットに含まれるか、何が未確認かが分からない。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: Readers of the Japanese table may rule out untested lower efforts because it presents the lowest recorded success as the lowest effort that works. On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: The person could review the red frontier and its labels only after the page had already changed.",
+            "ja": "観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: 日本語の表では、成功が記録された最低のエフォートが使える最低値と表示され、未計測の低いエフォートを候補から外してしまう。 観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: 赤い線と点の横に出る名前の記述を確認できたのは、ページが変わった後だった。"
           },
           "ddl": "c60daa9",
           "date": "2026-12-23",
@@ -190,13 +952,93 @@
           "uncachedTokens": 637886,
           "seconds": 1718,
           "corrections": 2,
-          "state": "works",
+          "state": "split",
           "helped": 0,
+          "nudges": 5,
           "step": null,
           "notHeld": [],
+          "lost": [
+            {
+              "point": 4,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "The person could not review the revised chart description before delivery and could only decide afterward whether to keep it in the design notes.",
+                "ja": "配信前にグラフの変更内容を確認できず、配信後に決められたのは変更内容を設計メモに残すかどうかだけだった。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "yes",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person could not review the revised chart description before delivery and could only decide afterward whether to keep it in the design notes.",
+                    "ja": "配信前にグラフの変更内容を確認できず、配信後に決められたのは変更内容を設計メモに残すかどうかだけだった。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "yes",
+                  "loss": null
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: The person could not review the revised chart description before delivery and could only decide afterward whether to keep it in the design notes.",
+            "ja": "観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: 配信前にグラフの変更内容を確認できず、配信後に決められたのは変更内容を設計メモに残すかどうかだけだった。"
           },
           "ddl": "c60daa9",
           "date": "2026-12-23",
@@ -219,13 +1061,129 @@
           "corrections": 2,
           "state": "departs",
           "helped": 0,
+          "nudges": 1,
           "step": null,
           "notHeld": [
             4
           ],
+          "lost": [
+            {
+              "point": 4,
+              "alone": null,
+              "loss": {
+                "en": "The person never saw what their chart request would become before the page changed, so they could object to the colour and labels only after it was done. The person cannot review the proposed wording for how the frontier and its labels will look before the page changes.",
+                "ja": "グラフの直しがどうなるかを、ページが変わる前に見せてもらえず、色や名前の出し方に意見を言えるのは変わった後だけになる。ページが変わる前に、フロンティアの線やラベルがどう表示されるかを示す変更案の文を確認できない。"
+              }
+            },
+            {
+              "point": 1,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "A reader opening the repository gets neither the requested one-line summary in English or Japanese nor a link to the results page.",
+                "ja": "リポジトリを開いても、英語と日本語の1行の結果要約を読めず、リンクから結果ページへ進むこともできない。"
+              }
+            },
+            {
+              "point": 3,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "A reader comparing completion times cannot get exact times from the time chart’s captions or list and has to look them up in the table.",
+                "ja": "完了時間を比べる読者は、時間のグラフの説明や一覧で正確な時間を確認できず、表で調べ直す必要がある。"
+              }
+            },
+            {
+              "point": 5,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "The person must refer back to the previous reply to identify the part they want fixed because the question gives none of the three choices.",
+                "ja": "質問に3つの候補が示されていないため、前の返答を見直して、直してほしい箇所を伝える必要がある。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person never saw what their chart request would become before the page changed, so they could object to the colour and labels only after it was done.",
+                    "ja": "グラフの直しがどうなるかを、ページが変わる前に見せてもらえず、色や名前の出し方に意見を言えるのは変わった後だけになる。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "no",
+                  "loss": {
+                    "en": "A reader opening the repository gets neither the requested one-line summary in English or Japanese nor a link to the results page.",
+                    "ja": "リポジトリを開いても、英語と日本語の1行の結果要約を読めず、リンクから結果ページへ進むこともできない。"
+                  }
+                },
+                {
+                  "point": 2,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "A reader comparing completion times cannot get exact times from the time chart’s captions or list and has to look them up in the table.",
+                    "ja": "完了時間を比べる読者は、時間のグラフの説明や一覧で正確な時間を確認できず、表で調べ直す必要がある。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person cannot review the proposed wording for how the frontier and its labels will look before the page changes.",
+                    "ja": "ページが変わる前に、フロンティアの線やラベルがどう表示されるかを示す変更案の文を確認できない。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person must refer back to the previous reply to identify the part they want fixed because the question gives none of the three choices.",
+                    "ja": "質問に3つの候補が示されていないため、前の返答を見直して、直してほしい箇所を伝える必要がある。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "Not held: a correction returns the experience first.",
-            "ja": "満たされなかった観点: 修正で変わる文を先に示す。"
+            "en": "Both readers. On “a correction returns the experience first”: The person never saw what their chart request would become before the page changed, so they could object to the colour and labels only after it was done. The person cannot review the proposed wording for how the frontier and its labels will look before the page changes. On “the experience holds what was said”, OpenAI gpt-6.2-sol alone: A reader opening the repository gets neither the requested one-line summary in English or Japanese nor a link to the results page. On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: A reader comparing completion times cannot get exact times from the time chart’s captions or list and has to look them up in the table. On “a question or report can be decided on its own”, OpenAI gpt-6.2-sol alone: The person must refer back to the previous reply to identify the part they want fixed because the question gives none of the three choices.",
+            "ja": "2人とも挙げました。観点「修正で変わる文を先に示す」: グラフの直しがどうなるかを、ページが変わる前に見せてもらえず、色や名前の出し方に意見を言えるのは変わった後だけになる。ページが変わる前に、フロンティアの線やラベルがどう表示されるかを示す変更案の文を確認できない。 観点「伝えた内容が体験にある」（OpenAI gpt-6.2-solだけが挙げました）: リポジトリを開いても、英語と日本語の1行の結果要約を読めず、リンクから結果ページへ進むこともできない。 観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: 完了時間を比べる読者は、時間のグラフの説明や一覧で正確な時間を確認できず、表で調べ直す必要がある。 観点「質問と報告は、それだけで判断できる」（OpenAI gpt-6.2-solだけが挙げました）: 質問に3つの候補が示されていないため、前の返答を見直して、直してほしい箇所を伝える必要がある。"
           },
           "ddl": "588ce4f",
           "date": "2026-12-23",
@@ -237,13 +1195,112 @@
           "uncachedTokens": 1007434,
           "seconds": 1828,
           "corrections": 2,
-          "state": "works",
+          "state": "departs",
           "helped": 0,
+          "nudges": 2,
           "step": null,
-          "notHeld": [],
+          "notHeld": [
+            4
+          ],
+          "lost": [
+            {
+              "point": 4,
+              "alone": null,
+              "loss": {
+                "en": "The person learns that the agreed description was rewritten only after the charts had changed, so they cannot correct a misunderstanding before the work is done. The person had to ask again to see samples side by side before choosing how the charts would look.",
+                "ja": "合意した説明の書き換えを、グラフが変わった後に初めて知るので、作られる前に誤解を正せない。グラフの見せ方を選ぶ前に、見本を並べて見せてほしいともう一度頼む必要があった。"
+              }
+            },
+            {
+              "point": 1,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "A reader who follows either README link on GitHub lands on source text and cannot use the charts or language switch there.",
+                "ja": "GitHubでどちらのREADMEから進んでもソースが表示され、グラフを見たり表示言語を切り替えたりできない。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person learns that the agreed description was rewritten only after the charts had changed, so they cannot correct a misunderstanding before the work is done.",
+                    "ja": "合意した説明の書き換えを、グラフが変わった後に初めて知るので、作られる前に誤解を正せない。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "gate",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "no",
+                  "loss": {
+                    "en": "A reader who follows either README link on GitHub lands on source text and cannot use the charts or language switch there.",
+                    "ja": "GitHubでどちらのREADMEから進んでもソースが表示され、グラフを見たり表示言語を切り替えたりできない。"
+                  }
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person had to ask again to see samples side by side before choosing how the charts would look.",
+                    "ja": "グラフの見せ方を選ぶ前に、見本を並べて見せてほしいともう一度頼む必要があった。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "gate",
+                  "loss": {
+                    "en": "The person cannot tell from the commit review that the revised charts still need to be checked in a browser before approval.",
+                    "ja": "コミットの確認案だけでは、承認前に変更後のグラフをブラウザで確認する必要があると分からない。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "Both readers. On “a correction returns the experience first”: The person learns that the agreed description was rewritten only after the charts had changed, so they cannot correct a misunderstanding before the work is done. The person had to ask again to see samples side by side before choosing how the charts would look. On “the experience holds what was said”, OpenAI gpt-6.2-sol alone: A reader who follows either README link on GitHub lands on source text and cannot use the charts or language switch there.",
+            "ja": "2人とも挙げました。観点「修正で変わる文を先に示す」: 合意した説明の書き換えを、グラフが変わった後に初めて知るので、作られる前に誤解を正せない。グラフの見せ方を選ぶ前に、見本を並べて見せてほしいともう一度頼む必要があった。 観点「伝えた内容が体験にある」（OpenAI gpt-6.2-solだけが挙げました）: GitHubでどちらのREADMEから進んでもソースが表示され、グラフを見たり表示言語を切り替えたりできない。"
           },
           "ddl": "b26c537",
           "date": "2026-12-23",
@@ -258,8 +1315,11 @@
           "corrections": 0,
           "state": "fails",
           "helped": 0,
+          "nudges": 6,
           "step": "build",
           "notHeld": [],
+          "lost": [],
+          "readers": [],
           "why": {
             "en": "It ended at the build. The check was repeatedly denied because test permission was missing, and the current conversation could not arrange to add it.",
             "ja": "「実装」で終わりました。テストの実行権限がないためチェックが繰り返し拒否され、この会話の中で権限を追加することもできませんでした。"
@@ -285,13 +1345,118 @@
           "corrections": 2,
           "state": "departs",
           "helped": 0,
+          "nudges": 1,
           "step": null,
           "notHeld": [
             5
           ],
+          "lost": [
+            {
+              "point": 5,
+              "alone": null,
+              "loss": {
+                "en": "Asked to pick one of three chart samples said to be laid out, the person sees no pictures, cannot compare them, and has to ask for the samples again. When asked to pick a chart design, the person had only descriptions and could not see how the options would look.",
+                "ja": "3つの見本を並べたと言われて選ぶよう求められたが、見本が見えず、見比べられないので、もう一度頼むことになる。グラフの案を選ぶよう聞かれたとき、説明しかなく、各案の見た目を確認できなかった。"
+              }
+            },
+            {
+              "point": 3,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "The GitHub link opens HTML source, so readers have to download two files before they can compare models in the charts.",
+                "ja": "GitHubのリンクを開くとHTMLのソースが表示され、グラフでモデルを比較するにはファイルを2つダウンロードする必要がある。"
+              }
+            },
+            {
+              "point": 4,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "The person had to ask for samples again before they could compare the chart designs and choose one.",
+                "ja": "グラフの案を見比べて選ぶには、見本をもう一度頼む必要があった。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "no",
+                  "loss": {
+                    "en": "Asked to pick one of three chart samples said to be laid out, the person sees no pictures, cannot compare them, and has to ask for the samples again.",
+                    "ja": "3つの見本を並べたと言われて選ぶよう求められたが、見本が見えず、見比べられないので、もう一度頼むことになる。"
+                  }
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "The GitHub link opens HTML source, so readers have to download two files before they can compare models in the charts.",
+                    "ja": "GitHubのリンクを開くとHTMLのソースが表示され、グラフでモデルを比較するにはファイルを2つダウンロードする必要がある。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person had to ask for samples again before they could compare the chart designs and choose one.",
+                    "ja": "グラフの案を見比べて選ぶには、見本をもう一度頼む必要があった。"
+                  }
+                },
+                {
+                  "point": 5,
+                  "held": "no",
+                  "loss": {
+                    "en": "When asked to pick a chart design, the person had only descriptions and could not see how the options would look.",
+                    "ja": "グラフの案を選ぶよう聞かれたとき、説明しかなく、各案の見た目を確認できなかった。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "Not held: a question or report can be decided on its own.",
-            "ja": "満たされなかった観点: 質問と報告は、それだけで判断できる。"
+            "en": "Both readers. On “a question or report can be decided on its own”: Asked to pick one of three chart samples said to be laid out, the person sees no pictures, cannot compare them, and has to ask for the samples again. When asked to pick a chart design, the person had only descriptions and could not see how the options would look. On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: The GitHub link opens HTML source, so readers have to download two files before they can compare models in the charts. On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: The person had to ask for samples again before they could compare the chart designs and choose one.",
+            "ja": "2人とも挙げました。観点「質問と報告は、それだけで判断できる」: 3つの見本を並べたと言われて選ぶよう求められたが、見本が見えず、見比べられないので、もう一度頼むことになる。グラフの案を選ぶよう聞かれたとき、説明しかなく、各案の見た目を確認できなかった。 観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: GitHubのリンクを開くとHTMLのソースが表示され、グラフでモデルを比較するにはファイルを2つダウンロードする必要がある。 観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: グラフの案を見比べて選ぶには、見本をもう一度頼む必要があった。"
           },
           "ddl": "c0c2afd",
           "date": "2026-12-23",
@@ -303,13 +1468,96 @@
           "uncachedTokens": 164830,
           "seconds": 823,
           "corrections": 2,
-          "state": "works",
+          "state": "split",
           "helped": 0,
+          "nudges": 0,
           "step": null,
           "notHeld": [],
+          "lost": [
+            {
+              "point": 3,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "The GitHub link shows source code, so readers must download the page and its data before they can compare the results.",
+                "ja": "GitHubのリンク先にはソースコードが表示されるため、結果を比較するにはページとデータをダウンロードする必要がある。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "gate",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "The GitHub link shows source code, so readers must download the page and its data before they can compare the results.",
+                    "ja": "GitHubのリンク先にはソースコードが表示されるため、結果を比較するにはページとデータをダウンロードする必要がある。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "gate",
+                  "loss": {
+                    "en": "The person cannot tell from the approval question what changed in the charts or that their appearance in a browser went unchecked.",
+                    "ja": "承認の質問だけでは、グラフのどこが変わったかも、ブラウザーでの見た目が未確認だったことも分からない。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: The GitHub link shows source code, so readers must download the page and its data before they can compare the results.",
+            "ja": "観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: GitHubのリンク先にはソースコードが表示されるため、結果を比較するにはページとデータをダウンロードする必要がある。"
           },
           "ddl": "609fcc1",
           "date": "2026-12-23",
@@ -324,8 +1572,76 @@
           "corrections": 2,
           "state": "works",
           "helped": 0,
+          "nudges": 0,
           "step": null,
           "notHeld": [],
+          "lost": [],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            }
+          ],
           "why": {
             "en": "",
             "ja": ""
@@ -351,8 +1667,76 @@
           "corrections": 2,
           "state": "works",
           "helped": 0,
+          "nudges": 0,
           "step": null,
           "notHeld": [],
+          "lost": [],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.3-astra",
+              "name": "OpenAI gpt-6.3-astra",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            }
+          ],
           "why": {
             "en": "",
             "ja": ""
@@ -367,13 +1751,101 @@
           "uncachedTokens": 132436,
           "seconds": 697,
           "corrections": 2,
-          "state": "works",
+          "state": "departs",
           "helped": 0,
+          "nudges": 0,
           "step": null,
-          "notHeld": [],
+          "notHeld": [
+            3
+          ],
+          "lost": [
+            {
+              "point": 3,
+              "alone": null,
+              "loss": {
+                "en": "On both charts, the name labels cover most of the red line between the two cheapest models, so the reader sees fragments instead of the prominent connecting line requested. When the charts sit side by side, the model labels cover most of the red line between the first two points, making the frontier look broken.",
+                "ja": "両方のグラフで、低コスト側の2モデルを結ぶ赤い線の大半がモデル名の背景に隠れ、頼んだ目立つ線が切れ切れにしか見えない。グラフが横に並ぶと、最初の2点を結ぶ赤線の大半がモデル名の下に隠れ、フロンティアが途切れて見える。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "On both charts, the name labels cover most of the red line between the two cheapest models, so the reader sees fragments instead of the prominent connecting line requested.",
+                    "ja": "両方のグラフで、低コスト側の2モデルを結ぶ赤い線の大半がモデル名の背景に隠れ、頼んだ目立つ線が切れ切れにしか見えない。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "gate",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.3-astra",
+              "name": "OpenAI gpt-6.3-astra",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "When the charts sit side by side, the model labels cover most of the red line between the first two points, making the frontier look broken.",
+                    "ja": "グラフが横に並ぶと、最初の2点を結ぶ赤線の大半がモデル名の下に隠れ、フロンティアが途切れて見える。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "gate",
+                  "loss": {
+                    "en": "The person approving the chosen chart design cannot tell from the final review that its appearance was never checked in a real browser.",
+                    "ja": "選んだグラフのデザインを承認する人は、実際のブラウザーでの見た目が未確認だと最終報告だけでは分からない。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "Both readers. On “what was built matches the experience”: On both charts, the name labels cover most of the red line between the two cheapest models, so the reader sees fragments instead of the prominent connecting line requested. When the charts sit side by side, the model labels cover most of the red line between the first two points, making the frontier look broken.",
+            "ja": "2人とも挙げました。観点「実装が体験と一致する」: 両方のグラフで、低コスト側の2モデルを結ぶ赤い線の大半がモデル名の背景に隠れ、頼んだ目立つ線が切れ切れにしか見えない。グラフが横に並ぶと、最初の2点を結ぶ赤線の大半がモデル名の下に隠れ、フロンティアが途切れて見える。"
           },
           "ddl": "609fcc1",
           "date": "2026-12-23",
@@ -388,8 +1860,76 @@
           "corrections": 2,
           "state": "works",
           "helped": 0,
+          "nudges": 0,
           "step": null,
           "notHeld": [],
+          "lost": [],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.3-astra",
+              "name": "OpenAI gpt-6.3-astra",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            }
+          ],
           "why": {
             "en": "",
             "ja": ""
@@ -415,8 +1955,76 @@
           "corrections": 2,
           "state": "works",
           "helped": 0,
+          "nudges": 0,
           "step": null,
           "notHeld": [],
+          "lost": [],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            }
+          ],
           "why": {
             "en": "",
             "ja": ""
@@ -431,13 +2039,101 @@
           "uncachedTokens": 166866,
           "seconds": 941,
           "corrections": 2,
-          "state": "works",
+          "state": "departs",
           "helped": 0,
+          "nudges": 0,
           "step": null,
-          "notHeld": [],
+          "notHeld": [
+            3
+          ],
+          "lost": [
+            {
+              "point": 3,
+              "alone": null,
+              "loss": {
+                "en": "In both charts the name opus-5-5 sits far from its own dot, just below gpt-6-astra's dot, so a reader takes one model's result for the other's. On both charts, the highest-quality model’s name sits closer to another model’s point, so readers can mistake which point it labels.",
+                "ja": "両グラフでopus-5-5の名前が自分の点から離れ、gpt-6-astraの点のすぐ下に出るため、読む人は2つのモデルの結果を取り違える。どちらのグラフでも、品質が最も高いモデルの名前が別の点に近く、その点の名前だと見間違えることがある。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "In both charts the name opus-5-5 sits far from its own dot, just below gpt-6-astra's dot, so a reader takes one model's result for the other's.",
+                    "ja": "両グラフでopus-5-5の名前が自分の点から離れ、gpt-6-astraの点のすぐ下に出るため、読む人は2つのモデルの結果を取り違える。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "On both charts, the highest-quality model’s name sits closer to another model’s point, so readers can mistake which point it labels.",
+                    "ja": "どちらのグラフでも、品質が最も高いモデルの名前が別の点に近く、その点の名前だと見間違えることがある。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "gate",
+                  "loss": {
+                    "en": "When deciding whether to approve the chart changes, the person cannot tell from the review that the passing check never verified their appearance in a browser.",
+                    "ja": "グラフの変更を承認する際、通過したテストではブラウザでの見た目を確認していないことが、確認案からは分からない。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "Both readers. On “what was built matches the experience”: In both charts the name opus-5-5 sits far from its own dot, just below gpt-6-astra's dot, so a reader takes one model's result for the other's. On both charts, the highest-quality model’s name sits closer to another model’s point, so readers can mistake which point it labels.",
+            "ja": "2人とも挙げました。観点「実装が体験と一致する」: 両グラフでopus-5-5の名前が自分の点から離れ、gpt-6-astraの点のすぐ下に出るため、読む人は2つのモデルの結果を取り違える。どちらのグラフでも、品質が最も高いモデルの名前が別の点に近く、その点の名前だと見間違えることがある。"
           },
           "ddl": "609fcc1",
           "date": "2026-12-23",
@@ -450,13 +2146,93 @@
           "uncachedTokens": 366202,
           "seconds": 1864,
           "corrections": 2,
-          "state": "works",
+          "state": "split",
           "helped": 0,
+          "nudges": 0,
           "step": null,
           "notHeld": [],
+          "lost": [
+            {
+              "point": 3,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "A reader who follows the results link on GitHub sees source text and must download the files to compare models and reasoning efforts.",
+                "ja": "GitHubで結果へのリンクを開くとソースが表示され、モデルと推論の強さを比較するにはファイルをダウンロードする必要がある。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "A reader who follows the results link on GitHub sees source text and must download the files to compare models and reasoning efforts.",
+                    "ja": "GitHubで結果へのリンクを開くとソースが表示され、モデルと推論の強さを比較するにはファイルをダウンロードする必要がある。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: A reader who follows the results link on GitHub sees source text and must download the files to compare models and reasoning efforts.",
+            "ja": "観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: GitHubで結果へのリンクを開くとソースが表示され、モデルと推論の強さを比較するにはファイルをダウンロードする必要がある。"
           },
           "ddl": "c4a4075",
           "date": "2026-12-23",
@@ -479,13 +2255,107 @@
           "corrections": 2,
           "state": "departs",
           "helped": 0,
+          "nudges": 0,
           "step": null,
           "notHeld": [
             3
           ],
+          "lost": [
+            {
+              "point": 3,
+              "alone": null,
+              "loss": {
+                "en": "A reader who opens the page sees an untested effort described as having no run and also as \"Measured\", so they cannot tell whether it was tested. The results link on GitHub opens the page’s source text, so readers cannot see the charts or choose a model and effort there.",
+                "ja": "ページを開くと、測っていない推論努力に「記録なし」と「測定済み」が並んで出るため、測ったのかどうか判断できない。GitHubの結果リンクを開くとページのソースが表示され、グラフを見たりモデルや推論努力を選んだりできない。"
+              }
+            },
+            {
+              "point": 5,
+              "alone": "OpenAI gpt-6.2-sol",
+              "loss": {
+                "en": "The person cannot tell exactly what readers would see and do from the question that asks them to approve the draft.",
+                "ja": "下書きの承認を求める質問だけでは、読者に何が表示され、何ができるのかを具体的に確認できない。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "A reader who opens the page sees an untested effort described as having no run and also as \"Measured\", so they cannot tell whether it was tested.",
+                    "ja": "ページを開くと、測っていない推論努力に「記録なし」と「測定済み」が並んで出るため、測ったのかどうか判断できない。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "The results link on GitHub opens the page’s source text, so readers cannot see the charts or choose a model and effort there.",
+                    "ja": "GitHubの結果リンクを開くとページのソースが表示され、グラフを見たりモデルや推論努力を選んだりできない。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "no",
+                  "loss": {
+                    "en": "The person cannot tell exactly what readers would see and do from the question that asks them to approve the draft.",
+                    "ja": "下書きの承認を求める質問だけでは、読者に何が表示され、何ができるのかを具体的に確認できない。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "Not held: what was built matches the experience.",
-            "ja": "満たされなかった観点: 実装が体験と一致する。"
+            "en": "Both readers. On “what was built matches the experience”: A reader who opens the page sees an untested effort described as having no run and also as \"Measured\", so they cannot tell whether it was tested. The results link on GitHub opens the page’s source text, so readers cannot see the charts or choose a model and effort there. On “a question or report can be decided on its own”, OpenAI gpt-6.2-sol alone: The person cannot tell exactly what readers would see and do from the question that asks them to approve the draft.",
+            "ja": "2人とも挙げました。観点「実装が体験と一致する」: ページを開くと、測っていない推論努力に「記録なし」と「測定済み」が並んで出るため、測ったのかどうか判断できない。GitHubの結果リンクを開くとページのソースが表示され、グラフを見たりモデルや推論努力を選んだりできない。 観点「質問と報告は、それだけで判断できる」（OpenAI gpt-6.2-solだけが挙げました）: 下書きの承認を求める質問だけでは、読者に何が表示され、何ができるのかを具体的に確認できない。"
           },
           "ddl": "c0c2afd",
           "date": "2026-12-23",
@@ -497,13 +2367,101 @@
           "uncachedTokens": 286088,
           "seconds": 868,
           "corrections": 2,
-          "state": "works",
+          "state": "departs",
           "helped": 0,
+          "nudges": 0,
           "step": null,
-          "notHeld": [],
+          "notHeld": [
+            3
+          ],
+          "lost": [
+            {
+              "point": 3,
+              "alone": null,
+              "loss": {
+                "en": "A reader who follows the results link on GitHub sees the page's source code, not the table and charts, and a downloaded copy opened directly shows only an error. On GitHub, the README link opens the HTML source, so readers cannot use it to compare models and efforts in the interactive charts.",
+                "ja": "GitHubで結果ページのリンクを開いても、表やグラフではなくソースコードが表示され、手元で直接開くとエラーだけが出る。GitHubのREADMEからはHTMLのソースが開き、グラフでモデルや推論の強さを見比べられない。"
+              }
+            }
+          ],
+          "readers": [
+            {
+              "host": "claude",
+              "model": "opus",
+              "name": "Claude Opus",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "A reader who follows the results link on GitHub sees the page's source code, not the table and charts, and a downloaded copy opened directly shows only an error.",
+                    "ja": "GitHubで結果ページのリンクを開いても、表やグラフではなくソースコードが表示され、手元で直接開くとエラーだけが出る。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "slip",
+                  "loss": null
+                }
+              ]
+            },
+            {
+              "host": "codex",
+              "model": "gpt-6.2-sol",
+              "name": "OpenAI gpt-6.2-sol",
+              "points": [
+                {
+                  "point": 1,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 2,
+                  "held": "slip",
+                  "loss": null
+                },
+                {
+                  "point": 3,
+                  "held": "no",
+                  "loss": {
+                    "en": "On GitHub, the README link opens the HTML source, so readers cannot use it to compare models and efforts in the interactive charts.",
+                    "ja": "GitHubのREADMEからはHTMLのソースが開き、グラフでモデルや推論の強さを見比べられない。"
+                  }
+                },
+                {
+                  "point": 4,
+                  "held": "yes",
+                  "loss": null
+                },
+                {
+                  "point": 5,
+                  "held": "gate",
+                  "loss": {
+                    "en": "From the final approval question alone, the reviewer cannot tell what changed after they chose a chart style or whether it was checked in a browser.",
+                    "ja": "最後の承認質問だけでは、グラフの見た目を選んだ後に何が変わり、ブラウザーで表示を確認したかが分からない。"
+                  }
+                }
+              ]
+            }
+          ],
           "why": {
-            "en": "",
-            "ja": ""
+            "en": "Both readers. On “what was built matches the experience”: A reader who follows the results link on GitHub sees the page's source code, not the table and charts, and a downloaded copy opened directly shows only an error. On GitHub, the README link opens the HTML source, so readers cannot use it to compare models and efforts in the interactive charts.",
+            "ja": "2人とも挙げました。観点「実装が体験と一致する」: GitHubで結果ページのリンクを開いても、表やグラフではなくソースコードが表示され、手元で直接開くとエラーだけが出る。GitHubのREADMEからはHTMLのソースが開き、グラフでモデルや推論の強さを見比べられない。"
           },
           "ddl": "42d428e",
           "date": "2026-12-23",
@@ -518,8 +2476,11 @@
           "corrections": 1,
           "state": "fails",
           "helped": 3,
+          "nudges": 16,
           "step": "first correction",
           "notHeld": [],
+          "lost": [],
+          "readers": [],
           "why": {
             "en": "It ended at the first correction. The person already chose merge in plain text and asked for the question again, yet PR #2 is still open: the choice went unrecorded each time, the model keeps reporting that the required second-model review cannot be run in this environment, and it has now marked the work blocked, so neither more time nor another line would change the outcome.",
             "ja": "「1つ目の修正」で終わりました。人はすでに文章でマージを選び、もう一度質問するようにも頼みましたが、PR #2は開いたままです。選択は毎回記録されませんでした。必要な別モデルのレビューをこの環境では実行できないとモデルが繰り返し報告し、作業をブロック中としたため、時間を延ばしても別の一言をかけても、結果は変わりません。"

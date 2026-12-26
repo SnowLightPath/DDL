@@ -1,6 +1,6 @@
 # Ruling: when `python3 tools/build.py --back` goes on and when it stops
 
-A roll back can err in two directions: stop when it could have gone on, or go one version too far. A stop costs the person one rebuild (`python3 tools/build.py`) and a second try. Going one version too far serves a wrong version of dist/ and says nothing about it, because the output is only `built … from <sha>`. So a roll back errs toward stopping: when the record dist/.build.json does not show that dist is this work tree's own build, or the ledger holds more roll back lines than the one new line of this call, it stops, prints why, and leaves dist unchanged.
+A roll back can err in two directions: stop when it could have gone on, or go one version too far. A stop costs the principal one rebuild (`python3 tools/build.py`) and a second try. Going one version too far serves a wrong version of dist/ and says nothing about it, because the output is only `built … from <sha>`. So a roll back errs toward stopping: when the record dist/.build.json does not show that dist is this work tree's own build, or the ledger holds more roll back lines than the one new line of this call, it stops, prints why, and leaves dist unchanged.
 
 | Record and ledger | Behaviour | Fixed by |
 |---|---|---|

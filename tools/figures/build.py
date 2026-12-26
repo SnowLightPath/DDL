@@ -57,7 +57,7 @@ WORDS = {
            "map": "研究の地図。行は6つの流れ、列は年代、右端の列はDDLが受け継いだ点。",
            "took": "DDLが受け継いだ点", "github": "枠の太い文献: GitHubが公開したもの"},
     "en": {"works": ("Work", "What it says", "What DDL takes, and where it differs", "Kind of evidence, date checked"),
-           "chains": ("Idea", "Basis", "Rule (protocol)", "Mechanism", "What the human sees, and counts"),
+           "chains": ("Idea", "Basis", "Rule (protocol)", "Mechanism", "What the principal sees, and counts"),
            "differs": "Where DDL differs:",
            "secondary": "The original could not be read; this rests on secondary sources",
            "operations": "Operation:", "by": "A mechanism enforces:", "self": "Kept as an instruction:",

@@ -1,6 +1,6 @@
 ---
 name: refactoring
-description: Audit and fix code quality issues
+description: Improve the code without changing the experience
 argument-hint: "[path]"
 disable-model-invocation: true
 metadata:
@@ -9,7 +9,7 @@ metadata:
 
 # refactoring
 
-Audit and fix code quality issues.
+Improve the code without changing the experience.
 
 ## Usage
 
@@ -20,12 +20,12 @@ Audit and fix code quality issues.
 
 ### Phase 0: INIT
 
-A command run from a user-level install follows the project's own copy when one exists (`.claude/skills/<name>/SKILL.md` in Claude Code, `.agents/skills/<name>/SKILL.md` in Codex, or the file the project's instruction file names as the command's source): the project's version is the one that runs.
+A command run from a user-level install follows the project's own copy when one exists (`.claude/skills/<name>/SKILL.md`, or the file the project's instruction file names as the command's source): the project's version is the one that runs.
 
-1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `.agents/skills/ddl-protocol/SKILL.md` in Codex, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `$HOME/.codex/skills/ddl-protocol/SKILL.md` in Codex). Follow its Start steps before continuing.
-2. Read the project's guidance file when it is not already in context (the host loads `AGENTS.md` for Codex, and `CLAUDE.md` or `.claude/CLAUDE.md` for Claude Code, at session start), and any applicable command overlay.
+1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md`, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md`). Follow its Start steps before continuing.
+2. Read the project's guidance file when it is not already in context (the host loads `CLAUDE.md` or `.claude/CLAUDE.md` at session start), and any applicable command overlay.
 3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, read that section's body in the original (Notebook).
-4. Extract scopes, Binding Decisions, validation commands
+4. Extract scopes, the Experience sentences their code serves, Binding Decisions, validation commands
 5. If no `design.md` exists → scan project root for common patterns
 6. If a path is given, audit only that path and the scopes it covers
 
@@ -86,7 +86,7 @@ Apply every refactor inside the scopes Phase 0 selected, and a D6 or D8 fix only
   max: 5
   batch: auto
   each: |
-    Apply to {scope} the refactors listed in this prompt, and nothing else.
+    Apply to {scope} the refactors listed in this prompt, and nothing else; the Experience sentences it quotes hold as before.
     End with the handoff (Parallel work Formats).
   collect: lead verifies refactors and runs validation
 ```
@@ -95,7 +95,7 @@ Apply every refactor inside the scopes Phase 0 selected, and a D6 or D8 fix only
 
 Run full validation:
 
-1. Run the gate's `validate` (Saved output), comparing each result with its expected value
+1. Run the gate's `validate` (Saved output), comparing each result with its expected value, and check that each Experience sentence the changed code serves still holds
 2. Re-scan for any new Detection Targets introduced by refactoring
 3. Summarize: what was fixed, what remains, any regressions
 
@@ -121,5 +121,5 @@ Choices: none; the report asks nothing. With no findings, state that nothing cha
 +++NEVER: Refactor outside the scopes Phase 0 selected
 +++NEVER: Hardcode scopes or validation commands — they come from design.md
 +++NEVER: Change external behavior or a principle without explicit approval
-+++NEVER: Auto-fix D6 (Contradictory Impl) — escalate to user first
++++NEVER: Auto-fix D6 (Contradictory Impl) — ask the principal first
 +++NEVER: Replace or bypass a Binding Decision — that is a design change for /draft or /reflect, not a refactoring

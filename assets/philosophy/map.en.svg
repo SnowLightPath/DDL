@@ -78,10 +78,9 @@ text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helveti
 <rect class="m-cell" x="682.5" y="169" width="119.5" height="256" rx="12"/>
 <rect class="m-takes" x="808" y="169" width="160" height="256" rx="12"/>
 <text class="m-take" x="820" y="194" font-size="14">Makes the design</text>
-<text class="m-take" x="820" y="213" font-size="14">doc a shared</text>
-<text class="m-take" x="820" y="232" font-size="14">memory that the</text>
-<text class="m-take" x="820" y="251" font-size="14">human has</text>
-<text class="m-take" x="820" y="270" font-size="14">endorsed</text>
+<text class="m-take" x="820" y="213" font-size="14">a shared memory</text>
+<text class="m-take" x="820" y="232" font-size="14">that the principal</text>
+<text class="m-take" x="820" y="251" font-size="14">has endorsed</text>
 <rect class="m-chip" x="219.6" y="173" width="79.5" height="62" rx="8"/>
 <text class="m-work" x="225.6" y="190" font-size="13">Flor &amp;</text>
 <text class="m-work" x="225.6" y="208" font-size="13">Hutchins</text>
@@ -124,10 +123,11 @@ text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helveti
 <rect class="m-cell" x="682.5" y="431" width="119.5" height="151" rx="12"/>
 <rect class="m-takes" x="808" y="431" width="160" height="151" rx="12"/>
 <text class="m-take" x="820" y="456" font-size="14">Writes the</text>
-<text class="m-take" x="820" y="475" font-size="14">experience first,</text>
-<text class="m-take" x="820" y="494" font-size="14">and pitches the</text>
-<text class="m-take" x="820" y="513" font-size="14">same PR for two</text>
-<text class="m-take" x="820" y="532" font-size="14">decisions</text>
+<text class="m-take" x="820" y="475" font-size="14">experience first</text>
+<text class="m-take" x="820" y="494" font-size="14">and proposes it on</text>
+<text class="m-take" x="820" y="513" font-size="14">a Card, and asks</text>
+<text class="m-take" x="820" y="532" font-size="14">for approval in a</text>
+<text class="m-take" x="820" y="551" font-size="14">PR once it is built</text>
 <rect class="m-chip" x="130" y="435" width="75.6" height="44" rx="8"/>
 <text class="m-work" x="136" y="452" font-size="13">Knuth</text>
 <text class="m-work" x="136" y="470" font-size="13"><tspan class="m-year">1984</tspan></text>
@@ -169,11 +169,15 @@ text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helveti
 <rect class="m-cell" x="570.4" y="588" width="106.1" height="202" rx="12"/>
 <rect class="m-cell" x="682.5" y="588" width="119.5" height="202" rx="12"/>
 <rect class="m-takes" x="808" y="588" width="160" height="202" rx="12"/>
-<text class="m-take" x="820" y="613" font-size="14">Does not rely on</text>
-<text class="m-take" x="820" y="632" font-size="14">carefulness: sets</text>
-<text class="m-take" x="820" y="651" font-size="14">how to ask by the</text>
-<text class="m-take" x="820" y="670" font-size="14">kind of operation,</text>
-<text class="m-take" x="820" y="689" font-size="14">and asks less</text>
+<text class="m-take" x="820" y="613" font-size="14">So that the</text>
+<text class="m-take" x="820" y="632" font-size="14">principal is asked</text>
+<text class="m-take" x="820" y="651" font-size="14">only what the</text>
+<text class="m-take" x="820" y="670" font-size="14">principal decides,</text>
+<text class="m-take" x="820" y="689" font-size="14">sets how to ask by</text>
+<text class="m-take" x="820" y="708" font-size="14">the kind of</text>
+<text class="m-take" x="820" y="727" font-size="14">operation, without</text>
+<text class="m-take" x="820" y="746" font-size="14">relying on</text>
+<text class="m-take" x="820" y="765" font-size="14">carefulness</text>
 <rect class="m-chip" x="219.6" y="592" width="79.5" height="44" rx="8"/>
 <text class="m-work" x="225.6" y="609" font-size="13">Horvitz</text>
 <text class="m-work" x="225.6" y="627" font-size="13"><tspan class="m-year">1999</tspan></text>
@@ -214,11 +218,15 @@ text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helveti
 <rect class="m-cell" x="570.4" y="796" width="106.1" height="366" rx="12"/>
 <rect class="m-cell" x="682.5" y="796" width="119.5" height="366" rx="12"/>
 <rect class="m-takes" x="808" y="796" width="160" height="366" rx="12"/>
-<text class="m-take" x="820" y="821" font-size="14">Shrinks the serial</text>
-<text class="m-take" x="820" y="840" font-size="14">part, keeps writers</text>
-<text class="m-take" x="820" y="859" font-size="14">few, and keeps</text>
-<text class="m-take" x="820" y="878" font-size="14">checking apart</text>
-<text class="m-take" x="820" y="897" font-size="14">from the writer</text>
+<text class="m-take" x="820" y="821" font-size="14">So that there is</text>
+<text class="m-take" x="820" y="840" font-size="14">something to use</text>
+<text class="m-take" x="820" y="859" font-size="14">when the principal</text>
+<text class="m-take" x="820" y="878" font-size="14">returns, shrinks</text>
+<text class="m-take" x="820" y="897" font-size="14">the serial part,</text>
+<text class="m-take" x="820" y="916" font-size="14">keeps writers few,</text>
+<text class="m-take" x="820" y="935" font-size="14">and keeps</text>
+<text class="m-take" x="820" y="954" font-size="14">checking apart</text>
+<text class="m-take" x="820" y="973" font-size="14">from the writer</text>
 <rect class="m-chip" x="130" y="800" width="75.6" height="44" rx="8"/>
 <text class="m-work" x="136" y="817" font-size="13">Graham</text>
 <text class="m-work" x="136" y="835" font-size="13"><tspan class="m-year">1966</tspan></text>
@@ -276,8 +284,8 @@ text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helveti
 <rect class="m-takes" x="808" y="1168" width="160" height="456" rx="12"/>
 <text class="m-take" x="820" y="1193" font-size="14">Carries past a</text>
 <text class="m-take" x="820" y="1212" font-size="14">session only what</text>
-<text class="m-take" x="820" y="1231" font-size="14">the human agreed</text>
-<text class="m-take" x="820" y="1250" font-size="14">to</text>
+<text class="m-take" x="820" y="1231" font-size="14">the principal</text>
+<text class="m-take" x="820" y="1250" font-size="14">agreed to</text>
 <rect class="m-chip" x="574.4" y="1172" width="98.1" height="62" rx="8"/>
 <text class="m-work" x="580.4" y="1189" font-size="13">Spec-driven</text>
 <text class="m-work" x="580.4" y="1207" font-size="13">development</text>

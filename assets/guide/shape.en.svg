@@ -52,7 +52,7 @@ fill: var(--md-sys-color-on-surface);
 <path class="f-l" d="M231 84 H243" marker-end="url(#h-shape-en)"/>
 <rect class="f-git" x="472" y="48" width="180" height="72" rx="16"/>
 <text class="f-t f-mid f-h" x="562" y="80">Private source</text>
-<text class="f-t f-mid f-sub" x="562" y="102">code, design doc, Cards</text>
+<text class="f-t f-mid f-sub" x="562" y="102">code, design, Cards</text>
 <path class="f-l" d="M449 84 H469" marker-end="url(#h-shape-en)"/>
 <rect class="f-git" x="678" y="48" width="130" height="72" rx="16"/>
 <text class="f-t f-mid f-h" x="743" y="80">Public</text>

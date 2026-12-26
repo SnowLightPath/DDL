@@ -59,7 +59,7 @@ fill: var(--md-sys-color-on-surface);
 <rect class="f-ddl" x="316.75" y="345.28" width="115.25" height="32" rx="8"/>
 <text class="f-t f-mid" x="374.375" y="366.3">Act</text>
 <text class="f-t f-sub f-mid" x="246" y="403.28">How likely the user's goal is (0 to 1)</text>
-<text class="f-t f-h" x="484" y="24">DDL decides by the kind of operation</text>
+<text class="f-t f-h" x="484" y="24">The kind of operation decides how to ask</text>
 <rect class="f-you" x="484" y="40" width="504" height="82" rx="14"/>
 <text class="f-t f-b" x="502" y="65">Decided first</text>
 <text class="f-t" x="502" y="86">The experience, binding decisions, the plan and its mandate.</text>

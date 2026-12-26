@@ -73,7 +73,8 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid f-b" x="839" y="199">Silence means solved</text>
 <path class="f-l-pri" d="M839 220 V 260 H654" marker-end="url(#p-turn-en)"/>
 <rect class="f-card" x="340" y="236" width="310" height="48" rx="24"/>
-<text class="f-t f-mid f-b" x="495" y="265">Sentinel: a check so it stays fixed</text>
+<text class="f-t f-mid f-b" x="495" y="255">Sentinel: a check that</text>
+<text class="f-t f-mid f-b" x="495" y="275">catches it if it returns</text>
 <path class="f-l-pri" d="M577 234 V 116" marker-end="url(#p-turn-en)"/>
 <text class="f-t f-pri" x="664" y="284">a fixed finding joins every later check</text>
 </svg>

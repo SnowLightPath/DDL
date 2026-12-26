@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 362" width="1032" height="362" lang="en" role="img" data-figure="doc">
-<title>On the left, the shared design doc joins the human and the LLM; the code is written from it, and problems found on the way go back into it. On the right, design.md, the design that stands now, and design-history.md, how it came about.</title>
+<title>On the left, the shared design joins people and AI; the code is written from it, and what use teaches and what the form tells go back into it. On the right, design.md, the design that stands now, and design-history.md, how it came about.</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -43,31 +43,32 @@ fill: var(--md-sys-color-on-surface);
 <rect class="dd-back" x="-16" y="-16" width="1032" height="362" rx="16"/>
 <defs><marker id="h-doc-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker><marker id="p-doc-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head-pri" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <rect class="f-you" x="12" y="58" width="130" height="64" rx="32"/>
-<text class="f-t f-mid f-h" x="77" y="95">Human</text>
+<text class="f-t f-mid f-h" x="77" y="95">People</text>
 <rect class="f-solid" x="222" y="50" width="180" height="80" rx="20"/>
 <text class="f-t f-mid f-on f-h" x="312" y="84">The shared</text>
-<text class="f-t f-mid f-on f-h" x="312" y="106">design doc</text>
+<text class="f-t f-mid f-on f-h" x="312" y="106">design</text>
 <rect class="f-ddl" x="482" y="58" width="130" height="64" rx="32"/>
-<text class="f-t f-mid f-h" x="547" y="95">LLM</text>
+<text class="f-t f-mid f-h" x="547" y="95">AI</text>
 <path class="f-l" d="M146 90 H216" marker-start="url(#h-doc-en)" marker-end="url(#h-doc-en)"/>
 <path class="f-l" d="M408 90 H478" marker-start="url(#h-doc-en)" marker-end="url(#h-doc-en)"/>
 <path class="f-l-pri" d="M290 134 V 214" marker-end="url(#p-doc-en)"/>
 <path class="f-l" d="M336 218 V 138" marker-end="url(#h-doc-en)"/>
 <text class="f-t f-pri f-end" x="280" y="180">write from it</text>
-<text class="f-t f-sub" x="348" y="172">problems found</text>
-<text class="f-t f-sub" x="348" y="192">go back</text>
+<text class="f-t f-sub" x="348" y="172">what use teaches and</text>
+<text class="f-t f-sub" x="348" y="192">what the form tells</text>
 <rect class="f-git" x="222" y="222" width="180" height="56" rx="20"/>
 <text class="f-t f-mid f-h" x="312" y="255">Code</text>
-<text class="f-t f-mid f-sub" x="312" y="306">In the end the code is the source of truth</text>
+<text class="f-t f-mid f-sub" x="312" y="306">The code is the present form of the experience</text>
 <rect class="f-card" x="702" y="40" width="286" height="270" rx="16"/>
 <rect class="f-card" x="692" y="30" width="286" height="270" rx="16"/>
 <rect class="f-solid" x="656" y="16" width="284" height="150" rx="16"/>
 <text class="f-t f-on f-h" x="676" y="46">design.md</text>
-<text class="f-t f-on" x="676" y="76">the design that stands now</text>
-<text class="f-t f-on" x="676" y="100">in the present tense</text>
-<text class="f-t f-on" x="676" y="124">read at every start</text>
+<text class="f-t f-on" x="676" y="76">the experience of the person who</text>
+<text class="f-t f-on" x="676" y="100">uses the thing, and the decisions</text>
+<text class="f-t f-on" x="676" y="124">bound to it, in the present tense</text>
+<text class="f-t f-on" x="676" y="148">read at every start</text>
 <text class="f-t f-h" x="712" y="204">design-history.md</text>
-<text class="f-t f-sub" x="712" y="230">the human’s words, rejected ideas</text>
+<text class="f-t f-sub" x="712" y="230">the principal’s words, rejected ideas</text>
 <text class="f-t f-sub" x="712" y="254">stages, outcomes, measured values</text>
 <text class="f-t f-sub" x="712" y="278">read when a reason is needed</text>
 </svg>

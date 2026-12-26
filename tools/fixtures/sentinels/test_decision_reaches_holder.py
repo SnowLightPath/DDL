@@ -9,8 +9,8 @@ MERGE = "gh pr merge 13 --repo owner/repo --match-head-commit {} --merge"
 
 class DecisionReachesHolderTest(unittest.TestCase):
 
-    def test_merge_answered_in_another_conversation_reaches_the_holder_and_lets_its_merge_through(self):
-        """A conversation holds Card #12, whose pull request #13 is pitched and answered Merge in the principal's own
+    def test_an_approval_given_in_another_conversation_reaches_the_holder_and_lets_its_merge_through(self):
+        """A conversation holds Card #12, whose pull request #13 is pitched and approved in the principal's own
         conversation; at the holder's next boundary the gate tells it the answer, and the holder's merge of that head
         passes without asking again, while a third conversation's merge of it does not."""
         project = walk.Project()
@@ -22,10 +22,10 @@ class DecisionReachesHolderTest(unittest.TestCase):
         project.gh_answer("pr", "list", [{"number": 13, "headRefName": "card/12-idea", "baseRefName": "main",
                                           "isDraft": False}])
         out = project.prepare(pr={"number": 13, "head": head, "pitch": "build"})
-        project.principal_answers(out, "マージ")
+        project.principal_answers(out, "承認する")
         told = project.hook("user-prompt-submit", None, holding, session_id="building", prompt="続けて")[1]
-        self.assertRegex(told or "", r"Decided: the Principal answered Merge to #13 at \d\d:\d\d, in Claude\. Carry "
-                                     r"it out\. Its Cards wait for no answer now: label them Building until it is in\.")
+        self.assertRegex(told or "", r"Decided: the principal answered Approve to #13 at \d\d:\d\d, in Claude\. "
+                                     r"Carry it out\. Its Cards wait for no answer now: label them Building until it is in\.")
         found = project.hook("pre-tool-use", MERGE.format(head), holding, session_id="building")
         self.assertEqual(found[0], "allow", found)
         elsewhere = project.transcript(walk.said("マージして"))

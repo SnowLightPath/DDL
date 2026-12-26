@@ -4,6 +4,7 @@
 Sources (hand-maintained, tracked):
   skills/<name>/SKILL.md            the eleven commands, in the Claude Code skill form (the union of the frontmatter
                                     fields, `/name` for a command)
+  skills/realize/scripts/*.py       the patch checker and its two modules (REALIZE_SCRIPTS)
   protocol/SKILL.md                 the protocol entry; `{host}` and `{Host}` are placeholders for the host name
   protocol/<operation>.md           the nine operations beside the entry, with the same placeholders
   hosts/<host>/<implementation>.md  the seven protocol implementations of a host: start, approval, parallel-work,
@@ -31,6 +32,7 @@ Generated (dist/, untracked; `python3 tools/build.py`):
   dist/claude/.claude/hooks/RELEASE                            the newest `v<n>` tag reachable from HEAD; no file
                                                                without one
   dist/claude/.claude/skills/<name>/SKILL.md                  skills/<name>/SKILL.md, byte for byte
+  dist/claude/.claude/skills/realize/scripts/*.py              the patch checker and its modules, unchanged
   dist/claude/.claude/skills/ddl/guidance.md                   hosts/claude/guidance.md, the template the ddl command
                                                                writes into a project
   dist/claude/.claude/skills/ddl/aria/protocol.md              what Aria reads: whole parts of the generated entry
@@ -49,6 +51,7 @@ Generated (dist/, untracked; `python3 tools/build.py`):
   dist/codex/.codex/hooks/VERSION                              the same commit
   dist/codex/.codex/hooks/field_notes.json, RELEASE            the same
   dist/codex/.agents/skills/<name>/SKILL.md                    skills/<name>/SKILL.md in the Codex form
+  dist/codex/.agents/skills/realize/scripts/*.py                the same three files
   dist/codex/.agents/skills/<name>/agents/openai.yaml          no implicit invocation
   dist/codex/.agents/skills/ddl-protocol/SKILL.md              protocol/SKILL.md folded and rendered for codex / Codex,
                                                                in the Codex form, plus agents/openai.yaml
@@ -71,10 +74,12 @@ Rules:
     source frontmatter and drops argument-hint and disable-model-invocation, which Codex does not know
     (agents/openai.yaml replaces the latter). Its body is the source body with slash commands turned into
     skills: `/draft` -> `$draft` for the eleven command names, not inside paths or words (the SLASH regex);
-    the Notebook Formats literals in PROTECTED keep their "/". Phase 0 stays as written.
+    the Notebook Formats literals in PROTECTED keep their "/". The shared Phase 0 lines, which the source writes with
+    Claude's paths, name Codex's (CODEX_PATHS), and the first step gains Codex's own lines (CODEX_LIGHT).
   - The Codex form of the protocol entry keeps name and description (and metadata.short-description when
     the source has one); its body is only rendered, not even `/cmd` -> `$cmd`. The operations have no
-    frontmatter and are only rendered.
+    frontmatter and are only rendered, but for the template in command-authoring.md, whose shared Phase 0 lines
+    name Codex's paths too.
   - Rendering replaces the literal `{host}` with the host name and `{Host}` with its capitalised form;
     no other brace is touched. A host's deployed protocol holds only that host's seven implementations,
     folded in; the link rewriting replaces exact tokens and never formats the text.
@@ -82,9 +87,10 @@ Rules:
     gets a comment saying it is read in Phase 0 and never invoked.
   - Symlinks are refused, in the sources and in the generated paths (not followed, not removed).
 
-Errors (exit 1 with a message): a required source is missing (a command, the entry, an operation, an
+Errors (exit 1 with a message): a required source is missing (a command, a script it needs, the entry, an operation, an
 implementation, guidance.md, or one of the gate's three files); a skill has no frontmatter, a frontmatter name
-different from its directory name, or no description; a command has no metadata.short-description; an adapter
+different from its directory name, or no description; a command has no metadata.short-description; a command or the
+template lacks a shared Phase 0 line the Codex copy renders, or holds it twice; an adapter
 file collides with a generated one (hosts/<host>/hooks/ddl_gate.py, ddl_gate_core.py, ddl_run.py or VERSION); an
 implementation has a section other than Read when, Mapping, Observed and Coverage; a folded operation's last
 section is not `## Implementation`.
@@ -116,6 +122,7 @@ import tempfile
 COMMANDS = ["ddl", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn",
             "watch"]
 PROTOCOL = "ddl-protocol"
+REALIZE_SCRIPTS = ("ice_data.py", "ice_match.py", "patches.py")
 OPERATIONS = ["approval", "parallel-work", "notebook", "close", "git-review", "run", "flow", "turn", "command-authoring"]
 IMPLEMENTATIONS = ["start", "approval", "parallel-work", "git-review", "run", "flow", "turn"]
 FOLDED = ["Mapping", "Observed", "Coverage"]  # the implementation sections folded in, in this order; the rest is dropped
@@ -149,9 +156,12 @@ HOSTS = {
 
 OPENAI_POLICY = ("policy:\n"
                  "  allow_implicit_invocation: false\n")
-OPENAI_YAML = ("# DDL: a skill runs when the user invokes ${name}; Codex does not start it on its own "
+OPENAI_YAML = ("# DDL: a skill runs when the principal invokes ${name}; Codex does not start it on its own "
                "(the host's implementations are folded into the entry and the operations of the protocol skill).\n"
                + OPENAI_POLICY)
+# What Codex's app and terminal show for a skill in their lists and in the field one types into. Without it the app
+# shows the skill's name with a capital, which made `ddl` "Ddl"; the ten others read well so (Draft, Realize).
+OPENAI_DISPLAY = {"ddl": "interface:\n  display_name: \"$DDL\"\n"}
 OPENAI_YAML_PROTOCOL = ("# DDL: the protocol skill; the command skills read it in Phase 0, nobody invokes $ddl-protocol, and Codex "
                         "does not start it on its own (the host's implementations are folded into the entry and the operations).\n"
                         + OPENAI_POLICY)
@@ -171,12 +181,27 @@ ARIA = {  # the rendered file: (its name in aria/, the parts kept)
     "approval.md": ("approval.md", ("Operands", "Operation", "Formats", "Exceptions", "Implementation/Mapping")),
     "notebook.md": ("notebook.md", ("Operands", "Operation", "Formats", "Exceptions", "Implementation")),
 }
-ARIA_DROPPED = ("**Saved output:**", "**Snapshot:**")
+ARIA_DROPPED = ("**Saved output:**", "**Snapshot:**", "**Swap:**")
 # A host's Sonata sheet: what a project running as Sonata reads with Aria's copy in place of the protocol, written to
 # the model. It goes beside the ddl command, byte for byte, and nowhere else; a host without one (Claude), or a source
 # tree older than it (a delivery --back restores), generates none.
 SONATA = "sonata.md"
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]*)\)")
+
+# The shared Phase 0 lines name the paths of one host: the source is Claude's form, and a command's Codex copy and the
+# Codex copy of command-authoring's template name Codex's. Each row: Claude's words, Codex's, and the words of a source
+# tree older than this (a delivery --back restores), which named both hosts there and keeps them.
+CODEX_PATHS = (
+    ("(`.claude/skills/<name>/SKILL.md`, or the file", "(`.agents/skills/<name>/SKILL.md`, or the file",
+     "(`.claude/skills/<name>/SKILL.md` in Claude Code, `.agents/skills/<name>/SKILL.md` in Codex, or the file"),
+    ("(`.claude/skills/ddl-protocol/SKILL.md`, or the file", "(`.agents/skills/ddl-protocol/SKILL.md`, or the file",
+     "(`.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `.agents/skills/ddl-protocol/SKILL.md` in Codex, or the file"),
+    ("(`$HOME/.claude/skills/ddl-protocol/SKILL.md`)", "(`$HOME/.codex/skills/ddl-protocol/SKILL.md`)",
+     "(`$HOME/.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `$HOME/.codex/skills/ddl-protocol/SKILL.md` in Codex)"),
+    ("(the host loads `CLAUDE.md` or `.claude/CLAUDE.md` at session start)", "(the host loads `AGENTS.md` at session start)",
+     "(the host loads `AGENTS.md` for Codex, and `CLAUDE.md` or `.claude/CLAUDE.md` for Claude Code, at session start)"),
+)
+AUTHORING = "command-authoring.md"  # the operation whose Example is the template of those lines
 
 # What a Codex command's first step says after the shared line that names the full protocol: a project running as Aria or
 # Sonata reads only what its instruction file names, else a model reads both and speaks of what that project lacks.
@@ -238,11 +263,26 @@ def split_frontmatter(name, text, short_description):
     return fields, text[m.end():]
 
 
+def codex_paths(name, text):
+    """`text` with the shared Phase 0 lines naming Codex's paths (CODEX_PATHS). A line that is missing or stands twice
+    is an error: a copy that names another host's path never leaves here unsaid."""
+    for claude, codex, both in CODEX_PATHS:
+        if text.count(claude) + text.count(both) != 1:
+            raise SystemExit(f"{name}: the shared Phase 0 line with {claude!r} is missing or repeated, so its Codex form "
+                             "cannot be written")
+        text = text.replace(claude, codex)
+    return text
+
+
 def to_codex(name, text):
-    """The Codex SKILL.md: Codex frontmatter, then the body with /cmd -> $cmd and CODEX_LIGHT in its first
-    step for a command, unchanged for the protocol."""
+    """The Codex SKILL.md: Codex frontmatter, then for a command the body with the shared lines naming Codex's paths
+    (codex_paths), /cmd -> $cmd and CODEX_LIGHT in its first step; the protocol's body is unchanged."""
     fields, body = split_frontmatter(name, text, short_description=name != PROTOCOL)
     if name != PROTOCOL:
+        body = codex_paths(name, body)
+        if body.count(PHASE_0_END) != 1:
+            raise SystemExit(f"{name}: the first shared step must end once with {PHASE_0_END.strip()!r}, where Codex's "
+                             "lines go")
         protected = {f"\x00{i}\x00": lit for i, lit in enumerate(PROTECTED)}
         for key, lit in protected.items():
             body = body.replace(lit, key)
@@ -400,6 +440,13 @@ def generate(repo, version=None):
     skills = {name: require(repo, f"skills/{name}/SKILL.md").decode("utf-8") for name in COMMANDS}
     for name, text in skills.items():
         split_frontmatter(name, text, short_description=True)
+    scripts = {}
+    directory = "skills/realize/scripts"
+    for path in symlink_components(repo, [directory]):
+        raise SystemExit(f"{path.relative_to(repo)}: symlink (refused)")
+    # A delivery from before the patch checker has neither the call nor the scripts.
+    if "patches.py" in skills["realize"] or any(os.path.lexists(repo / directory / name) for name in REALIZE_SCRIPTS):
+        scripts = {name: require(repo, f"{directory}/{name}") for name in REALIZE_SCRIPTS}
     entry = require(repo, f"protocol/SKILL.md").decode("utf-8")
     split_frontmatter(PROTOCOL, entry, short_description=False)
     for operation in OPERATIONS:
@@ -452,9 +499,12 @@ def generate(repo, version=None):
             skill = f"{spec['skills']}/{name}"
             if host == "codex":
                 out[f"{skill}/SKILL.md"] = to_codex(name, text).encode("utf-8")
-                out[f"{skill}/agents/openai.yaml"] = OPENAI_YAML.format(name=name).encode("utf-8")
+                out[f"{skill}/agents/openai.yaml"] = (OPENAI_YAML.format(name=name)
+                                                       + OPENAI_DISPLAY.get(name, "")).encode("utf-8")
             else:
                 out[f"{skill}/SKILL.md"] = text.encode("utf-8")
+        for name, data in scripts.items():
+            out[f"{spec['skills']}/realize/scripts/{name}"] = data
         protocol = f"{spec['skills']}/{PROTOCOL}"
         try:
             rendered = render(relink(fold(entry, folded["start"], HOST_SECTION), "SKILL.md"), host)
@@ -473,6 +523,8 @@ def generate(repo, version=None):
                     text = fold(text, folded[stem])
                 except SystemExit as exc:
                     raise SystemExit(f"protocol/{name} with hosts/{host}/{name}: {exc}") from None
+            if host == "codex" and name == AUTHORING:
+                text = codex_paths(f"protocol/{name}", text)
             texts[name] = render(relink(text, name), host)
             out[f"{protocol}/{name}"] = texts[name].encode("utf-8")
         ddl = f"{spec['skills']}/{DDL}"

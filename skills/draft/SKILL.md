@@ -1,6 +1,6 @@
 ---
 name: draft
-description: Write the ideal experience before implementation exists, with the technology decisions and outlook it depends on
+description: Put the experience people want into words first, with the decisions and outlook it depends on
 argument-hint: "[#<n>] [feature] [technology or outlook]"
 disable-model-invocation: true
 metadata:
@@ -9,28 +9,28 @@ metadata:
 
 # draft
 
-Write the ideal experience before implementation exists, with the decisions and outlook it depends on.
+Put the experience people want into words first, with the decisions and outlook it depends on.
 
 ## Usage
 
-- `/draft` — Ask what to build, then draft
-- `/draft <feature>` — Draft a feature's usage
-- `/draft <feature> <technology or outlook>` — Same, with a technology the experience needs (framework, language, platform, software) or an outlook on the path to implementation; /draft sorts them into sections
+- `/draft` — Ask what experience is wanted, then draft
+- `/draft <feature>` — Draft a feature's experience
+- `/draft <feature> <technology or outlook>` — Same, with a technology or an outlook
 - `/draft #<n>` — Draft for Card `#<n>` (`## GitHub`)
 
 ## Phases
 
 ### Phase 0: INIT
 
-A command run from a user-level install follows the project's own copy when one exists (`.claude/skills/<name>/SKILL.md` in Claude Code, `.agents/skills/<name>/SKILL.md` in Codex, or the file the project's instruction file names as the command's source): the project's version is the one that runs.
+A command run from a user-level install follows the project's own copy when one exists (`.claude/skills/<name>/SKILL.md`, or the file the project's instruction file names as the command's source): the project's version is the one that runs.
 
-1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `.agents/skills/ddl-protocol/SKILL.md` in Codex, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `$HOME/.codex/skills/ddl-protocol/SKILL.md` in Codex). Follow its Start steps before continuing.
-2. Read the project's guidance file when it is not already in context (the host loads `AGENTS.md` for Codex, and `CLAUDE.md` or `.claude/CLAUDE.md` for Claude Code, at session start), and any applicable command overlay.
+1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md`, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md`). Follow its Start steps before continuing.
+2. Read the project's guidance file when it is not already in context (the host loads `CLAUDE.md` or `.claude/CLAUDE.md` at session start), and any applicable command overlay.
 3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, read that section's body in the original (Notebook).
 4. Extract scopes, existing principles, and any Experience, Binding Decisions, Direction, and Acceptance Gates (Notebook)
-5. If no `design.md` exists → with no instruction file either, set up Aria as `/ddl aria` does and follow the protocol it names; else ask user to create one or proceed with defaults
+5. If no `design.md` exists → with no instruction file either, set up Aria as `/ddl aria` does and follow the protocol it names; else ask the principal to create one or proceed with defaults
 6. In the Turn or Watch conversation → start nothing; say to type `/draft` in another one
-7. In Sonata with another conversation's Run open (Phase 4 step 1) → start nothing; say its work in one line: side by side is Symphony's
+7. In Sonata with another conversation's Run open (Phase 4 step 1) → start nothing; say its work in a line: side by side is Symphony's
 
 Read the Notebook operation for the section rules. Read the Turn operation before writing a `## Turn` section.
 
@@ -55,32 +55,31 @@ When a STOP needs a decision, read the Approval operation and its implementation
 
 ### Phase 2: DRAFT
 
-1. If the request does not already describe the experience, ask: "What experience do you want?"
-2. Sort what the user said into Notebook's sections, then ask only for what is missing. Experience is always needed, except in a draft of only a Turn contract; Binding Decisions, Direction, Acceptance Gates, Turn, and GitHub are optional, so ask only when the user's words point to them:
-   - **Experience** — consumer-side usage with concrete inputs and outputs, including error, empty, and boundary states
-   - **Binding Decisions** — a technology the user fixes because the experience depends on it, an external constraint requires it, or the user states a preference for it. Record the Decision, Why it binds and the Source (Notebook); with no reason given, ask once, and without an answer list it as Unbound
-   - **Direction** — the user's outlook on the path to implementation: stage order, parallel lanes (named by Scope headings; each row says whether its stage may run beside another), what to show the user when, and human gates. Non-binding. A Direction always ends with the Close stage: write it as the last row even when the user did not mention it; read the Close operation before writing a Direction
-   - **Acceptance Gates** — what must hold when done: mechanical gates (commands, each with its expected result when exit code alone cannot show failure) and human gates (approvals)
+1. If the request describes no experience, ask: "What experience do you want?"
+2. Sort what the principal said into Notebook's sections. After a few words alone, end the turn here: give back what you heard as Experience sentences and ask, in words, only for what is missing; no file or Card yet. They correct by words freely, which approves nothing. Told with its cases, or told to write it: write it, asking nothing. Experience is always needed, except in a draft of only a Turn contract; ask for the others only when their words point to them:
+   - **Experience** — what the person who uses the thing sees, does and gets: concrete examples, with the failure, empty and boundary cases; an agreed sample's screens, look and lasting place
+   - **Binding Decisions** — a technology the principal fixes because the experience depends on it, an external constraint requires it, or the principal prefers it. Record the Decision, Why it binds and the Source; with none given, ask once (Notebook Exceptions)
+   - **Direction** — the principal's outlook on the path to implementation: stage order, parallel lanes (by Scope headings; each row says whether its stage may run beside another), what to show the principal when, and human gates. Non-binding. After an agreed sample the first stage shows all its screens by look, marking what does not work yet; each stage names those it makes work; a mechanism first only as agreed. The last row is always the Close stage: read Close first
+   - **Acceptance Gates** — what must hold when done: mechanical gates (commands) and human gates (Notebook Formats)
    - **Turn** — the Turn contract's lines (Turn Syntax; Mandate ≤ 7 days); those that say `none yet`, once the draft makes something to run
-   - **GitHub** — `- Repository: <owner>/<repo>`, the private repository for Card branches and pull requests: write it when the user names one; ask for it when the user wants work to go by pull requests
-3. Write consumer-side code and usage together, in the language and platform the Binding Decisions name. For a library or SDK, the consumer-side language is part of the Experience: ask for it if the user did not name it, and record it as a Binding Decision
-4. Show the technology found in Phase 1 and any decision found only in automatic memory as premises; either becomes a Binding Decision only when the user gives a reason. When no technology was fixed or delegated, invent no technology comparison or Unbound item merely because building needs one
-5. When the user delegates a choice, present 2–3 options with trade-offs and list them as Unbound (Notebook) until the user picks one or approves the choice in the `/realize` plan
-6. Do NOT implement yet: experience, decisions, outlook only
-7. Iterate until it feels right; ask a sample before the draft (Approval step 2)
+   - **GitHub** — `- Repository: <owner>/<repo>`, the private repository for Card branches and pull requests: write it when the principal names one; ask when work is to go by pull requests
+3. For a library, a CLI or an API, write the code or command its user types and what comes back, in the language and platform the Binding Decisions name: that language is part of the Experience, so ask if unnamed, and record it as a Binding Decision
+4. Show Phase 1's technology and any decision found only in automatic memory as premises (Notebook Exceptions). With none fixed or delegated, invent no comparison or Unbound item
+5. For a delegated choice, present 2–3 options with trade-offs and list them as Unbound (Notebook) until the principal picks one or approves it in the `/realize` plan
+6. A sample or screen is asked before the save, by its prepared question (`kind: sample`; Approval step 2), never in words
 
 +++DETECT:
-  D1: Vague Experience — Draft lacks concrete input/output examples
+  D1: Vague Experience — No concrete example of what the person sees, does and gets
   D2: Implementation Leak — Experience describes internal mechanics, or the draft has implementation code; a technology recorded in Binding Decisions, an `Unbound:` line, Direction, `## Turn`, or `## GitHub` is not a leak
   D3: Missing Edge Case — No error/empty/boundary states described
   D4: Principle Conflict — Draft contradicts a design.md principle
   D5: Orphan Principle — Draft implies a principle absent from design.md
-  D6: Unanchored Binding — A Binding Decision lacks a reason (Experience item, external constraint, or stated preference) or a source (the user's words and date, or the approval of the report that listed it)
-  D7: Binding Conflict — A Binding Decision contradicts the Experience or another Binding Decision, or contradicts the existing code and environment without a migration the user confirmed in Direction
+  D6: Unanchored Binding — A Binding Decision lacks a reason (Experience item, external constraint, or stated preference) or a source (the principal's words and date, or the approval of the report that listed it)
+  D7: Binding Conflict — A Binding Decision contradicts the Experience or another Binding Decision, or contradicts the existing code and environment without a migration the principal confirmed in Direction
   D8: Unscoped Lane — A Direction lane is no Scope heading, or names files outside every Scope; the report shows it as a proposed Scopes change
   D9: Incomplete Turn Contract — the `## Turn` section lacks a Field record or a Rollback line
 
-For D7, present options (change the Binding Decision, change the Experience, or confirm a migration in Direction); only the user chooses. For D9, name the missing lines; only the user supplies them or drops it.
+For D7, present options (change the Binding Decision or the Experience, or confirm a migration in Direction); only the principal chooses. For D9, name the missing lines, the principal's to supply or drop.
 
 +++STOP: on D4
 +++STOP: on D7
@@ -90,28 +89,34 @@ For D7, present options (change the Binding Decision, change the Experience, or 
 
 +++STOP: always
 
-With a private `## GitHub` outside Sonata, everything is built before anything is asked: the save is the proposal pitch, inside the `/draft` mandate (Run Formats). Make the Card (Queued) or take `#<n>`; in its work tree (Turn) on `card/<n>-<slug>`, cut from main or from an unmerged proposal's branch it builds on (2 levels at most; retargeted to main or rebuilt before that branch goes: Close step 5), save as Phase 4 step 1 says, commit the notebook and its history alone, push, open a draft pull request (body: its Close Formats first line, the Card, the Experience sentences, Binding Decision changes, Direction and the mandate asked: paths, classes with `commit`, `pr` and `card`, expiry) and label the Card Choose; prepare its question: `pr` with `pitch: proposal` and that mandate as `grant` (Approval Formats). Queue it for the morning brief; ask now only when the user already said so; never ask the user when to ask. Nothing to build (wording, a reason): opened ready, one build pitch.
+With a private `## GitHub` outside Sonata, save first, unasked, on a Card's branch, inside the `/draft` mandate (Run Formats). Make the Card (Queued) or take `#<n>`; in its work tree (Turn), on `card/<n>-<slug>` cut from main or an unmerged proposal's branch it builds on (2 levels at most; Close step 5), save (Phase 4 step 1) and commit only the notebook and its history. Then:
 
-Otherwise, following Approval, prepare the draft's report, emit `+++DDL_REPORT` and the report, and ask its prepared question for the decision to save it.
+- Nothing to build (wording, a reason): run the checks of what changed, push, open one pull request, ask its one build pitch (Close step 5)
+- Something to build: a proposal, asked on the Card, no pull request. Push, then:
+  1. Comment it on the Card (`gh issue comment`): whole, each Experience sentence it adds, changes (before and after) or takes out (the gate compares them); Binding Decision changes; Direction; `Assumptions` (Close Formats); the mandate: paths with the notebook and its history, classes with `commit`, `pr` and `card`, expiry. Label the Card Choose
+  2. Prepare its question: `card` with the pushed head and that mandate as `grant` (Approval Formats), `Assumptions` in its report too, after an agreed sample its consequence line naming the screens that will work and will not yet. Queue it for the morning brief or, when the principal said so, open the Card's page and ask now; never ask when to ask
+  3. A refused Git call (work tree, branch, commit, push) ends no draft: do what the refusal says; refused still, do 1 and 2 all the same and ask now, `head` from `git rev-parse HEAD`
+
+Without one, or in Sonata, prepare the draft's report (Approval), emit `+++DDL_REPORT` and it, and ask its prepared question.
 
 +++Report:
-Decision: save this draft to `design.md`, revise it, or leave it unsaved; for a proposal pitch, Go, Revise, Pass or Hold.
-Recommendation: the proposed experience and why it answers the user's request; keep unresolved conflicts visible.
-Consequence: saving records the approved design in `design.md` and this approval in the history (Notebook); it does not authorize implementation and opens no Turn (`/turn` opens it). A proposal's Go approves building it inside the mandate asked.
-Review detail: the concrete Experience examples and states; each Binding Decision with reason and source; any Direction, Acceptance Gates, `## Turn`, `## GitHub`, Unbound items, and detections.
-Choices: request one approval for the complete displayed draft through Approval: save all recommended sections, select or revise the draft, or leave it unsaved; never ask again per section or state.
+Decision: save this draft to `design.md`, revise it, or leave it unsaved; for a proposal, Go, Revise, Pass or Hold.
+Recommendation: the proposed experience and why it answers the request; keep open conflicts visible.
+Consequence: saving records the design in `design.md`, the principal's words whole with this approval in the history (Aria makes none); it authorizes no implementation and opens no Turn (`/turn` does). A proposal's Go approves building it inside the mandate asked.
+Review detail: the whole draft, each Binding Decision with reason and source, and detections.
+Choices: one approval for the whole draft shown (Approval).
 
 ### Phase 4: EXECUTE
 
-**Pre-condition.** Enter this phase only after explicit user approval of its scope at the Phase 3 STOP gate (per Approval). If the actual answer does not authorize this work, return to Phase 3 and re-present the current decision.
+**Pre-condition.** Enter this phase only after the principal's explicit approval of its scope at the Phase 3 STOP gate (per Approval), or with any answer to a proposal or a build pitch, carried out as Close step 5 says in place of step 1. If the actual answer to a save does not authorize it, return to Phase 3 and re-present it.
 
-1. Save the approved draft as Notebook says, into `design.md` and the history: Experience, Binding Decisions, Direction (ending with its Close stage), Acceptance Gates, `## Turn`, and `## GitHub` under their own headings (omit the sections the draft does not use); principles from D5 go to the principles section. A Binding Decision row without quoted words takes Source `approved /draft report (<date>)`. While a Run is open (any Run in the ledger holds an item neither done nor dropped), a session that is not its lead writes nothing (Notebook), reads the Run operation and the Flow operation and mails the approved sections to the lead as an amendment (`mail send --kind amend --to lead`); the lead saves them and takes them in at the next item boundary. After a pitch, carry out its decision instead (Close step 5)
-2. Suggest: "Run `/realize` to implement this experience" (`/realize #<n>` after Go), except after a draft of only the Turn contract
+1. Save the approved draft as Notebook says, into `design.md` and the history, which holds the principal's words whole (missing, it is made outside Aria): Experience, Binding Decisions, Direction, Acceptance Gates, `## Turn`, and `## GitHub` under their own headings (the used ones); principles from D5 go to the principles section. While a Run is open (any Run in the ledger holds an item neither done nor dropped), a session that is not its lead writes nothing (Notebook), reads the Run operation and the Flow operation and mails the approved sections, the principal's words whole and the report ID to the lead as an amendment (`mail send --kind amend --to lead`); the lead saves them and takes them in at the next item boundary.
+2. After Go, save any unsaved draft and build here, as `/realize #<n>`. After a save, suggest: "Run `/realize` to build it", except after only a Turn contract
 3. With open Cards and no Turn open, end with a line like `Open Cards: Queued 2. No Turn is open; /turn opens it here`
 
 ## Constraints
 
-+++NEVER: Write implementation code during /draft
++++NEVER: Write implementation code before a Go
 +++NEVER: Hardcode scopes — they come from design.md
-+++NEVER: Save draft with unresolved principle conflict or Binding conflict
-+++NEVER: Record a Binding Decision the user did not make — list it as Unbound instead (Notebook)
++++NEVER: Save a draft with an unresolved principle or Binding conflict
++++NEVER: Record a Binding Decision the principal did not make — list it as Unbound instead (Notebook)

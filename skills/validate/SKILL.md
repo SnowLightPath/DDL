@@ -1,6 +1,6 @@
 ---
 name: validate
-description: Run mechanical validation per scope as declared in design.md
+description: Run the project's checks, to find what is broken before people use it
 argument-hint: "[scope]"
 disable-model-invocation: true
 metadata:
@@ -9,7 +9,7 @@ metadata:
 
 # validate
 
-Run mechanical validation per scope as declared in design.md.
+Run the project's checks, to find what is broken before people use it.
 
 ## Usage
 
@@ -20,10 +20,10 @@ Run mechanical validation per scope as declared in design.md.
 
 ### Phase 0: INIT
 
-A command run from a user-level install follows the project's own copy when one exists (`.claude/skills/<name>/SKILL.md` in Claude Code, `.agents/skills/<name>/SKILL.md` in Codex, or the file the project's instruction file names as the command's source): the project's version is the one that runs.
+A command run from a user-level install follows the project's own copy when one exists (`.claude/skills/<name>/SKILL.md`, or the file the project's instruction file names as the command's source): the project's version is the one that runs.
 
-1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `.agents/skills/ddl-protocol/SKILL.md` in Codex, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md` in Claude Code, `$HOME/.codex/skills/ddl-protocol/SKILL.md` in Codex). Follow its Start steps before continuing.
-2. Read the project's guidance file when it is not already in context (the host loads `AGENTS.md` for Codex, and `CLAUDE.md` or `.claude/CLAUDE.md` for Claude Code, at session start), and any applicable command overlay.
+1. Read the DDL protocol when it is not already in context: the project's copy when present (`.claude/skills/ddl-protocol/SKILL.md`, or the file the project's instruction file names as the protocol); otherwise the user-level copy (`$HOME/.claude/skills/ddl-protocol/SKILL.md`). Follow its Start steps before continuing.
+2. Read the project's guidance file when it is not already in context (the host loads `CLAUDE.md` or `.claude/CLAUDE.md` at session start), and any applicable command overlay.
 3. Read `design.md` when neither it nor its outline is in context; before work that touches a section, read that section's body in the original (Notebook).
 4. Extract scopes, the Validation block, and the mechanical gates (commands) listed in Acceptance Gates
 5. If no `design.md` exists → refuse ("Declare scopes and a Validation block in design.md first")
@@ -33,7 +33,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
 
 ### Phase 1: SCAN
 
-Run the gate's `validate` (Saved output), with only that scope's check IDs when a scope is given: it runs, in parallel, the checks whose inputs changed since their last result and reports the others unchanged with that result. Run each check it lists as not run yourself (Saved output). Build the PASS/FAIL matrix per scope from its lines: each check under the scopes its Validation heading names, and the mechanical gates from Acceptance Gates as named results.
+Run the gate's `validate` (Saved output), with only that scope's check IDs when a scope is given: it runs, in parallel, the checks whose inputs changed since their last result and reports the others unchanged with that result. When a mandate with `remote-run` names a machine whose resource table entry has `batch`, add `--on <machine>`: the heavy checks run there as one job, within the week's points, and whatever does not pass there, or a line `# here: <why>` below its command keeps, runs here. Run each check it lists as not run yourself (Saved output). Build the PASS/FAIL matrix per scope from its lines: each check under the scopes its Validation heading names, and the mechanical gates from Acceptance Gates as named results.
 
 Mark a check PASS only from an observed or recorded result: its exit code and, when declared, its expected output must match. An absent result leaves the check NOT RUN; report the blocker. Do not turn a host failure into a validation success.
 
@@ -67,4 +67,4 @@ validation references unimplemented design → `/realize`; all PASS → no next 
 
 +++NEVER: Edit files during /validate — it is read-only; only the declared commands write, and only their own caches and build output, and the gate the output it saves
 +++NEVER: Hardcode validation commands — they come from design.md
-+++NEVER: Auto-proceed past +++STOP — wait for user direction, even when every check passes
++++NEVER: Auto-proceed past +++STOP — wait for the principal's direction, even when every check passes

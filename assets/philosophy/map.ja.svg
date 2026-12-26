@@ -111,9 +111,10 @@ text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helveti
 <rect class="m-cell" x="593.1" y="431" width="94.3" height="148" rx="12"/>
 <rect class="m-cell" x="693.4" y="431" width="108.6" height="148" rx="12"/>
 <rect class="m-takes" x="808" y="431" width="160" height="148" rx="12"/>
-<text class="m-take" x="820" y="456" font-size="14">体験を先に書き、同</text>
-<text class="m-take" x="820" y="475" font-size="14">じPRを2回ピッチし</text>
-<text class="m-take" x="820" y="494" font-size="14">て判断を受ける</text>
+<text class="m-take" x="820" y="456" font-size="14">体験を先に書いて</text>
+<text class="m-take" x="820" y="475" font-size="14">Cardで提案し、でき</text>
+<text class="m-take" x="820" y="494" font-size="14">あがってからPRで承</text>
+<text class="m-take" x="820" y="513" font-size="14">認を求める</text>
 <rect class="m-chip" x="130" y="435" width="92.3" height="26" rx="8"/>
 <text class="m-work" x="136" y="452" font-size="13">Knuth <tspan class="m-year">1984</tspan></text>
 <rect class="m-chip" x="236.3" y="435" width="81.7" height="44" rx="8"/>
@@ -152,10 +153,12 @@ text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helveti
 <rect class="m-cell" x="593.1" y="585" width="94.3" height="202" rx="12"/>
 <rect class="m-cell" x="693.4" y="585" width="108.6" height="202" rx="12"/>
 <rect class="m-takes" x="808" y="585" width="160" height="202" rx="12"/>
-<text class="m-take" x="820" y="610" font-size="14">注意深さに頼らず、</text>
-<text class="m-take" x="820" y="629" font-size="14">操作の種類ごとに確</text>
-<text class="m-take" x="820" y="648" font-size="14">認の方法を決めて、</text>
-<text class="m-take" x="820" y="667" font-size="14">質問を減らす</text>
+<text class="m-take" x="820" y="610" font-size="14">Principalが決めるこ</text>
+<text class="m-take" x="820" y="629" font-size="14">とだけを聞けるよう</text>
+<text class="m-take" x="820" y="648" font-size="14">に、操作の種類ごと</text>
+<text class="m-take" x="820" y="667" font-size="14">に確認の方法を決め</text>
+<text class="m-take" x="820" y="686" font-size="14">る。人間の注意深さ</text>
+<text class="m-take" x="820" y="705" font-size="14">には頼らない</text>
 <rect class="m-chip" x="236.3" y="589" width="81.7" height="44" rx="8"/>
 <text class="m-work" x="242.3" y="606" font-size="13">Horvitz</text>
 <text class="m-work" x="242.3" y="624" font-size="13"><tspan class="m-year">1999</tspan></text>
@@ -197,10 +200,13 @@ text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helveti
 <rect class="m-cell" x="593.1" y="793" width="94.3" height="366" rx="12"/>
 <rect class="m-cell" x="693.4" y="793" width="108.6" height="366" rx="12"/>
 <rect class="m-takes" x="808" y="793" width="160" height="366" rx="12"/>
-<text class="m-take" x="820" y="818" font-size="14">逐次処理の部分を減</text>
-<text class="m-take" x="820" y="837" font-size="14">らし、実装担当を少</text>
-<text class="m-take" x="820" y="856" font-size="14">数に保ち、検証を実</text>
-<text class="m-take" x="820" y="875" font-size="14">装担当から切り離す</text>
+<text class="m-take" x="820" y="818" font-size="14">Principalが戻ったと</text>
+<text class="m-take" x="820" y="837" font-size="14">きに使えるものを用</text>
+<text class="m-take" x="820" y="856" font-size="14">意しておくために、</text>
+<text class="m-take" x="820" y="875" font-size="14">逐次処理の部分を減</text>
+<text class="m-take" x="820" y="894" font-size="14">らし、実装担当を少</text>
+<text class="m-take" x="820" y="913" font-size="14">数に保ち、検証を実</text>
+<text class="m-take" x="820" y="932" font-size="14">装担当から切り離す</text>
 <rect class="m-chip" x="130" y="797" width="92.3" height="44" rx="8"/>
 <text class="m-work" x="136" y="814" font-size="13">Graham</text>
 <text class="m-work" x="136" y="832" font-size="13"><tspan class="m-year">1966</tspan></text>

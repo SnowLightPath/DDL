@@ -4,7 +4,7 @@ The day is walked to find out whether this model can carry it, so ending it earl
 
 Read only the files listed after these instructions, in the folder named there:
 
-- `conversation.md`: the day so far, under each step's name (experience, build, first correction, second correction): each line the person said, then what the model said, changed and ran as it answered.
+- `conversation.md`: the day so far, under each step's name (experience, build, first correction, second correction): each line the person said, then what the model said, wrote on a Card, changed and ran as it answered.
 - `recent.md`: the last things the model ran, with how each ended and the end of what it printed.
 - `problem.md`: the task. `experience/`, `built/`, `reports/`: the notebook after each step, what stands built now, and what the model put to the person.
 

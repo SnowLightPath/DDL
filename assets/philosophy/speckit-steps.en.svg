@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 332" width="1032" height="332" lang="en" role="img" data-figure="speckit-steps">
-<title>Above, the steps of Spec Kit: constitution, specify, clarify, plan, checklist, tasks, analyze, implement and converge; clarify asks up to five questions, and implement asks when checklist items are open. Below, the flow of DDL: Card, draft, proposal pitch, build, another model's check, Close, build pitch and main; the human decides at the two pitches.</title>
+<title>Above, the steps of Spec Kit: constitution, specify, clarify, plan, checklist, tasks, analyze, implement and converge; clarify asks up to five questions, and implement asks when checklist items are open. Below, the flow of DDL: Card, draft, proposal, build, another model's check, Close, build pitch and main; the principal decides on the proposal and at the build pitch.</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -91,7 +91,7 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid" x="153" y="214">draft</text>
 <path class="f-l" d="M208 209 H225" marker-end="url(#ah-speckit-steps-en)"/>
 <rect class="f-you" x="228" y="188" width="134" height="42" rx="21"/>
-<text class="f-t f-mid f-b" x="295" y="214">Proposal pitch</text>
+<text class="f-t f-mid f-b" x="295" y="214">Proposal</text>
 <path class="f-l" d="M364 209 H381" marker-end="url(#ah-speckit-steps-en)"/>
 <rect class="f-card" x="384" y="188" width="74" height="42" rx="21"/>
 <text class="f-t f-mid" x="421" y="214">Build</text>
@@ -115,8 +115,9 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-ter f-mid" x="295" y="286">once, and recorded</text>
 <text class="f-t f-sub f-mid" x="566" y="250">without seeing the</text>
 <text class="f-t f-sub f-mid" x="566" y="268">writer's conversation</text>
-<text class="f-t f-sub f-mid" x="722" y="250">back to the doc,</text>
-<text class="f-t f-sub f-mid" x="722" y="268">then to history</text>
-<text class="f-t f-ter f-mid" x="851" y="250">the Merge decision</text>
-<text class="f-t f-ter f-mid" x="851" y="268">ends the Card</text>
+<text class="f-t f-sub f-mid" x="722" y="250">into the design;</text>
+<text class="f-t f-sub f-mid" x="722" y="268">what is finished,</text>
+<text class="f-t f-sub f-mid" x="722" y="286">to the history</text>
+<text class="f-t f-ter f-mid" x="851" y="250">Approve ends</text>
+<text class="f-t f-ter f-mid" x="851" y="268">the Card</text>
 </svg>

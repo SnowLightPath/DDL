@@ -1,6 +1,6 @@
 # Ruling: when a new plan's Run may take over a Run whose lead stopped
 
-A takeover (`run-start` with `takeover`) can be wrong in two ways. It can refuse a Run that could have been carried on safely; that costs the person one more step, which the refusal names. Or it can move items that are not safe to move: an item could run before the work it waits on, or an old runner could keep changing items that now belong to the new Run. Those mistakes are hard to see and hard to undo. So the takeover refuses whenever it is unsure. It writes nothing when it refuses, and it never repairs or changes the old Run itself.
+A takeover (`run-start` with `takeover`) can be wrong in two ways. It can refuse a Run that could have been carried on safely; that costs the principal one more step, which the refusal names. Or it can move items that are not safe to move: an item could run before the work it waits on, or an old runner could keep changing items that now belong to the new Run. Those mistakes are hard to see and hard to undo. So the takeover refuses whenever it is unsure. It writes nothing when it refuses, and it never repairs or changes the old Run itself.
 
 | Case | Behaviour | Fixed by |
 |---|---|---|
@@ -8,22 +8,22 @@ A takeover (`run-start` with `takeover`) can be wrong in two ways. It can refuse
 | the old Run's runner still holds `runner.lock` (its lead may be silent while the runner keeps writing); the lock is held from the check until the old items are dropped | refused; nothing written | `test_takeover_is_refused_while_a_runner_holds_the_old_runs_lock` in `RunStartTakeoverTest`, tools/test_ddl_run.py |
 | after the takeover the old lead comes back and moves an item the new Run took over; the new Run's ready copy would do the same work again | `run-item` refused, naming the Run that holds the item; nothing written | `test_the_old_lead_back_cannot_move_an_item_a_later_run_took_over` in `RunStartTakeoverTest`, tools/test_ddl_run.py |
 
-A fix acts on these rows only by refusing. It never cuts a dependency, drops an item, or stops a runner on the person's behalf.
+A fix acts on these rows only by refusing. It never cuts a dependency, drops an item, or stops a runner on the principal's behalf.
 
 ## A Run goes to the next conversation of the same Card
 
-A Run whose lead's conversation ended is also taken over without a new plan, by the conversation in which the person typed the same command for one of the Run's Cards. That needs the Run's Cards. A Turn's items carry them; a plan's items mostly do not, and then every takeover was refused and the person was asked again for a plan already approved.
+A Run whose lead's conversation ended is also taken over without a new plan, by the conversation in which the principal typed the same command for one of the Run's Cards. That needs the Run's Cards. A Turn's items carry them; a plan's items mostly do not, and then every takeover was refused and the principal was asked again for a plan already approved.
 
 ### a-run-is-known-by-the-cards-its-record-tells
-- en: In every case where a Run's lead conversation ended and the person typed `/realize #<n>` or `/draft #<n>` in a new one, or it works in Card n's work tree, the Run and its mandate pass to the new conversation when Card n is one of the Run's Cards; a refused `run-join … --lead` names the condition that is missing.
+- en: In every case where a Run's lead conversation ended and the principal typed `/realize #<n>` or `/draft #<n>` in a new one, or it works in Card n's work tree, the Run and its mandate pass to the new conversation when Card n is one of the Run's Cards; a refused `run-join … --lead` names the condition that is missing.
 - when: a Card, pull request, commit or `run-join … --lead` call of a conversation that is not the lead of a plan's Run under an unexpired mandate
 - except: a Turn's Run, which `turn open` passes on; a child agent; a runner's worker; a peer of another open Run
-- then: the Run's Cards are its items' `card` numbers; only for a Run without any, the Cards the gate already has on record, read without the network: the holder lines (as a Stage, or with no work named) and the `card/<n>-…` commits of the Run's leads, and the pull request the mandate was approved on (its branch, and the `Closes #<n>` lines kept beside the report). A lead that led several Runs: each Card is of the Run its latest such line falls in, a line before its first Run being that one's. Nothing is written into the Run's record
-- tolerable: a lead that wrote no holder line and made no commit, on a plan approved without a pull request, leaves no Card, so the Run is not taken over and the refusal says that; `card` on the items avoids it. A holder line written just before a lead's second Run, with nothing after it, counts for its first
+- then: the Run's Cards are its items' `card` numbers; only for a Run without any, the Cards the gate already has on record, read without the network: the holder lines (as a Stage, or with no work named) and the `card/<n>-…` commits of the Run's leads, and the Card whose proposal the mandate was approved on (one an older gate asked as a draft pull request: that one's branch, and the `Closes #<n>` lines kept beside the report). A lead that led several Runs: each Card is of the Run its latest such line falls in, a line before its first Run being that one's. Nothing is written into the Run's record
+- tolerable: a lead that wrote no holder line and made no commit, on a plan that was no Card's proposal, leaves no Card, so the Run is not taken over and the refusal says that; `card` on the items avoids it. A holder line written just before a lead's second Run, with nothing after it, counts for its first
 
 | Case | Behaviour | Fixed by |
 |---|---|---|
-| no item carries a Card; the ended lead held Card 12, or committed on its branch, or its mandate came from that Card's pull request; `/realize #12` typed | taken over; mandate and edits pass | `test_a_run_whose_items_name_no_card_passes_by_what_the_gate_has_on_record` in `TurnPullRequestTest`, tools/test_ddl_gate.py |
+| no item carries a Card; the ended lead held Card 12, or committed on its branch, or its mandate came from that Card's proposal, or from its draft pull request under an older gate; `/realize #12` typed | taken over; mandate and edits pass | `test_a_run_whose_items_name_no_card_passes_by_what_the_gate_has_on_record` in `TurnPullRequestTest`, tools/test_ddl_gate.py |
 | the same, `/realize #13` typed; or a lead whose Card 12 belongs to its later Run | must not be taken over | the same test |
 | `run-join … --lead` refused | names the live lead, the Run without a Card, or the Run's Cards and the one typed | `test_a_refused_join_names_the_condition_a_takeover_lacks` in `TurnPullRequestTest` |
 
@@ -44,3 +44,37 @@ A Turn's mandate lasts days, and the notebook can change under it: the project m
 | the old lead's conversation joins the new Run | must be let in: the renewed Run is closed for its members | the same test |
 | the same, its lead live elsewhere | must be refused, naming the lead | the same test |
 | `git push origin card/12-…` under a Turn's mandate without `pr` | refused, saying that the mandate holds no `pr` and that /turn asks it again | `test_a_card_push_without_pr_in_the_mandate_says_that_turn_asks_it_again` in `TurnPullRequestTest`, tools/test_ddl_gate.py |
+
+## A mandate added to a Turn goes on with it
+
+A Turn's mandate reaches the conversation that takes the Turn over; one the principal added later, asked by its lead for other paths, reached only the conversation that asked. So each new conversation of the Turn asked for the same thing again: three times in 14 hours. It can err by asking once more for what was approved, or by handing a mandate to a conversation the principal did not mean: a member that does not lead, another Run, a plan's own work. The second is worse, so the mandate goes on only with the lead of the one Run its asker led when it was approved.
+
+### a-mandate-added-to-a-turn-reaches-its-later-lead
+- en: In every case where the principal approved a mandate in a conversation while it led a Turn's Run, that mandate reaches, until its own expiry, also the conversation that leads that Run later and its workers.
+- when: the grant record names the Run (`addedTo`), written with the approval: the conversation that asked was then the bound lead of a Turn's Run whose mandate had not expired, in the project the mandate is for, and had become its lead before the answer; the caller is the Run's bound lead now, by `turn open` after `/clear` or from a quiet lead; Claude or Codex alike
+- except: a member of the Run that does not lead it, a runner's worker of it among them; another Run, one that renews this Turn too, and another project; a mandate approved before the conversation led the Turn or after it stopped leading; a Turn's own mandate, which goes with its Run; a Watch's (`card` alone, no path), which stays with its Watch; a proposal's Go, whose work starts a Run from its Card; a mandate from whose report a Run of its own started, or may have, a Run in the ledger being unreadable: it goes with that Run
+- then: the later lead has it as a lead (its Card and pull request calls pass), a child agent of it as a child agent; the allow, `status` and the refusals name it by its ID as any other. The conversation that asked keeps it as before, and is told at the approval that it goes on with the Turn and needs no Run of its own
+- tolerable: a mandate recorded before this rule names no Run, and is asked once more; so is one of a Turn that a new contract renewed. A plan's mandate approved in the Turn's conversation reaches its next lead until the plan's Run starts, which that lead may start
+
+| Case | Behaviour | Fixed by |
+|---|---|---|
+| the Turn's lead asks `experience/**`, commit, pr and card and is answered; `/clear`; `/turn` in a new conversation | an edit there passes, also of its child agent, with no question | tools/fixtures/sentinels/test_cleared_lead_frees_both_projects.py |
+| a member that does not lead, a conversation outside the Run, the asker of a Turn it leads no more | must not be reached by what was approved there | `test_a_mandate_added_to_a_turn_reaches_who_leads_that_run_and_no_one_else` in `GrantMembershipTest`, tools/test_ddl_gate.py |
+| approved before the conversation led the Turn, after another took it, or for another project; a Watch's; a proposal's Go; one with a Run of its own | must not go on with the Turn | the same test |
+
+## A conversation that leads two projects ends in both
+
+One conversation may lead the Turns of two projects. Its end was written only in the project it stood in, so the other one took it for live for 30 more minutes and refused the principal's next `/turn`. It can err by counting a closed conversation as live, which costs the principal a wait, or by counting one at work as gone, which lets another conversation take its Run: the second is worse, so only the host's word ends a conversation, and its word that one goes on brings it back.
+
+### a-conversation-ends-in-every-project-it-is-a-member-of
+- en: In every case where the host says that a conversation ended, each project it is a member of counts it as gone at once, and in every case where the host says that it was resumed, each counts it as live again.
+- when: Claude's `SessionEnd`, whatever its reason (`clear`, `resume`, `prompt_input_exit`, `other`), and its `SessionStart` of the source `resume`; the projects are the one the conversation stands in and those its member index names, each once
+- except: a child agent's end or start; a project whose directory is gone, cannot be read or is no DDL project any more, which is passed over without a word; a conversation that only fell silent; Codex, which tells no end: there 30 minutes without a line count as one
+- then: a `session-end` line with the reason (on a resume a `session-start` line) in each ledger. After an end the next `/turn` leads there at once, its Cards go to the next holder line, and its Watch may be taken over; without one all three stay its own, as before
+- tolerable: a project the index does not name gets no such line: one where the conversation posted a holder line or opened a Watch without being a member of a Run, or whose Run it was a member of is closed. Its Cards stay held there until 30 minutes after its last call in that project, and its Watch until two hours after
+
+| Case | Behaviour | Fixed by |
+|---|---|---|
+| a conversation leads the Turns of two projects and ends by `clear`; `/turn` in a new one | leads both at once | `test_a_conversation_that_led_two_projects_ends_in_both` in `CommandsStartWorkTest`, tools/test_ddl_run.py |
+| the same, not ended, or resumed since | must be refused in both, naming it | the same test |
+| a child agent's end; a member project that is gone or no DDL project any more | no line; no line there and no `.ddl/` made, the others as usual | `test_a_closed_conversation_says_so_once_in_each_project_it_is_a_member_of` in `AdapterDispatchTest`, tools/test_ddl_gate.py |

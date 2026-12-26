@@ -14,7 +14,7 @@ class SaidInDraftBecomesQueuedCardTest(unittest.TestCase):
     def test_a_finding_said_in_a_draft_goes_on_a_queued_card_and_the_draft_goes_on(self):
         """In a conversation where the principal typed /draft, a finding said there passes the gate with no question and
         becomes a Card labeled Queued in the private Card repository, naming the open Turn; the conversation is still
-        the Draft and its /draft still commits the notebook."""
+        the Draft: its /draft still commits the notebook, and its proposal is asked on Card #12."""
         project = walk.Project(turn=True)
         self.addCleanup(project.close)
         project.turn_begun()
@@ -28,19 +28,25 @@ class SaidInDraftBecomesQueuedCardTest(unittest.TestCase):
                                       "--language", "ja", session=DRAFT)
         self.assertEqual((code, err), (0, ""), out)
         self.assertEqual(json.loads(out), {"card": 47, "repo": "owner/repo", "turn": "Turn",
-                                           "change": "queue --card 47 --body-file <path> [--withdraw]"})
+                                           "change": "`python3 {} queue --card 47 --body-file <path>`, with `--withdraw` "
+                                                     "to take it back".format(project.gate_file)})
         self.assertIn("issue create --repo owner/repo --title ブリーフの件数がずれる --body-file card.md --label todo",
                       project.gh_calls())
         code, out, err = project.gate("conversations", "--session", "nobody", "--language", "ja")
         self.assertEqual((code, err), (0, ""), out)
         self.assertEqual(out.splitlines()[0], "作業中の会話: Turn · Draft")
-        notebook = (project.root / "design.md").read_text(encoding="utf-8")
-        project.git("checkout", "-q", "-b", "card/12-idea")
-        project.write("design.md", notebook + "\n- The principal sees the new idea work.\n")
-        project.git("add", "design.md")
+        card = project.proposed("card/12-idea")
+        project.write("design-history.md", "# History\n\n- Why the new idea, said again.\n")
+        project.git("add", "design-history.md")
         found = project.hook("pre-tool-use", "git commit -m 'Write the proposal'", record, session_id=DRAFT)
         self.assertEqual(found[0], "allow", found)
         self.assertIn("/draft", found[1])
+        code, out, err = project.gate("prepare-report", "--runtime", "claude", session=DRAFT, stdin={
+            "language": "ja", "kind": "plan", "decision": "新しい案を作るか", "recommendation": "進める",
+            "consequence": "実装が始まる", "detail": "## 提案\n\nThe new idea.\n", "queue": True, "card": card,
+            "grant": walk.mandate(["src/**", *walk.NOTES], ["test", "commit", "pr"])})
+        self.assertEqual(code, 0, err)
+        self.assertEqual(walk.labels(json.loads(out)), ["進める", "修正", "見送り", "保留"])
 
 
 if __name__ == "__main__":

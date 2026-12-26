@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 484" width="1032" height="484" lang="en" role="img" data-figure="ways">
-<title>What Aria, Sonata and Symphony hold, stacked up. Aria is the design doc alone. Sonata adds the history file, Git and the gate, and a reviewer once at the end. Symphony adds Cards and pull requests on GitHub, conversations and workers side by side, the Turn and Watch, and its reviewer checks each item. The flow, and your three turns in it, are the same in all three.</title>
+<title>What Aria, Sonata and Symphony hold, stacked up. Aria is the design alone. Sonata adds the history file, Git and the gate, and a reviewer once at the end. Symphony adds Cards and pull requests on GitHub, conversations and workers side by side, the Turn and Watch, and its reviewer checks each item. The flow, and your three turns in it, are the same in all three.</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -43,13 +43,13 @@ fill: var(--md-sys-color-on-surface);
 <rect class="dd-back" x="-16" y="-16" width="1032" height="484" rx="16"/>
 <defs><marker id="h-ways-en" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="f-head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
 <text class="f-t f-h f-pri" x="16" y="286">Aria</text>
-<text class="f-t f-sub" x="16" y="306">Just a design doc, and you build</text>
+<text class="f-t f-sub" x="16" y="306">Built from the design alone</text>
 <rect class="f-solid" x="12" y="318" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-on f-b" x="166" y="338">The design doc</text>
+<text class="f-t f-mid f-on f-b" x="166" y="338">The design</text>
 <text class="f-t f-h f-pri" x="350" y="184">Sonata</text>
 <text class="f-t f-sub" x="350" y="204">One lead, through to one commit</text>
 <rect class="f-solid" x="346" y="318" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-on f-b" x="500" y="338">The design doc</text>
+<text class="f-t f-mid f-on f-b" x="500" y="338">The design</text>
 <rect class="f-ddl" x="346" y="284" width="308" height="30" rx="8"/>
 <text class="f-t f-mid f-b" x="500" y="304">The history file</text>
 <rect class="f-ddl" x="346" y="250" width="308" height="30" rx="8"/>
@@ -57,9 +57,9 @@ fill: var(--md-sys-color-on-surface);
 <rect class="f-ddl" x="346" y="216" width="308" height="30" rx="8"/>
 <text class="f-t f-mid f-b" x="500" y="236">A reviewer, once at the end</text>
 <text class="f-t f-h f-pri" x="684" y="48">Symphony</text>
-<text class="f-t f-sub" x="684" y="68">Conversations side by side, every day</text>
+<text class="f-t f-sub" x="684" y="68">Conversations side by side, better every day</text>
 <rect class="f-solid" x="680" y="318" width="308" height="30" rx="8"/>
-<text class="f-t f-mid f-on f-b" x="834" y="338">The design doc</text>
+<text class="f-t f-mid f-on f-b" x="834" y="338">The design</text>
 <rect class="f-card" x="680" y="284" width="308" height="30" rx="8"/>
 <text class="f-t f-mid f-sub" x="834" y="304">The history file</text>
 <rect class="f-card" x="680" y="250" width="308" height="30" rx="8"/>

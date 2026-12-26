@@ -35,7 +35,7 @@ class NightTurnStopsAtPullRequestTest(unittest.TestCase):
                                          for n in range(1, 8)])
         code, out, err = project.gate("turn", run, "card", "C13", "--ref", "13")
         self.assertEqual((code, err), (0, ""), out)
-        self.assertIn('"card": 13', out)
+        self.assertEqual([event["card"] for event in project.ledger() if event["kind"] == "card"], [12, 13])
 
 
 if __name__ == "__main__":

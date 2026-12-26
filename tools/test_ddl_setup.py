@@ -8,8 +8,11 @@ The installer links and copies the generated dist/ of this checkout, so the suit
 from the source (tools/build.py) before the first test.
 """
 import contextlib
+import datetime
+import errno
 import importlib.util
 import io
+import itertools
 import json
 import os
 import pathlib
@@ -113,6 +116,9 @@ class SetupTest(unittest.TestCase):
                         DDL_GATE_STATE_DIR=str(self.state), DDL_GATE_GRANT_DIR=str(self.grants), TMPDIR=str(self.base),
                         XDG_CONFIG_HOME=str(self.home / ".config"), XDG_CACHE_HOME=str(self.home / ".cache"),
                         XDG_STATE_HOME=str(self.home / ".local/state"))
+        # A worker the runner started carries the mark of its item, and a gate that reads it starts without the
+        # notebook: the installed gate under test is nobody's worker, whoever runs this suite.
+        self.env.pop("DDL_RUNNER_ITEM", None)
         # DDL installs no Codex rule, so nothing runs the Codex executable: a stand-in on PATH logs any call.
         self.fake_bin = self.base / "bin"
         self.fake_bin.mkdir()
@@ -209,14 +215,28 @@ class SetupTest(unittest.TestCase):
                 if "ddl_gate.py" not in hook.get("command", ""):
                     continue
                 matched += 1
-                proc = subprocess.run(hook["command"], shell=True, input=json.dumps(payload), env=env,
-                                      cwd=cwd, capture_output=True, text=True, timeout=10)
-                self.assertEqual(proc.returncode, 0, proc.stderr)
-                self.assertEqual(proc.stderr, "")
-                if proc.stdout.strip():
-                    outputs.append(json.loads(proc.stdout))
+                output = self.decided(hook["command"], payload, env, cwd)
+                if output is not None:
+                    outputs.append(output)
         self.assertEqual(matched, 1, f"{event}: expected exactly one matching DDL hook for {value!r}")
         return outputs
+
+    def decided(self, command, payload, env, cwd, tries=5):
+        """What the hook `command` answers (None: nothing), with a host's own time for it. An answer that says only
+        that the time was up, or none in that time, tells nothing of the wiring: the call is sent again, and a test
+        that got no other answer fails for that."""
+        for _ in range(tries):
+            try:
+                proc = subprocess.run(command, shell=True, input=json.dumps(payload), env=env,
+                                      cwd=cwd, capture_output=True, text=True, timeout=10)
+            except subprocess.TimeoutExpired:
+                continue
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stderr, "")
+            output = json.loads(proc.stdout) if proc.stdout.strip() else None
+            if not ddl_setup.out_of_time(output):
+                return output
+        self.fail(f"the machine was too busy: the hook ran out of time {tries} times")
 
     def payload(self, runtime, project, transcript, **fields):
         data = {"session_id": "setup-" + runtime, "turn_id": "turn-1", "transcript_path": str(transcript),
@@ -442,7 +462,8 @@ class SetupTest(unittest.TestCase):
                                          cwd=str(project), env=self.env, capture_output=True, encoding="utf-8", timeout=60)
                           for name in ("ddl_gate.py", "ddl_run.py")]  # the Run words of the copy, through either entry
                 self.assertEqual([(proc.returncode, proc.stderr) for proc in counts], [(0, "")] * 2)
-                self.assertEqual((len(counts[0].stdout.splitlines()), counts[0].stdout), (4, counts[1].stdout))
+                late = '"kind":"late"' in (project / ".ddl/events.jsonl").read_text(encoding="utf-8")  # a line more tells of it
+                self.assertEqual((len(counts[0].stdout.splitlines()), counts[0].stdout), (4 + late, counts[1].stdout))
                 self.assertEqual(sorted(path.name for path in hooks.iterdir()), sorted(HOOK_FILES))  # no __pycache__
                 transcript = self.base / (runtime + "-transcript.jsonl")
                 data = self.payload(runtime, nested, transcript, source="resume")
@@ -989,10 +1010,11 @@ class SetupTest(unittest.TestCase):
 
     def test_project_copy_backs_up_a_differing_file_once_before_replacing_it(self):
         project = self.base / "project"
-        files = {runtime: project / rt["project_settings"] for runtime, rt in RUNTIMES.items()}
+        copies = {"claude": ".claude/agents/worker.md", "codex": ".codex/agents/worker.toml"}
+        files = {runtime: project / name for runtime, name in copies.items()}
         for path in files.values():
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text('{"the project": "own settings"}\n')
+            path.write_text('the project\'s own\n')
 
         def snapshot():
             return {path: path.read_bytes() for path in project.rglob("*") if path.is_file()}
@@ -1012,18 +1034,18 @@ class SetupTest(unittest.TestCase):
             with self.subTest(runtime=runtime):
                 backup = path.with_name(path.name + ".ddl-backup")
                 self.assertIn(line(path, f"old file backed up as {backup.name}"), out)
-                self.assertEqual(backup.read_text(), '{"the project": "own settings"}\n')
-                self.assertEqual(path.read_bytes(), (ROOT / RUNTIMES[runtime]["dist"] / RUNTIMES[runtime]["settings"]).read_bytes())
+                self.assertEqual(backup.read_text(), 'the project\'s own\n')
+                self.assertEqual(path.read_bytes(), (ROOT / "dist" / runtime / copies[runtime]).read_bytes())
         # A later run replaces another difference and leaves the first backup as it is.
         for path in files.values():
-            path.write_text('{"the project": "changed again"}\n')
+            path.write_text('changed again\n')
         out = self.cli("install", "--project", str(project))
         for runtime, path in files.items():
             with self.subTest(runtime=runtime):
                 backup = path.with_name(path.name + ".ddl-backup")
                 self.assertIn(line(path, f"old file replaced; the earlier backup {backup.name} stays as it is"), out)
-                self.assertEqual(backup.read_text(), '{"the project": "own settings"}\n')
-                self.assertEqual(path.read_bytes(), (ROOT / RUNTIMES[runtime]["dist"] / RUNTIMES[runtime]["settings"]).read_bytes())
+                self.assertEqual(backup.read_text(), 'the project\'s own\n')
+                self.assertEqual(path.read_bytes(), (ROOT / "dist" / runtime / copies[runtime]).read_bytes())
 
     def test_project_copy_stops_when_a_backup_name_is_a_directory(self):
         project = self.base / "project"
@@ -1060,6 +1082,623 @@ class SetupTest(unittest.TestCase):
         self.assertFalse((self.home / ".claude").exists())  # no link, copy or settings of the other host either
         self.assertEqual(sorted(str(found.relative_to(self.home)) for found in self.home.rglob("*")),
                          [".codex", ".codex/hooks.json", ".codex/hooks.json.ddl-backup"])
+
+    # ---- taking DDL out of a project, and what install and uninstall say about it ----
+
+    def used_project(self):
+        """A project with files of the person's own, before any copy of DDL's: (its real path, its files' bytes)."""
+        project = pathlib.Path(os.path.realpath(self.base)) / "a project"
+        for name, text in {"CLAUDE.md": "# Mine\n", ".claude/CLAUDE.md": "# Mine too\n\n→ DDL-PROTOCOL\n",
+                           "AGENTS.md": "# Mine as well\n\n→ DDL-PROTOCOL\n", "design.md": "# The notebook\n",
+                           "design-history.md": "# The history\n", ".ddl/events/one.jsonl": "{}\n",
+                           ".claude/skills/custom/SKILL.md": "my own skill\n", "src/app.py": "print()\n"}.items():
+            path = project / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        return project, self.files_of(project)
+
+    def files_of(self, top):
+        return {str(path.relative_to(top)): path.read_bytes() for path in top.rglob("*") if path.is_file()}
+
+    def folders_of(self, top):
+        return {str(path.relative_to(top)) for path in top.rglob("*") if path.is_dir()}
+
+    def copied(self, *runtimes):
+        """The paths below a project that `install --project` writes for these hosts, without the instruction files."""
+        trees = {"claude": (ROOT / "dist/claude/.claude", ".claude/"), "codex": (ROOT / "dist/codex", "")}
+        return {below + path.relative_to(top).as_posix() for top, below in map(trees.get, runtimes or trees)
+                for path in top.rglob("*") if path.is_file()} - {".claude/CLAUDE.md", "AGENTS.md"}
+
+    def test_uninstall_of_a_project_takes_out_every_untouched_copy_and_nothing_else(self):
+        project, own = self.used_project()
+        folders = self.folders_of(project)
+        for options in ([], ["--claude"], ["--codex"]):
+            with self.subTest(options=options):
+                self.assertEqual(self.run_main("install", "--project", str(project), *options)[0], 0)
+                installed = self.files_of(project)
+                copies = self.copied(*(option[2:] for option in options))
+                self.assertEqual(set(installed), set(own) | copies)
+                code, out = self.run_main("uninstall", "--project", str(project), *options, "--dry-run")
+                self.assertEqual((code, self.files_of(project)), (0, installed), out)
+                code, out = self.run_main("uninstall", "--project", str(project), *options)
+                self.assertEqual((code, self.files_of(project), self.folders_of(project)), (0, own, folders), out)
+                self.assertEqual({line for line in out.splitlines() if line.startswith("OK ")},
+                                 {f"OK        remove {project / name}" + (
+                                     " (only DDL entries were in it)" if name in (".claude/settings.json", ".codex/hooks.json")
+                                     else "") for name in copies})
+        # One host's copies go and the other's stay.
+        self.run_main("install", "--project", str(project))
+        self.assertEqual(self.run_main("uninstall", "--project", str(project), "--codex")[0], 0)
+        self.assertEqual(set(self.files_of(project)), set(own) | self.copied("claude"))
+        self.assertEqual(self.run_main("uninstall", "--project", str(project))[0], 0)
+        self.assertEqual(self.files_of(project), own)
+        self.assertEqual(list(self.home.iterdir()), [], "a project's removal reads and writes nothing at home")
+
+    def test_uninstall_of_a_project_says_what_stays_and_is_harmless_a_second_time(self):
+        project, own = self.used_project()
+        self.run_main("install", "--project", str(project))
+        for turn in ("first", "second"):
+            with self.subTest(turn=turn):
+                code, out = self.run_main("uninstall", "--project", str(project))
+                self.assertEqual((code, self.files_of(project)), (0, own), out)
+                self.assertIn("info      yours and left as they are: CLAUDE.md, .claude/CLAUDE.md, AGENTS.md, design.md, "
+                              "design-history.md, .ddl/\n", out)
+                self.assertIn("info      to end DDL here, delete the lines that begin with → DDL- and → Read the DDL protocol and what else speaks of DDL from "
+                              ".claude/CLAUDE.md and AGENTS.md (the whole file where it is only DDL's template)\n", out)
+                self.assertIn("info      .ddl/ holds DDL's records of this project and may hold work trees with unfinished "
+                              "work (.ddl/trees): look there before you delete it\n", out)
+                nothing = f"info      {project} holds nothing that install --project copied there\n"
+                (self.assertIn if turn == "second" else self.assertNotIn)(nothing, out)
+        # Of one host only that host's instruction files are named, and an install after an uninstall works.
+        out = self.run_main("uninstall", "--project", str(project), "--codex")[1]
+        self.assertIn("what else speaks of DDL from AGENTS.md (", out)
+        self.assertEqual(self.run_main("install", "--project", str(project))[0], 0)
+        self.assertEqual(set(self.files_of(project)), set(own) | self.copied())
+
+    def test_uninstall_of_a_project_without_ddl_says_so(self):
+        empty = pathlib.Path(os.path.realpath(self.base)) / "empty"
+        empty.mkdir()
+        code, out = self.run_main("uninstall", "--project", str(empty))
+        self.assertEqual((code, out), (0, f"== Claude Code in {empty}\n== Codex in {empty}\n"
+                                          f"info      {empty} holds nothing that install --project copied there\n"))
+        self.assertEqual(list(empty.iterdir()), [])
+
+    def test_uninstall_of_a_project_keeps_and_names_what_is_not_as_ddl_wrote_it(self):
+        project, own = self.used_project()
+        self.run_main("install", "--project", str(project))
+        kept = {}
+        for name in (".claude/agents/worker.md", ".claude/hooks/ddl_gate.py", ".codex/config.toml",
+                     ".agents/skills/draft/SKILL.md"):
+            kept[name] = (project / name).read_bytes() + b"# a line the person added\n"
+            (project / name).write_bytes(kept[name])
+        note = ".claude/skills/ddl-protocol/my-note.md"  # in DDL's own folder, and no file of DDL's
+        kept[note] = b"mine\n"
+        (project / note).write_bytes(kept[note])
+        backup = ".codex/agents/worker.toml.ddl-backup"
+        kept[backup] = b"the file DDL replaced\n"
+        (project / backup).write_bytes(kept[backup])
+        linked = project / ".codex/agents/explorer.toml"
+        linked.unlink()
+        linked.symlink_to(project / "src/app.py")
+        folder = project / ".claude/agents/explorer.md"  # a directory in a copy's place
+        folder.unlink()
+        folder.mkdir()
+        for options in (["--dry-run"], [], []):  # the last: a second run finds the same and changes nothing
+            code, out = self.run_main("uninstall", "--project", str(project), *options)
+            self.assertEqual(code, 0, out)
+            for name in (".claude/agents/worker.md", ".claude/hooks/ddl_gate.py", ".codex/config.toml",
+                         ".agents/skills/draft/SKILL.md"):
+                self.assertIn(f"info      {project / name} differs from the file this DDL writes (changed here, or from "
+                              "another DDL version); left in place (delete it by hand if you did not change it)\n", out)
+            self.assertIn(f"info      {project / '.claude/skills/ddl-protocol'} also holds my-note.md, which this DDL does "
+                          "not write; left in place\n", out)
+            self.assertIn(f"info      {project / backup} is what stood there before DDL replaced it (yours, or an older "
+                          "DDL's); left in place (rename it to worker.toml to have it back)\n", out)
+            self.assertIn(f"info      {linked} is a link, not DDL's copy; left in place\n", out)
+            self.assertIn(f"info      {folder} is no file that can be read, so nothing says it is DDL's; left in place\n", out)
+            self.assertNotIn("holds nothing that install --project copied", out)
+        self.assertTrue(linked.is_symlink())
+        linked.unlink()
+        self.assertEqual(self.files_of(project), {**own, **kept})
+
+    def test_uninstall_of_a_project_takes_only_ddls_entries_out_of_its_settings(self):
+        project, own = self.used_project()
+        mine = {"matcher": "Read", "hooks": [{"type": "command", "command": "echo mine"}]}
+        self.run_main("install", "--project", str(project))
+        for rt in RUNTIMES.values():
+            path = project / rt["project_settings"]
+            settings = json.loads(path.read_text())
+            settings["hooks"]["PreToolUse"].insert(0, mine)
+            settings["permissions"] = {"allow": ["Bash(ls *)"]}
+            settings.setdefault("env", {})["MINE"] = "kept"
+            path.write_text(json.dumps(settings))
+        code, out = self.run_main("uninstall", "--project", str(project))
+        self.assertEqual(code, 0, out)
+        for rt in RUNTIMES.values():
+            path = project / rt["project_settings"]
+            self.assertIn(f"OK        unmerge {path}\n", out)
+            self.assertEqual(json.loads(path.read_text()), {"hooks": {"PreToolUse": [mine]}, "env": {"MINE": "kept"},
+                                                            "permissions": {"allow": ["Bash(ls *)"]}})
+        self.assertEqual(set(self.files_of(project)), set(own) | {".claude/settings.json", ".codex/hooks.json"})
+
+    def test_settings_ddl_was_never_wired_into_stay_as_they_are(self):
+        """DDL is installed for Codex alone, and the person's Claude settings hold the very values DDL would write there:
+        no uninstall takes them, with the hosts named or not, at home or in a project."""
+        for place in ("home", "project"):
+            project, _ = self.used_project()
+            where = ("--project", str(project)) if place == "project" else ()
+            self.run_main("install", "--codex", *where)
+            rt = RUNTIMES["claude"]
+            path = project / rt["project_settings"] if place == "project" else self.home / rt["home"] / rt["settings"]
+            written = json.loads((ROOT / "hosts/claude/settings.json").read_text())
+            for text in (json.dumps({"attribution": written["attribution"]}),
+                         json.dumps({key: value for key, value in written.items() if key != "hooks"})):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+                for step in (("uninstall", "--dry-run", *where), ("uninstall", *where)):
+                    with self.subTest(place=place, step=step, text=text[:30]):
+                        code, out = self.run_main(*step)
+                        self.assertEqual((code, path.read_text()), (0, text), out)
+                self.run_main("install", "--codex", *where)
+            path.unlink()
+
+    def test_a_value_the_person_had_before_ddl_stays_when_ddl_goes(self):
+        """The person's settings held a value DDL writes too before DDL came: it stays when DDL goes, after one install or
+        two, while the rest of DDL's goes, and so each time DDL comes and goes again, by what the file held right before.
+        A backup that holds DDL's hooks says nothing about whose a value was."""
+        written = json.loads((ROOT / "hosts/claude/settings.json").read_text())
+        name, value = next(iter(written["attribution"].items()))
+        mine = {"attribution": {name: value}, "theme": "dark"}
+        for place in ("home", "project"):
+            for wired in (False, True):
+                project, _ = self.used_project()
+                where = ("--project", str(project)) if place == "project" else ("--claude",)
+                rt = RUNTIMES["claude"]
+                path = project / rt["project_settings"] if place == "project" else self.home / rt["home"] / rt["settings"]
+                backup = path.with_name(path.name + ".ddl-backup")
+                for kept in path.parent.glob(path.name + ".ddl-backup*"):
+                    kept.unlink()
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(mine))
+                with self.subTest(place=place, wired=wired):
+                    for _ in range(2):
+                        self.assertEqual(self.run_main("install", *where)[0], 0)
+                    self.assertEqual(json.loads(backup.read_text()), mine)
+                    if wired:
+                        backup.write_text(path.read_text())
+                    code, out = self.run_main("uninstall", *where)
+                    self.assertEqual((code, json.loads(path.read_text())), (0, {"theme": "dark"} if wired else mine), out)
+                    self.assertEqual(f" keeps attribution.{name}: " in out, not wired, out)
+                    if wired:
+                        continue
+                    # DDL comes back after the person changed the file: its newest state before DDL tells, not its first.
+                    for count, theirs in ((2, {"theme": "dark"}), (3, mine), (3, mine)):
+                        path.write_text(json.dumps(theirs))
+                        for step in ("install", "install", "uninstall"):
+                            code, out = self.run_main(step, *where)
+                            self.assertEqual(code, 0, out)
+                        self.assertEqual(json.loads(path.read_text()), theirs)
+                        self.assertEqual(len(list(path.parent.glob(path.name + ".ddl-backup*"))), count)
+                    path.with_name(backup.name + "-2").unlink()  # a number that is gone changes nothing of their order
+                    for theirs in ({"theme": "light"}, mine, None, mine):
+                        if theirs is mine:
+                            backup.unlink(missing_ok=True)  # nor does the first one
+                        path.write_text(json.dumps(theirs)) if theirs else path.unlink()
+                        self.assertEqual([self.run_main(step, *where)[0] for step in ("install", "uninstall")], [0, 0])
+                        self.assertEqual(json.loads(path.read_text()) if path.exists() else None, theirs)
+                    self.assertEqual(json.loads(backup.read_text()), mine)
+
+    def test_a_hook_the_person_wrote_into_ddls_own_group_stays(self):
+        """A group that holds DDL's command and the person's own loses DDL's alone, with its matcher and the rest of it kept:
+        when DDL is installed again at home, and when it is taken out of the home or a project. (Installing into a project
+        again writes its settings file anew, with the first version kept beside it.)"""
+        mine = {"type": "command", "command": "echo mine", "timeout": 3}
+        for place in ("home", "project"):
+            project, _ = self.used_project()
+            where = ("--project", str(project)) if place == "project" else ("--claude", "--codex")
+            self.run_main("install", *where)
+            paths = [project / rt["project_settings"] if place == "project" else self.home / rt["home"] / rt["settings"]
+                     for rt in RUNTIMES.values()]
+            for path in paths:
+                settings = json.loads(path.read_text())
+                group = settings["hooks"]["PreToolUse"][0]
+                group["hooks"].append(mine)
+                group["note"] = "mine"
+                path.write_text(json.dumps(settings))
+            for step, count in ((("install", 1), ("install", 1)) if place == "home" else ()) + (("uninstall", 0),):
+                code, out = self.run_main(step, *where)
+                self.assertEqual(code, 0, out)
+                for path in paths:
+                    with self.subTest(place=place, step=step, path=path.name):
+                        groups = json.loads(path.read_text())["hooks"]["PreToolUse"]
+                        self.assertEqual([g["hooks"] for g in groups if g.get("note") == "mine"], [[mine]])
+                        self.assertEqual(sum("ddl_gate.py" in json.dumps(g) for g in groups), count)
+
+    # The four ways DDL's hooks leave a settings file.
+    WAYS = (("home", "install"), ("project", "install"), ("home", "uninstall"), ("project", "uninstall"))
+
+    def installed_anew(self, place):
+        """DDL installed at home or into a project where nothing of it was: (the options that name the place, the
+        directory its files are in, {runtime: its settings file})."""
+        project = pathlib.Path(os.path.realpath(self.base)) / "a project"
+        for old in (project, self.home / ".claude", self.home / ".codex"):
+            shutil.rmtree(old, ignore_errors=True)
+        self.used_project()
+        where = ("--project", str(project)) if place == "project" else ("--claude", "--codex")
+        code, out = self.run_main("install", *where)
+        self.assertEqual(code, 0, out)
+        return where, project if place == "project" else self.home, {
+            runtime: project / rt["project_settings"] if place == "project" else self.settings_path(runtime)
+            for runtime, rt in RUNTIMES.items()}
+
+    def add_hook(self, path, hook, event="PreToolUse"):
+        """Write one more hook, in a group of its own, into a settings file."""
+        settings = json.loads(path.read_text())
+        settings["hooks"].setdefault(event, []).insert(0, {"matcher": "Bash", "hooks": [hook]})
+        path.write_text(json.dumps(settings))
+
+    def kept_line(self, path, backup, events="PreToolUse"):
+        """The line that says a settings file was kept before a hook went that DDL does not write."""
+        shown = [f"~/{at.relative_to(self.home)}" if self.home in at.parents else str(at) for at in (path, backup)]
+        return (f"info      {shown[0]} is kept as it was in {shown[1]}; removed from it: hooks that name ddl_gate.py and that "
+                f"this DDL does not write (yours, or an older DDL's), under {events}\n")
+
+    # Hooks that name the gate and that this DDL does not write: nothing in them says whose they are.
+    STRANGERS = {"the person's": {"type": "command", "command": "python3 tools/my_check.py tools/ddl_gate.py --token s3cret"},
+                 "an older DDL's": {"type": "command", "command": "python3 /old/s3cret/ddl_gate.py pre-tool-use"}}
+
+    def test_a_hook_that_names_the_gate_and_is_not_ddls_goes_with_a_backup_and_one_line(self):
+        """It may be an older DDL's, whose gate is gone, so it goes; the file as it was stays beside it, and the line says
+        where without the command's text, which may hold a secret. A dry run says the same and writes nothing."""
+        for (place, step), (whose, hook) in itertools.product(self.WAYS, self.STRANGERS.items()):
+            where, top, paths = self.installed_anew(place)
+            for path in paths.values():
+                self.add_hook(path, hook)
+                if whose == "the person's":  # beside something that stays in the file, and twice under another event
+                    self.add_hook(path, {"type": "command", "command": "echo mine"})
+                    self.add_hook(path, hook, "Stop")
+                    self.add_hook(path, dict(hook, timeout=3), "Stop")
+                path.chmod(0o600)
+            before = self.files_of(top)
+            dry_code, dry = self.run_main(step, *where, "--dry-run")
+            self.assertEqual((dry_code, self.files_of(top)), (0, before), dry)
+            code, out = self.run_main(step, *where)
+            self.assertEqual(code, 0, out)
+            for runtime, path in paths.items():
+                with self.subTest(place=place, step=step, whose=whose, runtime=runtime):
+                    # An install keeps the first backup in any case; taking out leaves that name to the next install.
+                    backup = path.with_name(path.name + (".ddl-backup" if step == "install" else ".ddl-backup-2"))
+                    line = self.kept_line(path, backup, "PreToolUse, Stop (2)" if whose == "the person's" else "PreToolUse")
+                    self.assertEqual((dry.count(line), out.count(line)), (1, 1), out)
+                    self.assertEqual(backup.read_bytes(), before[str(path.relative_to(top))])
+                    self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
+                    self.assertEqual([found.name for found in path.parent.glob("*.ddl-backup*")], [backup.name])
+                    now = path.read_text() if path.exists() else ""
+                    self.assertNotIn("s3cret", now)
+                    self.assertEqual("echo mine" in now, whose == "the person's")
+            self.assertEqual(out.count(" is kept as it was in "), 2, out)
+            self.assertNotIn("s3cret", dry + out)
+
+    def test_ddls_own_hooks_go_without_a_backup_or_a_word_more(self):
+        """Also where they name another interpreter, as an earlier install under another Python wrote them."""
+        for place, step in self.WAYS:
+            where, top, paths = self.installed_anew(place)
+            for path in paths.values():
+                settings = json.loads(path.read_text())
+                for groups in settings["hooks"].values():
+                    for hook in (hook for group in groups for hook in group["hooks"]):
+                        hook["command"] = "/another/python3 " + ddl_setup.command_interpreter(hook["command"])[1]
+                path.write_text(json.dumps(settings))
+                self.add_hook(path, {"type": "command", "command": "echo mine"})
+            before = self.files_of(top)
+            code, out = self.run_main(step, *where)
+            self.assertEqual(code, 0, out)
+            self.assertNotIn(".ddl-backup", out)
+            for runtime, path in paths.items():
+                with self.subTest(place=place, step=step, runtime=runtime):
+                    self.assertNotIn("/another/python3", path.read_text())
+                    # The first change by an install is kept, as it always was, and without a line; taking out keeps none.
+                    kept = {found.name: found.read_bytes() for found in path.parent.glob("*.ddl-backup*")}
+                    first = {path.name + ".ddl-backup": before[str(path.relative_to(top))]}
+                    self.assertEqual(kept, first if step == "install" else {})
+
+    def test_a_backup_made_earlier_is_never_written_over_by_the_next_one(self):
+        for place, step in self.WAYS:
+            where, top, paths = self.installed_anew(place)
+            for path in paths.values():
+                self.add_hook(path, self.STRANGERS["the person's"])
+                path.with_name(path.name + ".ddl-backup").write_text("the first\n")
+                path.with_name(path.name + ".ddl-backup-2").write_text("the second\n")
+            before = self.files_of(top)
+            code, out = self.run_main(step, *where)
+            self.assertEqual(code, 0, out)
+            for runtime, path in paths.items():
+                with self.subTest(place=place, step=step, runtime=runtime):
+                    kept = {found.name[len(path.name):]: found.read_bytes() for found in path.parent.glob("*.ddl-backup*")}
+                    self.assertEqual(kept, {".ddl-backup": b"the first\n", ".ddl-backup-2": b"the second\n",
+                                            ".ddl-backup-3": before[str(path.relative_to(top))]})
+                    self.assertIn(self.kept_line(path, path.with_name(path.name + ".ddl-backup-3")), out)
+                    if (place, step) == ("project", "uninstall"):  # what stays in a project is named, each file once
+                        for name, count in ((".ddl-backup", 1), (".ddl-backup-2", 1), (".ddl-backup-3", 0)):
+                            self.assertEqual(out.count(f"info      {path}{name} is what stood there before"), count, out)
+
+    def test_settings_stay_as_they_are_where_the_backup_cannot_be_written(self):
+        """With the reason, exit 1 and nothing half written; the other host goes on. Where DDL is being taken out, the gate
+        stays too: settings that name a gate which is gone would stop every tool call."""
+        stat = shutil.copystat  # the last step of a backup: what was written before it is there
+
+        def full(source, target, **options):
+            if ".ddl-backup" not in str(target) or pathlib.Path(source).name != "settings.json":
+                return stat(source, target, **options)
+            if os.path.exists(target) and not target.name.endswith(".ddl-backup"):  # only the person reads it till now
+                self.assertEqual(os.stat(target).st_mode & 0o777, 0o600)
+            raise OSError(errno.ENOSPC, "No space left on device", str(target))
+
+        for place, step in self.WAYS:
+            where, top, paths = self.installed_anew(place)
+            for path in paths.values():
+                self.add_hook(path, self.STRANGERS["the person's"])
+            before = self.files_of(paths["claude"].parent)
+            with mock.patch.object(ddl_setup.shutil, "copystat", full):
+                code, out = self.run_main(step, *where)
+            with self.subTest(place=place, step=step):
+                self.assertEqual((code, self.files_of(paths["claude"].parent)), (1, before), out)
+                self.assertRegex(out, r"not OK    \S.*settings\.json is unchanged: its backup settings\.json\.ddl-backup(-2)? could "
+                                      r"not be written \(No space left on device\); (fragment not merged|nothing of Claude Code "
+                                      r"is removed( in this project)?)\n")
+                self.assertEqual(out.count(" is kept as it was in "), 1, out)
+                self.assertNotIn("my_check.py", paths["codex"].read_text() if paths["codex"].exists() else "")
+
+    def test_a_backup_is_never_written_over(self):
+        """Where the backups there were not all seen, or cannot be listed: the settings and each backup stay."""
+        for place, step in self.WAYS:
+            where, _, paths = self.installed_anew(place)
+            path = paths["claude"]
+            self.add_hook(path, self.STRANGERS["the person's"])
+            backups = [path.with_name(path.name + end) for end in (".ddl-backup", ".ddl-backup-2")]
+            for backup in backups:
+                backup.write_text("{}")
+            before = path.read_bytes()
+            for name, fault in (("unseen", mock.patch.object(ddl_setup, "later_backups", return_value=[])),
+                                ("unlisted", mock.patch.object(ddl_setup, "later_backups", side_effect=PermissionError(
+                                    errno.EACCES, "Permission denied", str(path.parent))))):
+                with fault:
+                    code, out = self.run_main(step, *where)
+                with self.subTest(place=place, step=step, fault=name):
+                    self.assertEqual((code, path.read_bytes(), [backup.read_text() for backup in backups]),
+                                     (1, before, ["{}", "{}"]), out)
+                    self.assertNotIn("Traceback", out)
+
+    def test_a_hook_that_names_the_gate_under_an_event_ddl_does_not_use_is_named_only_when_it_goes(self):
+        _, _, paths = self.installed_anew("home")
+        self.add_hook(paths["claude"], self.STRANGERS["the person's"], "OtherEvent")
+        code, out = self.run_main("install", "--claude")
+        self.assertEqual((code, " is kept as it was in " in out), (0, False), out)
+        self.assertIn("my_check.py", paths["claude"].read_text())
+        code, out = self.run_main("uninstall", "--claude")
+        self.assertEqual(code, 0, out)
+        self.assertIn(self.kept_line(paths["claude"], paths["claude"].with_name("settings.json.ddl-backup-2"), "OtherEvent"), out)
+
+    def test_installing_into_a_project_again_keeps_what_the_person_added_to_its_settings(self):
+        """Their hooks, a hook in DDL's own group, their permissions and values stay, however often DDL is installed again,
+        and DDL's own entries are there once. A file that cannot be read stops the copy before anything is written."""
+        project, _ = self.used_project()
+        self.run_main("install", "--project", str(project))
+        mine = {"type": "command", "command": "echo mine"}
+        paths = [project / rt["project_settings"] for rt in RUNTIMES.values()]
+        fresh = [json.loads(path.read_text()) for path in paths]
+        for path in paths:
+            settings = json.loads(path.read_text())
+            settings["hooks"]["PreToolUse"].insert(0, {"matcher": "Read", "hooks": [mine]})
+            settings["hooks"]["Stop"][0]["hooks"].append(mine)
+            settings["permissions"] = {"allow": ["Bash(ls *)"]}
+            settings.setdefault("env", {})["MINE"] = "kept"
+            path.write_text(json.dumps(settings))
+        for time in ("first", "second"):
+            code, out = self.run_main("install", "--project", str(project))
+            self.assertEqual(code, 0, out)
+            for path, before in zip(paths, fresh):
+                with self.subTest(time=time, path=path.name):
+                    now = json.loads(path.read_text())
+                    self.assertEqual((now["permissions"], now["env"]["MINE"]), ({"allow": ["Bash(ls *)"]}, "kept"))
+                    self.assertEqual(json.dumps(now["hooks"]).count("echo mine"), 2)
+                    for event, groups in before["hooks"].items():
+                        self.assertEqual([g for g in now["hooks"][event] if "ddl_gate.py" in json.dumps(g)], groups)
+        for path in paths:
+            path.write_text(path.read_text() + "}")
+        held = self.files_of(project)
+        code, out = self.run_main("install", "--project", str(project))
+        self.assertEqual((code, self.files_of(project)), (1, held), out)
+        self.assertRegex(out, f"not OK    {re.escape(str(paths[0]))} is not valid JSON .*; nothing is copied into this project\n")
+        paths[1].unlink()
+        paths[0].write_text('{"hooks": "none", "env": {"MINE": "kept"}}')
+        held = self.files_of(project)
+        code, out = self.run_main("install", "--project", str(project))
+        self.assertEqual((code, self.files_of(project)), (1, held), out)
+        self.assertIn(f"not OK    {paths[0]} is not shaped as DDL needs it (hooks is a string, not an object); nothing is copied "
+                      "into this project\n", out)
+
+    def test_uninstall_of_a_project_leaves_a_host_whole_whose_wiring_it_cannot_take_out(self):
+        """Hooks that name a gate which is gone would stop every tool call there: such a host keeps its files too."""
+        project, own = self.used_project()
+        self.run_main("install", "--project", str(project))
+        settings = project / ".claude/settings.json"
+        settings.write_text(settings.read_text() + "}")
+        installed = self.files_of(project)
+        code, out = self.run_main("uninstall", "--project", str(project))
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, f"not OK    {re.escape(str(settings))} is not valid JSON .*; nothing of Claude Code is removed "
+                              "in this project\n")
+        self.assertEqual(self.files_of(project), {name: data for name, data in installed.items()
+                                                  if name in own or name in self.copied("claude")})
+        # Settings reached through a link may be another project's too.
+        shared = self.base / "shared"
+        shutil.copytree(ROOT / "dist/claude/.claude", shared)
+        there = self.files_of(shared)
+        other = pathlib.Path(os.path.realpath(self.base)) / "other"
+        other.mkdir()
+        (other / ".claude").symlink_to(shared)
+        code, out = self.run_main("uninstall", "--project", str(other), "--claude")
+        self.assertEqual((code, self.files_of(shared)), (1, there), out)
+        self.assertIn(f"not OK    {other / '.claude/settings.json'} is reached through the link {other / '.claude'}, which "
+                      "others may use too; nothing of Claude Code is removed in this project\n", out)
+
+    def test_uninstall_of_a_project_never_removes_behind_a_link(self):
+        project, _ = self.used_project()
+        self.run_main("install", "--project", str(project), "--codex")
+        shared = self.base / "shared skills"
+        (project / ".agents/skills").rename(shared)
+        (project / ".agents/skills").symlink_to(shared)
+        there = self.files_of(shared)
+        code, out = self.run_main("uninstall", "--project", str(project), "--codex")
+        self.assertEqual((code, self.files_of(shared)), (0, there), out)
+        self.assertEqual(out.count(f"info      {project / '.agents/skills'} is a link; what is behind it is left in place\n"), 1)
+        self.assertFalse((project / ".codex").exists())
+        self.assertTrue((project / ".agents/skills").is_symlink())
+
+    def test_uninstall_of_a_project_refuses_the_home_directory_an_empty_name_and_no_directory(self):
+        self.install()
+        installed = sorted(str(path) for path in self.home.rglob("*"))
+        run = [sys.executable, "-I", str(SETUP)]
+        for words, code, said in (
+                (["uninstall", "--project", str(self.home)], 1,
+                 "is your home directory, not a project; to take DDL out there, run uninstall without --project"),
+                (["uninstall", "--project", str(self.base / "nowhere")], 1, "nowhere: not a directory"),
+                (["uninstall", "--project", ""], 2, "--project needs a directory"),
+                (["doctor", "--project", str(self.base)], 2, "--project applies to install and uninstall only")):
+            with self.subTest(words=words):
+                proc = subprocess.run([*run, *words], env=self.env, cwd=self.base, capture_output=True, text=True, timeout=60)
+                self.assertEqual((proc.returncode, said in proc.stderr), (code, True), proc.stdout + proc.stderr)
+                self.assertEqual(sorted(str(path) for path in self.home.rglob("*")), installed)
+
+    def test_uninstall_of_a_project_names_what_only_another_version_wrote(self):
+        project, _ = self.used_project()
+        self.run_main("install", "--project", str(project), "--codex")
+        older = {".codex/hooks/RELEASE": "v1\n", ".codex/rules/ddl.rules": "# DDL adapter for Codex: command rules\n"}
+        for name, text in older.items():
+            (project / name).parent.mkdir(exist_ok=True)
+            (project / name).write_text(text)
+        settings = project / ".codex/hooks.json"
+        settings.write_text(json.dumps(dict(json.loads(settings.read_text()), description="DDL adapter, an older one")))
+        build = ddl_setup.build_module()
+        with mock.patch.object(build, "newest_release", return_value=None), \
+                mock.patch.object(build, "write", side_effect=AssertionError("uninstall builds no dist/")):
+            code, out = self.run_main("uninstall", "--project", str(project), "--codex")
+        self.assertEqual((code, {name: (project / name).read_text() for name in older}), (0, older), out)
+        for name in older:
+            self.assertIn(f"info      {project / name} is no file this DDL writes (yours, or from another DDL version); left "
+                          "in place (delete it by hand if it is not yours)\n", out)
+        self.assertIn(f"OK        unmerge {settings} (only a description is left in it: delete the file if that is not yours)\n",
+                      out)
+        self.assertEqual(json.loads(settings.read_text()), {"description": "DDL adapter, an older one"})
+
+    def uninstall_line(self, out):
+        """The words of the one command install prints for taking DDL out."""
+        lines = [line for line in out.splitlines() if line.startswith("info      to take DDL out: ")]
+        self.assertEqual(len(lines), 1, out)
+        return shlex.split(lines[0].partition(": ")[2])
+
+    def test_install_says_how_to_take_ddl_out_and_the_command_works(self):
+        project, own = self.used_project()
+        script = str(ROOT / "bin/uninstall.sh")
+        for options, words in ((["--claude", "--codex"], ["--claude", "--codex"]), (["--codex"], ["--codex"]),
+                               (["--project", str(project)], ["--project", str(project), "--claude", "--codex"]),
+                               (["--project", str(project), "--claude"], ["--project", str(project), "--claude"])):
+            with self.subTest(options=options):
+                code, out = self.run_main("install", *options)
+                self.assertEqual(code, 0, out)
+                command = self.uninstall_line(out)
+                self.assertEqual(command, ["bash", script, *words])
+                proc = subprocess.run(command, env=self.env, cwd=self.base, capture_output=True, text=True, timeout=60)
+                self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+                self.assertEqual(self.files_of(project), own)
+                self.assertEqual([path for path in self.home.rglob("*") if path.is_symlink() or path.is_file()], [])
+
+    WHAT_DDL_IS = "Design-Doc Loop (DDL) is a way for people and AI to shape a better experience together."
+
+    def test_install_ends_with_what_ddl_is_and_what_to_type_next(self):
+        project, _ = self.used_project()
+        claude, codex = "Next: open {} in Claude Code and type /ddl", "Next: open {} in Codex and type $ddl"
+        (self.home / ".codex").mkdir()  # the one host there is, where none is named
+        for options, place, hosts in (([], "your project", [codex]), (["--claude"], "your project", [claude]),
+                                      (["--claude", "--codex"], "your project", [claude, codex]),
+                                      (["--project", str(project)], project, [claude, codex]),
+                                      (["--project", str(project), "--codex"], project, [codex])):
+            with self.subTest(options=options):
+                code, out = self.run_main("install", *options)
+                self.assertEqual(code, 0, out)
+                last = ["", self.WHAT_DDL_IS, *(line.format(place) for line in hosts)]
+                lines = out.splitlines()
+                self.assertEqual(lines[-len(last):], last)
+                self.assertTrue(lines[-len(last) - 1].startswith("info      to take DDL out: "), out)
+        for runtime in RUNTIMES:  # the sentence each host's instruction file opens with, word for word
+            self.assertIn(f"\n{self.WHAT_DDL_IS} ", (ROOT / "hosts" / runtime / "guidance.md").read_text(encoding="utf-8"))
+
+    def test_a_dry_run_and_an_install_that_missed_something_say_no_next_step(self):
+        project, _ = self.used_project()
+
+        def ends(options, expected):
+            code, out = self.run_main("install", *options)
+            self.assertEqual(code, expected, out)
+            self.assertNotIn(self.WHAT_DDL_IS, out)
+            self.assertNotIn("Next: ", out)
+            return out.splitlines()[-1]
+
+        for options in (["--claude", "--codex"], ["--project", str(project)]):
+            with self.subTest(options=options):
+                self.assertTrue(ends([*options, "--dry-run"], 0).startswith("info      to take DDL out: "))
+        # A skill whose place holds something else of the person's: a not OK line, so no next step, though it exits 0.
+        own = self.home / ".claude/skills/ddl"
+        own.mkdir(parents=True)
+        self.assertTrue(ends(["--claude"], 0).startswith("info      to take DDL out: "))
+        self.assertIn("not OK    ~/.claude/skills/ddl exists and is not a symlink",
+                      self.run_main("install", "--claude")[1])
+        own.rmdir()
+        self.assertIn(self.WHAT_DDL_IS, self.run_main("install", "--claude")[1])
+        # Stopped before anything is changed: the last line is the problem and what to do.
+        taken = project / ".codex/hooks.json.ddl-backup"
+        taken.mkdir(parents=True)
+        (project / ".codex/hooks.json").write_text('{"own": "hooks"}\n')
+        self.assertRegex(ends(["--project", str(project)], 1), r"^not OK    stopped: .* Move or remove it, then install again\.$")
+        self.write_settings("codex", {"own": "hooks"})
+        (self.home / ".codex/hooks.json.ddl-backup").mkdir()
+        self.assertRegex(ends(["--claude", "--codex"], 1), r"^not OK    stopped: .* Move or remove it, then install again\.$")
+        # One host whose settings cannot be read: the install exits 1, so neither host is told to go on.
+        self.settings_path("claude").parent.mkdir(exist_ok=True)
+        self.settings_path("claude").write_text("{")
+        ends(["--claude"], 1)
+
+    def test_install_names_the_settings_that_reach_every_project(self):
+        head = "info      settings in ~/.claude/settings.json that reach every project, also one without DDL: "
+        attribution = ["attribution.commit (commits carry no attribution line)",
+                       "attribution.pr (pull requests carry none)", "attribution.sessionUrl (no link to the session)"]
+        depth = "env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH (a worker starts no workers of its own)"
+        _, out = self.run_main("install", "--claude")
+        self.assertIn(head + ", ".join([depth, *attribution]) + "\n", out)
+        # A value of the person's own is kept, so it is not named as DDL's.
+        self.run_main("uninstall", "--claude")
+        self.write_settings("claude", {"env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "3"}, "attribution": {"pr": "by me"}})
+        _, out = self.run_main("install", "--claude")
+        self.assertIn(head + ", ".join([attribution[0], attribution[2]]) + "\n", out)
+        # Codex gets no such setting, and a project's copy reaches that project alone.
+        project, _ = self.used_project()
+        for options in (["--codex"], ["--project", str(project)]):
+            self.assertNotIn("reach every project", self.run_main("install", *options)[1])
+        # Every setting the adapter brings has its words.
+        fragment = json.loads((ROOT / "hosts/claude/settings.json").read_text())
+        self.assertEqual(set(ddl_setup.EVERY_PROJECT), {f"{part}.{name}" for part in ("env", "attribution")
+                                                        for name in fragment[part]})
+
+    def test_uninstall_at_home_says_what_stays_in_the_projects(self):
+        self.install()
+        for turn in ("first", "second"):
+            with self.subTest(turn=turn):
+                out = self.cli("uninstall", "--claude", "--codex")
+                self.assertEqual(out.splitlines()[-2:], [
+                    "info      not removed, in each project that used DDL: the lines that begin with → DDL- and → Read the DDL protocol in its instruction file "
+                    "(CLAUDE.md, .claude/CLAUDE.md or AGENTS.md), .ddl/, and what install --project copied there",
+                    f"info      in each such project run bash {shlex.quote(str(ROOT / 'bin/uninstall.sh'))} --project DIR: it "
+                    "removes the copies and names what to delete by hand (uninstall does not search for projects)"])
 
     def claude_probe_standin(self, body):
         """A stand-in for the installed Claude gate (body: its Python code after the payload is read): (base, settings)."""
@@ -1107,6 +1746,106 @@ class SetupTest(unittest.TestCase):
         self.assertIn("allow (inside the mandate)", self.in_home(
             ddl_setup.doctor_git_hooks, "claude", *self.claude_probe_standin(
                 f"if payload['tool_name'] == 'Edit':\n    {allow}else:\n    {deny}"), ddl_setup.Report())[1])
+
+    TOO_BUSY = "not checked: the machine was too busy, {} ran out of time; run doctor again when it is quieter"
+
+    def test_doctor_sends_a_probe_again_only_while_its_time_ran_out(self):
+        """A stand-in gate that says of its first calls only that its time was up: doctor sends that probe again and
+        judges the first real answer, and a machine too slow for any answer is not called a wrong wiring."""
+        gate = gate_module()
+        self.assertEqual((ddl_setup.LATE_REFUSED, ddl_setup.LATE_UNDONE), (gate.LATE_REFUSED, gate.LATE_UNDONE))
+        log = self.base / "probe-calls"
+        self.env["DDL_TEST_PROBE_LOG"] = str(log)
+        late, stays = ("deny", gate.LATE_REFUSED), ("deny", gate.LATE_REFUSED + gate.LATE_STAYS)
+        right, wrong = ("right", ""), ("allow", "DDL: something else")
+        for answers, calls, expected, said in (
+                ((late, right), 2, (5, 0), "deny (independent Git review)"),
+                ((late, stays, right), 3, (5, 0), "deny (independent Git review)"),
+                ((wrong, right), 1, (0, 5), "DDL: something else"),
+                ((late, wrong, right), 2, (0, 5), "DDL: something else"),
+                ((late,), 3, (0, 5), self.TOO_BUSY.format("3 tries"))):
+            with self.subTest(answers=answers):
+                log.write_text("")
+                base, settings = self.claude_probe_standin(
+                    "with open(os.environ['DDL_TEST_PROBE_LOG'], 'a+') as log:\n"
+                    "    log.write(payload['session_id'] + '\\n')\n    log.flush()\n    log.seek(0)\n"
+                    "    calls = log.read().split().count(payload['session_id'])\n"
+                    f"answers = {answers!r}\n"
+                    "value, reason = answers[min(calls, len(answers)) - 1]\n"
+                    "if value == 'right' and payload['tool_name'] == 'Edit':\n"
+                    f"    value, reason = 'allow', 'DDL: inside grant {ddl_setup.PROBE_GRANT} (edit)'\n"
+                    "elif value == 'right':\n    value, reason = 'deny', 'DDL Git review: none'\n"
+                    "print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': value,\n"
+                    "                                         'permissionDecisionReason': reason}}))\n")
+                report = ddl_setup.Report()
+                _, out = self.in_home(ddl_setup.doctor_git_hooks, "claude", base, settings, report)
+                self.assertEqual((report.ok, report.bad), expected, out)
+                self.assertEqual(sum(said in line for line in out.splitlines()), 4 if expected[0] else 5, out)
+                self.assertEqual(len(log.read_text().split()), 5 * calls)
+
+    def test_a_probe_that_hangs_is_tried_again_within_one_bound_for_the_whole_of_doctor(self):
+        base, _ = self.claude_probe_standin("")
+        hangs = {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command",
+                                                                      "command": "exec sleep 30 # ddl_gate.py"}]}]}}
+        report = ddl_setup.Report()
+        with mock.patch.object(ddl_setup, "PROBE_SECONDS", 0.2):
+            _, out = self.in_home(ddl_setup.doctor_git_hooks, "claude", base, hangs, report)
+        self.assertEqual((report.ok, report.bad), (0, 5), out)
+        self.assertEqual(sum(self.TOO_BUSY.format("3 tries") in line for line in out.splitlines()), 5, out)
+        # A hook the settings give longer has that long here too: Claude Code's own before a call has 30 seconds.
+        hangs["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"] = 1
+        with mock.patch.object(ddl_setup, "PROBE_SECONDS", 0.2), self.assertRaises(subprocess.TimeoutExpired) as ended:
+            ddl_setup.configured_hook_outputs(hangs, "PreToolUse", {"tool_name": "Edit"}, dict(os.environ), str(base))
+        self.assertEqual(ended.exception.timeout, 1)
+        # On a clock of the test's own, where every try takes as long as it may: the first tries take what they took
+        # before, all the others together a minute at most, and a probe left without its other tries says so.
+        now, sent = [0.0], []
+
+        def hang(*args):
+            sent.append(args)
+            now[0] += ddl_setup.PROBE_SECONDS
+            raise subprocess.TimeoutExpired("hook", ddl_setup.PROBE_SECONDS)
+        report = ddl_setup.Report()
+        with mock.patch.object(ddl_setup, "configured_hook_outputs", hang), \
+                mock.patch.object(ddl_setup.time, "monotonic", lambda: now[0]):
+            out = "".join(self.in_home(ddl_setup.doctor_git_hooks, key, base, hangs, report)[1] for key in RUNTIMES)
+        self.assertEqual((report.ok, report.bad), (0, 11), out)
+        self.assertEqual((ddl_setup.PROBE_SECONDS, now[0] - 11 * ddl_setup.PROBE_SECONDS), (10, 60))
+        self.assertIn(self.TOO_BUSY.format("1 try"), out.splitlines()[-1])
+
+    def test_doctor_never_ends_well_when_its_probes_got_no_answer(self):
+        self.install()
+        late = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                       "permissionDecisionReason": ddl_setup.LATE_REFUSED}}
+        with mock.patch.object(ddl_setup, "configured_hook_outputs", lambda *args: [late]):
+            code, lines = self.doctor("--claude")
+        bad = [line for line in lines if line.startswith("not OK")]
+        self.assertEqual((code, len(bad)), (1, 5), lines)
+        for line in bad:
+            self.assertTrue(line.endswith(self.TOO_BUSY.format("3 tries")), line)
+        self.assertRegex(lines[-1], r"^\d+ OK, 5 not OK$")
+        self.assertFalse([line for line in lines if "To tell DDL about this" in line], "a busy machine is nothing to report")
+
+    def test_a_dispatched_hook_whose_time_ran_out_is_sent_again(self):
+        """dispatch, which the tests of the wiring use, meets a stand-in hook as doctor's probes do."""
+        calls, hook = self.base / "dispatched", self.base / "ddl_gate.py"
+        config = {"hooks": {event: [{"hooks": [{"command": "python3 " + shlex.quote(str(hook))}]}]
+                            for event in ("PreToolUse", "Stop")}}
+        refused = {"hookSpecificOutput": {"permissionDecision": "deny", "permissionDecisionReason": ddl_setup.LATE_REFUSED}}
+        notice, real = {"systemMessage": ddl_setup.LATE_UNDONE}, {"systemMessage": "something else"}
+        for event, answers, expected in (("PreToolUse", (refused, real), [real]), ("Stop", (notice, notice, None), []),
+                                         ("Stop", (real, None), [real]), ("PreToolUse", (refused,), None)):
+            with self.subTest(event=event, answers=answers):
+                calls.write_text("")
+                hook.write_text("import json, sys\njson.load(sys.stdin)\n"
+                                f"with open({str(calls)!r}, 'a+') as log:\n    log.write('x')\n    log.flush()\n    log.seek(0)\n"
+                                f"    calls = len(log.read())\nanswers = {answers!r}\n"
+                                "answer = answers[min(calls, len(answers)) - 1]\nif answer:\n    print(json.dumps(answer))\n")
+                if expected is None:
+                    with self.assertRaisesRegex(self.failureException, "the machine was too busy"):
+                        self.dispatch(config, event, {}, self.base)
+                else:
+                    self.assertEqual(self.dispatch(config, event, {}, self.base), expected)
 
     def test_probe_grant_is_a_record_the_gate_reads_as_active(self):
         gate = gate_module()
@@ -1663,6 +2402,13 @@ class SetupTest(unittest.TestCase):
                 self.assertEqual(code, 1, out)
                 self.assertRegex(out, r"(?m)^not OK    .*Permission denied")
 
+    def test_the_price_line_asks_for_its_file_without_an_error_of_an_older_python(self):
+        """Before Python 3.14 Path.is_file raises where a directory may not be searched; doctor then ended in it."""
+        report = ddl_setup.Report()
+        with mock.patch.object(pathlib.Path, "is_file", side_effect=PermissionError(13, "Permission denied")):
+            _, out = self.in_home(ddl_setup.doctor_prices, ["claude", "codex"], report)
+        self.assertEqual((out, report.ok, report.bad), ("", 0, 0))
+
     def test_a_link_that_points_at_itself_is_a_line_not_a_traceback(self):
         self.install()
         link = self.home / ".claude/skills/draft"
@@ -1693,6 +2439,8 @@ class SetupTest(unittest.TestCase):
             whose text holds none of those characters once it is opened either."""
             self.assertEqual([char for char in "\r\t\x1b\u2028" if char in out], [])
             lines = out.splitlines()
+            if lines[-3:] == ["", self.WHAT_DDL_IS, "Next: open your project in Codex and type $ddl"]:
+                lines = lines[:-3]  # an install's last lines, which begin with no status word
             self.assertEqual([line for line in lines if not re.match(r"(OK|not OK|info) +\S|== |\(dry run|\d+ OK, |To tell "
                                                                      r"DDL about this, open \(nothing is sent until you "
                                                                      r"submit\): https://github\.com/", line)], [])
@@ -1727,6 +2475,10 @@ class SetupTest(unittest.TestCase):
         code, out = self.run_main("install", "--project", str(project), "--codex", "--dry-run")
         self.assertEqual(code, 0, out)
         self.assertIn(f"== Codex -> {os.path.realpath(self.base)}/project\\nOK        injected\\tx", results(out))
+        code, out = self.run_main("install", "--project", str(project), "--codex")
+        self.assertEqual((code, out.splitlines()[-2:]), (0, [
+            self.WHAT_DDL_IS,
+            f"Next: open {os.path.realpath(self.base)}/project\\nOK        injected\\tx in Codex and type $ddl"]))
 
     def test_no_printed_line_carries_the_text_of_a_rule(self):
         # Invented credentials, put together here so that no scanner of the repository takes one for real.
@@ -2215,6 +2967,64 @@ class SetupTest(unittest.TestCase):
         self.assertEqual((lines, report.bad), ([
             STARTUP, "info      start-up: the current directory is not a DDL project, so nothing is measured"], 0))
 
+    def long_start_report(self, scenes=60):
+        """A start report whose outline is over its limit, with this many scenes: (its line as the gate prints it within
+        the limit of its output, the same cut to that limit, the file the cut line names, where the whole now is)."""
+        with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
+            import ddl_run
+        report = dict(SIZES, startup=dict(SIZES["startup"], notebook=48001, userGuidance=1), limits=LIMITS, over=["notebook"],
+                      notebookScenes=[{"scene": f"E{n} 場面 " + "x" * 60, "bytes": 1000 + n} for n in range(1, scenes + 1)],
+                      notebookSections=[{"section": f"Section {n} " + "y" * 60, "bytes": 2000 + n} for n in range(1, scenes + 1)])
+        text, limit = json.dumps(report, ensure_ascii=False) + "\n", ddl_run.OUTPUT_LIMITS["context --startup"]
+        data, kept = text.encode("utf-8"), self.base / "kept.log"
+        kept.write_bytes(data)
+        saved = {"saved": str(kept), "bytes": len(data), "sha256": ddl_setup.hashlib.sha256(data).hexdigest()}
+        cut = json.dumps(ddl_run.cut_object(report, saved, limit), ensure_ascii=False) + "\n"
+        self.assertLessEqual(len(cut.encode("utf-8")), limit)
+        return text, cut, kept
+
+    def test_a_start_report_the_gate_cut_is_read_whole_from_the_file_it_names(self):
+        text, cut, kept = self.long_start_report()
+        self.assertNotIn("notebookScenes", json.loads(cut))
+        self.stand_in_gate(text)
+        whole, _ = self.startup()
+        self.assertIn(json.loads(text)["notebookScenes"][-1]["scene"], "\n".join(whole))
+        for named in (str(kept), os.path.relpath(kept)):  # in the ledger's own directory the gate names it from there
+            self.stand_in_gate(json.dumps(dict(json.loads(cut), saved=named)))
+            self.assertEqual(self.startup()[0], whole)
+
+    def assert_said_to_be_cut(self, cut, kept, why):
+        """Of the start report `cut`, whose whole in `kept` cannot be taken for the reason `why`, doctor says so in one
+        line and gives no count that reads like the whole report's. Under strict that line is one not OK more."""
+        self.stand_in_gate(cut)
+        for strict, word, counted, bad in ((False, "info      ", "not counted", 0), (True, "not OK    ", "counted", 2)):
+            lines, report = self.startup(strict)
+            self.assertEqual((lines[1][:10], lines[-2:], report.bad), ("over      ", [
+                f"{word}start-up check could not run: the start report was cut and its whole could not be read ({why}: "
+                f"{ddl_setup.pretty(kept)}), so what was left out is missing here (run doctor again)",
+                f"info      start-up: 1 over a limit in what the cut report holds ({counted})"], bad))
+            self.assertEqual(len(lines), 8, lines)  # the heading, the five materials and these two
+
+    def test_a_cut_start_report_whose_file_is_missing_is_said_to_be_cut(self):
+        _, cut, kept = self.long_start_report()
+        kept.unlink()
+        self.assert_said_to_be_cut(cut, kept, "No such file or directory")
+
+    def test_a_cut_start_report_whose_file_has_another_checksum_is_said_to_be_cut(self):
+        _, cut, kept = self.long_start_report()
+        kept.write_bytes(kept.read_bytes().replace(b"1001", b"1002"))
+        self.assert_said_to_be_cut(cut, kept, "its checksum differs")
+
+    def test_a_start_report_within_the_limit_of_its_output_is_read_as_printed(self):
+        text, _, kept = self.long_start_report(scenes=2)
+        kept.unlink()
+        self.stand_in_gate(text)
+        lines, report = self.startup(strict=True)
+        self.assertEqual((lines[2:4], lines[-1], report.bad), ([
+            f"info      notebook's outline by section: Section 1 {'y' * 60}: 2001 B; Section 2 {'y' * 60}: 2002 B",
+            "info      notebook's outline by scene: " + "; ".join(f"E{n} 場面 {'x' * 60}: {1000 + n} B" for n in (1, 2))],
+            "info      start-up: 1 over a limit (counted)", 1))
+
     def test_doctor_prints_the_start_up_section_from_each_installed_gate(self):
         self.install()
         (self.home / ".claude/CLAUDE.md").write_text("x" * 40)
@@ -2512,6 +3322,186 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(line('{"zone": ["Nowhere/Land"]}'),
                          ("not OK    Clock: time zone Nowhere/Land cannot be read; clear it with ddl_gate.py clock --zone machine", (0, 1)))
 
+    def seam_gate(self, read_days_ago=0, days=8, key="claude", more=(), **model):
+        """A stand-in gate of host `key` that prints one model with the person's 1,000,000 in force, `model` laid over
+        it, and after it one for each of `more`, laid over that one."""
+        one = dict({"model": "claude-opus-5-6", "requests": 5120, "growth": 2400, "rewrite": 140000, "seamSize": 304000,
+                    "formula": 350000, "cheapest": 350000, "ddl": 400000, "inForce": 1000000, "auto": False,
+                    "scope": "project", "source": "/p/.claude/settings.json", "usd": 520.0, "share": 0.23,
+                    "above": 310.5}, **model)
+        read = datetime.date.today() - datetime.timedelta(days=read_days_ago)
+        self.stand_in_gate(json.dumps({"priceRead": str(read), "days": days, "early": 33000,
+                                       "models": [one] + [dict(one, **other) for other in more]}), key=key)
+
+    def seam(self, **given):
+        """doctor's lines about the size at which a lead's conversation is summarized, from the gate of seam_gate:
+        (printed lines, OK count, not OK count)."""
+        self.seam_gate(**given)
+        return self.seam_said()
+
+    def seam_said(self):
+        report = ddl_setup.Report()
+        _, out = self.in_home(ddl_setup.doctor_seam, report)
+        return out.splitlines(), report.ok, report.bad
+
+    SEAM_SAID = ("info      Seam: this project's settings hold your value 1,000,000 for claude-opus-5-6 ({}), not DDL's "
+                 "400,000, so DDL's seam is stopped for that model here: DDL gives no instruction to the summary, no "
+                 "handover after it and no notice of it; over the last 8 days the difference was {}")
+
+    def test_doctor_says_the_persons_own_seam_value_in_the_project_settings_and_what_it_cost(self):
+        cost = "23% of that model's lead cost ($520)"
+        self.assertEqual(self.seam(), ([self.SEAM_SAID.format(".claude/settings.json", cost)], 0, 0))
+        self.assertEqual(self.seam(usd=None, share=None),
+                         ([self.SEAM_SAID.format(".claude/settings.json", "not measured")], 0, 0))
+
+    def test_doctor_says_a_difference_below_ten_dollars_with_its_cents(self):
+        for usd, share, cost in ((0.35, 0.004, "0% of that model's lead cost ($0.35)"),
+                                 (-0.35, -0.004, "0% of that model's lead cost ($0.35), and yours was the cheaper"),
+                                 (9.994, 0.02, "2% of that model's lead cost ($9.99)"),
+                                 (10.0, 0.02, "2% of that model's lead cost ($10)")):
+            with self.subTest(usd=usd):
+                self.assertEqual(self.seam(usd=usd, share=share),
+                                 ([self.SEAM_SAID.format(".claude/settings.json", cost)], 0, 0))
+
+    def test_doctor_says_the_persons_local_seam_value_that_wins_over_the_tracked_one(self):
+        self.assertEqual(self.seam(scope="local", source="/p/.claude/settings.local.json"),
+                         ([self.SEAM_SAID.format(".claude/settings.local.json", "23% of that model's lead cost ($520)")], 0, 0))
+
+    def test_doctor_says_that_auto_in_the_project_settings_stops_ddls_seam_though_the_size_is_the_same(self):
+        said = self.SEAM_SAID.format(".claude/settings.local.json", "0% of that model's lead cost ($0)")
+        self.assertEqual(self.seam(scope="local", inForce=400000, auto=True, usd=0.0, share=0.0),
+                         ([said.replace("1,000,000", "auto (400,000)")], 0, 0))
+
+    def test_doctor_reads_a_seam_number_that_is_not_finite_or_too_large_as_not_measured(self):
+        said = self.SEAM_SAID.format(".claude/settings.json", "not measured")
+        for number in (float("nan"), float("inf"), float("-inf"), 1e308, 10 ** 400):
+            for key in ("usd", "share"):
+                with self.subTest(key=key, number=str(number)[:9]):
+                    self.assertEqual(self.seam(**{key: number}), ([said], 0, 0))
+            with self.subTest(key="inForce", number=str(number)[:9]):
+                self.assertEqual(self.seam(inForce=number, usd=None), ([said.replace("1,000,000", "not measured")], 0, 0))
+            with self.subTest(key="days", number=str(number)[:9]):
+                self.assertEqual(self.seam(days=number, usd=None), (
+                    [said.replace("over the last 8 days", "over the days read (how many: not measured)")], 0, 0))
+        # Python itself refuses to read an integer of so many digits.
+        self.stand_in_gate('{"days": 8, "models": [{"model": "claude-opus-5-6", "scope": "project", "inForce": 1000000, '
+                           '"ddl": 400000, "share": 0.2, "usd": ' + "9" * 5000 + "}]}")
+        self.assertEqual(self.seam_said(), ([said], 0, 0))
+
+    def test_doctor_prints_the_seam_line_under_the_gate_only_for_claude_code_in_a_ddl_project(self):
+        project = self.base / "project"
+        project.mkdir()
+        (project / "CLAUDE.md").write_text("→ DDL-PROTOCOL\n\n## Notebook\n\n@design.md\n", encoding="utf-8")
+        (project / "design.md").write_text("# Notebook\n")
+        self.seam_gate()
+        said = self.SEAM_SAID.format(".claude/settings.json", "23% of that model's lead cost ($520)")
+        _, lines = self.doctor("--claude", "--codex", cwd=project)
+        self.assertEqual([line for line in lines if "Seam:" in line], [said])
+        self.assertIn(said, lines[lines.index("== gate"):lines.index(STARTUP)])
+        for options, cwd in ((["--codex"], project), (["--claude", "--codex"], self.base)):
+            with self.subTest(options=options, cwd=cwd.name):
+                _, lines = self.doctor(*options, cwd=cwd)
+                self.assertIn("== gate", lines)
+                self.assertEqual([line for line in lines if "Seam:" in line], [])
+
+    SEAM_OURS = ("info      Seam: 400,000 in force for {} (DDL's value, .claude/settings.json); over the last 8 days the "
+                 "difference was none")
+
+    def test_doctor_says_a_line_for_each_model_where_the_seam_value_in_force_is_ddls(self):
+        others = ("claude-opus-5-5", "claude-sonnet-5-6", "claude-fable-5-2")
+        self.assertEqual(self.seam(inForce=400000, usd=0.0, share=0.0, more=[{"model": name} for name in others]),
+                         ([self.SEAM_OURS.format(name) for name in ("claude-opus-5-6",) + others], 0, 0))
+
+    def test_doctor_says_the_persons_seam_value_of_one_model_beside_ddls_of_another(self):
+        ours = {"model": "claude-fable-5-2", "inForce": 400000, "usd": 0.0, "share": 0.0}
+        self.assertEqual(self.seam(more=[ours]), (
+            [self.SEAM_SAID.format(".claude/settings.json", "23% of that model's lead cost ($520)"),
+             self.SEAM_OURS.format("claude-fable-5-2")], 0, 0))
+
+    def test_doctor_says_when_a_seam_value_takes_effect_that_the_running_conversation_does_not_have(self):
+        """In the line of each model, whosever value is in force there; an older gate tells nothing of it. Where that value
+        stops DDL's seam, the line says so of the time from then on: the running conversation still gets what DDL gives."""
+        waits = "; this value takes effect when Claude Code is started again: {}"
+        still, untold = "the running conversation still has {}", "whether the running conversation has this value cannot be told"
+        cost = "23% of that model's lead cost ($520)"
+        stops = ("info      Seam: this project's settings hold your value 1,000,000 for claude-opus-5-6 "
+                 "(.claude/settings.json), not DDL's 400,000: once Claude Code is started again, DDL gives no instruction "
+                 "to the summary, no handover after it and no notice of it for that model here; {}; over the last 8 days "
+                 "the difference was " + cost)
+        ours = {"inForce": 400000, "usd": 0.0, "share": 0.0}
+        for running, has, end in (
+                ({"value": 400000, "auto": False, "scope": "project"}, still.format("400,000"), waits),
+                ({"value": 400000, "auto": True, "scope": "host"}, still.format("auto"), waits),
+                ({"unsure": True}, untold, "; {}: it takes effect when Claude Code is started again"),
+                ({}, still.format("not measured"), waits), (None, "", ""), ("400000", "", "")):
+            stopped = stops.format(has) if has else self.SEAM_SAID.format(".claude/settings.json", cost)
+            end = end.format(has)
+            with self.subTest(running=running):
+                self.assertEqual(self.seam(running=running, more=[ours, {"model": "claude-haiku-5-5", "ddl": None}]), ([
+                    stopped, self.SEAM_OURS.format("claude-opus-5-6") + end,
+                    "info      Seam: 1,000,000 in force for claude-haiku-5-5 (your value, .claude/settings.json); DDL has no "
+                    "value for that model" + end], 0, 0))
+
+    def test_doctor_says_whose_seam_value_is_in_force_where_the_project_settings_hold_none(self):
+        more = [{"scope": "host", "source": None, "auto": True, "inForce": 400000, "usd": 0.0, "share": 0.0},
+                {"usd": None, "share": None}, {"model": "claude-haiku-5-5", "ddl": None, "usd": None, "share": None}]
+        yours = "info      Seam: 1,000,000 in force for {} (your value, ~/.claude/settings.json); "
+        span = "DDL's value is 400,000; over the last 8 days the difference was "
+        self.assertEqual(self.seam(scope="user", source=str(self.home / ".claude/settings.json"), more=more), ([
+            yours.format("claude-opus-5-6") + span + "23% of that model's lead cost ($520)",
+            "info      Seam: auto (400,000) in force for claude-opus-5-6 (the host's default); " + span + "none",
+            yours.format("claude-opus-5-6") + span + "not measured",
+            yours.format("claude-haiku-5-5") + "DDL has no value for that model"], 0, 0))
+
+    def prices_said(self, days_ago, *options):
+        """What the whole doctor prints about the price table, run with `options` in a DDL project whose installed gates
+        read their prices `days_ago` days ago: (its lines, that day)."""
+        read, project = datetime.date.today() - datetime.timedelta(days=days_ago), self.base / "project"
+        project.mkdir(exist_ok=True)
+        (project / "CLAUDE.md").write_text("→ DDL-PROTOCOL\n", encoding="utf-8")
+        source = (ROOT / "tools/ddl_run.py").read_text(encoding="utf-8")
+        for runtime in RUNTIMES:
+            self.seam_gate(read_days_ago=days_ago, key=runtime)
+            hooks = (self.home / RUNTIMES[runtime]["gate"]).parent
+            (hooks / "ddl_run.py").write_text(re.sub(r'(?m)^PRICE_READ = .*$', f'PRICE_READ = "{read}"', source),
+                                              encoding="utf-8")
+            shutil.copy(ROOT / "tools/ddl_gate_core.py", hooks)
+        _, lines = self.doctor(*options, cwd=project)
+        return [line for line in lines if "price table" in line], read
+
+    def test_doctor_says_an_old_price_table_where_codex_alone_is_installed(self):
+        lines, read = self.prices_said(91, "--codex")
+        self.assertEqual(lines, [
+            f"info      Prices: the price table was read on {read}, more than 90 days ago; the dollars may be off"])
+
+    def test_doctor_says_an_old_price_table_once_where_claude_code_is_installed(self):
+        for options in (["--claude"], ["--claude", "--codex"]):
+            with self.subTest(options=options):
+                lines, read = self.prices_said(91, *options)
+                self.assertEqual(lines, [
+                    f"info      Prices: the price table was read on {read}, more than 90 days ago; the dollars may be off"])
+
+    def test_doctor_says_nothing_of_a_price_table_read_90_days_ago(self):
+        self.assertEqual(self.prices_said(90, "--claude", "--codex")[0], [])
+
+    def test_doctor_says_why_the_day_of_the_price_table_could_not_be_read_and_counts_nothing(self):
+        hooks = self.home / ".codex/hooks"
+        hooks.mkdir(parents=True)
+        (hooks / "ddl_run.py").write_text("raise SystemExit('no table')\n")
+        report = ddl_setup.Report()
+        _, out = self.in_home(ddl_setup.doctor_prices, ["codex"], report)
+        self.assertEqual((out, report.ok, report.bad), (
+            "info      Prices: the day the price table was read could not be read: ~/.codex/hooks/ddl_run.py exited 1: "
+            "no table\n", 0, 0))
+
+    def test_doctor_says_when_the_seam_could_not_be_read_and_counts_nothing(self):
+        unread = "info      Seam: could not be read: "
+        self.stand_in_gate("no object")
+        self.assertEqual(self.seam_said(), ([unread + "the installed gate printed no list of models"], 0, 0))
+        self.stand_in_gate("", "__import__('time').sleep(30)")
+        with mock.patch.object(ddl_setup, "SEAM_TIMEOUT", 0.5):
+            self.assertEqual(self.seam_said(), ([unread + "~/.claude/hooks/ddl_gate.py did not answer in 0.5 seconds"], 0, 0))
+
     def test_grant_store_path_follows_the_contract_order(self):
         for env, expected in [
                 ({"DDL_GATE_GRANT_DIR": "/grants", "XDG_STATE_HOME": "/state"}, "/grants"),
@@ -2661,6 +3651,36 @@ class SetupTest(unittest.TestCase):
                 (passed, line), _ = self.in_home(ddl_setup.gate_suite)
                 self.assertFalse(passed)
                 self.assertTrue(line.startswith("FAILED: ") and expected in line, line)
+                self.assertTrue(line.endswith("; on a busy machine, run doctor again when it is quieter"), line)
+
+    def test_the_processes_doctor_tests_the_gate_with_make_way_for_the_hooks(self):
+        """Stand-ins for the gate and its examples note their own niceness and that of a program they start."""
+        root, own = self.base / "installed", os.nice(0)
+        (root / "tools").mkdir(parents=True)
+        note = ("import os, subprocess, sys\nwith open(__file__ + '.nice', 'a') as log:\n    print(os.nice(0), file=log, "
+                "flush=True)\n    subprocess.run([sys.executable, '-c', 'import os; print(os.nice(0))'], stdout=log)\n")
+        (root / "tools/ddl_gate.py").write_text(note + "print('RULES_OK')\n")
+        (root / "tools/test_ddl_gate.py").write_text(
+            note + "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        pass\n")
+        with mock.patch.object(ddl_setup, "ROOT", root), mock.patch.object(ddl_setup.os, "cpu_count", return_value=2):
+            for call, name, starts in ((ddl_setup.gate_rules, "ddl_gate.py", 1), (ddl_setup.gate_suite, "test_ddl_gate.py", 2)):
+                with self.subTest(file=name):
+                    self.assertEqual(self.in_home(call)[0], (True, "OK"))
+                    seen = (root / "tools" / (name + ".nice")).read_text().split()
+                    self.assertEqual(seen, [str(max(own, ddl_setup.CHECK_NICENESS))] * 2 * starts)
+        self.assertEqual(os.nice(0), own)  # doctor itself stays as it was: a person waits for it
+
+    def test_doctors_tests_run_as_they_are_where_the_system_lets_nobody_change_a_priority(self):
+        with mock.patch.object(ddl_setup.os, "nice", side_effect=PermissionError(1, "Operation not permitted")):
+            self.assertEqual(ddl_setup.low_priority(["python3", "x.py"]), ["python3", "x.py"])
+
+    def test_the_rules_check_waits_its_turn_where_the_user_has_a_state_directory_and_makes_none(self):
+        """Its place is among the user's other checks when there is such a directory; else doctor would leave one behind."""
+        given = str(self.base / "disposable")
+        self.assertEqual(self.in_home(ddl_setup.rules_state, given)[0], given)
+        self.assertFalse(self.state.exists())
+        self.state.mkdir()
+        self.assertEqual(self.in_home(ddl_setup.rules_state, given)[0], str(self.state))
 
     def test_the_rules_check_runs_in_ddls_own_directory_and_names_the_rules_it_finds_broken(self):
         seen = []
@@ -2680,7 +3700,8 @@ class SetupTest(unittest.TestCase):
             with self.subTest(code=code), mock.patch.object(ddl_setup.subprocess, "run", ran(stdout, code)):
                 self.assertEqual(ddl_setup.gate_rules(), expected)
         for command, cwd, store, existed in seen:
-            self.assertEqual(command[1:], ["-I", str(ddl_setup.ROOT / "tools/ddl_gate.py"), "validate", "--rules"])
+            self.assertEqual(command[-5:], [sys.executable, "-I", str(ddl_setup.ROOT / "tools/ddl_gate.py"), "validate",
+                                            "--rules"])
             self.assertEqual((cwd, existed), (ddl_setup.ROOT, True))
             self.assertFalse(os.path.exists(store))  # a disposable mandate store, gone afterwards
         late = subprocess.TimeoutExpired(["python3"], ddl_setup.RULES_SECONDS)

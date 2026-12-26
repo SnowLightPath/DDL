@@ -62,7 +62,7 @@ class TurnOpensInOneConversationTest(unittest.TestCase):
             {"type": "tool_use", "id": walk.QUESTION_ID, "name": "AskUserQuestion", "input": batch}]}}]
         answered = [{"type": "user", "message": {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": walk.QUESTION_ID, "content": "User has answered your questions."}]},
-            "toolUseResult": {"questions": [], "answers": {made["question"]: walk.labels(made)[0] for made in both},
+            "toolUseResult": {"questions": [], "answers": {walk.question(made): walk.labels(made)[0] for made in both},
                               "annotations": {}},
             "permissionDecision": {"decision": "accept", "source": "user_temporary"}}]
         decision = project.hook("pre-tool-use", batch, project.transcript(before, walk.prepared(here),

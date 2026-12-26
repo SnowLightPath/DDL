@@ -6,6 +6,7 @@ skills and instruction file are the only settings it loads, its home is the copy
 inside the copy and the machine's temporary folders. Only the sign-in is the owner's: the home links their login
 keychain and holds nothing else of theirs.
 """
+import datetime
 import json
 import os
 import pathlib
@@ -37,6 +38,12 @@ def text_of(content):
         return content
     return "\n".join(part.get("text") or "" for part in content or [] if isinstance(part, dict)
                      and part.get("type") == "text")
+
+
+def finished(item):
+    """A finished item as an event, with its moment, by which the day's reader places it among what went on a Card."""
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return {"type": "item.completed", "at": now, "item": item}
 
 
 class Talk:
@@ -227,8 +234,8 @@ class Talk:
                 "response": {"behavior": "allow", "updatedInput": request.get("input") or {}}}})
             return False
         self.pending = {"id": event["request_id"], "request": request["input"], "call": request.get("tool_use_id")}
-        got.append({"type": "item.completed", "item": {"type": "tool_call", "tool": ASK, "id": self.pending["call"],
-                                                       "call_id": self.pending["call"], "arguments": request["input"]}})
+        got.append(finished({"type": "tool_call", "tool": ASK, "id": self.pending["call"],
+                             "call_id": self.pending["call"], "arguments": request["input"]}))
         return True
 
     # --- what it prints, as items ---------------------------------------------------------------
@@ -238,7 +245,7 @@ class Talk:
             if part.get("type") == "tool_use":
                 self.calls[part["id"]] = part
             elif part.get("type") == "text" and part.get("text", "").strip() and not event.get("parent_tool_use_id"):
-                got.append({"type": "item.completed", "item": {"type": "agent_message", "text": part["text"]}})
+                got.append(finished({"type": "agent_message", "text": part["text"]}))
 
     def results(self, event, got):
         content = event["message"].get("content")
@@ -260,7 +267,7 @@ class Talk:
                         "exit_code": int(code[1]) if code else 1 if failed else 0}
             else:
                 continue
-            got.append({"type": "item.completed", "item": dict(item, id=call["id"], status=status)})
+            got.append(finished(dict(item, id=call["id"], status=status)))
 
     def answered_by(self):
         """The full name of the model that answered in the conversation (its alias resolves to it), or None."""
@@ -325,7 +332,7 @@ class Owner:
         return self.reply
 
     def merge(self, pull):
-        """The model merges its own pull request once the person chose Merge."""
+        """The model merges its own pull request once the person let it merge."""
 
     def opened(self):
         """The Turn's Run, once the model opened the Turn in this conversation: its ID, or None."""

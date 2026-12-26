@@ -17,8 +17,8 @@ gate imports from a source file keeps its bytecode there, and a cached file that
 cut short) is passed over: the module's source is compiled instead, so the cache's content can slow a call but
 never change a decision. Otherwise the interpreter's own bytecode settings apply, except that no bytecode is
 written beside a source: never a `__pycache__` beside the sources (dist/, a project's copy, the repository).
-A gate whose code cannot be loaded at all fails open: a hook event gets a warning and is allowed, a
-subcommand exits 2. A Python older than MINIMUM (macOS's /usr/bin/python3 is 3.9, and a host whose PATH begins
+A gate whose code cannot be loaded at all fails open: a hook event is allowed, with a warning where the project chose
+DDL and in silence anywhere else (chose_ddl), and a subcommand exits 2. A Python older than MINIMUM (macOS's /usr/bin/python3 is 3.9, and a host whose PATH begins
 with /usr/bin runs it for a bare `python3`, as a documented `python3 …/ddl_gate.py <subcommand>` does) starts the
 gate again under the newest `python3.<minor>` of MINIMUM or later it finds (newer_python); without one the gate
 fails open as above, its line naming that interpreter, its version and the fix. This file stays readable by such an
@@ -43,6 +43,15 @@ SUBCOMMANDS = ("status", "cards", "prepare-report", "prepare-git-review", "show"
                "run-item", "snapshot", "resources", "measure", "remote", "service", "runner", "table", "restore", "mail",
                "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief", "queue", "validate",
                "clock", "note", "run-leave", "remarks")
+# The events whose output the host takes as an instruction for its model (ddl_gate_core.TEXT_EVENTS, to which
+# tools/test_ddl_gate.py pins them): a gate that cannot run prints nothing there.
+TEXT_EVENTS = ("pre-compact",)
+# What makes a project one of DDL's, and a folder one of Aria's, and where such a line stands: the gate's own
+# (ddl_gate_core.MARKERS, RUNS_AS and INSTRUCTION_FILES; tools/test_ddl_run.py pins these to them), read here only when
+# the gate itself cannot run (chose_ddl).
+MARKERS = ("→ DDL-PROTOCOL", "-> DDL-PROTOCOL")
+ARIA = ("→ DDL-ARIA", "-> DDL-ARIA")
+INSTRUCTION_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md")
 
 
 WINDOWS = os.name == "nt"
@@ -130,15 +139,63 @@ def load_core():
     return ddl_gate_core
 
 
-def fail_open(argv, said, warning):
-    """A subcommand prints `said` and exits 2; any other first argument, a hook event or not, is allowed with
-    `warning` as the message the host shows: a hook must never deny by accident. A leading `--cwd DIR` (or
-    `--cwd=DIR`) is passed over, so the word after it decides, as for the same call without it."""
+def chose_ddl(directory):
+    """True when `directory` lies in a DDL project, as ddl_gate_core.project_decision decides it: from it up to the
+    directory that holds `.git`, below the home directory, the first whose instruction file has the marker as a line
+    of its own; an Aria folder's line, met first, ends the search. False for what is no directory."""
+    if not isinstance(directory, str) or not directory:
+        return False
+    home, here = (os.path.normpath(os.path.abspath(os.path.expanduser(path))) for path in ("~", directory))
+    while here != home:
+        lines = set()
+        for name in INSTRUCTION_FILES:
+            try:
+                with open(os.path.join(here, name), encoding="utf-8", errors="replace") as fh:
+                    lines.update(line.strip() for line in fh)
+            except OSError:
+                pass
+        if lines.intersection(MARKERS):
+            return True
+        above = os.path.dirname(here)
+        if lines.intersection(ARIA) or os.path.exists(os.path.join(here, ".git")) or above == here:
+            return False
+        here = above
+    return False
+
+
+def hook_directory():
+    """The working directory the hook's event on stdin names, else the process's own, as the gate reads it; None when
+    neither can be read, and where a person, not a host, waits at the terminal."""
+    import json
+    try:
+        given = "" if sys.stdin is None or sys.stdin.isatty() else sys.stdin.read()
+        event = json.loads(given) if given.strip() else {}
+        return event.get("cwd") or os.getcwd()
+    except Exception:
+        return None
+
+
+def fail_open(argv, said, warning, noted=None):
+    """A subcommand prints `said` and exits 2; any other first argument, a hook event or not, is allowed: a hook must
+    never deny by accident. Where DDL was chosen (chose_ddl) the host shows `warning`; anywhere else, and where that
+    cannot be told, nothing is said, nor at an event whose output is an instruction (TEXT_EVENTS). `noted`, a trouble's
+    shape, is written down (note_trouble) where DDL was chosen. A leading `--cwd DIR` (or `--cwd=DIR`) is passed over,
+    so the word after it decides, as for the same call without it."""
     if argv[:1] == ["--cwd"] or argv[:1] and argv[0].startswith("--cwd="):
         argv = argv[2:] if argv[0] == "--cwd" else argv[1:]
-    if argv[:1] and argv[0] in SUBCOMMANDS:
+    typed = bool(argv[:1]) and argv[0] in SUBCOMMANDS
+    try:
+        if not typed and not chose_ddl(hook_directory()):
+            return 0
+    except Exception:
+        return 0
+    if noted:
+        note_trouble(noted)
+    if typed:
         print(said, file=sys.stderr)
         return 2
+    if set(argv) & set(TEXT_EVENTS):
+        return 0
     import json
     print(json.dumps({"systemMessage": warning}))
     return 0
@@ -146,7 +203,7 @@ def fail_open(argv, said, warning):
 
 def note_trouble(shape):
     """One line in the user's Field note record, `<grant store>/note/troubles.jsonl` (the store found as
-    ddl_gate_core.grant_store finds it), when the gate's code could not be loaded and so no project is known: the
+    ddl_gate_core.grant_store finds it), when the gate's code could not be loaded and so no ledger can be written: the
     trouble `hook-error`, the step that failed as its rule and the exception's class as its shape, never its message.
     The file stays small (TROUBLES_BYTES); nothing here raises."""
     try:
@@ -210,11 +267,12 @@ def main(argv):
     try:
         core = load_core()
     except Exception as exc:  # fail-open: a gate whose code is missing or broken must never deny by accident
-        note_trouble(type(exc).__name__)
         problem = "{}: {}".format(type(exc).__name__, exc)
         return fail_open(argv, "DDL gate: the gate's code could not be loaded ({}); install DDL again.".format(problem),
-                         "DDL gate: internal error ({}); the call was allowed (fail-open).".format(problem))
+                         "DDL gate: internal error ({}); the call was allowed (fail-open). Install DDL again.".format(
+                             problem), type(exc).__name__)
     core.ENTRY = __file__
+    core.OWN = True  # this process was started for this one call: a hook out of time may end it
     return core.main(argv)
 
 

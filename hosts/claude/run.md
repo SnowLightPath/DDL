@@ -19,10 +19,10 @@ Read with the Run operation before a plan names a mandate; it names the gate's g
 
 | Fact | Version | Date |
 |---|---|---|
-| Six questions with an ID in one session's transcript had a `timestamp` on tool-call and answer entries, 10–291 s apart; no submitted answer carried `afkTimeoutMs` | Claude Code 2.1.330 | 2026-11-23 |
+| Six questions with an ID in one session's transcript had a `timestamp` on tool-call and answer entries, 10–291 s apart | Claude Code 2.1.330 | 2026-11-23 |
 | `claude -p`, a mandate of `tools/**` and `test`: the hook's `allow` ran a test and an in-mandate Edit unprompted, its `deny` stopped another; unhooked, all three were refused; no saved record, no allow | Claude Code 2.1.330 | 2026-11-24 |
 
 ## Coverage
 
-- A mandate's record is covered by simulated dispatch only, the allow only under `claude -p` (Observed).
 - Claude writes the transcript asynchronously: the mandate and the `answered` line may be recorded some calls after the answer.
+- `remote-run` is unverified live.

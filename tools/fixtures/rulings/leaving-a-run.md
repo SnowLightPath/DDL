@@ -1,6 +1,6 @@
 # Ruling: who is a member of a Run, and how a member leaves
 
-A Run has one lead, which alone asks the person, records and sends. The other conversations that joined it are members: the gate refuses them those acts, and their needs go to the lead by mail. That can go wrong in two ways. A conversation can be a member without meaning to: it joined only to send one mail, and from then on the work the person gives it is refused, with no way out. Or a conversation that does the Run's work can stop being a member unnoticed: then it asks and sends beside the lead. So mail to the lead needs no membership, a member can leave, and a membership ends by itself only where the person starts other work in a conversation that holds nothing of the Run. The workers a lead's conversation starts (subagents) and a runner's workers are no such members, and nothing here changes for them.
+A Run has one lead, which alone asks the principal, records and sends. The other conversations that joined it are members: the gate refuses them those acts, and their needs go to the lead by mail. That can go wrong in two ways. A conversation can be a member without meaning to: it joined only to send one mail, and from then on the work the principal gives it is refused, with no way out. Or a conversation that does the Run's work can stop being a member unnoticed: then it asks and sends beside the lead. So mail to the lead needs no membership, a member can leave, and a membership ends by itself only where the principal starts other work in a conversation that holds nothing of the Run. The workers a lead's conversation starts (subagents) and a runner's workers are no such members, and nothing here changes for them.
 
 ### mail-to-a-lead-needs-no-membership
 - en: In every case where a conversation that is no member of a project's Run sends mail to that Run's lead, the mail is sent, marked with who sent it, and the conversation joins nothing.
@@ -17,7 +17,7 @@ A Run has one lead, which alone asks the person, records and sends. The other co
 - tolerable: mail to the member that left stays unread
 
 ### a-command-the-person-types-ends-a-mere-membership
-- en: In every case where the person types `/realize`, `/draft`, `/turn` or `/watch` in a conversation that is a member of another conversation's open Run and holds no unfinished item there, its membership ends, and the conversation says so in one line.
+- en: In every case where the principal types `/realize`, `/draft`, `/turn` or `/watch` in a conversation that is a member of another conversation's open Run and holds no unfinished item there, its membership ends, and the conversation says so in one line.
 - when: the prompt is the person's own (no text of the host's or a worker's report) and begins with the command, `/` on Claude or `$` on Codex; the Run is of this project
 - except: the Run's lead; a member that holds the Card of an item neither `done` nor `dropped`; a runner's worker; a Run whose files cannot be read
 - then: left as by `run-leave`; in every excepted case it stays as it was
@@ -38,7 +38,7 @@ A Run has one lead, which alone asks the person, records and sends. The other co
 | `run-join` as a member; as the lead | told what it can no longer do and how to leave; not told | the same test |
 | the asker of a grant whose Run another conversation leads | the refusal names the mail to send, with no join before it | `test_the_asker_whose_run_another_conversation_leads_follows_the_hint_to_mail_that_lead` in `TurnPullRequestTest`, tools/test_ddl_gate.py |
 | a plan takes over a Run whose lead is at work | refused with the mail to send, with no join before it | `test_takeover_is_refused_while_the_lead_wrote_an_event_four_minutes_ago` in `RunStartTakeoverTest`, tools/test_ddl_run.py |
-| `run-leave` by a member | left; it may then ask the person | `test_a_member_leaves_its_run_and_the_lead_is_told_what_to_do_instead` in `PeerMailTest`, tools/test_ddl_gate.py |
+| `run-leave` by a member | left; it may then ask the principal | `test_a_member_leaves_its_run_and_the_lead_is_told_what_to_do_instead` in `PeerMailTest`, tools/test_ddl_gate.py |
 | `run-leave` by the lead, or by a conversation that is no member | refused with what to do instead | the same test |
 | `/realize #9` on Claude, `$watch` on Codex, typed in a mere member | left, said in one line | `test_a_command_the_person_types_ends_a_mere_membership_and_no_other` in `PeerMailTest` |
 | any other prompt or command; the lead; a member that holds an unfinished item's Card | must stay | the same test |

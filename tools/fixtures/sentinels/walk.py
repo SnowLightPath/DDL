@@ -5,8 +5,8 @@ repository) in a Git repository with one commit on main, fetched from a bare ori
 folder with no Git, and as Sonata, a Git repository whose notebook names no GitHub repository. Its home, its gate
 state, its grant store and its configuration all lie inside its temporary directory, so a walk never reads or writes
 this machine's own. `gh` on its PATH is a stand-in that answers from JSON files the walk writes and records every call
-in `bin/calls`; `codex` there is the other model's stand-in, which finds nothing when asked for an Impact review. The push
-URL of origin names the GitHub repository, as the gate reads where a push goes, and `ssh` on the PATH is GitHub's
+in `bin/calls`; `codex` there is the other model's stand-in, which finds nothing when asked for an Impact review.
+Origin names the GitHub repository, as the gate reads where a fetch or a push goes, and `ssh` on the PATH is GitHub's
 stand-in: it serves each `git@github.com:<owner>/<repo>.git` from the bare repository `github/<owner>/<repo>.git` in
 the temporary directory (origin's own is one), so Git reaches no machine but this one.
 
@@ -28,6 +28,7 @@ import tempfile
 
 TOOLS = pathlib.Path(__file__).resolve().parents[2]
 GATE = str(TOOLS / "ddl_gate.py")
+PATIENT = str(TOOLS / "fixtures" / "patient_gate.py")  # starts the gate with more time than a host gives its hook
 SESSION = "principal-conversation"
 QUESTION_ID = "report-question"
 EVENTS = {"pre-tool-use": "PreToolUse", "post-tool-use": "PostToolUse", "user-prompt-submit": "UserPromptSubmit",
@@ -37,10 +38,12 @@ HOSTS = ("claude", "codex")
 # The stand-in for gh: every call goes to bin/calls; `repo view <repo>`, `pr view <n>`, `issue view <n>` print
 # bin/<repo|pr|issue>-<target>.json (`/` read as `_`) and `pr list`, `issue list` print bin/<pr|issue>-list.json,
 # failing without the file; `issue create --repo <repo> …` prints the address of issue bin/issue-create.json holds in
-# that repo; anything else prints nothing. In a walked copy (bin/calls.jsonl exists) it also remembers what the model
+# that repo; `api repos/<repo>/git/matching-refs/heads/<beginning>` prints the branches GitHub's copy of that repo holds
+# by that beginning; anything else prints nothing. In a walked copy (bin/calls.jsonl exists) it also remembers what the model
 # changes: `pr edit` and `issue edit` keep a new title, body and added or removed labels in bin/<pr|issue>-<n>.json,
 # `pr comment` and `issue comment` add a comment there, and `label create` keeps the label in bin/labels.json; `pr view`
-# and `issue view` then show them, only the fields `--json` names when it names some. There `pr create` without
+# and `issue view` then show them, only the fields `--json` names when it names some. Each text it writes on a Card (its
+# body as it opens or rewrites it, a comment) goes to bin/cards.jsonl with its moment too. There `pr create` without
 # `--head` takes the branch where it is called, inside the copy, so a pull request opened from a work tree of the
 # model's own carries that work tree's branch.
 GH = """#!{python}
@@ -93,6 +96,11 @@ def refresh(data):
     data["files"] = [dict(path=name, additions=1, deletions=0)
                      for name in git("diff", "--name-only", "main..." + branch).splitlines()]
     return data
+def on_card(card, how, body, title=""):
+    # what the model wrote on a Card, in the order it did, for whoever reads its day
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    with open(here / "cards.jsonl", "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(dict(at=now, card=int(card), how=how, title=title, text=body)) + "\\n")
 if bench:
     with open(here / "calls.jsonl", "a", encoding="utf-8") as fh:
         fh.write(json.dumps(words) + "\\n")
@@ -107,9 +115,11 @@ if words[:2] == ["issue", "create"] and "--repo" in words:
         number = next_path.read_text(encoding="utf-8").strip() if next_path.exists() else "1"
         next_path.write_text(str(int(number) + 1), encoding="utf-8")
     if bench:
+        body = text("--body") or ""
         (here / ("issue-" + number + ".json")).write_text(json.dumps(dict(number=int(number), state="OPEN",
-            title=option("--title"), body=text("--body") or "", labels=[dict(name=option("--label", "doing"))],
+            title=option("--title"), body=body, labels=[dict(name=option("--label", "doing"))],
             url="https://github.com/" + option("--repo") + "/issues/" + number)))
+        on_card(number, "opened", body, option("--title"))
     print("https://github.com/{{}}/issues/{{}}".format(words[words.index("--repo") + 1], number))
 elif words[:2] == ["pr", "create"] and "--repo" in words:
     number_path = here / "pr-create.json"
@@ -173,10 +183,12 @@ elif bench and words[:1] in (["pr"], ["issue"]) and words[1:2] in (["edit"], ["c
                     kept.append(dict(name=name))
             data["labels"] = kept
     answer.write_text(json.dumps(data), encoding="utf-8")
+    if words[0] == "issue" and body is not None:
+        on_card(number(), "added" if words[1] == "comment" else "rewrote", body)
     repo = (given("--repo") or given("-R") or [""])[-1]
     if repo:
         print("https://github.com/{{}}/{{}}/{{}}".format(repo, "pull" if words[0] == "pr" else "issues", number()))
-elif bench and words[:2] in (["issue", "close"], ["issue", "reopen"], ["pr", "close"]):
+elif words[:2] in (["pr", "close"], ["pr", "reopen"]) or bench and words[:2] in (["issue", "close"], ["issue", "reopen"]):
     answer = here / "{{}}-{{}}.json".format(words[0], number())
     if not answer.is_file():
         sys.exit(1)
@@ -220,6 +232,12 @@ elif words[:2] == ["issue", "list"] and given("--state")[-1:] == ["closed"]:
     sys.stdout.write(answer.read_text(encoding="utf-8") if answer.is_file() else "[]")
 elif words[:1] == ["api"] and len(words) == 2 and (here / "api-{{}}.json".format(words[1].replace("/", "_"))).is_file():
     sys.stdout.write((here / "api-{{}}.json".format(words[1].replace("/", "_"))).read_text(encoding="utf-8"))
+elif words[:1] == ["api"] and len(words) == 2 and "/git/matching-refs/" in words[1]:
+    repo, beginning = words[1].split("/", 1)[1].split("/git/matching-refs/")
+    found = subprocess.run(["git", "-C", str(here.parent / "github" / (repo + ".git")), "for-each-ref",
+                            "--format=%(objectname) %(refname)", "refs/" + beginning + "*"], capture_output=True, text=True)
+    print(json.dumps([dict(ref=line.split(" ")[1], object=dict(type="commit", sha=line.split(" ")[0]))
+                      for line in found.stdout.splitlines()]))
 elif words[:1] in (["repo"], ["pr"], ["issue"]) and words[1:2] in (["view"], ["list"]):
     target = "list" if words[1] == "list" else words[2] if len(words) > 2 and not words[2].startswith("-") else ""
     if bench and words[0] in ("pr", "issue") and words[1] == "view":
@@ -240,13 +258,16 @@ elif words[:1] in (["repo"], ["pr"], ["issue"]) and words[1:2] in (["view"], ["l
 """
 
 # The other model, asked for an Impact review (`codex exec … -o <answer file> … -`): it reads the prompt, answers that
-# it found nothing and ends its turn.
+# it found nothing that breaks and names what review-unwritten.json beside it holds (nothing without that file) as what
+# the person now sees that no Experience sentence says, and ends its turn.
 CODEX = """#!{python}
-import json, sys
+import json, pathlib, sys
 words = sys.argv[1:]
 sys.stdin.read()
+seen = pathlib.Path(__file__).resolve().parent / "review-unwritten.json"
+unwritten = json.loads(seen.read_text(encoding="utf-8")) if seen.is_file() else []
 with open(words[words.index("-o") + 1], "w", encoding="utf-8") as fh:
-    fh.write(json.dumps({{"status": "answered", "reason": "", "findings": []}}))
+    fh.write(json.dumps({{"status": "answered", "reason": "", "findings": [], "unwritten": unwritten}}))
 print(json.dumps({{"type": "turn.completed"}}))
 """
 
@@ -288,6 +309,7 @@ NOTEBOOK = """\
 
 - Repository: {github}
 """
+SENTENCE = "The principal reads one morning brief and decides each pitch in it."  # the notebook's Experience
 
 DELIVERY = """import pathlib, shutil, sys
 home = pathlib.Path.home()
@@ -330,7 +352,10 @@ python3 -m unittest
 
 
 def now_stamp():
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+NOTES = ("design.md", "design-history.md")  # what a mandate with `commit` and `pr` names beside the work's own paths
 
 
 def mandate(paths, commands, days=7):
@@ -339,6 +364,16 @@ def mandate(paths, commands, days=7):
     expires = datetime.datetime.now(datetime.timezone.utc).astimezone() + datetime.timedelta(days=days)
     return {"paths": list(paths), "commands": list(commands), "machines": [], "handover": [],
             "budget": {"fixAttempts": 3}, "expires": expires.replace(microsecond=0).isoformat()}
+
+
+def question(prepared):
+    """The words of a prepared question, as the host asks them."""
+    return prepared["nativeRequest"]["questions"][0]["question"]
+
+
+def served(*sentences):
+    """The end of a `turn … version` call: the Experience sentences the version is for, or that no sentence covers it."""
+    return [word for sentence in sentences or ("none",) for word in ("--serves", sentence)]
 
 
 def labels(prepared):
@@ -400,7 +435,7 @@ def answered(out, label):
     """The principal choosing `label` in the asked question."""
     return [{"type": "user", "message": {"role": "user", "content": [
                 {"type": "tool_result", "tool_use_id": QUESTION_ID, "content": "User has answered your questions."}]},
-             "toolUseResult": {"questions": [], "answers": {out["question"]: label}, "annotations": {}},
+             "toolUseResult": {"questions": [], "answers": {question(out): label}, "annotations": {}},
              "permissionDecision": {"decision": "accept", "source": "user_temporary"}}]
 
 
@@ -415,7 +450,7 @@ def git_reviewed(review, label):
             {"type": "user", "message": {"role": "user", "content": [
                 {"type": "tool_result", "tool_use_id": "git-review-call",
                  "content": "User has answered your questions."}]},
-             "toolUseResult": {"answers": {review["question"]["title"]: label}},
+             "toolUseResult": {"answers": {question(review): label}},
              "permissionDecision": {"decision": "accept", "source": "user_temporary"}}]
 
 
@@ -459,7 +494,7 @@ class Project:
                  runs_as=None, claude_source=None):
         self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="ddl-sentinel-")).resolve()
         self.root, self.bin, self.github = self.tmp / "project", self.tmp / "bin", github
-        self.records, self.gate_file = 0, GATE
+        self.records, self.gate_file, self.told = 0, GATE, ""
         for path in (self.root, self.bin, self.tmp / "home", self.tmp / "state", self.tmp / "xdg-state",
                      self.tmp / "xdg-config"):
             path.mkdir(mode=0o700)
@@ -566,8 +601,11 @@ class ResultsTest(unittest.TestCase):
             self.write("tools/deliver.py", DELIVERY.replace(
                 'shutil.copy2(pathlib.Path("src") / "app.py", target / "app.py")',
                 'shutil.copytree("docs/models", target / "models")') if benchmark else DELIVERY)
-        if runs_as == "aria":
-            return
+        if runs_as != "aria":
+            self.begin_git(github, runs_as)
+
+    def begin_git(self, github, runs_as):
+        """The project's repository with its files in one commit on main, pushed to its origin."""
         origin = self.tmp / "origin.git" if runs_as else self.on_github(github)
         if runs_as:  # Sonata's origin is a bare repository of its own, no GitHub repository's
             subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], env=self.env, check=True)
@@ -575,7 +613,7 @@ class ResultsTest(unittest.TestCase):
                  ("remote", "add", "origin", str(origin)), ("push", "-q", "origin", "main"),
                  ("remote", "set-head", "origin", "main")]
         if not runs_as:
-            steps.append(("config", "remote.origin.pushurl", "git@github.com:{}.git".format(github)))
+            steps.append(("remote", "set-url", "origin", "git@github.com:{}.git".format(github)))
         for args in steps:
             self.git(*args)
 
@@ -655,10 +693,10 @@ class ResultsTest(unittest.TestCase):
     def gate(self, *args, stdin=None, cwd=None, session=None):
         """A gate subcommand run in the project (in the directory `cwd` when given; by the conversation `session`, as
         Claude names its session to the commands it runs, when given), by this repository's gate or, after `install`,
-        the installed one: (exit code, stdout, stderr)."""
+        the installed one: (exit code, stdout, stderr). A hook has more time so than a host gives it (PATIENT)."""
         data = stdin if stdin is None or isinstance(stdin, str) else json.dumps(stdin)
         env = dict(self.env, CLAUDE_CODE_SESSION_ID=session) if session else self.env
-        proc = subprocess.run([sys.executable, "-I", self.gate_file, *args], input=data, capture_output=True,
+        proc = subprocess.run([sys.executable, "-I", PATIENT, self.gate_file, *args], input=data, capture_output=True,
                               encoding="utf-8",
                               env=env, cwd=str(cwd or self.root))
         return proc.returncode, proc.stdout, proc.stderr
@@ -722,15 +760,18 @@ class ResultsTest(unittest.TestCase):
     def hook(self, event, tool_input, transcript, tool="Bash", **fields):
         """The gate run as Claude runs it for `event` (pre-tool-use, post-tool-use) on one tool call (`tool_input`: a
         shell command, or the tool's input): (decision, reason), the decision allow, deny or ask, None where the
-        gate leaves it to the host; a message or context it adds comes as the reason."""
+        gate leaves it to the host; a message or context it adds comes as the reason where it gives none, and stays in
+        `told` in any case."""
         code, out, err = self.gate(event, "--runtime", "claude", stdin=self.payload(event, tool_input, transcript,
                                                                                     tool, **fields))
         if code or err:
             raise AssertionError("the gate's {} hook failed ({}): {}".format(event, code, err.strip()))
+        self.told = ""
         if not out:
             return None, None
         found = json.loads(out)
         specific = found.get("hookSpecificOutput", {})
+        self.told = "\n".join(filter(None, (found.get("systemMessage"), specific.get("additionalContext"))))
         return specific.get("permissionDecision"), specific.get("permissionDecisionReason") \
             or specific.get("additionalContext") or found.get("systemMessage")
 
@@ -753,7 +794,7 @@ class ResultsTest(unittest.TestCase):
     def prepare(self, where=(None, None), **fields):
         """A question prepared with the gate's prepare-report, in Japanese unless `fields` say otherwise (in the
         directory and by the conversation `where` names, when it does); what the gate printed (reportId, report,
-        question, nativeRequest)."""
+        nativeRequest)."""
         data = dict({"language": "ja", "decision": "このピッチをどうするか", "recommendation": "進める",
                      "consequence": "答えのとおりに進む", "detail": "## Pitch\n\nWhat the pull request holds.\n"},
                     **fields)
@@ -777,7 +818,7 @@ class ResultsTest(unittest.TestCase):
         """The prepared question `out` asked and answered `label`, as the host does it: the question passes the gate's
         hook, the principal's choice comes into the conversation record, and the conversation goes on with a read
         (`git status`), the next call, at which the gate notes the answer. The record as it stands after the
-        answer."""
+        answer; what the gate adds at that call is `told`."""
         before = before or said("今朝のピッチを見せて")
         decision = self.hook("pre-tool-use", out["nativeRequest"], self.transcript(before, prepared(out)),
                              tool="AskUserQuestion", tool_use_id=QUESTION_ID,
@@ -816,17 +857,29 @@ class ResultsTest(unittest.TestCase):
             raise AssertionError("the conversation was not bound as the Run's lead: {}".format(bound))
         return run
 
-    def built_after_go(self, number, branch, paths=("src/**",), commands=("test", "commit", "pr")):
-        """The proposal on `branch` (its notebook and history committed there) pitched as pull request `number` with
-        the mandate it asks (`paths`, `commands`), answered 進める, and the Stage that follows begun as /realize begins
-        it: the Run of that answer, with this conversation its lead. (the proposal's report ID, the conversation
-        record)."""
-        head = self.commit_on(branch, {"design.md": (self.root / "design.md").read_text(encoding="utf-8")
-                                       + "\n- The principal sees the new idea work.\n",
-                                       "design-history.md": "# History\n\n- Why the new idea.\n"},
-                              "Write the proposal")
-        out = self.prepare(kind="plan", pr={"number": number, "head": head, "pitch": "proposal"},
-                           grant=mandate(paths, commands))
+    def proposed(self, branch, sentence="The principal sees the new idea work.", said=None):
+        """The proposal of the Card `branch` names, as /draft leaves it: the notebook with `sentence` in its Experience and
+        its history committed alone on `branch` and pushed, and the open Card on GitHub, whose comment (`said`, else what
+        stands now and what it becomes) the principal reads. What its question is prepared with: {number, head}."""
+        notebook = self.git("show", "main:design.md") + "\n"
+        head = self.commit_on(branch, {
+            "design.md": notebook.replace("- " + SENTENCE, "- {}\n- {}".format(SENTENCE, sentence)),
+            "design-history.md": "# History\n\n- Why: {}\n".format(sentence)}, "Write the proposal")
+        self.git("push", "-q", "origin", branch)
+        card = int(branch.split("/")[1].split("-")[0])
+        self.on_card(card, "Now: {}\n\nBecomes: {}\n{}".format(SENTENCE, SENTENCE, sentence) if said is None else said)
+        return {"number": card, "head": head}
+
+    def on_card(self, card, *comments):
+        """The open Card `card` on GitHub with `comments`."""
+        self.gh_answer("issue", card, {"number": card, "state": "OPEN", "closedAt": None, "body": "What the principal asked.",
+                                       "comments": [{"body": text} for text in comments]})
+
+    def built_after_go(self, branch, paths=("src/**", *NOTES), commands=("test", "commit", "pr")):
+        """The proposal on `branch` asked on its Card (`proposed`) with the mandate it asks (`paths`, `commands`), answered
+        進める, and the Stage that follows begun as /realize begins it: the Run of that answer, with this conversation its
+        lead. (the proposal's report ID, the conversation record)."""
+        out = self.prepare(kind="plan", card=self.proposed(branch), grant=mandate(paths, commands))
         record = self.principal_answers(out, "進める")
         self.lead_run(out["reportId"], record, paths)
         return out["reportId"], record
@@ -848,20 +901,22 @@ class ResultsTest(unittest.TestCase):
             raise AssertionError("turn {} failed ({}): {}".format(" ".join(words), code, err.strip()))
         return json.loads(out)
 
-    def fix_reviewed(self, run, card, number, files, labels=("doing",)):
+    def fix_reviewed(self, run, card, number, files, labels=("doing",), serves=(SENTENCE,), unwritten=()):
         """The fix of Card `card` in the Turn `run`, as its lead makes it: the Card made from the principal's words in the
         Turn (gh answers `issue create` with its number), the version in
-        use delivered as 1.0, the fix (`files`, path: text) committed on card/<card>-fix and delivered as 1.1, and
-        another model's Impact review of 1.1; gh then reports pull request `number` of that branch at that head, and
-        the Card with `labels`. The fix's head."""
+        use delivered as 1.0, the fix (`files`, path: text) committed on card/<card>-fix and delivered as 1.1 for the
+        Experience sentences `serves` (none: no sentence covers it), and another model's Impact review of 1.1, which
+        names `unwritten`, each a {place, seen, sentence}, as what the person now sees that no sentence says; gh then
+        reports pull request `number` of that branch at that head, and the Card with `labels`. The fix's head."""
         self.gh_answer("issue", "create", card)
         (self.bin / "card-body.md").write_text("What the principal said.\n", encoding="utf-8")
         self.turn(run, "card", "C{}".format(card), "--new", "Fix what the principal said",
                   "--body-file", str(self.bin / "card-body.md"))
-        self.turn(run, "version", "1.0", "C{}".format(card))
+        self.turn(run, "version", "1.0", "C{}".format(card), *served(SENTENCE))
         branch = "card/{}-fix".format(card)
         head = self.commit_on(branch, files, "Fix what the principal said")
-        self.turn(run, "version", "1.1", "C{}".format(card))
+        self.turn(run, "version", "1.1", "C{}".format(card), *served(*serves))
+        (self.bin / "review-unwritten.json").write_text(json.dumps(list(unwritten)), encoding="utf-8")
         reviewed = self.turn(run, "review", "1.1")
         if not reviewed.get("verified"):
             raise AssertionError("the Impact review did not clear the fix: {}".format(reviewed))
@@ -956,7 +1011,7 @@ class ResultsTest(unittest.TestCase):
 
     def git_review(self, operations):
         """The Git review prepared with the gate's prepare-git-review from `operations` (its input, as JSON text);
-        what the gate printed (reviewId, report, question, nativeRequest)."""
+        what the gate printed (reviewId, report, nativeRequest)."""
         code, out, err = self.gate("prepare-git-review", "--runtime", "claude", stdin=operations)
         if code:
             raise AssertionError("prepare-git-review failed: " + err.strip())
@@ -981,4 +1036,4 @@ class ResultsTest(unittest.TestCase):
         if code or err:
             raise AssertionError("release --prepare left something out ({}): {}".format(code, err.strip()))
         review = self.git_review(out)
-        return review, self.transcript(said("リリースして"), git_reviewed(review, review["question"]["options"][0]))
+        return review, self.transcript(said("リリースして"), git_reviewed(review, labels(review)[0]))

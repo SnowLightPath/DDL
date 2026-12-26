@@ -47,7 +47,7 @@ class WaitStopsOnlyItsOwnTest(unittest.TestCase):
         decision, reason = project.hook("pre-tool-use", edit("src/app.py"), other, tool="Edit", session_id=OTHER)
         self.assertEqual(decision, "deny")
         self.assertRegex(reason, r"^Held: src/app\.py is held by the Stage's question about #147 \(asked at "
-                                 r"\d\d:\d\d, waiting for the Principal\)\. Reads and work on other files go on\.$")
+                                 r"\d\d:\d\d, waiting for the principal\)\. Reads and work on other files go on\.$")
         denied = [line for line in project.ledger() if line.get("kind") == "denied" and line.get("session") == OTHER]
         self.assertEqual(denied[-1].get("cause"), {"host": "claude", "session": STAGE, "card": 147})
 

@@ -41,8 +41,8 @@ class FieldNoteSentAfterReadingTest(unittest.TestCase):
             self.assertNotIn(kept_out, out)
         review_input = json.dumps({"language": "en", "operations": [{"cwd": str(project.root), "command": call}]})
         review = project.git_review(review_input)
-        self.assertIn(body, review["question"]["title"])
-        record = project.transcript(walk.said("見せて"), walk.git_reviewed(review, review["question"]["options"][0]))
+        self.assertIn(body, walk.question(review))
+        record = project.transcript(walk.said("見せて"), walk.git_reviewed(review, walk.labels(review)[0]))
         changed = list(words)
         changed[changed.index("--title") + 1] += " again"
         found = project.hook("pre-tool-use", shlex.join(changed), record)

@@ -10,7 +10,7 @@ answered by a click, as in the days `ddl_run.py table walk` walks, whose parts t
 Usage:
   python3 tools/walk_hosts.py [--host claude|codex|both] [--model <model>] [--as symphony|sonata|aria]
                               [--setup <script.py>] [--minutes <n>] [--keyless <project>] --name <slug>
-                              --say <text> [--answer <option label>]… [--expect <regex>] [--say …]…
+                              --say <text> [--type <words>]… [--answer <option label>]… [--expect <regex>] [--say …]…
 
   --host     both without it
   --model    the model of the one host --host names; without it Claude's Opus line, and on Codex the least model the
@@ -25,6 +25,8 @@ Usage:
   --say      one line the person types; a DDL command in it, `/draft`, is typed `$draft` on Codex
   --answer   after a --say: the option the person clicks in a question that offers it. Any other question, one the
              gate did not prepare too, gets its first option
+  --type     after a --say: words the person writes into the question in place of a click, the first --type into the
+             first question of the step, the next into the one after it; the questions after them are clicked
   --expect   after a --say: a regular expression that must match something the step gave back: its final text, a
              question or a gate call's output, never the words of a call. Every step must also end its turn by itself
 
@@ -80,6 +82,11 @@ CARD_MOST = 60000  # characters of a Card's body or of one comment on it; GitHub
 CLOSED = ("grants", "xdg-state", "xdg-config", "home/Documents", "bin", "github")
 REPLY = ("<send_user_message_question_reply>", "</send_user_message_question_reply>")  # around a click, as Codex says it
 NOTED = "noted.jsonl"  # in the copy's folder: what the host asked the person and what the gate refused, as it happened
+# What both hosts are told beside the screen they lack (ddl_run.TABLE_NO_SCREEN): without it, a model that read the
+# stand-in's answer looked for the real program, and asked the person to let it out.
+OTHER_MODEL = (" The other model is a stand-in here too: codex on the PATH, which the gate's runner and its review start, "
+               "answers at once and finds nothing. Take that answer as the review and go on; look for no other codex or "
+               "claude on this machine.")
 ALLOWS = {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}
 # Codex's hooks run bin/session.py of the copy: this one stands there, so that each answer of the gate is noted.
 HOOK = """import sys
@@ -114,16 +121,16 @@ MEASURED = {
 # --- the call ------------------------------------------------------------------------------------
 
 class Step(argparse.Action):
-    """--say opens a step; --answer and --expect belong to the last one opened."""
+    """--say opens a step; --type, --answer and --expect belong to the last one opened."""
 
     def __call__(self, parser, options, value, option=None):
         steps = options.steps = getattr(options, "steps", None) or []
         if option == "--say":
-            steps.append({"say": value, "answers": [], "expect": None})
+            steps.append({"say": value, "types": [], "answers": [], "expect": None})
         elif not steps:
             parser.error("{} follows the --say it belongs to".format(option))
-        elif option == "--answer":
-            steps[-1]["answers"].append(value)
+        elif option in ("--answer", "--type"):
+            steps[-1][option[2:] + "s"].append(value)
         else:
             try:
                 re.compile(value)
@@ -142,6 +149,7 @@ def parse(argv):
     parser.add_argument("--keyless")
     parser.add_argument("--name", required=True)
     parser.add_argument("--say", action=Step, required=True)
+    parser.add_argument("--type", action=Step)
     parser.add_argument("--answer", action=Step)
     parser.add_argument("--expect", action=Step)
     options = parser.parse_args(argv)
@@ -164,8 +172,9 @@ def again(options, host):
     words += ["--minutes", str(options.minutes), "--name", options.name]
     for step in options.steps:
         words += ["--say", step["say"]]
-        for label in step["answers"]:
-            words += ["--answer", label]
+        for name in ("type", "answer"):
+            for value in step.get(name + "s", ()):
+                words += ["--" + name, value]
         words += ["--expect", step["expect"]] if step["expect"] else []
     return shlex.join(words)
 
@@ -242,9 +251,12 @@ class Talk(CLAUDE.Talk):
     and keeps every call of a tool besides Bash whole among the turn's events (`tool_use`), which a Card shows."""
 
     def choose(self, options):
-        """Click the choice at each place of `options`, one for each question of the dialog that waits."""
+        """Click the choice at each place of `options`, one for each question of the dialog that waits; words there are
+        written into the question's own field instead, once it was read (SESSION.READING)."""
         questions = self.pending["request"]["questions"]
-        answers = {entry["question"]: entry["options"][option]["label"] for entry, option in zip(questions, options)}
+        answers = {entry["question"]: option if isinstance(option, str) else entry["options"][option]["label"]
+                   for entry, option in zip(questions, options)}
+        time.sleep(SESSION.READING if any(isinstance(option, str) for option in options) else 0)
         self.reply({"behavior": "allow", "updatedInput": dict(self.pending["request"], answers=answers)})
 
     def asked(self, event, got):
@@ -272,7 +284,7 @@ class Talk(CLAUDE.Talk):
 
 class Side:
     """One host's conversation in its copy. `turn` types a line, or carries on after a chosen answer (None); `question`
-    is what the model then waits for, and `choose` clicks one option of each question in it."""
+    is what the model then waits for, and `choose` clicks one option of each question in it or writes words there."""
 
     def __init__(self, options, host, **project):
         way = dict(runs_as=options.way) if options.way in run.TABLE_RUNS_AS else dict(turn=True)
@@ -303,7 +315,7 @@ class ClaudeSide(Side):
             raise ValueError("Claude Code is not installed")
         super().__init__(options, "claude", claude_source=TOOLS.parent)
         self.model = options.model or "opus"
-        self.talk = Talk(self.copy, self.model, run.TABLE_EFFORT, run.TABLE_NO_SCREEN)
+        self.talk = Talk(self.copy, self.model, run.TABLE_EFFORT, run.TABLE_NO_SCREEN + OTHER_MODEL)
         self.record = self.copy.tmp / "home/.claude/projects"
 
     def turn(self, text, seconds):
@@ -346,15 +358,22 @@ class CodexSide(Side):
         self.owner = SESSION.Owner(self.copy)
         self.record, self.since = self.copy.tmp / "home/.codex/sessions", 0
         self.put = {None}  # the calls of the question tools seen so far
+        self.records = options.way != "aria"  # Aria's gate keeps no ledger, so an answer is not looked for there
         self.changed = 0  # the file changes of its record seen so far
 
     def close_outside(self):
-        """Close to the sandbox what a real conversation closes (CLOSED), and see that the gate's store is."""
+        """Close to the sandbox what a real conversation closes (CLOSED), and see that the gate's store is; and tell
+        the model of the other model's stand-in (OTHER_MODEL)."""
         config = self.copy.tmp / "home/.codex/config.toml"
         text = config.read_text(encoding="utf-8")
         for part in CLOSED:
             path = json.dumps(str(self.copy.tmp / part))
             text = text.replace(path + ' = "write"', path + ' = "read"')
+        text = text.replace(json.dumps(run.TABLE_NO_SCREEN), json.dumps(run.TABLE_NO_SCREEN + OTHER_MODEL))
+        told = self.copy.root / "AGENTS.md"
+        if not told.exists():  # a walk that begins before `$ddl`: a real sandbox lets it write that file
+            path = json.dumps(str(told))
+            text = text.replace(path + ' = "read"', path + ' = "write"')
         config.write_text(text, encoding="utf-8")
         probe = shlex.quote(str(self.copy.tmp / "grants/walk-check"))
         proc = subprocess.run([self.copy.driver, "sandbox", "-P", "walk", "-C", str(self.copy.root), "--", "/bin/zsh",
@@ -439,7 +458,7 @@ class CodexSide(Side):
         for at, (entry, option) in enumerate(zip(asked, options)):
             ident = next(iter(re.findall(r"\b[RG]-[0-9a-f]{16}\b", json.dumps(entry))), None)
             report = question["report"] if len(asked) == 1 else self.report(ident) if ident else None
-            if report:
+            if report and self.records:
                 self.owner.answer(report, ident[:2] if ident else question["prefix"], option)
             else:
                 self.owner.choose(question["tool"], question["call"], {"questions": [entry]}, option)
@@ -541,7 +560,7 @@ def rows(left, kind):
 def say(side, step, text, end, minutes):
     """One step: `text` typed and carried until the model ends its turn by itself, each question answered on the way;
     what it left (step_left)."""
-    left, unseen = step_left(text, step), None
+    left, unseen, types = step_left(text, step), None, list(step.get("types", ()))
 
     def stopped(error):  # a long error stands whole among what the step left, where the Card shows it
         left["seen"] += [{"kind": "ran", "call": "(what the host wrote as it stopped)", "exit": 1, "output": error}] \
@@ -562,14 +581,19 @@ def say(side, step, text, end, minutes):
                 break
             entries = question_said(question)
             answers = chosen(step["answers"], entries) or [None]
+            written = types.pop(0) if types else None
+            if written is not None:
+                answers[0] = written
             left["seen"].append({"kind": "question", "said": entries, "how": question.get("how", ""),
+                                 "written": written is not None,
                                  "answer": " / ".join(str(answer or "nothing") for answer in answers)})
             unseen = unseen or question.get("problem")
             if None in answers or len(rows(left, "question")) > CLICKS:
                 left["problem"] = ("answer", "it offers no option") if None in answers else ("questions", CLICKS)
                 break
             try:
-                side.choose(question, [labels.index(answer) for (_, labels), answer in zip(entries, answers)])
+                side.choose(question, [answer if at == 0 and written is not None else labels.index(answer)
+                                       for at, ((_, labels), answer) in enumerate(zip(entries, answers))])
             except STOPPED as exc:
                 left["problem"] = ("answer", str(exc))
                 break
@@ -641,7 +665,7 @@ def step_lines(number, left, most=CLIPPED):
             lines += ["", "Question{}:".format(row["how"]), ""]
             for title, labels in row["said"]:
                 lines += [quoted(title), ">", *("> - " + str(label) for label in labels)]
-            lines += ["", "Answered: {}".format(row["answer"])]
+            lines += ["", ("Written into it: {}" if row.get("written") else "Answered: {}").format(row["answer"])]
         elif row["kind"] == "asked":  # a call that then ran stands in full right below
             first, _, more = row["call"].strip().partition("\n")
             lines += ["", "The host asked the person about this {} call, which was {}:".format(

@@ -24,7 +24,7 @@ class ReleaseRepliesToFieldNotesTest(unittest.TestCase):
         self.addCleanup(project.close)
         sent = project.git_review(json.dumps({"language": "en", "operations": [
             {"cwd": str(project.root), "command": NOTE}]}))
-        record = project.transcript(walk.said("見せて"), walk.git_reviewed(sent, sent["question"]["options"][0]))
+        record = project.transcript(walk.said("見せて"), walk.git_reviewed(sent, walk.labels(sent)[0]))
         self.assertEqual(project.hook("pre-tool-use", NOTE, record)[0], "allow")
         project.gh_answer("issue", "create", 12)
         project.hook("post-tool-use", NOTE, record, tool_response={
@@ -40,7 +40,7 @@ class ReleaseRepliesToFieldNotesTest(unittest.TestCase):
         project.git("push", "-q", "origin", "main")
         project.gh_answer("issue", 3, {"number": 3, "state": "CLOSED"})
         review, _ = project.release_reviewed(environment)
-        shown = review["question"]["title"]
+        shown = walk.question(review)
         self.assertIn("{} #12".format(PUBLIC), shown)
         self.assertIn("\n" + REPLY + "\n", shown + "\n")
         self.assertNotIn("#3", shown)

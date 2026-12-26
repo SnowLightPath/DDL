@@ -23,11 +23,17 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SENTINELS = ROOT / "tools" / "fixtures" / "sentinels"
 
 
+def load_tests(loader, tests, pattern):
+    """Every Sentinel, as unittest asks a file for its tests: `validate --on` runs them in parts this way."""
+    return loader.discover(str(SENTINELS), pattern="test_*.py", top_level_dir=str(SENTINELS)) \
+        if SENTINELS.is_dir() else unittest.TestSuite()
+
+
 def main():
     if not SENTINELS.is_dir():
         print("OK (0 sentinels)")
         return 0
-    suite = unittest.defaultTestLoader.discover(str(SENTINELS), pattern="test_*.py", top_level_dir=str(SENTINELS))
+    suite = load_tests(unittest.defaultTestLoader, None, None)
     report = io.StringIO()
     # the report already holds a failing Sentinel's output; the copy unittest also prints as it goes is dropped
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):

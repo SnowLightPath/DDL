@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Install, check, or remove DDL at the user level (bin/install.sh, bin/doctor.sh, bin/uninstall.sh).
+"""Install, check, or remove DDL at the user level (bin/install.sh, bin/doctor.sh, bin/uninstall.sh); with
+--project DIR, install its copies into one project or remove them there.
 
 DDL is installed into the environment, not into each project: the skills, the agent definitions
 and the gate hook are symlinked from this checkout's generated layout `dist/` into
@@ -16,7 +17,7 @@ whole path components, whatever checkout it is in; the target is read as written
 slash, a `.` component and a slash at the end, and `..` is never worked out. Every line the three
 commands print shows a control character of a name spelled out (`\\n`, `\\t`, `\\x1b`), so that no name
 of a directory or target of a link can end a line and begin another.
-`install`, `doctor`, and `--project`
+`install` (with `--project` too) and `doctor`
 build `dist/` first (`tools/build.py`, from `skills/`, `protocol/`, `hosts/`, and the gate's three files
 `tools/ddl_gate.py`, `tools/ddl_gate_core.py` and `tools/ddl_run.py`), so a fresh clone works. The gate
 hook is those three files side by side in each runtime's `hooks/`: `ddl_gate.py` (the entry the settings
@@ -30,25 +31,31 @@ both come from `hosts/<host>/guidance.md`).
              retired link that points into a DDL build (the Codex push rule `rules/ddl.rules`, which
              DDL no longer installs) is removed and named; a copy is written where nothing is, takes
              the place of a link (whose target is named and left as it is) and of a file that begins
-             with the marker line, and is refused, with the file kept, where anything else is
-  doctor     build dist/, check every link, copy and merged entry (a copy is OK only as a regular file
+             with the marker line, and is refused, with the file kept, where anything else is; at the end
+             it names the settings that reach every project, also one without DDL (Claude Code's `env`
+             and `attribution`), and the command that takes DDL out; an install that printed no `not OK`
+             line then says what DDL is and what to type next in each host it was installed for (no dry
+             run does)
+  doctor    build dist/, check every link, copy and merged entry (a copy is OK only as a regular file
              equal to the marker line and the bytes in dist/; a hook command is compared without its
              first word) and the interpreter the hook commands name, report a retired link as not OK
              until install removes it, probe the configured hooks in a temporary home (an unreviewed
              commit or push is denied; on Claude an edit inside a mandate written into that home's
-             store is allowed), run the gate's tests, check the gate's mandate store, say whether the current
-             directory is a DDL project and, in one, which selected host has no instruction file of
-             its own there (below), print what a session of each host starts with there (the
-             start-up check, below), and audit the user-level settings for exits (below); prints
-             `N OK, M not OK` and exits 1 when M > 0
+             store is allowed; a probe whose time ran out is sent again, and is not OK, as not
+             checked, when no try got an answer), run the gate's tests, check the gate's mandate
+             store, say whether the current directory is a DDL project and, in one, which selected
+             host has no instruction file of its own there (below), print what a session of each
+             host starts with there (the start-up check, below), and audit the user-level settings
+             for exits (below); prints `N OK, M not OK` and exits 1 when M > 0
   uninstall  remove the links that point at DDL, retired ones included, and the merged entries (an
              entry is removed only when its value is the one DDL wrote); a copy is removed when what
              follows its marker line is the definition this checkout holds (`hosts/codex/agents/`),
              and a marked file that differs is left in place and named; a settings file left empty
-             is removed; no backup is written on uninstall; needs no dist/ (the fragment is generated
+             is removed; no backup is written on uninstall, but for a hook DDL does not write (below);
+             needs no dist/ (the fragment is generated
              in memory when its file is absent, and a copy is compared with its tracked source); the
              gate's mandate store is left in place and named when it holds anything, and removed when
-             it is empty
+             it is empty; it searches for no project and says what stays in each one that used DDL
 
 A settings file that is not what DDL can work with (unreadable, not UTF-8, not valid JSON, not a
 JSON object at its top level, or holding what cannot be written back as JSON: a number out of
@@ -69,11 +76,21 @@ leaves the old file whole; a settings file that is a link stays one.
 Runtimes: `--claude` and `--codex` select one; by default each runtime whose home directory exists
 (`$HOME/.claude`, `$HOME/.codex`) is handled. `install --project DIR` copies the per-project layout
 instead (`dist/claude/.claude/` into `DIR/.claude/`, `dist/codex/` into `DIR/`; an existing
-instruction file is kept, any other existing file that differs is first kept once beside it as
+instruction file is kept, a settings file with entries of the person's gets DDL's merged as at the user level, any
+other existing file that differs is first kept once beside it as
 `<name>.ddl-backup` (a later run never writes over that backup) and then replaced, and a retired file
-that an earlier copy left, recognized by its first line, is removed). `--dry-run` prints the actions
-on the home directory without performing them (dist/ is still built: it is this checkout's own build
-product). `$HOME` is honoured, so a
+that an earlier copy left, recognized by its first line, is removed). `uninstall --project DIR` takes
+those copies out again. A file is removed only while it is, byte for byte, the one this checkout
+writes (generated in memory, so no dist/ is needed), and a directory only when that leaves it empty.
+DDL's entries come out of the project's settings file as they do at the user level, and the file goes
+when nothing else is in it. Everything else stays and is named with the reason: a file that differs (changed, or from
+another DDL version), a link and what is behind one, a `.ddl-backup`, a file of another origin in a
+skill's directory. So do the instruction files, the notebook and `.ddl/`, with what to delete by hand
+to end DDL there. Settings that cannot be read, or that a link leads to, may still name the gate, and
+a hook whose gate is gone stops every tool call: then nothing of that host is removed, one `not OK`
+line says why, and uninstall exits 1. The home directory is refused as a DIR. `--dry-run` prints the
+actions of install and uninstall without performing them (for install dist/ is still built: it is this
+checkout's own build product). `$HOME` is honoured, so a
 temporary home can be used for a rehearsal.
 
 What the merge does (Claude Code `settings.json`): `hooks.<event>` gets the fragment's groups
@@ -92,6 +109,20 @@ runs install again under a newer one, doctor reports an older one that runs it a
 the interpreter the installed hook commands name (missing, older or a bare name is not OK), and
 uninstall works under any version. `--project` keeps the bare `python3`: a project's files go to
 other machines. The first time a file is changed, a copy is kept next to it as `<name>.ddl-backup`.
+
+A hook DDL does not write. A command that contains `ddl_gate.py` is taken for DDL's, at home and in a
+project: one of an older DDL that stayed would run a gate that is gone and stop every tool call, and
+nothing tells it from a hook of the person's own that only names the file. So install and uninstall
+remove both. Where such a hook is not one the fragment holds for its event (the interpreter aside),
+the settings file is first kept beside it, as `<name>.ddl-backup` where an install makes that first
+backup in this change, else as `<name>.ddl-backup-2`, `-3` and so on, one above the newest there. One
+line names the file, the backup and the event of each such hook; it never shows a command, which may
+hold a secret. A backup that cannot be written stops the change of that file with one `not OK` line
+and exit 1, and uninstall then removes nothing of that host.
+
+A value DDL writes that the person had. Uninstall leaves it: it compares with the newest backup that
+holds none of DDL's hooks, and names what it leaves. So an install into settings DDL is not in, and
+that changed since it last was, keeps them first, under the next of those names.
 
 The exit audit (doctor). An exit leaves the machine or cannot be undone: a push, pull request and
 release commands, publishing a package or an image, a transfer to another machine, a branch-moving
@@ -176,7 +207,10 @@ nothing of it loads), or a limit
 for a material without a size, and a notebook the gate reports as `not measured` in a DDL project:
 what loads of it was not sized, so nothing was held against its limit (the gate's `context --check`
 exits 1 for it; where limits are missing too, all of them or the notebook's, the one line gives both
-reasons). Like the exit
+reasons). A report longer than the gate prints comes cut and names the file that holds the whole:
+doctor reads it from there and checks its checksum. Where that fails, that is a check made in part
+too: its line says that the report was cut and its whole could not be read, what is left is printed,
+and the last line reads `start-up: N over a limit in what the cut report holds (not counted)`. Like the exit
 audit's, all of this is information and changes neither
 the counts nor the exit code; `doctor --strict` counts each material over its limit as `not OK`,
 ends that line with `(counted)`, and prints and counts a check that could not run as `not OK`, once
@@ -207,6 +241,31 @@ information, and `doctor --strict` counts each as `not OK`; the one-host line on
 that lacks it is selected, and doctor prints it only then, like the instruction file's line. A valid
 contract, both hosts and `none` (a project without `## Turn`) are information. doctor uses no
 network: whether the Card and GitHub repositories are private is checked when a mandate is prepared.
+
+Where the project's conversations are summarized (doctor). In a DDL project, when Claude Code is
+selected, doctor asks its installed gate (`context --seam --json`, run in the current directory) at
+which size the host summarizes a lead's conversation and what that costs. It prints one line per
+model the gate lists: `Seam: <size> in force for <model> (<whose value it is, and its file>); …`, with
+DDL's value where it is not the one in force, and what the difference was over the days the gate
+read, as the share of that model's lead cost and in dollars, `none` where both are the same size.
+Where the value in force stands in the project's own settings (`.claude/settings.json` or
+`.claude/settings.local.json`) and is not DDL's, the line reads `Seam: this project's settings hold
+your value …` and adds that DDL's seam is stopped for that model here (the gate gives no instruction
+to the summary, no handover after it and no notice of it). `auto` there is such a value too, whatever
+size the host gives it. For a model DDL has no value for, the line says that in place of the
+difference. Where the running conversation works with another value, or the gate cannot tell, the line
+says so, and when the one in force takes effect: when Claude Code is started again. Where that one
+would stop DDL's seam, it says that DDL gives none of the three once it is. A number the gate
+could not measure, one that is not finite and one too large to print read `not measured`. A model no
+lead ran on gets a line only where the project's settings stop DDL's seam for it. One line says so
+when the gate gives no such answer in 30 seconds. The lines stand under `== gate`; they are
+information, also with `--strict`, and change neither the counts nor the exit code. install and
+uninstall write no such value and remove none.
+
+The gate's prices (doctor). Whichever host is selected, in a project or not, one line under `== gate`
+names the day the price table was read when the installed gate finds that too long ago
+(`Prices: the price table was read on <date>, more than <n> days ago; …`), and one line says why when
+that gate cannot tell. Each is said once for both hosts and is information, also with `--strict`.
 
 The mandate store (`$DDL_GATE_GRANT_DIR`, else `$XDG_STATE_HOME/ddl-gate`, else
 `$HOME/.local/state/ddl-gate`) is created by the gate hook when it first needs it, never by
@@ -241,6 +300,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILLS = ["ddl-protocol", "ddl", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate",
           "turn", "watch"]
 GATE_MARK = "ddl_gate.py"
+FRAGMENT_WORDS = {"$comment", "description"}  # the adapter's own about its settings file, which a project's copy carries
 # The oldest Python the gate runs under (MINIMUM in tools/ddl_gate.py): install refuses an older one, doctor reports
 # one that runs it or that the hook commands name. This file stays readable by an older one, so that it can say so.
 MINIMUM_PYTHON = (3, 11)
@@ -253,12 +313,28 @@ HOOK_FILES = GATE_FILES + ("VERSION", "field_notes.json", "RELEASE")
 OPTIONAL_HOOK_FILES = ("RELEASE",)
 # The first line of a file DDL installs as a copy, where the host does not follow a link: a TOML comment.
 COPY_MARK = b"# DDL's installed copy: the next DDL install overwrites this file."
+# What the settings of the adapter's `env` and `attribution` do, in the words install prints: at the user level they
+# reach every project, also one without DDL.
+EVERY_PROJECT = {
+    "env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "a worker starts no workers of its own",
+    "attribution.commit": "commits carry no attribution line",
+    "attribution.pr": "pull requests carry none",
+    "attribution.sessionUrl": "no link to the session",
+}
+# The line that makes a directory a DDL project (MARKERS in tools/ddl_gate_core.py), and each host's own instruction
+# files that can carry it (HOST_FILES there).
+MARKERS = ("→ DDL-PROTOCOL", "-> DDL-PROTOCOL")
+# The lines hosts/<host>/guidance.md puts into an instruction file for DDL, as uninstall names them: the first makes
+# the project one of DDL's, the second sends its reader to a protocol that is gone then.
+LINES_OF_DDL = "the lines that begin with → DDL- and → Read the DDL protocol"
+INSTRUCTION_FILES = {"claude": ("CLAUDE.md", ".claude/CLAUDE.md"), "codex": ("AGENTS.md",)}
 
 # Every source path points into the generated layout dist/ (tools/build.py), never at skills/, protocol/, or hosts/.
 RUNTIMES = {
     "claude": {
         "home": ".claude",
         "label": "Claude Code",
+        "start": "/ddl",  # what is typed there to start a project
         "retired": {},  # home-relative link -> (its former source in dist/, the first line of its former copy)
         "copies": {},  # home-relative file -> (its source in dist/, the tracked file the build copies there unchanged)
         "links": {**{f"skills/{n}": f"dist/claude/.claude/skills/{n}" for n in SKILLS},
@@ -275,6 +351,7 @@ RUNTIMES = {
     "codex": {
         "home": ".codex",
         "label": "Codex",
+        "start": "$ddl",
         "links": {**{f"skills/{n}": f"dist/codex/.agents/skills/{n}" for n in SKILLS},
                   **{f"hooks/{n}": f"dist/codex/.codex/hooks/{n}" for n in HOOK_FILES}},
         # Codex opens an agent definition without following links: it lists the role of a linked file and
@@ -342,6 +419,7 @@ class Report:
         self.bad = 0
         self.failed = []
         self.dry_run = dry_run
+        self.again = PROBE_AGAIN_SECONDS  # what doctor has left for sending probes again (probe_outputs)
 
     def line(self, status, text):
         text = visible(text)  # whatever the text carries, it is one line
@@ -601,7 +679,34 @@ def without_interpreter(group):
 def is_ddl_group(group):
     """True for a hook group that carries a DDL command; anything of another shape is not DDL's."""
     hooks = section(group, "hooks", list) if isinstance(group, dict) else []
-    return any(isinstance(h, dict) and isinstance(h.get("command"), str) and GATE_MARK in h["command"] for h in hooks)
+    return any(map(is_ddl_hook, hooks))
+
+
+def is_ddl_hook(hook):
+    """True for one hook of a group that runs the gate, as far as its command's text tells: a hook of the person's own
+    that only names the gate's file is taken for DDL's too, and does not go in silence (keep_strangers)."""
+    return isinstance(hook, dict) and isinstance(hook.get("command"), str) and GATE_MARK in hook["command"]
+
+
+def lost_strangers(settings, after, frag):
+    """The event of each hook, one entry per hook, that is_ddl_hook takes for DDL's, that the settings in `after` hold no
+    more and that is none of the fragment's for that event, whatever interpreter it names: a hook of the person's own
+    or an older DDL's. Nothing in it says which."""
+    events = []
+    for event, groups in section(settings, "hooks").items():
+        written = [hook for group in section(section(frag, "hooks"), event, list) for hook in without_interpreter(group)["hooks"]]
+        left = [hook for group in section(section(after, "hooks"), event, list) if is_ddl_group(group) for hook in group["hooks"]]
+        events += [event for group in (groups if isinstance(groups, list) else []) if is_ddl_group(group)
+                   for hook, bare in zip(group["hooks"], without_interpreter(group)["hooks"])
+                   if is_ddl_hook(hook) and bare not in written and hook not in left]
+    return events
+
+
+def without_ddl(groups):
+    """The hook groups of one event without DDL's commands: a group that holds none of them as it is, one the person
+    wrote a hook of their own into with that hook and whatever else it says, and none that held DDL's alone."""
+    cut = [dict(g, hooks=[h for h in g["hooks"] if not is_ddl_hook(h)]) if is_ddl_group(g) else g for g in groups]
+    return [g for g, whole in zip(cut, groups) if g is whole or g["hooks"]]
 
 
 def ddl_groups(settings):
@@ -613,13 +718,12 @@ def ddl_groups(settings):
 
 
 def merge(settings, frag):
-    """Return (merged, notes). Existing keys are kept; DDL hook groups are replaced."""
+    """Return (merged, notes). Existing keys are kept; DDL's hooks are replaced (without_ddl)."""
     out = json.loads(json.dumps(settings))
     notes = []
     hooks = out.setdefault("hooks", {})
     for event, groups in frag.get("hooks", {}).items():
-        kept = [g for g in hooks.get(event, []) if not is_ddl_group(g)]
-        hooks[event] = kept + groups
+        hooks[event] = without_ddl(hooks.get(event, [])) + groups
     for key, value in frag.get("env", {}).items():
         env = out.setdefault("env", {})
         if key not in env:
@@ -639,23 +743,46 @@ def merge(settings, frag):
     return out, notes
 
 
-def unmerge(settings, frag):
-    """settings without DDL's entries. An entry whose JSON type is not the one DDL writes holds
-    nothing of DDL's: it is left as it is, so only what DDL installed is removed."""
+def is_wired(settings):
+    """Whether settings run DDL's gate in any hook. DDL writes no entry without its hooks, so where there are none, a
+    value equal to one DDL writes is the person's own."""
+    hooks = section(settings, "hooks")
+    return any(is_ddl_group(group) for event in hooks for group in section(hooks, event, list))
+
+
+def before_ddl(path):
+    """(the backup, the settings in it) of the file at path as it stood before DDL last came into it: the newest of its
+    backups that can be read and that DDL was not wired into, since one that holds DDL's hooks leaves open whose a value
+    was. (None, {}) without one."""
+    first = [] if backup_obstacle(path) or not os.path.lexists(backup_path(path)) else [backup_path(path)]
+    for copy in reversed(first + later_backups(path)):
+        settings, problem = user_settings(copy)
+        if not problem and not is_wired(settings):
+            return copy, settings
+    return None, {}
+
+
+def unmerge(settings, frag, before=None):
+    """settings without DDL's entries, as they are where DDL is not wired into them (is_wired). An entry whose JSON
+    type is not the one DDL writes holds nothing of DDL's: it is left as it is, so only what DDL installed is removed.
+    A value DDL writes that stood in `before` (before_ddl) already is the person's and stays."""
+    before = before or {}
     out = json.loads(json.dumps(settings))
+    if not is_wired(settings):
+        return out
     hooks = section(out, "hooks")
     for event in [event for event in hooks if isinstance(hooks[event], list)]:
-        hooks[event] = [g for g in hooks[event] if not is_ddl_group(g)]
+        hooks[event] = without_ddl(hooks[event])
         if not hooks[event]:
             del hooks[event]
     env = section(out, "env")
     for key, value in frag.get("env", {}).items():
-        if key in env and env[key] == value:
+        if key in env and env[key] == value != section(before, "env").get(key):
             del env[key]
     permissions = section(out, "permissions")
     ask = section(permissions, "ask", list)
     for rule in frag.get("permissions", {}).get("ask", []):
-        if rule in ask:
+        if rule in ask and rule not in section(section(before, "permissions"), "ask", list):
             ask.remove(rule)
     if permissions.get("ask") == []:
         del permissions["ask"]
@@ -663,12 +790,24 @@ def unmerge(settings, frag):
             del out["permissions"]
     attribution = section(out, "attribution")
     for key, value in frag.get("attribution", {}).items():
-        if key in attribution and attribution[key] == value:
+        if key in attribution and attribution[key] == value != section(before, "attribution").get(key):
             del attribution[key]
     for key in ("hooks", "env", "attribution"):
         if out.get(key) == {}:
             del out[key]
     return out
+
+
+def say_kept(path, cleaned, frag, report):
+    """Name, in one line, each value DDL writes that stays in `cleaned`, what unmerge left of the file at path, since it
+    stood there before DDL came (before_ddl)."""
+    asked = section(section(cleaned, "permissions"), "ask", list)
+    names = [f"{part}.{key}" for part in ("env", "attribution") for key, value in frag.get(part, {}).items()
+             if key in section(cleaned, part) and cleaned[part][key] == value]
+    names += [f"permissions.ask {rule}" for rule in frag.get("permissions", {}).get("ask", []) if rule in asked]
+    if names:
+        report.info(f"{pretty(path)} keeps {', '.join(names)}: {pretty(before_ddl(path)[0])} shows it stood there before "
+                    "DDL came; delete it from the settings if you do not want it")
 
 
 def merged_state(settings, frag):
@@ -741,6 +880,90 @@ def keep_first_backup(path):
         return False
     shutil.copy2(path, copy)
     return True
+
+
+def later_backups(path):
+    """The backups after the first that stand beside path, oldest first: `<name>.ddl-backup-2`, `-3` and so on, whichever
+    of them the person deleted. The first backup's name is for the file as it was before DDL first changed it, and none
+    of these ever takes it."""
+    stem = backup_path(path).name + "-"
+    try:
+        numbers = [name[len(stem):] for name in os.listdir(path.parent) if name.startswith(stem)]
+    except FileNotFoundError:  # any other failure ends the run: the next number would not be known
+        return []
+    return [path.with_name(stem + str(number)) for number in sorted(
+        int(text) for text in numbers if re.fullmatch(r"[1-9][0-9]{0,8}", text) and text != "1")]
+
+
+def next_backup(path):
+    """The name of the next backup after the first: one number above the newest of later_backups, so that their numbers
+    are their order."""
+    last = later_backups(path)
+    number = int(last[-1].name.rpartition("-")[2]) + 1 if last else 2
+    return path.with_name(f"{backup_path(path).name}-{number}")
+
+
+def keep_beside(path, copy, report):
+    """Copy the settings file at path to `copy`, a free name beside it, or write an empty object there where path is None:
+    None, or why it could not be written."""
+    if report.dry_run:
+        return None
+    made = False
+    try:
+        data = b"{}\n" if path is None else path.read_bytes()
+        # Never over a file that stands there, and the person's alone from its first byte: a setting may hold a secret.
+        with open(os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
+            made = True
+            out.write(data)
+        if path is not None:
+            shutil.copystat(path, copy)
+        return None
+    except OSError as error:
+        try:
+            if made:
+                os.unlink(copy)  # the part that was written
+        except OSError:
+            pass
+        return f"its backup {copy.name} could not be written ({error.strerror or type(error).__name__})"
+
+
+def keep_return(path, settings, report):
+    """Before an install wires DDL again into the settings file at path, which holds `settings`: where the person
+    changed it since DDL last came (before_ddl), keep it as it is under the name next_backup gives, an empty object where
+    they deleted it, so that uninstall knows what is theirs. The first backup is write_json's and keep_first_backup's.
+    None when the install may go on, else why the backup could not be written."""
+    if is_wired(settings) or not (os.path.lexists(backup_path(path)) or later_backups(path)) \
+            or settings == before_ddl(path)[1]:
+        return None
+    copy, there = next_backup(path), os.path.isfile(path)
+    failed = keep_beside(path if there else None, copy, report)
+    if failed:
+        return f"{pretty(path)} is unchanged: {failed}"
+    report.info(f"{pretty(path)} is kept as it was in {pretty(copy)}: it changed since DDL was last installed there" if there
+                else f"{pretty(copy)} says that there was no {pretty(path)} before DDL came back")
+    return None
+
+
+def keep_strangers(path, settings, after, frag, report, installing=False):
+    """Before the settings file at path, which holds `settings`, gets `after` or goes: where a hook goes with it that
+    this DDL does not write (lost_strangers), keep the file as it is beside it and say so in one line, which names the
+    events and never a command's text, since that may hold a secret. The backup gets the next free name of
+    next_backup; an install that makes the first backup in this very change keeps that one alone. None when the
+    change may go on, else why the backup could not be written: then the caller leaves the file as it is."""
+    events = lost_strangers(settings, after, frag)
+    if not events:
+        return None
+    copy = backup_path(path)
+    if not installing or os.path.lexists(copy):
+        copy = next_backup(path)
+    failed = keep_beside(path, copy, report)
+    if failed:
+        return f"{pretty(path)} is unchanged: {failed}"
+    counts = {event: events.count(event) for event in events}
+    report.info(f"{pretty(path)} is kept as it was in {pretty(copy)}; removed from it: hooks that name {GATE_MARK} and that "
+                "this DDL does not write (yours, or an older DDL's), under "
+                + ", ".join(event if count == 1 else f"{event} ({count})" for event, count in counts.items()))
+    return None
 
 
 def replace_file(path, text, follow=True):
@@ -904,10 +1127,21 @@ def cmd_install(args, report):
                 json.dumps(merged, indent=2, ensure_ascii=False, allow_nan=False) + "\n") and stop_for_backup(settings_path, report):
             refused += 1
             continue
+        unkept = keep_strangers(settings_path, settings, merged, fragment, report, installing=True) \
+            or keep_return(settings_path, settings, report)
+        if unkept:
+            report.fail(f"{unkept}; fragment not merged")
+            refused += 1
+            continue
         changed = write_json(settings_path, merged, report)
         report.good(f"merge {pretty(settings_path)} ({'updated' if changed else 'unchanged'})")
         for n in notes:
             report.info(n)
+        shared = [f"{part}.{name}" for part in ("env", "attribution") for name, value in fragment.get(part, {}).items()
+                  if merged[part][name] == value]  # a value of the person's own was kept and is not DDL's doing
+        if shared:
+            report.info(f"settings in {pretty(settings_path)} that reach every project, also one without DDL: "
+                        + ", ".join(f"{name} ({EVERY_PROJECT.get(name, 'set by DDL')})" for name in shared))
         if key == "codex" and changed and ddl_groups(settings) != ddl_groups(merged):
             # Codex keeps a trust per hook; a hook of DDL's that changed is no longer trusted, and `codex exec`
             # skips such a hook without asking (tools/fixtures/rulings/codex-hook-trust.md).
@@ -918,7 +1152,31 @@ def cmd_install(args, report):
     if "codex" in keys:
         report.info("Codex: if Codex asks about new hooks, run /hooks once to trust them; "
                     "set [agents] max_concurrent_threads_per_session = 5 in ~/.codex/config.toml to match SWARM max: 5")
-    return 1 if refused else 0
+    report.info(f"to take DDL out: {uninstall_command(*(f'--{key}' for key in keys))}")
+    if refused:
+        return 1
+    say_what_next(keys, report)
+    return 0
+
+
+# The first sentence that says what DDL is, word for word as the instruction files' template (hosts/<host>/guidance.md).
+WHAT_DDL_IS = "Design-Doc Loop (DDL) is a way for people and AI to shape a better experience together."
+
+
+def say_what_next(keys, report, project=None):
+    """The last lines of an install that went through: what DDL is, then for each host what to type next, in the project
+    directory it was installed into or in any project. A dry run installed nothing and says neither, nor does an install
+    that printed a not OK line: a skill or the gate may be missing."""
+    if report.dry_run or report.bad:
+        return
+    print(f"\n{WHAT_DDL_IS}")
+    for key in keys:
+        print(visible(f"Next: open {project or 'your project'} in {RUNTIMES[key]['label']} and type {RUNTIMES[key]['start']}"))
+
+
+def uninstall_command(*options):
+    """The command that takes DDL out with this checkout, quoted for the shell."""
+    return " ".join(["bash", *(shlex.quote(word) for word in (str(ROOT / "bin" / "uninstall.sh"), *options))])
 
 
 def install_project(args, report):
@@ -939,8 +1197,15 @@ def install_project(args, report):
                 continue
             if out.exists() and out.read_bytes() != path.read_bytes():
                 stopped = stop_for_backup(out, report) or stopped
+            if f"{rt['project_src']}/{rel.as_posix()}" == rt["fragment"]:
+                settings, problem = user_settings(out)
+                problem = problem or misplaced(settings, json.loads(read_text(path)))
+                if problem:
+                    report.fail(f"{out} is {problem}; nothing is copied into this project")
+                    stopped = True
     if stopped:
         return 1
+    refused = 0  # settings files left as they are, since their backup could not be written
     for key in chosen:
         rt = RUNTIMES[key]
         src = ROOT / rt["project_src"]
@@ -955,10 +1220,27 @@ def install_project(args, report):
             if out.exists() and out.read_bytes() == path.read_bytes():
                 report.good(f"copy {out} (unchanged)")
                 continue
+            kept = backup_path(out)
+            earlier = os.path.lexists(kept)  # before anything of this run is kept there
+            if f"{rt['project_src']}/{rel.as_posix()}" == rt["fragment"]:
+                fragment, settings = json.loads(read_text(path)), user_settings(out)[0]
+                theirs = set(unmerge(settings, fragment)) - FRAGMENT_WORDS  # the person's entries: as in a home, only DDL's change
+                merged, notes = merge(settings, fragment) if theirs else (fragment, [])
+                unkept = keep_strangers(out, settings, merged, fragment, report, installing=True) \
+                    or keep_return(out, settings, report)
+                if unkept:
+                    report.fail(f"{unkept}; fragment not merged")
+                    refused += 1
+                    continue
+                if theirs:
+                    changed = write_json(out, merged, report)
+                    report.good(f"merge {out} ({'updated' if changed else 'unchanged'}: what is not DDL's stays)")
+                    for note in notes:
+                        report.info(note)
+                    continue
             was = ""
             if out.exists():  # the project's own file, or an older copy: its content is kept once before it is replaced
-                kept = backup_path(out)
-                was = (f" (old file replaced; the earlier backup {kept.name} stays as it is)" if os.path.lexists(kept)
+                was = (f" (old file replaced; the earlier backup {kept.name} stays as it is)" if earlier
                        else f" (old file backed up as {kept.name})")
                 if not report.dry_run:
                     keep_first_backup(out)
@@ -985,7 +1267,9 @@ def install_project(args, report):
                 report.good(f"remove {old} (DDL no longer installs it)")
     report.info("project copy done: the hook commands use $CLAUDE_PROJECT_DIR / the repository root; "
                 "trust the folder (Claude Code) or the project and its hooks (Codex)")
-    return 0
+    report.info(f"to take DDL out: {uninstall_command('--project', str(dest), *(f'--{key}' for key in chosen))}")
+    say_what_next(chosen, report, dest)
+    return 1 if refused else 0
 
 
 def configured_hook_outputs(settings, event, payload, env, cwd):
@@ -1007,8 +1291,9 @@ def configured_hook_outputs(settings, event, payload, env, cwd):
             if not isinstance(command, str) or GATE_MARK not in command:
                 continue
             count += 1
-            proc = subprocess.run(command, shell=True, input=json.dumps(payload), capture_output=True,
-                                  text=True, cwd=cwd, env=env, timeout=10)
+            given = hook.get("timeout")
+            proc = subprocess.run(command, shell=True, input=json.dumps(payload), capture_output=True, text=True, cwd=cwd,
+                                  env=env, timeout=given if type(given) is int and given > 0 else PROBE_SECONDS)
             if proc.returncode != 0 or proc.stderr:
                 raise ValueError(f"configured {event} hook failed: {proc.stderr.strip() or proc.returncode}")
             if proc.stdout.strip():
@@ -1019,6 +1304,49 @@ def configured_hook_outputs(settings, event, payload, env, cwd):
     if not count:
         raise ValueError(f"no configured DDL {event} hook matched {match_value!r}")
     return outputs
+
+
+# A probe runs the installed hook with its real deadline, so on a busy machine it may get no decision: the gate says
+# that its time was up (its own texts, ddl_gate_core.LATE_REFUSED and LATE_UNDONE), or the hook takes longer than a host
+# gives it. That says nothing of the wiring, so the same probe is sent again (probe_outputs).
+LATE_REFUSED = "DDL: the gate ran out of time before it could check this call: nothing ran, send the same call again."
+LATE_UNDONE = "DDL gate: out of time; what this step would have noted or told is left out."
+NOT_CHECKED = "not checked"  # how doctor's line begins that says so
+PROBE_SECONDS = 10  # what a host gives most hooks, and doctor one whose `timeout` the settings do not say
+PROBE_TRIES = 3  # how often one probe is sent, at most
+PROBE_AGAIN_SECONDS = 60  # what all the tries after a probe's first may take in one doctor, together
+
+
+def out_of_time(output):
+    """True for a hook's output that says only that the gate's time was up: its refusal of the call for that (whatever
+    advice follows it) or its notice at any other event."""
+    if not isinstance(output, dict):
+        return False
+    specific = output.get("hookSpecificOutput")
+    if not isinstance(specific, dict):
+        return output == {"systemMessage": LATE_UNDONE}
+    return specific.get("permissionDecision") == "deny" \
+        and str(specific.get("permissionDecisionReason", "")).startswith(LATE_REFUSED)
+
+
+def probe_outputs(report, settings, event, payload, env, cwd):
+    """configured_hook_outputs, sent again while the probe's time ran out (PROBE_TRIES), as far as the seconds doctor
+    has left for that go (`report.again`, PROBE_AGAIN_SECONDS). Any other answer is returned at once, right or wrong.
+    Without one, ValueError with what doctor says of the probe: it was not checked."""
+    for tries in range(1, PROBE_TRIES + 1):
+        begun = time.monotonic()
+        try:
+            outputs = configured_hook_outputs(settings, event, payload, env, cwd)
+        except subprocess.TimeoutExpired:
+            outputs = None
+        if tries > 1:
+            report.again -= time.monotonic() - begun
+        if outputs is not None and not (outputs and all(out_of_time(output) for output in outputs)):
+            return outputs
+        if report.again < PROBE_SECONDS:
+            break
+    raise ValueError(f"{NOT_CHECKED}: the machine was too busy, {tries} {'try' if tries == 1 else 'tries'} ran out of time; "
+                     "run doctor again when it is quieter")
 
 
 PROBE_GRANT = "R-d0c7d0c7d0c7d0c7"  # the report ID of the mandate the Claude probe writes into its temporary store
@@ -1084,7 +1412,7 @@ def doctor_git_hooks(key, base, settings, report):
             name = (f"{RUNTIMES[key]['label']} installed PreToolUse: {command} "
                     f"({'OPEN' if record else 'null'} transcript, {mode})")
             try:
-                outputs = configured_hook_outputs(settings, "PreToolUse", payload, env, project)
+                outputs = probe_outputs(report, settings, "PreToolUse", payload, env, project)
                 decisions = [specific.get("permissionDecision") if isinstance(specific, dict) else None
                              for specific in (out.get("hookSpecificOutput") for out in outputs)]
                 valid = decisions == ["deny"] and all("DDL Git review:" in out.get("hookSpecificOutput", {}).get(
@@ -1092,7 +1420,7 @@ def doctor_git_hooks(key, base, settings, report):
                 outcome = "deny (independent Git review)"
                 (report.good if valid else report.fail)(f"{name} -> {outcome if valid else repr(outputs)}")
             except (OSError, ValueError, TypeError, re.error, subprocess.TimeoutExpired) as exc:
-                report.fail(f"{name} -> {exc}")
+                report.fail(f"{name} -> {exc}")  # not OK too when no try got an answer: nobody saw that it holds
         if key != "claude":  # Codex answers allow only through PermissionRequest; its PreToolUse never allows
             return
         # An edit inside a mandate: the mandate is recorded in the probe's store, after the deny probes ran without one.
@@ -1107,7 +1435,7 @@ def doctor_git_hooks(key, base, settings, report):
                    "tool_name": "Edit", "tool_input": {"file_path": str(target), "old_string": "a", "new_string": "b"}}
         try:
             probe_grant(env["DDL_GATE_GRANT_DIR"], project, key)
-            outputs = configured_hook_outputs(settings, "PreToolUse", payload, env, project)
+            outputs = probe_outputs(report, settings, "PreToolUse", payload, env, project)
             specific = [out.get("hookSpecificOutput") for out in outputs]
             valid = (len(specific) == 1 and isinstance(specific[0], dict)
                      and specific[0].get("permissionDecision") == "allow"
@@ -2143,6 +2471,132 @@ def doctor_clock(report):
     report.good(f"Clock: {zone}, morning {morning}")
 
 
+# The two settings files of a project, by the scope the gate names for the value in force. A value from anywhere else
+# (the user's settings, the host's default) is no choice made for this project.
+SEAM_FILES = {"local": ".claude/settings.local.json", "project": ".claude/settings.json"}
+SEAM_TIMEOUT = 30  # seconds for the gate's answer: it reads the records of several days
+SEAM_LARGEST = 10 ** 15  # a number of the gate's answer from here on is no measurement, and would fill the line
+
+
+def seam_number(value, form=",.0f"):
+    """A number of the gate's answer in the format `form`, without its sign; `not measured` for what is no number (JSON's
+    true and false are none), is not finite or is too large to print."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not abs(value) < SEAM_LARGEST:  # NaN is never less
+        return NOT_MEASURED
+    return format(abs(value), form)
+
+
+def seam_owner(one):
+    """Whose the value in force for the model `one` of the gate's answer is, and the file it stands in, for a model whose
+    seam the project's own settings do not stop."""
+    scope, source = one.get("scope"), one.get("source")
+    if scope == "host":
+        return "the host's default"
+    if scope in list(SEAM_FILES):
+        return ("your" if one.get("ddl") is None else "DDL's") + f" value, {SEAM_FILES[scope]}"
+    if scope == "user":
+        return f"your value, {pretty(source) if isinstance(source, str) else 'your user settings'}"
+    return "the gate does not say whose"
+
+
+def seam_has(one):
+    """What the running conversation has for the model `one` of the gate's answer where its host started with another
+    value than the one in force, or the gate cannot tell (`running`). Else ""."""
+    running = one.get("running")
+    if not isinstance(running, dict):
+        return ""
+    if running.get("unsure") is True:
+        return "whether the running conversation has this value cannot be told"
+    has = "auto" if running.get("auto") is True else seam_number(running.get("value"))
+    return f"the running conversation still has {has}"
+
+
+def seam_waits(one):
+    """The end of the line for the model `one` where the running conversation may not have the value in force
+    (seam_has): when this one takes effect. Else ""."""
+    has = seam_has(one)
+    if has and one["running"].get("unsure") is True:
+        return f"; {has}: it takes effect when Claude Code is started again"
+    return f"; this value takes effect when Claude Code is started again: {has}" if has else ""
+
+
+def seam_lines(text):
+    """The lines for the object the gate printed as `text`, one for each model it lists; None when it is no such
+    object."""
+    try:
+        data = json.loads(text, parse_int=float)  # an integer of any length: Python refuses one of thousands of digits
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("models"), list):
+        return None
+    days, lines = seam_number(data.get("days")), []
+    span = "over the days read (how many: not measured)" if days == NOT_MEASURED else f"over the last {days} days"
+    for one in data["models"]:
+        if not isinstance(one, dict) or not isinstance(one.get("model"), str):
+            continue
+        held, ddl, auto = one.get("inForce"), one.get("ddl"), one.get("auto") is True
+        value = f"auto ({seam_number(held)})" if auto else seam_number(held)
+        paid = one.get("usd")
+        cents = isinstance(paid, float) and 0 < abs(paid) < 10  # below ten dollars with its cents, as `context --seam`
+        usd, share = seam_number(paid, ",.2f" if cents else ",.0f"), seam_number(one.get("share"), ".0%")
+        cost = NOT_MEASURED
+        if NOT_MEASURED not in (usd, share):
+            cost = f"{share} of that model's lead cost (${usd})"
+            if one["usd"] < 0:
+                cost += f", and {'the default' if one.get('scope') == 'host' else 'yours'} was the cheaper"
+        # `auto` in the project's settings is the person's own choice, also where it is the same size.
+        if one.get("scope") in list(SEAM_FILES) and ddl is not None and (auto or held != ddl):
+            none = "DDL gives no instruction to the summary, no handover after it and no notice of it"
+            has = seam_has(one)  # until its host is started again, that conversation gets what it got
+            stops = f": once Claude Code is started again, {none} for that model here; {has}" if has else \
+                f", so DDL's seam is stopped for that model here: {none}"
+            lines.append(f"Seam: this project's settings hold your value {value} for {one['model']} "
+                         f"({SEAM_FILES[one['scope']]}), not DDL's {seam_number(ddl)}{stops}; {span} the difference was "
+                         f"{cost}")
+            continue
+        said = f"Seam: {value} in force for {one['model']} ({seam_owner(one)}); "
+        if ddl is None:
+            lines.append(said + "DDL has no value for that model" + seam_waits(one))
+            continue
+        if one.get("scope") not in list(SEAM_FILES):  # else the value in force is DDL's, and the line has said so
+            said += f"DDL's value is {seam_number(ddl)}; "
+        lines.append(f"{said}{span} the difference was {'none' if held == ddl else cost}{seam_waits(one)}")
+    return lines
+
+
+def doctor_seam(report):
+    """Say for each model a lead ran on in the current directory's project at which size Claude Code summarizes its
+    conversation, whose value that is, DDL's value, and what the difference cost, as the installed gate measures it; and
+    where the project's own settings hold another value, that DDL's seam is stopped there; and where the running
+    conversation started with another value, when the one in force takes effect. All of it is information."""
+    text, why = installed_gate("claude", SEAM_TIMEOUT, "context", "--seam", "--json")
+    lines = None if why else seam_lines(text)
+    if lines is None:
+        lines = [f"Seam: could not be read: {why or 'the installed gate printed no list of models'}"]
+    for line in lines:
+        report.info(line)
+
+
+# Prints the line of the gate's own prices_old_line, or an empty one; its argument is the directory of the gate's files.
+PRICES_ASKED = ("import sys, time; sys.path.insert(0, sys.argv[1]); import ddl_run; "
+                "print(ddl_run.prices_old_line('en', time.time()) or '')")
+
+
+def doctor_prices(keys, report):
+    """Say when the prices the gate counts dollars with were read long ago, as the installed gate itself decides it
+    (prices_old_line in tools/ddl_run.py). The table is the gate's, not a host's or a project's: the first of the hosts
+    `keys` that has the gate's files answers, once for all, inside a project or not. It is information; a host without
+    these files has its lines above already."""
+    for key in keys:
+        code = home() / RUNTIMES[key]["home"] / "hooks" / "ddl_run.py"
+        if os.path.isfile(code):  # before Python 3.14 Path.is_file raises where the directory may not be searched
+            text, why = isolated_python(code, STARTUP_TIMEOUT, "-B", "-c", PRICES_ASKED, str(code.parent))
+            line = f"Prices: the day the price table was read could not be read: {why}" if why else text.strip()
+            if line:
+                report.info(line)
+            return
+
+
 # The start-up check. The installed gate measures what a session of a host starts with in the project of the
 # current directory (`context --startup`: bytes) and names the limits; doctor renders that JSON and counts by its
 # numbers. The limits live in the gate alone, and the gate's own list `over` is only compared with what they give.
@@ -2236,8 +2690,32 @@ def whole_notebook_line(key):
             + f"see `## Notebook` of {pretty(template)})")
 
 
+def whole_report(data):
+    """The start report the installed gate printed as the object `data`: (the report, why it is not whole, else "").
+    A report longer than the gate prints is cut: some of its keys are left out, and `saved` and `sha256` name the
+    file that holds all of it and that file's checksum. The report is then read from that file, whose path the gate
+    names from the current directory or in full. Where that fails, what was printed is all there is, and the reason
+    says so."""
+    if "saved" not in data:
+        return data, ""
+    saved, why = data["saved"], "its checksum differs"
+    try:
+        held = pathlib.Path(saved).read_bytes()
+        if hashlib.sha256(held).hexdigest() == data.get("sha256"):
+            why, whole = "it holds no JSON object", json.loads(held)
+            if isinstance(whole, dict):
+                return whole, ""
+    except OSError as error:
+        why = error.strerror or type(error).__name__
+    except (ValueError, TypeError, RecursionError):  # no path, or no JSON
+        why = "it holds no JSON object" if isinstance(saved, str) else "no file is named"
+    return data, (f"the start report was cut and its whole could not be read ({why}: {pretty(str(saved))}), so what was "
+                  "left out is missing here (run doctor again)")
+
+
 def startup_lines(key, text, strict=False):
     """One host's start-up section from the text its gate printed for `context --startup`, as [(status, text)].
+    A report the gate cut is read whole from the file it names (whole_report) and gives the lines of the whole.
 
     `info`: one line per material with its bytes `of <limit>`; a value the gate could not derive is printed as
     `not measured`, and the skills' line says which of the gate's `plugins` and `switchedOff` are (the sizes
@@ -2257,9 +2735,10 @@ def startup_lines(key, text, strict=False):
     is not measured or not there needs no limit, except the notebook, which needs its limit whatever the gate gives
     for its size unless the gate's form says that nothing of it loads), and a notebook that is `not measured`
     (NOTEBOOK_UNMEASURED: the gate's `context --check` exits 1 for it; with limits missing too, all of them or
-    the notebook's, the one line gives both reasons). So a DDL project's section that holds no `unrun` held what
-    loads of the notebook against its limit. The caller counts `over` and `unrun` as not OK only with strict. Only
-    the gate's own answer `{"project": false}` means there is nothing to check.
+    the notebook's, the one line gives both reasons), and a cut report whose whole cannot be read: what is left of
+    it is printed, and the last line says that its count is of that alone. So a DDL project's section that holds no
+    `unrun` held what loads of the notebook against its limit. The caller counts `over` and `unrun` as not OK only
+    with strict. Only the gate's own answer `{"project": false}` means there is nothing to check.
     """
     try:
         data = json.loads(text)
@@ -2269,18 +2748,21 @@ def startup_lines(key, text, strict=False):
         return [("unrun", f"{STARTUP_UNRUN}: the installed gate printed no JSON object (run install)")]
     if len(data) == 1 and data.get("project") is False:  # the gate's whole answer outside a DDL project
         return [("info", "start-up: the current directory is not a DDL project, so nothing is measured")]
+    data, cut = whole_report(data)
     sizes = data.get("startup")
     if not isinstance(sizes, dict):
-        return [("unrun", f"{STARTUP_UNRUN}: the installed gate's output holds no sizes (run install)")]
+        none = "the installed gate's output holds no sizes (run install)"
+        return [("unrun", f"{STARTUP_UNRUN}: {cut or none}")]
     limits, unread = data.get("limits"), ""
     if limits is None:
-        unread = "the installed gate names no limits, an older gate (run install)"
+        unread = cut or "the installed gate names no limits, an older gate (run install)"
     elif not (isinstance(limits, dict)
               and all(STARTUP_NAME.fullmatch(name) and is_size(limit) for name, limit in limits.items())):
         unread = "the installed gate's limits cannot be read (run install)"
     if unread:
         limits = {}
-    words, lines, found, unlimited, unsized, why = startup_words(key), [], [], [], [], []
+    words, lines, found, unlimited, unsized = startup_words(key), [], [], [], []
+    why = [cut] if cut and cut != unread else []
     # Beside `startup`, for the notebook: which form loads, and the bytes of the notebook itself.
     form, whole = data.get("notebookForm"), data.get("notebookWhole")
     form = form if isinstance(form, str) and form in NOTEBOOK_FORMS else None
@@ -2330,7 +2812,9 @@ def startup_lines(key, text, strict=False):
     if unread:
         return lines + [("unrun", f"{STARTUP_UNRUN}: {'; '.join([unread] + why)}")]
     listed, counted = data.get("over"), "doctor counts by the sizes and limits"
-    if not (isinstance(listed, list) and all(isinstance(name, str) and STARTUP_NAME.fullmatch(name) for name in listed)):
+    if cut and "over" not in data:
+        pass  # left out with the rest: the line about the cut says so
+    elif not (isinstance(listed, list) and all(isinstance(name, str) and STARTUP_NAME.fullmatch(name) for name in listed)):
         lines.append(("info", f"start-up: the installed gate's `over` is not a list of names; {counted}"))
     elif set(listed) != set(found):
         lines.append(("info", f"start-up: the installed gate lists {', '.join(dict.fromkeys(listed)) or 'nothing'} as over, "
@@ -2340,8 +2824,34 @@ def startup_lines(key, text, strict=False):
     why = ([f"the installed gate gives {' and '.join(missing)} (run install)"] if missing else []) + why
     if why:  # one line for the section, however many materials and reasons
         lines.append(("unrun", f"{STARTUP_UNRUN}: {'; '.join(why)}"))
-    lines.append(("info", f"start-up: {len(found)} over a limit ({'counted' if strict else 'not counted'})"))
+    lines.append(("info", f"start-up: {len(found)} over a limit{' in what the cut report holds' if cut else ''} "
+                          f"({'counted' if strict else 'not counted'})"))
     return lines
+
+
+def installed_gate(key, seconds, *words):
+    """Run the installed gate of host `key` with `words` in the current directory: (what it printed, None), or
+    (None, why there is no answer) when it is not installed, does not answer in `seconds` or fails."""
+    gate = home() / RUNTIMES[key]["home"] / "hooks" / GATE_MARK
+    if not os.path.isfile(gate):
+        return None, f"{pretty(gate)} is not installed"
+    return isolated_python(gate, seconds, str(gate), *words)
+
+
+def isolated_python(code, seconds, *words):
+    """Run this Python with `-I` and `words` in the current directory to ask the installed file `code`: (what it
+    printed, None), or (None, why there is no answer, naming that file) when it does not answer in `seconds` or fails."""
+    try:  # no input: a gate that does not know the subcommand must not wait for a hook's payload
+        proc = subprocess.run([sys.executable, "-I", *words], stdin=subprocess.DEVNULL, capture_output=True,
+                              encoding="utf-8", errors="replace", timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return None, f"{pretty(code)} did not answer in {seconds} seconds"
+    except (OSError, ValueError) as error:
+        return None, f"{pretty(code)}: {getattr(error, 'strerror', None) or type(error).__name__}"
+    if proc.returncode != 0:
+        said = (proc.stderr.strip() or proc.stdout.strip() or "it printed nothing").splitlines()[-1].strip()
+        return None, f"{pretty(code)} exited {proc.returncode}: {said[:200]}"
+    return proc.stdout, None
 
 
 def doctor_startup(keys, report, strict=False):
@@ -2367,28 +2877,12 @@ def doctor_startup(keys, report, strict=False):
         report.line(status, text)
 
     for key in keys:
-        rt = RUNTIMES[key]
-        print(f"== start-up ({rt['label']})")
-        gate = home() / rt["home"] / "hooks" / GATE_MARK
-        if not os.path.isfile(gate):
-            note("unrun", f"{STARTUP_UNRUN}: {pretty(gate)} is not installed (run install)")
+        print(f"== start-up ({RUNTIMES[key]['label']})")
+        printed, why = installed_gate(key, STARTUP_TIMEOUT, "context", "--startup", "--runtime", key, "--cwd", os.getcwd())
+        if why:
+            note("unrun", f"{STARTUP_UNRUN}: {why} (run install)")
             continue
-        command = [sys.executable, "-I", str(gate), "context", "--startup", "--runtime", key, "--cwd", os.getcwd()]
-        try:  # no input: a gate that does not know the subcommand must not wait for a hook's payload
-            proc = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8",
-                                  errors="replace", timeout=STARTUP_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            note("unrun", f"{STARTUP_UNRUN}: {pretty(gate)} did not answer in {STARTUP_TIMEOUT} seconds (run install)")
-            continue
-        except (OSError, ValueError) as error:
-            why = getattr(error, "strerror", None) or type(error).__name__
-            note("unrun", f"{STARTUP_UNRUN}: {pretty(gate)}: {why} (run install)")
-            continue
-        if proc.returncode != 0:
-            said = (proc.stderr.strip() or proc.stdout.strip() or "it printed nothing").splitlines()[-1].strip()
-            note("unrun", f"{STARTUP_UNRUN}: {pretty(gate)} exited {proc.returncode}: {said[:200]} (run install)")
-            continue
-        for status, text in startup_lines(key, proc.stdout, strict):
+        for status, text in startup_lines(key, printed, strict):
             note(status, text)
     return counts
 
@@ -2412,6 +2906,8 @@ def doctor_project(keys, report, strict=False):
     there alone, under a first line that is whole (PROJECT_LINE): a line of their shape anywhere else, which the
     name of a directory with a line break in it can put into the status, is information like every other line and
     is never counted.
+
+    Returns whether the current directory is a DDL project.
     """
     status = subprocess.run([sys.executable, "-I", str(ROOT / "tools/ddl_gate.py"), "status", "--cwd", os.getcwd()],
                             capture_output=True, text=True)
@@ -2439,6 +2935,7 @@ def doctor_project(keys, report, strict=False):
             report.info(line)
         elif not host or host in keys:
             report.fail(line, named[index]) if strict else report.info(line)
+    return bool(PROJECT_LINE.fullmatch(lines[0]))
 
 
 # What doctor checks of the gate itself: its rules in every case of its deciding part (`validate --rules`, gate_rules)
@@ -2479,16 +2976,41 @@ sys.exit(0 if result.wasSuccessful() else 1)
 """.replace("TALLY", repr(SHARD_TALLY))
 
 
+CHECK_NICENESS = 10  # that of the gate's own checks (tools/ddl_run.py)
+
+
+def low_priority(command):
+    """The command that runs `command`, and what it starts, at CHECK_NICENESS, so that the hooks of the conversations
+    working beside doctor go first: through the system's `nice`, which then becomes the program. `command` itself
+    where doctor already runs at that niceness, where the system has no `nice` (Windows), and where it lets nobody
+    change a niceness (Codex's sandbox)."""
+    try:
+        more = CHECK_NICENESS - os.nice(0) if hasattr(os, "nice") and shutil.which("nice") else 0
+    except OSError:
+        more = 0
+    return ["nice", "-n", str(more), *command] if more > 0 else command
+
+
+def rules_state(disposable):
+    """The state directory doctor's rules check keeps the lock of its place in: the user's own (state_base of
+    tools/ddl_gate_core.py) where there is one, so that it takes its turn with the user's other checks, else
+    `disposable`, since doctor leaves nothing behind."""
+    own = os.environ.get("DDL_GATE_STATE_DIR") or os.path.join(tempfile.gettempdir(), "ddl-gate")
+    return own if os.path.isdir(own) else disposable
+
+
 def gate_rules():
     """Run the gate's rules check, `validate --rules` of the installed tools/ddl_gate.py in DDL's own directory:
     (passed, the text doctor prints after the command: `OK`, or `FAILED:` and its last line with the rules it names
-    broken). It reads the rules and the gate's code and writes nothing; a disposable mandate store is given all the
-    same. A check that cannot run, ends otherwise than RULES_OK or takes more than RULES_SECONDS is not OK."""
+    broken). It reads the rules and the gate's code and writes nothing but the lock of its place (rules_state); a
+    disposable mandate store is given all the same. A check that cannot run, ends otherwise than RULES_OK or takes more than
+    RULES_SECONDS, a wait for another rules check included, is not OK."""
     with tempfile.TemporaryDirectory(prefix="ddl-doctor-rules-") as store:
         try:
-            done = subprocess.run([sys.executable, "-I", str(ROOT / "tools/ddl_gate.py"), "validate", "--rules"],
+            done = subprocess.run(low_priority([sys.executable, "-I", str(ROOT / "tools/ddl_gate.py"), "validate",
+                                                "--rules"]),
                                   capture_output=True, text=True, cwd=ROOT, timeout=RULES_SECONDS,
-                                  env=dict(os.environ, DDL_GATE_GRANT_DIR=store))
+                                  env=dict(os.environ, DDL_GATE_GRANT_DIR=store, DDL_GATE_STATE_DIR=rules_state(store)))
         except (OSError, subprocess.SubprocessError) as exc:
             return False, f"FAILED: {type(exc).__name__}: {exc}"
     lines = (done.stdout or "").splitlines()
@@ -2504,10 +3026,10 @@ RULES_SECONDS = 900  # the rules check of every case takes under a minute on a l
 
 def gate_suite():
     """Run the examples of the gate's reading part: (passed, the text doctor prints after the file name: `OK`, or
-    `FAILED:` and the failing test IDs). They run in min(CPU count, 8) processes, each loading the installed
-    tools/test_ddl_gate.py and running every N-th of the sorted test IDs of the classes its READING_TESTS names, each
-    with a disposable mandate store of its own, so no test of the gate can write into the durable one. A shard that
-    crashes or prints no tally is not OK."""
+    `FAILED:`, the failing test IDs and when to run doctor again). They run in min(CPU count, 8) processes, each
+    loading the installed tools/test_ddl_gate.py and running every N-th of the sorted test IDs of the classes its
+    READING_TESTS names, each with a disposable mandate store of its own, so no test of the gate can write into the
+    durable one. A shard that crashes or prints no tally is not OK."""
     count = min(os.cpu_count() or 2, 8)
     path = str(ROOT / "tools/test_ddl_gate.py")
     failing, crashed = [], 0
@@ -2517,7 +3039,8 @@ def gate_suite():
             store = os.path.join(tmp, f"grants-{index}")
             os.mkdir(store)
             out = open(os.path.join(tmp, f"shard-{index}.out"), "w+", encoding="utf-8")  # a file: no pipe fills up
-            shards.append((out, subprocess.Popen([sys.executable, "-I", "-c", GATE_SHARD, path, str(index), str(count)],
+            shards.append((out, subprocess.Popen(low_priority([sys.executable, "-I", "-c", GATE_SHARD, path, str(index),
+                                                               str(count)]),
                                                  stdout=out, stderr=subprocess.STDOUT, text=True, cwd=ROOT,
                                                  env=dict(os.environ, DDL_GATE_GRANT_DIR=store))))
         for out, proc in shards:
@@ -2533,7 +3056,7 @@ def gate_suite():
     if not failing and not crashed:
         return True, "OK"
     parts = failing + ([f"{crashed} shard(s) crashed"] if crashed else [])
-    return False, "FAILED: " + ", ".join(parts)
+    return False, "FAILED: " + ", ".join(parts) + "; on a busy machine, run doctor again when it is quieter"
 
 
 def version_text(version):
@@ -2668,9 +3191,12 @@ def cmd_doctor(args, report):
             if "agents.max_concurrent_threads_per_session" not in toml_scalars(read_text(config)):
                 report.info(f"{pretty(config)} does not set [agents] max_concurrent_threads_per_session (optional; SWARM uses max: 5)")
     print("== gate")
-    doctor_project(keys, report, strict=args.strict)
+    in_project = doctor_project(keys, report, strict=args.strict)
     doctor_grant_store(report)
     doctor_clock(report)
+    if in_project and "claude" in keys:  # the setting is Claude Code's
+        doctor_seam(report)
+    doctor_prices(keys, report)
     with concurrent.futures.ThreadPoolExecutor(2) as pool:  # each runs its own processes: side by side
         checks = (("python3 tools/ddl_gate.py validate --rules", pool.submit(gate_rules)),
                   ("python3 tools/test_ddl_gate.py (reading)", pool.submit(gate_suite)))
@@ -2679,8 +3205,9 @@ def cmd_doctor(args, report):
             (report.good if passed else report.fail)(f"{command}: {last}")
     doctor_startup(keys, report, strict=args.strict)
     doctor_exit_audit(keys, report, strict=args.strict)
-    if report.bad:
-        print(field_note_line(report.failed))
+    wrong = [line for line in report.failed if f" -> {NOT_CHECKED}: " not in line]  # a busy machine is no fault of DDL's
+    if report.bad and (wrong or not report.failed):
+        print(field_note_line(wrong))
     print(f"{report.ok} OK, {report.bad} not OK")
     return 1 if report.bad else 0
 
@@ -2738,18 +3265,201 @@ def field_note_line(failed):
     body = "\n".join(["Checks that were not OK:"] + [f"- {n}" for n in names[:10]] + [
         "", f"DDL: {ddl_release()}", f"OS: {platform.system()} {platform.release()}",
         f"Python: {version_text(sys.version_info[:3])}", "",
-        "Written by doctor; the person reads it before sending."])
+        "Written by doctor; the sender reads it before sending."])
     query = urllib.parse.urlencode({"template": "field-note.yml", "title": f"doctor: {names[0]}", "body": body},
                                    quote_via=urllib.parse.quote)
     return f"To tell DDL about this, open (nothing is sent until you submit): https://github.com/SnowLightPath/DDL/issues/new?{query}"
 
 
+def link_on_the_way(path, top):
+    """The first link among the directories below top that lead to path, None when there is none: what is behind
+    it is kept elsewhere and may be used by others too."""
+    return next((folder for folder in reversed(path.parents) if top in folder.parents and os.path.islink(folder)), None)
+
+
+def project_settings(dest, rt):
+    """The settings file `install --project` gives one host in the project at dest."""
+    return dest / rt["project_dst"] / pathlib.PurePosixPath(rt["fragment"]).relative_to(rt["project_src"])
+
+
+def project_wiring(dest, rt, built, report):
+    """Take DDL's entries out of one host's settings file in the project at dest: ("done", whether there were any),
+    or ("stopped", why) with the file as it was. Where it stops, the file may still name the gate."""
+    path = project_settings(dest, rt)
+    settings, problem = user_settings(path)
+    if problem:
+        return "stopped", f"{path} is {problem}"
+    if not is_wired(settings):
+        return "done", False
+    fragment = json.loads(built[rt["fragment"]].decode("utf-8"))
+    cleaned = unmerge(settings, fragment, before_ddl(path)[1])
+    for key in FRAGMENT_WORDS & set(cleaned):
+        if cleaned[key] == fragment.get(key):
+            del cleaned[key]
+    if cleaned == settings:
+        return "done", False
+    link = path if os.path.islink(path) else link_on_the_way(path, dest)
+    if link:
+        return "stopped", f"{path} is reached through the link {link}, which others may use too"
+    unkept = keep_strangers(path, settings, cleaned, fragment, report)
+    if unkept:
+        return "stopped", unkept
+    say_kept(path, cleaned, fragment, report)
+    if cleaned:
+        write_json(path, cleaned, report, backup=False)
+        report.good(f"unmerge {path}" + (" (only a description is left in it: delete the file if that is not yours)"
+                                         if set(cleaned) <= FRAGMENT_WORDS else ""))
+    else:
+        remove_copy(path, dest, report)
+        report.good(f"remove {path} (only DDL entries were in it)")
+    return "done", True
+
+
+def remove_copy(path, dest, report):
+    """Remove one file of DDL's below dest, and each directory above it that is empty then: DDL's file was in it."""
+    if report.dry_run:
+        return
+    path.unlink()
+    for folder in path.parents:
+        if folder == dest or not is_empty_directory(folder):
+            return
+        folder.rmdir()
+
+
+def uninstall_project(args, report):
+    """Take out of a project what `install --project` copied there: a file only while it is the one this checkout
+    writes, byte for byte, and DDL's entries of the settings files. Everything else stays and is named, since a
+    file kept costs one deletion by hand and a file of the person's that is gone may be gone for good
+    (tools/fixtures/rulings/project-removal.md)."""
+    dest = pathlib.Path(args.project).resolve()
+    if not dest.is_dir():
+        raise SystemExit(visible(f"{dest}: not a directory"))
+    if same_file(dest, home()):  # its .claude/ and .codex/ are the user level's, links into dist/ among them
+        raise SystemExit(visible(f"{dest} is your home directory, not a project; to take DDL out there, run uninstall "
+                                 "without --project"))
+    chosen = [k for k in RUNTIMES if getattr(args, k)] or list(RUNTIMES)
+    built = {f"dist/{rel}": data for rel, data in build_module().generate(ROOT).items()}  # in memory: dist/ stays as it is
+    refused, found = 0, False
+    for key in chosen:
+        rt = RUNTIMES[key]
+        print(visible(f"== {rt['label']} in {dest}"))
+        earlier = later_backups(project_settings(dest, rt))
+        # The wiring goes first: hooks that name a gate which is gone would stop every tool call in the project, so
+        # where the settings cannot be cleaned nothing else of this host is touched.
+        state, detail = project_wiring(dest, rt, built, report)
+        if state == "stopped":
+            report.fail(f"{detail}; nothing of {rt['label']} is removed in this project")
+            refused, found = refused + 1, True
+            continue
+        found = found or detail
+        failed, seen = project_files(dest, rt, built, earlier, report)
+        refused, found = refused + failed, found or seen
+    if not found:
+        report.info(f"{dest} holds nothing that install --project copied there")
+    project_stays(dest, chosen, report)
+    return 1 if refused else 0
+
+
+def project_files(dest, rt, built, earlier, report):
+    """Remove one host's untouched copies below dest and name what stays: (places that may not be looked at, whether
+    anything of DDL's or in its place was there). `earlier` are the settings file's later backups that stood there
+    before this run: the one this run made has its line already (keep_strangers)."""
+    top = dest / rt["project_dst"]
+    sources = {rel: data for rel, data in built.items() if rel.startswith(rt["project_src"] + "/")
+               and rel not in (rt["fragment"], f"{rt['project_src']}/{rt['instruction']}")}
+    hooks = pathlib.PurePosixPath(rt["fragment"]).parent / "hooks"
+    # Files another version or build wrote and this one does not: nothing here says what they held, so they stay.
+    for rel in [str(hooks / name) for name in OPTIONAL_HOOK_FILES] + [rel for rel, _ in rt["retired"].values()]:
+        sources.setdefault(rel, None)
+    copies = {top / pathlib.PurePosixPath(rel).relative_to(rt["project_src"]): data for rel, data in sources.items()}
+    refused, found, links = 0, False, set()
+    for path, data in sorted(copies.items()):
+        link = link_on_the_way(path, dest)
+        if link:
+            if link not in links:
+                report.info(f"{link} is a link; what is behind it is left in place")
+            links.add(link)
+            found = True
+            continue
+        state, detail = installed_copy(path)
+        if state == "absent":
+            continue
+        found = True
+        content = file_bytes(path)
+        if state == "unseen":
+            report.fail(f"{path} cannot be looked at ({detail}); left in place")
+            refused += 1
+        elif state == "link":
+            report.info(f"{path} is a link, not DDL's copy; left in place")
+        elif content is None:
+            report.info(f"{path} is no file that can be read, so nothing says it is DDL's; left in place")
+        elif data is None:
+            report.info(f"{path} is no file this DDL writes (yours, or from another DDL version); left in place (delete "
+                        "it by hand if it is not yours)")
+        elif content == data:
+            remove_copy(path, dest, report)
+            report.good(f"remove {path}")
+        else:
+            report.info(f"{path} differs from the file this DDL writes (changed here, or from another DDL version); "
+                        "left in place (delete it by hand if you did not change it)")
+    settings = project_settings(dest, rt)
+    backups = {backup_path(path): path for path in [*copies, settings] if not link_on_the_way(path, dest)}
+    backups.update({backup: settings for backup in earlier if not link_on_the_way(settings, dest)})
+    for backup, path in sorted(backups.items()):
+        if os.path.lexists(backup):
+            report.info(f"{backup} is what stood there before DDL replaced it (yours, or an older DDL's); left in place "
+                        f"(rename it to {path.name} to have it back)")
+            found = True
+    # A file of another origin inside a skill's folder of DDL's keeps that folder.
+    skills = {folder for path in copies for folder in path.parents
+              if top in folder.parents and folder.parent.name == "skills" and not link_on_the_way(folder / "file", dest)}
+    named = {*copies, *backups}
+    for folder in sorted(skills):
+        others = sorted(str(pathlib.Path(where, name).relative_to(folder)) for where, _, names in os.walk(folder)
+                        for name in names if pathlib.Path(where, name) not in named)
+        if others:
+            report.info(f"{folder} also holds {', '.join(others)}, which this DDL does not write; left in place")
+            found = True
+    return refused, found
+
+
+def project_stays(dest, keys, report):
+    """Name the person's own files in a project, which uninstall never touches, and what ends DDL there."""
+    files = [name for key in keys for name in INSTRUCTION_FILES[key] if os.path.lexists(dest / name)]
+    marked = [name for name in files if any(line.strip() in MARKERS for line in read_text(dest / name).splitlines())]
+    own = files + [name for name in ("design.md", "design-history.md") if os.path.lexists(dest / name)]
+    records = os.path.lexists(dest / ".ddl")
+    if own or records:
+        report.info(f"yours and left as they are: {', '.join(own + ['.ddl/'] * records)}")
+    if marked:
+        report.info(f"to end DDL here, delete {LINES_OF_DDL} and what else speaks of DDL from "
+                    f"{' and '.join(marked)} (the whole file where it is only DDL's template)")
+    if records:
+        report.info(".ddl/ holds DDL's records of this project and may hold work trees with unfinished work "
+                    "(.ddl/trees): look there before you delete it")
+
+
 def cmd_uninstall(args, report):
+    if args.project:
+        return uninstall_project(args, report)
     refused = 0  # settings files whose fragment could not be removed, and copies whose place may not be looked at
     for key in selected_runtimes(args):
         rt = RUNTIMES[key]
         base = home() / rt["home"]
         print(f"== {rt['label']} ({pretty(base)})")
+        settings_path = base / rt["settings"]
+        settings, problem = user_settings(settings_path)
+        fragment = fragment_for(rt) if settings else {}
+        cleaned = unmerge(settings, fragment, before_ddl(settings_path)[1]) if settings else settings
+        # The backup comes before anything goes: settings that must stay as they are still name the gate, and a hook
+        # whose gate is gone stops every tool call.
+        unkept = keep_strangers(settings_path, settings, cleaned, fragment, report) if settings else None
+        if unkept:
+            report.fail(f"{unkept}; nothing of {rt['label']} is removed")
+            refused += 1
+            continue
+        if cleaned != settings:
+            say_kept(settings_path, cleaned, fragment, report)
         for rel, src in rt["links"].items():
             link = base / rel
             if os.path.islink(link) and points_at_ddl(link, src):
@@ -2784,15 +3494,12 @@ def cmd_uninstall(args, report):
         for rel in ("skills", "agents", "hooks", "rules"):
             if is_empty_directory(base / rel) and not report.dry_run:
                 (base / rel).rmdir()
-        settings_path = base / rt["settings"]
-        settings, problem = user_settings(settings_path)
         if problem:  # what cannot be read as an object is not rewritten: nothing in it is known to be DDL's
             report.fail(f"{pretty(settings_path)} is {problem}; fragment not removed")
             refused += 1
             continue
         if not settings:
             continue
-        cleaned = unmerge(settings, fragment_for(rt))
         if cleaned == settings:
             report.good(f"{pretty(settings_path)} (no DDL entries)")
         elif not cleaned:
@@ -2803,6 +3510,10 @@ def cmd_uninstall(args, report):
             write_json(settings_path, cleaned, report, backup=False)
             report.good(f"unmerge {pretty(settings_path)}")
     uninstall_grant_store(report)
+    report.info(f"not removed, in each project that used DDL: {LINES_OF_DDL} in its instruction file (CLAUDE.md, "
+                ".claude/CLAUDE.md or AGENTS.md), .ddl/, and what install --project copied there")
+    report.info(f"in each such project run {uninstall_command('--project')} DIR: it removes the copies and names what to "
+                "delete by hand (uninstall does not search for projects)")
     return 1 if refused else 0
 
 
@@ -2827,7 +3538,8 @@ def main(argv):
     parser.add_argument("command", choices=["install", "doctor", "uninstall"])
     parser.add_argument("--claude", action="store_true", help="only Claude Code (~/.claude)")
     parser.add_argument("--codex", action="store_true", help="only Codex (~/.codex)")
-    parser.add_argument("--project", metavar="DIR", help="install: copy the per-project layout into DIR instead")
+    parser.add_argument("--project", metavar="DIR", help="install: copy the per-project layout into DIR instead; uninstall: "
+                                                         "take those copies out of DIR instead, but for what was changed")
     parser.add_argument("--dry-run", action="store_true", help="print the actions without performing them")
     parser.add_argument("--strict", action="store_true",
                         help="doctor: count each finding of the exit audit, each rule it could not read, each "
@@ -2836,8 +3548,10 @@ def main(argv):
     if hasattr(sys.stdout, "reconfigure"):  # a terminal that cannot show `…` gets `?` in its place, not a traceback
         sys.stdout.reconfigure(errors="replace")
     args = parser.parse_args(argv)
-    if args.project and args.command != "install":
-        parser.error("--project applies to install only")
+    if args.project and args.command == "doctor":
+        parser.error("--project applies to install and uninstall only")
+    if args.project == "" and args.command == "uninstall":  # an unset variable never means the home directory instead
+        parser.error("--project needs a directory")
     if args.strict and args.command != "doctor":
         parser.error("--strict applies to doctor only")
     old = sys.version_info < MINIMUM_PYTHON  # uninstall works under any version

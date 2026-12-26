@@ -11,7 +11,7 @@ class StageBuildsInsideMandateTest(unittest.TestCase):
         while a commit of anything else still comes to the principal as a Git review."""
         project = walk.Project()
         self.addCleanup(project.close)
-        report, record = project.built_after_go(13, "card/12-idea")
+        report, record = project.built_after_go("card/12-idea")
         project.write("src/app.py", "print('App')\n")
         project.git("add", "src/app.py")
         commit = project.hook("pre-tool-use", "git commit -m 'Build the idea'", record)

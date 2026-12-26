@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 332" width="1032" height="332" lang="en" role="img" data-figure="mandate">
-<title>Work inside the mandate goes on without asking and is recorded. You are asked about proposal pitches, build pitches, changes to a rule and releases. The gate refuses edits outside the scope and machines not named.</title>
+<title>Work inside the mandate goes on without asking and is recorded. You are asked about proposals, build pitches, changes to a Binding Decision and releases. The gate refuses edits outside the scope and machines not named.</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -60,11 +60,11 @@ fill: var(--md-sys-color-on-surface);
 <rect class="f-you" x="516" y="14" width="472" height="162" rx="28"/>
 <text class="f-t f-h f-ter" x="540" y="48">You are asked</text>
 <rect class="f-card" x="540" y="64" width="206" height="40" rx="20"/>
-<text class="f-t f-mid f-b" x="643" y="89">Proposal pitch</text>
+<text class="f-t f-mid f-b" x="643" y="89">Proposal</text>
 <rect class="f-card" x="756" y="64" width="206" height="40" rx="20"/>
 <text class="f-t f-mid f-b" x="859" y="89">Build pitch</text>
 <rect class="f-card" x="540" y="116" width="206" height="40" rx="20"/>
-<text class="f-t f-mid f-b" x="643" y="141">Changing a rule</text>
+<text class="f-t f-mid f-b" x="643" y="141">Binding Decision change</text>
 <rect class="f-card" x="756" y="116" width="206" height="40" rx="20"/>
 <text class="f-t f-mid f-b" x="859" y="141">Release</text>
 <rect class="f-card f-dash" x="516" y="190" width="472" height="96" rx="28"/>

@@ -11,8 +11,8 @@ REASON = "#16 leaves #13 less to redo"
 class WatchMediatesTest(unittest.TestCase):
 
     def test_the_watch_reads_the_overlap_and_sets_the_order_the_merge_follows(self):
-        """Two conversations hold Cards whose pull requests #13 and #16 change src/app.py, and the principal answered
-        Merge to #13 alone: the Watch's order putting #16 first is refused, naming the answer. Once #16 is answered
+        """Two conversations hold Cards whose pull requests #13 and #16 change src/app.py, and the principal approved
+        #13 alone: the Watch's order putting #16 first is refused, naming the approval. Once #16 is approved
         too, `watch live` shows the pair and the order by the answers, #13 first; the Watch's order with its reason
         puts #16 first, and the merge follows it: #13 waits for #16, which merges, and the next reading shows the
         order with the Watch's reason."""
@@ -29,13 +29,13 @@ class WatchMediatesTest(unittest.TestCase):
                                           "isDraft": False},
                                          {"number": 16, "headRefName": "card/15-list", "baseRefName": "main",
                                           "isDraft": False}])
-        project.principal_answers(project.prepare(pr={"number": 13, "head": heads[13], "pitch": "build"}), "マージ",
+        project.principal_answers(project.prepare(pr={"number": 13, "head": heads[13], "pitch": "build"}), "承認する",
                                   before=walk.said("ピッチを見せて"))
         project.watch_opened(project.root, where=(None, "watching"))
         code, out, err = project.gate("watch", "order", "16", "13", "--reason", REASON, session="watching")
         self.assertEqual((code, out), (2, ""), err)
-        self.assertIn("#13 has the Principal's Merge answer and #16 has none", err)
-        project.principal_answers(project.prepare(pr={"number": 16, "head": heads[16], "pitch": "build"}), "マージ",
+        self.assertIn("the principal approved #13 and not #16 yet", err)
+        project.principal_answers(project.prepare(pr={"number": 16, "head": heads[16], "pitch": "build"}), "承認する",
                                   before=walk.said("ピッチを見せて"))
         project.hook("user-prompt-submit", None, records["listing"], session_id="listing", prompt="続けて")
         code, out, err = project.gate("watch", "live", session="watching")

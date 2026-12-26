@@ -15,7 +15,7 @@ class ScratchRepositoryCommitAsksNoReviewTest(unittest.TestCase):
         that repository, and a commit in the project itself, still need a Git review."""
         project = walk.Project()
         self.addCleanup(project.close)
-        record = project.transcript(walk.said("使い捨てのリポジトリで、やかんの記録の読み方を確かめておいて"))
+        record = project.transcript(walk.said("使い捨てのリポジトリで、やかんの記録の読み方を確認しておいて"))
         scratch = project.tmp / "scratchpad" / "kettle-probe"
         scratch.mkdir(parents=True)
         where = shlex.quote(str(scratch))

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 452" width="1032" height="452" lang="en" role="img" data-figure="spiral">
-<title>Nonaka's four conversions in two rows and two columns, with one round of DDL laid over them. Socialization is sharing a feel in dialogue, externalization is writing the experience as a draft, combination is weaving it into the design doc with principles and decisions, and internalization is the next session reading the design doc and working by it. The arrow draws a spiral that opens outward.</title>
+<title>Nonaka's four conversions in two rows and two columns, with one round of DDL laid over them. Socialization is sharing a feel in dialogue, externalization is writing the experience as a draft, combination is weaving it into the design with principles and decisions, and internalization is the next session reading the design and working by it. The arrow draws a spiral that opens outward.</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -52,20 +52,20 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-h" x="546" y="74">Externalization</text>
 <text class="f-t f-sub" x="546" y="96">tacit to explicit, put into words</text>
 <text class="f-t f-pri f-b" x="546" y="128">In DDL</text>
-<text class="f-t" x="546" y="150">the experience is written as a draft with</text>
-<text class="f-t" x="546" y="170">inputs, outputs and states (Draft)</text>
+<text class="f-t" x="546" y="150">what the person who uses it sees, does and</text>
+<text class="f-t" x="546" y="170">gets is written as a draft (Draft)</text>
 <rect class="f-card" x="528" y="218" width="380" height="146" rx="16"/>
 <text class="f-t f-h" x="546" y="248">Combination</text>
 <text class="f-t f-sub" x="546" y="270">explicit to explicit, more systematic</text>
 <text class="f-t f-pri f-b" x="546" y="302">In DDL</text>
-<text class="f-t" x="546" y="324">the agreed draft is woven into the design doc and</text>
+<text class="f-t" x="546" y="324">the agreed draft is woven into the design and</text>
 <text class="f-t" x="546" y="344">tied to principles, binding decisions, done criteria</text>
 <rect class="f-card" x="120" y="218" width="380" height="146" rx="16"/>
 <text class="f-t f-h" x="138" y="248">Internalization</text>
 <text class="f-t f-sub" x="138" y="270">explicit to tacit, made one's own</text>
 <text class="f-t f-pri f-b" x="138" y="302">In DDL</text>
-<text class="f-t" x="138" y="324">the next session reads the design doc and works</text>
-<text class="f-t" x="138" y="344">by it; the human tries what was built</text>
+<text class="f-t" x="138" y="324">the next session reads the design and works</text>
+<text class="f-t" x="138" y="344">by it; the principal tries what was built</text>
 <path class="f-l-pri" d="M502 117 H524" marker-end="url(#ah-pri-spiral-en)"/>
 <path class="f-l-pri" d="M718 192 V214" marker-end="url(#ah-pri-spiral-en)"/>
 <path class="f-l-pri" d="M526 291 H504" marker-end="url(#ah-pri-spiral-en)"/>

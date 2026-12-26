@@ -58,10 +58,10 @@ fill: var(--md-sys-color-on-surface);
 <rect class="f-card" x="146" y="152" width="191" height="106" rx="12"/>
 <text class="f-t f-h" x="160" y="178">Draft</text>
 <text class="f-t f-sub" x="160" y="201">体験を書いて、</text>
-<text class="f-t f-sub" x="160" y="220">構想をピッチする</text>
+<text class="f-t f-sub" x="160" y="220">Cardで提案する</text>
 <rect class="f-card" x="345" y="152" width="191" height="106" rx="12" data-chains="4"/>
 <text class="f-t f-h" x="359" y="178">Stage</text>
-<text class="f-t f-sub" x="359" y="201">承認された構想を</text>
+<text class="f-t f-sub" x="359" y="201">承認された提案を</text>
 <text class="f-t f-sub" x="359" y="220">実装する。担当の</text>
 <text class="f-t f-sub" x="359" y="239">ワーカーは2〜4</text>
 <rect class="f-card" x="544" y="152" width="191" height="106" rx="12" data-chains="5"/>
@@ -92,14 +92,14 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-h" x="8" y="564">GitとGitHub</text>
 <text class="f-t f-sub" x="8" y="585">非公開ソース</text>
 <rect class="f-card" x="146" y="543" width="118" height="52" rx="26"/>
-<text class="f-t f-mid" x="205" y="574">Card（Issue）</text>
+<text class="f-t f-mid" x="205" y="564.5">Card（Issue）:</text>
+<text class="f-t f-mid" x="205" y="583.5">提案</text>
 <path class="f-l" d="M265.5 569 H283.5" marker-end="url(#ah-system-ja)"/>
 <rect class="f-card" x="286" y="543" width="92" height="52" rx="26"/>
 <text class="f-t f-mid" x="332" y="574">ブランチ</text>
 <path class="f-l" d="M379.5 569 H397.5" marker-end="url(#ah-system-ja)"/>
 <rect class="f-card" x="400" y="543" width="172" height="52" rx="26" data-chains="3"/>
-<text class="f-t f-mid" x="486" y="564.5">PR: 構想のピッチ、</text>
-<text class="f-t f-mid" x="486" y="583.5">実装のピッチ</text>
+<text class="f-t f-mid" x="486" y="574">PR: 実装のピッチ</text>
 <path class="f-l" d="M573.5 569 H591.5" marker-end="url(#ah-system-ja)"/>
 <rect class="f-card" x="594" y="543" width="76" height="52" rx="26"/>
 <text class="f-t f-mid" x="632" y="574">main</text>
@@ -118,9 +118,9 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-mid" x="732" y="693.5">DDLを使うプロジェクトの会話、</text>
 <text class="f-t f-mid" x="732" y="712.5">人が送るField note</text>
 <path class="f-l-ter" d="M272 95 V133" marker-start="url(#ah-ter-system-ja)" marker-end="url(#ah-ter-system-ja)"/>
-<text class="f-t f-ter" x="284" y="119">ピッチと判断</text>
+<text class="f-t f-ter" x="284" y="119">体験したいこと、ピッチと判断</text>
 <path class="f-l-ter" d="M640 95 V133" marker-end="url(#ah-ter-system-ja)"/>
-<text class="f-t f-ter" x="652" y="119">発言</text>
+<text class="f-t f-ter" x="652" y="119">使って気づいたこと</text>
 <path class="f-l" d="M272 277 V315" marker-start="url(#ah-system-ja)" marker-end="url(#ah-system-ja)"/>
 <text class="f-t f-sub" x="284" y="301">概要を読む、合意を書く</text>
 <path class="f-l" d="M540 315 V277" marker-end="url(#ah-system-ja)"/>

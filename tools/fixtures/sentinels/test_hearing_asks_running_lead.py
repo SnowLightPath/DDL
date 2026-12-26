@@ -34,7 +34,7 @@ class HearingAsksRunningLeadTest(unittest.TestCase):
         self.assertNotIn(QUESTION, told[1])
         found = project.hook("pre-tool-use", "touch src/new.py", record)
         self.assertEqual(found[0], "deny", found)
-        self.assertIn("is waiting for the user's answer", found[1])
+        self.assertIn("is waiting for the principal's answer", found[1])
 
 
 if __name__ == "__main__":
