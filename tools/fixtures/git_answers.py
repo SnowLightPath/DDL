@@ -37,6 +37,11 @@ import subprocess
 import tempfile
 import threading
 
+# What the host of the conversation that runs a suite tells Git in its shell (Claude's sandbox: its proxy, the folders it
+# trusts) is no setting of a test's: the gate would refuse a test's push for it.
+for given in [name for name in os.environ if re.fullmatch(r"GIT_CONFIG_(COUNT|PARAMETERS|SYSTEM|KEY_\d+|VALUE_\d+)", name)]:
+    del os.environ[given]
+
 FRESH = os.environ.get("DDL_TESTS_FRESH", "")
 READS = {"rev-parse", "cat-file", "diff", "ls-files", "ls-tree", "show", "log", "rev-list", "merge-base", "for-each-ref",
          "check-ref-format", "status", "describe"}

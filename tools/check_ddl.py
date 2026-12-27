@@ -3,7 +3,7 @@
 
 Four modes, one line of output on success:
 
-  source  SOURCE_OK     the eleven commands under skills/, and no other command file there, with the shared Phase 0
+  source  SOURCE_OK     the twelve commands under skills/, and no other command file there, with the shared Phase 0
                         lines read from the template in protocol/command-authoring.md (phases, STOP, SWARM values,
                         +++DETECT headers: commands; the template in both forms: command-authoring), the protocol
                         source (entry, operations and the check of each operation, implementations, vocabulary,
@@ -114,8 +114,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOOLS = pathlib.Path(__file__).resolve().parent
 
 COMMANDS = ("ddl", "draft", "realize", "reflect", "validate", "resonate", "commit", "docs", "refactoring", "turn",
-            "watch")
-SKILLS = "skills"      # skills/<command>/SKILL.md: the eleven commands, in the Claude form (/name)
+            "watch", "ice")
+SKILLS = "skills"      # skills/<command>/SKILL.md: the twelve commands, in the Claude form (/name)
 PROTOCOL = "protocol"  # protocol/SKILL.md (the entry) and the nine operations beside it, with {host} placeholders
 HOSTS = "hosts"        # hosts/<host>/<operation>.md: the seven implementations per host, beside the adapter files
 OPERATIONS = ("approval", "close", "command-authoring", "flow", "git-review", "notebook", "parallel-work", "run",
@@ -143,7 +143,8 @@ DIST_GUIDE = {"claude": "claude/.claude/CLAUDE.md", "codex": "codex/AGENTS.md"}
 DIST_GATE = {"claude": "claude/.claude/hooks/ddl_gate.py", "codex": "codex/.codex/hooks/ddl_gate.py"}
 # The gate's three files (the entry, the code it loads, the Run subcommands), each copied into every host's
 # hooks/ beside the others: source -> copy per host.
-GATE_FILES = ("tools/ddl_gate.py", "tools/ddl_gate_core.py", "tools/ddl_run.py", "tools/field_notes.json")
+GATE_FILES = ("tools/ddl_gate.py", "tools/ddl_gate_core.py", "tools/ddl_run.py", "tools/ddl_door.py", "tools/ddl_ice.py",
+              "tools/field_notes.json")
 DIST_GATE_FILES = {source: {host: f"{PurePosixPath(DIST_GATE[host]).parent}/{PurePosixPath(source).name}"
                             for host in HOST_NAMES} for source in GATE_FILES}
 DIST_JUNK = ("__pycache__", ".DS_Store")
@@ -514,8 +515,8 @@ PINS = {
             "Denies a recognized unreviewed commit or push, also under no-prompt permission modes where the "
             "implementation says so, and allows a matched one (one asking to leave the sandbox only if the "
             "implementation says so), so the host asks nothing more; Git reads keep working, other exits keep the host's own confirmation, the "
-            "implementation says which of the host's own rules still apply after the allow, and the hook never "
-            "rewrites or stages a command.",
+            "implementation says which of the host's own rules still apply after the allow, and the hook stages "
+            "nothing and never changes what a commit or push does.",
             "Covers recognized calls reaching the hook, not aliases, arbitrary programs, state-changing Git "
             "hooks, a concurrent index change or input to an existing process. The review files carry no approval "
             "flag: the answer is proved from the current conversation record, and missing or altered detail "
@@ -923,10 +924,11 @@ PINS = {
             "question waits, for a set time, then says it closed; at the next prompt, answer, then offer it again "
             "in one line. |",
             "| Human input boundary | An `item_completed` `UserMessage`: the reply, in the held turn or recognized "
-            "by `UserPromptSubmit` after a turn's end, or a mid-turn message (Observed). Not one, so the wait stays: "
+            "by `UserPromptSubmit` after a turn's end, or a mid-turn message. Not one, so the wait stays: "
             "a prompt whose payload names a child agent (`agent_id`; ledger rule `agent`), a Card comment `gh` "
-            "returns, and a turn that `codex exec` or its `resume` started (trigger `exec`, Observed; rule `exec`), "
-            "whose reply ends saying a question waits. An unknown trigger is the principal's. |",
+            "returns, an `automation_…` start (rule `scheduled`), and a turn `codex exec` or its "
+            "`resume` started (trigger and rule `exec`), whose reply ends saying a question waits. An "
+            "unknown trigger is the principal's. |",
         ),
     },
     "hosts/codex/git-review.md": {
@@ -961,7 +963,7 @@ PINS = {
             "into an `also` project sets `workdir` there. |",
             "| Human input | Approval's Human input boundary row: the principal's `UserMessage`, at a turn's start "
             "or mid-turn, is input; a Card comment from `gh` is a tool result, data that may close its Card but "
-            "answers nothing; a child agent's prompt or an `exec` turn is not. |",
+            "answers nothing; a child agent's prompt, an `exec` turn or a schedule's start is not. |",
             "| Impact review | After `turn <N-id> version`, `turn <N-id> review <x.y.z> --detach` starts a "
             "one-shot child, never `wait_agent`: `claude -p --restricted` with only Read, Grep and Glob reads the "
             "diff and its own work tree; the lead reads the report at its next turn boundary (Schedule). |",
@@ -1158,6 +1160,7 @@ READ_ROUTES = (  # (route, command, the last phase whose sentences count or None
     ("turn", "turn", None, 74572),  # was 74452: Codex says what Aria and Sonata read
     ("watch", "watch", None, 59889),  # was 59875: Codex says what Aria and Sonata read
     ("ddl", "ddl", None, 65876),  # was 63758: a full notebook swaps
+    ("ice", "ice", None, 39083),
 )
 # What Aria reads (tools/build.py: ARIA), beside the ddl command: a copy of the protocol made of whole parts of the
 # full one, named by the full file each comes from. Aria's instruction file is the host's template, also beside the
@@ -1174,7 +1177,7 @@ ARIA_LINES = (("→ DDL-PROTOCOL", "→ DDL-ARIA", HOST_NAMES),
               ("@../.ddl/outline/design.md", "@../design.md", ("claude",)),
               ("when the hooks are not trusted, read", "since no hook injects it here, at the start read", ("codex",)))
 ARIA_ROUTES = (  # (route, command, limit)
-    ("aria-draft", "draft", 39044),  # was 38973: a full notebook swaps
+    ("aria-draft", "draft", 39062),  # was 39044: who sees whose data
     ("aria-realize", "realize", 46538),  # was 46451: a full notebook swaps
 )
 # The Sonata sheet (tools/build.py: SONATA), beside the ddl command of the hosts that have one: a project running as
@@ -1185,7 +1188,7 @@ ARIA_ROUTES = (  # (route, command, limit)
 SONATA = "sonata.md"
 SONATA_HOSTS = ("codex",)
 SONATA_ROUTES = (  # (route, the commands of the day, limit)
-    ("sonata-day", ("draft", "realize"), 62565),  # was 62510: a full notebook swaps
+    ("sonata-day", ("draft", "realize"), 62777),  # was 62565: who sees whose data
 )
 LINK_TEXT = re.compile(r"\[([^\]]+)\]\([^)\s]*\)")  # an inline link, its text as group 1
 # What an operation read outside every command reads, by the same measure: the instruction file's Turn line has a
@@ -1193,7 +1196,7 @@ LINK_TEXT = re.compile(r"\[([^\]]+)\]\([^)\s]*\)")  # an inline link, its text a
 # names by a Reading map title, a citation in brackets or a word of a sentence alike (operation_names, outside the
 # fences, in the generated file with the host's implementation folded in): what its lead may need before a step.
 OPERATION_ROUTES = (  # (route, operation, limit)
-    ("turn", "turn", 125174),  # was 122957: a full notebook swaps
+    ("turn", "turn", 125190),  # was 122957: a full notebook swaps
 )
 # A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
 # one line. The words in the title's place are a read when they are a Reading map title, an error when they only
@@ -1205,7 +1208,7 @@ READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
                      r"|\bno [\w'-]+(?: to)?) $")
-EXECUTION_LIMIT = 125174  # the entry and every operation a command run can read; was 122957: a full notebook swaps
+EXECUTION_LIMIT = 125190  # the entry and every operation a command run can read; was 122957: a full notebook swaps
 FILE_LIMITS = {  # a generated file's own limit, the host's implementation folded in
     "run.md": 14735,
     "turn.md": 24003,  # was 23540: field notes
@@ -2031,8 +2034,8 @@ def guide_headings(text):
 
 
 def check_commands():
-    """The eleven commands against the template's shared lines, the template itself, and the guidance twins. A
-    SKILL.md under skills/ outside the eleven is an error: no check reads it, no budget counts it and the
+    """The twelve commands against the template's shared lines, the template itself, and the guidance twins. A
+    SKILL.md under skills/ outside the twelve is an error: no check reads it, no budget counts it and the
     generator leaves it out."""
     name, template, shared, errors = template_shared()
     if template is not None:
@@ -3363,9 +3366,9 @@ DECIDING = "DDLを決めている文"
 DECIDING_TABLES = ("文", "短い形", "コマンドの1行")
 OPENING = ("文 DDLとは", "文 5つの文の前置き", "文 文1", "文 文2", "文 文3", "文 文4", "文 文5")
 OPTIONAL_GUIDES = ("AGENTS.md", LOCAL_GUIDE)  # this repository's own instruction files, not in the public copy
-BASIC_GUIDE = {**dict.fromkeys(OPENING, 1), "文 DDLとは": 2, "文 文3": 2, "文 文5": 2, "文 design.mdとは": 1,
+BASIC_GUIDE = {**dict.fromkeys(OPENING, 1), "文 design.mdとは": 1,
                "文 デザインとコード": 1, "文 Principalとは": 1, "文 体験の書き方": 1, "文 /realize": 1, "文 /reflect": 1,
-               "文 Turn": 1, "短い形 Principalとは": 1, "コマンドの1行 /draft": 1, "コマンドの1行 /realize": 1}
+               "文 Turn": 1, "コマンドの1行 /draft": 1, "コマンドの1行 /realize": 1}
 EXTENDED_GUIDE = {"文 DDLとは": 1, "文 design.mdとは": 1, "文 デザインとコード": 1, "文 Turn": 1,
                   "短い形 デザインとコード（方法を比べる表のセル）": 1, "コマンドの1行 /validate": 1,
                   "コマンドの1行 /resonate": 1, "コマンドの1行 /commit": 1, "コマンドの1行 /docs": 1,
@@ -3646,7 +3649,7 @@ FORM_LEFT = "docs/benchmarks/results-page/runs/"  # pages the measured models wr
 FORM_PROGRAMS = ("tools/ddl_gate.py", "tools/ddl_gate_core.py", "tools/ddl_run.py", "bin/ddl_setup.py",
                  "tools/fixtures/sentinels/**/*.py")
 FORM_SENTINELS = "tools/fixtures/sentinels/"
-DESIGN_FORMS = ("設計書", "本人", "生きた仕様", "理想のAPI", "作業メモ", "投資家のように", "オーナー")
+DESIGN_FORMS = ("設計書", "本人", "生きた仕様", "理想のAPI", "作業メモ", "投資家のように", "オーナー", "手番")
 # What may stay: the file, a piece of its text with the form in it (a program's string stands in double quotes), and why.
 # An entry that matches nothing fails.
 NAMED, OTHERS, QUOTED = "a name another method gave", "describes another method", "quotes another method"
@@ -3824,6 +3827,10 @@ def check_docs():
             errors.append(f"{name}: English/Japanese heading structure differs")
         if any("Binding Decisions" not in text for text in pair):
             errors.append(f"{name}: missing Binding Decisions explanation")
+    pair = [read(path) for path in ("docs/hosts.md", "docs/ja/hosts.md")]  # what differs between the hosts, row by row
+    rows = [[row.count("|") for row in text.splitlines() if row.startswith("|")] for text in pair]
+    if rows[0] != rows[1] or [text.count("\n## ") for text in pair] != [pair[0].count("\n## ")] * 2:
+        errors.append("hosts.md: the English and the Japanese page differ in their rows or headings")
     japanese = "\n".join(read(f"docs/ja/{n}.md") for n in ("design_philosophy", "design_philosophy_extended"))
     for token in ("コンテキストウィンドウ", "コンパクション", "帰属表記", "ゲート"):
         if token not in japanese:

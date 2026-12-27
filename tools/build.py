@@ -2,7 +2,7 @@
 """Build the deployable layouts under dist/ from the sources.
 
 Sources (hand-maintained, tracked):
-  skills/<name>/SKILL.md            the eleven commands, in the Claude Code skill form (the union of the frontmatter
+  skills/<name>/SKILL.md            the twelve commands, in the Claude Code skill form (the union of the frontmatter
                                     fields, `/name` for a command)
   skills/realize/scripts/*.py       the patch checker and its two modules (REALIZE_SCRIPTS)
   protocol/SKILL.md                 the protocol entry; `{host}` and `{Host}` are placeholders for the host name
@@ -73,7 +73,7 @@ Rules:
   - The Codex form of a command SKILL.md keeps name, description, and metadata.short-description from the
     source frontmatter and drops argument-hint and disable-model-invocation, which Codex does not know
     (agents/openai.yaml replaces the latter). Its body is the source body with slash commands turned into
-    skills: `/draft` -> `$draft` for the eleven command names, not inside paths or words (the SLASH regex);
+    skills: `/draft` -> `$draft` for the twelve command names, not inside paths or words (the SLASH regex);
     the Notebook Formats literals in PROTECTED keep their "/". The shared Phase 0 lines, which the source writes with
     Claude's paths, name Codex's (CODEX_PATHS), and the first step gains Codex's own lines (CODEX_LIGHT).
   - The Codex form of the protocol entry keeps name and description (and metadata.short-description when
@@ -106,8 +106,8 @@ delivered version before the current one in .ddl/events.jsonl (exported to a tem
 ledger as it stood when dist/ was written, so the gate's allowed rollback line for this call, or for an earlier call
 that stopped, never takes off one more version (previous_delivery), and exits 2 with a message
 when there is no earlier delivery or its commit is not in the repository. A build and --back both write
-dist/.build.json (the roll back lines counted, the work tree, and the commit the output was built from). --back also
-exits 2, leaving the output unchanged, when that record is missing, broken or from another work tree, names no
+dist/.build.json (the roll back lines counted, the work tree, and the commit the output was built from). Where the
+hosts run a copy of `main`, --back takes them off the version left too (hosts_back). It exits 2, leaving the output unchanged, when that record is missing, broken or from another work tree, names no
 commit (a build without Git, which says so and succeeds), or when more than one roll back line in the ledger is not
 counted in it: a stop costs one rebuild, going back one version too far is not noticed.
 """
@@ -120,7 +120,7 @@ import sys
 import tempfile
 
 COMMANDS = ["ddl", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn",
-            "watch"]
+            "watch", "ice"]
 PROTOCOL = "ddl-protocol"
 REALIZE_SCRIPTS = ("ice_data.py", "ice_match.py", "patches.py")
 OPERATIONS = ["approval", "parallel-work", "notebook", "close", "git-review", "run", "flow", "turn", "command-authoring"]
@@ -135,7 +135,8 @@ GATE_SOURCE = "tools/ddl_gate.py"
 # The gate's files, each copied byte for byte into <adapter>/hooks/ under its own name: the hook's entry (the
 # launcher the settings name), the code it loads from beside itself, and the Run subcommands that code imports.
 FIELD_NOTES = "tools/field_notes.json"
-GATE_SOURCES = (GATE_SOURCE, "tools/ddl_gate_core.py", "tools/ddl_run.py", FIELD_NOTES)
+DOOR_SOURCE, ICE_SOURCE = "tools/ddl_door.py", "tools/ddl_ice.py"
+GATE_SOURCES = (GATE_SOURCE, "tools/ddl_gate_core.py", "tools/ddl_run.py", DOOR_SOURCE, ICE_SOURCE, FIELD_NOTES)
 # What goes beside the gate for a source tree older than the list of field notes (a delivery --back restores):
 # nothing fixed, nothing declined.
 NO_FIELD_NOTES = b'{"fixed": [], "declined": []}\n'
@@ -237,9 +238,12 @@ def require(repo, rel):
 
 def gate_source(repo, rel):
     """The bytes of one of the gate's files (require), except that a tree without the list of field notes, one
-    older than it, carries an empty list (NO_FIELD_NOTES)."""
+    older than it, carries an empty list (NO_FIELD_NOTES), and one older than the way out of the sandbox or `/ice` an
+    empty file."""
     if rel == FIELD_NOTES and not os.path.lexists(repo / rel):
         return NO_FIELD_NOTES
+    if rel in (DOOR_SOURCE, ICE_SOURCE) and not os.path.lexists(repo / rel):
+        return b""
     return require(repo, rel)
 
 
@@ -430,14 +434,17 @@ def newest_release(repo):
     return text if got.returncode == 0 and re.fullmatch(r"v[0-9]+", text) else None
 
 
-def generate(repo, version=None):
+def generate(repo, version=None, of=None):
     """Every output file, keyed by its path relative to dist/ (posix form). The VERSION beside the hooks names
-    `version`, else the commit the checkout is on, else "unknown"."""
+    `version`, else the commit the checkout is on, else "unknown". When `repo` is a copy of one commit, `of` is the
+    checkout it was taken from, whose Git names the commit and the release."""
     repo = pathlib.Path(repo)
     gate = {source: gate_source(repo, source) for source in GATE_SOURCES}
-    release = newest_release(repo)
-    stamp = ((version or short_commit(repo) or "unknown") + "\n").encode("utf-8")
-    skills = {name: require(repo, f"skills/{name}/SKILL.md").decode("utf-8") for name in COMMANDS}
+    release = newest_release(of or repo)
+    stamp = ((version or short_commit(of or repo) or "unknown") + "\n").encode("utf-8")
+    # A delivery from before a command (`of`: --back restores it) goes without that command.
+    skills = {name: require(repo, f"skills/{name}/SKILL.md").decode("utf-8") for name in COMMANDS
+              if of is None or os.path.lexists(repo / f"skills/{name}/SKILL.md")}
     for name, text in skills.items():
         split_frontmatter(name, text, short_description=True)
     scripts = {}
@@ -503,6 +510,9 @@ def generate(repo, version=None):
                                                        + OPENAI_DISPLAY.get(name, "")).encode("utf-8")
             else:
                 out[f"{skill}/SKILL.md"] = text.encode("utf-8")
+            for path in sorted((repo / "skills" / name).iterdir()):  # what a command carries beside its text, as it is
+                if path.name != "SKILL.md" and path.is_file() and not hidden(pathlib.Path(path.name)):
+                    out[f"{skill}/{path.name}"] = source_bytes(path)
         for name, data in scripts.items():
             out[f"{spec['skills']}/realize/scripts/{name}"] = data
         protocol = f"{spec['skills']}/{PROTOCOL}"
@@ -572,13 +582,13 @@ def refuse_symlinks(out, files):
         raise SystemExit("\n".join(f"generated path contains symlink: {p} (not followed or removed)" for p in unsafe))
 
 
-def write(repo, out=None, version=None):
+def write(repo, out=None, version=None, of=None):
     """Write the build under out (default REPO/dist), remove the files under out/claude and out/codex that are
     no longer generated, and return every generated path relative to out. `version` names the commit the sources
-    come from when `repo` is no checkout of it (generate)."""
+    come from when `repo` is no checkout of it, and `of` the checkout it is a copy of (generate)."""
     repo = pathlib.Path(repo).resolve()
     out = pathlib.Path(out).resolve() if out is not None else repo / "dist"
-    files = generate(repo) if version is None else generate(repo, version)
+    files = generate(repo, version, of)
     refuse_symlinks(out, files)
     for rel, path in on_disk(out).items():
         if rel not in files:
@@ -757,15 +767,27 @@ def write_back(repo, out=None):
             raise SystemExit(2)
         subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, check=True)
         version = short_commit(repo, commit) or commit[:12]  # the export is no checkout: the restored commit
-        files = generate(pathlib.Path(tmp), version)
+        files = generate(pathlib.Path(tmp), version, repo)
         refuse_symlinks(target, [*files, RECORD])
         # the export is written through the ordinary writer, so stale files are removed as in a build
-        written = write(pathlib.Path(tmp), target, version)
+        written = write(pathlib.Path(tmp), target, version, repo)
     before = record.get("commit")
     record_rollbacks(target, rollbacks, repo, commit)
     current = before[:12] if isinstance(before, str) and before else "an unrecorded commit"
     print(f"built {', '.join(HOSTS)} from {commit[:12]}, the version before {current} ({len(written)} files)")
     return written
+
+
+def hosts_back(commit, left):
+    """Where the hosts run from a copy of `main` in the gate's store (bin/ddl_copy.py), dist/ is not what they run: they
+    leave `left` too, once dist/ went to `commit`. In a conversation, whose shell cannot write there, that program says
+    where they go or why they stay, and the gate's hook does it after this call."""
+    store = os.environ.get("DDL_GATE_GRANT_DIR") or os.path.join(
+        os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state"), "ddl-gate")
+    tool = os.path.join(store, "source", "current", "bin", "ddl_copy.py")
+    if os.path.isfile(tool):
+        sys.stdout.flush()
+        subprocess.run([sys.executable, "-I", "-B", tool, "back", commit, left])
 
 
 def main(argv):
@@ -795,7 +817,10 @@ def main(argv):
     if back:
         if checking:
             raise SystemExit("--back and --check do not go together")
+        left = (read_record(repo / "dist") or {}).get("commit")
         write_back(repo, out)
+        if out is None:
+            hosts_back(read_record(repo / "dist")["commit"], left)
         return 0
     if checking:
         problems, count = check(repo, out)
@@ -806,7 +831,11 @@ def main(argv):
         return 0
     target = out.resolve() if out is not None else repo / "dist"
     refuse_symlinks(target, [RECORD])
-    written = write(repo, target)
+    try:
+        written = write(repo, target)
+    except PermissionError as exc:  # Claude's sandbox closes `.claude/agents/*.md` at any depth; the box of a check does not
+        raise SystemExit(f"stopped: {exc.filename} is closed to this shell. In a Card's work tree type "
+                         '`python3 "$HOME/.claude/hooks/ddl_gate.py" keep -- python3 tools/build.py`; elsewhere run it in a terminal.')
     commit = head_commit(repo)
     record_rollbacks(target, delivered(repo)[1], repo, commit)
     print(f"built {', '.join(HOSTS)} ({len(written)} files)")

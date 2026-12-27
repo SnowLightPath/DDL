@@ -48,7 +48,7 @@ Usage (the same command serves Claude Code and Codex CLI; the hook payload JSON 
   python3 tools/ddl_gate.py context --startup --runtime claude|codex [--cwd DIR]
   python3 tools/ddl_gate.py keep [--run N-ID] [--item ID] [--language en|ja] -- <command> [args…]
   python3 tools/ddl_gate.py conversations [--session ID] [--language en|ja]
-  python3 tools/ddl_gate.py release [--prepare [--pin DIR] | --withdraw] [--language en|ja]
+  python3 tools/ddl_gate.py release [--prepare [--pin DIR] | --sign | --withdraw] [--language en|ja]
   python3 tools/ddl_gate.py watch open [--projects DIR,…] [--days N] | scan | live | close |
                                   ask --to HOST-SESSION --text TEXT | tell --project DIR --text TEXT |
                                   --taken PROJECT   [--language en|ja]
@@ -322,7 +322,8 @@ Decisions (JSON on stdout; the exit status is always 0):
                       whose own turn `codex exec` started (a `task_started` row that names the payload's
                       `turn_id` carries turn_attribution.turn_trigger `exec`, wherever in the record it
                       stands and whatever another start row of that turn says: exec_turns,
-                      codex_prompt_rule); any other Codex prompt is the human's; prints nothing, but to a
+                      codex_prompt_rule), and with rule `scheduled`: one that begins a turn Codex's own schedule
+                      started (scheduled_start); any other Codex prompt is the human's; prints nothing, but to a
                       conversation that runs older DDL rules than those installed, once a day (clock_day)
                       and when the rules changed between the two: additionalContext asking it to answer first and
                       then say the line of older_rules (no restart is needed now, and what to type for one), and on a
@@ -431,7 +432,9 @@ record a turn that `codex exec` started is no human input (codex_rows): its star
 no wait and void no proof, and a reply envelope in one answers nothing. Which turns those are is read once,
 for the prompt's hook and every reading of the record alike (exec_turns): each `task_started` row whose
 trigger is `exec` makes the turns it names such turns, at any distance from their messages; a turn with no such
-row, a trigger the gate does not know and a row without attribution stay the human's. The turns are remembered
+row, a trigger the gate does not know and a row without attribution stay the human's. A turn that Codex's own
+schedule started (SCHEDULED_TRIGGER) begins without the human: its start ends no wait and voids no proof, while a
+message typed or a question answered in it is the human's. The turns of `codex exec` are remembered
 per record, in `<state dir>/turns/<a hash of the record's path>.json` beside the bytes they were read from, so
 a later call reads only what the record gained since (a start row written after a hook ran is found by the
 next). A memory that is missing, unreadable, another user's or another file's costs one reading of the whole
@@ -464,7 +467,9 @@ a bounded, literal shell subset, and the gate's own preparation call pass while 
 tools, general scripts and code wrappers do not. Ambient executable/config
 behavior is outside this static check. Push form checks do not inspect arbitrary scripts or aliases
 and never rewrite a command. An allow comes only from a matched Git review or an active grant while
-the record is OPEN, never from an internal error, an unreadable record or a pending STOP.
+the record is OPEN, never from an internal error, an unreadable record or a pending STOP. Once a call
+is decided, a line that needs the person's sign-in is replaced by the command that reads what DDL's
+door does for it outside the host's sandbox (through_door).
 Runtime-level hook failures/timeouts can still fail open; the content check uses a shorter time
 budget to leave headroom beneath the adapter timeout, and the whole decision has one deadline beneath
 it (Deadline): what is not decided then is answered by a table of its own (LATE_TABLE). Review
@@ -565,11 +570,17 @@ UNREADABLE = ("DDL gate: could not read the conversation record and no marker ex
               "enforced by instruction only for this call.")
 INTERNAL = "DDL gate: internal error ({}: {}); the call was allowed (fail-open)."
 
+# Codex's desktop app shows beside a conversation, in one line, what it waits for. Its tool changes that line and
+# nothing else (`status`, a text or null, and `history_summary`), and asks to be called right before the wait for a
+# person's answer, so it passes while a question waits. The app's other tools do more and stay refused.
+UP_NEXT_TOOL = "mcp__codex_app__update_up_next"
+# Its tool for a schedule: while a question waits only the conversation's own wake passes (own_wake).
+SCHEDULE_TOOL = "mcp__codex_app__automation_update"
 READ_ONLY_TOOLS = {"Read", "Grep", "Glob", "WebFetch", "WebSearch", "ToolSearch", "ListAgents", "ReadNotifications",
                    "LS", "NotebookRead"}
 SAFE_TOOLS = {"claude": READ_ONLY_TOOLS | {"TaskGet", "TaskList", "CronList", "AskUserQuestion"},
               "codex": {"view_image", "list_agents", "collaborationlist_agents", "request_user_input",
-                        "request_user_input_async"}}
+                        "request_user_input_async", UP_NEXT_TOOL}}
 SHELL_TOOLS = {"claude": {"Bash"}, "codex": {"Bash", "shell", "exec_command", "local_shell", "shell_command"}}
 READ_ONLY_PROGRAMS = {"cat", "head", "tail", "sed", "grep", "rg", "egrep", "fgrep", "wc", "ls", "find", "stat",
                       "readlink", "realpath", "basename", "dirname", "file", "which", "type", "echo", "printf", "pwd",
@@ -1183,16 +1194,16 @@ GO_MISSING = ("the principal's answer to {0} is not on record, so its mandate is
               "before any work, that the answer did not arrive, prepare the same question again under a new ID and ask it: "
               "they choose once, and the work goes on unasked.")
 # A Run whose lead's conversation is gone (lead_ended: its latest ledger line is its SESSION_END, which Claude writes at
-# /clear, exit or a closed window; for a Codex lead, whose host writes no end (ENDING_HOSTS), also no line of its own in
-# the last LIVE_SECONDS, which LEAD_PASSES says as 30 minutes; a silent Claude lead may be running a long job, so it
+# /clear, exit or a closed window; for a Codex lead, whose host writes no end (ENDING_HOSTS), also no line of its own and
+# no change of its record (record_signs) in the last LIVE_SECONDS, which LEAD_PASSES says as 30 minutes; a silent Claude lead may be running a long job, so it
 # keeps its Run until its end) passes to the next conversation of the project that names one of the Run's Cards as its
 # own work (restart_cards: the person typed `/realize #<n>` or `/draft #<n>` there last, or the call runs in that Card's
 # work tree), at its first Card, pull request, commit or run-join call
 # (takeover_call), with no further wait and no new plan: the lead and the Run's mandate pass to it (take_ended), and a
 # `lead-takeover` ledger line {run, from, to} says who took over from whom. The allow says so (LEAD_TAKEN, then
 # LEAD_FROM); a run-join that took the Run over is refused with LEAD_RESTARTED, for the conversation is the bound lead
-# already and run-join would refuse a second one. A lead whose conversation has not ended (and, on Codex, wrote a line
-# in the last LIVE_SECONDS) keeps its Run, and its refusals say what passes it (LEAD_PASSES); a child agent never takes
+# already and run-join would refuse a second one. A lead whose conversation has not ended (and, on Codex, did
+# something in the last LIVE_SECONDS) keeps its Run, and its refusals say what passes it (LEAD_PASSES); a child agent never takes
 # a Run over.
 LEAD_FROM = ", taken over from {}, whose conversation ended or was idle"
 LEAD_RESTARTED = ("DDL Run {0}: this conversation leads it now, as the peer {1}, taken over from {2}, whose "
@@ -1206,8 +1217,9 @@ LEAD_PASSES = (" A Run's lead passes to another conversation only once the lead'
                "new plan.")
 # Said after LEAD_PASSES by a refused `run-join … --lead` (lead_lacks): the condition of the takeover that is missing.
 LEAD_LACKS = {
-    "live": (" Not taken over here: the earlier lead {0} is still live: its conversation has not ended (in Codex, it "
-             "wrote a line in the last 30 minutes). Once it has, make this call again."),
+    "live": (" Not taken over here: the earlier lead {0} is still live: its conversation has not ended (in Codex, "
+             "which records no end, it called a tool or its own record changed in the last 30 minutes). Once it has, make "
+             "this call again."),
     "cards": (" Not taken over here: the Run names no Card the gate can tell: its items carry no `card`, and no holder "
               "line, no commit on a `card/<n>-…` branch and no approved pull request of its lead is on record. Prepare "
               "a plan that carries its unfinished items on (`ddl_gate.py run-start --runtime <host>`, whose input names "
@@ -1853,7 +1865,7 @@ QUEUE_SHELL = _Pattern("QUEUE_SHELL", r"[<>|&;$`()*?\[\]{}~!#\\]")  # a characte
 # The gate's subcommands that only read or only prepare a question, which pass with no mandate too (own_reading), each
 # with the options under which it does more: it keeps a setting of the person's or a record, or opens a Watch.
 OWN_READINGS = {"status": (), "clock": ("--morning", "--zone"), "cards": (), "conversations": (), "brief": ("--most",),
-                "report": (), "resources": (), "remarks": (), "context": ("--observe",), "watch": ("--projects",),
+                "report": (), "resources": (), "remarks": (), "wake": (), "context": ("--observe",), "watch": ("--projects",),
                 "prepare-report": (), "prepare-git-review": ()}
 READINGS_BARE = frozenset(("--morning",))  # of those options, the ones that without a value only ask: `clock --morning`
 READING_ALLOW = "DDL: the gate's own call, which only reads or prepares a question"
@@ -1977,8 +1989,10 @@ CARRIED_PYTHON = (r"(?<![\w./~@+-])(?:[\w./~@+-]*/)?python(?:3(?:\.\d+)?)?(?![\w
 CARRIED_CODE = _Pattern("CARRIED_CODE", "(?P<python>" + CARRIED_PYTHON + r""")[ \t]+-[BbdEIiOPqsSuvx]*c[ \t]*"""
                         r"""(?P<code>(?:'[^']*'|"(?:[^"$`\\]|\\[\s\S])*")+)(?![^\s;|&)<>])""")
 CARRIED_INPUT = _Pattern("CARRIED_INPUT", "(?s).*?" + CARRIED_PYTHON + r"(?P<given>[ \t]+-(?=[ \t]|$))?(?P<words>.*)")
-# A path below `$TMPDIR` that begins with a name of its own, and an assignment of a literal path to it (temporary_uses_out).
-TEMPORARY_USE = _Pattern("TEMPORARY_USE", r"\$(?:\{TMPDIR\}|TMPDIR(?!\w))(?P<quote>\"?)/*(?P<name>[\w.-]+)(?P<rest>[^\s;|&<>()]*)")
+TEMPORARY_STAND_IN = "/ddl-temporary"  # the temporary folder, where a use of its variable reaches nothing of the gate's
+TEMPORARY_MAKERS = {"mkdtemp", "mkstemp", "TemporaryDirectory", "NamedTemporaryFile", "TemporaryFile"}
+# A path below `$TMPDIR` (`${TMPDIR%/}` and `${TMPDIR:-/tmp}` too) that begins with a name of its own, and an assignment of a literal path to it (temporary_uses_out).
+TEMPORARY_USE = _Pattern("TEMPORARY_USE", r"\$(?:\{TMPDIR(?:%/|:?-/tmp/?)?\}|TMPDIR(?!\w))(?P<quote>\"?)/*(?P<name>[\w.-]+)(?P<rest>[^\s;|&<>()]*)")
 TEMPORARY_SET = _Pattern("TEMPORARY_SET", r"(?<![\w$./-])TMPDIR=(?P<quote>[\"']?)(?P<path>/[\w./@%+-]+)(?P=quote)(?=[\s;&|)]|$)")
 # A message option's value quoted with no expansion in it (`--body '…'`, `-m "…"`): text the program gets, which
 # names nothing the gate's directories are (gate_dirs_hit reads the command without it).
@@ -2046,7 +2060,10 @@ PEER_UNREAD = (" This command names the gate's files where they may run: in code
                "editing tools; to run the gate, call it alone in literal words.")
 PEER_PLAIN = (" The gate cannot read every word of this call as it stands: send the gate's call as a command of its own, "
               "each word written out, with no variable, no `$(…)` and no pattern the shell would fill in.")
-PEER_TOLD = {"chained": PEER_ALONE, "alone": PEER_PLAIN, "unread": PEER_UNREAD}  # by gate_run's answer
+PEER_FILLED = (" The shell runs what stands between backticks or in `$(…)` in this call before the gate sees it: write text "
+               "that is to stay as it is in single quotes; for a command's result, run that command first and write the "
+               "result out in this call.")
+PEER_TOLD = {"chained": PEER_ALONE, "alone": PEER_PLAIN, "filled": PEER_FILLED, "unread": PEER_UNREAD}  # by gate_run's answer
 PEER_PART = "; here the gate cannot read `{}`"  # the first part of such a command that gate_run cannot read
 # The same for Python the command runs, whichever way it comes (python_records): what code_records names of it.
 PEER_RECORDS = (" The Python this call runs has the gate record, or writes what only the gate writes, for {}. Python that "
@@ -2136,9 +2153,9 @@ SSH_OPTION = _Pattern("SSH_OPTION", r"BatchMode=yes|ConnectTimeout=\d+")
 SSH_SYNTAX = _Pattern("SSH_SYNTAX", r"['\"\\$`<>]")
 GATE_WORDS = ("status", "cards", "report", "run-start", "run-item", "prepare-report", "prepare-git-review",
               "resources", "context", "turn", "conversations", "release", "watch", "brief", "clock",
-              "remarks")  # need no class
+              "remarks", "ice", "setup", "wake")  # need no class
 # Those that only read GitHub for the conversation, which on Codex they reach outside its sandbox alone (sandbox_exit).
-GATE_READS = frozenset(("cards", "brief", "remarks"))
+GATE_READS = frozenset(("cards", "brief", "remarks", "ice", "setup"))
 # What of them the work of a mandate writes, in the project's ledger, its Git or a Card the mandate covers, which leaves
 # Codex's sandbox under that mandate too (gate_leaves): the Run's start and its items, and these verbs of `turn`, its
 # `review` for a Run the mandate started. `turn open` and `turn contract` may bring another mandate or change the
@@ -2228,7 +2245,7 @@ ARMED_LIMIT = 8  # prepared questions one session keeps waiting for their answer
 # The subcommands tools/ddl_run.py holds (see run_module); tools/test_ddl_run.py pins them to its WORDS.
 RUN_WORDS = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner", "table",
              "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief",
-             "queue", "validate", "clock", "note", "run-leave", "remarks")
+             "queue", "validate", "clock", "note", "run-leave", "remarks", "ice", "setup", "wake")
 # The two calls a Codex conversation makes in a project that runs as Sonata (show_command, record_command).
 SONATA_WORDS = ("show", "record")
 # `--cwd DIR` before one of these words runs it in DIR (launcher_cwd): a call alone for another project.
@@ -3265,6 +3282,7 @@ def tag_push(cwd, repo, remote, urls, ref, tags, record):
 EDITION_KEYS ={"from", "include", "files", "message", "author", "base"}
 EDITION_DATE_SECONDS = 24 * 3600  # an edition commit's author and committer dates lie this near its push
 EDITION_MARKER = "\n\nBuilt-by: public-edition\n"  # how every edition message ends (edition.py)
+EDITION_SIGNERS = "bin/signers"  # in an edition: whose signature its installed versions ask of an update (ssh-keygen's form)
 
 
 def edition_spec(spec, operations):
@@ -3505,8 +3523,9 @@ def check_edition_commit(cwd, record, op, tip):
     record alone: it holds exactly the projection of operation `from`'s actual commit (the commit the review created:
     its parent, message and tree), or of the merged commit `from` names by its id, has the target's head the review
     recorded as its one parent (none for a first publish), and carries the reviewed message, with the reviewed author
-    as both author and committer, dated within a day of now. The edition commit is built only after the approval, so
-    this is how both its push and a pin of it know it. ValueError with the reason otherwise."""
+    as both author and committer, dated within a day of now, and the signature of a key its own EDITION_SIGNERS lists
+    when that lists one: without it, every installed version would refuse the update. The edition commit is built only
+    after the approval, so this is how both its push and a pin of it know it. ValueError with the reason otherwise."""
     spec = op["project"]
     if isinstance(spec["from"], str):  # a merged commit: its id fixes its tree
         made, repo, named = spec["from"], op["repo"], "commit " + spec["from"][:12]
@@ -3522,6 +3541,12 @@ def check_edition_commit(cwd, record, op, tip):
     head = op["remoteHead"]
     data = git_read(cwd, "cat-file", "commit", tip)
     header, _, message = data.partition(b"\n\n")
+    signers = next((git_read(repo, "cat-file", "blob", oid) for _, _, oid, path in projected
+                    if path == EDITION_SIGNERS), b"")
+    listed = any(line.strip() and not line.lstrip().startswith(b"#") for line in signers.splitlines())
+    if listed:
+        check_edition_signature(cwd, tip, header, signers)
+        header = re.sub(rb"\ngpgsig [^\n]*(?:\n [^\n]*)*", b"", header, count=1)
     lines = header.decode("utf-8", "replace").split("\n")
     if [line.split(" ", 1)[0] for line in lines] not in (["tree", "parent", "author", "committer"],
                                                           ["tree", "author", "committer"]):
@@ -3539,6 +3564,27 @@ def check_edition_commit(cwd, record, op, tip):
             raise ValueError("the edition commit's author and committer are not the reviewed author.")
         if abs(time.time() - int(found[2])) > EDITION_DATE_SECONDS:
             raise ValueError("the edition commit's {} date is not within a day of its push.".format(role))
+
+
+def check_edition_signature(cwd, tip, header, signers):
+    """That a key of `signers` (the text of the edition's own EDITION_SIGNERS) made the SSH signature of the commit
+    `tip`. ValueError with the next step otherwise."""
+    import tempfile
+    handle, path = tempfile.mkstemp(prefix="ddl-signers-")
+    try:
+        with os.fdopen(handle, "wb") as fh:
+            fh.write(signers)
+        good = b"\ngpgsig -----BEGIN SSH SIGNATURE-----\n" in header and run_git(
+            cwd, ["verify-commit", tip], 5, ("-c", "gpg.ssh.allowedSignersFile=" + path, "-c", "gpg.ssh.program=ssh-keygen",
+                                             "-c", "gpg.minTrustLevel=fully"), stdin=subprocess.DEVNULL).returncode == 0
+    except subprocess.TimeoutExpired:
+        good = False
+    finally:
+        os.unlink(path)
+    if not good:
+        raise ValueError(for_host(
+            "the edition commit carries no signature of a key in its {}, so no installed version would take it in. Run "
+            "`ddl_gate.py release --sign`, which asks for the finger, then the same push.").format(EDITION_SIGNERS))
 
 
 def push_target(cwd, remote):
@@ -4263,6 +4309,8 @@ def review_lines(record):
     """Decision, recommendation and consequence lines generated from the reviewed operations. The recommendation
     always gives its reason, since the principal decides on these lines alone."""
     ja, ops = record["language"] == "ja", record["operations"]
+    if ops[0]["kind"] == "setup":  # a change of this machine, reviewed on its own (tools/ddl_run.py's setup_command)
+        return [fit_line(line) for line in run_module().setup_lines(ops[0], ja)]
     notes = [op for op in ops if op["kind"] == "note"]
     if notes:  # a Field note, reviewed on its own (prepare_git_review)
         op = notes[0]
@@ -4412,10 +4460,16 @@ NOTE_DESCRIPTIONS = {"ja": ("表示した文面のまま、DDLの公開リポジ
                             "Send nothing yet; say the words to add.", "Send nothing.")}
 
 
+SETUP_CHOICES = {"ja": ("進める（推奨）", "内容を見直す", "保留する"), "en": ("Go ahead (Recommended)", "Revise this review", "Hold")}
+SETUP_DESCRIPTIONS = {"ja": ("表示した変更だけを、このMacとGitHubに行います。", "何も変えずに、内容を見直します。", "何も変えません。"),
+                      "en": ("Make exactly the changes shown, on this Mac and on GitHub.", "Change nothing; revise what is shown.",
+                             "Change nothing.")}
+
+
 def sonata_review(record):
     """True for a review prepared in a project that runs as Sonata (its `runs`), unless it is a release's or an issue
     reply's, which keep their own choices."""
-    return record.get("runs") == "sonata" and not any(op["kind"] in ("tag", "issue", "note")
+    return record.get("runs") == "sonata" and not any(op["kind"] in ("tag", "issue", "note", "setup")
                                                       for op in record["operations"])
 
 
@@ -4441,6 +4495,8 @@ def review_question(record):
         replies = "".join("\n\n{} #{} ({}):\n{}".format(op["github"], op["number"], ISSUE_CLOSE_REASONS[op["reason"]][
             0 if language == "ja" else 1], op["comment"]) for op in record["operations"] if op["kind"] == "issue")
         return {"title": title + replies, "options": list(RELEASE_OPTIONS[language])}
+    if record["operations"][0]["kind"] == "setup":
+        return {"title": title, "options": list(SETUP_CHOICES["ja" if record["language"] == "ja" else "en"])}
     if any(op["kind"] == "issue" for op in record["operations"]):
         return {"title": title, "options": ["返信して閉じる（推奨）", "内容を見直す", "保留する"] if record["language"] == "ja"
                 else ["Reply and close (Recommended)", "Revise this review", "Hold"]}
@@ -4483,7 +4539,9 @@ def native_git_request(record):
                                                  "Stop without replying.")
     elif kinds == {"note"}:
         descriptions = list(NOTE_DESCRIPTIONS["ja" if record["language"] == "ja" else "en"])
-    return {"questions": [{"question": q["title"], "header": "Git", "multiSelect": False,
+    elif kinds == {"setup"}:
+        descriptions = list(SETUP_DESCRIPTIONS["ja" if record["language"] == "ja" else "en"])
+    return {"questions": [{"question": q["title"], "header": "DDL" if kinds == {"setup"} else "Git", "multiSelect": False,
                            "options": [{"label": label, "description": description}
                                        for label, description in zip(q["options"], descriptions)]}]}
 
@@ -4516,6 +4574,9 @@ def review_report(record, directory):
                "title": "Title", "body": "Body ({})", "tag": "Tag", "tag_name": "Name",
                "tag_commit": "Commit tagged (a lightweight tag)", "issue": "Issue reply", "number": "Number",
                "reason": "Close reason", "reply": "Reply", "note": "Field note", "text": "Text"})
+    if record["operations"][0]["kind"] == "setup":
+        return "\n".join(run_module().setup_report(record["operations"][0], ja, "G-" + record["id"], question["title"],
+                                                  directory / "1.patch"))
     lines = ["# " + labels["heading"] + " G-" + record["id"], "", question["title"], ""]
     for i, op in enumerate(record["operations"], 1):
         where = "{} ({})".format(op["workTree"], op["gitDir"]) if op.get("gitDir") else \
@@ -6930,7 +6991,7 @@ def review_place_of(op):
     that one carried out meanwhile is another step; of a Field note, the issue and the finding it is about."""
     names = {"commit": ("repo", "branch", "head"), "push": ("repo", "remote", "destination", "remoteHead", "remoteBase"),
              "pr": ("github", "head"), "tag": ("repo", "name"), "issue": ("github", "number"),
-             "note": ("github", "verb", "number", "key")}[op["kind"]]
+             "note": ("github", "verb", "number", "key"), "setup": ("repo", "steps")}[op["kind"]]
     return (op["kind"], *(op.get(name) for name in names))
 
 
@@ -8726,9 +8787,9 @@ def approved_git_review(runtime, payload):
     for i, op in enumerate(record["operations"], 1):
         if _git_review_deadline and time.monotonic() >= _git_review_deadline:
             raise TimeoutError("the prepared review exceeded the hook time budget.")
-        if op["kind"] == "commit":
+        if op["kind"] in ("commit", "setup"):
             path = directory / (str(i) + ".patch")  # a pin that changes only its gitlink has no patch file
-            data = b"" if op.get("pin") and not path.exists() else path.read_bytes()
+            data = b"" if (op.get("pin") or op["kind"] == "setup") and not path.exists() else path.read_bytes()
             if hashlib.sha256(data).hexdigest() != op["patchHash"]:
                 raise ReviewChanged("the reviewed diff was changed after preparation.")
         elif op.get("project"):
@@ -9824,20 +9885,28 @@ def iter_entries_reversed(path, stats, end=None):
             yield entry
 
 
+# What the trigger of a turn begins with that Codex's desktop app started on a schedule: `automation_heartbeat_scheduled`
+# in the 55 such turns recorded from 2026-12-10. The saved task stands in such a turn as the output of a call named
+# `automation_run`, never as a UserMessage.
+SCHEDULED_TRIGGER = "automation_"
+
+
 def codex_start(entry):
-    """(started by `codex exec`, the turn IDs the row names) for the `task_started` row of a Codex rollout; None for
-    any other entry. `codex exec` (or `codex exec resume`) started the turn when the row's
-    turn_attribution.turn_trigger is "exec". A row without the attribution and any other trigger (`composer`,
-    `realtime`, `edit_user_message`, `send_user_message_async_question`, and one this gate does not know) say it did
-    not: the human's turn. The IDs are the row's own `turn_id` and the attribution's, each a non-empty string; in
-    every record seen the two are one."""
+    """(who started the turn, the turn IDs the row names) for the `task_started` row of a Codex rollout; None for
+    any other entry. Who: `exec` when the row's turn_attribution.turn_trigger is "exec" (`codex exec` or its
+    `resume`), `scheduled` when it begins with SCHEDULED_TRIGGER (Codex's own schedule), else None: a row without the
+    attribution and any other trigger (`composer`, `realtime`, `edit_user_message`,
+    `send_user_message_async_question`, and one this gate does not know) say the human did. The IDs are the row's own
+    `turn_id` and the attribution's, each a non-empty string; in every record seen the two are one."""
     row = entry.get("payload") if isinstance(entry, dict) else None
     if not isinstance(row, dict) or entry.get("type") != "event_msg" or row.get("type") != "task_started":
         return None
     origin = row.get("turn_attribution")
     origin = origin if isinstance(origin, dict) else {}
     names = {name for name in (row.get("turn_id"), origin.get("turn_id")) if isinstance(name, str) and name}
-    return origin.get("turn_trigger") == "exec", names
+    trigger = origin.get("turn_trigger")
+    return ("exec" if trigger == "exec" else
+            "scheduled" if isinstance(trigger, str) and trigger.startswith(SCHEDULED_TRIGGER) else None), names
 
 
 def exec_starts(data):
@@ -9852,10 +9921,31 @@ def exec_starts(data):
             started = codex_start(json.loads(data[first:last].decode("utf-8", "replace")))
         except ValueError:
             started = None  # a truncated or foreign line
-        if started and started[0]:
+        if started and started[0] == "exec":
             found |= started[1]
         at = data.find(b"task_started", last)
     return found
+
+
+def scheduled_start(path, turn):
+    """True while the turn `turn` of the Codex rollout at `path` holds only its start by Codex's own schedule
+    (codex_start) and what the host writes before the model's first answer: a prompt submitted then is the saved task,
+    no human's. One submitted later was typed while the turn ran. At most SCHEDULED_LINES lines are read from the end."""
+    for n, line in enumerate(iter_lines_reversed(path)):
+        if n >= SCHEDULED_LINES:
+            return False
+        try:
+            entry = json.loads(line) if line.strip() else None
+        except ValueError:
+            continue
+        started = codex_start(entry)
+        if started is not None:
+            return started[0] == "scheduled" and turn in started[1]
+        row = entry.get("payload") if isinstance(entry, dict) else None
+        if isinstance(entry, dict) and (entry.get("type") == "token_usage_record" or entry.get("type") == "event_msg"
+                                        and isinstance(row, dict) and row.get("type") == "item_completed"):
+            return False  # the model has answered, or a message stands in the turn already
+    return False
 
 
 def turn_memory(path):
@@ -9946,8 +10036,9 @@ def codex_rows(path, stats):
     """(entry, mark) for the entries of a Codex rollout from the last to the first (iter_entries_reversed). The mark
     is True for a row that is no human input because `codex exec` started its turn (exec_turns): a `task_started`
     row that says so itself or names such a turn, and every `item_completed` UserMessage row whose `turn_id` is such
-    a turn's, whatever it holds: a reply envelope there is no answer. No reader takes a marked row for the human's:
-    it ends no wait, moves no boundary and voids no later answer.
+    a turn's, whatever it holds: a reply envelope there is no answer. It is True too for the start of a turn by Codex's
+    own schedule, and for that row alone: what the human types or answers in that turn is theirs. No reader takes a
+    marked row for the human's: it ends no wait, moves no boundary and voids no later answer.
 
     A message belongs to a turn by its turn ID alone, wherever the turn's start stands. Everything else is marked
     False and is the human's where it is input at all: a message without a turn ID, and one of a turn that no start
@@ -9956,7 +10047,7 @@ def codex_rows(path, stats):
     for entry in iter_entries_reversed(path, stats, end):
         started = codex_start(entry)
         if started is not None:
-            yield entry, started[0] or not turns.isdisjoint(started[1])
+            yield entry, started[0] is not None or not turns.isdisjoint(started[1])
             continue
         payload = entry.get("payload")
         item = payload.get("item") if isinstance(payload, dict) and entry.get("type") == "event_msg" \
@@ -11069,13 +11160,19 @@ def ledger_directory(root):
     return directory
 
 
+_unwritten = []  # the kinds of the lines this process could not write: a host's sandbox may close the ledger to it
+CODE_OF_ANOTHER = ("keep", "validate", "context", "report")  # RUN_WORDS whose exit code is a check's or a reading's
+UNWRITTEN = ("DDL {}: this shell could not write to the project's record, so what this call says it did is not in it ({}): "
+             "look whether it took effect, and if not, send the same call again, alone.")
+
+
 def ledger_event(root, runtime, session, kind, ts=None, nulls=(), **fields):
     """Append one event line to `<root>/.ddl/events.jsonl`; fields that are None are left out, except those
     `nulls` names, which are written as null (an answer's `choice` when the human typed free text). A string is
     cut at EVENT_TEXT_LIMIT characters, or at its field's own limit when EVENT_LIMITS names one.
 
-    It never raises and prints nothing: a failed write loses the line and changes no decision. One
-    `os.write` per line on an O_APPEND descriptor, no lock, so concurrent hooks interleave whole lines. No link is
+    It never raises and prints nothing: a failed write loses the line and changes no decision; a subcommand tells it at
+    its end (`_unwritten`, main). One `os.write` per line on an O_APPEND descriptor, no lock, so concurrent hooks interleave whole lines. No link is
     followed: a ledger directory or an `events.jsonl` that is a symbolic link, or a file with a second name (a hard
     link) or of another kind, gets no line.
     Two installs can each write the same hook event; a reader counts one kind, id and toolUseId once."""
@@ -11099,7 +11196,7 @@ def ledger_event(root, runtime, session, kind, ts=None, nulls=(), **fields):
         finally:
             os.close(fd)
     except Exception:
-        pass
+        _unwritten.append(kind)
 
 
 def cli_event(runtime, kind, **fields):
@@ -11137,7 +11234,8 @@ def ledger_rows(root, marks=None, since=None):
 # A conversation (host, session) is live while it wrote a ledger line in the last LIVE_SECONDS (the same 30 minutes
 # after which tools/ddl_run.py counts a Run's lead as gone) and that line is not its SESSION_END, which a host that
 # tells when a conversation closes writes then (Claude's SessionEnd hook): a closed conversation is gone at once, and
-# a line of its own after it (the conversation resumed) makes it live again (latest_calls). A Card is held by the
+# a line of its own after it (the conversation resumed) makes it live again (latest_calls). Of a host that writes no
+# end (Codex), a change of the conversation's own record counts as a ledger line does (record_signs). A Card is held by the
 # conversation that posted the latest holder line on it (`gh issue comment <n> … --body "Owner: Stage · Claude
 # \"undo\""`, or `担当: …`: HOLDER_LINE; an earlier Card's says `持ち主: …`), which the gate records as an `owner` ledger
 # line {card, repo, work, line} (holder_guard), or that made it with a body beginning with one (`gh issue create`:
@@ -11150,6 +11248,7 @@ def ledger_rows(root, marks=None, since=None):
 # Card's last item lets the Card go, a `let-go` line {card, run} (let_go). Reading a Card and adding a plain line to it
 # stay open to every conversation.
 LIVE_SECONDS = 30 * 60
+RECORD_SIGN = "record"  # the kind of a sign of life read from a conversation's record, never in the ledger (record_signs)
 SESSION_END = "session-end"  # the ledger line of a conversation that closed (handle_session_end)
 ENDING_HOSTS = ("claude",)  # the hosts that write it when a conversation ends (Claude's SessionEnd; Codex has none)
 LIVE_KINDS = ("Turn", "Watch", "Stage", "Draft")  # a conversation's work, in the order the live line names them
@@ -11168,7 +11267,7 @@ HOLDER_FLAGS = {"--draft", "-d", "--delete-branch", "--undo", "--web", "-w", "--
                 "--fill-verbose", "--yes", "--edit-last", "--dry-run", "--no-maintainer-edit", "--editor", "-e",
                 "--merge", "--squash", "--rebase", "--auto"}  # take no value
 HOLDER_ALIASES = {"-R": "--repo", "-b": "--body", "-F": "--body-file", "-H": "--head"}
-CARD_HELD = ("DDL: Card #{0} is held by another conversation ({1}, its last call {2} ago): only the conversation that "
+CARD_HELD = ("DDL: Card #{0} is held by another conversation ({1}, last active {2} ago): only the conversation that "
              "holds a Card relabels or closes it, and opens, edits or closes the pull request of its branch; any "
              "conversation reopens a closed Card, which is then no one's until a holder line takes it. "
              "Add a plain line to the Card for its holder instead. A holder line of your own passes once the principal "
@@ -11191,6 +11290,28 @@ def latest_calls(events):
             last[key] = moment
             (ended.add if event.get("kind") == SESSION_END else ended.discard)(key)
     return {key: moment for key, moment in last.items() if key not in ended}
+
+
+def record_signs(rows, now):
+    """Signs of life that stand in no ledger line, as rows like the ledger's for latest_calls: one for each conversation
+    of the ledger `rows` whose host writes no end (not in ENDING_HOSTS: Codex) and that wrote no line in the last
+    LIVE_SECONDS, while its own record (its `session-start` line's transcript) changed in that time: it is in the middle
+    of a long turn, waiting or reading. A record that is gone or changed after `now` tells nothing."""
+    last, records, found = latest_calls(rows), {}, []
+    for event in rows:
+        if event.get("kind") == "session-start" and event.get("host") in RUNTIMES and event["host"] not in ENDING_HOSTS \
+                and isinstance(event.get("session"), str) and isinstance(event.get("transcript"), str):
+            records[event["host"], event["session"]] = event["transcript"]
+    for (host, session), path in records.items():
+        if now - last.get((host, session), float("-inf")) < LIVE_SECONDS:
+            continue
+        try:
+            seen = os.stat(path).st_mtime
+        except (OSError, ValueError):
+            continue
+        if -1 < now - seen < LIVE_SECONDS:
+            found.append({"ts": utc_stamp(seen), "host": host, "session": session, "kind": RECORD_SIGN})
+    return found
 
 
 def live_conversations(root, events, now, caller=None):
@@ -11281,8 +11402,10 @@ def live_conversations(root, events, now, caller=None):
 
 def live_rows(root, now):
     """The ledger events live_conversations and holder_guard read: every line of the last LIVE_SECONDS, and of any
-    time the holder and reopen lines, Watch's lines, the conversations' starts and the /draft mandate's calls."""
-    return ledger_rows(root, LIVE_MARKS, utc_stamp(now - LIVE_SECONDS))
+    time the holder and reopen lines, Watch's lines, the conversations' starts and the /draft mandate's calls; then the
+    signs of life that conversations' own records give (record_signs)."""
+    rows = ledger_rows(root, LIVE_MARKS, utc_stamp(now - LIVE_SECONDS))
+    return rows + record_signs(rows, now)
 
 
 def live_names(entries, held="{} ({})", comma=", ", more="+{}", named=None, told=None):
@@ -13866,11 +13989,11 @@ NOTE_DIFFERS = {  # what differs, each with what to do
 TROUBLE_LOOKBACK = 4 * 1024 * 1024  # the bytes at the end of a conversation record read for its command and phase
 TROUBLE_COMMAND = _Pattern("TROUBLE_COMMAND", r"<command-name>/?([A-Za-z][A-Za-z0-9_-]{0,31})</command-name>")
 TROUBLE_PHASE = _Pattern("TROUBLE_PHASE", r"\+\+\+DDL_PHASE: *([A-Za-z0-9][A-Za-z0-9 _-]{0,39}?) *(?=\\n|\"|$)")
-# DDL's eleven commands, and where each host reads the protocol's entry before one runs, in the order its instruction
+# DDL's twelve commands, and where each host reads the protocol's entry before one runs, in the order its instruction
 # file gives (hosts/*/guidance.md): the project's copy, then the user-level one under the host's home. A prompt that
 # invokes a command while no copy can be read notes a protocol-unreadable trouble (protocol_unreadable).
 DDL_COMMANDS = ("ddl", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn",
-                "watch")
+                "watch", "ice")
 PROTOCOL_ENTRY = {"claude": ((".claude", "skills", "ddl-protocol", "SKILL.md"),
                              ("~", ".claude", "skills", "ddl-protocol", "SKILL.md")),
                   "codex": ((".agents", "skills", "ddl-protocol", "SKILL.md"),
@@ -15865,10 +15988,13 @@ def shell_command(tool_input) -> str | None:
     return cmd if isinstance(cmd, str) else None
 
 
-def is_mutating(runtime, tool_name, tool_input) -> tuple[bool, str]:
-    """(True, offending shell segment or "") when the call may change state; unknown tools count as mutating."""
+def is_mutating(runtime, tool_name, tool_input, session=None) -> tuple[bool, str]:
+    """(True, offending shell segment or "") when the call may change state; unknown tools count as mutating. The one
+    schedule that wakes the conversation `session` itself counts as none (own_wake)."""
     if tool_name in SAFE_TOOLS.get(runtime, set()):
         return False, ""
+    if runtime == "codex" and tool_name == SCHEDULE_TOOL:
+        return not own_wake(tool_input, session), ""
     if runtime == "codex" and isinstance(tool_input, dict):
         if tool_name in SLEEP_TOOLS:  # a wait for the turn's next input and nothing else: the one key the tool takes
             value = tool_input.get("duration_ms")
@@ -20519,8 +20645,8 @@ def lead_ended(root, peers):
     """The name of the Run's lead (its peers.json `peers`) when that is a bound conversation (a session of a host, no
     bind pending, no runner's worker) that is gone: its latest ledger line is its SESSION_END (it ended: /clear, exit,
     a closed window), a line of its own after its end making it live again (latest_calls); or, for a lead of a host
-    that writes no end (not in ENDING_HOSTS: Codex, whose closed conversation is only idle), its latest line is
-    LIVE_SECONDS old or older, or it wrote none. A Claude lead silent that long is no gone one: a job of its own that
+    that writes no end (not in ENDING_HOSTS: Codex, whose closed conversation is only idle), its latest line or the
+    sign of life its record gives (record_signs) is LIVE_SECONDS old or older, or it has none. A Claude lead silent that long is no gone one: a job of its own that
     runs past LIVE_SECONDS, in the foreground or the background, writes no line meanwhile, and Claude writes the end
     when the conversation ends. Else None. Only the ledger lines that name its session are read."""
     name = peers.get("lead")
@@ -20531,7 +20657,7 @@ def lead_ended(root, peers):
     key = entry["runtime"], entry["session"]
     rows = [event for event in ledger_rows(root, ('"session":' + json.dumps(entry["session"]),))
             if (event.get("host"), event.get("session")) == key]
-    last = latest_calls(rows).get(key)  # None: its latest line is its end, or it wrote none
+    last = latest_calls(rows + record_signs(rows, time.time())).get(key)  # None: its latest line is its end, or none
     if key[0] in ENDING_HOSTS:
         return name if last is None and any(event.get("kind") == SESSION_END for event in rows) else None
     return name if last is None or time.time() - last >= LIVE_SECONDS else None
@@ -23871,10 +23997,12 @@ def gh_views_out(text):
     return "".join(out) if parts else text
 
 
-def reading_code_out(command):
+def reading_code_out(command, plain=str):
     """The command with the Python it carries (`-c`, a here-document) that starts no program, writes no file
-    (code_only_reads) and does not name the gate's own code, whose functions may write, as `true`."""
+    (code_only_reads) and does not name the gate's own code, whose functions may write, as `true`. `plain`, when given,
+    says how the caller reads that Python (temporary_code_out)."""
     def writes(code):
+        code = plain(code)
         return code_acts(code) or (None if code_only_reads(code_nodes(code)) and not GATE_NAMED.search(
             code) else "a file it writes")
     text = short_code_out(edit_code_out(command, writes)[0], writes)
@@ -24959,7 +25087,7 @@ def apart_from_holds(runtime, payload):
     the question), and on any error, which keeps the stop."""
     try:
         if edit_targets(runtime, payload) is None and payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()) \
-                or not is_mutating(runtime, payload["tool_name"], payload.get("tool_input"))[0]:
+                or not is_mutating(runtime, payload["tool_name"], payload.get("tool_input"), payload.get("session_id"))[0]:
             return False
         project = session_project(payload)
         hold, scope = held_hold(runtime, payload, project)
@@ -28249,7 +28377,7 @@ def without_own_reads(command):
 
 
 # An output redirect of a simple command with its target, in the command's masked copy (split_segments), and the words
-# that move the shell or what it runs next, which no command beside a `validate` may begin with (validate_alone).
+# that move the shell or what it runs next, which no command beside a call of the gate may begin with (call_alone).
 OUT_REDIRECT = _Pattern("OUT_REDIRECT", r"(?:(?<!\S)\d+|&)?>>?[ \t]*(?:&\d+|[^\s<>&]+)")
 SHELL_MOVERS = ("cd", "pushd", "popd", "read", "export")
 
@@ -28307,19 +28435,31 @@ def timers_out(command, taken=None):
     return beside_bodies(command, change)
 
 
-def validate_alone(command, cwd, root):
-    """(the directory, the call) of a command that runs the gate's `validate`, in any form, once and beside nothing but
-    commands that only read, in the project whose ledger is at `root`: the call without its redirects, and the directory
-    it runs in, which a first `cd <dir> &&` may name (a Card's work tree is of that project). Beside it may stand the
-    gate's own reads and commands a waiting question lets run (reads_while_waiting), piped, chained or on lines of their
-    own; its output may go to `2>&1`, /dev/null or a file written out in a temporary place of no project (kept_place).
-    Every word is literal but `$?` and a reader's globs. None for any other command: a second `validate`, a variable
-    used or set, a loop or a test, `&`, a `cd` elsewhere or later, what may change what its words run (CALL_CHANGERS)."""
-    ends, call, where = [], None, os.path.realpath(cwd)
+OUTPUT_ONCE = (("mail", "read"), ("run-join",), ("runner",))
+# The gate's calls whose output must stay whole: a message `mail read` shows once (`--all` shows them again), the one-time
+# value by which the hook binds the conversation that joined, and the lines a runner writes as its workers move (it fails
+# at the first one that a reader which has left does not take).
+
+
+def call_alone(command, cwd, root):
+    """(the directory, the call) of a command that runs one subcommand of the gate that does more than read, once and
+    beside nothing but commands that only read, in the project whose ledger is at `root`: the call without its
+    redirects, and the directory it runs in, which a first `cd <dir> &&` may name (a Card's work tree is of that
+    project). Beside it may stand the gate's own reads and commands a waiting question lets run (reads_while_waiting),
+    piped, chained or on lines of their own; its output may go to `2>&1`, /dev/null or a file written out in a temporary
+    place of no project (kept_place).
+    Every word is literal but `$?` and a reader's globs. None for any other command: a second such call, a variable
+    used or set, a loop or a test, `&`, a `cd` elsewhere or later, an input (`<`, a pipe into the call), what may change
+    what its words run (CALL_CHANGERS). None too where what stands beside it does change it: nothing may take the output of
+    a call of OUTPUT_ONCE, nothing may follow `run-join` (the host reports the last command's exit code, and by a zero
+    the hook binds who joined), and `setup` starts only as the whole line (record_call)."""
+    ends, call, where, joins = [], None, os.path.realpath(cwd), False
     parts = split_segments(command.strip(), ends) if not CALL_CHANGERS.search(command) else None
     for k, (raw, masked) in enumerate(zip(*parts) if parts and "&" not in ends else ()):
         if not raw.strip():
             continue
+        if joins:
+            return None
         plain = own_gate_spelled(raw).replace("$?", "0")
         words = strip_redirect_tokens(shlex.split(plain)) if literal_shell(re.sub(r"[*?]", "x", plain)) else []
         if not words:
@@ -28338,11 +28478,15 @@ def validate_alone(command, cwd, root):
             if not redirects_are_harmless(raw, masked):
                 return None
         else:
-            project = project_decision(where)
-            if call or launcher_words(words, at)[0][at + 1:at + 2] != ["validate"] or not literal_shell(plain) \
-                    or where != os.path.realpath(cwd) and set(ends[:k]) != {"&&"} or not project.get("ddl") \
+            project, said = project_decision(where), launcher_words(words, at)[0][at + 1:]
+            taken = "|" in (*ends, "")[k:k + 1] or ">" in masked.replace("2>&1", "")
+            before = next((i for i in range(k - 1, -1, -1) if parts[0][i].strip()), k)  # a pipe may end its line
+            once = any(tuple(said[:len(name)]) == name for name in OUTPUT_ONCE) and "--all" not in said
+            if call or not {*said[:1]} & {*LAUNCHER_WORDS} - {"setup"} or not literal_shell(plain) \
+                    or "|" in ends[before:k] or taken and once or where != os.path.realpath(cwd) and set(ends[:k]) != {"&&"} or not project.get("ddl") \
                     or os.path.realpath(ledger_root(project)) != os.path.realpath(root):
                 return None
+            joins = said[:1] == ["run-join"]
             kept = kept_out(raw, kept_place(Place(project, project_root(project)), []))
             shape = split_segments(kept)[1][0]
             call = redirects_out(kept, shape) if redirects_are_harmless(kept, shape) and "<" not in shape else None
@@ -28351,23 +28495,22 @@ def validate_alone(command, cwd, root):
     return (where, call) if call else None
 
 
-def member_validate(payload):
-    """The payload of a Run member's shell call that runs `validate`, timed or not (timers_out), beside nothing but reads
-    (validate_alone) as that
-    `validate` alone, made in the directory it runs in: `validate` keeps its results in the ledger's own files, so
-    nothing beside it hides what it does, and it gets the answer it would get there alone. A member is one an index names
-    (session_member) or a runner's worker (runner_member). Any other call, and any other conversation's, comes back as
-    it came. Both hosts' tool names are read, as called_project reads them."""
+def member_call(payload):
+    """The payload of a Run member's shell call that runs one subcommand of the gate, `validate` timed or not
+    (timers_out), beside nothing but reads (call_alone) as that call alone, made in the directory it runs in: what only
+    reads changes neither what the call does nor who makes it, so it gets the answer it would get there alone, a refusal
+    too. A member is one an index names (session_member) or a runner's worker (runner_member). Any other call, and any
+    other conversation's, comes back as it came. Both hosts' tool names are read, as called_project reads them."""
     inputs = tool_inputs(payload)
     command = shell_command(inputs) if payload.get("tool_name") in set().union(*SHELL_TOOLS.values()) else None
-    if not isinstance(command, str) or "validate" not in command or not GATE_NAMED.search(command):
+    if not isinstance(command, str) or not GATE_NAMED.search(command):
         return payload
     untimed = timers_out(command)
     if untimed == command and not re.search(r"[;&|<>\n]", command) or not ordinary_shell(payload):
         return payload  # among them a call nothing stands beside: no Run is looked up for it
     member = session_member(payload) or next(filter(None, (runner_member(ledger_root(session_project(
         payload)), runtime, payload.get("session_id"))[0] for runtime in RUNTIMES)), None)
-    found = validate_alone(untimed, call_cwd(payload), member["root"]) if member and member["root"] else None
+    found = call_alone(untimed, call_cwd(payload), member["root"]) if member and member["root"] else None
     if found is None:
         return payload
     made = {name: value for name, value in inputs.items() if name not in ("workdir", "cwd")}
@@ -29250,7 +29393,7 @@ def queued_touch(runtime, payload, project, held):
     else:
         command = shell_command(payload.get("tool_input"))
         if not isinstance(command, str) or queued_reads_only(command) or pitch_pages(runtime, payload) \
-                or not is_mutating(runtime, payload.get("tool_name"), payload.get("tool_input"))[0]:
+                or not is_mutating(runtime, payload.get("tool_name"), payload.get("tool_input"), payload.get("session_id"))[0]:
             return "clear", None  # a read in any shape an asked question lets through as reading, too
         # Only the work tree it names: read from where the conversation stands, any word would be a held tree's file.
         first, own = call_places(runtime, payload)[1], script_tree(command, cwd, root)
@@ -29782,7 +29925,8 @@ def fact_record(facts):
 def fact_writes(facts):
     """is_mutating's (whether the call may change something, the shell segment that does); after a report that asks
     nothing (waits_on_notices), a command that reads as reads_after_notice has it changes nothing either."""
-    mutating, segment = is_mutating(facts.runtime, facts.payload.get("tool_name"), facts.payload.get("tool_input"))
+    mutating, segment = is_mutating(facts.runtime, facts.payload.get("tool_name"), facts.payload.get("tool_input"),
+                                    facts.payload.get("session_id"))
     if mutating and segment and facts["record"] == "waiting" and waits_on_notices(facts.runtime, facts.payload) \
             and reads_after_notice(shell_command(facts.payload.get("tool_input"))):
         mutating, segment = False, ""
@@ -34144,27 +34288,49 @@ def body_target(command, seen, one):
     return files[2] if files else None
 
 
+# The gate's words that run no file and no command of the project.
+GATE_RUNS_NOTHING = frozenset(("--help", "-h", "status", "cards", "report", "run-start", "run-item", "prepare-report", "context",
+                               "conversations", "brief", "clock", "remarks", "mail", "queue"))
+
+
+def gate_runs_nothing(argv):
+    """True for the words of one call of this gate, by the path the protocol writes (GATE_SPELLED), that runs no file:
+    its word is one of GATE_RUNS_NOTHING."""
+    if len(argv) < 3 or not PYTHON.fullmatch(argv[0]) or '"{}"'.format(argv[1]) not in GATE_SPELLED:
+        return False
+    return launcher_words(argv, 1)[0][2:3] in [[word] for word in GATE_RUNS_NOTHING]
+
+
+def running_words(command):
+    """The commands of the shell text that may run something, each as its words: every one but a program of
+    DATA_PROGRAMS and a known reader (argv_reads). None where the text cannot be read (built_command)."""
+    argvs = []
+    try:
+        if built_command(set_once_out(sums_out(command)), reject_call=lambda argv: argvs.append(argv)):
+            return None
+    except Exception:
+        return None
+    return [argv for argv in argvs if os.path.basename(argv[0]) not in DATA_PROGRAMS and not argv_reads(argv)]
+
+
 def kept_text_out(command, acts=code_acts):
     """The command without the here-document bodies that no program it runs takes, whatever they say: Python that only
     reads and changes files (edit_code_out), and a text written to one file (body_target) that no other program of the
     command is given. A program is given a document (DOCUMENT_FILE) when one of its words holds the file's name or is
-    one the shell builds; any other file it may load unnamed, so it counts as given it. A program of DATA_PROGRAMS or a
-    known reader (argv_reads) runs no file. Where the rest of the command cannot be read, every body stays. `acts` is
-    what the caller asks of the Python (edit_code_out)."""
+    one the shell builds; any other file it may load unnamed, so it counts as given it. A reader and a call of the
+    gate that runs no file (running_words, gate_runs_nothing) are given none. Where the rest of the command cannot be read, every body stays. `acts` is what the caller asks of
+    the Python (edit_code_out)."""
     command, seen = edit_code_out(command, acts)[0], []
     if "<<" not in command or not heredoc_bodies_out(command, seen=seen)[1]:
         return command
     written = [(one, body_target(command, seen, one)) for one in seen]
     if not any(target for _, target in written):
         return command
-    argvs, lines = [], command.split("\n")
-    try:
-        if built_command(set_once_out(sums_out(command)), reject_call=lambda argv: argvs.append(argv)):
-            return command
-    except Exception:
+    argvs, lines = running_words(command), command.split("\n")
+    if argvs is None:
         return command
-    words = [word for argv in argvs if os.path.basename(argv[0]) not in DATA_PROGRAMS and not argv_reads(argv)
-             for word in argv]
+    elsewhere = re.search(r"\bHOME\+?=", command)  # another HOME spells another file
+    words = [word for argv in argvs if elsewhere or not gate_runs_nothing(argv) for word in argv]
     for (at, _, body, after), target in reversed(written):
         if target and not (words if not DOCUMENT_FILE.fullmatch(target) else [
                 word for word in words if os.path.basename(target) in word or re.search(r"[$`*?\[]", word)]):
@@ -34393,7 +34559,8 @@ def gate_run(command, part=None):
     """How `command`, which names the gate's files, runs one of them, read where its words stand as the shell runs
     them (built_command: past reserved words, assignments and wrappers, into a shell's `-c`, `eval` and
     substitutions). "chained" when a command of it runs a gate file as its program or as the script an interpreter
-    runs (script_index) and it holds more commands than that one; "alone" when that call is all of it; "unread" when
+    runs (script_index) and it holds more commands than that one; "alone" when that call is all of it, "filled" when it
+    is but for what the shell runs to fill in its words (a substitution); "unread" when
     the reading cannot tell: a command word or a script word the shell builds, code an interpreter takes from `-c`,
     `-e`, `-m` or its input (runs_unseen), or a here-document's body that names the gate's files while a program outside
     DATA_PROGRAMS takes part (it may run the body, or the file the body was written to). None when no command runs
@@ -34418,7 +34585,7 @@ def gate_run(command, part=None):
         built = built_command(command, reject_call=lambda argv: argvs.append(argv))
         if built:
             return cannot(built)
-        commands = shell_commands(command)[0]
+        commands, inner = shell_commands(command)
         text, placed = heredoc_bodies_out(command)
     except Exception:
         return cannot(command.strip().split("\n")[0])
@@ -34434,6 +34601,8 @@ def gate_run(command, part=None):
         unseen = unseen or next((" ".join(argv) for argv in argvs if os.path.basename(argv[0]) not in DATA_PROGRAMS
                                  and not argv_reads(argv) and not tells_version(argv)), None)
     if runs:
+        if inner and len(commands) == 1 and gate_script([plain for _, plain, _ in commands[0][0]]) is not None:
+            return "filled"
         return "chained" if len(commands) > 1 or len(argvs) > 1 else "alone"
     return cannot(unseen) if unseen else None
 
@@ -34590,23 +34759,130 @@ def gate_input_out(command, cwd):
         and segments[0][at + 1:at + 2] in (["prepare-report"], ["prepare-git-review"], ["run-start"]) else command
 
 
-def temporary_uses_out(command, places):
-    """The command without the uses of TMPDIR that reach none of the gate's `places` (its state, its store), the
-    here-documents' bodies as they stand: `$TMPDIR/<name>…`, whose name cannot be or begin the name of what holds one
-    of them there and whose word holds no `..`, as a plain temporary path; and, in a command that names none of the
-    gate's files, an assignment of a literal path that is no such place, nor above or below one (`TMPDIR=/tmp/w python3
-    x.py`; one a variable set once gives is read as it), since only a gate the command runs would look for its state
-    there. Unchanged where the folder lies in one of the places."""
+def temporary_firsts(places):
+    """The first names, in small letters, below the temporary folder on the way to the gate's `places` (its state, its
+    store); None where that folder lies in one of them."""
     folder = os.path.realpath(temporary_folder())
     places = {os.path.realpath(place) for place in places}
     inside = lambda path, top: path == top or path.startswith(top.rstrip(os.sep) + os.sep)
     if any(inside(folder, place) for place in places):
+        return None
+    return {os.path.relpath(place, folder).split(os.sep)[0].lower() for place in places if inside(place, folder)}
+
+
+def temporary_code_out(code, places):
+    """The Python text `code` with each reading of the temporary folder's variable by its name (`os.environ["TMPDIR"]`,
+    `.get` or `os.getenv` of it) as the plain path TEMPORARY_STAND_IN, where that reaches none of the gate's `places`:
+    the code writes no file (code_only_reads); or each reading, also through a name set once, is joined at once with a
+    name written out that neither is nor begins the first name on the way to one of them (temporary_firsts), and
+    nothing in the code leads back up from there. Else `code` as it is, in which code_places meets the variable."""
+    import ast
+    firsts = temporary_firsts(places) if "TMPDIR" in code else None
+    if firsts is None or code_nodes(code) is None:
+        return code
+    tree, up = ast.parse(code), {}
+    environment = lambda node: isinstance(node, ast.Name) and node.id == "environ" or isinstance(node, ast.Attribute) \
+        and node.attr == "environ" and isinstance(node.value, ast.Name) and node.value.id == "os"
+    text = lambda node: node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+    def reading(node):
+        if isinstance(node, ast.Subscript):
+            return isinstance(node.ctx, ast.Load) and environment(node.value) and text(node.slice) == "TMPDIR"
+        if not isinstance(node, ast.Call) or node.keywords or not 1 <= len(node.args) <= 2 or text(node.args[0]) != "TMPDIR":
+            return False
+        asked = node.func
+        return isinstance(asked, ast.Name) and asked.id == "getenv" or isinstance(asked, ast.Attribute) and (
+            asked.attr == "get" and environment(asked.value)
+            or asked.attr == "getenv" and isinstance(asked.value, ast.Name) and asked.value.id == "os")
+
+    class Plain(ast.NodeTransformer):
+        def __init__(self):
+            self.read = []
+
+        def generic_visit(self, node):
+            super().generic_visit(node)
+            if not reading(node):
+                return node
+            self.read.append(ast.copy_location(ast.Constant(TEMPORARY_STAND_IN), node))
+            instead = node.args[1:] if isinstance(node, ast.Call) else []  # what an unset variable gives is judged as it stands
+            return ast.copy_location(ast.BoolOp(ast.Or(), [self.read[-1], *instead]), node) if instead else self.read[-1]
+
+    plain = Plain()
+    tree = plain.visit(tree)
+    nodes = list(ast.walk(tree))
+    if not plain.read:
+        return code
+    if not any(environment(node) or isinstance(node, ast.Name) and node.id == "getenv" for node in nodes):
+        for node in nodes:  # what brought the name in brings nothing more
+            if isinstance(node, ast.ImportFrom) and node.module == "os" and not node.level:
+                node.names = [one for one in node.names if one.name not in ("environ", "getenv") or one.asname] \
+                    or [ast.alias("sep", None)]
+    if code_only_reads(nodes):
+        return ast.unparse(tree)
+    for node in nodes:
+        up.update((id(child), node) for child in ast.iter_child_nodes(node))
+    stored = [node.id if isinstance(node, ast.Name) else node.arg for node in nodes
+              if isinstance(node, ast.arg) or isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load)]
+
+    def own(node, after=""):
+        node = node.values[0] if isinstance(node, ast.JoinedStr) and node.values else node
+        name = text(node) or ""
+        first = name[len(after):].split("/")[0] if name.startswith(after) else ""
+        return bool(first.strip(".")) and not re.search(r"[*?\[]", first) and not any(one.startswith(first.lower()) for one in firsts)
+
+    def shown(node):
+        above = up.get(id(node))
+        while isinstance(above, (ast.JoinedStr, ast.FormattedValue)) or isinstance(above, ast.BinOp) and isinstance(above.op, (ast.Add, ast.Mod)):
+            above = up.get(id(above))
+        return isinstance(above, ast.Call) and isinstance(above.func, ast.Name) and above.func.id in ("print", "len")
+
+    def apart(node):
+        """Whether what `node`, the temporary folder, becomes in the code is a path of its own below it, or only shown."""
+        above = up.get(id(node))
+        if shown(node):
+            return True
+        if isinstance(above, ast.BinOp) and above.left is node:
+            return own(above.right, "/") if isinstance(above.op, ast.Add) else isinstance(above.op, ast.Div) and own(above.right)
+        if isinstance(above, ast.FormattedValue) and above.conversion == -1 and not above.format_spec:
+            parts = up[id(above)].values
+            return own((parts + [None])[parts.index(above) + 1], "/")
+        if isinstance(above, ast.Assign) and len(above.targets) == 1 and isinstance(above.targets[0], ast.Name):
+            name = above.targets[0].id
+            return stored.count(name) == 1 and all(map(apart, [
+                one for one in nodes if isinstance(one, ast.Name) and one.id == name and isinstance(one.ctx, ast.Load)]))
+        if isinstance(above, ast.BoolOp) and isinstance(above.op, ast.Or) and above.values[0] is node:
+            return all(isinstance(one, ast.Constant) for one in above.values[1:]) and apart(above)
+        if isinstance(above, ast.Attribute) and above.attr in ("resolve", "rstrip") and isinstance(up.get(id(above)), ast.Call):
+            return apart(up[id(above)])
+        if isinstance(above, ast.keyword) and above.arg == "dir":  # `tempfile` gives what it makes there a name of its own
+            return getattr(up[id(above)].func, "attr", getattr(up[id(above)].func, "id", "")) in TEMPORARY_MAKERS
+        if not isinstance(above, ast.Call) or not above.args or above.args[0] is not node or above.keywords:
+            return False
+        name = above.func.attr if isinstance(above.func, ast.Attribute) else getattr(above.func, "id", "")
+        if name in ("join", "Path", "PurePath") and len(above.args) > 1:
+            return own(above.args[1])
+        return name in ("Path", "PurePath", "str", "realpath", "abspath") and len(above.args) == 1 and apart(above)
+    back = any(isinstance(node, ast.Attribute) and node.attr in ("parent", "parents", "dirname", "pardir")
+               or ".." in (text(node) or "").split("/") for node in nodes)
+    return code if back or not all(map(apart, plain.read)) else ast.unparse(tree)
+
+
+def temporary_uses_out(command, places):
+    """The command without the uses of TMPDIR that reach none of the gate's `places` (its state, its store), each
+    here-document's body read as a text of its own, for a script is judged by its lines wherever they stand:
+    `$TMPDIR/<name>…`, whose name cannot be or begin the name of what holds one of them there and whose word holds no
+    `..`, as a plain temporary path; and, in a command that runs none of the gate's files (gate_may_run), an assignment
+    of a literal path that is no such place, nor above or below one (`TMPDIR=/tmp/w python3 x.py`; one a variable set
+    once gives is read as it), since only a gate the command runs would look for its state there. Unchanged where the
+    folder lies in one of the places."""
+    firsts, places = temporary_firsts(places), {os.path.realpath(place) for place in places}
+    if firsts is None:
         return command
-    firsts = {os.path.relpath(place, folder).split(os.sep)[0].lower() for place in places if inside(place, folder)}
+    inside = lambda path, top: path == top or path.startswith(top.rstrip(os.sep) + os.sep)
 
     def used(found):
         own = found["name"].strip(".") and not any(first.startswith(found["name"].lower()) for first in firsts)
-        return "/ddl-temporary" + found["quote"] + "/" + found["name"] + found["rest"] if own and ".." not in found[0] else found[0]
+        return TEMPORARY_STAND_IN + found["quote"] + "/" + found["name"] + found["rest"] if own and ".." not in found[0] else found[0]
 
     def assigned(found):
         path = os.path.realpath(found["path"])
@@ -34614,11 +34890,29 @@ def temporary_uses_out(command, places):
         return "DDL_ELSEWHERE=" + found["quote"] + found["path"] + found["quote"] if apart else found[0]
 
     def change(text):
-        if "TMPDIR=" in text and not GATE_NAMED.search(command):
+        if "TMPDIR=" in text and not gated:
             moved = TEMPORARY_SET.sub(assigned, set_once_out(text))
             text = moved if moved.count("\n") == text.count("\n") else text
         return TEMPORARY_USE.sub(used, text)
-    return beside_bodies(command, change)
+    gated, seen = "TMPDIR=" in command and gate_may_run(command), []
+    if not heredoc_bodies_out(command, seen=seen)[1]:
+        return command
+    lines = beside_bodies(command, change).split("\n")
+    for _, _, body, after in seen:
+        if after - 1 > body:
+            lines[body:after - 1] = change("\n".join(lines[body:after - 1])).split("\n")
+    return "\n".join(lines)
+
+
+def gate_may_run(command):
+    """True when a program that the shell text runs is given a file of the gate's (GATE_NAMED), or a here-document of it
+    names one: a gate that runs there would look for its state where the text sets TMPDIR. A reader's words name such a
+    file only to show it (running_words). A text the gate cannot read is taken at its word."""
+    if not GATE_NAMED.search(command):
+        return False
+    argvs, named = running_words(command), lambda text: len(GATE_NAMED.findall(text))
+    return argvs is None or any(named(word) for argv in argvs for word in argv) \
+        or named(command) > named(heredoc_bodies_out(command)[0])
 
 
 def gate_dirs_hit(runtime, payload, member):
@@ -34631,15 +34925,18 @@ def gate_dirs_hit(runtime, payload, member):
     rule `write-unread`). Python the command carries in a here-document or, quoted, in `-c` (short_code_out) that only reads and changes files, reads no
     environment and names neither path (code_acts, code_places) names nothing here either: a variable's name there is
     text of the files it changes; Python that writes no file reads as `cat` does, also after a `cd` into them; and a
-    text the command only writes to a file is no command (kept_text_out). Nor does a use of TMPDIR that reaches neither place (temporary_uses_out). A quoted message value (MESSAGE_VALUE: a pull request's or a Card's body, a commit
+    text the command only writes to a file is no command (kept_text_out), nor is what `sed -i` puts into one
+    (text_edits_out). Nor does a use of TMPDIR that reaches neither place (temporary_uses_out; in Python
+    temporary_code_out). A quoted message value (MESSAGE_VALUE: a pull request's or a Card's body, a commit
     message) is text another program gets, and names nothing here. None otherwise."""
     if payload.get("tool_name") in SHELL_TOOLS.get(runtime, set()):
         command = shell_command(payload.get("tool_input"))
         places = {os.path.realpath(state_base()), os.path.realpath(grant_store()), state_base(), grant_store()}
-        harms = lambda code: code_acts(code) or code_places(code, places)
+        plain = lambda code: temporary_code_out(code, places)
+        harms = lambda code: code_acts(plain(code)) or code_places(plain(code), places)
         command = gate_input_out(command, call_cwd(payload)) if isinstance(command, str) else command
         text = MESSAGE_VALUE.sub(r"\1\2''", temporary_uses_out(short_code_out(kept_text_out(
-            reading_code_out(command), harms), harms), places)) if isinstance(command, str) else None
+            text_edits_out(reading_code_out(command, plain)), harms), harms), places)) if isinstance(command, str) else None
         named = re.compile(r"\b(?:{})\b|{}".format("|".join(GATE_DIR_VARIABLES), "|".join(
             re.escape(place) for place in sorted(places, key=len, reverse=True))))
         if isinstance(text, str) and named.search(text) and not writes_nothing(text) and not reads_apart(text, named):
@@ -34979,8 +35276,8 @@ def peer_guard(runtime, payload, project, note):
     words, and a command that names the gate's files (`ddl_gate`, `ddl_run`), cannot be read so and runs one of them
     or may (gate_run: where its words stand, a here-document's body counted where a program that may run code takes
     part) is refused, told to run the call alone when it is chained to other commands (PEER_ALONE; the call to type for
-    one of `keep` or `validate`: PEER_KEPT. A `validate` beside reads comes here as that `validate` alone:
-    member_validate); a command that
+    one of `keep` or `validate`: PEER_KEPT. One call beside reads comes here as that call alone:
+    member_call); a command that
     only names them (a search, a read, another program's operand) is no gate call. Three pass: one call of this
     gate by the path the protocol writes and nothing else (spelled_gate_call), one of the gate's four stdin calls by
     that path with its input in a quoted here-document (spelled_stdin_call: the mail rules and the rules for a peer
@@ -35390,12 +35687,14 @@ def handle_pre_tool_use(runtime, payload):
     def noted(facts, decision, dropped=False):
         _decided[:] = [decision]  # from here it is what the hook answers, whatever becomes of what follows
         try:  # the ledger and the grant record come after the decision and never change it
+            note_wake(runtime, payload, facts.answer("project"))
             tool_note(runtime, payload, facts.answer("project"), decision, note, dropped)
         except (Exception, OutOfTime):
             pass
         return decision
 
     def dropped(facts):
+        _codex_allowed[:] = [(facts.answer("project"), dict(note))]
         note.pop("allowed", None)
         return noted(facts, None, dropped=True)
     return table_decision(Facts(runtime, payload, None, note, readers={
@@ -35453,26 +35752,29 @@ def handle_permission_request(runtime, payload):
     note = {}
 
     def allow(facts):
-        project = facts.answer("ddl")
-        try:
-            call = {"tool": payload.get("tool_name") if isinstance(payload.get("tool_name"), str) else None,
-                    "toolUseId": payload.get("tool_use_id") if isinstance(payload.get("tool_use_id"), str) else None}
-            passed = called_operation(runtime, payload, project, writes_only=True)  # as tool_note's `allowed` line has it
-            allowed_event(ledger_root(project), runtime, payload.get("session_id"), note,
-                          dict(call, **(passed if passed["op"] else {})))
-            if note.get("fieldNote"):  # a reviewed Field note passes once (note_passed)
-                note_passed(payload, note["fieldNote"])
-            if note.get("commit"):
-                ledger_event(ledger_root(project), runtime, payload.get("session_id"), "commit", **note["commit"],
-                             **call)
-                remember_commit(payload, note)
-        except Exception:
-            pass
+        note_codex_allow(runtime, payload, facts.answer("ddl"), note)
         return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}
     return table_decision(Facts(runtime, payload, None, note, readers={
         "ddl": lambda f: confirmed_project(payload),
         "decision": lambda f: confirmed_decision(runtime, payload, f.answer("ddl"), note)}), PERMISSION_TABLE,
         {"nothing": no_answer, "allow": allow})
+
+
+def note_codex_allow(runtime, payload, project, note):
+    """The ledger's lines of a call Codex runs by the gate's allow; it never raises."""
+    try:
+        call = {"tool": payload.get("tool_name") if isinstance(payload.get("tool_name"), str) else None,
+                "toolUseId": payload.get("tool_use_id") if isinstance(payload.get("tool_use_id"), str) else None}
+        passed = called_operation(runtime, payload, project, writes_only=True)  # as tool_note's `allowed` line has it
+        allowed_event(ledger_root(project), runtime, payload.get("session_id"), note,
+                      dict(call, **(passed if passed["op"] else {})))
+        if note.get("fieldNote"):  # a reviewed Field note passes once (note_passed)
+            note_passed(payload, note["fieldNote"])
+        if note.get("commit"):
+            ledger_event(ledger_root(project), runtime, payload.get("session_id"), "commit", **note["commit"], **call)
+            remember_commit(payload, note)
+    except Exception:
+        pass
 
 
 # handle_permission_request's table: (name, conditions, the verdict the row gives, outcome).
@@ -35614,6 +35916,13 @@ def handle_stop(runtime, payload):
             if "decision" in held:  # the turn goes on and its record shows the wait: no marker outlives the answer
                 marker_path(payload.get("session_id")).unlink(missing_ok=True)
     except Exception:
+        pass
+    try:  # Codex's desktop: a conversation with work left wakes itself, one without stops doing so
+        if "decision" not in told:
+            told.update(wake_hold(runtime, payload, project) or {})
+            if "decision" in told:  # as a question's hold: the turn goes on, and its record shows what waits
+                marker_path(payload.get("session_id")).unlink(missing_ok=True)
+    except (Exception, OutOfTime):  # what the lines above have to say goes out all the same
         pass
     if "decision" not in told:  # the turn ends: what the gate refused for its form until then was given up
         clock_stopped(payload)  # a turn held back goes on, and the next clock line counts from its real end
@@ -35839,7 +36148,8 @@ def codex_prompt_rule(payload):
     a message sent to it. `exec`: the record gives the prompt's own turn, the payload's `turn_id`, to `codex exec`
     (or `codex exec resume`): a `task_started` row with the trigger `exec` names it, wherever that row stands
     (exec_turns, the one reading every reader of the record shares). The turn is found by its ID alone, never by its
-    place or by the prompt's text. Everything else is the human's: no `turn_id` in the payload, no such row (not
+    place or by the prompt's text. `scheduled`: the prompt begins a turn that Codex's own schedule started
+    (scheduled_start). Everything else is the human's: no `turn_id` in the payload, no such row (not
     written yet: the next reading finds it), a record that cannot be read, a row without the attribution, and any
     other trigger (`composer`, `realtime`, `edit_user_message`, and one this gate does not know)."""
     agent, turn, path = payload.get("agent_id"), payload.get("turn_id"), payload.get("transcript_path")
@@ -35848,7 +36158,7 @@ def codex_prompt_rule(payload):
     if not (isinstance(turn, str) and turn and isinstance(path, str) and path):
         return None
     try:
-        return "exec" if turn in exec_turns(path)[0] else None
+        return "exec" if turn in exec_turns(path)[0] else "scheduled" if scheduled_start(path, turn) else None
     except Exception:  # whatever fails while the record is read leaves the prompt the human's
         return None
 
@@ -36819,24 +37129,32 @@ def hook_version():
 DDL_SOURCE = (("tools", "ddl_gate_core.py"), ("tools", "build.py"))  # what DDL's own source repository holds
 BEHIND_TEXT = {"en": "This machine's DDL is {0} commits behind main; fixes not yet released: {0}",
                "ja": "このマシンのDDLはmainより{0}コミット遅れています（未リリースの修正があります）"}
+NOT_TAKEN_TEXT = {"en": "; the newest main was not taken in, and the version before it goes on running: {}",
+                  "ja": "。最新のmainは取り込めず、前の版で動いています: {}"}
+NOT_LOOKED_TEXT = {"en": "DDL: the newest main on GitHub was not taken in: {}", "ja": "DDL: GitHubの最新のmainを取り込めませんでした: {}"}
 
 
 def behind_line(root, language="en"):
     """The line that says how many commits the DDL this gate runs (hook_version) is behind `main`, in DDL's own source
     repository at `root` (it holds DDL_SOURCE): only when the version names a commit there that `main` holds and is
-    not. None in any other project, for an unknown version, one that is no ancestor of `main`, or `main` itself."""
+    not. None in any other project, for an unknown version, one that is no ancestor of `main`, or `main` itself; there
+    the reason stands alone when the newest `main` could not be taken in (copy_failed)."""
     if not root or not all(os.path.isfile(os.path.join(root, *parts)) for parts in DDL_SOURCE):
         return None
+    failed = copy_failed()
+    alone = NOT_LOOKED_TEXT[language].format(shown(failed, 160)) if failed else None
     version = hook_version()
     if not re.fullmatch(r"[0-9a-f]{7,40}", version):
-        return None
+        return alone
     commit = git_text(root, "rev-parse", "--verify", "--quiet", version + "^{commit}", optional=True)
     main = git_text(root, "rev-parse", "--verify", "--quiet", "refs/heads/main^{commit}", optional=True)
     if not commit or not main or commit == main \
             or git_text(root, "merge-base", "--is-ancestor", commit, main, optional=True) is None:
-        return None
+        return alone
     count = git_text(root, "rev-list", "--count", commit + ".." + main, optional=True)
-    return BEHIND_TEXT[language].format(int(count)) if count and count.isdigit() and int(count) else None
+    if not count or not count.isdigit() or not int(count):
+        return alone
+    return BEHIND_TEXT[language].format(int(count)) + (NOT_TAKEN_TEXT[language].format(shown(failed, 160)) if failed else "")
 
 
 # --- a conversation on older rules ------------------------------------------------------------------------------
@@ -36876,6 +37194,87 @@ def ddl_source():
             break
         here = parent
     return None
+
+
+# --- the copy the gate runs from where DDL is built (bin/ddl_copy.py) ---------------------------------------------------
+# There the hosts' links lead to a copy of GitHub's `main` in the gate's store, which nothing in a sandbox writes. This
+# hook runs outside the sandbox: it starts the look for a newer `main`, and the way back.
+RENEW_SECONDS = 600  # between two looks, but for the one after a merge
+MERGED_PULL = _Pattern("MERGED_PULL", r"\bgh\s+pr\s+merge\b")
+COPY_BACK = "python3 tools/build.py --back"  # the Rollback of DDL's own Turn contract
+WENT_BACK = _Pattern("WENT_BACK", r"^built [a-z, ]+ from ([0-9a-f]{12}), the version before ([0-9a-f]{12}) ")  # what it prints then
+
+
+def kept_copies():
+    """The folder of the copies when this gate runs from one of them, else None: on any other machine there is none."""
+    folder = os.path.realpath(__file__)
+    for _ in range(6):  # …/source/<commit>/dist/claude/.claude/hooks/ddl_gate_core.py
+        folder = os.path.dirname(folder)
+    return folder if folder == os.path.realpath(os.path.join(grant_store(), "source")) else None
+
+
+def copy_started(folder, *words):
+    """Whether bin/ddl_copy.py of the copy in use was started with `words`, apart from this call, which waits for
+    nothing, and in an environment in which nothing of the project names a program."""
+    try:
+        subprocess.Popen([sys.executable, "-I", "-B", os.path.join(folder, "current", "bin", "ddl_copy.py"), *words],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/",
+                         env=door_module().clean_env(), start_new_session=True)
+        return True
+    except (OSError, AttributeError):
+        return False  # the next prompt looks again
+
+
+def in_ddl_source(payload):
+    """Whether the call works in DDL's own source repository or in a work tree of it."""
+    here = os.path.realpath(call_cwd(payload) or os.curdir)
+    while not all(os.path.isfile(os.path.join(here, *parts)) for parts in DDL_SOURCE):
+        if here == os.path.dirname(here):
+            return False
+        here = os.path.dirname(here)
+    return True
+
+
+def renew_copy(runtime, event, payload):
+    """In DDL's own repository, at a prompt or a start, at most once in RENEW_SECONDS, and after a merge: start the look
+    for a newer `main`. A program in a sandbox that calls the hook itself cannot write the mark."""
+    merged = event == "post-tool-use" and payload.get("tool_name") in SHELL_TOOLS.get(runtime, set()) \
+        and MERGED_PULL.search(shell_command(tool_inputs(payload)) or "")
+    folder = kept_copies() if merged or event in ("session-start", "user-prompt-submit") else None
+    if not folder or not in_ddl_source(payload):
+        return
+    mark = os.path.join(folder, "looked")
+    try:
+        if not merged and time.time() - os.stat(mark).st_mtime < RENEW_SECONDS:
+            return
+    except OSError:
+        pass
+    try:
+        with open(mark, "a", encoding="utf-8"):
+            os.utime(mark)
+    except OSError:
+        return
+    copy_started(folder, "renew")
+
+
+def copy_back(runtime, event, payload):
+    """After DDL's own Rollback (COPY_BACK) went back in the sandbox, by what it printed: the hosts go to the same
+    version. A Rollback that stopped printed no version, and changes nothing for them."""
+    folder = kept_copies() if event == "post-tool-use" and payload.get("tool_name") in SHELL_TOOLS.get(runtime, set()) \
+        and (shell_command(tool_inputs(payload)) or "").strip() == COPY_BACK else None
+    went = next((found for part in response_parts(payload.get("tool_response"))[0] for line in str(part).splitlines()
+                 if (found := WENT_BACK.match(line))), None) if folder and in_ddl_source(payload) else None
+    if went:
+        copy_started(folder, "back", went[1], went[2])
+
+
+def copy_failed():
+    """Why the newest `main` did not become the copy in use, or None."""
+    try:
+        with open(os.path.join(kept_copies() or os.devnull, "said.json"), encoding="utf-8") as fh:
+            return str(json.load(fh)["failed"]["why"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def rule_changes(start, installed):
@@ -38305,15 +38704,15 @@ def temporary_body_written(payload):
 
 
 def as_decided(payload):
-    """The payload a tool call is decided by: the event's own, except that a Run member's `validate` beside reads is
-    read as that `validate` alone (member_validate), a call that works in another DDL project,
+    """The payload a tool call is decided by: the event's own, except that a Run member's call of the
+    gate beside reads is read as that call alone (member_call), a call that works in another DDL project,
     or a call of the gate with `--cwd DIR`, is read as made there (called_project), a child agent's call is read
     against its parent's record (parent_record), a body file below `$TMPDIR` by its path (temporary_body_written) and a
     `mail send` whose text comes in a here-document by its first line (mail_from_input). A Run's member that spells the gate `"$HOME/…"` there has its call cut so only when it is
     the stdin call peer_guard lets pass (spelled_stdin_call); in any other shape it stays whole, since its first line
     alone could be the one spelled call peer_guard lets pass. Nothing else of the call changes, and any failure
     here leaves the payload as it came."""
-    for read in (member_validate, called_project, temporary_body_written):
+    for read in (member_call, called_project, temporary_body_written):
         try:
             payload = read(payload)
         except Exception:
@@ -38391,7 +38790,14 @@ def hook_answer(event, runtime, payload, deadline=None):
     _run_first.clear()  # only what this event's recording of an approval gives (run_first)
     _start_room.clear()
     _decided.clear()
+    _through.clear()
+    _codex_allowed.clear()
+    payload = as_typed(event, payload)
     _deadline, _git_shared = deadline, {}
+    if event == "session-start":
+        lead_to_caches(runtime)
+    renew_copy(runtime, event, payload)
+    copy_back(runtime, event, payload)
     try:
         try:
             result = HANDLERS[event](runtime, as_decided(payload))
@@ -38402,8 +38808,16 @@ def hook_answer(event, runtime, payload, deadline=None):
             return result
         _decided[:] = [result]
         try:
+            if event == "pre-tool-use":  # before the mail, which may take the time that is left
+                ident = record_call(runtime, payload, "setup")
+                result = setup_answer(runtime, payload, result, ident) if ident else through_door(runtime, payload, result)
+                _decided[:] = [result]
+                _through[:] = [True]
             result = with_mail(runtime, event, payload, result) if event in MAIL_EVENTS else result
         except OutOfTime:
+            _deadline = None
+            result, line = at_deadline(event, runtime, payload, result, deadline)
+            note_late(line)
             return result
     except Exception as exc:
         hook_trouble(runtime, payload, HANDLERS[event].__name__, exc)
@@ -38414,13 +38828,31 @@ def hook_answer(event, runtime, payload, deadline=None):
 
 
 _decided = []  # the decision of the event under way, once it is made (hook_answer): what a hook out of time answers
+_through = []  # whether through_door has seen that decision: before it, a line for the door has no command to run yet
+
+
+def at_deadline(event, runtime, payload, decision, deadline=None):
+    """What a hook out of time answers though its `decision` is made, with the `late` line's fields as late_answer gives
+    them: that decision and no line, but a refusal for a call that waits for the door, since the line as typed would run
+    in the sandbox, without the sign-in and with a closed record."""
+    if event != "pre-tool-use" or _through or verdict(decision) == "deny" or not for_door(runtime, payload):
+        return decision, None
+    answer, line = late_answer(event, runtime, payload, deadline)
+    return answer or deny(LATE_REFUSED), line
+
+
+def for_door(runtime, payload):
+    """True for a shell call that may hold an operation of the door's while DDL's sandbox is on."""
+    return payload.get("tool_name") in SHELL_TOOLS.get(runtime, set()) and \
+        bool(DOOR_WORDS.search(shell_command(tool_inputs(payload)) or "")) and door_copy(runtime) is not None
 
 
 def late_call(runtime, payload):
     """late-call: what a tool call's own words tell when there is no time to read anything else. unread: the call has not
     reached the gate; reads: a call a waiting question would let pass as reading (is_mutating, reads_after_notice), but
-    no question and no outward tool of the host's (OUTWARD_TOOLS: a page fetched carries its address out); other:
-    anything else, and whatever cannot be read."""
+    no question and no outward tool of the host's (OUTWARD_TOOLS: a page fetched carries its address out), and no line
+    for DDL's door while the sandbox is on, which would run without the person's sign-in; other: anything else, and
+    whatever cannot be read."""
     tool, inputs = payload.get("tool_name"), payload.get("tool_input")
     if not isinstance(tool, str):
         return "unread"
@@ -38429,6 +38861,7 @@ def late_call(runtime, payload):
     try:
         reads = not is_mutating(runtime, tool, inputs)[0] or \
             tool in SHELL_TOOLS.get(runtime, set()) and reads_after_notice(shell_command(inputs))
+        reads = reads and not for_door(runtime, payload)
     except Exception:
         reads = False
     return "reads" if reads else "other"
@@ -38544,8 +38977,9 @@ class Answer:
             _deadline = None  # nothing is waited for any more
             try:
                 try:
-                    result, line = (_decided[0], None) if _decided else late_answer(
-                        self.event, self.runtime, self.payload, self.deadline)
+                    asked = self.event, self.runtime, self.payload
+                    result, line = at_deadline(*asked, _decided[0], self.deadline) if _decided else \
+                        late_answer(*asked, self.deadline)
                 except Exception as exc:  # a failure of the gate itself, which denies nothing
                     result, line = hook_notice(self.event, INTERNAL.format(type(exc).__name__, exc)), None
                 hook_print(result)
@@ -38663,6 +39097,365 @@ def hook_notice(event, text):
     """The answer that shows the person `text` at a hook event and decides nothing; None at an event of TEXT_EVENTS,
     where the host would hand it to its model as an instruction."""
     return None if event in TEXT_EVENTS else {"systemMessage": text}
+
+
+# --- the way out of the host's sandbox ----------------------------------------------------------------------------
+# With DDL's sandbox settings nothing a call runs reads the person's keys. A line that holds `gh`, git's exchange with
+# GitHub or the gate's own call is handed to DDL's door (tools/ddl_door.py): this hook, which runs outside the sandbox,
+# starts it for the one call, and the host runs in the line's place a command that reads the result.
+
+DOOR_MARK = b"# DDL's installed copy: the next DDL install overwrites this file."  # as the install writes a copy
+DOOR_WORDS = _Pattern("DOOR_WORDS", r"\bgh\b|\bgit\b|\bopen\b|ddl_gate\.py")
+DOOR_LINES = 200  # simple commands of one line that are looked at
+_codex_allowed = []  # (project, note) of the call under way that Codex takes no allow for (handle_pre_tool_use)
+
+
+def host_home(runtime):
+    """The directory of the person's own settings of the host."""
+    return os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex") if runtime == "codex" else \
+        os.path.expanduser("~/.claude")
+
+
+def door_copy(runtime):
+    """The installed copy of the door, while DDL's sandbox settings are on for this host and this hook is the installed
+    one (a project's own copy of the hook runs beside it, and one of them answers); None otherwise."""
+    hooks = os.path.join(host_home(runtime), "hooks")
+    path = os.path.join(hooks, "ddl_door.py")
+    if os.path.abspath(ENTRY or "") != os.path.join(hooks, "ddl_gate.py"):
+        return None
+    try:
+        with open(path, "rb") as fh:
+            if os.path.islink(path) or fh.readline().strip() != DOOR_MARK:
+                return None
+        if runtime == "codex":
+            with open(os.path.join(host_home(runtime), "config.toml"), encoding="utf-8") as fh:
+                head = re.split(r"(?m)^\s*\[", fh.read(), maxsplit=1)[0]
+            return path if re.search(r"(?m)^default_permissions\s*=\s*[\"']ddl[\"']", head) else None
+        sandbox = host_settings(os.path.join(host_home(runtime), "settings.json")).get("sandbox")
+        return path if isinstance(sandbox, dict) and sandbox.get("enabled") is True else None
+    except OSError:
+        return None
+
+
+def host_settings(path):
+    """A Claude settings file as a dictionary; an empty one when it is missing or cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            found = json.load(fh)
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def lead_to_caches(runtime):
+    """At a session's start, with DDL's sandbox on: npm, uv and pip keep what they fetch where only the sandbox writes
+    (door.caches). Claude names a file for the variables of its shell calls, which the MCP servers it starts outside the
+    sandbox do not get; on Codex the settings hold them."""
+    try:
+        door = door_module() if door_copy(runtime) else None
+        lines = "".join("export {}={}\n".format(name, shlex.quote(path))
+                        for name, path in door.caches(os.environ).items()) if door else ""
+        path = os.environ.get("CLAUDE_ENV_FILE") if runtime == "claude" else None
+        if path and lines:
+            with open(path, "a+", encoding="utf-8") as fh:
+                fh.seek(0)
+                if lines not in fh.read():
+                    fh.write(lines)
+    except OSError:
+        pass  # the host then says itself which cache it could not write
+
+
+def door_module():
+    """tools/ddl_door.py from beside this file, None in a tree that has none."""
+    run_module()  # it puts this file's directory on the path
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = previous or sys.pycache_prefix is None
+    try:
+        import ddl_door
+        return ddl_door
+    except ImportError:
+        return None
+    finally:
+        sys.dont_write_bytecode = previous
+
+
+def as_typed(event, payload):
+    """The payload with the line as it was typed, for an event that comes with the command through_door gave; and when
+    the host asks the person about that command (PermissionRequest), the door hears of it."""
+    try:
+        if event not in ("permission-request", "post-tool-use", "post-tool-use-failure"):
+            return payload
+        inputs = tool_inputs(payload)
+        command = shell_command(inputs) if inputs else None
+        door = door_module() if command and "/ddl-door/" in command else None
+        found = door.reading(command) if door else None
+        if not found:
+            return payload
+        if event == "permission-request":
+            door.approve(found[0])
+        return dict(payload, tool_input=with_command(inputs, found[1]))
+    except Exception:
+        return payload
+
+
+def with_command(inputs, command):
+    """A shell call's input with its command text replaced, in the form it came."""
+    key = "command" if "command" in inputs else "cmd"
+    was = inputs[key]
+    return dict(inputs, **{key: [*was[:-1], command] if isinstance(was, list) and len(was) == 3 else command})
+
+
+def door_line(door, command, apart, cwd=None, sent=None):
+    """(whether the line holds a call for the door, the other programs in it, its words when it is that call alone,
+    whether a local git operation of it writes the Git folder of a linked work tree). The last is told from the folders
+    the line stands in and names, `cwd` first, and False without one. `sent` takes the calls that send something out."""
+    todo, takes, others, count = [command], False, [], 0
+    writes, places = False, [cwd]
+    whole = None
+    while todo:
+        commands, inner = shell_commands(todo.pop())
+        todo.extend(text for text, _ in inner)
+        for words, _, _ in commands:
+            count += 1
+            if count > DOOR_LINES:
+                return True, ["more than {} commands".format(DOOR_LINES)], None, False
+            head = next((i for i, word in enumerate(words) if word[0] not in SHELL_WORDS
+                         and not ASSIGNMENT.match(word[0])), len(words))
+            plain = [word[1] for word in words]
+            called = plain[head:]
+            while called and os.path.basename(called[0]) in ("env", "command", "exec", "nohup", "nice", "timeout", "xargs"):
+                named = wrapped(called)
+                if named is None:
+                    break
+                called = named
+            if not called:
+                continue
+            if cwd and called[0] in ("cd", "pushd") and len(called) > 1:
+                places.append(called[-1])
+            if cwd and os.path.basename(called[0]) == "git":
+                writes = writes or door.git_verb(called[1:])[0] in door.TREE_WRITES
+                places += [folder for word, folder in zip(called, called[1:]) if word == "-C"]
+            takes = takes or door.asks(called, apart)
+            if sent is not None and door.sending(called):
+                sent.append(" ".join(called)[:120])
+            name = door.beside(called, apart)
+            if name and name not in others:
+                others.append(name)
+            whole = plain if count == 1 and called == plain and all(word[2] for word in words) else None
+    try:
+        alone = whole if count == 1 and whole and shlex.split(command) == whole else None
+    except ValueError:
+        alone = None
+    return takes, others, alone, writes and any(
+        linked_tree(os.path.normpath(os.path.join(cwd, os.path.expanduser(place)))) for place in places)
+
+
+def named_folder(command, cwd):
+    """The folder the gate's own call `command` works in: its `--cwd`, else the one the call stands in."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return cwd
+    own = words[:words.index("--")] if "--" in words else words
+    named = next((after if word == "--cwd" else word[6:] for word, after in zip(own, [*own[1:], ""])
+                  if word == "--cwd" or word.startswith("--cwd=")), "")
+    return os.path.normpath(os.path.join(cwd, os.path.expanduser(named)))
+
+
+def wrapped(words):
+    """The command a wrapper word (`env X=1 gh …`, `timeout 60 gh …`, `xargs -n1 gh …`) runs; None when none is seen."""
+    name, i = os.path.basename(words[0]), 1
+    while i < len(words):
+        if words[i] in WRAPPER_VALUES.get(name, ()):
+            i += 2
+        elif words[i].startswith("-") or name == "env" and ASSIGNMENT.match(words[i]):
+            i += 1
+        else:
+            break
+    if name == "timeout":
+        i += 1
+    return words[i:] or None
+
+
+def claude_settings(payload):
+    """What each settings file that Claude reads for this conversation holds."""
+    project = os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd()
+    managed = "/Library/Application Support/ClaudeCode" if sys.platform == "darwin" else "/etc/claude-code"
+    return [host_settings(path) for path in (
+        os.path.join(managed, "managed-settings.json"), os.path.join(host_home("claude"), "settings.json"),
+        os.path.join(project, ".claude", "settings.json"), os.path.join(project, ".claude", "settings.local.json"))]
+
+
+def runs_unasked(payload):
+    """Whether Claude may run what stays in its sandbox without asking: a settings file says so (the `/sandbox` menu writes
+    the project's own), or none says no. A person who took every question away is asked none here either."""
+    said = [box.get("autoAllowBashIfSandboxed") for box in (one.get("sandbox") for one in claude_settings(payload))
+            if isinstance(box, dict)]
+    return payload.get("permission_mode") != "bypassPermissions" and (True in said or False not in said)
+
+
+def person_rules(payload):
+    """The person's own `permissions` rules on Bash calls, by kind, from every settings file Claude reads."""
+    found = {"deny": [], "ask": [], "allow": []}
+    for one in claude_settings(payload):
+        rules = one.get("permissions")
+        for kind, some in found.items():
+            given = rules.get(kind) if isinstance(rules, dict) else None
+            some.extend(rule for rule in given if isinstance(rule, str)) if isinstance(given, list) else None
+    return found
+
+
+def rule_matches(rule, text):
+    """Whether a Bash rule covers the command `text`: `Bash`, `Bash(gh pr:*)`, `Bash(git push *)`, `Bash(gh pr list)`."""
+    if rule in ("Bash", "Bash(*)"):
+        return True
+    if not rule.startswith("Bash(") or not rule.endswith(")"):
+        return False
+    shape = rule[5:-1]
+    shape = shape[:-2] + " *" if shape.endswith(":*") else shape
+    pattern = "".join(".*" if part == "*" else re.escape(part) for part in re.split(r"(\*)", shape))
+    if shape.endswith(" *"):
+        pattern = pattern[:-len(re.escape(" ") + ".*")] + r"(\s.*)?"
+    return re.fullmatch(pattern, text, re.DOTALL) is not None
+
+
+def person_says(payload, command):
+    """What the person's own rules say of the line as typed, which the host no longer sees: deny or ask when a rule
+    covers it or one command of it, allow when they cover each command of it that does more than read, else None."""
+    parts = split_segments(command)
+    texts = [command.strip()] + [raw.strip() for raw in (parts[0] if parts else ())]
+    texts += [re.sub(r"^(?:[A-Za-z_]\w*=\S*\s+)+", "", text) for text in texts]
+    rules = person_rules(payload)
+    for kind in ("deny", "ask"):
+        if any(rule_matches(rule, text) for rule in rules[kind] for text in texts if text):
+            return kind
+    if parts is None or "$(" in command or "`" in command:
+        return None
+
+    def covers(text):
+        return any(rule_matches(rule, text) for rule in rules["allow"])
+
+    each = [(raw.strip(), masked) for raw, masked in zip(*parts) if raw.strip()]
+    if len(each) == 1:
+        return "allow" if covers(command.strip()) else None
+    fits = all(only_reads(text) or covers(text) and ">" not in QUIET_REDIRECT.sub("", masked) for text, masked in each)
+    return "allow" if fits and any(covers(text) for text, _ in each) else None
+
+
+SENDS_ASK = ("DDL: `{}` sends something out with your sign-in, outside the sandbox. So you are asked, also where Claude runs "
+             "sandboxed calls unasked.")
+
+
+def through_door(runtime, payload, result):
+    """The answer to a call whose line holds an operation of the door's: `result` with the command that reads what the
+    door does. A refused call, a line that cannot be read and a host without DDL's sandbox stay as they were. Claude
+    takes the new command without a decision, so its own asking stays as it is, and is asked for where it would not ask
+    (runs_unasked); Codex takes one only with an allow, so
+    there the door itself asks for the person's yes before it sends anything (Call.sends)."""
+    if verdict(result) == "deny" or payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()):
+        return result
+    try:
+        inputs = tool_inputs(payload)
+        command = shell_command(inputs)
+        if not command or not DOOR_WORDS.search(command):
+            return result
+        copy = door_copy(runtime)
+        door = door_module() if copy else None
+        if copy and not door:
+            raise ImportError("ddl_door")  # the ledger says why the line went on without it
+        if not door:
+            return result
+        project = os.path.realpath((os.environ.get("CLAUDE_PROJECT_DIR") if runtime == "claude" else None)
+                                   or payload.get("cwd") or os.getcwd())
+        root, cwd = ledger_root(session_project(payload)), call_cwd(payload)
+        apart = bool(root) and not (os.path.realpath(root) + "/").startswith(project + "/")
+        # In a linked work tree Claude's sandbox may write either the project's record or that tree's Git folder, by how
+        # the conversation came there. The door may write both; a line it would refuse for a program beside the gate's call
+        # stays as it was.
+        trees = runtime == "claude" and sys.platform == "darwin" and door.serves_trees(copy)
+        sent = []
+        takes, others, alone, local = door_line(door, command, apart, cwd if trees else None, sent)
+        if trees and not takes and not local and linked_tree(named_folder(command, cwd)):
+            again = door_line(door, command, True)
+            if again[0] and all(name.startswith("git ") for name in again[1]):
+                apart, (takes, others, alone, _) = True, again
+        if not takes and not local:
+            return result
+        said = person_says(payload, command) if runtime == "claude" else None
+        if said == "deny":
+            return result
+        allowed = verdict(result) == "allow" or bool(_codex_allowed)
+        answer = {"hookEventName": "PreToolUse", **((result or {}).get("hookSpecificOutput") or {})}
+        answer["updatedInput"] = with_command(inputs, door.open_call(
+            copy, command, cwd=cwd, project=project, plain=alone, beside=others, apart=apart, local=not takes,
+            runtime=runtime, allowed=allowed, shell=os.environ.get("CLAUDE_CODE_SHELL") or os.environ.get("SHELL"),
+            temp=["/tmp/claude-{}".format(os.getuid())] if runtime == "claude" else
+            ["/tmp", os.environ.get("TMPDIR") or "/tmp"], opened=opened_files(runtime),
+            added=added_folders(runtime, project),
+            names={name: payload["session_id"] for name, host in HOST_SESSIONS
+                   if host == runtime and isinstance(payload.get("session_id"), str)}))
+        if runtime == "codex":
+            answer["permissionDecision"] = "allow"
+            if _codex_allowed:
+                note_codex_allow(runtime, payload, *_codex_allowed[0])
+        elif said == "ask" or said == "allow" and "permissionDecision" not in answer:
+            answer.update(permissionDecision=said, permissionDecisionReason="Your own permission rule covers this command.")
+        elif sent and "permissionDecision" not in answer and runs_unasked(payload):
+            answer.update(permissionDecision="ask", permissionDecisionReason=SENDS_ASK.format(sent[0]))
+        return dict(result or {}, hookSpecificOutput=answer)
+    except Unread:
+        return result
+    except Exception as exc:
+        hook_trouble(runtime, payload, "through_door", exc)
+        return result
+
+
+SETUP_REFUSED = ("DDL: nothing was started for {}: {}. Only the person's click on that question starts it, once, as the last thing "
+                 "they answered. Prepare it again with `ddl_gate.py setup <step>…` and ask the question it prints.")
+
+
+def setup_answer(runtime, payload, result, ident):
+    """The answer to the call `setup <ident>`, which waits for what the person's click on that review started and prints
+    it. This hook runs outside the host's sandbox, so here it is started, once: when the conversation's record holds the
+    click as its latest input (approved_git_review) and the review says what this gate would say now, of the checkout this
+    hook runs from (tools/ddl_run.py's setup_start). A refusal says why; Codex takes no allow and needs none."""
+    if verdict(result) == "deny":
+        return result
+    try:
+        run = run_module()
+        if not run.setup_started(ident):
+            review = approved_git_review(runtime, payload)
+            if "G-" + review["id"] != ident:
+                raise ValueError("the latest answer is to G-" + review["id"])
+            run.setup_start(ident, review)
+    except Exception as exc:
+        return deny(for_host(SETUP_REFUSED, runtime).format(ident, str(exc).rstrip(".")))
+    return result if runtime == "codex" else permission("allow", REVIEW_ALLOW_REASON.format(ident))
+
+
+def added_folders(runtime, project):
+    """The folders that Claude's settings, the person's or the project's, add to a conversation: its sandbox may write
+    there too."""
+    added = []
+    for home, name in ((host_home(runtime), "settings.json"), (os.path.join(project, ".claude"), "settings.json"),
+                       (os.path.join(project, ".claude"), "settings.local.json")) if runtime == "claude" else ():
+        rules = host_settings(os.path.join(home, name)).get("permissions")
+        found = rules.get("additionalDirectories") if isinstance(rules, dict) else None
+        added += [os.path.expanduser(path) for path in found if isinstance(path, str) and path[:1] in ("/", "~")] \
+            if isinstance(found, list) else []
+    return added
+
+
+def opened_files(runtime):
+    """The `.env` files the person opened to the sandbox (bin/env.sh), as the host's settings name them."""
+    try:
+        if runtime == "codex":
+            with open(os.path.join(host_home(runtime), "config.toml"), encoding="utf-8") as fh:
+                return re.findall(r"(?m)^\"(/[^\"]*/\.env(?:\.local)?)\"\s*=\s*\"(?:read|write)\"", fh.read())
+        found = host_settings(os.path.join(host_home(runtime), "settings.json"))["sandbox"]["filesystem"]["allowRead"]
+        return [path for path in found if isinstance(path, str) and re.search(r"^/.*/\.env(\.local)?$", path)]
+    except (OSError, KeyError, TypeError):
+        return []
 
 
 def run_module():
@@ -38832,6 +39625,197 @@ def reask_context(project, session, prompt):
     again = for_host(REASK_AGAIN, "codex")[2 if len(named) > 1 else 1 if named[0][1] else 0]
     return REASK.format(("the question " if len(named) == 1 else "the questions ") + ", ".join(
         name for name, _ in named), again)
+
+
+# --- A Codex conversation that wakes itself ------------------------------------------------------
+# Codex starts an ended conversation again only when the person writes, or by a schedule of its desktop app, which keeps
+# each as $CODEX_HOME/automations/<id>/automation.toml (`kind`, `target_thread_id`, `status`, `prompt`). So the lead of a
+# Run whose reply ends with items left is held once for that Run, to make one such schedule for itself (WAKE_SET), and
+# once more to delete it when none is left and no pull request it opened is open (WAKE_DROP): one that waits for its
+# answer still gets main's changes, mail and an answer the person gave in another conversation. DDL knows its own by the prompt, which runs the gate's `wake`;
+# a schedule the person made is never named or touched. A turn it starts answers nothing (scheduled_start). Whether the
+# app runs DDL's hooks there was not seen, so the hook leaves a WOKE_KIND line for each `wake` call, and `wake`
+# (tools/ddl_run.py) says to delete the schedule where that line is missing. The line also says how the pull requests
+# stand: the hook reaches GitHub, and a program in Codex's sandbox does not. A WAKE_DROP_KIND line, written when the
+# gate asks for the deletion and when the conversation deletes its schedule, lets work that comes later make one again;
+# a schedule the person deleted in the app, or declined, leaves none, and the same Run does not ask again.
+WAKE_KIND, WAKE_DROP_KIND, WOKE_KIND = "wake-set", "wake-drop", "woke"
+WAKE_PROMPT = _Pattern("WAKE_PROMPT", r"ddl_gate\.py[\"']? wake\b")
+WAKE_HOURLY = _Pattern("WAKE_HOURLY", r"(?:RRULE:)?FREQ=HOURLY(?:;INTERVAL=[1-9]\d?)?(?:;BYMINUTE=[0-5]?\d)?;?")
+WAKE_FILES = 200  # schedules read at most
+WAKE_SET = ("DDL: work is left here ({}), and an ended Codex conversation goes on by itself only on a schedule. Make one, "
+            "unless this conversation has one or the principal said no: automation_update with mode create, kind heartbeat, "
+            "destination thread, status ACTIVE, rrule FREQ=HOURLY;INTERVAL=1, a short name, and a prompt in the "
+            "principal's language that says to run `python3 \"$HOME/.codex/hooks/ddl_gate.py\" wake` first and do what it "
+            "prints. Then end your reply, "
+            "and add one line: the conversation wakes each hour until the work ends. Where the tool is missing or refuses, "
+            "end your reply as it stood.")
+WAKE_DROP = ("DDL: no work is left here. Delete the schedule that wakes this conversation (automation_update with mode "
+             "delete, id {}), then end your reply as it stood.")
+
+
+def own_schedules(session, home=None):
+    """[(id, active)] of the schedules DDL had the Codex conversation `session` make for itself: a heartbeat that
+    targets it and whose prompt runs the gate's `wake`. A file that cannot be read is none."""
+    import tomllib
+    folder, found = pathlib.Path(home or os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")) / "automations", []
+    if not isinstance(session, str) or not session:
+        return found
+    try:
+        names = sorted(os.listdir(folder))[:WAKE_FILES]
+    except OSError:
+        return found
+    for name in names:
+        try:
+            kept = tomllib.loads((folder / name / "automation.toml").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if kept.get("kind") == "heartbeat" and kept.get("target_thread_id") == session \
+                and WAKE_PROMPT.search(str(kept.get("prompt"))):
+            found.append((name, kept.get("status") == "ACTIVE"))
+    return found
+
+
+def own_wake(given, session):
+    """True for an `automation_update` call that only makes, changes, shows or deletes the hourly schedule that wakes the
+    conversation `session` itself by the gate's `wake`; False for any other, one of the person's own among them."""
+    if not isinstance(given, dict) or not isinstance(session, str) or not session:
+        return False
+    mode = given.get("mode")
+    if mode != "create" and given.get("id") not in [name for name, _ in own_schedules(session)]:
+        return False
+    if mode in ("view", "delete"):
+        return set(given) == {"mode", "id"}
+    target = given.get("targetThreadId")
+    return mode in ("create", "update") and given.get("kind") == "heartbeat" and target in (None, session) \
+        and (target == session or given.get("destination") == "thread") and given.get("destination") in (None, "thread") \
+        and isinstance(given.get("rrule"), str) and bool(WAKE_HOURLY.fullmatch(given["rrule"].strip())) \
+        and isinstance(given.get("prompt"), str) and bool(WAKE_PROMPT.search(given["prompt"]))
+
+
+def left_items(root, runtime, session):
+    """{Run ID: [names of its items neither done nor dropped]} of the Runs the conversation leads that hold some it can
+    go on with: none of a Run whose mandate ended, nor an item left from before its Card closed or was reopened
+    elsewhere (left_behind), nor one whose Card another conversation holds since (card_owners). Items that name no Card
+    are of the one Card the record tells of their Run (run_cards)."""
+    left, history, holders = {}, None, {}
+    for ident, data in sorted(project_runs(root), key=lambda pair: pair[0]) if root else ():
+        items = [item for item in data.get("items") or () if isinstance(item, dict)
+                 and item.get("status") not in ("done", "dropped") and isinstance(item.get("id"), str)]
+        try:
+            if not items or not bound_lead(read_peers(root, ident), runtime, session):
+                continue
+            ends = turn_expiry(root, data)
+            if time.time() >= ends if ends is not None else isinstance(data.get("turn"), dict):
+                continue
+            if history is None:
+                rows, places = ledger_rows(root, LIVE_MARKS), card_places(root)
+                history, holders = card_history(rows, places), own_cards(card_owners(rows, places), places[:1])
+            cards = {item.get("card") for item in data["items"] if isinstance(item, dict)} - {None} \
+                or run_cards(root, ident, data)
+            whole, names = next(iter(cards)) if len(cards) == 1 else None, []
+            for item in items:
+                card = item["card"] if type(item.get("card")) is int else whole
+                if not left_behind(history, ident, data, dict(item, card=card), (runtime, session)) \
+                        and (holders.get(card) or [(runtime, session)])[0] == (runtime, session):
+                    names.append(item["id"] if card is None else "{} (#{})".format(item["id"], card))
+        except (OSError, ValueError):
+            continue
+        if names:
+            left[ident] = names
+    return left
+
+
+def own_open_pulls(root, runtime, session):
+    """{number: True, or None where GitHub did not answer in time} of the pull requests the conversation opened
+    (READIED_KIND) that GitHub lists as open, the newest first; unread, the newest PITCH_LOOKS of them. One whose Card
+    moved since by the person's command is its present holder's and no one else's, as its pitch is (pitch_owed,
+    card_moves); its Card is told by its branch, which GitHub's list says too where the one kept here has it not yet.
+    One of an earlier holder, ready before this one's last take, whose Card nothing tells, may be this one's. One call
+    for each repository, all made at once; the hook's deadline is no answer here, since what the turn's end has to say
+    besides must not be lost by it."""
+    me, moves = (runtime, session), card_moves(root)
+    earlier = set().union(*(one["before"] for one in moves.values() if one["holder"] == me)) - {me}
+    taken = max((one["last"] for one in moves.values() if one["holder"] == me), default=float("-inf"))
+    opened = {}
+    for event in reversed(ledger_rows(root, ('"kind":"{}"'.format(READIED_KIND),))):
+        number, repo, by = event.get("number"), event.get("repo"), (event.get("host"), event.get("session"))
+        if (by == me or by in earlier) and type(number) is int and isinstance(repo, str) and REPO_NAME.fullmatch(repo):
+            opened.setdefault(number, (repo, by, iso_seconds(event.get("ts")) or 0))
+
+    def listed(repo):
+        try:
+            found = gh_list(("pr", "list", "--repo", repo, "--state", "open", "--limit", "500", "--json",
+                             "number,headRefName"), seconds=TURN_GH_SECONDS)
+        except OutOfTime:
+            return None
+        return {pull.get("number"): str(pull.get("headRefName")) for pull in found} if isinstance(found, list) else None
+    repos = sorted({repo for repo, _, _ in opened.values()})
+    lists = dict(zip(repos, at_once([lambda repo=repo: listed(repo) for repo in repos])))
+    own, unread = {}, 0
+    for number, (repo, by, ready) in opened.items():
+        there = lists[repo]
+        if there is not None and number not in there or there is None and unread == PITCH_LOOKS:
+            continue
+        card, branch = pull_request_card(root, number) if moves else None, CARD_BRANCH.fullmatch((there or {}).get(number, ""))
+        moved = moves.get(int(branch[1]) if card is None and branch else card)
+        mine = moved["holder"] == me if moved is not None and moved["last"] >= ready else by == me
+        if mine or there is None and card is None and ready <= taken:
+            own[number], unread = True if there is not None else None, unread + (there is None)
+    return own
+
+
+def wake_hold(runtime, payload, project):
+    """The hold of a Codex conversation's turn end that has it make its own wake while work is left (WAKE_SET: items of a
+    Run it leads, once for each such Run; an open pull request of its own, when nothing was said before) or delete it
+    when none is (WAKE_DROP, once for each schedule); else None, also where GitHub does not say. A deletion begins the
+    count anew: work that comes after it makes a schedule again. Only in
+    the desktop app (reopen_words), never for a child agent or a turn that `codex exec` started. Said once each, it cannot
+    loop, so it comes also at the end that follows a question's hold (stop_hook_active)."""
+    session, record = payload.get("session_id"), payload.get("transcript_path")
+    if runtime != "codex" or not isinstance(session, str) or not session or not isinstance(record, str) \
+            or codex_prompt_rule(payload) in ("agent", "exec"):
+        return None
+    program, root = record_start(record).get("originator"), ledger_root(project)
+    if not root or not isinstance(program, str) or program in CODEX_TERMINALS:
+        return None
+    left, own = left_items(root, runtime, session), own_schedules(session)
+    said = [event for event in ledger_rows(root, tuple('"kind":"{}"'.format(kind) for kind in (WAKE_KIND, WAKE_DROP_KIND)))
+            if (event.get("host"), event.get("session")) == (runtime, session)]
+    kinds = [event.get("kind") for event in said]
+    told = [event for at, event in enumerate(said) if kinds[at] == WAKE_KIND and WAKE_DROP_KIND not in kinds[at:]]
+    dropped = {event.get("id") for at, event in enumerate(said) if WAKE_KIND not in kinds[at:]}
+    pulls = own_open_pulls(root, runtime, session) if not left and (own or not told) else {}
+    if left or pulls:
+        if own or left and set(left) <= {run for event in told for run in event.get("runs") or ()} \
+                or not left and not any(pulls.values()):
+            return None
+        ledger_event(root, runtime, session, WAKE_KIND, runs=sorted(left))
+        named = sum(left.values(), []) or ["pull request #{}".format(number) for number, is_open in pulls.items() if is_open]
+        return {"decision": "block", "reason": for_host(WAKE_SET, runtime).format(", ".join(named[:10]))}
+    drop = [name for name, _ in own if name not in dropped]
+    if not drop:
+        return None
+    ledger_event(root, runtime, session, WAKE_DROP_KIND, id=drop[0])
+    return {"decision": "block", "reason": WAKE_DROP.format(drop[0])}
+
+
+def note_wake(runtime, payload, project):
+    """The ledger lines on a Codex conversation's own wake, before the call that brings them: WOKE_KIND for the gate's
+    `wake`, which tells it that DDL's hooks run in the turn that called it and how the conversation's pull requests stand
+    (`pulls`, own_open_pulls' pairs); WAKE_DROP_KIND for the deletion of a schedule DDL had it make."""
+    tool, given, session = payload.get("tool_name"), payload.get("tool_input"), payload.get("session_id")
+    if runtime != "codex":
+        return
+    if tool == SCHEDULE_TOOL:
+        if isinstance(given, dict) and given.get("mode") == "delete" and own_wake(given, session):
+            ledger_event(ledger_root(project), runtime, session, WAKE_DROP_KIND, id=given["id"])
+        return
+    command = shell_command(given) if tool in SHELL_TOOLS["codex"] else None
+    if isinstance(command, str) and WAKE_PROMPT.search(command):
+        root = ledger_root(project)
+        ledger_event(root, runtime, session, WOKE_KIND,
+                     pulls=[list(pair) for pair in own_open_pulls(root, runtime, session).items()])
 
 
 # --- Codex in Sonata: show and record -----------------------------------------------------------
@@ -39285,10 +40269,10 @@ def recorded_after(text, op, ident, where, commit, subject):
 NO_CACHE = "PYTHONDONTWRITEBYTECODE=1 "  # Python then writes no cache files beside what it runs
 
 
-def record_call(runtime, payload):
-    """The review ID (`G-<id>`) of a shell call that is the gate's `record G-<id>` alone, in literal words: Python,
-    this gate by the path the protocol writes (spelled_gate_call) or by a path that resolves to one of its files from
-    the call's working directory (gate_files), `record` and the ID, and nothing else but the one setting a project's
+def record_call(runtime, payload, word="record"):
+    """The review ID (`G-<id>`) of a shell call that is the gate's `record G-<id>` alone (`word`: or `setup`), in literal
+    words: Python, this gate by the path the protocol writes (spelled_gate_call) or by a path that resolves to one of its
+    files from the call's working directory (gate_files), the word and the ID, and nothing else but the one setting a project's
     checks often carry before Python (NO_CACHE), which changes nothing the call does; None for any other call, and for
     one run through anything but a standard shell (ordinary_shell), which would be another program with these words."""
     command = shell_command(payload.get("tool_input")) \
@@ -39303,7 +40287,7 @@ def record_call(runtime, payload):
         if words and len(words) == 4 and os.path.realpath(os.path.join(call_cwd(payload) or os.getcwd(), words[1])) \
                 not in gate_files():
             return None
-    if not words or len(words) != 4 or not PYTHON.fullmatch(words[0]) or words[2] != "record" \
+    if not words or len(words) != 4 or not PYTHON.fullmatch(words[0]) or words[2] != word \
             or not PREPARED_ID.fullmatch(words[3]) or words[3][0] != "G":
         return None
     return words[3]
@@ -39368,6 +40352,19 @@ def launcher_cwd(argv):
 
 
 def main(argv) -> int:
+    """The exit code of the subcommand or hook `argv`. A subcommand of a Run (RUN_WORDS) whose line did not get into the
+    record says so and does not end well: its lead would go on from what nobody else can read. A hook decides, and a
+    question is prepared, the same without its line."""
+    _unwritten.clear()
+    code = subcommand(argv)
+    word = next((word for word in argv if word in RUN_WORDS), None)
+    if _unwritten and word:
+        print(UNWRITTEN.format(word, ", ".join(sorted(set(_unwritten)))), file=sys.stderr)
+        code = code or int(word not in CODE_OF_ANOTHER)
+    return code
+
+
+def subcommand(argv) -> int:
     try:
         moved = launcher_cwd(argv)
     except ValueError as exc:

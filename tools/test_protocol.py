@@ -43,7 +43,7 @@ import check_ddl  # noqa: E402
 import ddl_setup  # noqa: E402
 
 COMMANDS = ("ddl", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate", "turn",
-            "watch")
+            "watch", "ice")
 HOST_NAMES = check_ddl.HOST_NAMES
 HOST_OPERATIONS = check_ddl.HOST_OPERATIONS
 REALIZE_SCRIPTS = ("ice_data.py", "ice_match.py", "patches.py")
@@ -414,7 +414,7 @@ def command_text(name, body=COMMAND):
 
 
 def write_commands(repo, body=COMMAND):
-    """The 11 command files under skills/ and the 2 guidance twins, as the command checks expect them; the twins'
+    """The 12 command files under skills/ and the 2 guidance twins, as the command checks expect them; the twins'
     Protocol lines are those Aria's instruction file changes, which the ddl command writes out, and their Notebook,
     Behavior and Constraints carry the lines pinned for them."""
     for name in COMMANDS:
@@ -471,6 +471,8 @@ def write_adapters(repo):
     write(repo / "tools/ddl_gate.py", "# fixture gate\n")
     write(repo / "tools/ddl_gate_core.py", "# fixture gate core\n")
     write(repo / "tools/ddl_run.py", "# fixture run\n")
+    write(repo / "tools/ddl_door.py", "# fixture door\n")
+    write(repo / "tools/ddl_ice.py", "# fixture ice\n")
     write(repo / "tools/field_notes.json", '{"fixed": [], "declined": []}\n')
 
 
@@ -678,7 +680,7 @@ REFERENCE_FIXTURES = {
 def write_protocol_fixture(repo):
     """The whole source tree that passes every source check: protocol/ (the entry and nine operations with {host}
     placeholders), hosts/<host>/ (seven link-free implementations, the guidance twin and the adapter files),
-    skills/ (eleven commands and the patch checker) and the gate's three files under tools/. The Formats literals,
+    skills/ (twelve commands and the patch checker) and the gate's three files under tools/. The Formats literals,
     the Exceptions keywords, the Mapping concerns and the pinned rules come from the checker's tables.
     Returns the protocol directory."""
     bundle = repo / check_ddl.PROTOCOL
@@ -1170,6 +1172,8 @@ class ProtocolTest(unittest.TestCase):
         build = build_module("generate", "write")
         write_protocol_fixture(self.repo)
         shutil.copy(ROOT / "tools/build.py", self.repo / "tools/build.py")
+        for runtime in ddl_setup.RUNTIMES.values():
+            shutil.copy(ROOT / runtime["ice"], self.repo / runtime["ice"])
         build.write(self.repo)
         files = generated_files(build, self.repo)
         # The installer expects all of its configured files; create synthetic stand-ins for any the build left out.
@@ -1195,8 +1199,10 @@ class ProtocolTest(unittest.TestCase):
         custom = project / ".claude/skills/ddl-protocol/user-note.md"
         custom.parent.mkdir(parents=True)
         custom.write_text("keep this\n")
-        args = type("Args", (), {"project": None, "claude": True, "codex": True})()
-        with mock.patch.object(ddl_setup, "ROOT", self.repo), mock.patch.dict(os.environ, {"HOME": str(home)}), \
+        args = type("Args", (), {"project": None, "claude": True, "codex": True, "follow": None, "dry_run": False})()
+        # Both places are the fixture's: with CHECKOUT left as it is, the install writes the fixture into the dist/ in use.
+        with mock.patch.object(ddl_setup, "ROOT", self.repo), mock.patch.object(ddl_setup, "CHECKOUT", self.repo), \
+             mock.patch.dict(os.environ, {"HOME": str(home)}), \
              contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(ddl_setup.cmd_install(args, ddl_setup.Report()), 0)
             for host, directory in (("claude", ".claude"), ("codex", ".codex")):
@@ -1840,7 +1846,7 @@ class ProtocolTest(unittest.TestCase):
                 ("skills/docs/SKILL.md", f"\n{first}.", f"\n{first} today.", 12, f"{first} today.", "."),
                 ("skills/docs/SKILL.md", f"description: {first}", f"description: {first}, in short", 3,
                  f"{first}, in short", ""),
-                ("README.md", f"| `/docs` | {first} |", "| `/docs` | Improve the documents |", 42, "Improve the documents", "")):
+                ("README.md", f"| `/docs` | {first} |", "| `/docs` | Improve the documents |", 43, "Improve the documents", "")):
             with self.subTest(path, line=line):
                 self.assertEqual(self.same_errors((path, old, new)), [
                     f"same: {path}:{line}: says '{there}', not the one line of /docs '{first}{end}' (docs/ja/GLOSSARY.md:N)"])
@@ -2214,13 +2220,16 @@ class ProtocolTest(unittest.TestCase):
         passes."""
         shutil.copytree(ROOT / "experience", self.repo / "experience")
         guide = "docs/en/design_philosophy.md"
-        for name in (guide, "docs/ja/design_philosophy.md", "docs/benchmarks/results-page/results.json"):
+        for name in (guide, "docs/ja/design_philosophy.md", "docs/benchmarks/results-page/results.json", "docs/hosts.md",
+                     "docs/ja/hosts.md"):
             write(self.repo / name, (ROOT / name).read_text(encoding="utf-8"))
         check_ddl.load_pages().write(self.repo)
         page, figure = "experience/benchmark.html", "assets/guide/day.en.svg"
         run = "differs from its sources: run python3 tools/pages/build.py"
         cases = {"a shared block": (page, "<style id=\"dd-site\">", "<style id=\"dd-site\"> ", f"{page}: {run}"),
                  "the guide's document": (guide, "\n## References\n", "\n## Works\n", f"experience/guide.html: {run}"),
+                 "what a host supports, changed in one place": ("docs/hosts.md", "| Permission is needed |", "| Permission |",
+                                                                f"docs/hosts.md: {run}"),
                  "a figure": (figure, "</svg>", " </svg>", f"{figure}: {run}")}
         for name in ("guide", "index", "philosophy", "benchmark"):  # each page leads to DDL on GitHub from its bar
             self.assertIn('<a class="site-github sl" href="https://github.com/SnowLightPath/DDL" aria-label="GitHub" '
@@ -2231,8 +2240,8 @@ class ProtocolTest(unittest.TestCase):
         self.assertIn("location.replace('experience/guide.html' + location.search + location.hash)", entry)
         self.assertIn('<meta http-equiv="refresh" content="0; url=experience/guide.html">', entry)
         # a table the guide's document gives widths is as wide in proportion on the page
-        self.assertIn('<table lang="en" class="even"><colgroup><col style="width: 30%"><col style="width: 35%"><col style="width: 35%">'
-                      '</colgroup><thead><tr><th scope="col">Part</th>',
+        self.assertIn('<table lang="en" class="even"><colgroup><col style="width: 15%"><col style="width: 42%"><col style="width: 42%">'
+                      '</colgroup><thead><tr><th scope="col"></th><th scope="col">Human</th>',
                       (self.repo / "experience/guide.html").read_text(encoding="utf-8"))
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             self.assertEqual(check_ddl.check_page_build(), [])
@@ -2253,7 +2262,7 @@ class ProtocolTest(unittest.TestCase):
     def benchmark_results(**ways):
         """The results of one model, each way's cell what a measured day has but for the values given."""
         day = {"state": "works", "quality": 90, "tokens": 11085572, "uncachedTokens": 546714, "seconds": 2126, "step": None,
-               "nudges": 0, "notHeld": [], "why": {"en": "", "ja": ""}, "run": None}
+               "nudges": 0, "refused": 0, "lost": [], "readers": [], "why": {"en": "", "ja": ""}, "run": None}
         return {"effort": "xhigh", "dates": ["2026-12-23"], "ddl": "abc1234", "models": [{
             "host": "codex", "model": "gpt-6-luna", "name": "OpenAI gpt-6-luna",
             "ways": {way: {**day, **values} for way, values in ways.items()}}]}
@@ -2269,8 +2278,7 @@ class ProtocolTest(unittest.TestCase):
         results = self.benchmark_results(aria={"seconds": None}, sonata={"tokens": None, "uncachedTokens": None},
                                          symphony={"estimated": True, "uncachedTokens": None})
         board, cost = page.board(results), page.cost_section(results)
-        self.assertIn('<small><span lang="ja">品質90、時間は未計測</span><span lang="en">Quality 90 · time not measured</span></small>',
-                      board)
+        self.assertIn('<small><span lang="ja">時間は未計測</span><span lang="en">time not measured</span></small>', board)
         for made in (board, cost):
             self.assertIsNone(re.search(r"(?<!\d)0(?:分|万| min|\.0M)", made))
         for cell in ('<td><span lang="ja">1,109万<span class="note">時間は未計測、うち新規の読み書き55万</span></span><span lang="en">11.1M'
@@ -2281,8 +2289,14 @@ class ProtocolTest(unittest.TestCase):
                      '<span class="note">35 min, newly read or written: not measured</span></span></td>'):
             self.assertIn(cell, cost)
         for said in ("「約」の付いた数は、文字数からの推定値です。", "A number after ~ is an estimate from the characters",
-                     "トークンか時間が未計測の1日は、その図に含みません。", "A day whose tokens or time were not measured is left out of that chart."):
+                     ):
             self.assertIn(said, cost)
+        # the chart of the opinions leaves out a day it has no cost for, and says so where there is one
+        answered = {"readers": [self.benchmark_reader("claude", "opus")]}
+        for missing, there in (({"seconds": None}, True), ({"tokens": None}, True), ({}, False)):
+            chart = page.opinions_section(self.benchmark_results(aria={**answered, **missing}))
+            for said in ("トークンか時間が未計測の1日は、その図に含みません。", "A day whose tokens or time were not measured is left out of that chart."):
+                self.assertEqual(said in chart, there)
         days = json.loads(page.data(results))["models"][0]["ways"]
         self.assertEqual([days[way].get("estimated") for way in ("aria", "sonata", "symphony")], [None, None, True])
         self.assertEqual((days["aria"]["seconds"], days["sonata"]["tokens"]), (None, None))
@@ -2305,80 +2319,92 @@ class ProtocolTest(unittest.TestCase):
             "point": number, "held": "no" if number in lost else "gate" if number in gate else "yes",
             "loss": {"en": "No row & no name.", "ja": "行も名前も無い。"} if number in (*lost, *gate) else None} for number in range(1, 6)]}
 
-    def test_benchmark_page_says_where_the_readers_split_and_what_each_answered(self):
-        """The benchmark page: a cell the readers split on stands between what works and what is off the intent, with the
-        point and the sentence in it; the lines said after a stop show in every cell; and the page's data hold what each
-        reader answered."""
+    def test_phone_pages_draw_an_icon_in_two_sizes_and_every_circle_in_one(self) -> None:
+        css = "".join((ROOT / "tools/pages/phone" / f).read_text(encoding="utf-8") for f in ("workflow.css", "kit.css"))
+        rules = [(s, b) for s, b in re.findall(r"^([^{}@/]+)\{([^{}]*)\}", css, re.M) if ".icon" in s and ".num" not in s]
+        self.assertGreater(len(rules), 8)
+        sizes = {v for _, b in rules for v in re.findall(r"font-size: ([^;]+);", b)}
+        self.assertEqual(sizes, {"var(--dd-icon)", "var(--dd-icon-in-button)"})
+        # 56px by 32px is the mark of the page one is on, in the bar at the foot
+        boxes = {tuple(re.findall(r"(?<![-\w])(?:width|height): ([^;]+);", b)) for _, b in rules} - {()}
+        self.assertEqual(boxes, {("40px", "40px"), ("56px", "32px")})
+
+    def test_benchmark_page_colors_a_day_by_its_end_alone_and_keeps_opinions_apart(self):
+        """The benchmark page: a cell says whether the day ran to its end or where it stopped, its time, the lines said
+        and the refusals; what the readers named and the score stand in the chapter of opinions, under the facts."""
         page = check_ddl.load_pages().benchmark
         loss = {"en": "No row & no name.", "ja": "行も名前も無い。"}
         opus, sol = self.benchmark_reader("claude", "opus", 3, gate=(5,)), self.benchmark_reader("codex", "gpt-6.2-sol")
         both = self.benchmark_reader("codex", "gpt-6.2-sol", 3)
         results = self.benchmark_results(
-            aria={"state": "split", "nudges": 2, "readers": [opus, sol], "lost": [
-                {"point": 3, "alone": "Claude opus", "loss": loss}]},
-            sonata={"state": "departs", "nudges": 1, "readers": [opus, both], "notHeld": [3], "lost": [
-                {"point": 3, "alone": None, "loss": loss}, {"point": 1, "alone": "Claude opus", "loss": loss}]},
-            symphony={"nudges": 0, "readers": [sol, sol], "lost": []})
-        aria, sonata, symphony = re.findall(r'<td><button .*?</td>', page.board(results), re.S)
-        for tile, state, words in (
-                (aria, "split", ('<b><span lang="ja">評価が割れた</span><span lang="en">Readers split</span></b>',
-                                 '<small><span lang="ja">観点「実装が体験と一致する」: 行も名前も無い。</span><span lang="en">On “What was built '
-                                 'matches the experience”: No row &amp; no name.</span></small>',
-                                 '<small><span lang="ja">品質90、35分、一言2回</span><span lang="en">Quality 90 · 35 min · 2 lines said'
-                                 '</span></small>')),
-                (sonata, "departs", ("観点「実装が体験と一致する」: 行も", "観点「伝えた内容が体験にある」（1人だけ）: 行も",
-                                     "On “The experience holds what was said”, one reader alone: No row", "、一言1回</span>",
-                                     " · 1 line said</span>")),
-                (symphony, "works", ('<small><span lang="ja">品質90、35分</span>',))):
+            aria={"nudges": 2, "refused": None, "readers": [opus, sol], "lost": [{"point": 3, "alone": "Claude opus", "loss": loss}]},
+            sonata={"nudges": 1, "refused": 4, "readers": [opus, both], "lost": [{"point": 3, "alone": None, "loss": loss}]},
+            symphony={"state": "fails", "step": "build", "quality": None, "why": {"en": "It stood still.", "ja": "進まなかった。"}})
+        board = re.findall(r'<td><button .*?</td>', page.board(results), re.S)
+        for tile, state, name, under in zip(
+                board, ("works", "works", "fails"),
+                (("動作する", "Works"), ("動作する", "Works"), ("「実装」で停止", "Stopped at “Build it”")),
+                (("35分、声かけ2回", "35 min · nudged 2×"), ("35分、声かけ1回、拒否4回", "35 min · nudged 1× · refused 4×"),
+                 ("35分", "35 min"))):
             self.assertIn('class="tile sl {}"'.format(state), tile)
-            for word in words:
-                self.assertIn(word, tile)
-        self.assertNotIn("1人だけ", aria)  # the state says it already
-        self.assertNotIn("<small><span lang=\"ja\">観点", symphony)
-        # its meaning stands in its place among the states, and the page's first words count it apart
-        table = page.states_table(results)
-        self.assertLess(table.index("Works with a word"), table.index("Readers split"))
-        self.assertLess(table.index("Readers split"), table.index("Departs from intent"))
-        self.assertIn("最後まで進んだうちの1つは、評価が割れました。", page.lead(results))
-        self.assertNotIn("評価が割れ", page.lead(self.benchmark_results(aria={})))
-        self.assertIn('class="state split"', page.reasons_section(results))
-        # both languages of the words and of the losses, for the script
+            self.assertIn('<b><span lang="ja">{}</span><span lang="en">{}</span></b><small><span lang="ja">{}</span><span lang="en">'
+                          '{}</span></small>'.format(*name, *under), tile)
+        self.assertEqual(len(board), 3)
+        for word in ("行も名前も無い", "No row", "品質", "Quality"):
+            self.assertNotIn(word, "".join(board))
+        # who named what, the score, and every answer of both, for the days that ran to their end
+        opinions = page.opinions_section(results)
+        aria, sonata = re.findall(r"<tr><td>gpt-6-luna.*?</tr>", opinions, re.S)
+        for row, by in ((aria, "Claude opusだけ</span>"), (sonata, "どちらのモデルも</span>")):
+            for word in (by, "<td>90</td>", "<b><span lang=\"ja\">実装が体験と一致する</span>", "No row &amp; no name."):
+                self.assertIn(word, row)
+        for word in ("Claude opus: 満たさなかった。行も名前も無い。", "Claude opus: not held. No row &amp; no name.", "OpenAI gpt-6.2-sol: held",
+                     "Claude opus: a fault in a line DDL’s gate wrote (not counted against the model). No row"):
+            self.assertIn(word, aria)
+        self.assertEqual(page.opinions_section(self.benchmark_results(aria={"state": "fails", "step": "build"})), "")
+        # a day that one reader alone answered, or nobody, says why it has no opinion, never that nothing was named
+        why = {"en": "One reader <of two> gave no answer.", "ja": "2つのうち1つが答えなかった。"}
+        lone = page.opinions_section(self.benchmark_results(
+            aria={"readers": [opus], "why": why}, sonata={"readers": [], "why": {}}, symphony={"readers": [opus, sol]}))
+        aria, sonata, symphony = re.findall(r"<tr><td>gpt-6-luna.*?</tr>", lone, re.S)
+        for word in (why["ja"], "One reader &lt;of two&gt; gave no answer."):
+            self.assertIn(word, aria)
+        self.assertIn("意見はまだありません。", sonata)
+        for row in (aria, sonata):
+            self.assertNotIn("どちらのモデルも", row)
+            self.assertNotIn("<details>", row)
+        self.assertIn("どちらのモデルも失うものを挙げませんでした。", symphony)
+        # the first words count what ran to its end and name what stopped; the chapters come facts first
+        said = page.lead(results)
+        for word in ("3組のうち2組が、4つの段を最後まで終えました。途中で止まったのはgpt-6-lunaのSymphonyです。",
+                     "2 of 3 days ran all four steps to the end. Stopped partway: gpt-6-luna in Symphony."):
+            self.assertIn(word, said)
+        names = [name for name, _ in page.CHAPTERS]
+        self.assertLess(names.index("results"), names.index("opinions"))
         made = json.loads(page.data(results))
-        day = made["models"][0]["ways"]["aria"]
-        self.assertEqual((day["nudges"], day["readers"], made["readers"]), (2, [opus, sol], 2))
-        self.assertEqual({point["held"] for point in opus["points"]} | {"slip"}, set(made["answers"]))
-        self.assertEqual(made["states"]["split"], ["評価が割れた", "Readers split", "call_split"])
+        self.assertEqual(list(made["states"]), ["works", "fails", "unmeasured"])
+        self.assertNotIn("readers", made["models"][0]["ways"]["aria"])  # what the script opens is facts
+        self.assertEqual({point["held"] for point in opus["points"]} | {"slip"}, set(page.ANSWERS))
 
-    @unittest.skipUnless(shutil.which("node"), "the page's script needs node to run here")
-    def test_benchmark_page_s_script_says_what_each_reader_answered(self):
-        """The opened day of the benchmark page: a line for each reader's answer to a point, with what the person loses,
-        and a point one reader alone faults marked as the split."""
-        text = (ROOT / "experience/benchmark.html").read_text(encoding="utf-8")
-        script = "\n".join(re.findall(r"(?m)^  const (?:safe|both|icon|part) = .*$", text))
-        script += "\n" + re.search(r"(?ms)^  const answer = .*?^  };$", text)[0]
-        script += "\n" + re.search(r"(?ms)^    const readers = day.readers.*?^    }\)\.join\(''\) \+ '</ul>'", text)[0] + " : '';"
+    def test_benchmark_page_names_who_wrote_what_was_observed(self):
+        """The benchmark page: how a model moved is said as seen by the one who wrote it, and not said at all where no
+        day has it."""
         page = check_ddl.load_pages().benchmark
-        opus, sol = self.benchmark_reader("claude", "opus", 3, 4, gate=(5,)), self.benchmark_reader("codex", "gpt-6.2-sol", 4)
-        results = self.benchmark_results(aria={"state": "departs", "readers": [opus, sol]})
-        head = "const data = {}; const day = data.models[0].ways.aria;\n".format(page.data(results))
-        ran = subprocess.run(["node", "-e", head + script + "\nconsole.log(five);"], capture_output=True, text=True, timeout=60)
-        self.assertEqual(ran.stderr, "")
-        points = re.findall(r"<li.*?</li>", ran.stdout)
-        self.assertEqual([re.match(r'<li(?: class="(\w+)")?>', point)[1] for point in points], [None, None, "apart", "lost", None])
-        for at, words in ((0, ("Claude opus: held", "OpenAI gpt-6.2-sol: 満たした")),
-                          (2, (">call_split<", "Claude opus: 満たさなかった。行も名前も無い。", "Claude opus: not held. No row &amp; no name.",
-                               "OpenAI gpt-6.2-sol: held")),
-                          (3, (">close<", "OpenAI gpt-6.2-sol: not held. No row &amp; no name.")),
-                          (4, (">check<", "Claude opus: a fault in a line DDL’s gate wrote (not counted against the model). No row"))):
-            for word in words:
-                self.assertIn(word, points[at])
+        text = {"en": "Nine sentences.", "ja": "9文を書きました。"}
+        seen = {"by": "Claude Opus 5.6", "whole": text, "items": {key: text for key, _, _ in page.SEEN_OF}}
+        made = page.results_section(self.benchmark_results(aria={"seen": seen}))
+        self.assertIn("「動きの観察」は、Claude Opus 5.6が会話の記録", made)
+        self.assertIn("is what Claude Opus 5.6 read from", made)
+        self.assertNotIn("動きの観察", page.results_section(self.benchmark_results(aria={})))
+        self.assertEqual(json.loads(page.data(self.benchmark_results(aria={"seen": seen})))["models"][0]["ways"]["aria"]["seen"], seen)
 
     @unittest.skipUnless(shutil.which("node"), "the page's script needs node to run here")
     def test_benchmark_page_s_script_says_a_missing_value_and_an_estimate(self):
         """The opened day of the benchmark page: its script writes a missing time or count as not measured and marks an
         estimate, and a measured value as before."""
         text = (ROOT / "experience/benchmark.html").read_text(encoding="utf-8")
-        script = "\n".join(re.findall(r"(?m)^  const (?:safe|both|unread|minutes|tokens) = .*$", text))
+        own = next(script for script in re.findall(r"(?s)<script(?![^>]*json)[^>]*>(.*?)</script>", text) if "'#dd-shots'" in script)
+        script = "\n".join(re.findall(r"(?m)^  const (?:safe|both|unread|minutes|tokens) = .*$", own))
         script += ("\nconsole.log([minutes(null), tokens(undefined), tokens(11085572, true), minutes(2126), "
                    "tokens(11085572)].join('\\n'));")
         ran = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=60)
@@ -2684,7 +2710,8 @@ class ProtocolTest(unittest.TestCase):
             ("validate", "validate", None), ("draft", "draft", None), ("realize-plan", "realize", 1),
             ("realize-close", "realize", None), ("reflect", "reflect", None), ("commit", "commit", None),
             ("docs", "docs", None), ("refactoring", "refactoring", None), ("resonate", "resonate", None),
-            ("turn", "turn", None), ("watch", "watch", None), ("ddl", "ddl", None)])
+            ("turn", "turn", None), ("watch", "watch", None), ("ddl", "ddl", None),
+            ("ice", "ice", None)])
         bundle = write_protocol_fixture(self.repo)
         run = bundle / "run.md"
         run.write_text(run.read_text(encoding="utf-8") + "\n```\n" + "x" * max(BUDGET_LIMITS.values()) + "\n```\n",
@@ -3297,15 +3324,16 @@ class ProtocolTest(unittest.TestCase):
                 source.write_text(original, encoding="utf-8")
 
     def test_pinned_rejects_input_that_is_not_the_humans_read_as_human_input(self):
-        """What ends a wait is pinned for each host: on Codex a child agent's prompt, a Card comment `gh` returns
-        and a turn `codex exec` started keep it, a reply envelope inside such a turn is no answer, and only an
+        """What ends a wait is pinned for each host: on Codex a child agent's prompt, a Card comment `gh` returns,
+        a start by the app's schedule and a turn `codex exec` started keep it, a reply envelope inside such a turn is no answer, and only an
         unknown trigger stays the principal's; on Claude a message from another session or agent, a scheduled prompt (a
         Rolling close's among them) and a Card comment `gh` prints keep it."""
         write_protocol_fixture(self.repo)
         opening = "| Human input boundary | "
         cases = (
             ("hosts/codex/approval.md", "Not one, so the wait stays: a prompt", "Also one, ending the wait: a prompt"),
-            ("hosts/codex/approval.md", "a turn that `codex exec` or its `resume` started", "a turn the principal started"),
+            ("hosts/codex/approval.md", "a turn `codex exec` or its `resume` started", "a turn the principal started"),
+            ("hosts/codex/approval.md", " an `automation_…` start (rule `scheduled`),", ""),
             ("hosts/codex/approval.md", "An unknown trigger is the principal's.", "An unknown trigger is not the principal's."),
             ("hosts/claude/approval.md",
              "`origin.kind` `human`); a message from another session or an agent of this one (`SendMessage`; a prompt "
@@ -3780,7 +3808,7 @@ class ProtocolTest(unittest.TestCase):
                 source.write_text(original, encoding="utf-8")
 
     def test_pinned_rejects_the_third_phase_0_line_cut_in_all_twelve_places(self):
-        """The template and the eleven commands carry the same third line, so the same cut in all twelve leaves them
+        """The template and the twelve commands carry the same third line, so the same cut in all twelve leaves them
         equal and the command checks silent: the pin on the template's line is the check that fails."""
         write_protocol_fixture(self.repo)
         clause = "; before work that touches a section, read that section's body in the original (Notebook)"

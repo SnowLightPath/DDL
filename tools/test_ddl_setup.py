@@ -10,6 +10,7 @@ from the source (tools/build.py) before the first test.
 import contextlib
 import datetime
 import errno
+import hashlib
 import importlib.util
 import io
 import itertools
@@ -30,8 +31,9 @@ import warnings
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "bin"))
+sys.path[:0] = [str(ROOT / "bin"), str(ROOT / "tools/fixtures")]
 import ddl_setup  # noqa: E402
+import made_once  # noqa: E402
 
 SETUP = ROOT / "bin/ddl_setup.py"
 BUILD = ROOT / "tools/build.py"
@@ -85,8 +87,10 @@ REPORT = "+++DDL_REPORT\n\n## Realize report\n\nAwaiting approval."
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
 # Beside them: the VERSION, the list of field notes and, when this checkout has a release tag, the newest one (a build
 # writes no RELEASE without one).
-HOOK_FILES = GATE_FILES + ("VERSION", "field_notes.json") + (
+HOOK_FILES = GATE_FILES + ("ddl_ice.py", "VERSION", "field_notes.json") + (
     ("RELEASE",) if ddl_setup.build_module().newest_release(ROOT) else ())
+# Beside them, a copy at home and in a project: what the gate starts outside the sandbox.
+DOOR = "ddl_door.py"
 # The line doctor prints before its last when it ends not OK: a link to a new public issue with what it found.
 FIELD_NOTE_LINK = "issues/new?template=field-note.yml"
 # The Codex agent definitions are installed as regular files: this line, then the bytes of the file in dist/.
@@ -116,6 +120,8 @@ class SetupTest(unittest.TestCase):
                         DDL_GATE_STATE_DIR=str(self.state), DDL_GATE_GRANT_DIR=str(self.grants), TMPDIR=str(self.base),
                         XDG_CONFIG_HOME=str(self.home / ".config"), XDG_CACHE_HOME=str(self.home / ".cache"),
                         XDG_STATE_HOME=str(self.home / ".local/state"))
+        for name in ("SSL_CERT_FILE", "PIP_CERT", "PIP_USE_DEPRECATED", "REQUESTS_CA_BUNDLE"):
+            self.env.pop(name, None)  # DDL's own settings put them into the shell this suite may run in
         # A worker the runner started carries the mark of its item, and a gate that reads it starts without the
         # notebook: the installed gate under test is nobody's worker, whoever runs this suite.
         self.env.pop("DDL_RUNNER_ITEM", None)
@@ -341,6 +347,338 @@ class SetupTest(unittest.TestCase):
             self.assertEqual(self.read_settings(runtime), original[runtime])
             self.assertEqual((self.home / rt["home"] / "skills/custom/SKILL.md").read_text(), "unrelated skill\n")
 
+    def test_user_sandbox_settings_survive_reinstall_and_only_later_edits_stay_on_uninstall(self):
+        import tomllib
+        original = ('model = "mine"  # keep this comment\n[features]\nmulti_agent = true\n'
+                    '[agents]\nmax_concurrent_threads_per_session = 5\n')
+        npm = "npm_config_globalconfig"
+        user = self.home / ".npmrc"
+        own = (b"# personal settings\nmin-release-age=7\nregistry=https://npm.example.test/\n"
+               b"@team:registry = https://team.example.test/ ; ours\n@other:registry=https://me:made-up@other.example.test/\n"
+               b"proxy=http://${MADE_UP}:8080\ncafile=/etc/company.pem\nkeyfile=/made-up.key\n"
+               b"//npm.example.test/:_authToken=made-up\n")
+        copied = ["min-release-age=3", "registry=https://npm.example.test/", "@team:registry=https://team.example.test/",
+                  "cafile=/etc/company.pem"]
+        user.write_bytes(own)
+        project, second = self.home / "work/app", self.home / "work/second app"
+        project.mkdir(parents=True)
+        second.mkdir()
+
+        def files(*folders):
+            return [str(folder.resolve() / name) for folder in folders for name in (".env", ".env.local")]
+
+        def readable():
+            return self.read_settings("claude")["sandbox"]["filesystem"].get("allowRead")
+
+        def doctor_names():
+            source = ROOT / ddl_setup.RUNTIMES["claude"]["ice"]
+            return self.in_home(ddl_setup.ice.plan, self.home / ".claude", source, self.read_settings("claude"), "doctor")[0].check
+        # The list pip and uv check against: on macOS only, and only where macOS answers (not in a sandbox).
+        ca = self.home / ".claude/ddl-ca.pem"
+        certificates = ddl_setup.ice.certificates() if sys.platform == "darwin" else None
+        ca_env = {"SSL_CERT_FILE": str(ca), "PIP_CERT": str(ca), "PIP_USE_DEPRECATED": "legacy-certs"} if certificates else {}
+        defaults = {host: self.settings_path(host).with_name("ddl-npmrc") for host in RUNTIMES}
+        with self.subTest(edit="linked npm settings"):
+            config = self.codex_file("config.toml", original)
+            defaults["codex"].symlink_to(user)
+            self.cli("install", "--codex")
+            policy = tomllib.loads(config.read_text())["shell_environment_policy"]
+            self.assertIs(policy["ignore_default_excludes"], False)
+            self.assertEqual(policy["exclude"], ["GIT_CONFIG_COUNT", "GIT_CONFIG_VALUE_*"])  # or git stops: the names hold KEY
+            self.assertNotIn(npm, policy.get("set", {}))
+            self.cli("uninstall", "--codex")
+            self.assertTrue(defaults["codex"].is_symlink())
+            defaults["codex"].unlink()
+        for edited in (False, True):
+            with self.subTest(edited=edited):
+                config = self.codex_file("config.toml", original)
+                out = self.install()
+                self.assertEqual((out.count("cannot read your keys"), out.count("bin/env.sh open <project folder>")), (1, 1))
+                self.assertEqual(out.count("from ~/.npmrc: registry, @<scope>:registry, cafile)"), 2)
+                for value in ("example.test", "made-up", "company.pem"):
+                    self.assertNotIn(value, out)
+                door = (ROOT / "tools" / DOOR).read_bytes()
+                for rt in RUNTIMES.values():
+                    copy = self.home / rt["home"] / "hooks" / DOOR
+                    self.assertEqual((copy.is_symlink(), copy.read_bytes()), (False, COPY_MARK + door))
+                self.assertEqual(user.read_bytes(), own)
+                claude = self.read_settings("claude")
+                self.assertIs(claude["sandbox"]["enabled"], True)
+                self.assertEqual({name: value for name, value in claude["env"].items() if name in ddl_setup.ice.CA_ENV}, ca_env)
+                self.assertEqual((ca.exists(), "macOS did not say" in out),
+                                 (bool(certificates), sys.platform == "darwin" and not certificates))
+                if certificates:
+                    self.assertEqual(ca.read_bytes().partition(b"\n")[2], certificates)
+                    self.assertTrue(certificates.startswith(pathlib.Path("/etc/ssl/cert.pem").read_bytes()))
+                installed = config.read_text()
+                codex = tomllib.loads(installed)
+                self.assertIn('model = "mine"  # keep this comment', installed)
+                self.assertEqual(codex["agents"], tomllib.loads(original)["agents"])
+                self.assertEqual(codex["default_permissions"], "ddl")
+                network = codex["permissions"]["ddl"]["network"]
+                self.assertEqual((network["enabled"], network["allow_local_binding"]), (True, True))
+                self.assertIs(claude["sandbox"]["network"]["allowLocalBinding"], True)
+                self.assertEqual(network["domains"], dict.fromkeys(claude["sandbox"]["network"]["allowedDomains"], "allow"))
+                # Without this switch Codex would open every address, and a second [features] would break the file.
+                self.assertEqual(codex["features"], {"multi_agent": True, "network_proxy": True})
+                codex_env = codex["shell_environment_policy"]["set"]
+                # The sandbox's caches are its own. On Claude the hook names them, since its settings reach MCP servers too.
+                caches = {"npm_config_cache", "UV_CACHE_DIR", "PIP_CACHE_DIR"}
+                self.assertEqual((set(codex_env), (self.home / ".codex/ddl-ca.pem").exists()), ({npm, *caches}, False))
+                self.assertEqual(codex_env["UV_CACHE_DIR"], str(self.home / ".cache/ddl/uv"))
+                self.assertFalse(caches & set(claude["env"]))
+                for host, env in (("claude", claude["env"]), ("codex", codex_env)):
+                    path = defaults[host]
+                    self.assertNotIn("npm_config_min_release_age", env)
+                    self.assertIn(env[npm], (f"~/{path.relative_to(self.home)}", str(path), str(path.resolve())))
+                    settings = [line.strip() for line in path.read_text().splitlines()
+                                if line.strip() and not line.lstrip().startswith(("#", ";"))]
+                    self.assertEqual(settings, copied)
+                self.install()
+                self.assertEqual(user.read_bytes(), own)
+                self.assertEqual((self.read_settings("claude"), config.read_text()), (claude, installed))
+                user.write_bytes(own + b"https-proxy=http://proxy.example.test:8080\n")
+                self.install()
+                for path in defaults.values():
+                    self.assertEqual(path.read_text().splitlines()[1:], [*copied, "https-proxy=http://proxy.example.test:8080"])
+                user.write_bytes(own)
+                opening = subprocess.run(["bash", str(ROOT / "bin/env.sh"), "open"], env=self.env, cwd=project,
+                                         capture_output=True, text=True, timeout=60)
+                self.assertEqual((opening.returncode, opening.stderr), (0, ""), opening.stdout)
+                self.assertIn("packages installed in that project can read them too", opening.stdout)
+                self.cli("env", "open", str(second))
+                self.cli("env", "open", str(self.home / "nowhere"), expected=1)
+                self.assertEqual(readable(), files(project, second))
+                self.assertEqual(config.read_text(), installed, "Codex can open no single project")
+                self.install()
+                self.assertEqual(readable(), files(project, second))
+                self.cli("env", "close", str(second))
+                self.assertIn("info      open: ~/work/app\n", self.cli("env"))
+                claude["sandbox"]["filesystem"]["allowRead"] = files(project)
+                self.assertEqual(self.read_settings("claude"), claude)
+                code, lines = self.doctor("--claude", "--codex")
+                self.assertEqual(code, 0, lines)
+                self.assertEqual(sum("ICE: settings match" in line for line in lines), 2, lines)
+                if certificates:
+                    listed = ca.read_bytes()
+                    ca.unlink()
+                    self.assertEqual(doctor_names(), ["ddl-ca.pem (missing, run install)"])
+                    ca.write_bytes(ddl_setup.ice.CA_HEADER + hashlib.sha256(b"older\n").hexdigest().encode() + b"\nolder\n")
+                    self.assertEqual(doctor_names(), ["ddl-ca.pem (out of date, run install)"])
+                    self.cli("install", "--claude")
+                    self.assertEqual((ca.read_bytes(), doctor_names()), (listed, []))
+                if edited:
+                    custom = self.home / "personal-npmrc"
+                    custom.write_bytes(own)
+                    claude["env"].update({npm: str(custom), "PIP_CERT": "/opt/mine.pem"})
+                    domain = "packages.example.test"
+                    network = claude["sandbox"].setdefault("network", {})
+                    network.setdefault("allowedDomains", []).append(domain)
+                    claude["sandbox"]["filesystem"]["allowRead"].append("/opt/mine")
+                    self.write_settings("claude", claude)
+                    config.write_text(installed.replace(codex_env[npm], str(custom)))
+                    self.install()
+                    self.assertEqual(user.read_bytes(), own)
+                    self.assertEqual(self.read_settings("claude"), claude)
+                    self.assertEqual(tomllib.loads(config.read_text())["shell_environment_policy"]["set"][npm], str(custom))
+                self.cli("uninstall", "--claude", "--codex")
+                self.assertEqual(user.read_bytes(), own)
+                for path in defaults.values():
+                    self.assertFalse(os.path.lexists(path), path)
+                self.assertEqual((ca.exists(), (self.home / ".claude/ddl-env.json").exists()), (False, False))
+                for rt in RUNTIMES.values():
+                    self.assertFalse(os.path.lexists(self.home / rt["home"] / "hooks" / DOOR))
+                if edited:
+                    self.assertEqual(custom.read_bytes(), own)
+                    self.assertEqual(self.read_settings("claude"), {
+                        "env": {npm: str(custom), "PIP_CERT": "/opt/mine.pem"},
+                        "sandbox": {"filesystem": {"allowRead": ["/opt/mine"]}, "network": {"allowedDomains": [domain]}}})
+                    remaining = tomllib.loads(config.read_text())
+                    self.assertEqual(remaining["shell_environment_policy"]["set"][npm], str(custom))
+                    self.assertNotIn("default_permissions", remaining)
+                    self.assertNotIn("ddl", remaining.get("permissions", {}))
+                    self.assertEqual(remaining["features"], {"multi_agent": True})
+                    self.cli("install", "--claude")
+                    restored = self.read_settings("claude")
+                    self.assertIs(restored["sandbox"]["enabled"], True)
+                    self.assertTrue(restored["sandbox"]["filesystem"]["denyRead"])
+                    self.assertEqual(restored["sandbox"]["network"]["allowedDomains"], network["allowedDomains"])
+                    self.assertEqual(restored["env"][npm], str(custom))
+                    self.cli("uninstall", "--claude")
+                    personal = self.read_settings("claude")
+                    explicit = ["registry.example.test"]
+                    personal["sandbox"]["network"]["allowedDomains"] = explicit
+                    self.write_settings("claude", personal)
+                    self.cli("install", "--claude")
+                    self.assertEqual(self.read_settings("claude")["sandbox"]["network"]["allowedDomains"], explicit)
+                    self.cli("uninstall", "--claude")
+                else:
+                    self.assertFalse(self.settings_path("claude").exists())
+                    self.assertEqual(config.read_text(), original)
+        base = 'approval_policy = "on-request"  # mine\n'
+        with self.subTest(edit="all DDL blocks removed"):
+            config = self.codex_file("config.toml", base)
+            self.cli("install", "--codex")
+            self.assertEqual(tomllib.loads(config.read_text())["default_permissions"], "ddl")
+            config.write_text(base)
+            self.cli("install", "--codex")
+            self.assertEqual(config.read_text(), base)
+            self.cli("uninstall", "--codex")
+            self.assertEqual(config.read_text(), base)
+        with self.subTest(edit="personal settings inside DDL blocks after opting in again"):
+            self.cli("install", "--codex")
+            self.assertEqual(tomllib.loads(config.read_text())["default_permissions"], "ddl")
+            selector = 'default_permissions = "ddl"'
+            end = "# DDL sandbox: end environment"
+            text = config.read_text().replace(selector, selector + '\nmodel = "mine"')
+            config.write_text(text.replace(end, '[projects.example]\ntrust_level = "trusted"\n' + end))
+            self.cli("uninstall", "--codex")
+            self.assertEqual(tomllib.loads(config.read_text()), {
+                **tomllib.loads(base), "model": "mine", "projects": {"example": {"trust_level": "trusted"}}})
+        with self.subTest(edit="an address added to the DDL profile"):
+            config = self.codex_file("config.toml", base)
+            self.cli("install", "--codex")
+            installed = config.read_text()
+            edited = installed.replace('"pypi.org" = "allow"', '"pypi.org" = "allow"\n"mine.example.test" = "allow"')
+            self.assertIn("mine.example.test", tomllib.loads(edited)["permissions"]["ddl"]["network"]["domains"])
+            self.assertIs(tomllib.loads(edited)["features"]["network_proxy"], True)  # stays with the profile that needs it
+            self.assertEqual(tomllib.loads(edited)["default_permissions"], "ddl")
+            config.write_text(edited)
+            out = self.cli("uninstall", "--codex", expected=1)
+            self.assertIn("default_permissions", out)
+            self.assertEqual(config.read_bytes(), edited.encode())
+            self.assertTrue((self.home / RUNTIMES["codex"]["gate"]).is_symlink())
+            self.assertIn("PreToolUse", self.read_settings("codex")["hooks"])
+            config.write_text(installed)
+            self.cli("uninstall", "--codex")
+            self.assertEqual(config.read_text(), base)
+        with self.subTest(edit="another shell variable"):
+            config = self.codex_file("config.toml", original)
+            self.cli("install", "--codex")
+            before = defaults["codex"].read_bytes()
+            installed = config.read_text()
+            env = tomllib.loads(installed)["shell_environment_policy"]["set"]
+            table = "[shell_environment_policy.set]"
+            config.write_text(installed.replace(table, table + '\nMY_SETTING = "mine"'))
+            self.cli("uninstall", "--codex")
+            remaining = tomllib.loads(config.read_text())["shell_environment_policy"]["set"]
+            self.assertEqual((remaining["MY_SETTING"], remaining[npm]), ("mine", env[npm]))
+            self.assertEqual(defaults["codex"].read_bytes(), before)
+            self.cli("install", "--codex")
+            restored = tomllib.loads(config.read_text())
+            self.assertEqual(restored["default_permissions"], "ddl")
+            profile = restored["permissions"]["ddl"]
+            self.assertIn("deny", profile["filesystem"].values())
+            self.assertEqual((profile["network"]["enabled"], restored["features"]["network_proxy"]), (True, True))
+            self.assertEqual(restored["shell_environment_policy"]["set"]["MY_SETTING"], "mine")
+            self.cli("uninstall", "--codex")
+        with self.subTest(edit="a folder trusted since, written inside the end mark of an earlier version's settings"):
+            earlier, ice = self.base / "earlier.toml", ROOT / ddl_setup.RUNTIMES["codex"]["ice"]
+            earlier.write_text(re.sub(r"(?m)^exclude = .*\n", "", ice.read_text(encoding="utf-8")), encoding="utf-8")
+            mark, trusted = "# DDL sandbox: end environment\n", '\n[projects."/x"]\ntrust_level = "trusted"\n'
+            # One who added a variable to those settings keeps them as they are, and is not told that the keys are hidden.
+            config = self.codex_file("config.toml", original)
+            for source in (earlier, ice):
+                change = self.in_home(ddl_setup.ice.plan, self.home / ".codex", source, {}, "install")[0]
+                config.write_text(change.data.replace(table, table + '\nMY_SETTING = "mine"') if source is earlier else change.data)
+            self.assertEqual((change.hides, change.check), (False, ["shell_environment_policy (its exclude lacks "
+                                                                    "GIT_CONFIG_COUNT, GIT_CONFIG_VALUE_*)"]))
+            kept = config.read_text()
+            for own, hides, says in ('["git_config_*"]', True, ""), ('["GIT_CONFIG_COUNT", "MINE"]', False, " (its exclude lacks GIT_CONFIG_VALUE_*)"):
+                config.write_text(kept.replace("ignore_default_excludes = false", "ignore_default_excludes = false\nexclude = " + own))
+                change = self.in_home(ddl_setup.ice.plan, self.home / ".codex", ice, {}, "doctor")[0]
+                self.assertEqual((change.hides, change.check), (hides, ["shell_environment_policy" + says]))
+            for action, wanted in (("install", ["GIT_CONFIG_COUNT", "GIT_CONFIG_VALUE_*"]), ("uninstall", None)):
+                config = self.codex_file("config.toml", original)
+                for source, now in ((earlier, "install"), (ice, action)):
+                    change = self.in_home(ddl_setup.ice.plan, self.home / ".codex", source, {}, now)[0]
+                    config.write_text(change.data.replace(mark, trusted + mark) if source is earlier else change.data)
+                have = tomllib.loads(config.read_text())
+                self.assertEqual(have.get("shell_environment_policy", {}).get("exclude"), wanted)
+                self.assertEqual(have["projects"]["/x"]["trust_level"], "trusted")
+        with self.subTest(edit="release age in the installed files"):
+            self.write_settings("claude", {"theme": "dark"})
+            config = self.codex_file("config.toml", original)
+            self.install()
+            changed = {path: path.read_bytes().replace(b"min-release-age=3", b"min-release-age=7")
+                       for path in defaults.values()}
+            for path, data in changed.items():
+                self.assertIn(b"min-release-age=7", data)
+                path.write_bytes(data)
+            if certificates:
+                changed[ca] = ca.read_bytes() + b"# mine\n"
+                ca.write_bytes(changed[ca])
+            self.cli("uninstall", "--claude", "--codex")
+            self.assertEqual({path: path.read_bytes() for path in changed}, changed)
+            self.install()
+            codex_env = tomllib.loads(config.read_text())["shell_environment_policy"]["set"]
+            for host, env in (("claude", self.read_settings("claude")["env"]), ("codex", codex_env)):
+                path = defaults[host]
+                self.assertIn(env[npm], (f"~/{path.relative_to(self.home)}", str(path), str(path.resolve())))
+                self.assertEqual(path.read_bytes(), changed[path])
+            if certificates:
+                self.assertEqual((ca.read_bytes(), self.read_settings("claude")["env"]["SSL_CERT_FILE"]), (changed[ca], str(ca)))
+
+    def test_doctor_names_conflicting_user_sandbox_settings_and_uninstall_keeps_them(self):
+        import tomllib
+        mine = {"sandbox": {"enabled": False}, "env": {"npm_config_min_release_age": "7"}}
+        profile = 'default_permissions = "mine"\n[permissions.mine]\nextends = ":workspace"\n'
+        shell = {"SSL_CERT_FILE": "/opt/mine.pem", "REQUESTS_CA_BUNDLE": "/opt/mine.pem"}
+        self.env.update(shell)  # settings would override it, and PIP_CERT the second one
+        for key, original in (("sandbox_mode", 'sandbox_mode = "read-only"  # mine\n'),
+                              ("default_permissions", profile),
+                              ("features.network_proxy (not on: no network)", "[features]\nnetwork_proxy = false  # mine\n"),
+                              ("permissions.ddl", '[permissions.ddl]\nextends = ":read-only"  # mine\n')):
+            with self.subTest(key=key):
+                self.write_settings("claude", mine)
+                config = self.codex_file("config.toml", original)
+                out = self.install()
+                hidden = key.startswith("features")  # the profile holds there, without its network
+                self.assertEqual((out.count("cannot read your keys"), out.count("settings of your own stay")), (hidden, 2 - hidden))
+                claude = self.read_settings("claude")
+                self.assertIs(claude["sandbox"]["enabled"], False)
+                self.assertEqual(claude["env"]["npm_config_min_release_age"], "7")
+                self.assertFalse({"SSL_CERT_FILE", "PIP_CERT"} & set(claude["env"]))
+                self.assertIn(original, config.read_text())
+                ours = tomllib.loads(config.read_text()).get("permissions", {}).get("ddl", {})
+                self.assertFalse(ours.get("network", {}).get("enabled"), "a network without the switch opens every address")
+                code, lines = self.doctor("--claude", "--codex")
+                self.assertEqual(code, 0, lines)
+                checks = [line for line in lines if "ICE: check" in line]
+                for setting in ("sandbox.enabled", key):
+                    self.assertTrue(any(setting in line for line in checks), lines)
+                self.cli("uninstall", "--claude", "--codex")
+                self.assertEqual(self.read_settings("claude"), mine)
+                self.assertEqual(config.read_text(), original)
+        with self.subTest(key="Windows itself"), mock.patch.object(ddl_setup.ice, "WINDOWS", True):
+            for host, rt in ddl_setup.RUNTIMES.items():  # with the settings in, Claude Code would not start there
+                settings = {"theme": "dark"}
+                change = self.in_home(ddl_setup.ice.plan, self.home / rt["home"], ROOT / rt["ice"], settings, "install")[0]
+                self.assertEqual((change.off, change.changed, settings), (True, False, {"theme": "dark"}), host)
+        with self.subTest(key="linked config.toml"):
+            original = 'model = "mine"  # keep this comment\n'
+            config = self.codex_file("config.toml", original)
+            target = self.base / "personal.toml"
+            config.rename(target)
+            config.symlink_to(target)
+            self.write_settings("claude", {"theme": "dark"})
+            for name in shell:
+                del self.env[name]
+            own_list, linked = self.base / "company.pem", self.home / ".claude/ddl-ca.pem"
+            own_list.write_text("the person's own\n")
+            linked.symlink_to(own_list)
+            self.install()
+            self.assertIs(self.read_settings("claude")["sandbox"]["enabled"], True)
+            self.assertFalse(set(ddl_setup.ice.CA_ENV) & set(self.read_settings("claude")["env"]))
+            self.assertEqual((os.readlink(config), target.read_text()), (str(target), original))
+            code, lines = self.doctor("--codex")
+            self.assertEqual(code, 0, lines)
+            self.assertTrue(any("ICE: check" in line for line in lines), lines)
+            self.cli("uninstall", "--claude", "--codex")
+            self.assertEqual((os.readlink(config), target.read_text()), (str(target), original))
+            self.assertEqual(self.read_settings("claude"), {"theme": "dark"})
+            self.assertEqual((os.readlink(linked), own_list.read_text()), (str(own_list), "the person's own\n"))
+
     def test_legacy_narrow_matchers_are_replaced_once(self):
         for runtime, rt in RUNTIMES.items():
             self.write_settings(runtime, {"hooks": {"PreToolUse": [
@@ -464,7 +802,7 @@ class SetupTest(unittest.TestCase):
                 self.assertEqual([(proc.returncode, proc.stderr) for proc in counts], [(0, "")] * 2)
                 late = '"kind":"late"' in (project / ".ddl/events.jsonl").read_text(encoding="utf-8")  # a line more tells of it
                 self.assertEqual((len(counts[0].stdout.splitlines()), counts[0].stdout), (4 + late, counts[1].stdout))
-                self.assertEqual(sorted(path.name for path in hooks.iterdir()), sorted(HOOK_FILES))  # no __pycache__
+                self.assertEqual(sorted(path.name for path in hooks.iterdir()), sorted((*HOOK_FILES, DOOR)))  # no __pycache__
                 transcript = self.base / (runtime + "-transcript.jsonl")
                 data = self.payload(runtime, nested, transcript, source="resume")
                 (project / "design.md").write_text("# Disposable project design\n")
@@ -600,7 +938,7 @@ class SetupTest(unittest.TestCase):
         for runtime, rt in RUNTIMES.items():
             for kind, count in (("skills", len(ddl_setup.SKILLS)), ("hooks", len(HOOK_FILES))):
                 with self.subTest(runtime=runtime, kind=kind):
-                    entries = list((self.home / rt["home"] / kind).iterdir())
+                    entries = [entry for entry in (self.home / rt["home"] / kind).iterdir() if entry.name != DOOR]
                     self.assertEqual((len(entries), all(entry.is_symlink() for entry in entries)), (count, True), entries)
         # A second install writes nothing there, and doctor holds each copy against dist/.
         code, out = self.run_main("install", "--claude", "--codex")
@@ -797,14 +1135,94 @@ class SetupTest(unittest.TestCase):
         self.assertEqual((os.readlink(placed["explorer"]), own.read_text(), custom.read_text(), placed["worker"].exists()),
                          (str(own), 'name = "the user\'s own"\n', 'name = "custom"\n', False))
 
+    def test_an_update_that_no_listed_key_signed_is_refused_and_the_installed_version_stays(self):
+        """Both ways an update comes in, `git pull` and the update word, ask the list the clone already holds."""
+        published, clone, me = self.base / "published", self.base / "clone", {"GIT_CONFIG_GLOBAL": os.devnull, "LANG": "en_US.UTF-8"}
+        for role, what in itertools.product(("AUTHOR", "COMMITTER"), (("NAME", "t"), ("EMAIL", "t@example.invalid"))):
+            me[f"GIT_{role}_{what[0]}"] = what[1]
+
+        def run(cwd, *words, expected=0):
+            proc = subprocess.run(words, cwd=cwd, env={**self.env, **me}, capture_output=True, text=True, timeout=60)
+            self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
+            return proc.stdout.strip()
+
+        def publish(version, key, listed, after="HEAD"):
+            run(published, "git", "reset", "-q", "--hard", after)
+            (published / "version").write_text(version)
+            kind, public = (self.base / f"{listed}.pub").read_text().split()[:2]
+            (published / "bin/signers").write_text(f'# who signs\n* namespaces="git" {kind} {public}\n')
+            (published / "bin/ddl_setup.py").write_text(  # an install that fails while a file `busy` lies beside it
+                "import pathlib, sys\nif pathlib.Path(__file__).with_name('busy').exists():\n    sys.exit(1)\n"
+                f"sys.path.insert(0, {str(ROOT / 'bin')!r})\nimport ddl_update\n"
+                "ddl_update.unfinished(pathlib.Path(__file__).parents[1], ended=('claude', 'codex'))\n")
+            run(published, "git", "add", "-A")
+            run(published, "git", "-c", "gpg.format=ssh", "-c", f"user.signingkey={self.base / key}", "commit", "-q", "-m",
+                version, *(["-S"] if key else []))
+            return run(published, "git", "rev-parse", "HEAD")
+
+        for key in ("usual", "another"):
+            run(self.base, "ssh-keygen", "-q", "-t", "ecdsa", "-N", "", "-f", key)
+        run(self.base, "git", "init", "-q", "-b", "main", "published")
+        run(published, "git", "commit", "-q", "--allow-empty", "-m", "start")
+        (published / "bin").mkdir()
+        installed = publish("v1", "usual", "usual")
+        run(self.base, "git", "clone", "-q", "published", "clone")
+        self.in_home(ddl_setup.updates.guard, clone, "install", ddl_setup.Report(False))
+        with mock.patch.dict(self.env, me):
+            for key, listed in (("", "usual"), ("another", "usual"), ("another", "another")):  # the last brings its own list
+                with self.subTest(key=key, listed=listed):
+                    publish("v2", key, listed, installed)
+                    run(clone, "git", "pull", "-q", expected=128)
+                    came, said = self.in_home(ddl_setup.updates.take_in, clone, "v1", ["claude", "codex"])
+                    self.assertEqual((came, said), (None, "Stopped: this update does not carry the usual signature. "
+                                                          "You stay on v1.\n"))
+                    self.assertEqual((run(clone, "git", "rev-parse", "HEAD"), (clone / "version").read_text()), (installed, "v1"))
+            publish("v2", "usual", "usual", installed)
+            words = mock.Mock(dry_run=False, claude=True, codex=True, project=None)
+            busy = clone / "bin/busy"
+            busy.touch()
+            with mock.patch.object(ddl_setup, "ROOT", clone):
+                update = lambda: self.in_home(ddl_setup.cmd_update, words, ddl_setup.Report(False))
+                self.assertEqual(update()[0], 1)
+                self.assertEqual((clone / "version").read_text(), "v2")
+                again = "No newer version. The last update was not installed to its end; that is done now.\n"
+                self.assertEqual(update(), (1, again))
+                busy.unlink()
+                self.assertEqual(update(), (0, again))
+                code, said = update()
+                self.assertEqual((code, said.partition(".")[0]), (0, "No newer version"))
+                self.assertNotIn("not installed", said)
+            # An install notes by itself, also after a `git pull`, for which host it did not end; an uninstall forgets the host.
+            left = lambda **words: self.in_home(ddl_setup.updates.unfinished, clone, **words)[0]
+            hooks = self.codex_file("hooks.json", "{")
+            self.cli("install", "--claude", "--codex", "--checkout", str(clone), expected=1)
+            self.assertEqual(left(), {"codex"})
+            self.cli("install", "--claude", "--codex", "--checkout", str(clone), "--dry-run", expected=1)
+            hooks.unlink()
+            self.cli("install", "--codex", "--checkout", str(clone))
+            self.assertEqual(left(), set())
+            own = self.home / ".claude/skills/turn"  # a file of the person's in the place of a link
+            own.unlink()
+            own.write_text("mine")
+            self.assertIn("not OK    ~/.claude/skills/turn exists",
+                          self.cli("install", "--claude", "--codex", "--checkout", str(clone)))
+            self.assertEqual(left(), {"claude"})
+            own.unlink()
+            self.cli("install", "--claude", "--checkout", str(clone))
+            self.assertEqual(left(), set())
+            words.claude = False
+            with mock.patch.object(ddl_setup.updates, "unfinished") as noted:
+                self.in_home(ddl_setup.cmd_uninstall, words, ddl_setup.Report(False))
+            noted.assert_called_once_with(ddl_setup.ROOT, ended=["codex"])
+
     def test_uninstall_from_a_checkout_without_dist_removes_the_agent_copies(self):
         self.install()
         placed, _, _ = self.agent_copies()
         checkout = self.base / "checkout"  # the sources uninstall reads, and no dist/
         for name in ("hosts", "protocol", "skills"):
             shutil.copytree(ROOT / name, checkout / name)
-        for name in ("bin/ddl_setup.py", "tools/build.py", "tools/field_notes.json",
-                     *(f"tools/{name}" for name in GATE_FILES)):
+        for name in ("bin/ddl_setup.py", "bin/ddl_permissions.py", "bin/ddl_update.py", "bin/ddl_copy.py", "tools/build.py", "tools/field_notes.json",
+                     *(f"tools/{name}" for name in (*GATE_FILES, DOOR, "ddl_ice.py"))):
             (checkout / name).parent.mkdir(exist_ok=True)
             shutil.copyfile(ROOT / name, checkout / name)
         proc = subprocess.run([sys.executable, "-I", str(checkout / "bin/ddl_setup.py"), "uninstall", "--claude", "--codex"],
@@ -1104,10 +1522,11 @@ class SetupTest(unittest.TestCase):
         return {str(path.relative_to(top)) for path in top.rglob("*") if path.is_dir()}
 
     def copied(self, *runtimes):
-        """The paths below a project that `install --project` writes for these hosts, without the instruction files."""
+        """Project copies exclude the instruction files and the settings used only at home."""
         trees = {"claude": (ROOT / "dist/claude/.claude", ".claude/"), "codex": (ROOT / "dist/codex", "")}
+        excluded = {".claude/CLAUDE.md", "AGENTS.md", ".claude/ice.json", ".codex/ice.toml"}
         return {below + path.relative_to(top).as_posix() for top, below in map(trees.get, runtimes or trees)
-                for path in top.rglob("*") if path.is_file()} - {".claude/CLAUDE.md", "AGENTS.md"}
+                for path in top.rglob("*") if path.is_file()} - excluded
 
     def test_uninstall_of_a_project_takes_out_every_untouched_copy_and_nothing_else(self):
         project, own = self.used_project()
@@ -1680,7 +2099,7 @@ class SetupTest(unittest.TestCase):
         self.write_settings("claude", {"env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "3"}, "attribution": {"pr": "by me"}})
         _, out = self.run_main("install", "--claude")
         self.assertIn(head + ", ".join([attribution[0], attribution[2]]) + "\n", out)
-        # Codex gets no such setting, and a project's copy reaches that project alone.
+        # This list covers the Claude Code fragment at home. A project's copy reaches that project alone.
         project, _ = self.used_project()
         for options in (["--codex"], ["--project", str(project)]):
             self.assertNotIn("reach every project", self.run_main("install", *options)[1])
@@ -2219,6 +2638,12 @@ class SetupTest(unittest.TestCase):
                     path.write_text(installed.replace("{", "{\n  " + entry + ",", 1))  # DDL's entries are in the file
                     self.assertIn("hooks", json.loads(path.read_text()))
                     before = path.read_bytes()
+                    expected = {path.name: before, "ddl-ice.json": path.with_name("ddl-ice.json").read_bytes(),
+                                "ddl-npmrc": path.with_name("ddl-npmrc").read_bytes()}
+                    if path.with_name("ddl-ca.pem").exists():  # Claude's on macOS
+                        expected["ddl-ca.pem"] = path.with_name("ddl-ca.pem").read_bytes()
+                    if runtime == "codex":
+                        expected["config.toml"] = path.with_name("config.toml").read_bytes()
                     reason = reasons.get(label, "it holds a number outside JSON's range")
                     line = f"not OK    {name} is not JSON that can be written back ({reason})"
                     for command, tail in (("install", "; fragment not merged"), ("uninstall", "; fragment not removed"),
@@ -2227,7 +2652,7 @@ class SetupTest(unittest.TestCase):
                         self.assertEqual(code, 1, out)
                         self.assertIn(line + tail + "\n", out)
                         self.assertEqual(path.read_bytes(), before, "the file is left exactly as it was")
-                        self.assertEqual(sorted(found.name for found in path.parent.iterdir() if found.is_file()), [path.name])
+                        self.assertEqual({p.name: p.read_bytes() for p in path.parent.iterdir() if p.is_file()}, expected)
                     code, lines = self.doctor("--" + runtime)
                     self.assertEqual(code, 1, lines)
                     self.assertEqual([found for found in lines if found.startswith("not OK")], [line])
@@ -3653,6 +4078,7 @@ class SetupTest(unittest.TestCase):
                 self.assertTrue(line.startswith("FAILED: ") and expected in line, line)
                 self.assertTrue(line.endswith("; on a busy machine, run doctor again when it is quieter"), line)
 
+    @made_once.needs_priority
     def test_the_processes_doctor_tests_the_gate_with_make_way_for_the_hooks(self):
         """Stand-ins for the gate and its examples note their own niceness and that of a program they start."""
         root, own = self.base / "installed", os.nice(0)
@@ -3704,6 +4130,14 @@ class SetupTest(unittest.TestCase):
                                             "--rules"])
             self.assertEqual((cwd, existed), (ddl_setup.ROOT, True))
             self.assertFalse(os.path.exists(store))  # a disposable mandate store, gone afterwards
+
+        def stopped(command, **options):  # nothing on standard output: the reason it wrote on standard error is said
+            os.write(options["stderr"], "Waiting for the rules check of /x\nNo module named 'x'\n\n".encode())
+            return subprocess.CompletedProcess(command, 2, "", None)
+        with mock.patch.object(ddl_setup.subprocess, "run", stopped), \
+                contextlib.redirect_stderr(io.StringIO()) as told:
+            self.assertEqual(ddl_setup.gate_rules(), (False, "FAILED: No module named 'x', exit 2"))
+        self.assertEqual(told.getvalue().splitlines()[:2], ["Waiting for the rules check of /x", "No module named 'x'"])
         late = subprocess.TimeoutExpired(["python3"], ddl_setup.RULES_SECONDS)
         with mock.patch.object(ddl_setup.subprocess, "run", side_effect=late):
             passed, line = ddl_setup.gate_rules()
@@ -3874,6 +4308,193 @@ UNAUDITED_RULES = [
     ("Bash(curl " + "x" * 4000 + ")", "that is longer than the audit reads"),
     ("Bash(" + ";".join(f"*q* {number}" for number in range(9)) + ")", "that spells more wildcard programs than the audit follows"),
 ]
+
+
+class KeptCopyTest(unittest.TestCase):
+    """In DDL's own source repository the hosts run a copy of GitHub's `main` that no conversation can write (bin/ddl_copy.py)."""
+    setUp, in_home = SetupTest.setUp, SetupTest.in_home
+
+    def run_it(self, *words, cwd=None, given=None, expected=0):
+        done = subprocess.run([str(word) for word in words], env=self.env, cwd=cwd or self.base, input=given, capture_output=True,
+                              text=True, timeout=600)
+        self.assertEqual(done.returncode, expected, done.stdout + done.stderr)
+        return (done.stdout + done.stderr).strip()
+
+    def merge(self, rel, change):
+        """One more commit of `main` on the stand-in for GitHub: the file `rel` as `change` makes it."""
+        path = self.github / rel
+        path.write_text(change(path.read_text(encoding="utf-8")), encoding="utf-8")
+        self.run_it("git", "commit", "-q", "-am", "change " + rel, cwd=self.github)
+        return self.run_it("git", "rev-parse", "HEAD", cwd=self.github)
+
+    def hook(self, host, event, **call):
+        """The installed hook's answer, as the host starts it."""
+        script = self.home / RUNTIMES[host]["home"] / "hooks/ddl_gate.py"
+        return self.run_it(sys.executable, script, event, "--runtime", host, given=json.dumps(
+            {"session_id": "s", "cwd": str(self.clone), "hook_event_name": event, **call}))
+
+    def in_use(self, wanted, seconds=90):
+        """The commit in use, once it is `wanted` or the time is up."""
+        until = time.time() + seconds
+        while (found := os.readlink(self.folder / "current")) != wanted and time.time() < until:
+            time.sleep(0.2)
+        return found
+
+    def test_only_what_is_in_main_on_github_becomes_the_gate_and_a_bad_version_is_left_by_one_word(self):
+        self.github, self.clone, self.folder = self.base / "someone/source.git", self.base / "clone", self.grants / "source"
+        for name in ("bin", "hosts", "protocol", "skills", "tools"):
+            shutil.copytree(ROOT / name, self.github / name, ignore=shutil.ignore_patterns("__pycache__"))
+        for name, text in ((".public-edition/edition.json", "{}"), (".gitignore", "/dist/\n/.ddl/\n__pycache__/\n"),
+                           ("design.md", "# Experience\n"), (".claude/CLAUDE.md", "→ DDL-PROTOCOL\n")):
+            (self.github / name).parent.mkdir(exist_ok=True)
+            (self.github / name).write_text(text, encoding="utf-8")
+        (self.home / ".gitconfig").write_text(f'[user]\n\tname = t\n\temail = t@example.invalid\n[url "{self.base}/"]\n'
+                                              "\tinsteadOf = https://github.com/\n", encoding="utf-8")
+        self.run_it("git", "init", "-q", "-b", "main", cwd=self.github)
+        self.run_it("git", "add", "design.md", cwd=self.github)
+        self.run_it("git", "commit", "-q", "-m", "before there were copies", cwd=self.github)
+        before = self.run_it("git", "rev-parse", "HEAD", cwd=self.github)
+        self.run_it("git", "add", ".", cwd=self.github)
+        self.run_it("git", "commit", "-q", "-m", "first", cwd=self.github)
+        first = self.run_it("git", "rev-parse", "HEAD", cwd=self.github)
+        self.run_it("git", "clone", "-q", self.github, self.clone)
+        # What a conversation left in the clone, committed there or not, is not what the hosts get.
+        (self.clone / "tools/ddl_gate_core.py").write_text("raise SystemExit('planted')\n", encoding="utf-8")
+        self.run_it("git", "commit", "-q", "-am", "planted", cwd=self.clone)
+        setup = (sys.executable, "-I", self.clone / "bin/ddl_setup.py")
+        self.run_it(*setup, "install", "--claude", "--codex", "--follow", "someone/source")
+        links = {host: self.home / rt["home"] / "hooks/ddl_gate_core.py" for host, rt in RUNTIMES.items()}
+        straight = {host: str(self.folder / "current" / rt["dist"] / "hooks/ddl_gate_core.py") for host, rt in RUNTIMES.items()}
+        self.assertEqual({host: os.readlink(link) for host, link in links.items()}, straight)
+        self.assertEqual(os.readlink(self.home / ".claude/skills/turn"), str(self.folder / "current/dist/claude/.claude/skills/turn"))
+        self.assertEqual(self.in_use(first), first)
+        for host, link in links.items():
+            self.assertNotIn("planted", link.read_text(encoding="utf-8"))
+            self.assertTrue(first.startswith(link.with_name("VERSION").read_text(encoding="utf-8").strip()))
+        # A link that gets there by way of another folder breaks when that folder goes: the next install, which names no
+        # repository any more, leads it straight.
+        (self.base / "by way").symlink_to(self.folder / "current")
+        links["claude"].unlink()
+        links["claude"].symlink_to(self.base / "by way" / RUNTIMES["claude"]["dist"] / "hooks/ddl_gate_core.py")
+        self.run_it(*setup, "install", "--claude", "--codex")
+        self.assertEqual({host: os.readlink(link) for host, link in links.items()}, straight)
+
+        merged = {"tool_name": "Bash", "tool_input": {"command": "gh pr merge 5 --merge"}, "tool_response": {"stdout": ""}}
+        second = self.merge("tools/field_notes.json", lambda text: text + "\n")
+        self.hook("claude", "user-prompt-submit", prompt="hello")
+        self.assertEqual(self.in_use(second), second, "a prompt looks for a newer main")
+        third = self.merge("tools/field_notes.json", lambda text: text + "\n")
+        self.hook("codex", "user-prompt-submit", prompt="hello")
+        self.assertEqual(self.in_use(third, 3), second, "but not at every prompt")
+        self.hook("codex", "post-tool-use", **merged)
+        self.assertEqual(self.in_use(third), third, "a merge is taken in at once")
+        self.assertEqual({host: os.readlink(link) for host, link in links.items()}, straight)
+
+        # In a project that is not DDL's own, nothing is looked for, whatever is typed there.
+        (self.folder / "looked").unlink()
+        self.hook("claude", "user-prompt-submit", prompt="hello", cwd=str(self.base))
+        self.hook("claude", "post-tool-use", cwd=str(self.base), **merged)
+        self.assertFalse((self.folder / "looked").exists())
+
+        # DDL's own Rollback takes the hosts to the version it went to, once it did, and they stay there until main moves on.
+        tool, said = self.folder / "current/bin/ddl_copy.py", lambda: json.loads((self.folder / "said.json").read_text())
+        back = {"tool_name": "Bash", "tool_input": {"command": "python3 tools/build.py --back"}}
+        went = f"built claude, codex from {first[:12]}, the version before {third[:12]} (101 files)"
+        self.hook("claude", "pre-tool-use", **back)
+        self.hook("claude", "post-tool-use", tool_response={"stdout": "", "stderr": "stopped: dist is unchanged."}, **back)
+        self.hook("claude", "post-tool-use", tool_response={"stdout": went}, cwd=str(self.base), **back)
+        self.assertEqual(self.in_use(first, 2), third, "it stopped, or it is another project's")
+        self.hook("claude", "post-tool-use", tool_response={"stdout": went}, **back)
+        self.assertEqual(self.in_use(first), first, "the very version, not the one the hosts ran before")
+        self.assertRegex(self.run_it(sys.executable, tool, "renew"), f"stay on DDL {first[:8]}, .* it was left, and stays out")
+        self.assertEqual(self.in_use(first, 0), first)
+        # What was delivered in a Card's branch, the hosts never ran: leaving it changes nothing for them. Where the
+        # version before was one, they leave the merged one for the main before it. Neither goes to a DDL without copies.
+        unmerged = "0" * 12
+        self.assertIn(f"do not run {unmerged[:8]}, and stay on {first[:8]}",
+                      self.run_it(sys.executable, tool, "back", third[:12], unmerged, expected=1))
+        fourth = self.merge("tools/field_notes.json", lambda text: text + "\n")
+        self.assertEqual(self.run_it(sys.executable, tool, "renew"), f"Claude and Codex run DDL {fourth[:8]} now.")
+        # A version merged on GitHub that this Mac did not take in yet stays out once it was left.
+        fifth = self.merge("tools/field_notes.json", lambda text: text + "\n")
+        self.assertIn(f"stay on {fourth[:8]}", self.run_it(sys.executable, tool, "back", fourth[:12], fifth[:12], expected=1))
+        self.assertRegex(self.run_it(sys.executable, tool, "renew"), f"stay on DDL {fourth[:8]}, .* it was left, and stays out")
+        self.assertEqual(self.in_use(fourth, 0), fourth)
+        # One left when GitHub had it merged, with another merge above it, and this Mac had taken in neither: both stay out,
+        # also where a second one was left before the next look.
+        merged = self.merge("tools/field_notes.json", lambda text: text + "\n")
+        above = self.merge("tools/field_notes.json", lambda text: text + "\n")
+        for one in (merged, "0" * 12):
+            self.run_it(sys.executable, tool, "back", fourth[:12], one[:12], expected=1)
+        for _ in range(2):
+            self.assertRegex(self.run_it(sys.executable, tool, "renew"), f"stay on DDL {fourth[:8]}, .* it was left, and stays out")
+        self.assertEqual(self.in_use(fourth, 0), fourth)
+        # One left while it was in a Card's branch comes in with the merge that corrected it.
+        self.run_it("git", "switch", "-q", "-c", "card", cwd=self.github)
+        unmerged = self.merge("tools/field_notes.json", lambda text: text + "\n")
+        self.run_it(sys.executable, tool, "back", fourth[:12], unmerged[:12], expected=1)
+        corrected = self.merge("tools/field_notes.json", lambda text: text + "\n")
+        self.run_it("git", "switch", "-q", "main", cwd=self.github)
+        later = str(int(time.time()) + 60) + " +0000"
+        self.run_it("env", "GIT_COMMITTER_DATE=" + later, "git", "merge", "-q", "--no-ff", "-m", "merge", corrected, cwd=self.github)
+        fourth = self.run_it("git", "rev-parse", "HEAD", cwd=self.github)
+        self.assertEqual(self.run_it(sys.executable, tool, "renew"), f"Claude and Codex run DDL {fourth[:8]} now.")
+        self.assertIn(f"They stay on {fourth[:8]}", self.run_it(sys.executable, tool, "back", before[:12], fourth[:12], expected=1))
+        unmerged, third = "0" * 12, above
+        if not ROOT_USER:
+            self.folder.chmod(0o500)  # as in a sandbox
+            self.assertEqual(self.run_it(sys.executable, tool, "back", unmerged, fourth[:12]),
+                             f"Claude and Codex go to DDL {third[:8]} once this call ends.")
+            self.folder.chmod(0o700)
+        self.assertEqual(self.in_use(fourth, 0), fourth)
+        self.assertEqual(self.run_it(sys.executable, tool, "back", unmerged, fourth[:12]), f"Claude and Codex run DDL {third[:8]} now.")
+        second = third
+
+        # A GitHub that does not answer is told too, until it does.
+        self.github.rename(self.base / "away")
+        self.run_it(sys.executable, tool, "renew", expected=1)
+        self.assertIn("fetch", said()["failed"]["why"])
+        (self.base / "away").rename(self.github)
+        self.run_it(sys.executable, tool, "renew")
+        self.assertIsNone(said()["failed"])
+
+        # A main whose gate does not run, or lets a push through, changes nothing, and the reason is kept.
+        core = (self.github / "tools/ddl_gate_core.py").read_text(encoding="utf-8")
+        for text, why in (("def broken(:\n", "gate"), (core + '\nHANDLERS["pre-tool-use"] = lambda *_: None\n',
+                                                      "lets an unseen push through")):
+            with self.subTest(why=why):
+                bad = self.merge("tools/ddl_gate_core.py", lambda _: text)
+                self.assertIn(why, self.run_it(sys.executable, tool, "renew", expected=1))
+                self.assertEqual(self.in_use(second, 0), second)
+                self.assertEqual(said()["failed"]["commit"], bad)
+                self.assertRegex(self.run_it(sys.executable, tool, "renew"), f"stay on DDL {second[:8]}, .*{bad[:8]}: gate: .*{why}"
+                                 if "push" in why else f"stay on DDL {second[:8]}, .*{bad[:8]}: gate: ", "not at every look")
+        # A failure that was the machine's is tried again later, and at once at an install, which goes on with what is there,
+        # but not with another repository's. What an ended build left behind is no copy.
+        shutil.copytree(self.folder / second, self.folder / bad, ignore=shutil.ignore_patterns(".checked"))
+        self.run_it(*setup, "install", "--claude", "--codex", "--follow", "someone/source")
+        self.run_it(*setup, "install", "--claude", "--codex", "--follow", "someone/else", expected=1)
+        self.assertEqual(said()["repository"], "someone/source")
+        self.assertEqual(self.in_use(second, 0), second)
+        (self.folder / "said.json").write_text(json.dumps(dict(said(), failed=dict(said()["failed"], at=0))))
+        self.run_it(sys.executable, tool, "renew", expected=1)
+        good = self.merge("tools/ddl_gate_core.py", lambda _: core)
+        self.assertEqual(self.run_it(sys.executable, tool, "renew"), f"Claude and Codex run DDL {good[:8]} now.")
+        self.assertIsNone(said()["failed"])
+        # A record that was lost does not take the copy in use away, and what is not DDL's stays.
+        (self.folder / "said.json").write_text("{}")
+        (self.folder / "mine").mkdir()
+        self.run_it(*setup, "install", "--claude", "--codex", "--follow", "someone/source")
+        self.assertEqual((self.in_use(good, 0), said()["current"]), (good, good))
+        # A main that was written over, not continued, is not taken in.
+        self.run_it("git", "reset", "-q", "--hard", first, cwd=self.github)
+        self.merge("tools/field_notes.json", lambda text: text + " ")
+        self.run_it(sys.executable, tool, "renew", expected=1)
+        self.assertEqual(self.in_use(good, 0), good)
+
+        self.run_it(*setup, "uninstall", "--claude", "--codex")
+        self.assertEqual([path.name for path in self.folder.iterdir()], ["mine"])
+        self.assertFalse(any(os.path.lexists(link) for link in links.values()))
 
 
 class ExitAuditReadersTest(unittest.TestCase):

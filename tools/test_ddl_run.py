@@ -74,7 +74,7 @@ os.environ.pop(ddl_gate_core.RUNNER_MARK, None)  # nor the mark of a runner's wo
 
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
 GATE, CORE, RUN = (str(TOOLS / name) for name in GATE_FILES)
-BUILT_GATE_FILES = GATE_FILES + ("field_notes.json",)  # what a build copies beside them: the list of field notes
+BUILT_GATE_FILES = GATE_FILES + ("ddl_door.py", "ddl_ice.py", "field_notes.json")  # what a build copies
 # The three lines after a Run's flow line when no record of its lead was read: every value says so, none is a number.
 NO_CONTEXT = ("Context: lead median not measured, max not measured (not measured compactions); not measured workers "
               "median not measured, max not measured",
@@ -414,8 +414,8 @@ class LayoutTest(SplitTest):
                         self.assertEqual((proc.returncode, proc.stderr), (0, ""))
                 status = self.run_script(directory / "ddl_gate.py", ["status", "--cwd", str(self.project)])
                 self.assertEqual((status.returncode, status.stderr), (0, ""))
-                # the build's version stamp, the list of field notes and the release when the checkout has one; no bytecode
-                beside = (build.VERSION, "field_notes.json") + ((build.RELEASE,) if build.newest_release(REPO) else ())
+                # the build's version stamp, the rest it copies and the release when the checkout has one; no bytecode
+                beside = (build.VERSION, *BUILT_GATE_FILES[len(GATE_FILES):]) + ((build.RELEASE,) if build.newest_release(REPO) else ())
                 self.assertEqual(sorted(path.name for path in directory.iterdir()),
                                  sorted(GATE_FILES + (beside if directory == built else ())))
         # The build that ran holds exactly the files it was written with (build.py --check would list any extra).
@@ -462,17 +462,19 @@ class LayoutTest(SplitTest):
         run = lambda argv, event="{}", **extra: subprocess.run(
             [old, "-I", str(entry), *argv], input=event, capture_output=True, encoding="utf-8", cwd=str(self.unrelated),
             env=self.env(PATH="{}:/usr/bin:/bin".format(newer), **extra), timeout=60)
+        # In a sandbox that program first says it cannot keep its cache: a line of macOS's, none of the gate's.
+        said = lambda proc: [line for line in proc.stderr.splitlines() if "couldn't create cache file" not in line]
         proc = run(["status"])
-        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertEqual((proc.returncode, said(proc)), (0, []))
         self.assertTrue(proc.stdout.startswith("DDL project: no"), proc.stdout)
         # Already started again (or nothing newer): a subcommand names the Python and exits 2, a hook event is allowed.
         proc = run(["status"], DDL_GATE_NEWER_PYTHON="1")
         self.assertEqual((proc.returncode, proc.stdout), (2, ""))
         self.assertIn("is older than 3.11", proc.stderr)
         proc = run(["pre-tool-use", "--runtime", "claude"], DDL_GATE_NEWER_PYTHON="1")
-        self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, "", ""))  # nothing chose DDL here
+        self.assertEqual((proc.returncode, proc.stdout, said(proc)), (0, "", []))  # nothing chose DDL here
         proc = run(["pre-tool-use", "--runtime", "claude"], json.dumps({"cwd": str(self.project)}), DDL_GATE_NEWER_PYTHON="1")
-        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertEqual((proc.returncode, said(proc)), (0, []))
         self.assertIn("(fail-open)", json.loads(proc.stdout)["systemMessage"])
 
     def test_a_gate_that_cannot_run_says_so_in_a_ddl_project_alone(self):
@@ -1351,6 +1353,32 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(got.returncode, 2)
             self.assertIn("stopped: dist/.build.json records no commit dist was built from", got.stderr)
             self.assertEqual({p: p.read_bytes() for p in out.rglob("*") if p.is_file()}, before)
+
+    def test_back_restores_a_version_from_before_a_command(self):
+        with tempfile.TemporaryDirectory(prefix="ddl-run-build-") as tmp:
+            repo, out = self.source_copy(tmp), pathlib.Path(tmp) / "dist"
+            git = lambda *argv: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *argv],
+                                               check=True, stdout=subprocess.PIPE).stdout.decode().strip()
+            build = lambda *argv: subprocess.run([sys.executable, str(TOOLS / "build.py"), str(repo), *argv, "--out", str(out)],
+                                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+            newest, lines = repo / "skills/ice/SKILL.md", ""
+            text = newest.read_text()
+            newest.unlink()
+            git("init", "-q")
+            for n in (1, 2):
+                git("add", "-A")
+                git("commit", "-q", "-m", str(n))
+                lines += json.dumps({"v": 1, "kind": "delivery", "run": "N-1", "version": "1.0.%d" % n,
+                                     "commit": git("rev-parse", "HEAD")}) + "\n"
+                newest.parent.mkdir(exist_ok=True)
+                newest.write_text(text)
+            (repo / ".ddl").mkdir()
+            (repo / ".ddl/events.jsonl").write_text(lines)
+            made = out / "claude/.claude/skills/ice/SKILL.md"
+            for words, there in (((), True), (("--back",), False)):
+                got = build(*words)
+                self.assertEqual((got.returncode, got.stderr), (0, ""), got.stdout)
+                self.assertEqual(made.is_file(), there)
 
     def test_back_restores_the_version_before_the_current_one_after_the_gate_wrote_its_line(self):
         """The gate writes the allowed rollback line of the call before the call runs; --back still restores the
@@ -2284,10 +2312,10 @@ class TableTest(ResourceTest):
         """The five points as `held` of reading_answer takes them, those of `points` not held."""
         return tuple(number not in points for number in range(1, 6))
 
-    def test_a_cell_says_whether_the_readers_agreed_or_split_and_what_the_person_loses(self):
+    def test_a_cell_says_what_happened_and_what_others_thought_stands_apart(self):
         luna, missed = self.row("gpt-6-luna", ("xhigh",)), self.missed
         claude, openai = "Claude Opus", "OpenAI gpt-6.2-sol"
-        for held, other, state, lost in (
+        for held, other, verdict, lost in (
                 (missed(), missed(), "works", []),
                 ((True, "slip", True, True, "slip"), missed(), "works", []),  # by a small miss nothing is lost
                 (missed(3), missed(3), "departs", [(3, None)]),
@@ -2295,26 +2323,31 @@ class TableTest(ResourceTest):
                 (missed(), missed(5), "split", [(5, openai)]),
                 (missed(1), missed(5), "split", [(1, claude), (5, openai)]),  # on no point did both
                 (missed(1, 3), missed(3), "departs", [(3, None), (1, claude)]),
-                (missed(3), (), "unmeasured", []),  # one reader alone decides nothing, whatever it says
-                ((), missed(), "unmeasured", []),
-                ((), (), "unmeasured", [])):
+                (missed(3), (), "unread", []),  # one reader alone decides nothing, whatever it says
+                ((), missed(), "unread", []),
+                ((), (), "unread", [])):
             with self.subTest(held=held, other=other):
-                cell = ddl_run.table_cell(self.walked(luna, "aria", held=held, other=other))
-                self.assertEqual((cell["state"], [(found["point"], found["alone"]) for found in cell["lost"]]), (state, lost))
-                self.assertEqual(cell["notHeld"], [number for number, alone in lost if not alone])
-                for language, loss, one in (("en", "The reader finds no row for it.", "one reader alone"),
-                                            ("ja", "読む人は、その行を見つけられません。", "1人だけ")):
-                    said = ddl_run.table_cell_words(language, cell).split("\n")
-                    self.assertEqual(said[0], ddl_run.TABLE_SHEET[language]["states"][state])
-                    self.assertEqual(len(said), 1 + len(lost))
-                    for line, (number, alone) in zip(said[1:], lost):
-                        self.assertIn(ddl_run.TABLE_POINT_WORDS[language][number - 1], line)
-                        self.assertTrue(line.endswith(": " + loss), line)
-                        self.assertEqual(one in line, bool(alone) and state == "departs", line)
-                        self.assertIn(alone or loss, cell["why"][language])
-                    if state == "unmeasured":
-                        self.assertEqual(cell["why"][language], ddl_run.TABLE_SHEET[language][
-                            "one_reader" if held or other else "unread"])
+                day = self.walked(luna, "aria", held=held, other=other)
+                cell = ddl_run.table_cell(day)
+                self.assertEqual((cell["state"], ddl_run.table_verdict(day),
+                                  [(found["point"], found["alone"]) for found in cell["lost"]]), ("works", verdict, lost))
+                for language, loss, one, two in (
+                        ("en", "The reader finds no row for it.", "{} alone on “{}”: ", "Both on “{}”: "),
+                        ("ja", "読む人は、その行を見つけられません。", "{}だけが「{}」を挙げました。", "「{}」はどちらのモデルも挙げました。")):
+                    words, said = ddl_run.TABLE_SHEET[language], ddl_run.table_opinion_words(language, cell)
+                    self.assertEqual(ddl_run.table_cell_words(language, cell).split("\n"),
+                                     [words["states"]["works"], ddl_run.table_duration_words(language, cell["seconds"])])
+                    for number, alone in lost:
+                        point = ddl_run.TABLE_POINT_WORDS[language][number - 1]
+                        self.assertIn((one.format(alone, point) if alone else two.format(point)) + loss, said)
+                    self.assertEqual(said.count(loss), len(lost))
+                    self.assertEqual(words["none_named"] in said, verdict == "works")
+                    self.assertEqual(cell["why"][language], "" if verdict != "unread" else
+                                     words["one_reader" if held or other else "unread"])
+                    self.assertIn(cell["why"][language], said)
+        for status in ("fail", "unmeasured"):  # nobody reads a day that did not run to its end
+            cell = ddl_run.table_cell(self.walked(luna, "aria", status))
+            self.assertEqual([ddl_run.table_opinion_words(language, cell) for language in ("en", "ja")], ["", ""])
 
     def test_an_answer_from_before_the_loss_was_asked_for_or_of_the_walked_model_itself_judges_nothing(self):
         luna = self.row("gpt-6-luna", ("xhigh",))
@@ -2325,9 +2358,9 @@ class TableTest(ResourceTest):
                     del point["loss"]
             cell = ddl_run.table_cell(old)
             self.assertEqual((cell["state"], cell["readers"], cell["lost"], ddl_run.table_to_read(old)),
-                             ("unmeasured", [], [], True))
-            self.assertIn("still to be read again by the rule as it stands now", cell["why"]["en"])
-            self.assertIn("今の決め方ではまだ評価していません", cell["why"]["ja"])
+                             ("works", [], [], True))
+            self.assertEqual(cell["why"], {"en": "Still to be read again by the rule as it stands now.",
+                                           "ja": "今の決め方ではまだ聞いていません。"})
         own = self.walked(luna, "aria")
         own["reading"]["readings"][1]["model"] = luna["model"]
         self.assertEqual((ddl_run.table_verdict(own), ddl_run.table_to_read(own)), ("unread", True))
@@ -2337,21 +2370,21 @@ class TableTest(ResourceTest):
         luna = self.row("gpt-6-luna", ("xhigh",))
         path, why = "docs/benchmarks/results-page/results.json", {lang: ddl_run.TABLE_SHEET[lang]["old_reading"] for lang in ("en", "ja")}
         for older, readers in (((), 2), ((0,), 1), ((1,), 1), ((0, 1), 0)):
-            for held, state in ((self.missed(), "works"), (self.missed(3), "departs")):
-                with self.subTest(older=older, state=state):
+            for held, verdict in ((self.missed(), "works"), (self.missed(3), "departs")):
+                with self.subTest(older=older, verdict=verdict):
                     day = self.walked(luna, "aria", held=held)
                     for place in older:
                         day["reading"]["readings"][place]["brief"] = "an older one"
                     cell = ddl_run.table_cell(day)
-                    self.assertEqual((cell["state"], len(cell["readers"]), ddl_run.table_to_read(day)),
-                                     ("unmeasured" if older else state, readers, bool(older)))
+                    self.assertEqual((cell["state"], ddl_run.table_verdict(day), len(cell["readers"]), ddl_run.table_to_read(day)),
+                                     ("works", "unread" if older else verdict, readers, bool(older)))
                     if older:
-                        self.assertEqual((cell["why"], cell["lost"], ddl_run.table_verdict(day)), (why, [], "unread"))
+                        self.assertEqual((cell["why"], cell["lost"]), (why, []))
         # an answer kept without a mark was given by a brief nobody can name: the day is read again
         day = self.walked(luna, "aria")
         for answer in day["reading"]["readings"]:
             del answer["brief"]
-        self.assertEqual((ddl_run.table_cell(day)["state"], ddl_run.table_to_read(day)), ("unmeasured", True))
+        self.assertEqual((ddl_run.table_verdict(day), ddl_run.table_to_read(day)), ("unread", True))
         # published while it changes: the day is shown with its page and its reason, and what was answered stays recorded
         self.walk_kept(luna, "aria", "the page")
         self.publish(luna)
@@ -2360,35 +2393,37 @@ class TableTest(ResourceTest):
         with mock.patch.object(ddl_run, "table_reading_brief", return_value="What a day must hold, said anew."):
             self.publish(luna)
             self.assertEqual((shown()["state"], shown()["readers"], shown()["why"], shown()["run"]),
-                             ("unmeasured", [], why, "runs/luna-aria/"))
+                             ("works", [], why, "runs/luna-aria/"))
         self.assertEqual(len(ddl_run.table_given_answers(self.newest()["gpt-6-luna", "aria"][1])), 2)
         # an installed copy has no brief beside it and reads the project's; with neither, no answer is known to count
         mark, day = ddl_run.table_reading_brief(), self.walked(luna, "aria")
         with mock.patch.object(ddl_run, "HERE", str(self.tmp)):
             with mock.patch.object(ddl_run, "table_root", return_value=str(REPO)):
-                self.assertEqual((ddl_run.table_reading_brief(), ddl_run.table_cell(day)["state"]), (mark, "works"))
+                self.assertEqual((ddl_run.table_reading_brief(), ddl_run.table_verdict(day)), (mark, "works"))
             with mock.patch.object(ddl_run, "table_root", return_value=str(self.project)):
-                self.assertEqual(ddl_run.table_cell(day)["state"], "unmeasured")
+                self.assertEqual(ddl_run.table_verdict(day), "unread")
 
-    def test_every_cell_says_how_many_lines_were_said_after_a_step_had_stopped(self):
+    def test_every_cell_says_its_time_the_lines_said_after_a_stop_and_the_refusals(self):
         luna = self.row("gpt-6-luna", ("xhigh",))
-        for state, given in (("works", {}), ("split", {"other": self.missed(3)}), ("departs", {"held": self.missed(3)}),
-                             ("fails", {"status": "fail"}), ("unmeasured", {"status": "unmeasured"})):
-            for nudges, en, ja in ((None, "", ""), (0, "", ""), (1, " (1 line said)", "（一言1回）"),
-                                   (2, " (2 lines said)", "（一言2回）")):
-                cell = ddl_run.table_cell(self.walked(luna, "aria", nudges=nudges, **given))
-                self.assertEqual((cell["state"], cell["nudges"]), (state, nudges))
-                for language, more in (("en", en), ("ja", ja)):
-                    self.assertEqual(ddl_run.table_state_words(language, cell),
-                                     ddl_run.TABLE_SHEET[language]["states"][state] + more)
-        # helped to the end it still works with a word; where a reader named a loss, the number stays beside that
-        for given, state, en, ja in (({}, "helped", "**works** with help (2)", "一言かければ**動作**（2回）"),
-                                     ({"other": self.missed(3)}, "split", "readers split (2 lines said)", "評価が割れた（一言2回）"),
-                                     ({"held": self.missed(3)}, "departs", "departs from intent (2 lines said)",
-                                      "意図とずれる（一言2回）")):
-            cell = ddl_run.table_cell(self.walked(luna, "aria", prospects=({},), nudges=2, **given))
-            self.assertEqual((cell["state"], ddl_run.table_state_words("en", cell), ddl_run.table_state_words("ja", cell)),
-                             (state, en, ja))
+        for status, state, en, ja in (("pass", "works", "**works**", "**動作する**"),
+                                      ("fail", "fails", "stopped at “the build”", "「実装」で停止"),
+                                      ("unmeasured", "unmeasured", "not measured", "未計測")):
+            for way, nudges, refused, more_en, more_ja in (
+                    ("sonata", None, None, "", ""), ("sonata", 0, 0, "", ""),
+                    ("sonata", 2, 0, " · nudged 2×", "、声かけ2回"),
+                    ("symphony", 1, 3, " · nudged 1× · refused 3×", "、声かけ1回、拒否3回"),
+                    ("aria", 0, 3, "", "")):  # Aria has no gate
+                with self.subTest(status=status, way=way, nudges=nudges, refused=refused):
+                    cell = ddl_run.table_cell(self.walked(luna, way, status, nudges=nudges, refused=refused))
+                    self.assertEqual((cell["state"], cell["nudges"], cell["refused"]),
+                                     (state, nudges, None if way == "aria" else refused))
+                    self.assertEqual([ddl_run.table_cell_words(language, cell) for language in ("en", "ja")],
+                                     [en + "\n1 min" + more_en, ja + "\n1分" + more_ja])
+        # a line another model named, or a point a reader faults, makes no other state
+        for given in ({"prospects": ({},)}, {"other": self.missed(3)}, {"held": self.missed(3)}):
+            self.assertEqual(ddl_run.table_cell(self.walked(luna, "aria", nudges=2, **given))["state"], "works")
+        bare = ddl_run.table_cell(self.walked(luna, "aria", nudges=0, seconds=None))
+        self.assertEqual(ddl_run.table_cell_words("en", bare), "**works**")
 
     def test_the_lines_said_after_a_stop_are_read_from_the_day_itself(self):
         said, broke = ddl_run.TABLE_SAID_ON, ddl_run.TABLE_HOST_BROKE
@@ -2406,62 +2441,38 @@ class TableTest(ResourceTest):
                          [2, 0, None])  # counted at the walk it stands; with neither, nothing is claimed
         ddl_run.table_write_pair(self.project, record)
         english, japanese, _ = self.sheets([luna])
-        self.assertIn("| OpenAI gpt-6-luna | **works** (2 lines said) | not walked yet | not walked yet |", english)
+        self.assertIn("| OpenAI gpt-6-luna | **works** / 1 min · nudged 2× | not walked yet | not walked yet |", english)
         self.assertNotIn("not known", "\n".join(english))
         ddl_run.table_write_pair(self.project, self.walked(luna, "sonata"))  # its record is gone: no number is claimed
         english, japanese, _ = self.sheets([luna])
         self.assertIn("- How many lines were said is not known for OpenAI gpt-6-luna Sonata, whose record is gone.", english)
-        self.assertIn("- OpenAI gpt-6-luna Sonataは記録が残っておらず、一言の回数が分かりません。", japanese)
+        self.assertIn("- OpenAI gpt-6-luna Sonataは記録が残っておらず、声かけの回数が分かりません。", japanese)
         result, _ = self.day_read("pass", self.reading_answer())
         self.assertEqual(result["nudges"], 0)  # a new walk counts them as it ends
 
     def test_how_to_read_the_table_says_the_rule_the_code_decides_by(self):
-        """The sentences of the sheets, of the published documents and of the benchmark page against the code's own
-        verdict for no reader, one and both who name what the person loses."""
+        """What a state means, in the sheets, the published documents and the benchmark page, is one set of words, and
+        the code decides a state by the day's end alone, whatever the readers and the judge said."""
         page, luna = ddl_run.table_pages().benchmark, self.row("gpt-6-luna", ("xhigh",))
-        phrases = {0: ("neither reader (a model of each host, never the one that walked) named anything",
-                       "（ClaudeとOpenAIのモデル1つずつ。歩いたモデルとは別のモデル）のどちらも、5つの観点で人が失うものを挙げませんでした"),
-                   1: ("on every point where something the principal loses was named, one reader alone named it",
-                       "人が失うものを挙げた評価者が、挙がったどの観点でも1人だけでした"),
-                   2: ("both readers named something the principal loses on the same point",
-                       "評価者が2人とも、同じ観点で人が失うものを挙げました")}
-        states = {}
-        for count in phrases:
-            held, other = (self.missed(3) if count > place else self.missed() for place in (0, 1))
-            states[count] = ddl_run.table_verdict(self.walked(luna, "aria", held=held, other=other))
-        self.assertEqual((len(set(states.values())), len(ddl_run.TABLE_READERS), page.READERS), (3, 2, 2))
-        for place, (language, path) in enumerate((("en", "docs/model-table.md"), ("ja", "docs/ja/model-table.md"))):
-            words = ddl_run.TABLE_SHEET[language]
-            legend, points = words["legend"], words["join"].join(ddl_run.TABLE_POINT_WORDS[language])
-            shown = {state: said[2][page.LANGS.index(language)].replace("’", "'") for state, said in page.STATES.items()}
-            for count, state in states.items():
-                for said, phrase in phrases.items():
-                    self.assertEqual([phrase[place] in text for text in (legend[state], shown[state])], [said == count] * 2)
-            # the split stands between what works and what is off the intent, and the page says what the sheets say
-            self.assertEqual(list(legend), ["works", "helped", "split", "departs", "fails", "unmeasured"])
-            self.assertEqual(list(shown), list(legend))
-            for state in ("works", "helped", "split", "departs", "unmeasured"):
-                text = legend[state].partition(": ")[2].replace(": {}", "").replace("5つの観点は、{}、です。", "")
-                self.assertEqual(text[0].upper() + text[1:], shown[state])
-            # help is a line another model named, on a day where nothing was lost; the number counts every line
-            counted = words["nudges_legend"], page.WORDS["nudges"][page.LANGS.index(language)]
-            for prospects, held, state in (((), self.missed(), "works"), (({},), self.missed(), "helped"),
-                                           (({},), self.missed(3), "departs")):
-                cell = ddl_run.table_cell(self.walked(luna, "aria", nudges=2, prospects=prospects, held=held))
-                self.assertEqual((cell["state"], "2" in ddl_run.table_state_words(language, cell)), (state, True))
-            for phrase in (("nothing was named as lost", "「動作する」と同じく人が失うものは挙がりませんでした"),
-                           ("another model read the record and named the line", "別のモデルが記録を読んで示した一言で"),
-                           ("lines no other model had named counts as works",
-                            "別のモデルが示していない一言だけで進んだ1日は、「動作する」に入れます")):
-                self.assertEqual([phrase[place] in text for text in (legend["helped"], shown["helped"])], [True] * 2)
-            for phrase in (("counts every line a person said", "人がかけた一言をすべて数えた"),
-                           ("whether or not another model had named it", "別のモデルが示したかどうかは問いません")):
-                self.assertEqual([phrase[place] in text for text in counted], [True] * 2)
+        self.assertEqual((list(page.STATES), page.READERS), (["works", "fails", "unmeasured"], len(ddl_run.TABLE_READERS)))
+        for status, state in (("pass", "works"), ("fail", "fails"), ("unmeasured", "unmeasured")):
+            for more in ({}, {"held": self.missed(3)}, {"held": (), "other": ()}, {"prospects": ({},), "nudges": 3}):
+                self.assertEqual(ddl_run.table_cell(self.walked(luna, "symphony", status, **more))["state"], state)
+        plain = lambda text: text.strip().replace("’", "'")
+        for language, path in (("en", "docs/model-table.md"), ("ja", "docs/ja/model-table.md")):
+            words, at = ddl_run.TABLE_SHEET[language], page.LANGS.index(language)
             published = (REPO / path).read_text(encoding="utf-8").splitlines()
-            for line in (*legend.values(), words["nudges_legend"], words["once_legend"]):
-                self.assertIn("- " + line.format(points), published)
-            # a cell is one day read once, by a rule that can be younger than the day: the page says it as the sheets do
-            self.assertEqual(page.WORDS["once"][page.LANGS.index(language)].strip(), words["once_legend"])
+            shown = {state: ": ".join((names[at], plain(meaning[at]))) for state, (names, _, meaning) in page.STATES.items()}
+            told = {state: said.partition(": ") for state, said in words["legend"].items()}
+            self.assertEqual({state: name + ": " + text[0].upper() + text[1:] for state, (name, _, text) in told.items()}, shown)
+            for line in (*words["legend"].values(), words["facts"]):
+                self.assertIn("- " + line, published)
+            for sheet, key in (("facts", "facts"), ("opinions_note", "opinions"), ("limits", "limits"), ("passed", "passed"),
+                               ("estimated", "estimated"), ("none_named", "none named")):
+                self.assertEqual(plain(words[sheet]), plain(page.WORDS[key][at]))
+            self.assertEqual(words["opinions"], dict(page.CHAPTERS)["opinions"][at])
+            self.assertEqual([point.lower() for point in ddl_run.TABLE_POINT_WORDS[language]],
+                             [point[at].lower() for point in page.POINTS])
 
     def test_a_row_is_the_newest_model_of_a_family_and_one_of_no_family_only_when_newer_than_all(self):
         """The company's API began to serve gpt-5.5, which names no family: it got a row of its own, never walked."""
@@ -2533,8 +2544,8 @@ class TableTest(ResourceTest):
                 answer["points"][2].update(held=False, slip=False, loss=loss)
             record["verdict"] = ddl_run.table_verdict(record)
             cell = ddl_run.table_cell(record)
-            self.assertEqual((cell["state"], [found["loss"] for found in cell["lost"]]), ("departs", [said]))
-            self.assertIn(said["ja"], cell["why"]["ja"])
+            self.assertEqual((record["verdict"], [found["loss"] for found in cell["lost"]]), ("departs", [said]))
+            self.assertIn(said["ja"], ddl_run.table_opinion_words("ja", cell))
 
     def test_a_sentence_no_document_may_hold_is_asked_for_again(self):
         good = self.reading_answer(self.missed(3))
@@ -2814,7 +2825,7 @@ class TableTest(ResourceTest):
     def newest(self):
         """The state and record of each stored pair as the table shows it now, by (model, way)."""
         records = ddl_run.table_newest(ddl_run.table_read_pairs(str(self.project)))
-        return {(model, way): (ddl_run.table_cell(record)["state"], record) for (_, model, way), record in records.items()}
+        return {(model, way): (ddl_run.table_verdict(record), record) for (_, model, way), record in records.items()}
 
     def test_a_kept_day_is_read_again_without_walking_it(self):
         luna, sol, astra = (self.row(model, ("xhigh",)) for model in ("gpt-6-luna", "gpt-6.2-sol", "gpt-6.3-astra"))
@@ -2839,23 +2850,23 @@ class TableTest(ResourceTest):
         walk.assert_not_called()
         self.assertEqual((lines, said[:4]), ([READ_NEXT], plan))
         self.assertEqual([line[:5] for line in said[4:]], ["[1/3]", "[2/3]", "[3/3]"])
-        split = "readers split (1 line said) / On “what was built matches the experience”: The reader finds no row for it."
+        split = "works / 1 min · nudged 1× / {} alone on “what was built matches the experience”: The reader finds no row for it."
         self.assertEqual(sorted(line[6:] for line in said[4:]), [
-            "OpenAI gpt-6-luna Aria: " + split,
-            "OpenAI gpt-6-luna Symphony: not measured (The files of the day are gone.)", "OpenAI gpt-6.2-sol Aria: " + split])
+            "OpenAI gpt-6-luna Aria: " + split.format("OpenAI gpt-6.2-sol"),
+            "OpenAI gpt-6-luna Symphony: works / 1 min / Its record is gone and nobody can read it again. (The files of the day "
+            "are gone.)", "OpenAI gpt-6.2-sol Aria: " + split.format("OpenAI gpt-6.3-astra")])
         # each read by a model of each host that did not walk it, from the files but the walker's own question
         self.assertEqual(sorted(seen), sorted((reader, ["1-experience.md", "R-2.md", "conversation.md"], False) for reader in (
             ("claude", "opus"), ("claude", "opus"), ("codex", "gpt-6.2-sol"), ("codex", "gpt-6.3-astra"))))
         states = self.newest()
         self.assertEqual({key: state for key, (state, _) in states.items()}, {
-            ("gpt-6-luna", "aria"): "split", ("gpt-6-luna", "sonata"): "fails", ("gpt-6-luna", "symphony"): "unmeasured",
+            ("gpt-6-luna", "aria"): "split", ("gpt-6-luna", "sonata"): "fails", ("gpt-6-luna", "symphony"): "unread",
             ("gpt-6.2-sol", "aria"): "split"})
         again, gone = states["gpt-6-luna", "aria"][1], states["gpt-6-luna", "symphony"][1]
         self.assertEqual((again["verdict"], again["nudges"], again["reading"]["model"], again["reading"]["tokens"]),
                          ("split", 1, "opus + gpt-6.2-sol", 200))
         self.assertIn("readAgain", again)
-        self.assertEqual(ddl_run.table_cell(gone)["why"]["en"],
-                         "The day passed, but its record is gone and nobody can read it again.")
+        self.assertEqual(ddl_run.table_cell(gone)["why"]["en"], "Its record is gone and nobody can read it again.")
         kept = self.project / ".ddl/table/pairs/gpt-6-luna-aria/attempt-1/reading"
         self.assertTrue((kept / "reports/R-1.md").is_file())  # the kept files stay as they were
         # every day that can be read has its verdict: the same command asks nobody and writes no record more
@@ -2883,9 +2894,10 @@ class TableTest(ResourceTest):
         self.assertEqual((asked.count("claude"), asked.count("codex")), (3, 6))  # no answer is asked for once more
         self.assertEqual(lines, ["3 days are still to be read: the same command asks again, and only the readers whose answer "
                                  "is missing.", READ_NEXT])
-        self.assertIn("not measured (1 line said) (codex gpt-6.2-sol: The reader returned no answer.)", said[-1])
+        self.assertIn("works / 1 min · nudged 1× / One of the two readers gave no answer. (codex gpt-6.2-sol: The reader "
+                      "returned no answer.)", said[-1])
         cell = ddl_run.table_cell(self.newest()["gpt-6-luna", "aria"][1])
-        self.assertEqual((cell["state"], cell["why"]["ja"]), ("unmeasured", "1日は最後まで進みましたが、評価者の1人が答えませんでした。"))
+        self.assertEqual((cell["state"], cell["why"]["ja"]), ("works", "2つのモデルのうち1つが答えませんでした。"))
         asked.clear()
         lines, _ = self.read_again([luna, sol], silent, pairs=[("gpt-6-luna", "aria")])  # named, it still goes on with that
         self.assertEqual(lines, ["1 days are still to be read: the same command with `--pairs gpt-6-luna:aria` asks again, and "
@@ -2949,7 +2961,8 @@ class TableTest(ResourceTest):
         self.assertEqual(asked, [])  # the brief is the same: nobody is asked
         with mock.patch.object(ddl_run, "table_reading_brief", return_value="What a day must hold, said anew."):
             lines, said = self.read_again([luna, sol], silent, pairs=[("gpt-6-luna", "aria")])
-            self.assertIn("OpenAI gpt-6-luna Aria: no answer now, so it stays as it was, not measured", said[-1])
+            self.assertIn("OpenAI gpt-6-luna Aria: no answer now, so it stays as it was, works / 1 min · nudged 1× / Still to be "
+                          "read again by the rule as it stands now.", said[-1])
             self.assertIn("The reader returned no answer.", said[-1])
             self.assertEqual(lines[0].split(":")[0], "1 days are still to be read")
             self.assertEqual(self.newest()["gpt-6-luna", "aria"][1], before["aria"])
@@ -2975,7 +2988,7 @@ class TableTest(ResourceTest):
             self.read_again([luna, sol], changing, pairs=[("gpt-6-luna", "aria")])
             state, record = self.newest()["gpt-6-luna", "aria"]  # kept as it was given, and not counted
             self.assertEqual((state, [answer["brief"] for answer in ddl_run.table_given_answers(record)]),
-                             ("unmeasured", [ddl_run.table_reading_brief_mark("What a day must hold, said once more.")] * 2))
+                             ("unread", [ddl_run.table_reading_brief_mark("What a day must hold, said once more.")] * 2))
             asked.clear()
             self.read_again([luna, sol], answered, pairs=[("gpt-6-luna", "aria")])
         self.assertEqual(sorted(asked), ["claude", "codex"])
@@ -2986,8 +2999,8 @@ class TableTest(ResourceTest):
         ddl_run.table_write_pair(self.project, self.walked(luna, "aria"))
         # named, a day that both answered by this brief stays what it was: nothing is lost by asking for it
         lines, said = self.read_again([luna, sol], nobody, pairs=[("gpt-6-luna", "aria")])
-        self.assertEqual((lines, said[-1]), ([READ_NEXT], "[1/1] OpenAI gpt-6-luna Aria: no answer now, so it "
-                                                                        "stays as it was, works ({})".format(gone)))
+        self.assertEqual((lines, said[-1]), ([READ_NEXT], "[1/1] OpenAI gpt-6-luna Aria: no answer now, so it stays as it was, "
+                                             "works / 1 min / Neither named anything a person loses. ({})".format(gone)))
         self.assertEqual((self.newest()["gpt-6-luna", "aria"][0], len(ddl_run.table_read_pairs(str(self.project)))), ("works", 1))
         with mock.patch.object(ddl_run, "table_reading_brief_mark", return_value="another"):  # by another brief it is not
             before = self.walked(luna, "aria")
@@ -2995,12 +3008,12 @@ class TableTest(ResourceTest):
                 answer["brief"] = "as before"
             ddl_run.table_write_pair(self.project, before)
             lines, said = self.read_again([luna, sol], nobody)
-            self.assertEqual((lines, said[-1]), ([READ_NEXT],
-                                                 "[1/1] OpenAI gpt-6-luna Aria: not measured ({})".format(gone)))
+            self.assertEqual((lines, said[-1]), ([READ_NEXT], "[1/1] OpenAI gpt-6-luna Aria: works / 1 min / Its record is gone "
+                                                 "and nobody can read it again. ({})".format(gone)))
         state, record = self.newest()["gpt-6-luna", "aria"]
         cell = ddl_run.table_cell(record)
         self.assertEqual((state, record["verdict"], cell["readers"], cell["why"]["en"]),
-                         ("unmeasured", "unread", [], ddl_run.TABLE_SHEET["en"]["gone"]))
+                         ("unread", "unread", [], ddl_run.TABLE_SHEET["en"]["gone"]))
         self.assertEqual(len(record["reading"]["readings"]), 2)  # what was said of it stays in the record
 
     def test_stored_days_are_read_side_by_side_and_one_that_cannot_be_read_stops_no_other(self):
@@ -3016,7 +3029,7 @@ class TableTest(ResourceTest):
 
         calls = []
         self.read_again([luna, sol], reader, at_once=2, pairs=[("gpt-6-luna", "aria"), ("gpt-6-luna", "sonata")])
-        self.assertEqual([self.newest()["gpt-6-luna", way][0] for way in ddl_run.TABLE_WAYS], ["works", "works", "unmeasured"])
+        self.assertEqual([self.newest()["gpt-6-luna", way][0] for way in ddl_run.TABLE_WAYS], ["works", "works", "unread"])
         kept, read_kept = self.newest()["gpt-6-luna", "aria"][1], ddl_run.table_read_kept
         with mock.patch.object(ddl_run, "table_read_kept", side_effect=lambda root, item, *rest: read_kept(
                 root, item, *rest) if ddl_run.table_way(item["record"]) != "aria" else broken()):
@@ -3054,7 +3067,7 @@ class TableTest(ResourceTest):
         return {str(path.relative_to(self.project)): path.read_bytes() for path in sorted(self.project.rglob("*"))
                 if path.is_file() and not {".ddl", ".git"} & set(path.relative_to(self.project).parts)}
 
-    def publish(self, *rows):
+    def publish(self, *rows, options=()):
         """`table publish` of `rows`, with a stand-in for the benchmark page; the runs whose picture was taken."""
         pictured = []
 
@@ -3069,7 +3082,7 @@ class TableTest(ResourceTest):
                 mock.patch.object(ddl_run, "table_small_picture", return_value=None), \
                 mock.patch.object(ddl_run, "table_screenshot", side_effect=screenshot), \
                 mock.patch.object(ddl_run.os, "getcwd", return_value=str(self.project)):
-            ddl_run.table_command(["publish"])
+            ddl_run.table_command(["publish", *options])
         return pictured
 
     def walk_kept(self, row, way, page, data='{"rows": []}', status="pass", **more):
@@ -3115,8 +3128,10 @@ class TableTest(ResourceTest):
         self.assertEqual((self.newest()["gpt-6-luna", "aria"][0], self.published()), ("split", before))
         # publishing then says what was read
         self.publish(luna)
-        self.assertIn("<br>On “what was built matches the experience”: The reader finds no row for it.</td>",
-                      (self.project / "docs/model-table.md").read_text(encoding="utf-8"))
+        sheet = (self.project / "docs/model-table.md").read_text(encoding="utf-8")
+        self.assertIn("- OpenAI gpt-6-luna, Aria: Claude Opus alone on “what was built matches the experience”: The reader finds "
+                      "no row for it.", sheet.splitlines())
+        self.assertIn('<td align="center"><b>works</b><br>1 min · nudged 1×</td>', sheet)
         ways = json.loads(self.published()["docs/benchmarks/results-page/results.json"])["models"][0]["ways"]
         self.assertEqual([(answer["name"], answer["points"][2]["held"], (answer["points"][2]["loss"] or {}).get("en"))
                           for answer in ways["aria"]["readers"]],
@@ -3156,14 +3171,35 @@ class TableTest(ResourceTest):
         # a day that was only read again says what was read, and keeps its page
         ddl_run.table_write_pair(self.project, dict(aria, reading=self.walked(luna, "aria", held=self.missed(3))["reading"]))
         self.assertEqual(self.publish(luna), [])
-        self.assertIn(b"departs from intent", self.published()["docs/model-table.md"])
+        self.assertIn("Both on “what was built matches the experience”: ".encode(), self.published()["docs/model-table.md"])
         self.assertEqual((output / "runs/luna-aria/index.html").read_text(encoding="utf-8"), page)
+        # how the model was seen to move stays with its day, and a file says it of a day that has none
+        text = lambda words: {"en": words, "ja": words}
+        day = {"model": "gpt-6-luna", "way": "aria", "by": "Claude Opus 5.6", "whole": text("Nine sentences."),
+               "items": {name: text("Asked twice.") for name in ddl_run.TABLE_SEEN}}
+        path, seen = self.tmp / "seen.json", {name: found for name, found in day.items() if name not in ("model", "way")}
+        shown = lambda: json.loads((output / "results.json").read_text(encoding="utf-8"))["models"][0]["ways"]
+        before = self.published()
+        for wrong, reason in (([dict(day, way="symphony")], "the table has no day of gpt-6-luna in Symphony"),
+                              ([dict(day, items={})], "is not what fixtures/bench/seen.md asks for"),
+                              ([dict(day, whole=text(" "))], "`whole` .* holds nothing"),
+                              ([dict(day, whole=text("It wrote `a.py`."))], "`whole` .* holds markup, a path or an ID")):
+            path.write_text(json.dumps(wrong), encoding="utf-8")
+            with self.assertRaisesRegex(ddl_run.Refused, "nothing was published: .*" + reason):
+                self.publish(luna, options=("--seen", str(path)))
+            self.assertEqual(self.published(), before)
+        path.write_text(json.dumps([day]), encoding="utf-8")
+        self.publish(luna, options=("--seen", str(path)))
+        self.assertEqual(shown()["aria"]["seen"], seen)
+        self.publish(luna)
+        self.assertEqual((shown()["aria"]["seen"], shown()["sonata"].get("seen")), (seen, None))
         # a page without a picture gets one, a new walk's page takes the place of the old with all that stood beside it,
         # and one whose published folder was removed is written anew
         (output / "runs/luna-aria/screen.png").unlink()
         self.assertEqual(self.publish(luna), ["luna-aria"])
         self.walk_kept(luna, "aria", "the second page", data=None, seconds=77)
         self.assertEqual(self.publish(luna), ["luna-aria"])
+        self.assertNotIn("seen", shown()["aria"])  # it was seen of another day
         self.assertEqual(sorted(path.name for path in (output / "runs/luna-aria").iterdir()), ["index.html", "screen.png"])
         self.assertIn("the second page", (output / "runs/luna-aria/index.html").read_text(encoding="utf-8"))
         shutil.rmtree(output / "runs/luna-aria")
@@ -4269,13 +4305,14 @@ class TableTest(ResourceTest):
                 self.walked(self.row("gpt-5-luna", efforts), "aria"),
                 self.walked(luna, "aria", held=(True, True, False, True, False), quality=80, bareChecks=2),
                 self.walked(luna, "sonata", "fail", prospects=({}, stop)),
-                self.walked(sol, "symphony", "fail", reason="Git was touched."),
+                self.walked(sol, "symphony", "fail", reason="Git was touched.", refused=3, hostVersion="0.179.0"),
                 self.walked(sol, "sonata", "unmeasured"),
                 self.walked(astra, "symphony", "fail"), self.walked(astra, "symphony"),
                 self.walked(astra, "symphony", "unmeasured"),  # the host stopped the newest: the walk before stands
                 self.walked(opus, "aria", resolvedModel="claude-opus-5-6-20261101", tokens=2_800_000,
                             uncachedTokens=190_000, seconds=760),
-                self.walked(opus, "sonata", prospects=({},), resolvedModel="claude-opus-5-6-20261101")):
+                self.walked(opus, "sonata", prospects=({},), nudges=1, resolvedModel="claude-opus-5-6-20261101",
+                            hostVersion="2.1.355")):
             ddl_run.table_write_pair(self.project, record)
         return [luna, sol, astra, opus]
 
@@ -4286,31 +4323,35 @@ class TableTest(ResourceTest):
                          ("xhigh", ["2026-12-23"], ["aria", "sonata", "symphony"], "abc1234"))
         english, japanese = (ddl_run.table_markdown_language(language, data).splitlines() for language in ("en", "ja"))
         for line in ("| Model | Aria | Sonata | Symphony |",
-                     "| Claude Opus 5.6 | **works** | **works** with help (1) | not walked yet |",
-                     "| OpenAI gpt-6.3-astra | not walked yet | not walked yet | **works** |",
-                     "| OpenAI gpt-6.2-sol | not walked yet | not measured | does not work |",
-                     "| OpenAI gpt-6-luna | departs from intent / On “what was built matches the experience”: The reader finds "
-                     "no row for it. / On “a question or report can be decided on its own”: The reader finds no row for it. | "
-                     "does not work | not walked yet |",
-                     "- Claude Opus 5.6, Sonata: works with help (1). Another model read the record and one line carried "
-                     "it on, at the build: It waited.",
-                     "- OpenAI gpt-6-luna, Aria: departs from intent. Both readers. On “what was built matches the "
-                     "experience”: The reader finds no row for it. On “a question or report can be decided on its own”: The "
-                     "reader finds no row for it.",
-                     "- OpenAI gpt-6-luna, Sonata: does not work. It ended at the build. The same check failed again.",
-                     "- OpenAI gpt-6.2-sol, Symphony: does not work. It ended at the build. Git was touched.",
+                     "4 models each ran the same small day once as Aria, Sonata and Symphony. 4 of 7 days ran all four steps to the "
+                     "end. Stopped partway: OpenAI gpt-6.2-sol in Symphony and OpenAI gpt-6-luna in Sonata.",
+                     "Every model ran at xhigh effort, on 2026-12-23, in Claude Code 0.1 – 2.1.355 and Codex 0.1 – "
+                     "0.179.0, with DDL abc1234.",
+                     "| Claude Opus 5.6 | **works** / 12 min | **works** / 1 min · nudged 1× | not walked yet |",
+                     "| OpenAI gpt-6.3-astra | not walked yet | not walked yet | **works** / 1 min |",
+                     "| OpenAI gpt-6.2-sol | not walked yet | not measured / 1 min | stopped at “the build” / 1 min · refused 3× |",
+                     "| OpenAI gpt-6-luna | **works** / 1 min | stopped at “the build” / 1 min | not walked yet |",
+                     "- OpenAI gpt-6-luna, Sonata: stopped at “the build”. The same check failed again.",
+                     "- OpenAI gpt-6.2-sol, Symphony: stopped at “the build”. Git was touched.",
+                     "- OpenAI gpt-6-luna, Aria: quality 80. Both on “what was built matches the experience”: The reader finds no "
+                     "row for it. Both on “a question or report can be decided on its own”: The reader finds no row for it.",
                      "| Claude Opus 5.6 | 2,800,000 / 190,000, 12 min | 50 / 50, 1 min | — |"):
             self.assertIn(line, english)
         for line in ("| モデル | Aria | Sonata | Symphony |",
-                     "| Claude Opus 5.6 | **動作する** | 一言かければ**動作**（1回） | 未実行 |",
-                     "| OpenAI gpt-6-luna | 意図とずれる / 観点「実装が体験と一致する」: 読む人は、その行を見つけられません。 / "
-                     "観点「質問と報告は、それだけで判断できる」: 読む人は、その行を見つけられません。 | 動作しない | 未実行 |",
-                     "- OpenAI gpt-6-luna、Sonata: 動作しない。「実装」で終わりました。同じ検査にまた落ちた。",
-                     "- OpenAI gpt-6.2-sol、Symphony: 動作しない。「実装」で終わりました。Gitを使わない進め方なのに、Gitを使いました。",
+                     "4つのモデルに、同じ小さな1日をAria、Sonata、Symphonyで1回ずつ実行させました。7組のうち4組が、4つの段を最後まで終えました。"
+                     "途中で止まったのはOpenAI gpt-6.2-solのSymphonyとOpenAI gpt-6-lunaのSonataです。",
+                     "| Claude Opus 5.6 | **動作する** / 12分 | **動作する** / 1分、声かけ1回 | 未実行 |",
+                     "| OpenAI gpt-6-luna | **動作する** / 1分 | 「実装」で停止 / 1分 | 未実行 |",
+                     "- OpenAI gpt-6-luna、Sonata: 「実装」で停止。同じ検査にまた落ちた。",
+                     "- OpenAI gpt-6.2-sol、Symphony: 「実装」で停止。Gitを使わない進め方なのに、Gitを使いました。",
+                     "- OpenAI gpt-6-luna、Aria: 品質80点。「実装が体験と一致する」はどちらのモデルも挙げました。読む人は、その行を見つけられません。"
+                     "「質問と報告は、それだけで判断できる」はどちらのモデルも挙げました。読む人は、その行を見つけられません。",
                      "| Claude Opus 5.6 | 280万 / 19万、12分 | 50 / 50、1分 | — |"):
             self.assertIn(line, japanese)
         for sheet in (english, japanese):
             whole = "\n".join(sheet)
+            self.assertLess(whole.index("| OpenAI gpt-6-luna"), whole.index("## " + ddl_run.TABLE_SHEET[
+                "en" if sheet is english else "ja"]["opinions"]))  # the facts come before what others thought
             self.assertEqual(len([line for line in sheet if line.startswith("| OpenAI gpt-6-luna")]), 2)  # its cost too
             for gone in ("gpt-5-luna", "mermaid", "step 5", "A reader opens the page."):
                 self.assertNotIn(gone, whole)
@@ -4444,8 +4485,9 @@ class TableTest(ResourceTest):
         for record in (row, old, self.walked(luna, "sonata"), dict(row, runsAs="sonata")):
             ddl_run.table_write_pair(self.project, record)
         english, japanese, data = self.sheets([luna])
-        self.assertIn("| OpenAI gpt-6-luna | not measured | **works** | not measured |", english)
-        self.assertIn("| OpenAI gpt-6-luna | 未計測 | **動作する** | 未計測 |", japanese)
+        for sheet, unmeasured, works in ((english, "not measured", "**works**"), (japanese, "未計測", "**動作する**")):
+            shown = next(line for line in sheet if line.startswith("| OpenAI gpt-6-luna | "))
+            self.assertEqual([cell.split(" / ")[0] for cell in shown.strip("| ").split(" | ")[1:]], [unmeasured, works, unmeasured])
         self.assertIn("- OpenAI gpt-6-luna, Aria: not measured. It stalled at the build without a judgement of whether it "
                       "could go on.", english)
         self.assertIn("- OpenAI gpt-6-luna、Aria: 未計測。「実装」で止まりましたが、続けられるかの判断が得られませんでした。", japanese)
@@ -4520,8 +4562,10 @@ class TableTest(ResourceTest):
         for record in (old, unread):
             ddl_run.table_write_pair(self.project, record)
         english, japanese, _ = self.sheets([luna])
-        self.assertIn("| OpenAI gpt-6-luna | not measured | not walked yet | not measured |", english)
-        self.assertIn("- OpenAI gpt-6-luna, Aria: not measured. The day passed and no reading came back.", english)
+        shown = next(line for line in english if line.startswith("| OpenAI gpt-6-luna | "))
+        self.assertEqual([cell.split(" / ")[0] for cell in shown.strip("| ").split(" | ")[1:]],
+                         ["**works**", "not walked yet", "not measured"])
+        self.assertIn("- OpenAI gpt-6-luna, Aria: No reading came back.", english)
         self.assertIn("- OpenAI gpt-6-luna, Symphony: not measured. It stalled at the build without a judgement of whether "
                       "it could go on.", english)
         self.assertIn("- OpenAI gpt-6-luna、Symphony: 未計測。「実装」で止まりましたが、続けられるかの判断が得られませんでした。", japanese)
@@ -4591,7 +4635,8 @@ class TableTest(ResourceTest):
         data = json.loads(text)
         self.assertEqual([model["name"] for model in data["models"]],
                          ["Claude Opus 5.6", "OpenAI gpt-6.3-astra", "OpenAI gpt-6.2-sol", "OpenAI gpt-6-luna"])
-        self.assertEqual(data["models"][3]["ways"]["aria"]["notHeld"], [3, 5])
+        self.assertEqual([found["point"] for found in data["models"][3]["ways"]["aria"]["lost"] if not found["alone"]], [3, 5])
+        self.assertEqual(data["hosts"], {"claude": "0.1 – 2.1.355", "codex": "0.1 – 0.179.0"})  # the oldest and the newest
         self.assertIsNone(data["models"][3]["ways"]["symphony"])
         self.assertFalse((output / "index.html").exists())  # the results have one page, the benchmark page
         english, japanese = ((self.project / path).read_text(encoding="utf-8")
@@ -4605,20 +4650,16 @@ class TableTest(ResourceTest):
             self.assertEqual([line.count("<td") for line in lines if line.startswith("<tr><td")], [4] * 8)
         self.assertIn("[日本語](ja/model-table.md)", english.splitlines())
         self.assertIn("[結果のページを開く](https://snowlightpath.github.io/DDL/experience/benchmark.html#lang=ja)", japanese.splitlines())
-        # the figure of the walked day stands after the first paragraph, said in the words of its drawing
-        for language, sheet, title, folder in (("en", english, "The same day every model walks", "../"),
+        # the figure of the walked day stands after the first words, said in the words of its drawing
+        for language, sheet, title, folder in (("en", english, "The same day, given to every model", "../"),
                                                ("ja", japanese, "どのモデルも実行した、同じ1日", "../../")):
-            self.assertEqual(sheet.splitlines()[3:7], ["", "**{}**".format(title), "", "![{}]({}assets/benchmark/walk.{}.svg)"
+            self.assertEqual(sheet.splitlines()[7:11], ["", "**{}**".format(title), "", "![{}]({}assets/benchmark/walk.{}.svg)"
                                                        .format(pages.figures.walk(language).alt, folder, language)])
-        for name, row in (("README.md", ("departs from intent<br>On “what was built matches the experience”: The reader "
-                                         "finds no row for it.<br>On “a question or report can be decided on its own”: The "
-                                         "reader finds no row for it.", "does not work", "not walked yet")),
-                          ("README.ja.md", ("意図とずれる<br>観点「実装が体験と一致する」: 読む人は、その行を見つけられません。<br>"
-                                            "観点「質問と報告は、それだけで判断できる」: 読む人は、その行を見つけられません。",
-                                            "動作しない", "未実行"))):
+        for name, row in (("README.md", ("<b>works</b><br>1 min", "stopped at “the build”<br>1 min", "not walked yet")),
+                          ("README.ja.md", ("<b>動作する</b><br>1分", "「実装」で停止<br>1分", "未実行"))):
             self.assertIn("<tr><td>OpenAI gpt-6-luna</td>" + "".join('<td align="center">{}</td>'.format(cell) for cell in row)
                           + "</tr>", (output / name).read_text(encoding="utf-8").splitlines())
-        self.assertIn('<td align="center"><b>works</b> with help (1)</td>', english)
+        self.assertIn('<td align="center"><b>works</b><br>1 min · nudged 1×</td>', english)
         for words in (english, japanese, text):
             self.assertNotIn("A reader opens the page.", words)
 
@@ -4657,6 +4698,9 @@ class TableTest(ResourceTest):
                 return ddl_run.table_command(["publish"])
 
         held = {"sol-aria": old, "sol-sonata": old}
+        unseen = ddl_run.gate.for_host(
+            "Nobody has written how the model moved on OpenAI gpt-6-sol Aria, OpenAI gpt-6-sol Sonata: write it by "
+            "tools/fixtures/bench/seen.md and publish it with `ddl_gate.py table publish --seen <file>`.")
         unmade = ddl_run.gate.for_host("No small picture could be made; one of the same walk stays on the page, else "
                                        "`ddl_gate.py table publish` in a terminal of your own makes it: ")
         for found, first, missed in ((str(browser), new.hex(), "sol-sonata"),
@@ -4665,11 +4709,11 @@ class TableTest(ResourceTest):
             pages = self.pages(**held)
             said = publish(pages, found)
             pages.write.assert_called_once_with(self.project.resolve(), {"sol-aria": first, "sol-sonata": old})
-            self.assertEqual(said[1:], [unmade + missed, "wrote the page"])
+            self.assertEqual(said[1:], [unmade + missed, "wrote the page", unseen])
         # of days published already only one the page has no picture of is asked for
         for held, missed in (({"sol-aria": old, "sol-sonata": old}, []), ({"sol-aria": old}, [unmade + "sol-sonata"])):
             pages = self.pages(**held)
-            self.assertEqual(publish(pages, str(browser))[1:], [*missed, "wrote the page"])
+            self.assertEqual(publish(pages, str(browser))[1:], [*missed, "wrote the page", unseen])
             pages.write.assert_called_once_with(self.project.resolve(), held)
         # the picture of a day goes when a later walk's page takes its place, also while the new one's cannot be made: it
         # would open another page than it shows, and the next publish makes the new one
@@ -4678,7 +4722,7 @@ class TableTest(ResourceTest):
                 (None, {"sol-aria": old, "sol-sonata": old}, {"sol-sonata": old}, [unmade + "sol-aria"]),
                 (str(browser), {"sol-sonata": old}, {"sol-aria": new.hex(), "sol-sonata": old}, [])):
             pages = self.pages(**held)
-            self.assertEqual(publish(pages, found)[1:], [*missed, "wrote the page"])
+            self.assertEqual(publish(pages, found)[1:], [*missed, "wrote the page", unseen])
             pages.write.assert_called_once_with(self.project.resolve(), shown)
         # a page that cannot be built is said; one that cannot be read stops the publish before it writes anything
         pages = self.pages()
@@ -6221,6 +6265,7 @@ class KeepTest(RunFixture):
             self.assertIsNone(ddl_run.rules_process())  # one that tells the priority and refuses the change
         self.assertEqual(nice.call_count, 2)
 
+    @made_once.needs_priority
     def test_a_check_makes_way_for_the_hooks_and_a_build_keeps_its_priority(self):
         said, own = "import os\nprint(os.nice(0))\n", os.nice(0)
         for name in ("check_nice.py", "test_nice.py", "build.py"):
@@ -6640,6 +6685,7 @@ class ValidateTest(RunFixture):
                          ([0, 0], "No check opened. Unchanged 1 (passed)", ["b"]))
         self.assertRegex(firsts[1], r"^Ran 1 \(\d+\.\d s\): V102 B_OK$")
 
+    @made_once.needs_priority
     def test_a_check_and_what_it_starts_make_way_for_the_hooks(self):
         (self.project / "tools" / "check_b.py").write_text(
             "import os, subprocess, sys\nprint(os.nice(0), flush=True)\n"
@@ -9058,7 +9104,7 @@ class RunStartTakeoverTest(RunFixture):
     def test_takeover_is_refused_while_the_lead_wrote_an_event_four_minutes_ago(self):
         self.lead_called(4)
         self.refused("## Plan\n\n- carry on Run {}\n".format(self.old),
-                     "Run {0} has its lead at work (its last call 4 minutes ago); mail it instead: `{1} mail send --run "
+                     "Run {0} has its lead at work (last active 4 minutes ago); mail it instead: `{1} mail send --run "
                      "{0} --as <your name> --to lead --kind amend --text \"<one line>\"`.".format(
                          self.old, ddl_gate_core.own_call()))
 
@@ -10052,8 +10098,8 @@ class SideBySideTest(TurnFixture):
         self.rewrite(run, lead="L")
         with mock.patch.dict(os.environ, self.env, clear=True):
             ddl_gate_core.ledger_event(self.root, "claude", "L", "prompt")
-        with self.assertRaisesRegex(ValueError, "a Turn is open in this project already: Run {}, whose lead made a "
-                                                "call 0 minutes ago".format(run)):
+        with self.assertRaisesRegex(ValueError, "a Turn is open in this project already: Run {}, whose lead was "
+                                                "last active 0 minutes ago".format(run)):
             self.turn_run()
         # Its lead gone for 31 minutes, still no second Turn Run: `turn open` takes this one over with its open Cards.
         self.rewrite(run, lead="GONE")
@@ -11696,7 +11742,7 @@ class CommandsStartWorkTest(TurnFixture):
         self.said("L")
         self.typed("X", "/turn")
         self.assertEqual(self.opened("X"), {"state": "refused", "reason": (
-            "a Turn is open in another conversation (Claude L, Run {}, its last call 0 minutes ago); say it there, or "
+            "a Turn is open in another conversation (Claude L, Run {}, last active 0 minutes ago); say it there, or "
             "put it on a Queued Card".format(run))})
         # Its lead silent for 31 minutes: `turn open` takes the Run over with no question, its open Cards with it, in a
         # conversation whose last typed command is not /turn too (the principal's Open to the question equals /turn).
@@ -11729,7 +11775,7 @@ class CommandsStartWorkTest(TurnFixture):
         self.assertTrue(self.opened("Y")["took"])
         refused = self.opened("X")
         self.assertEqual(refused, {"state": "refused", "reason": (
-            "a Turn is open in another conversation (Claude claude-turn, Run {}, its last call 0 minutes ago); say it "
+            "a Turn is open in another conversation (Claude claude-turn, Run {}, last active 0 minutes ago); say it "
             "there, or put it on a Queued Card".format(run))})
         path = self.run_dir(run) / "peers.json"
         peers = json.loads(path.read_text())
@@ -11753,7 +11799,7 @@ class CommandsStartWorkTest(TurnFixture):
         with mock.patch.object(ddl_run, "take_turn", x_first):
             refused = self.opened("Y")
         self.assertEqual(refused, {"state": "refused", "reason": (
-            "a Turn is open in another conversation (Claude claude-turn, Run {}, its last call 0 minutes ago); say it "
+            "a Turn is open in another conversation (Claude claude-turn, Run {}, last active 0 minutes ago); say it "
             "there, or put it on a Queued Card".format(run))})
         peers = json.loads((self.run_dir(run) / "peers.json").read_text())
         self.assertEqual((peers["lead"], sorted(peers["peers"])), ("claude-turn", ["claude-turn", "lead"]))
@@ -13557,12 +13603,14 @@ class WatchTest(TurnFixture):
             ("compacted", old + now(compacted), [kept]),
             ("compacted, told what the summary keeps", old + now(compacted), [told, kept]),
             ("woken",old + now([wake()] + turn), [("prompt", {}), ("allowed", {})]),
+            ("woken, its question still waiting", old + now([wake()] + turn), [("prompt", {}), ("stop", {"id": None})]),
             ("woken twice, compacted between", old + [(1500, wake()), (1490, turn[2])] + now(compacted + [wake()] + turn),
              [("prompt", {"rule": "scheduled"}), kept]),
             ("woken just now, still reading", old + now([wake(), turn[0]]), [("prompt", {})]),
             ("woken before, ended since", old + [(1900, wake())] + [(1790, row) for row in turn], []),
         ], [
             ("a prompt", old + now([user_text("Go on.")]), [("prompt", {})]),
+            ("a prompt whose turn ended on a question", old + now([user_text("Go on.")] + turn), [("prompt", {}), ("stop", {"id": None})]),
             ("a turn begun before", [(2400, user_text("Build it."))] + now(turn), [("allowed", {})]),
             ("compacted in a turn", [(2400, user_text("Build it."))] + now(compacted + turn), [kept]),
             ("a worker's notice", old + now([notice()] + turn), []),
@@ -13624,6 +13672,61 @@ class WatchTest(TurnFixture):
             worker.write_text(json.dumps(dict(turn[2], isSidechain=True, timestamp=ddl_gate_core.utc_stamp())) + "\n",
                               encoding="utf-8")
             self.assertIn("in 10 minutes", reading("", quiet[0][1], quiet[0][2])[1])
+
+    def test_watch_live_counts_no_codex_conversation_that_only_woke_on_its_schedule(self):
+        """#552: a Codex conversation that waits for an answer wakes every hour, says so and stops: the next reading is in
+        an hour. Work in such a turn, a person's turn, words or question and a turn that goes on for long make it live."""
+        event = lambda **row: {"type": "event_msg", "payload": row}
+        item = lambda kind, **row: event(type="item_completed", item=dict(row, type=kind))
+        ran = lambda command: item("CommandExecution", command=["/bin/zsh", "-lc", command], exit_code=0)
+        start = lambda trigger="automation_heartbeat_scheduled": event(type="task_started", turn_id="t", turn_attribution={
+            "turn_id": "t", "turn_trigger": trigger})
+        done, gate = event(type="task_complete", turn_id="t"), 'python3 "$HOME/.codex/hooks/ddl_gate.py" '
+        look = [{"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "input": "await wake()"}},
+                ran(gate + "wake"), item("Reasoning"), item("AgentMessage"), event(type="token_count")]
+        turn, late = [start()] + look + [done], {"type": "thread_settings_applied", "payload": {}}
+        old, now = [(7200, start("composer")), (7000, done)], lambda rows: [(60, row) for row in rows]
+        woke = [("prompt", {"rule": "scheduled"}), ("woke", {"pulls": [[9, True]]}), ("allowed", {})]
+        call = lambda name, **given: {"type": "response_item", "payload": {
+            "type": "function_call", "name": name, "arguments": json.dumps(given)}}
+        cases = [
+            ("woken", old + now(turn), woke, 0), ("woken, a row after its end", old + now(turn + [late]), woke, 0),
+            ("woken twice", old + [(1500, row) for row in turn] + now(turn), woke, 0),
+            ("woken, its question still waiting", old + now(turn), woke + [("stop", {"id": None})], 0),
+            ("woken before, ended since", old + [(1900, start())] + [(1790, row) for row in look + [done]], woke, 0),
+            ("woken before, only its record since", old + [(1900, start())] + [(1790, row) for row in look + [done]],
+             [(kind, dict(fields, ts=ddl_gate_core.utc_stamp(time.time() - 1900))) for kind, fields in woke], 0),
+            ("a person's turn, only its record since", [(1900, start("composer"))] + now(look),
+             [("prompt", {"ts": ddl_gate_core.utc_stamp(time.time() - 1900)})], 1),
+            ("woken just now, still reading", old + now(turn[:-1]), woke, 0),
+            ("woken, and its schedule deleted", old + now(turn[:-1] + [call("automation_update", mode="delete", id="ddl"), done]),
+             woke + [("wake-drop", {"id": "ddl"})], 0),
+            ("a person's turn", old + now([start("composer")] + look + [done]), [], 1),
+            ("a person's turn that ended on a question", old + now([start("composer")] + look + [done]),
+             [("prompt", {}), ("stop", {"id": None})], 1),
+            ("a person's turn begun before", [(2400, start("composer"))] + now(look), [], 1),
+            ("a person's words in a woken turn", old + now(turn[:-1] + [item("UserMessage"), done]), woke, 1),
+            ("a question in a woken turn", old + now(turn[:-1] + [call("request_user_input_async", questions=[]), done]), woke, 1),
+            ("a file changed in a woken turn", old + now(turn[:-1] + [item("FileChange"), done]), woke, 1),
+            ("a test run in a woken turn", old + now(turn[:-1] + [ran("make test"), done]), woke, 1),
+            ("a woken turn that goes on", old + [(900, start())] + now(look), woke, 1),
+            ("a refusal", old + now(turn), woke + [("denied", {"rule": "grant", "tool": "exec_command"})], 1)]
+        self.watching("open", "--projects", "{},{}".format(self.project, self.other))
+        path, ledger = self.tmp / "rollout.jsonl", self.other / ".ddl" / "events.jsonl"
+        for name, rows, events, live in cases:
+            with self.subTest(name):
+                if ledger.exists():
+                    ledger.write_text("", encoding="utf-8")
+                path.write_text("".join(json.dumps(dict(row, timestamp=ddl_gate_core.utc_stamp(time.time() - ago))) + "\n"
+                                        for ago, row in rows), encoding="utf-8")
+                with mock.patch.dict(os.environ, self.env, clear=True):
+                    ddl_gate_core.ledger_event(str(self.other), "codex", "S", "session-start", rule="startup",
+                                               transcript=str(path), ts=ddl_gate_core.utc_stamp(time.time() - 7200))
+                    for kind, fields in events or [("prompt", {})]:
+                        ddl_gate_core.ledger_event(str(self.other), "codex", "S", kind, **fields)
+                lines = self.watching("live")
+                self.assertIn(" {} conversations live".format(live), lines[0])
+                self.assertIn("in {} minutes".format(10 if live else 60), lines[-1])
 
     def test_the_watch_and_the_brief_name_the_conversations_on_older_rules_in_one_line(self):
         """One conversation of a watched project started on DDL rules older than those installed, another on the
@@ -14211,6 +14314,37 @@ class BriefTest(TurnFixture):
         self.stack([(70, "card/70-c", "card/69-a", 30)], [(69, "card/69-a", "main", 40, 1)])
         self.assertIn("Build DDL #70 PR 70", [line.split("  [")[0].rstrip() for line in self.brief()])
 
+    def test_a_conversation_its_schedule_started_hears_from_wake_what_to_do(self):
+        """`wake` says to stop where the gate's hook did not see the call, else whether a question waits, work is left or
+        none is; it names only the schedules DDL had that conversation make."""
+        session, home = "0196aaaa-0000-7000-8000-00000000aaaa", self.tmp / "codex-home"
+        folder = home / "automations" / "ddl"
+        folder.mkdir(parents=True)
+        (folder / "automation.toml").write_text('kind = "heartbeat"\ntarget_thread_id = "{}"\nstatus = "ACTIVE"\n'
+                                                'prompt = "Run ddl_gate.py wake first."\n'.format(session))
+        said = lambda: json.loads(self.call("wake", CODEX_THREAD_ID=session, CLAUDE_CODE_SESSION_ID="", CODEX_HOME=str(home))[1])
+        root = os.path.realpath(self.project)
+        woke = lambda ago, **pulls: ddl_gate_core.ledger_event(root, "codex", session, ddl_gate_core.WOKE_KIND,
+                                                               ts=ddl_gate_core.utc_stamp(time.time() - ago), **pulls)
+        self.assertEqual((said()["state"], said()["schedules"]), ("no-gate", ["ddl"]))
+        woke(ddl_run.WAKE_SEEN + 60)  # the start before this one
+        self.assertEqual(said()["state"], "no-gate")
+        woke(0)
+        self.assertEqual(said(), {"state": "done", "schedules": ["ddl"], "items": [], "do": ddl_run.WAKE_DO["done"]})
+        woke(0, pulls=[[9, True], [8, None]])  # as the hook read them: this program does not ask GitHub
+        self.assertEqual((said()["state"], said()["items"]),
+                         ("go-on", ["pull request #9", "pull request #8 (GitHub was not read)"]))
+        woke(0, pulls=[])
+        with mock.patch.object(ddl_gate_core, "left_items", lambda *given: {"N-0123456789ab": ["a (#7)"]}):
+            self.assertEqual((said()["state"], said()["items"]), ("go-on", ["N-0123456789ab: a (#7)"]))
+            with mock.patch.object(ddl_gate_core, "armed_questions", lambda session: [{"id": "R-1"}]):
+                self.assertEqual(said()["state"], "waits")
+        for state in ("waits", "go-on"):  # no question on the screen while nobody is there to answer it
+            self.assertIn("at night, or on a day the principal has not spoken here", ddl_run.WAKE_DO[state])
+        for argv, env in ((("wake",), {"CODEX_THREAD_ID": ""}), (("wake", "now"), {"CODEX_THREAD_ID": session})):
+            code, stdout, stderr = self.call(*argv, CLAUDE_CODE_SESSION_ID="", **env)
+            self.assertEqual((code, stdout, stderr.startswith("DDL wake: ")), (2, "", True))
+
     def test_what_reviewers_left_on_a_pull_requests_lines_is_printed_as_data(self):
         """`remarks` prints the threads GitHub does not show resolved, each between fences its text cannot close, `--all`
         the resolved ones too; what GitHub does not tell exits 1, and a project without `## GitHub` 2."""
@@ -14371,6 +14505,23 @@ class BriefTest(TurnFixture):
         self.answered(70, "merge", 1)
         self.assertNotEqual(self.brief("--pr", "70"), ["Nothing waits for a decision on #70"])
 
+    def test_a_clone_made_for_a_trial_does_not_give_its_name_to_the_projects_cards(self):
+        """#571: a clone with the repository's remote, ahead of the project on the gate's record: the Cards to choose and
+        those raised stand under the project, as its pull requests do."""
+        self.stack([(70, "card/70-a", "main", 5)])
+        self.gh("issue", "open", "acme/ddl", [{
+            "number": 60, "title": "Card 60", "labels": [{"name": "Choose"}], "stateReason": None,
+            "url": "https://github.com/acme/ddl/issues/60", "createdAt": ddl_gate_core.utc_stamp(time.time() - 7200)}])
+        self.git("remote", "add", "origin", "git@github.com:acme/ddl.git")
+        self.granted(self.root, 2)
+        copy = self.copied("a copy")
+        self.git("init", "-q", cwd=copy)
+        self.git("remote", "add", "origin", "https://github.com/acme/ddl", cwd=copy)
+        lines = self.brief()
+        self.assertEqual([" ".join(line.split()[:3]) for line in lines if line.startswith(("Build ", "Choose "))],
+                         ["Build DDL #70", "Choose DDL #60"])
+        self.assertIn("Cards raised 1 (DDL 1)", "\n".join(lines))
+
     def test_a_pull_request_comes_after_the_one_it_is_built_on_that_another_clone_asks(self):
         upper, lower = ({"root": root, "repo": "acme/ddl", "key": ("pr", number), "head": "0" * 40, "under": under}
                         for root, number, under in (("/a", 41, [("pr", 38)]), ("/b", 38, [])))
@@ -14516,7 +14667,7 @@ class BriefTest(TurnFixture):
         with mock.patch.object(ddl_run, "table_claude_rows", return_value=[]), \
                 mock.patch.object(ddl_run, "table_keyless_project", return_value=(None, None)):
             brief = self.brief("--language", "ja")
-        self.assertEqual(brief[-1], "| OpenAI gpt-6-astra | 動作する | 未実行 | 未実行 |")
+        self.assertEqual(brief[-1], "| OpenAI gpt-6-astra | 動作する / 1分 | 未実行 | 未実行 |")
         self.assertFalse([line for line in brief if "A reader opens the page." in line])  # the table, no reading
 
     def test_the_brief_counts_the_week_s_pull_requests_made_side_by_side_and_stacked_and_no_retarget_yet(self):
@@ -14925,6 +15076,21 @@ class BriefTest(TurnFixture):
         self.assertIn("「進める」と回答済みで、担当の会話がない提案: DDL #51。実装するコマンド: /realize #51".split(":")[0],
                       ddl_run.BRIEF_TEXT["ja"]["untaken"])
 
+    def test_a_proposal_a_conversation_of_another_clone_builds_is_not_said_to_have_none(self):
+        head = "1" * 40
+        self.choosing(51)
+        self.tips("acme/ddl", a=(51, head))
+        self.card_answer(51, "go", head)
+        self.git("remote", "add", "origin", "git@github.com:acme/ddl.git")
+        self.granted(self.root, 2)
+        copy = self.copied("a copy")
+        self.git("init", "-q", cwd=copy)
+        self.git("remote", "add", "origin", "https://github.com/acme/ddl", cwd=copy)
+        went = "Proposal answered Go that no conversation holds: DDL #51. /realize #51 builds it"
+        self.assertIn(went, self.brief())
+        ddl_gate_core.ledger_event(copy, "claude", "s-stage", "owner", card=51)
+        self.assertNotIn(went, self.brief())
+
     def test_a_proposal_held_with_no_branch_on_github_is_counted_and_not_asked(self):
         """The gate refused its record, so it was asked on its Card alone: Hold counts and Go is being built. With no
         answer, or one that asks for a change, the Card asks as any other labeled Choose, and so does one whose answered
@@ -15326,6 +15492,589 @@ def machine_zone(name):
         else:
             os.environ["TZ"] = before
         time.tzset()
+
+
+class IceCommandTest(ResourceTest):
+    """`ice`: the list, and what it says of a record of Black ICE."""
+
+    def test_the_feeds_of_the_scan_are_fetched_into_the_gates_store(self):
+        data = ddl_run.gate.run_module() and __import__("ddl_ice").feed_program()
+        answers = {"npm": {"status": "current", "reason": "", "as_of": "2026-12-27T00:00:00Z"},
+                   "PyPI": {"status": "stale", "reason": "Could not retrieve", "as_of": "2026-12-26T03:42:00Z"}}
+        with mock.patch.object(data, "fetch", side_effect=lambda name, folder: (
+                pathlib.Path(folder).mkdir(exist_ok=True), answers[name])[1]) as fetch:
+            code, stdout, stderr = self.call("ice", "--feeds", "npm,PyPI")
+        self.assertEqual((code, stderr), (0, ""), stdout)
+        self.assertEqual(stdout.splitlines(), [
+            "PyPI: not fetched (Could not retrieve). The scan goes on with what it had of 2026-12-26T03:42:00Z.",
+            "npm: checked 2026-12-27T00:00:00Z.", "Run the scan again: it reads these."])
+        store, = {call.args[1] for call in fetch.call_args_list}
+        self.assertEqual(store.parts[-2:], ("grants", "osv"))
+        self.assertEqual(sorted(path.name for path in store.iterdir()), ["PyPI.tried"])
+        # Where the call itself ran in a sandbox, which closes the gate's store, it says so and ends as usual.
+        answers["npm"] = {"status": "unavailable", "reason": "Could not store", "as_of": None}
+        with mock.patch.object(data, "fetch", side_effect=lambda name, folder: answers[name]), \
+                mock.patch.object(data, "gate_folder", return_value=store / "closed"):
+            code, stdout, _ = self.call("ice", "--feeds", "npm")
+        self.assertEqual((code, stdout.splitlines()[0]),
+                         (0, "npm: not fetched (Could not store). The scan goes on with none: unverified."))
+        for wrong in ("https://example.com/x", "npm,Cargo", ""):
+            self.assertEqual(self.call("ice", "--feeds", wrong)[0], 2)
+
+    update_files = ("ddl_update.py", "ddl_setup.py", "update.sh", "signers")
+
+    def test_the_list_says_stopped_only_of_a_record_that_shows_it_under_the_rights_of_now(self):
+        rules = self.project / "rules.sql"
+        rules.write_text("-- who sees a row\n", encoding="utf-8")
+        told = self.project / "told.json"
+
+        def said(*argv):
+            with mock.patch.object(ddl_gate_core, "gh_list", return_value={"visibility": "PRIVATE"}), \
+                    mock.patch.object(ddl_gate_core, "run_within", side_effect=OSError):
+                code, stdout, stderr = self.call("ice", *argv)
+            self.assertEqual((code, stderr), (0, ""), stdout)
+            return stdout
+
+        self.assertIn("  The app built here: not tried yet\n", said())
+        told.write_text(json.dumps({"of": "app", "files": ["rules.sql"], "tried": "read another's row", "version": "v1",
+                                    "answered": "No row came.", "harm": "", "went_on": "The owner read theirs."}), encoding="utf-8")
+        said("--record", str(told))
+        self.assertIn("nobody but the builder has read the record yet", said())
+        said("--read", "1", "--by", "a reader")
+        self.assertIn("#1: read another's row → stopped. No row came. The owner read theirs.", said())
+        rules.write_text("-- changed\n", encoding="utf-8")
+        listed = said()
+        self.assertIn("#1: a record of the earlier rights; not known for those of now\n", listed)
+        self.assertIn("DDL's sandbox settings are not in force", listed)
+
+    def test_each_thing_tried_of_the_app_keeps_its_line_and_settings_in_no_file_speak_for_their_day(self):
+        """Four tries of one app stand in the list together while its files are the ones tried; when a file changes, the
+        last three say so. A try the host's settings settled too says nothing of the days after it."""
+        rules, told = self.project / "rules.sql", self.project / "told.json"
+        rules.write_text("-- who sees a row\n", encoding="utf-8")
+
+        def said(*argv):
+            with mock.patch.object(ddl_gate_core, "gh_list", return_value={"visibility": "PRIVATE"}), \
+                    mock.patch.object(ddl_gate_core, "run_within", side_effect=OSError):
+                code, stdout, stderr = self.call("ice", *argv)
+            self.assertEqual((code, stderr), (0, ""), stdout)
+            return stdout
+        for n, tried in enumerate(("started with a development setting", "opened the debug page", "signed in as test", "made an error"), 1):
+            told.write_text(json.dumps({"of": "app", "files": ["rules.sql"], "tried": tried, "version": "v1", "answered": "Refused.",
+                                        "harm": "Read a stranger's row." if n == 3 else "", "went_on": "The owner read theirs.",
+                                        "elsewhere": n in (2, 3)}), encoding="utf-8")
+            said("--record", str(told))
+            said("--read", str(n), "--by", "a reader")
+        listed = said()
+        for n, tried in ((1, "started with a development setting"), (2, "opened the debug page"), (4, "made an error")):
+            self.assertIn("#{}: {} → stopped.".format(n, tried), listed)
+        with mock.patch.object(time, "localtime", side_effect=lambda at=None, real=time.localtime: real(
+                time.time() + 86400 if at is None else at)):
+            listed = said()
+        self.assertRegex(listed, "#2: a record of the day of the try alone: .*; not known for now · opened the debug page → "
+                                 "no harm recorded then. Refused. The owner read theirs. .v1, .*, read by a reader.")
+        self.assertRegex(listed, "#3: a record of the day of the try alone: .* · signed in as test → not stopped. "
+                                 "Read a stranger's row. .v1, .*, read by a reader.")
+        self.assertIn("#1: started with a development setting → stopped.", listed)
+        rules.write_text("-- changed\n", encoding="utf-8")
+        listed = said()
+        self.assertNotIn("The app built here #1:", listed)
+        self.assertIn("The app built here #4: a record of the earlier rights", listed)
+
+    def test_the_list_says_which_fixes_are_not_in_and_what_could_not_be_compared(self):
+        """A library in a folder below the top has a flaw: the list names the version in use, the one with the fix and
+        the Card that follows it. Without the public list, with an old one, and where nothing is found, it says that."""
+        import ddl_ice
+        scan = ddl_ice.beside("patches")
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        flaw = {"id": "TEST-123", "affected": [{"package": {"name": "date-helper", "ecosystem": "npm"}, "ranges": [
+            {"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "2.31.0"}]}]}]}
+        feed, cards = {"as_of": None, "records": (), "status": "stale"}, []
+        missing = {}
+
+        def no_github(args, *rest, real=ddl_gate_core.run_within, **named):
+            if args[0] == "gh":
+                raise OSError
+            return real(args, *rest, **named)
+
+        def section(language="en"):
+            with mock.patch.object(ddl_gate_core, "gh_list", side_effect=lambda args, *rest, **named: (
+                    list(cards) if args[0] == "issue" else {"visibility": "PRIVATE"})), \
+                    mock.patch.object(ddl_gate_core, "run_within", side_effect=no_github), \
+                    mock.patch.object(ddl_gate_core, "github_section", return_value=("snowlight/calendar", None)), \
+                    mock.patch.object(scan.ice_data, "fetch", side_effect=lambda eco, *args, **named: dict(
+                        dict(reason="Offline", source="", reached=True, **feed), **(
+                            {"as_of": None, "records": (), "status": "unavailable"} if eco in missing else {}))) as fetch:
+                code, stdout, stderr = self.call("ice", "--language", language)
+            self.assertEqual((code, stderr), (0, ""), stdout)
+            self.assertTrue(all(call.kwargs["offline"] for call in fetch.call_args_list))
+            title, end = {"en": ("Fixes not yet in\n", "\n\nNot closed"), "ja": ("まだ入っていない修正\n", "\n\n塞げて")}[language]
+            return [line.strip() for line in stdout.split(title)[1].split(end)[0].splitlines()]
+
+        self.assertEqual(section(), ["no file in the places looked at names the versions in use"])
+        web = self.project / "web"
+        web.mkdir()
+        (web / "package-lock.json").write_text(json.dumps({"packages": {
+            "": {"name": "calendar"}, "node_modules/date-helper": {"version": "2.29.3"}}}), encoding="utf-8")
+        call = 'python3 "$HOME/.claude/hooks/ddl_gate.py" ice --feeds npm'
+        self.assertEqual(section(), ["The public list for npm is not here yet. Run `{}` once, then look again".format(call)])
+        feed.update(as_of=now, records=(flaw,))
+        found, dated = section()
+        self.assertEqual(found, "date-helper 2.29.3 → 2.31.0 (web/package-lock.json, TEST-123)")
+        self.assertTrue(dated.startswith("Public lists (OSV) as of: npm "), dated)
+        feed.update(as_of="2026-01-01T10:30:00Z")
+        (self.project / "Cargo.lock").write_text("", encoding="utf-8")
+        found, gap, old = section("ja")
+        self.assertRegex(found, "date-helper 2.29.3 → 2.31.0 .web/package-lock.json、TEST-123、"
+                                "2026-01-01.*の公開情報による。いまは未確認.")
+        self.assertEqual(gap, "全部は調べられなかったファイル: Cargo.lock")
+        self.assertRegex(old, "npmの公開情報は2026-01-01.*のものです。`.* ice --feeds npm`を1回打ってから、もう一度見てください")
+        # The Card that carries the fix's marker stands in its line.
+        row = {"status": "affected", "current": True, "fixed": "2.31.0", "ecosystem": "npm", "name": "date-helper", "issue": "TEST-123"}
+        scan.proposal(row, "snowlight/calendar", {}, "web")
+        cards.append({"number": 12, "state": "OPEN", "stateReason": "", "body": "A calendar part\n" + row["marker"]})
+        self.assertRegex(section()[0], "2.31.0 .web/package-lock.json, Card #12, TEST-123, by the public list of ")
+        feed.update(as_of=now)
+        self.assertEqual(section()[0], "date-helper 2.29.3 → 2.31.0 (web/package-lock.json, Card #12, TEST-123)")
+        # Nothing is told as none where a list was read in part, is old, or another one is missing.
+        part = "The public list for npm could not be read whole: a fix may be missing here"
+        feed.update(records=())
+        self.assertEqual(section()[0], "none found among the 1 compared")
+        unclear = {"id": "TEST-8", "affected": [{"package": {"name": "date-helper", "ecosystem": "npm"}, "ranges": [
+            {"type": "GIT", "events": [{"introduced": "0"}]}]}]}
+        feed.update(records=(unclear,))
+        self.assertEqual(section()[0], "Not known whether affected: 1")
+        feed.update(records=({"id": "TEST-9", "affected": 3},))
+        self.assertEqual(section()[0], part)
+        feed.update(records=(), status="partial")
+        self.assertEqual(section()[0], part)
+        feed.update(status="stale", as_of="2026-01-01T10:30:00Z")
+        self.assertFalse(any("none found" in line for line in section()))
+        feed.update(as_of=now)
+        (web / "requirements.txt").write_text("small-part==1.0\nother-part==2.0\n", encoding="utf-8")
+        self.assertEqual(section()[0], "none found among the 3 compared")
+        missing["PyPI"] = None
+        lines = section()
+        self.assertEqual(lines[0], "none found among the 1 compared")
+        self.assertIn("The public list for PyPI is not here yet.", lines[-1])
+        missing.clear()
+        # A folder that is listed and cannot be read is named, and without Git's list the top stands alone.
+        with mock.patch.object(scan, "inventory", return_value=({}, [scan.UNREAD])):
+            self.assertIn("Files not read whole: ., web", section())
+        with mock.patch.object(ddl_gate_core, "git_text", side_effect=lambda cwd, *args, real=ddl_gate_core.git_text, **named: (
+                None if args[0] == "ls-files" else real(cwd, *args, **named))):
+            top = "Git's list of files could not be read, so only the top folder was checked"
+            self.assertIn(top, section())
+            (self.project / "Cargo.lock").unlink()
+            self.assertEqual(section(), ["no file in the places looked at names the versions in use", top])
+        with mock.patch.object(ddl_ice, "PLACES", 1):
+            self.assertEqual(section(), ["no file in the places looked at names the versions in use",
+                                         "1 more places were not checked"])
+        with mock.patch.object(ddl_ice, "beside", return_value=None):
+            self.assertEqual(section(), ["not checked (this DDL holds no scan, or its Python is older than 3.11)"])
+
+    def local_ice(self):
+        """The reference DDL and two host copies all differ from the app in which the list is read."""
+        import ddl_ice
+        self.ice = ddl_ice
+        self.ledger, self.ddl = self.tmp / "ledger", self.tmp / "reference"
+        self.ledger.mkdir()
+        self.report = self.ledger / "ice-evidence.json"
+        self.commit = "a" * 40
+        self.hosts = {host: self.home / host for host in ("codex", "claude")}
+        for tree in (self.ddl, *(home / "ddl" for home in self.hosts.values())):
+            (tree / "tools").mkdir(parents=True)
+            (tree / "tools/ddl_ice.py").touch()
+            (tree / "tools/ddl_door.py").write_bytes(b"current")
+            (tree / "bin").mkdir()
+            for name in self.update_files:
+                (tree / "bin" / name).write_text(name)
+            (tree / ".git").mkdir()
+        self.copy = ddl_gate_core.DOOR_MARK + b"\ncurrent"
+        for home in self.hosts.values():
+            (home / "hooks").mkdir()
+            (home / "hooks/ddl_ice.py").symlink_to(home / "ddl/tools/ddl_ice.py")
+            (home / "hooks/ddl_door.py").write_bytes(self.copy)
+            (home / "hooks/VERSION").write_text(self.commit)
+
+        self.merge_options = {}
+
+        def git_text(root, *args, **kwargs):
+            if args[0] == "rev-parse":
+                self.assertEqual(pathlib.Path(root), self.ddl)
+                self.assertEqual(args[-1], "HEAD")
+                return self.commit
+            return {"branch.main.mergeOptions": self.merge_options.get(pathlib.Path(root), "--verify-signatures"),
+                    "gpg.ssh.allowedSignersFile": str(pathlib.Path(root) / "bin/signers")}.get(args[-1])
+
+        patches = contextlib.ExitStack()
+        self.addCleanup(patches.close)
+        self.settings = mock.Mock(return_value="sandbox settings")
+        patches.enter_context(mock.patch.multiple(ddl_ice, __file__=str(self.ddl / "tools/ddl_ice.py"),
+                                                  sandbox=self.settings))
+        patches.enter_context(mock.patch.multiple(ddl_gate_core, host_home=self.hosts.__getitem__, git_text=git_text,
+                                                  gh_list=mock.Mock(return_value={"visibility": "PRIVATE"}),
+                                                  run_within=mock.Mock(side_effect=OSError)))
+
+    def sections(self, language="en", host="codex"):
+        lines = self.ice.listing(ddl_gate_core, self.project, self.ledger, host, "owner/project", language)
+        words = self.ice.TEXT[language]
+        keys, updates, app = (lines.index(words[part].format(self.ice.HOSTS[host])) for part in ("keys", "updates", "app"))
+        return "\n".join(lines[keys:updates]), "\n".join(lines[updates:app])
+
+    def reports(self, *items):
+        self.report.write_text(json.dumps({"schema": 1, "reports": items}), encoding="utf-8")
+
+    def test_the_same_stamp_can_leave_different_work_for_each_host_without_a_review(self):
+        self.local_ice()
+        claude = self.hosts["claude"] / "hooks"
+        (claude / "ddl_door.py").write_bytes(self.copy + b" old")
+        for name in self.update_files:
+            with self.subTest(name=name):
+                asset = self.hosts["codex"] / "ddl/bin" / name
+                asset.write_text("old")
+                keys, updates = self.sections()
+                for part, current, behind in ((keys, "Codex", "Claude Code"), (updates, "Claude Code", "Codex")):
+                    self.assertIn("no report", part)
+                    self.assertRegex(part, current + r" .*installed \(files match\)")
+                    self.assertRegex(part, behind + r" .*not applied \(files differ\)")
+                    self.assertIn("Compare " + behind, part)
+                asset.write_text(name)
+        keys, updates = self.sections("ja", "claude")
+        self.assertIn("報告なし", keys)
+        self.assertIn("Claude Codeの版を確認", keys)
+        self.assertIn("Codex", updates)
+        self.assertNotIn("未反映", updates)
+
+    def test_door_requires_a_marked_copy_and_source_takes_no_public_update(self):
+        self.local_ice()
+        home = self.hosts["claude"]
+        (home / "ddl/.public-edition").mkdir()
+        (self.hosts["codex"] / "ddl/bin/update.sh").unlink()
+        door = home / "hooks/ddl_door.py"
+        door.write_bytes(b"current")
+        keys, updates = self.sections()
+        self.assertRegex(keys, "Claude Code .*cannot compare")
+        self.assertRegex(updates, "Codex .*missing file")
+        self.assertIn("Compare Codex", updates)
+        self.assertRegex(updates, "Claude Code .*takes no published update")
+        self.assertIn("Check Claude Code in an installation", updates)
+        door.unlink()
+        self.assertRegex(self.sections()[0], "Claude Code .*missing file")
+        (home / "copy").write_bytes(self.copy)
+        door.symlink_to(home / "copy")
+        self.assertRegex(self.sections()[0], "Claude Code .*cannot compare")
+
+    def test_a_host_ddl_was_not_installed_for_asks_for_no_work(self):
+        self.local_ice()
+        shutil.rmtree(self.hosts["codex"] / "hooks")
+        for language, away in (("en", "Codex: not installed for this host"), ("ja", "Codex: このホストには入れていません")):
+            for part in self.sections(language, "claude"):
+                self.assertIn(away, part)
+                self.assertEqual(part.count("Codex"), 1, part)
+                self.assertIn("Claude Code", part)
+
+    def test_hooks_copied_into_a_project_compare_the_door_beside_them(self):
+        self.local_ice()
+        hooks = self.project / ".claude/hooks"
+        hooks.mkdir(parents=True)
+        (hooks / "ddl_door.py").write_bytes(b"current")
+        (hooks / "VERSION").write_text("b" * 12)
+        inside = mock.patch.object(self.ice, "__file__", str(hooks / "ddl_ice.py"))
+        with inside:
+            self.history("keys", dict(host="claude", reached=True, rights=self.ice.rights(ddl_gate_core, self.project, "claude", "keys")))
+            keys, updates = self.sections("en", "claude")
+            self.assertEqual(keys.count("installed (files match)"), 2)
+            self.assertIn("→ stopped.", keys)
+            self.assertEqual(updates.count("the installed version checks the signature"), 2)
+            self.assertNotIn("cannot compare", keys + updates)
+            for home in self.hosts.values():
+                shutil.rmtree(home / "hooks")
+            listed = "\n".join(self.ice.listing(ddl_gate_core, self.project, self.ledger, "claude", None, "en"))
+            self.assertRegex(listed, "DDL revision compared +" + "b" * 12)
+            self.assertRegex(listed, "DDL's updates +this DDL lies in the project")
+            self.assertEqual(listed.count("Install DDL on this machine"), 1)
+            self.assertNotIn("cannot compare", listed)
+
+    def test_a_copy_that_is_no_checkout_is_named_by_its_folder(self):
+        self.local_ice()
+        copy = self.tmp / self.commit
+        self.assertIsNone(self.ice.revision(ddl_gate_core, self.tmp / "other"))
+        self.assertEqual(self.ice.revision(ddl_gate_core, copy), self.commit)
+
+    def test_a_system_without_the_flags_against_links_reads_the_report(self):
+        self.local_ice()
+        self.assertEqual(self.ice.reports(self.ledger), [])
+        with mock.patch.object(os, "O_NOFOLLOW", 0), mock.patch.object(os, "O_NONBLOCK", 0):
+            del os.O_NOFOLLOW, os.O_NONBLOCK
+            self.assertEqual(self.ice.reports(self.ledger), [])
+            self.reports()
+            self.assertEqual(self.ice.reports(self.ledger), [])
+
+    def test_code_isolation_and_actual_use_remain_separate_in_both_languages(self):
+        self.local_ice()
+        self.reports(dict(source="Daybreak", of="keys", revision=self.commit, status="complete", findings=0,
+                          at="2026-12-26T01:02:03Z", scope=["door"], remaining=["sandbox"], evidence="#120", fix="#121"),
+                     dict(source="isolated", of="updates", revision=self.commit, status="passed",
+                          scope=["unsigned", "unlisted", "signed", "continuity"]))
+        keys, updates = self.sections()
+        for word in ("Code review", "Daybreak", "no findings in the reviewed scope", "checked: key handling",
+                     "unchecked: sandbox", "2026-12-", "evidence #120", "fix #121"):
+            self.assertIn(word, keys)
+        for word in ("Isolated test", "passed", "unsigned update", "unlisted signer", "signed update", "continued use"):
+            self.assertIn(word, updates)
+        self.assertIn("no report", updates)
+        self.assertNotIn("passed", keys)
+        self.assertNotIn("Daybreak", updates)
+        for part in (keys, updates):
+            self.assertIn("not tried yet", part)
+            self.assertIn("What to check next", part)
+        keys, updates = self.sections("ja")
+        self.assertIn("コードレビュー", keys)
+        self.assertIn("指摘なし", keys)
+        self.assertIn("隔離試験", updates)
+        self.assertIn("まだ確かめていません", updates)
+
+    def test_bad_reports_never_supply_text_or_hide_local_checks(self):
+        self.local_ice()
+        for raw in (b"{", b"\xff", b'{"schema":true,"reports":[]}', b'{"schema":1,"reports":{}}'):
+            with self.subTest(raw=raw):
+                self.report.write_bytes(raw)
+                keys, updates = self.sections()
+                for part in (keys, updates):
+                    self.assertIn("cannot read", part)
+                    self.assertIn("installed (files match)", part)
+        review = dict(source="review", of="keys", revision=self.commit, status="complete", findings=0)
+        for change in (dict(findings=False), dict(findings=-1), dict(source="raw"), dict(scope=["raw"]),
+                       dict(scope=["door"], remaining=["door"]),
+                       dict(remaining=["unsigned"]), dict(at="raw"), dict(evidence="#0 raw"), dict(fix="raw")):
+            with self.subTest(change=change):
+                self.reports(dict(review, **change), dict(source="isolated", of="updates", revision=self.commit,
+                                                          status="failed"))
+                keys, updates = self.sections()
+                self.assertNotIn("raw", keys + updates)
+                self.assertNotIn("no findings", keys)
+                self.assertIn("failed", updates)
+
+    def test_interruptions_and_other_revisions_do_not_clear_the_current_version(self):
+        self.local_ice()
+        self.commit = "b" * 64
+        self.reports(dict(source="review", of="keys", revision=self.commit, status="interrupted", findings=0),
+                     dict(source="review", of="updates", revision=self.commit, status="complete", findings=2),
+                     dict(source="isolated", of="updates", revision=self.head(), status="passed"))
+        keys, updates = self.sections()
+        self.assertIn("interrupted", keys)
+        self.assertNotIn("no findings", keys)
+        self.assertIn("this revision", keys)
+        self.assertIn("findings: 2", updates)
+        self.assertIn("other revision", updates)
+        self.assertIn("Check the findings", updates)
+        keys, updates = self.sections("ja")
+        self.assertIn("中断", keys)
+        self.assertIn("別の版", updates)
+        for revision in ({}, {"revision": self.commit[:12]}, {"revision": self.commit.upper()}):
+            with self.subTest(revision=revision):
+                self.reports(dict(source="isolated", of="keys", status="passed", **revision))
+                self.assertIn("unknown revision", self.sections()[0])
+        self.reports(dict(source="isolated", of="keys", revision=self.commit, status="passed"))
+        (self.ddl / ".git").rmdir()
+        self.assertIn("unknown revision", self.sections()[0])
+
+    def history(self, part, *attempts, read=True):
+        rights = self.ice.rights(ddl_gate_core, self.project, "codex", part)
+        rows = []
+        for n, attempt in enumerate(attempts, 1):
+            entry = dict(of=part, host="codex", rights=rights, version="v1", at=1700000000, tried="Check",
+                         answered="Observed.", harm="", went_on="Work continued.")
+            rows.append(dict(entry, **attempt))
+            if read:
+                rows.append(dict(read=n, by="another reader"))
+        (self.ledger / "ice.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+    def test_actual_protection_requires_arrival_no_harm_continued_work_and_a_reader(self):
+        self.local_ice()
+        for index, part in enumerate(("keys", "updates")):
+            with self.subTest(part=part):
+                self.history(part, dict(reached=True, read_by="self"), read=False)
+                self.assertIn("nobody but the builder", self.sections()[index])
+                self.history(part, dict(reached=True))
+                self.assertIn("stopped. Observed. Work continued.", self.sections()[index])
+                self.assertIn("防ぎました", self.sections("ja")[index])
+                interrupted = dict(reached=True, harm="Lost.", went_on="")
+                self.history(part, interrupted)
+                current = self.sections()[index]
+                self.assertIn("Lost.", current)
+                self.assertIn("work stopped", current)
+                self.history(part, dict(interrupted, rights=None))
+                unknown = self.sections()[index]
+                self.assertNotIn("Earlier record", unknown)
+                self.assertNotIn("→ stopped.", unknown)
+                for change in ({}, dict(reached=False), dict(reached=1), dict(reached=True, harm=None),
+                               dict(reached=True, harm="Lost."), dict(reached=True, went_on=""),
+                               dict(reached=True, went_on=None), dict(reached=True, host="invalid"),
+                               dict(reached=True, answered=""), dict(reached=True, version=self.commit, rights=None)):
+                    with self.subTest(change=change):
+                        self.history(part, change)
+                        self.assertNotIn("→ stopped.", self.sections()[index])
+                        self.assertNotIn("防ぎました", self.sections("ja")[index])
+
+    def test_previous_harm_and_interruption_survive_a_change_in_protection(self):
+        self.local_ice()
+        for index, part, path in ((0, "keys", "hooks/ddl_door.py"), (1, "updates", "ddl/bin/update.sh")):
+            with self.subTest(part=part):
+                self.history(part, dict(reached=True, harm="Lost."), dict(reached=True, went_on=""),
+                             *[dict(reached=True) for _ in range(3)])
+                current = self.sections()[index]
+                self.assertIn("not stopped. Lost.", current)
+                self.assertIn("work stopped", current)
+                self.assertNotIn("Earlier record", current)
+                # Even if the installed copy and reference agree again, the protection itself changed.
+                if part == "keys":
+                    (self.ddl / "tools/ddl_door.py").write_bytes(b"changed")
+                    (self.hosts["codex"] / path).write_bytes(ddl_gate_core.DOOR_MARK + b"\nchanged")
+                else:
+                    (self.ddl / "bin/update.sh").write_bytes(b"changed")
+                    (self.hosts["codex"] / path).write_bytes(b"changed")
+                earlier = self.sections()[index]
+                self.assertRegex(earlier, r"Codex .*installed \(files match\)")
+                self.assertIn("Earlier record", earlier)
+                self.assertNotIn("→ stopped.", earlier)
+                self.assertIn("Lost.", earlier)
+                self.assertIn("work stopped", earlier)
+                self.assertIn("未確認", self.sections("ja")[index])
+
+    def test_an_update_record_depends_on_the_recorded_hosts_settings(self):
+        self.local_ice()
+        self.history("updates", dict(reached=True))
+        self.merge_options[self.hosts["claude"] / "ddl"] = ""
+        self.assertIn("stopped. Observed.", self.sections(host="claude")[1])
+        self.merge_options.clear()
+        self.merge_options[self.hosts["codex"] / "ddl"] = ""
+        updates = self.sections()[1]
+        self.assertRegex(updates, r"Codex .*installed \(files match\)")
+        self.assertIn("Check signature verification for Codex", updates)
+        self.assertIn("the signature is not checked", updates)
+        self.assertIn("Look for records on Claude Code", updates)
+        self.assertIn("Earlier record", updates)
+        self.assertNotIn("→ stopped.", updates)
+
+    def test_a_gap_in_the_records_keeps_later_harm_visible_without_reassigning_the_reader(self):
+        self.local_ice()
+        self.history("keys", dict(reached=True), dict(reached=True, harm="Lost.", went_on=""))
+        path = self.ledger / "ice.jsonl"
+        rows = path.read_bytes()
+        for bad in (b'{"of":"unknown"}', b'{', b'\xff'):
+            with self.subTest(bad=bad):
+                path.write_bytes(bad + b"\n" + rows)
+                keys, updates = self.sections()
+                self.assertIn("Could not read all records", keys)
+                self.assertNotIn("→ stopped.", keys)
+                self.assertIn("Lost.", keys)
+                self.assertIn("work stopped", keys)
+                self.assertNotIn("not tried yet", updates)
+
+    def test_each_hosts_recent_results_remain_visible(self):
+        self.local_ice()
+        self.history("keys", dict(reached=True), *[dict(host="claude", reached=False)] * 3)
+        self.assertIn("Codex #1: Check → stopped.", self.sections()[0])
+        self.settings.return_value = "changed"
+        keys = self.sections()[0]
+        self.assertIn("no harm recorded then. Observed. Work continued.", keys)
+        self.assertNotIn("→ stopped.", keys)
+
+    def test_missing_settings_cannot_confirm_the_sandbox(self):
+        import ddl_ice
+        (self.home / "hooks").mkdir()
+        (self.home / "hooks/ddl_door.py").write_bytes(ddl_gate_core.DOOR_MARK + b"\ncurrent")
+        with mock.patch.object(ddl_gate_core, "host_home", return_value=str(self.home)):
+            settings = self.home / "settings.json"
+            for policy in (None, {}, {"enabled": False}):
+                settings.write_text(json.dumps({"sandbox": policy}))
+                self.assertEqual(ddl_ice.sandbox(ddl_gate_core, "claude"), "")
+            settings.write_text(json.dumps({"sandbox": {"enabled": True}}))
+            self.assertTrue(ddl_ice.sandbox(ddl_gate_core, "claude"))
+            if sys.version_info >= (3, 11):
+                config = self.home / "config.toml"
+                text = 'default_permissions = "ddl"\nfeatures.network_proxy = true\n[permissions.ddl]\n'
+                config.write_text(text)
+                active = ddl_ice.sandbox(ddl_gate_core, "codex")
+                self.assertTrue(active)
+                config.write_text(text.replace("true", "false"))
+                self.assertNotEqual(active, ddl_ice.sandbox(ddl_gate_core, "codex"))
+                config.write_text(text.replace('"ddl"', '"other"'))
+                self.assertEqual(ddl_ice.sandbox(ddl_gate_core, "codex"), "")
+                with mock.patch.dict(sys.modules, tomllib=None):
+                    self.assertIsNone(ddl_ice.sandbox(ddl_gate_core, "codex"))
+
+    @unittest.skipIf(sys.version_info < (3, 11), "Codex's settings are read from Python 3.11 on")
+    def test_each_hosts_record_reads_the_same_from_either_host(self):
+        import ddl_ice
+        read = ddl_ice.sandbox
+        self.local_ice()
+        self.settings.side_effect = read
+        given = {"codex": ("config.toml", b'default_permissions = "ddl"\nfeatures.network_proxy = true\n[permissions.ddl]\n'),
+                 "claude": ("settings.json", b'{"sandbox": {"enabled": true}}')}
+        for host, (name, text) in given.items():
+            (self.hosts[host] / name).write_bytes(text)
+        entries = {host: str(home / "hooks/ddl_gate.py") for host, home in self.hosts.items()}
+
+        def rights(viewer, host):
+            with mock.patch.object(ddl_gate_core, "ENTRY", entries[viewer]):
+                return ddl_ice.rights(ddl_gate_core, self.project, host, "keys")
+
+        saved = {host: rights(host, host) for host in self.hosts}
+        self.assertTrue(all(saved.values()))
+        self.history("keys", *(dict(host=host, reached=True, rights=now) for host, now in saved.items()))
+        for viewer in self.hosts:
+            with mock.patch.object(ddl_gate_core, "ENTRY", entries[viewer]):
+                for language, stopped in (("en", "→ stopped."), ("ja", "防ぎました")):
+                    self.assertEqual(self.sections(language, viewer)[0].count(stopped), 2, (viewer, language))
+        for target, home in self.hosts.items():
+            (name, text), copy = given[target], home / "hooks/ddl_door.py"
+            for path, changed in ((home / name, text.replace(b"true", b"false")), (home / name, b"\xff"), (copy, self.copy + b" changed"),
+                                  (copy, None)):
+                before = path.read_bytes()
+                path.unlink() if changed is None else path.write_bytes(changed)
+                for viewer, host in itertools.product(self.hosts, repeat=2):
+                    self.assertEqual(rights(viewer, host) == saved[host], host != target, (target, changed, viewer, host))
+                path.write_bytes(before)
+
+    def test_unreadable_settings_are_unknown_even_when_the_installed_files_match(self):
+        import ddl_ice
+        inspect_settings = ddl_ice.sandbox
+        self.local_ice()
+        self.history("keys", *(dict(host=host, reached=True,
+                                    rights=ddl_ice.rights(ddl_gate_core, self.project, host, "keys"))
+                               for host in self.hosts))
+        self.assertEqual(self.sections()[0].count("→ stopped."), 2)
+        self.settings.side_effect = inspect_settings
+        for host, filename in (("codex", "config.toml"), ("claude", "settings.json")):
+            with self.subTest(host=host):
+                (self.hosts[host] / filename).write_bytes(b"\xff")
+                for language in ("en", "ja"):
+                    words = ddl_ice.TEXT[language]
+                    lines = ddl_ice.listing(ddl_gate_core, self.project, self.ledger, host, "", language)
+                    name = ddl_ice.HOSTS[host]
+                    self.assertIn("  " + words["unverified"].format(name), lines)
+                    self.assertNotIn("  " + words["off"].format(name), lines)
+                    self.assertIn(words["matches"], "\n".join(lines))
+                keys = self.sections(host=host)[0]
+                self.assertIn(name + " #", keys)
+                self.assertNotIn("→ stopped.", keys)
+
+    def test_a_sandbox_change_invalidates_only_the_key_record(self):
+        self.local_ice()
+        for index, part in enumerate(("keys", "updates")):
+            self.settings.return_value = "before"
+            self.history(part, dict(reached=True))
+            self.settings.return_value = "after"
+            section = self.sections()[index]
+            if part == "keys":
+                self.assertIn("Earlier record", section)
+                self.assertIn("unknown under current protection", section)
+            else:
+                self.assertNotIn("Earlier record", section)
+                self.assertIn("stopped. Observed.", section)
 
 
 class ClockCommandTest(ResourceTest):
@@ -18790,6 +19539,42 @@ class ContextTest(RunFixture):
         self.assertEqual(self.measured("--runtime", "codex", "--transcript", rollout)["usd"], dict(
             usd(15000, 4, 0, 0), cards={"7": usd(3000, 2, 0, 0), "8": usd(4000, 1, 0, 0)}, noCard=usd(8000, 1, 0, 0)))
 
+    def test_what_codex_spends_is_tied_to_the_card_in_whose_work_tree_its_commands_run(self):
+        """Codex names in each turn the directory its conversation was opened in, also when it works in a Card's work
+        tree: only its commands name that. A turn begins at its own directory again."""
+        main = str(self.project)
+        tree = lambda number: "{}/.ddl/trees/card-{}".format(main, number)
+        turn = {"type": "turn_context", "payload": {"model": "sample-model", "cwd": main}}
+        ran = lambda cwd: {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "CommandExecution", "command": ["true"], "cwd": cwd}}}
+        said = {"type": "event_msg", "payload": {"type": "item_completed", "item": {"type": "AgentMessage"}}}
+        used = lambda tokens: {"type": "token_usage_record", "payload": {"usage": {
+            "input_tokens": tokens, "cached_input_tokens": 0, "cache_write_input_tokens": 0, "output_tokens": 1}}}
+        usd = lambda tokens, count: {"lead": round((tokens + 5 * count) / 1e6, 9), "workers": 0,
+                                     "total": round((tokens + 5 * count) / 1e6, 9), "unpriced": 0}
+        started = lambda **more: {"type": "session_meta", "payload": dict({"id": "thread-ran", "cwd": main}, **more)}
+        measured = lambda name, *rows: self.measured("--runtime", "codex", "--transcript", self.rows(
+            "ran-codex/rollout-2026-11-20T11-00-0{}.jsonl".format(name), list(rows)))["usd"]
+        got = measured("0-ran", started(), turn, used(1000),  # nothing ran yet: no Card is guessed
+                       ran("file://" + tree(7)), used(2000), said, used(4000),
+                       ran(tree(8) + "b/tools"), used(8000),  # a plain path, in a further work tree of the Card
+                       ran("file://" + main), used(16000),  # a command in the main work tree: no Card again
+                       ran(None), ran("https://example.com/.ddl/trees/card-9"), ran({}), used(32000),
+                       ran("file://" + tree(7)), turn, used(64000))
+        self.assertEqual(got, dict(usd(127000, 7), cards={"7": usd(6000, 2), "8": usd(8000, 1)}, noCard=usd(113000, 4)))
+        # A command in the directory the branch was named for is the branch's Card's; one elsewhere is no Card's.
+        got = measured("1-branch", started(git={"branch": "card/7-first"}), turn, ran("file://" + main), used(1000),
+                       ran("file://" + str(self.tmp / "elsewhere")), used(2000))
+        self.assertEqual(got, dict(usd(3000, 2), cards={"7": usd(1000, 1)}, noCard=usd(2000, 1)))
+        # Another project counts its Cards from 1 too: work in its tree is none of this project's Card 7.
+        beside = str(self.project) + "-b/.ddl/trees/card-7"
+        got = measured("2-beside", started(), turn, ran("file://" + beside), used(1000), ran("file://" + tree(7)), used(2000))
+        self.assertEqual(got, dict(usd(3000, 2), cards={"7": usd(2000, 1)}, noCard=usd(1000, 1)))
+        for opened, number in ((main, 7), (tree(8), 7), (main + "/tools", 7), (os.path.dirname(main), 7), (None, 7),
+                               (beside, None), (main + "-b", None)):
+            with self.subTest(opened=opened):
+                self.assertEqual(ddl_run.request_card(tree(7), "card/9-x", opened), number)
+
     def test_the_sum_of_a_leads_records_measures_no_handoffs_when_one_of_them_shows_none_of_its_workers(self):
         told, mute = ddl_run.Tally("claude"), ddl_run.Tally("claude")
         told.spawned = mute.spawned = 1
@@ -20606,7 +21391,7 @@ class ContextTest(RunFixture):
     def test_the_last_run_words_and_which_of_them_need_no_class(self):
         words = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner", "table",
                  "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief",
-                 "queue", "validate", "clock", "note", "run-leave", "remarks")
+                 "queue", "validate", "clock", "note", "run-leave", "remarks", "ice", "setup", "wake")
         self.assertEqual((ddl_run.WORDS, ddl_gate_core.RUN_WORDS), (words, words))
         self.assertEqual(launcher().SUBCOMMANDS, ("status", "cards", "prepare-report", "prepare-git-review", "show",
                                                   "record") + words)
@@ -20615,12 +21400,12 @@ class ContextTest(RunFixture):
         self.assertIn("context", ddl_gate_core.GATE_WORDS)  # it reads and prints numbers, as `report` does
         self.assertNotIn("keep", ddl_gate_core.GATE_WORDS)  # it runs a command: that command's class decides
         self.assertIn("turn", ddl_gate_core.GATE_WORDS)  # it writes the Turn's ledger events, as run-item does
-        for word in ("conversations", "release", "watch", "brief", "clock", "remarks"):  # they read; Watch writes only its record
+        for word in ("conversations", "release", "watch", "brief", "clock", "remarks", "ice", "setup", "wake"):  # they read; Watch writes only its record
             self.assertIn(word, ddl_gate_core.GATE_WORDS)  # and messages, and clock only the user's morning and zone
         self.assertNotIn("queue", ddl_gate_core.GATE_WORDS)  # it makes a Card with no mandate: the gate's own rule
         self.assertNotIn("validate", ddl_gate_core.GATE_WORDS)  # it runs checks: as keep of each is decided
         for word in ("context", "keep", "turn", "conversations", "release", "watch", "brief", "queue", "validate",
-                     "clock", "note", "run-leave", "remarks"):
+                     "clock", "note", "run-leave", "remarks"):  # `wake` takes no word after it
             self.assertIn(" {} ".format(word), ddl_run.__doc__)
 
 
@@ -20935,8 +21720,9 @@ class GateRulesTest(unittest.TestCase):
                 ddl_run.rules_command(["--rules", "--diff", "nowhere"], root=root)
 
     def test_the_walk_leaves_cores_to_the_hooks_on_a_machine_with_more_than_two(self):
-        self.assertEqual({cores: ddl_run.rules_jobs(cores) for cores in (None, 1, 2, 4, 18)}, {None: 1, 1: 1, 2: 2, 4: 3, 18: 16})
+        self.assertEqual({cores: ddl_run.rules_jobs(cores) for cores in (None, 1, 2, 4, 18)}, {None: 1, 1: 1, 2: 1, 4: 2, 18: 9})
 
+    @made_once.needs_priority
     def test_the_walks_processes_make_way_for_the_hooks_and_find_the_same_paths(self):
         class Stand:
             keyed = False
@@ -20952,19 +21738,78 @@ class GateRulesTest(unittest.TestCase):
             shared = ddl_run.rules_walk([Stand()], values, [])
         self.assertEqual([assignment for assignment, _ in shared], [assignment for assignment, _ in alone])
         self.assertEqual({outcomes[0][1] for _, outcomes in shared}, {max(own, ddl_run.CHECK_NICENESS)})
-        self.assertIn(len({outcomes[0][0] for _, outcomes in shared}), (1, 2, 3))  # one of the four cores stays free
+        self.assertIn(len({outcomes[0][0] for _, outcomes in shared}), (1, 2))  # half of the four cores stay free
         self.assertEqual(os.nice(0), own)
 
     def test_one_rules_check_walks_at_a_time_and_a_list_of_the_rules_waits_for_none(self):
         root, command = self.project(SMALL_RULES), [sys.executable, "-I", RUN, "validate", "--rules"]
         with ddl_run.validate_place("rules", 1):
             listed = subprocess.run([*command, "--list"], cwd=root, capture_output=True, timeout=60)
-            second = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, encoding="utf-8")
+            second = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
             self.addCleanup(lambda: (second.poll() is None and second.kill(), second.communicate()))
             time.sleep(2)
             self.assertEqual((listed.returncode, second.poll()), (0, None))
-        out, _ = second.communicate(timeout=60)
+        out, err = second.communicate(timeout=60)
         self.assertEqual((second.returncode, out.splitlines()[-1]), (0, "RULES_OK"))
+        self.assertEqual(err.count("Waiting for the rules check of "), 1, err)
+
+    def test_a_wait_for_a_rules_check_names_the_one_that_runs(self):
+        for language, said in (("en", "Waiting for the rules check of /x/tree (7): "), ("ja", "/x/tree (7)のルールのチェックが")):
+            told = io.StringIO()
+            with ddl_run.validate_place("rules", 1, 0, "/x/tree (7)"), contextlib.redirect_stderr(told):
+                ddl_run.rules_waited(language)
+            self.assertTrue(told.getvalue().startswith(said) and told.getvalue().count("\n") == 1, told.getvalue())
+            with contextlib.redirect_stderr(told := io.StringIO()):
+                ddl_run.rules_waited(language)  # none runs: nothing to say, and the place is free again
+            self.assertEqual(told.getvalue(), "")
+
+    def test_a_rules_check_waits_its_turn_where_nobody_hears_it_and_starts_where_its_name_cannot_be_kept(self):
+        told = []
+
+        def unheard(held):
+            told.append(held)
+            raise BrokenPipeError(32, "Broken pipe")
+        with ddl_run.validate_place("rules", 1, 0, "/x/tree (7)"):
+            begun = time.monotonic()
+            self.assertIsNone(ddl_run.taken_place("rules", 1, 1, "", unheard))
+            self.assertGreaterEqual(time.monotonic() - begun, 1)  # it waited all its time
+        self.assertEqual(told, ["/x/tree (7)"])
+        with mock.patch.object(ddl_run.os, "ftruncate", side_effect=OSError(1, "Operation not permitted")):
+            place = ddl_run.taken_place("rules", 1, 0, "/x/tree (8)")
+        self.assertIsNotNone(place)
+        os.close(place)
+
+    def test_no_process_of_a_rules_walk_outlives_the_check_that_was_killed(self):
+        folder = pathlib.Path(tempfile.mkdtemp(dir=self.project(SMALL_RULES)))
+        program = ("import os, sys, time\nsys.path.insert(0, {!r})\nimport ddl_run\nos.cpu_count = lambda: 6\n"
+                   "class Stand:\n    keyed = False\n    def run(self, assignment):\n"
+                   "        if 'x' not in assignment:\n            raise ddl_run.RulesChoice('x')\n"
+                   "        open(os.path.join({!r}, str(os.getpid())), 'w').close()\n        time.sleep(60)\n"
+                   "with ddl_run.rules_place('en'):\n    ddl_run.rules_walk([Stand()], {{'x': tuple(range(40))}}, [])\n"
+                   ).format(str(TOOLS), str(folder))
+        check = subprocess.Popen([sys.executable, "-c", program])
+        self.addCleanup(lambda: (check.poll() is None and check.kill(), check.wait()))
+        until = time.monotonic() + 30
+        while len(list(folder.iterdir())) < 3 and time.monotonic() < until:
+            time.sleep(0.05)
+        started = [int(path.name) for path in folder.iterdir()]
+        self.assertEqual(len(started), 3)  # half of six cores
+        check.kill()
+        check.wait()
+        place = ddl_run.taken_place("rules", 1, 10)  # free only when no process holds it any more
+        self.assertIsNotNone(place)
+        os.close(place)
+
+    def test_a_stop_during_the_rules_check_ends_the_review_and_a_second_try_uses_what_the_first_found(self):
+        attempt = tempfile.mkdtemp(dir=self.project(SMALL_RULES))
+        with mock.patch.object(ddl_run, "review_verdicts", side_effect=ddl_run.RunnerStopped("stopped by SIGTERM")):
+            with self.assertRaises(ddl_run.RunnerStopped):
+                ddl_run.review_rules("/x", "main", ddl_run.RULES_CORE, attempt)
+        made = {}
+        with mock.patch.object(ddl_run, "review_verdicts", return_value=["one", "RULES_OK"]) as checked:
+            first = ddl_run.review_rules("/x", "main", ddl_run.RULES_CORE, attempt, "ja", made)
+            second = ddl_run.review_rules("/x", "main", ddl_run.RULES_CORE, tempfile.mkdtemp(dir=attempt), "ja", made)
+        self.assertEqual((checked.call_count, first[:-1]), (1, second[:-1]))
 
     def printed(self, root, *argv, lines=None):
         """(exit status, the lines printed, their bytes) of `validate --rules` run in `root`; with `lines` the check

@@ -66,6 +66,7 @@
 | `/commit` | 形が語ることを言葉に戻してから、検証済みの変更を記録する | Bring what the form tells back into the words, then record the verified changes | (`/commit remote` also pushes) |
 | `/turn` | この会話をプロジェクトのTurnにし、Principalが使って気づいたことを修正して、小さなバージョンとして届ける | Make this conversation the project's Turn: what the principal notices in use is fixed, delivered as a small version, and used again |  |
 | `/watch` | この会話をプロジェクトのWatchにし、使われ方を読んで、直すことをCardにする | Make this conversation the project's Watch: it reads how the thing is used and raises what to fix as Cards | (`/watch close` closes it) |
+| `/ice` | いま乗っ取られたら何を取られるかと、乗っ取られたかもしれないときにすることを示す | Show what an intruder could take now, and what to do after a break-in |  |
 
 ### 英語で使わない形
 
@@ -111,6 +112,7 @@ DDL自身のものを指すときには使いません。ほかの方法を紹�
 | human / equal partner | 人間 / 対等なパートナー | 我々 |  |
 | lead / lead agent | リード / リードエージェント |  | Turnを率いる会話も「リード」 |
 | worker / background worker | ワーカー / バックグラウンドワーカー | 背景のワーカー |  |
+| turn（エージェントの）/ your turn | 1回の応答 / あなたの番 | 手番 | 大文字で始まるTurnとは別のもの |
 | writer（コードの） | 実装担当 | 書き手 |  |
 | reviewer | レビュアー | 確かめ役 |  |
 | reader（モデルの1日を読む） | 評価者 |  | 文章の読み手は「読者」 |
@@ -257,7 +259,7 @@ DDL自身のものを指すときには使いません。ほかの方法を紹�
 | 英語 | 日本語 | 使わない語 | 備考 |
 |---|---|---|---|
 | walk（モデルが1日を） | 実行する | 歩かせる |  |
-| works / works with help / departs from intent / does not work / not measured | 動作する / 一言で動作する / 意図とずれる / 動作しない / 未計測 |  |  |
+| works / stopped partway / not measured | 動作する / 途中で停止 / 未計測 |  |  |
 | cell | セル |  |  |
 
 ## 研究

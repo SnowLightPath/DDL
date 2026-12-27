@@ -13,7 +13,7 @@ import stat
 import struct
 import tempfile
 import time
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 import zipfile
 import zlib
@@ -29,6 +29,7 @@ _EXPANDED = 2048 * _MIB
 _ENTRY = 8 * _MIB
 _ENTRIES = 400_000
 _SECONDS = 90
+FRESH = 3600  # seconds what DDL's gate fetched counts as checked now: a plan reads several package roots
 _Snapshot = namedtuple("_Snapshot", "db checked etag skipped")
 
 
@@ -154,12 +155,13 @@ def _index(db, target, ecosystem, deadline):
     return skipped
 
 
-def _private_cache(root, ecosystem):
+def _private_cache(root, ecosystem, make=True):
     if not callable(getattr(os, "getuid", None)):
         raise _Incomplete("Cannot verify private OSV cache ownership on this platform")
     if not isinstance(root, Path) or not root.is_absolute() or root != root.resolve():
         raise _Incomplete("OSV cache must be an absolute path without symlinks")
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if make:
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = root.lstat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or
             info.st_mode & 0o077):
@@ -248,31 +250,64 @@ def _refresh(path, source, ecosystem, cached):
             return _cached(path)
 
 
-def fetch(ecosystem, cache_dir, *, offline=False, names=None):
-    """Check an allowlisted public snapshot. Iterate records once before reading final status."""
-    feed = dict(status="unavailable", as_of=None, source="", reason="", records=())
+def gate_folder():
+    """Where DDL's gate keeps what it fetched outside the host's sandbox (`ddl_gate.py ice --feeds`), which nothing in one
+    writes: a folder of the gate's own store."""
+    store = os.environ.get("DDL_GATE_GRANT_DIR") or os.path.join(
+        os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "ddl-gate")
+    return Path(os.path.realpath(store)) / "osv"
+
+
+def _given(folder, ecosystem):
+    """The gate's snapshot, or None: there is none, or it is not this person's own private file."""
+    try:
+        return _cached(_private_cache(folder, ecosystem, make=False)) if folder else None
+    except (_Incomplete, OSError):
+        return None
+
+
+def moment(shown):
+    """The seconds of a moment as a snapshot keeps it (`_now`)."""
+    return datetime.strptime(shown, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+
+
+def _age(snapshot):
+    return moment(_now()) - moment(snapshot.checked)
+
+
+def fetch(ecosystem, cache_dir, *, offline=False, names=None, given=None):
+    """Check an allowlisted public snapshot. Iterate records once before reading final status. What the gate fetched into
+    `given` (gate_folder) within FRESH stands for a check of its own, and an older one where OSV is not reached and it is
+    the newer of the two. `reached` is False when nothing answered: a host's sandbox lets no program out to OSV."""
+    feed = dict(status="unavailable", as_of=None, source="", reason="", records=(), reached=True)
     if not isinstance(ecosystem, str) or ecosystem not in _FEEDS:
         feed["reason"] = "No supported OSV feed"
         return feed
     source = f"https://osv-vulnerabilities.storage.googleapis.com/{_FEEDS[ecosystem]}/all.zip"
     feed["source"] = source
-    cached = None
+    cached, kept = None, _given(given, ecosystem)
     try:
-        path = _private_cache(cache_dir, ecosystem)
-        cached = _cached(path)
-        if offline:
-            raise _Incomplete("Offline, OSV feed not checked")
-        refreshed = _refresh(path, source, ecosystem, cached)
-        if not refreshed:
-            raise _Incomplete("Cannot read the refreshed OSV cache")
-        if cached:
-            cached.db.close()
-        cached = refreshed
+        if not kept or offline or _age(kept) > FRESH:
+            path = _private_cache(cache_dir, ecosystem)
+            cached = _cached(path)
+            if offline:
+                raise _Incomplete("Offline, OSV feed not checked")
+            refreshed = _refresh(path, source, ecosystem, cached)
+            if not refreshed:
+                raise _Incomplete("Cannot read the refreshed OSV cache")
+            if cached:
+                cached.db.close()
+            cached = refreshed
     except _Incomplete as error:
         feed["reason"] = str(error)
     except (OSError, HTTPException, sqlite3.Error, zipfile.BadZipFile, zlib.error, struct.error,
-            RuntimeError, EOFError, ValueError):
+            RuntimeError, EOFError, ValueError) as error:
         feed["reason"] = "Could not retrieve, verify or store the OSV snapshot"
+        feed["reached"] = not isinstance(error, URLError)
+    if kept and (not cached or kept.checked > cached.checked):
+        cached, kept = kept, cached
+    if kept:
+        kept.db.close()
     if cached:
         db, checked, _, skipped = cached
         feed.update(as_of=checked, status="stale" if feed["reason"] else "current",

@@ -12,20 +12,27 @@ parts as they are; this script fills the blocks named here, and nothing else in 
   <script id="dd-start">     start.js: language and theme before the first paint
   <script id="dd-page-script">, <script id="dd-carry">
                              page.js: the switches, the chapters and the frames; carry.js: the choices go along in links
+  <style id="dd-phone">, <script id="dd-phone-script">
+                             the page on a phone (phone.py), from phone/: kit.css and kit.js, which the four share, with
+                             workflow.js, bench.js or reader.js, which read what they say from the page itself
+  <script id="dd-phone-figures">
+                             the guide's and the ideas page's figures as the phone shows them, from phone/figures.json
   <!-- dd: bar -->, <!-- dd: pages -->
                              the bar and the other pages, by PAGES below
   <!-- dd: chapters -->      the guide's or the benchmark's list of chapters
   <!-- dd: opening -->       the guide's first section (guide.py), from the same documents
   <!-- dd: guide -->         the guide's text and figures (guide.py), from docs/ja and docs/en/design_philosophy.md
-  <!-- dd: lead -->, <!-- dd: results -->, <!-- dd: cost -->, <!-- dd: reasons -->, <!-- dd: states -->,
-  <!-- dd: points -->, <!-- dd: walk -->, <script id="dd-results">
-                             the benchmark (benchmark.py), from docs/benchmarks/results-page/results.json
+  <!-- dd: lead -->, <!-- dd: results -->, <!-- dd: cost -->, <!-- dd: support -->, <!-- dd: opinions -->, <!-- dd: states -->,
+  <!-- dd: walk -->, <script id="dd-results">
+                             the benchmark (benchmark.py), from docs/benchmarks/results-page/results.json; what is
+                             supported (hosts.py) from the facts that also make the table <!-- dd: hosts --> of
+                             docs/hosts.md and docs/ja/hosts.md
   <script id="dd-shots">     the pictures of the pages the models built, by run, each the hexadecimal digits of a webp
                              file, in which no word stands by chance: `table publish` gives them, and otherwise the
                              page's own stay
 
-Also written: index.html, which opens the guide at the site's own address, and assets/guide/, assets/benchmark/ and assets/loop.en.svg, the drawings of figures.py as files that stand
-alone, light and dark.
+Also written: index.html, which opens the guide at the site's own address, and assets/guide/, assets/benchmark/ and
+assets/loop.en.svg, the drawings of figures.py as files that stand alone, light and dark.
 
 `python3 tools/pages/build.py` writes a file only when its content changes. `--check` writes nothing, prints one line per
 file that differs, is missing or belongs to no figure, and exits 1 when there is one. A page or a document this script
@@ -44,9 +51,12 @@ sys.path.insert(0, str(HERE))
 import benchmark  # noqa: E402 - beside this file
 import figures  # noqa: E402
 import guide  # noqa: E402
+import hosts  # noqa: E402
+import phone  # noqa: E402
 
 COMMAND = "python3 tools/pages/build.py"
 LANGS = ("ja", "en")
+HOST_PAGES = {"ja": "docs/ja/hosts.md", "en": "docs/hosts.md"}
 INDEX, IDEAS = "experience/index.html", "experience/philosophy.html"
 GUIDE, BENCHMARK = "experience/guide.html", "experience/benchmark.html"
 # The pages in the order of the bar: the file, its name, its icon and what is read there.
@@ -58,7 +68,7 @@ PAGES = (
     (IDEAS, ("考え方", "Ideas"), "lightbulb",
      ("60年の研究とDDLの関係、考え方が仕組みになった経緯", "Where DDL stands in sixty years of research, and how its ideas became mechanisms")),
     (BENCHMARK, ("ベンチマーク", "Benchmark"), "monitoring",
-     ("DDLの1日を意図どおりに実行できるモデル", "Which models get through a day of DDL as intended")),
+     ("DDLの1日を最後まで動かせたモデル", "Which models ran a day of DDL to its end")),
 )
 # The public repository, which the bar and the way to the other pages lead to, and the mark GitHub gives for such a link.
 REPOSITORY = "https://github.com/SnowLightPath/DDL"
@@ -239,18 +249,20 @@ def build(root, shots=None):
                 "guide": lines(text)},
         BENCHMARK: {**reading, "dd-figures": rules, "chapters": lines(benchmark.chapters(results)),
                     "lead": lines(benchmark.lead(results)), "results": lines(benchmark.results_section(results)),
-                    "cost": lines(benchmark.cost_section(results)), "reasons": lines(benchmark.reasons_section(results)),
-                    "states": lines(benchmark.states_table(results)), "points": lines(benchmark.points_list()),
+                    "cost": lines(benchmark.cost_section(results)), "support": lines(benchmark.support_section()),
+                    "opinions": lines(benchmark.opinions_section(results)), "states": lines(benchmark.states_table(results)),
                     "walk": lines("\n".join(figures.walk(lang).svg() for lang in LANGS)),
                     "dd-results": benchmark.data(results),
                     "dd-shots": json.dumps(kept, separators=(",", ":")).replace("</", "<\\/")},
     }
     files = {ENTRY: ENTRY_PAGE}
     for path, found in contents.items():
-        found = {**found, "bar": bar(path)}
+        found = {**found, "bar": bar(path), **phone.blocks(path)}
         if path != INDEX:
             found["pages"] = other_pages(path)
         files[path] = filled(path, {INDEX: index, IDEAS: ideas}.get(path) or read(root, path), found)
+    for lang, path in HOST_PAGES.items():
+        files[path] = filled(path, read(root, path), {"hosts": lines(hosts.document_table(lang))})
     module = figure_files()
     try:
         page = module.read_page(root)
@@ -283,8 +295,10 @@ def differences(root, files):
 
 def check(root):
     """One message for each file that is not as its sources have it, with what to do."""
-    return [f"{path}: {what}: " + ("remove it" if what == "belongs to no figure" else f"run {COMMAND}")
-            for path, what in differences(root, build(root))]
+    files = build(root)
+    return ([f"{path}: {what}: " + ("remove it" if what == "belongs to no figure" else f"run {COMMAND}")
+             for path, what in differences(root, files)]
+            + [gap for path, *_ in PAGES for gap in phone.gaps(path, files[path].decode("utf-8"))])
 
 
 def write(root, shots=None):

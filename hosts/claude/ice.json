@@ -1,0 +1,61 @@
+{
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "autoAllowBashIfSandboxed": false,
+    "allowUnsandboxedCommands": false,
+    "network": {
+      "strictAllowlist": true,
+      "allowLocalBinding": true,
+      "allowedDomains": ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org"]
+    },
+    "filesystem": {
+      "allowWrite": ["~/.cache/ddl"],
+      "denyRead": [
+        "~/.ssh",
+        "~/.aws",
+        "~/.azure",
+        "~/.gnupg",
+        "~/.config/gcloud",
+        "~/.config/gh/hosts.yml",
+        "~/.config/git/credentials",
+        "~/.git-credentials",
+        "~/.docker/config.json",
+        "~/.kube/config",
+        "~/.netrc",
+        "~/.npmrc",
+        "~/.pypirc",
+        "~/.claude.json",
+        "~/.claude/.credentials.json",
+        "~/.codex/auth.json",
+        "~/Library/Keychains",
+        "~/.env",
+        "~/.env.local",
+        "~/**/.env",
+        "~/**/.env.local"
+      ]
+    },
+    "credentials": {
+      "envVars": [
+        {"name": "ANTHROPIC_API_KEY", "mode": "deny"},
+        {"name": "ANTHROPIC_AUTH_TOKEN", "mode": "deny"},
+        {"name": "OPENAI_API_KEY", "mode": "deny"},
+        {"name": "GEMINI_API_KEY", "mode": "deny"},
+        {"name": "GOOGLE_API_KEY", "mode": "deny"},
+        {"name": "AWS_ACCESS_KEY_ID", "mode": "deny"},
+        {"name": "AWS_SECRET_ACCESS_KEY", "mode": "deny"},
+        {"name": "AWS_SESSION_TOKEN", "mode": "deny"},
+        {"name": "GH_TOKEN", "mode": "deny"},
+        {"name": "GITHUB_TOKEN", "mode": "deny"},
+        {"name": "NPM_TOKEN", "mode": "deny"},
+        {"name": "NODE_AUTH_TOKEN", "mode": "deny"}
+      ]
+    }
+  },
+  "env": {
+    "npm_config_globalconfig": "~/.claude/ddl-npmrc",
+    "SSL_CERT_FILE": "~/.claude/ddl-ca.pem",
+    "PIP_CERT": "~/.claude/ddl-ca.pem",
+    "PIP_USE_DEPRECATED": "legacy-certs"
+  }
+}

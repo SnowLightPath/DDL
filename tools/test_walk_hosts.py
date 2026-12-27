@@ -16,6 +16,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.append(str(pathlib.Path(__file__).resolve().parent / "fixtures"))
+import git_answers  # noqa: E402, F401  (it leaves out what this shell's host tells Git)
 import walk_hosts  # noqa: E402
 
 GATE = 'python3 "$(git rev-parse --show-toplevel)/.codex/hooks/ddl_gate.py" '

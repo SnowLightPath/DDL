@@ -37,7 +37,7 @@ A project may add the line `→ DDL-NOTE: off` here: DDL then neither mentions n
 
 ## Notebook
 
-The notebook's outline, which the adapter's gate derives from `design.md`, is injected at session start and after a compaction by the adapter's SessionStart hook (the Host section of the protocol entry); when the hooks are not trusted, read `design.md` if it exists. A project whose notebook is another file (the protocol’s Notebook operation) writes here a line that is exactly `@.ddl/outline/` and that file's path from the project root; the line asks for the outline, and which file is the notebook stays what the project's deciding instruction file names, this file or another host's (that operation's Implementation). A line that names the notebook itself (`@design.md`) injects the whole notebook, the way back to it when the outline falls short. Codex reads the line of this file, not of another host's instruction file; without one the hook injects the outline.
+The notebook's outline, which the adapter's gate derives from `design.md`, is injected at session start and after a compaction by the adapter's SessionStart hook (the Host section of the protocol entry); when the hooks are not trusted, read `design.md` if it exists. A project whose notebook is another file (the protocol’s Notebook operation) writes here a line that is exactly `@.ddl/outline/` and that file's path from the project root; the line asks for the outline, and which file is the notebook stays what the project's deciding instruction file names, this file or another host's (that operation's Implementation). A line that names the notebook itself (`@design.md`) injects it whole, when the outline falls short. Codex reads only this file's line; without one the hook injects the outline.
 
 ## Skills
 
@@ -54,6 +54,7 @@ The notebook's outline, which the adapter's gate derives from `design.md`, is in
 | `$refactoring` | Improve the code without changing the experience |
 | `$turn` | Make this conversation the project's Turn: what the principal notices in use is fixed, delivered as a small version, and used again |
 | `$watch` | Make this conversation the project's Watch: it reads how the thing is used and raises what to fix as Cards (`$watch close` closes it) |
+| `$ice` | Show what an intruder could take now, and what to do after a break-in |
 
 ## Structure
 

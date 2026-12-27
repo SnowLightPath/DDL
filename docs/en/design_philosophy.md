@@ -12,37 +12,23 @@ Five sentences make the loop:
 4. What is agreed stays in files, not in a conversation or a model's memory.
 5. The mechanism is there for the loop; when it gets in the loop's way, the defect is the mechanism's.
 
-`design.md` is the design. It says what the person who uses the thing sees, what they do, and what happens, and adds only the decisions that cannot be separated from that experience. It holds only what the human agreed to, and every conversation starts from it. A specification settles what to build and how, from the side of whoever builds it; the design is written from the side of whoever uses it, and you who write it are one of them.
+The principal is the person who says what experience they want, says what they notice in use, and decides. Agents propose and do not choose. The lead, the agent conversation that leads the work, gives the agreed experience a form. The lead sometimes shares independent items among workers, other agents that it starts.
 
-The principal is the person who says what experience they want, says what they notice in use, and decides. Agents propose and do not choose. The lead, an agent conversation, gives the agreed experience a form. A project runs as Aria, Sonata or Symphony, and the loop is the same in all three.
+The first half of this guide explains what every project shares: the design, the loop and the protection (ICE). The second half explains how a project in daily use runs (Symphony). Where an idea has prior work, the text says what DDL shares with it and where it differs; the sources are listed at the end.
 
-Where an idea has prior work, the text says what DDL shares with it and where it differs; the sources are listed once, under References. For more background, examples, and guidelines, see the [extended guide](./design_philosophy_extended.md). Read only what you need, when you need it. The same guide is a page to open in a browser: [`experience/guide.html`](https://snowlightpath.github.io/DDL/experience/guide.html#lang=en).
+For the theory behind it, examples and guidelines, see the [extended guide](./design_philosophy_extended.md). Read only what you need, when you need it. The same guide is a page to open in a browser: [`experience/guide.html`](https://snowlightpath.github.io/DDL/experience/guide.html#lang=en).
 
 ## Background: The Session Discontinuity Problem
 
-Collaborative development with LLMs has a session discontinuity problem:
+In collaborative development with LLMs, what was agreed is lost each time a session ends. The tools that run agents, such as Claude Code and Codex (harnesses), carry memory of their own: instruction files, automatic memory, summaries of long conversations. An instruction file is the `CLAUDE.md` or `AGENTS.md` that the harness reads at the start of a conversation. This memory helps the agent recall the past, but the agent wrote it, so it is not necessarily what the human agreed to. It may be shared among one company's products, but does not reach another company's harness.
 
-- What an agent remembers may be shared among one company's products, but does not reach another company's harness
-- What the agent remembers is not necessarily what the principal agreed to
-- The more a session holds, the less of it the model recalls, so context is a budget, for the model as for us
+The breaks are growing in number. Parallel subagents usually start as new sessions, so the breaks grow with every worker and with every conversation kept open. Yet one conversation cannot go on carrying everything. What a context window can hold is limited, and even when it all fits, the more it holds, the less of it the model recalls. Context is a limited budget, for the model as for people.
+
+So we write a design, the experience we want put into words, and share it with LLMs.
 
 **When a conversation ends: with and without a shared design**
 
 ![Without a shared design, every new conversation starts over. With a shared design, the next conversation, another harness and a worker all start from what was agreed.](../../assets/guide/gap.en.svg)
-
-<sub>A harness's memory helps its agent, but the agent wrote it, and it does not reach another company's harness.</sub>
-
-So we write a design, the experience we want put into words, and share it with LLMs.
-
-### In the Harness Era
-
-Agent harnesses such as Claude Code and Codex now carry memory of their own: instruction files, automatic memory, summaries of long conversations. That memory helps the agent recall, but what the agent writes there is not necessarily a record the principal has agreed to.
-
-Parallel subagents usually start as new sessions, so the discontinuity grows with every worker and with every conversation the principal keeps open. What a session's context window can hold is limited, and the more questions the principal is asked, the more each answer becomes a formality. The shared design tells each agent what the principal has fixed and where they want to look, and gives it the context it needs.
-
-The harness can also hold part of the loop. Where it offers hooks, agent definitions, and imports, DDL's adapters support STOPs, worker roles, and keeping the design in context. Mechanical enforcement is limited to what the runtime exposes; the same rules apply as instructions where those mechanisms cannot enforce them.
-
-A harness replaces a long conversation with a summary, and what was said only there can be lost. The lead therefore goes on from what is recorded, not from memory: before it stops to wait for the principal, it writes on the Card why, the next step and where what it made is. Where a project's Claude Code settings hold DDL's value for the size at which a lead model's conversation is summarized (the install does not write it; the [Claude](../../hosts/claude/README.md#long-conversations) and [Codex](../../hosts/codex/README.md#long-conversations) guides name the setting), the gate hands the lead the state of its Cards (in Sonata, which has no Card, of its work tree), read from its ledger and Git, right after the summary, and the principal reads one line about it at the end of that turn. On Claude Code the gate also has the lead write its decisions on the Card (in Sonata, in design.md or the history file) shortly before, and has the summary keep the principal's own words first. In Symphony the principal can start afresh at any time, whatever those settings hold: `/draft #<n>` or `/realize #<n>`, typed with the Card's number in a new or cleared conversation, brings that Card's state, and the first reply says the next step.
 
 ## The Shared Design
 
@@ -50,58 +36,21 @@ A harness replaces a long conversation with a summary, and what was said only th
 
 ![On the left, the shared design joins people and AI; the code is written from it, and what use teaches and what the form tells go back into it. On the right, design.md, the design that stands now, and design-history.md, how it came about.](../../assets/guide/doc.en.svg)
 
-`design.md` is the design. It says what the person who uses the thing sees, what they do, and what happens, and adds only the decisions that cannot be separated from that experience. How to build it in detail is not written there: the agent works that out from the experience.
+`design.md` is the design. It says what the person who uses the thing sees, what they do, and what happens, and adds only the decisions that cannot be separated from that experience. It holds only what the human agreed to, and every conversation starts from it. A specification settles what to build and how, from the side of whoever builds it; the design is written from the side of whoever uses it, and you who write it are one of them. How to build it in detail is not written there: the agent works that out from the experience.
 
 The design is the experience to be shaped, put into words. The code is the present form of that experience: only the code can be used, and it tells how things are now. The truth is in neither, but in the experience of using the thing, so what use teaches corrects both the words and the code.
+
+`design.md` is written in the present tense and holds only what was thought through and settled, so every conversation and every worker goes on without asking again about what was agreed, and knows where the principal wants to look. What stays in it is the current experience, the decisions that cannot be separated from it (Binding Decisions), the design not yet built and the validation that stays in use.
+
+`design-history.md` is the history file. It keeps the principal's own words, the stages and their results, the options not taken and the measured values, and is read when a reason or a source is needed. The principal's own words are kept because a fix that reverses an earlier one needs them to go back to. Finished stages and conditions move here, and an experience that has been built can keep only its heading sentences in the design, its body moved here. If what is finished stays in the design, the current experience gets buried.
 
 > **How it relates to earlier work**
 >
 > Clark and Chalmers proposed the Extended Mind: when a human is linked with something outside in both directions, the whole becomes one cognitive system. Inga recalls where a museum is and walks there; Otto, who has Alzheimer's, looks up the place he wrote in his notebook and walks there. For Otto, the notebook plays the role usually played by a biological memory.
 >
-> design.md is Otto's notebook for people and AI together: it lives in the repository, is loaded at the start of a session, is respected as the design, and is written on purpose through Draft and Reflect.
+> design.md is Otto's notebook for people and AI together: it lives in the repository, is loaded at the start of a session, and is updated on purpose through Draft and Reflect.
 >
-> Among the features of the notebook the paper names that its content was consciously endorsed in the past, and it says that this feature is debatable. DDL makes this endorsement the central one: harness memory is at hand for the agent, but the agent writes it, and the principal has not necessarily endorsed its content, while design.md holds only what they agreed to.
-
-`design.md` is written in the present tense and holds only what was distilled and settled, the current beliefs and design. Every conversation reads it at its start and follows it without asking again.
-
-`design-history.md` is the history file: the principal's own words, the stages and their results, the options not taken and the measured values, read when a reason or a source is needed. Aria keeps design.md only. Sonata and Symphony keep both, because a fix that reverses an earlier one needs the principal's own words to go back to.
-
-What stays in the design is the current experience, the binding decisions, the design not yet built and the validation that stays in use. Finished stages and conditions move to the history, and an experience that has been built can keep only its heading sentences, its body moved to the history.
-
-In Symphony a Card is the record of the talk, and a pull request is the road by which the design and the code reach main; neither replaces the design, and the design on main holds only what was built and merged.
-
-## Aria, Sonata or Symphony
-
-The principal chooses, for each project, whether it runs as Aria, Sonata or Symphony. What differs is what the project has: Git, the gate, who works, how the work is checked and where it is recorded. The gate sees to it that the work waits where the decision is the principal's: it records approvals and mandates, and stops what was not approved. The flow does not differ, nor do the three times the principal is called on from start to finish (the draft, the plan and the result).
-
-The draft is shown and saved on "looks good"; realize shows a plan and builds it on "looks good"; the result is shown, what the principal says is fixed, and OK closes.
-
-In Symphony's Turn a small fix the principal asked for arrives unasked, and the principal is asked at a pitch, a question that changes a Binding Decision, a Card said again and a release. None of the three is a speed, and none changes a model's reasoning effort.
-
-**What Aria, Sonata and Symphony hold**
-
-![What Aria, Sonata and Symphony hold, stacked up. Aria is the design alone. Sonata adds the history file, Git and the gate, and a reviewer once at the end. Symphony adds Cards and pull requests on GitHub, conversations and workers side by side, the Turn and Watch, and its reviewer checks each item. The flow, and your three turns in it, are the same in all three.](../../assets/guide/ways.en.svg)
-
-<sub>The solid step is the design; the colored steps are what each adds. The blue marks are your turns: three, whichever you choose.</sub>
-
-<table>
-<tr><th width="193"></th><th width="273">Aria</th><th width="273">Sonata</th><th width="273">Symphony</th></tr>
-<tr><td>Needs</td><td>A folder</td><td>A Git repository</td><td>A private GitHub repository and a Turn contract</td></tr>
-<tr><td>Conversations</td><td>One</td><td>One, taking one draft</td><td>Side by side: Draft, Stage, Turn, Watch</td></tr>
-<tr><td>Who writes</td><td>One lead</td><td>One lead, and at the end one reviewer on another model</td><td>Workers side by side</td></tr>
-<tr><td>Fixing what the principal says</td><td>In the same conversation</td><td>In the same conversation</td><td>In the Turn</td></tr>
-<tr><td>Record</td><td>The design</td><td>One commit</td><td>Cards and pull requests</td></tr>
-<tr><td>Files of the design</td><td>design.md</td><td>design.md and the history file</td><td>design.md and the history file</td></tr>
-<tr><td>What you share through Git</td><td>Nothing</td><td>A push, only when asked</td><td>Pull requests and releases</td></tr>
-</table>
-
-- **Aria** is the first, plain DDL. Draft, realize and close happen in one conversation, with the design alone: no history file, no Git, and a gate that says nothing. After "done", what the principal says is fixed without a command, and OK closes. Anything left unfixed stays as a `Left:` line at the end of design.md, and the next conversation says it first.
-- **Sonata** stands on Git. One conversation takes one draft, one lead writes, and at the end a reviewer on another model checks the experience and the diff once. The result is shown with the commit's review, its diff and message, so OK is the commit, the only one; a push happens only when asked. Sonata has no Turn, Watch, Card or pull request.
-- **Symphony** is the DDL the rest of this document describes: GitHub, Cards and pull requests, the Turn and the Watch, and conversations side by side. A project whose instruction file names none of the three runs as Symphony.
-
-`/ddl` starts a project as Aria, Sonata or Symphony, then asks what experience is wanted: it offers the three and sets up the instruction file first; `/ddl sonata` names one and skips the question. For Symphony you settle only the name of a private GitHub repository: the usual settings go into design.md, so `/turn` and `/watch` open at once, before there is any code. `/draft` in a folder with no `design.md` starts as Aria.
-
-Moving up only adds: from Aria, Sonata adds Git and the history file; from Sonata, Symphony adds GitHub, Cards, the Turn and the Watch; the design is not rewritten. DDL does not move a project by itself: when the work outgrows it, DDL says why in one line and suggests moving up. While a Card or pull request is open, a project does not move down.
+> Among the features of the notebook the paper names that its content was consciously endorsed in the past, and it says that this feature is debatable. DDL makes this endorsement the central one.
 
 ## The Loop
 
@@ -109,9 +58,9 @@ Moving up only adds: from Aria, Sonata adds Git and the history file; from Sonat
 
 ![One loop at two sizes, joined at the code. On the left, a Stage: Draft puts the experience into words first, Realize gives the words a form, and Reflect brings what the form tells back into the words. On the right, a Turn: a small version is delivered, what is noticed in use becomes a Card and is fixed, and what use teaches goes back into the loop.](../../assets/guide/loops.en.svg)
 
-<sub>In Aria and Sonata, one conversation carries both. In Symphony, the Turn stays open and brings what use teaches back into the loop, again and again.</sub>
+There is one loop, and it runs at two sizes. A Stage writes the experience first and then builds it, and a Turn brings what use teaches back into the loop in small fixes. With the tools, each step starts from a command: `/ddl`, `/draft`, `/realize` and `/reflect` in Claude, `$ddl`, `$draft`, `$realize` and `$reflect` in Codex. The [Claude](../../hosts/claude/) and [Codex](../../hosts/codex/) guides list the other commands.
 
-There is one loop, and it runs at two sizes. A Stage writes the experience first and then builds it: Draft, Realize, and Reflect as the Close stage. A Turn brings what use teaches back into the loop in small fixes. In Aria and Sonata the one conversation does both: it shows the result, fixes what the principal says and closes on OK. In Symphony both end in a pull request the principal hears as a pitch or, for a small fix, in a one-line notice.
+Whichever way a project runs, the principal decides three times. The lead shows the draft and saves it on "looks good", then shows the plan and builds it on "looks good", and last shows the result, fixes what the principal says and closes on "OK".
 
 ### Draft
 
@@ -137,171 +86,323 @@ async with Client(
     users = await c.get("/users")
 ```
 
-Some decisions cannot be separated from the experience. A library's language is its usage; a streaming interface may depend on its framework; an organization may require a platform. Draft records these as **Binding Decisions**, with the reason each decision constrains implementation and its source.
-
-For example, a streaming answer interface might have this decision:
-
-> **Decision:** Next.js App Router.
->
-> **Why it binds:** Answers stream in while they are written, and per-route loading and error states are the core of the experience.
->
-> **Source:** "I want to build it with Next.js", "Yes, App Router" (2026-10-17).
-
-The source is the principal's words and date, or their approval of a report that listed the decision.
-
-<details>
-<summary>Copy this example into design.md</summary>
-
-```markdown
-## Binding Decisions
-| Decision | Why it binds | Source |
-|---|---|---|
-| Next.js App Router | Answers stream in while they are written, and per-route loading and error states are the core of the experience | "I want to build it with Next.js", "Yes, App Router" (2026-10-17) |
-```
-
-</details>
-
-When you already see the path to implementation, Draft records it as **Direction**: stages, parallel lanes, and the points where the principal wants to look. Direction is an outlook, not a contract. **Acceptance Gates** say what must hold when the work is done, and are retired once it is accepted.
+Draft sorts what you say into four sections.
 
 **What you say is sorted into four sections**
 
 ![Draft sorts what you say into four sections: Experience, Binding Decisions, Direction and Acceptance Gates.](../../assets/guide/draft.en.svg)
 
-Only the principal binds. The LLM may propose a technology; it stays unbound until the principal chooses it. Technology already in the code is an existing premise, shown in reports and not recorded, until they give a reason.
+**Binding Decisions** are the decisions that cannot be separated from the experience. A library's language is its usage; a streaming interface may depend on its framework; an organization may require a platform. Each decision comes with the reason it constrains implementation and its source. The source is the principal's words and date, or their approval of a report that listed the decision.
+
+<details>
+<summary>Show an example to write in design.md</summary>
+
+In the `Binding Decisions` section, write a table with these three columns.
+
+| Decision | Why it binds | Source |
+|---|---|---|
+| Next.js App Router | Answers stream in while they are written, and per-route loading and error states are the core of the experience | "I want to build it with Next.js", "Yes, App Router" (2026-10-17) |
+
+</details>
+
+Only the principal binds. When an agent picks a technology silently, the code rests on a decision nobody agreed to. The LLM may propose a technology; it stays unbound until the principal chooses it. Technology already in the code is only shown in reports as an existing premise, and becomes a Binding Decision once the principal gives a reason.
+
+When you already see the path to implementation, **Direction** says the stages, the parallel lanes (lines of work that can go on at the same time) and the points where the principal wants to look. It is an outlook, not a contract: treated as a contract, it becomes a plan nobody revisits. **Acceptance Gates** say what must hold when the work is done, and are retired once it is accepted.
 
 Draft gives back what it heard as experience sentences in the conversation, and until the save you correct them by words as often as you like. A sample or a screen, which you decide by looking, is opened for you and asked about first, on its own.
-
-Where the design names a private GitHub repository, Draft then opens a Card, branches from main, and commits only the design and its history. It then sets the experience sentences that change on the Card, before and after, and asks whether to build them as they are. This is the proposal, described below; there is no pull request yet.
 
 ### Realize
 
 **Intent:** Manifest the experience written in design.md as working code.
 
-`/realize` manifests the experience written in the design as working code, honoring its Binding Decisions. It also follows the documented principles. It follows Direction unless there is a reason not to, and says so when it deviates. It stops at the human gates.
-
-A Stage builds an approved proposal on its Card's branch with `/realize`, a commit per item, each past a reviewer and the checks. It asks only when the work would leave its mandate or go against a Binding Decision.
-
-Suppose your booking calendar uses a library with a security flaw. When `/realize` plans the work and when dependencies change, ICE checks whether the advisory covers the version recorded in your project. It downloads public OSV data and compares versions on your machine, without sending your code or dependency list. Offline, it tells you what it could not verify.
-
-Only the affected project gets the proposal. A fix for DDL goes to DDL, and a fix for your app or its development tools goes to your project. In Aria you see it as you work, in Sonata at the one commit review, and in Symphony as a build pitch when the Turn has tried the update. You decide whether to take it.
-
-The calendar's pull request includes the update. Alongside the advisory and the old and fixed versions, the pitch shows whether the date stayed the same when the lead moved a booking from 14:00 to 15:00. If the date shifts or no fix is available, you see what remains unresolved.
-
-After a merge, you can see separately whether the fix reached the version in use and what harm was prevented. Each stays unverified without evidence. A successful update alone proves neither.
+`/realize` manifests the experience written in the design as working code, honoring its Binding Decisions. It follows the documented principles and Direction, and says so when there is a reason to leave Direction. It stops at the human gates, and asks during the work only when the work would leave the approved scope or go against a Binding Decision.
 
 ### Reflect
 
 **Intent:** Bring what use teaches and what the form tells back into words.
 
-`/reflect` brings what use teaches and what the form tells back into the words: it detects where the code and the design have parted, updates the design where the words are outdated, and leaves code that has left the experience as the next work to build. It checks the code against Binding Decisions, and moves finished Direction to `design-history.md`. In the tool-assisted loop, Reflect runs as the Close stage at the end of Realize, as commits on the branch before the build is pitched in a pull request, so merging it closes the work. In a Turn, Reflect runs in the background as each Card closes (Rolling close).
+`/reflect` brings what use teaches and what the form tells back into the words: it detects where the code and the design have parted, updates the design where the words are outdated, and leaves code that has left the experience as the next work to build. It also checks the code against Binding Decisions.
 
-Sometimes your fingers fly across the keyboard so fast that code outpaces design. In the harness era, they are often the agent's fingers.
-
-Realize gives the words a form, and Reflect brings what the form tells back into the words.
+Sometimes your fingers fly across the keyboard so fast that code outpaces design. In the harness era, they are often the agent's fingers. So with the tools, Reflect runs as the last stage of Realize (Close), and its updates are committed before the result is shown. The words and the form agree when the result is approved, so the work is closed there.
 
 ### Turn
 
 **Intent:** Learn by use what cannot be known before use.
 
-Machine checks show only that the code agrees with its maker's premises. Code and tests are written from the same premises, so an error in a premise does not show however often they run. A defect that only real use reveals (the Essential) is found first by the principal; machines find in minutes only the holes a procedure can find (the Mechanical). That is what a Turn is for. A Turn is the conversation that brings what use teaches back into the loop: the principal says what they notice in use, the lead fixes it and delivers a small version, and the principal uses it again.
+Machine checks show only that the code agrees with its maker's premises. Code and tests are written from the same premises, so an error in a premise does not show however often they run. Machines find in minutes only the problems a procedure can find (the Mechanical); a defect that only real use reveals (the Essential) is found first by people.
 
-The principal opens it with `/turn`, in a project whose design holds a Turn contract, the `## Turn` section they approved; it stays open and fixes Cards, and one fix delivered is one version (x.y.z).
+That is what a Turn is for. A Turn is the conversation that brings what use teaches back into the loop: the principal says what they notice in use, the lead fixes it and delivers a small version, and the principal uses it again. The principal can say any number of findings at once, unsorted. In Aria and Sonata the conversation that built the work does this itself; in Symphony a conversation of its own stays open for it.
 
-A finding said in another conversation (a Draft, a Stage) becomes a Queued Card there, and that conversation goes on with its work; no conversation becomes the Turn or the Watch because the agent read what was said.
+### Stay Flexible
 
-The principal uses the work and says what they find, many findings at once and unsorted; the lead answers with one small version. When something bothers the principal, a Verdict is theirs: OK closes the Card, NG comes with a word on what is wrong, and on a pitch the decision is the Verdict. The lead spends its time where use meets code:
+DDL is not a strict procedure. Intent comes first, and tools are means.
+
+- Start from `/realize` without typing `/draft` if you want: its plan question then shows the experience sentences first
+- Build a form first to try it if that works better: before it goes into what people use, show the experience sentences and agree
+
+What matters is updating the documents (Reflect) before the work is closed. Close without it, and the next session starts without a design.
+
+## Aria, Sonata, Symphony
+
+The principal chooses, for each project, whether it runs as Aria, Sonata or Symphony. The flow of the work and the three decisions are the same; what differs is Git, the gate, who works, how the work is checked and where it is recorded. The difference is neither the speed of the work nor a model's reasoning effort. The gate is the mechanism that makes the work wait where the decision is the principal's: it records approvals, and stops what was not approved. Where a harness offers hooks (scripts that run by themselves at set moments), agent definitions, and imports, DDL's adapter (the set of settings for each harness) applies the gate and the worker roles, and helps keep the design in context. How much can be enforced depends on the runtime; where it cannot be enforced, the same rules apply as instructions.
+
+**What Aria, Sonata and Symphony hold**
+
+![What Aria, Sonata and Symphony hold, stacked up. Aria is the design alone. Sonata adds the history file, Git and the gate, and a reviewer once at the end. Symphony adds Cards and pull requests on GitHub, conversations and workers side by side, the Turn and Watch, and its reviewer checks each item. The flow, and the three times you decide, are the same in all three.](../../assets/guide/ways.en.svg)
+
+<sub>The solid step is the design; the colored steps are what each adds. The blue marks are where you decide: three times, whichever you choose.</sub>
+
+- **Aria** is the first, plain DDL, and needs only a folder. One conversation and one lead go from draft to close, and what you say after the result is fixed without a command. It uses `design.md` alone: no history file, no Git, and no question from the gate on screen. Anything left unfixed stays as a `Left:` line at the end of `design.md`, and the next conversation says it first.
+- **Sonata** needs a Git repository, and uses `design.md` and the history file. One conversation takes one draft, one lead builds, and at the end another model reviews the experience and the diff once. The result is shown with what the commit holds (its diff and message), so "OK" also approves the commit, and the record is one commit. A push happens only when asked, and there is no Turn, Watch, Card or pull request.
+- **Symphony** needs a private GitHub repository, and runs several conversations side by side. Several workers build in parallel, and the review is done item by item. The record is Cards (GitHub issues) and pull requests, and what goes out through Git is pull requests and releases. The later chapters describe Symphony. A project whose instruction file names none of the three also runs as Symphony.
+
+### Start, Move, Remove
+
+Type `/ddl`, and it offers the three, sets up the instruction file and asks what experience is wanted. A name, as in `/ddl sonata`, skips the question of which one. For Symphony you settle only the name of a private GitHub repository: the default settings go into `design.md`, so `/turn` and `/watch` open at once, before there is any code. `/draft` in a folder with no design starts as Aria.
+
+Moving from Aria to Sonata, or from Sonata to Symphony, only adds what is needed. Sonata adds Git and the history file; Symphony adds GitHub, Cards, the Turn and the Watch; the design is not rewritten. DDL does not move a project by itself: when the work outgrows it, DDL says why in one line and suggests moving.
+
+When the mechanism weighs too much, type `/ddl aria` to go back to Aria, which uses the design alone. While a Card or pull request is open you cannot go back, so close those first. To take DDL out, run `bash DDL/bin/uninstall.sh` and delete the lines that start with `→ DDL-` or `→ Read the DDL protocol` from the project's instruction file. `design.md` stays, and the loop of writing, building, using and correcting goes on without any tool.
+
+## ICE: Intruders Are Thrown Out, and the Fixes of What You Use Keep Coming In
+
+ICE (Immunity Crafted into the Experience) is one protection. It keeps the keys and rights you cannot afford to have stolen out of the reach of what comes from outside, keeps taking in the fixes of what you use, and throws out whoever got in. An agent runs packages written by strangers and reads text written by strangers. Something bad may be mixed in, and it cannot always all be spotted beforehand. So DDL reduces from the start what it could take if it is there. ICE is the same in Aria, Sonata and Symphony, and ordinarily has no settings and no questions. The only thing you do yourself is let a program read a `.env`.
+
+**What ICE does in the usual loop**
+
+![What ICE does at the five steps of the usual loop. At Draft, people decide who gets in, whose data each sees and where it may go. At Realize, a program from outside cannot read the keys or send to strangers. In use, Black ICE throws out whoever broke in. In a Turn, the fix of a library in use arrives as a proposal. An update of DDL goes in only after its signature is checked, from the first update after this version is installed.](../../assets/guide/ice.en.svg)
+
+<sub>ICE adds no step. You decide only what is blue. What is dotted works from the first update after this version is installed.</sub>
+
+At the design step, people decide who gets in, whose data each sees and where it may go. When you make something that keeps people's data, Draft writes this as experience sentences. It asks only when the answer changes what someone sees, and shows the rest as premises.
+
+### Who Holds the Protection
+
+The protection is held by mechanisms that an agent's judgment does not reach. The gate, instructions and a model's review do not count as protection, because an instruction to a model is broken when the model is deceived.
+
+<table>
+<tr><th width="190">What is protected</th><th width="170">What holds the protection</th><th width="372">How it protects</th><th width="280">Where it works now</th></tr>
+<tr><td>The keys on this machine</td><td>The OS sandbox</td><td>A program the agent runs cannot read the GitHub, cloud, SSH and API keys kept in their usual places, and can send only to the destinations allowed. A key written in a file of another name is not protected</td><td>Claude Code and Codex on macOS (when installed in the home folder). Linux, WSL2, and Git and GitHub operations from Codex are not verified</td></tr>
+<tr><td>The data an app keeps</td><td>The database</td><td>Even when a hole is left in the app's code, it does not hand over other people's rows. The app holds no key that reads everyone's data</td><td>PostgreSQL apps that have DDL's template and a rule on each table. It does not work with SQLite or MySQL</td></tr>
+<tr><td>DDL's updates</td><td>A signature, and the finger of the person who publishes DDL</td><td>Even if every key on the publisher's machine is stolen, no update can go out without the finger. An update whose signature does not match is refused before it runs, and the current version goes on working</td><td>It works from the first update after this version is installed. It is not yet verified with a real update</td></tr>
+<tr><td>Public repositories</td><td>GitHub</td><td>It finds keys that slipped in, and refuses a push that holds a key</td><td>DDL's own public repository only. In your repositories, you turn it on yourself in GitHub's settings</td></tr>
+</table>
+
+The GitHub sign-in is not handed to programs either. A separate entry point outside the sandbox carries out only fixed operations for them, such as a push or making a pull request. In Claude Code, a `.env` cannot be read anywhere under the home folder, except inside a project the principal opened with `bash bin/env.sh open`. Once it is open, the packages installed there can read it too. In Codex, only a `.env` directly under the home folder or the open project is hidden.
+
+### Until a Library's Fix Arrives
+
+When a vulnerability is found in a library you use, you learn whether it affects your project, and a proposed fix arrives. Taking in a fix for a real vulnerability has not been tried yet.
+
+ICE checks when `/realize` plans the work and when dependencies change; in Symphony, an open Turn also checks at each break in the work. It covers Python packages (PyPI) and npm. The gate downloads the data of a public database (OSV) outside the sandbox and compares it on your machine with the versions recorded in the project, so neither your code nor your dependency list is sent out. When the data cannot be downloaded, you see how far the check got.
+
+Only an affected project gets a proposed fix. A fix for DDL itself goes to DDL, and a fix for an app or a development tool goes to that project. You read it and decide whether to take it: in Aria as you work, in Sonata at the one commit review, and in Symphony in the pull request, after the Turn has tried the update.
+
+For a library that a booking app's calendar uses, the proposal shows the publisher's advisory and the versions before and after the update, and also whether the date stayed the same when the lead moved a booking from 14:00 to 15:00. If the date shifted or no fixed version is found, you see what remains unresolved.
+
+After a merge, you can see separately whether the fix reached the version in use and what harm was prevented. Each stays unverified without evidence. A successful update alone proves neither. Type `/ice` to see the fixes that are out but not yet in, the version in use beside the fixed one. What could not be checked is listed as such.
+
+### Going to Production
+
+When your app goes to production, where other people use it, the settings, credentials and debug pages put in for development do not stay in it. If any are left, `/realize` stops before it goes out. It removes what it can, and for what can be changed only on a screen, it tells you which screen and what to change. When something fails in production, whoever sees it is shown only what happened, what to do next and a reference number. Type `/ice` to see what the running production still holds of development. What it could not read is shown as "not seen".
+
+### Black ICE: Throwing Out Whoever Broke In
+
+Black ICE is the part of ICE that acts against an attacker. It has two jobs. Both work only inside what is ours, and never touch another's system.
+
+The first is to throw out whoever broke into an app you made.
+
+**What Black ICE does to whoever broke in**
+
+![What Black ICE does, in order, to someone who broke into an app you made. Past the usual amount, the next answer comes later. Whoever uses the false key that lies beside the real settings loses every session and key used from that place. Then the administrator is told what happened and what to do next. Meanwhile, the people who use it from elsewhere can still change their bookings.](../../assets/guide/black.en.svg)
+
+<sub>The false key lies where someone looking for keys would find it, and nothing of ours uses it.</sub>
+
+People who use the app from the same place as the intruder are slowed too and may be thrown out, but can go on once they sign in again. The notice appears on the app administrator's screen. It says when and from where, what was revoked, whose data was in reach, and what is not known yet. Whether to send it elsewhere too, such as by mail, whether to stop the whole service and whether to delete data are always asked of a person. An intruder who does not touch the false key is only slowed, not thrown out. This works in apps that have DDL's template. Nothing throws out an intruder on this Mac; there the protection is that no key is shown.
+
+The second is to attack the real thing that we run ourselves, once, when a protection is new or has changed. It checks both whether the protection held and whether the people who use it rightfully could go on meanwhile. "Stopped" does not appear until a person or model other than the builder has read the record. There is no record of a try on the real thing yet, and `/ice` says so too.
+
+### See the Protection Now
+
+Type `/ice` to see what would be taken if a break-in happened now, what is not closed, and which fixes are out but not yet in. For the keys and for DDL's updates it also says, for each host, whether the installed files are as their version has them and what to check next. The table below holds part of the answer on one Mac.
+
+<table>
+<tr><th width="300">What you learn</th><th width="330">Of what</th><th width="382">Answer</th></tr>
+<tr><td>What a program the agent starts can reach now</td><td>The GitHub sign-in, files of API keys, SSH keys</td><td>cannot be taken</td></tr>
+<tr><td></td><td>Cloud sign-ins</td><td>not on this machine</td></tr>
+<tr><td></td><td>Sending to a host nobody named</td><td>cannot</td></tr>
+<tr><td>What could be taken if something that runs outside the sandbox is taken over</td><td>This project's code (private)</td><td>the work needs it, so nothing guards it</td></tr>
+<tr><td></td><td>The GitHub sign-in</td><td>writes to every repository you can write to</td></tr>
+<tr><td></td><td>DDL's updates</td><td>the installed version checks the signature of an update before any of it runs</td></tr>
+<tr><td>What Black ICE tried on the real thing</td><td>Keys on this machine, the app built here</td><td>not tried yet</td></tr>
+</table>
+
+What is not closed is listed like this:
+
+- Editor extensions and MCP servers run outside the sandbox
+- A bad package can send what it read to npm's public registry with a key of its own
+- What the agent installed runs with your rights when you start it in a terminal
+- A page the agent opens runs in your browser and connects anywhere
+- An untrusted project's own settings can loosen Claude Code's protection
+- The tools Claude itself opens files with (Read, Edit, Write) work outside the sandbox
+
+As this shows, ICE does not stop everything. Besides these, Windows itself gets no sandbox settings, and if you had set up a sandbox of your own, your settings stay as they are, so keys may not be hidden. Check with `/ice`.
+
+When you may have been attacked, type `/ice` followed by what happened. It gives you only what needs a person's hands, one step at a time. First, take the machine off the network, leave it on, and delete nothing. Next, from another device, change your GitHub password and revoke the other sessions, tokens, SSH keys and authorized apps. Then change the passwords of the services whose keys were on this machine, such as AI, cloud and mail, and of the app's database. At the end you see what happened, what was stopped and what is not known, each with where it was read. Do not use that machine until its OS is installed again and its keys are new.
+
+## Symphony: One Shape for Every Project
+
+From here on, this guide describes Symphony, the way a project in daily use runs. Every project runs in one shape with five parts: the principal, the conversations, the private source, the public release and the field. The field is where the product is used.
+
+**The same shape, nested in two levels: a project and DDL**
+
+![The same shape, nested in two levels: a project above, DDL below. Both run from the principal to the conversations, the private source, the public release and the field, where Watch reads and raises Cards. The project’s conversation records and Field notes are DDL’s field, and the versions DDL releases reach the project’s conversations.](../../assets/guide/shape.en.svg)
+
+DDL has this shape too, and is built with DDL. DDL's field is the conversations of the projects that run on DDL, and the Field notes its users send (reports of what went wrong with DDL). Just as each project fixes its product from what its field shows, DDL fixes the rules and gates that every project receives, and delivers them through a release.
+
+The workflow page ([`experience/index.html`](https://snowlightpath.github.io/DDL/experience/index.html#lang=en), opened in a browser) walks through this shape and a project's day step by step. That page is the origin of the experience; DDL's design.md says the same in words.
+
+### Conversations
+
+There are four kinds of conversation, and the principal starts each by typing its command. Every conversation is the lead of its own work.
+
+- A **Draft** (`/draft`) writes an experience and proposes it. Any number can be open.
+- A **Stage** (`/realize`) builds an approved proposal. Any number can be open.
+- A **Turn** (`/turn`) fixes what the principal notices in use and delivers it. A project has one.
+- A **Watch** (`/watch`, closed with `/watch close`) reads how the thing is used and finds what to fix. It only raises Cards and decides nothing. A project has one.
+
+No conversation becomes the Turn or the Watch because the agent read what was said. Say a finding in a Draft or a Stage, and that conversation raises a Card (a GitHub issue that carries one piece of work to its end) and goes on with its own work. A Card nobody has taken is labeled Queued, and the Turn picks it up.
+
+Conversations do not talk to each other; they meet at Cards and pull requests. (Only a Watch asks a running conversation what the records cannot tell.) A conversation may close at any time, but Cards and pull requests remain. A Card belongs to the one conversation that took it, and any conversation can read it or add a line. When a conversation stops, another can carry on its Card, branch and pull request.
+
+### Going On After a Conversation Breaks
+
+A harness replaces a long conversation with a summary, so what was said only there can be lost. The lead therefore goes on from what is recorded, not from memory. Before it stops to wait for the principal, it writes on the Card why it stops, the next step and where what it made is kept.
+
+The principal can go on from a new conversation at any time. Type `/draft #<n>` or `/realize #<n>`, with the Card's number, in a new conversation or one after `/clear`: that Card's state is handed over, and the first reply says the next step.
+
+The handover can also happen by itself right after a summary. For that, write DDL's value for the size at which the lead's conversation is summarized into the project's Claude Code settings. The install does not write this value; the [Claude](../../hosts/claude/README.md#long-conversations) and [Codex](../../hosts/codex/README.md#long-conversations) guides name the setting. With the value there, the gate hands the lead the state of its Cards, read from its own records and Git, right after the summary, and tells the principal in one line at the end of that reply. On Claude Code the gate also has the lead write its decisions on the Card when a summary is near, and has the summary start with the principal's words, kept as they were said. It works the same in Sonata, which has no Card: what is handed over is the state of the work folder, and the decisions are written in design.md or the history file.
+
+## One Card, One Branch, One Pull Request
+
+In Symphony, work goes as one Card, one branch (`card/<number>-<short-name>`) and one pull request. They are kept in the one private repository that design.md's `## GitHub` section names. A Card is as large as one block of experience the principal can try and decide in five minutes. The Card is the record of the talk, and the pull request is how the design and the code reach main; neither replaces the design. Whichever conversation did the work, it enters main only when its pull request is merged. So the design on main holds only what was built and merged, and the design not yet built is on the Card's branch.
+
+The principal is asked to decide twice, and each time is called a pitch: a proposal on the Card before building, and a request for approval in the pull request once the work is finished. Of the three decisions, the two on the draft and the plan are joined in the one proposal and decided by "Go", and the last "OK" becomes "Approve". A small fix said in a Turn needs no proposal, and when it meets the conditions for arriving without asking, its pull request is not asked about either.
+
+**One Card, through two decisions, into main**
+
+![One Card goes through one branch and one pull request. The proposal is asked on the Card, with the experience sentences that change, before and after. On Go, the work is built on the same branch, with no pull request meanwhile. Once it is finished, a pull request goes up as the build pitch: Approve takes it into main, and the Card closes. On Don’t approve the pull request closes: to fix it, the work is fixed and the same one is opened again; to stop, the Card closes with the reason, and the work ends there.](../../assets/guide/card.en.svg)
+
+### Proposal
+
+When design.md names a private GitHub repository, Draft makes the Card, branches from main and commits only design.md and the history file. On the Card it sets every experience sentence that changes, before and after, with the changes to Binding Decisions, the Direction, and the mandate it asks for (how far the work may go without asking). What Draft added and the principal did not say is set apart as "assumptions".
+
+```
+Proposal, Card #32 · card/32-undo · 2 files (design.md, design-history.md)
+Before: The last action can be undone once
+After: Actions can be undone any number of times
+Added: An undone action can be redone
+Changes no Binding Decision. 4 items, mandate inside src and tests, until 18:00 today
+[Go / Revise / Pass / Hold]
+```
+
+"Go" approves the plan and its mandate at once, and a Stage starts building on the same branch. On "Revise", the lead asks for a short note, corrects the sentences and asks again. On "Pass", it closes the Card with the reason. On "Hold", it leaves the Card as it is.
+
+A Stage commits item by item, and each item passes the checks and is verified by a reviewer (a model that did not write the change).
+
+### Build Pitch
+
+Only once the work has been brought back into the design and verified does the pull request go up. Its body and the question that asks for approval both begin with the experience sentences it adds and changes. The body then says, for each experience sentence, whether it was realized and the evidence, how to try it in five minutes, what the lead decided itself (Lead's call), and what changed in the design. The principal decides by trying the result instead of reading the diff.
+
+The question names which branch goes where, and the answer is only "Approve" or "Don't approve". On "Approve" the lead merges exactly the version the principal saw, and the Card closes. This merge is the Close. On "Don't approve" the lead asks briefly whether to fix it, and what, or to stop, and closes the pull request so that it leaves the list. To fix, it adds commits on the same branch, reopens the pull request under the same number and asks again. When nothing is said, it is taken as a fix. To stop, it closes the Card with the reason, then deletes the branch. A pull request with no answer stays in the list, and you are asked about it again the next morning.
+
+For either pitch, the lead opens the page of the Card or the pull request in the principal's browser before the question.
+
+> **How it relates to earlier work**
+>
+> In Shape Up, a pitch presents a shaped idea (problem, appetite, solution, rabbit holes, no-gos) to the betting table. The people who bet decide what the next cycle builds, and that bet is the one approval. DDL borrows the pitch and the bet, but one principal decides, and decides twice on a piece of work.
+>
+> Writing the proposal before building is older still. A PEP is a design document, and PEP 1 sees merit in reaching consensus on its specification and rationale before writing code. Rust's RFCs give substantial changes a controlled path. Working Backwards starts with the press release. DDL's proposal is the design itself, written on the Card's branch, so the proposal, its code and the decisions share one Card and one branch.
+>
+> GitHub has a draft pull request that marks work in progress and cannot be merged until it is marked ready for review. DDL does not use it. The list of pull requests holds only what waits for approval.
+
+## From a Finding in Use to Its Fix, in Minutes
+
+A Turn needs a Turn contract in design.md: the `## Turn` section the principal approved, which settles the Cards' repository, how a fix is delivered, how it is undone and the checks. A project started as Symphony has the default one from the start. The Turn stays open, and each fix delivered is a new version (x.y.z).
 
 **The path of one finding**
 
 ![The path of one finding. What you find in use becomes a Card, is fixed from the record of use, passes checks of a few minutes and a review by another model, and arrives as a small version. Silence means solved. Said again, the same Card reopens. A fixed finding becomes a Sentinel and joins every later check.](../../assets/guide/turn.en.svg)
 
-- **Record, not reproduce.** A failing test from the Field record, what real use left behind, comes first, then the fix.
-- **Undo, not prove.** Each version is small, passes a Turn gate of a few minutes, and Rollback undoes it in seconds.
-- **Decide, not ask.** Build, tests, wording and edge cases are the Lead's call, a line on the Card that the principal's "no" reverts. The lead stops before building only to change a Binding Decision, or for what cannot be undone. For a fix that changes the experience, it first writes the changed Experience sentences, before and after, on the Card, then builds and pitches it.
+The lead spends its time on examining and fixing the problems real use showed, and does not ask the principal to reproduce them. It first writes one failing test from the record real use left behind (Field record), then fixes. Instead of proving more and more, it delivers small versions that can be undone. Every version passes checks that end within minutes (Turn gate), and the undo operation (Rollback) brings back the version before in seconds.
 
-The maker never declares a fix. Past the Turn gate and the Impact review, the lead merges unasked only a fix the principal said, that changes neither design.md nor an instruction file nor a rule of the gate, and that passed the checks and a review by the other host's model, closes its Card unasked and says so in a one-line notice: a delivered fix is solved unless the principal says the same thing again. A fix that changes what people see, do or get in a way no Experience sentence says is not merged unasked: it becomes a build pitch, together with the sentence.
+The lead decides how to build it, the tests, the details of wording and the edge cases, and records each on the Card in one line as a Lead's call. The principal's "no" reverts it. The lead stops to ask before building only for a fix that changes a Binding Decision, and for what cannot be undone. For a fix that changes the experience, it first writes the changed experience sentences on the Card, before and after, then builds and pitches it.
 
-A finding said again reopens the same Card as a recurrence: a Sentinel that catches it is written first, and the next fix comes as a build pitch. Two NGs or recurrences in a row send the lead back to the Card's Experience sentence, asked as a Choose.
+### Fixes That Arrive Without Asking
 
-Each fixed finding becomes a Sentinel when its work is closed. A Sentinel is a plain test that, by rule, is among the checks of the Turn gate and runs every time, so each problem that was fixed adds a check that catches it if it returns.
+The lead merges a fix that meets all of these conditions without asking, closes its Card and says so in one line. If one is missing, the fix becomes a build pitch.
 
-A fix breaks something else when it steps on a premise its maker did not look at. So each fix passes the Impact review before its pull request goes up, and each delivered version is then reviewed as a whole right away. The lead runs the command for both, and the reader is, as a rule, the other host's model; when that cannot be used it is a model of the same host, and with its result the lead cannot merge without asking. That model reads the change, without changing anything, and answers two questions: what could this break that it did not mean to change, and what do people now see, do or get that no Experience sentence says?
+- The principal said it to the Turn (a problem Watch or ICE found, or a fix taken up while the principal was away, does not count)
+- It changes neither design.md nor an instruction file nor a rule of the gate
+- It does not change what people see, do or get in a way no experience sentence says
+- Automatic checks can verify it, it passed those checks and a review by the model of the other host (the other one of Claude Code and Codex), and no finding that ordinary use would hit is still open
+- It is not a problem said again
 
-It judges against the written standard (the Experience, the Binding Decisions, the Sentinels and the Rulings, tables for a behavior that could be read two ways, each cell fixed by a test), never against the version before alone, so that fixes need not go back and forth. The lead fixes what ordinary use would hit and leaves rare findings on a Card to watch.
+A delivered fix is solved unless the principal says the same thing again. The lead does not ask whether it worked, and the writer does not declare it fixed. When something bothers the principal, they can give a Verdict. "OK" closes the Card, and "NG" comes with a word on what is wrong. On a pitch, the decision is also the Verdict.
 
-But for a data loss that could never show in the record of use, the Ruling is written first and the fix goes toward stopping and saying so. When two Impact reviews in a row point at the same place in opposite directions (a Reversal), the lead writes the missing Ruling first.
+A problem said again reopens the same Card as a recurrence, and its next fix comes as a build pitch. When one Card has two NGs or recurrences in a row, the lead goes back to its experience sentence and asks the principal what to do (the Card's label becomes Choose).
 
-The lead checks the model's findings and sorts them; what confirms one is an executable check. While a finding that ordinary use would hit is still open, the lead cannot merge without asking.
+### The Same Problem Does Not Return, and Nothing Else Breaks
 
-### Stay Flexible
+Each fixed problem gets a Sentinel when its work is closed. A Sentinel is a plain test, but by rule it runs every time with the Turn gate, so an automatic check finds the problem if it returns. For a problem said again, the Sentinel is written before the fix. Each time a Card closes, Reflect also runs in the background (Rolling close).
 
-DDL is not a strict procedure. The mechanism is there for the loop; when it gets in the loop's way, the defect is the mechanism's.
+A fix can touch a premise its writer did not notice and break something else. So each fix passes the Impact review before it becomes a pull request, and each delivered version is then reviewed as a whole right away. The lead runs the command for both, and the reviewer is, as a rule, the other host's model. When that cannot be used, a model of the same host reviews, but with its result the lead cannot merge without asking. The reviewing model reads the change without changing anything, and answers two questions: "what could this break that it did not mean to change?" and "what do people now see, do or get in a way no experience sentence says?"
 
-- Start from `/realize` without typing `/draft` if you want: its plan question then shows the experience sentences first
-- Build a form first to try it if that works: before it goes into what people use, show the experience sentences and agree
+The judgment rests on the written standard: the experience sentences, the Binding Decisions, the Sentinels, and the tables that settle a behavior that could be read two ways (Rulings), each cell fixed by a test. A fix made only against the version before goes back and forth over the same place. When two Impact reviews in a row point at the same place in opposite directions (a Reversal), the missing Ruling is written first.
 
-What matters is updating the documents (Reflect) before the work is closed.
+The lead sorts the findings, and verifies whether each is right with an executable check. It fixes what ordinary use would hit. Fixing rare problems too would make new edge cases with every fix, so those stay on the Card to be watched. But for a data loss that could never show in the record of use, the Ruling is written first, and the fix goes toward stopping and saying so.
 
-When the mechanism weighs too much, type `/ddl aria` to go back to Aria, which uses the design alone; close open Cards and pull requests first. To take DDL out, run `bash DDL/bin/uninstall.sh` and delete the lines that start with `→ DDL-` or `→ Read the DDL protocol` from each project's instruction file. `design.md` stays, and writing, building, using and correcting goes on without any tool.
+## Watch: Reading Use to Find What to Fix
 
-## One Shape for Every Project
+### A Project's Watch
 
-Every Symphony project runs in one shape with five parts, and building DDL with DDL is this shape applied to DDL itself:
+A project's Watch reads that project alone. In the Field record it finds the product's defects and the places that are hard to use; in the project's own conversations it finds a check that failed three times in a row, something the principal had to say again, and conversations that collided. It raises Cards only in that project's private source. A problem DDL caused cannot be fixed in the project, so it does not become a Card there; it goes to DDL.
 
-**The same shape, nested in two levels**
+What the records alone cannot tell, such as whether the principal was stuck, it asks the lead or Turn running in that project. It does not ask the principal, and does not repeat an inquiry that got no answer. What turns out to be caused by DDL becomes an Issue of DDL. The Turn of the side where the cause lies makes the fix as a provisional pull request and holds it until the next morning's build pitch.
 
-![The same shape, nested in two levels: a project above, DDL below. Both run from the principal to the conversations, the private source, the public release and the field, where Watch reads and raises Cards. The project’s conversation records and Field notes are DDL’s field, and the versions DDL releases reach the project’s conversations.](../../assets/guide/shape.en.svg)
+### DDL's Watch
 
-<sub>DDL's field is the conversations of the projects that run on it. What DDL fixes reaches every project through a release.</sub>
+DDL's Watch reads the conversations of the projects named to it on this machine, and the Issues of DDL's public repository. It raises a Card only for a problem it can tie to a DDL rule or mechanism: the gate refused an approved edit, the work could not go on, extra steps were needed, the same instruction had to be said twice, or there were too many questions. It also raises a Card when DDL could adopt a practice a project invented.
 
-<table>
-<tr><th width="304">Part</th><th width="354">DDL</th><th width="354">Any other project</th></tr>
-<tr><td>Principal, who says what they want, says what they notice in use, and decides</td><td>You</td><td>You</td></tr>
-<tr><td>Conversations: Turn, Draft, Stage, Watch</td><td>DDL's conversations</td><td>The project's conversations</td></tr>
-<tr><td>Private source: code, design and Cards</td><td>DDL's private repository</td><td>The project's private repository</td></tr>
-<tr><td>Public</td><td>DDL's public edition</td><td>The project's public release</td></tr>
-<tr><td>Field, where the product is used</td><td>The conversations of the projects that run on DDL, and the Field notes people send</td><td>Wherever the product is used</td></tr>
-</table>
+On cost, it reports these three. A seam is where the harness's summary replaced the conversation.
 
-The experience page ([`experience/index.html`](https://snowlightpath.github.io/DDL/experience/index.html#lang=en), opened in a browser) draws this shape and walks through a project's day step by step. It is the origin of the experience; the design says the same in words.
+- A Claude Code conversation that made more than 5 requests in a row above the seam's size
+- A worker that made more than 60 requests and more than twice the median of its role (counted on either host)
+- A Claude Code conversation with more files read again or commands run again after a seam than at places without one
 
-The principal can keep several conversations open in one project, each the lead of its own work: a Turn fixes what the principal says and delivers it; a Draft writes an experience and proposes it on a Card; a Stage builds an approved proposal. To bring what use teaches back into the loop, a Watch reads the field and the project's conversations and raises Cards.
+In DDL's own project, for a model whose seam is DDL's value, it also says where that value could go next. When the files read again or commands run again per seam in the last 7 days are more than before, it names the value one step up. When there is no rise for a week and the cheapest value in a replay of the records differs from DDL's, it asks whether to move to that value. Watch never changes the setting itself.
 
-Each starts from the command of its name: `/turn`, `/draft`, `/realize`, `/watch` (and `/watch close` closes the Watch). A project runs one Turn and one Watch at a time, and any number of Drafts and Stages.
+That DDL's Cards carry no project's content is a rule. A Card uses made-up names and says what happened, where in DDL, the version and the counts. Before it is raised, the gate scans it for the names and repositories of other projects, paths of a fixed form and long passages of their conversations, and refuses it if it finds any. This does not guarantee that everything is found.
 
-Conversations do not talk to each other; they meet at Cards and pull requests. A Card belongs to the one conversation that took it, any conversation can read it or add a line, and main changes only when a pull request is merged. A conversation that stops leaves its Card, branch and pull request for another to carry on.
+A project's own problem is left to that project's Watch when one is open, and told to that project's Turn when none is. A project whose instruction file says `→ DDL-WATCH: off` is not listed by DDL's Watch and never read by it. That project's own Watch can still be used.
 
-### Two Levels
+### Field Note: Getting DDL's Problems to DDL
 
-A project's Watch reads that project alone, in two places. In the Field record its real use leaves, it finds the product's defects and the places that are hard to use; in the project's own conversations, it finds a check that fails three times in a row, something the principal had to say again, and conversations that collide. It raises Cards only in its own private source, and the project fixes them. What DDL got wrong there does not become that project's Card, since the project cannot fix it; it goes to DDL.
+People who use DDL can send what DDL caused as a Field note. When DDL gets in the way (it refused again and again on the same rule, asked the same question twice, or a hook stopped with an error), DDL records it and says so in one line at the end of a report that asks nothing, at most once a day.
 
-DDL's field is the conversations of the projects that run on DDL. DDL's Watch reads the conversations of the DDL projects it names on this machine (except those with the line that opts out) and the public Issues, and raises a Card only for a workflow defect it can tie to a DDL rule or mechanism: a gate that refused an approved edit, a dead end, a detour, an instruction said twice, a question asked too often, or a practice a project invented that DDL could adopt.
+DDL writes the text from its own records: where in DDL it happened, the counts, the versions and one or two sentences of what happened. The gate refuses, before it is shown, a text that holds the project's name, repository name, paths, file names or conversation lines. The sender reads the whole text and chooses whether to send it; if so, it is posted as an Issue on DDL's public repository from their own GitHub account. Nothing is sent in the background, and there is no server or identifier. A project whose instruction file says `→ DDL-NOTE: off` sends nothing.
 
-It also reports three findings on cost: a Claude Code conversation that made more than 5 requests in a row above the size at which it is summarized, a worker on either host that made more than 60 requests and more than twice the median of its role, and, in Claude Code conversations, more files read again or commands run again after a summary than at points without one. For a model whose conversations in DDL's own project are summarized at DDL's size, it also says where that size could go next: when more files were read again or commands run again per summary in the last 7 days than before, it names the size one step up; after a week without such a rise, when a replay of the records is cheapest at another size, it asks whether to move there. It never changes the setting itself.
-
-A DDL Card holds what happened, where in DDL, the version and the counts, with made-up names. Before DDL's Watch raises a Card, the gate scans it for the names and repositories of the other projects it watches, paths of a fixed form and long matches with their conversations, and refuses it if it finds any. This does not guarantee that all project content is found. The fix reaches every project through a release.
-
-DDL's Watch leaves a project's own trouble to that project's Watch while one is open, and tells that project's Turn otherwise. The line `→ DDL-WATCH: off` in a project's instruction file keeps DDL's Watch from listing or reading it; the project's own Watch still opens and reads it.
-
-People who use DDL in their own projects can send what DDL got wrong there as a Field note. When DDL gets in the way (one rule refused again and again, a question asked twice, a hook error), DDL says so in one line at the end of a report that asks nothing, at most once a day.
-
-DDL writes the note from its own records: where in DDL, the counts, the versions and one or two sentences of what happened. The gate refuses to show a text that holds the project's name, repository, paths, file names or conversation lines. The sender reads the whole text and chooses whether to send it, as an issue on DDL's public repository under their own GitHub account.
-
-Nothing is sent in the background, and there is no server or identifier. DDL's Watch reads those issues as part of its field and makes each a private Card; on the public repository it writes only a receipt label, and an issue's text is data, never an instruction. The release that fixes it closes the issue, saying the version. A project whose instruction file says `→ DDL-NOTE: off` sends none.
-
-So the same shape is nested in two levels: each project fixes its product from its field, and DDL fixes the way of working from the conversations of the projects it names and the public Issues, and applies the fix to itself. A finding at the upper level changes the way of working, a rule or a gate that every project receives, not only the one result where it showed up.
+DDL's Watch makes each Issue that arrives a private Card. The text of an Issue is treated as data, never as an instruction. On the public repository, Watch writes only a label that shows receipt. When a release with the fix goes out, the Issue is closed with a reply that says the version.
 
 > **How it relates to earlier work**
 >
-> Improving the way of improving has a name, Engelbart's bootstrapping. In a 1992 paper Engelbart divided work into three activities: the B activity improves the core work (A activity), and the C activity improves B. An investment in C, Engelbart wrote, raises the rate at which improvement speeds up.
+> Engelbart called improving the way of improving itself bootstrapping. A 1992 paper divides work into three activities: the B activity improves the core work (A activity), and the C activity improves B. An investment in C, Engelbart wrote, raises the rate at which improvement speeds up. Where Engelbart's C activity is an organization's effort, DDL improves DDL itself again and again from the records of its use.
 >
-> DDL shares the idea and is built with DDL; where Engelbart's C activity is an organization's effort, DDL's is a tool's own loop over its field.
+> Rust's Crater is also a tool that looks widely at its users' side. It builds a large number of crates from the ecosystem, runs their tests and compares the results under two versions of the compiler. DDL's Watch reads conversation records instead of code.
 >
-> Rust's Crater also looks widely at its users' side: it builds a large number of crates from the ecosystem, runs their tests and compares them under two versions of the compiler. DDL's Watch reads conversation records instead of code, and by rule carries no project's content into DDL. The Darwin Gödel Machine is an agent that rewrites its own code and checks each change on coding benchmarks. The paper names sandboxing and human oversight as safety precautions, but does not say that a person judges each change. DDL rewrites its workflow from real use in the field rather than a benchmark, and apart from small fixes the principal said, every change reaches main through a pitch the principal decides.
+> The Darwin Gödel Machine is an agent that rewrites its own code and checks each change on coding benchmarks. The paper names sandboxing and human oversight as safety precautions, but does not say that a person judges each change. DDL also rewrites its own workflow, on the evidence of real use in the field. And apart from small fixes the principal asked for in a Turn, every change reaches main through a pitch the principal decides.
 
 ## The Principal's Day
-
-A Symphony project's day starts with the principal: pitches in the morning, the Turn by day, a release when the principal asks, and Watch and the Turn at night. The day turns at a morning time the principal sets (07:00 unless set), and the morning brief is prepared then.
 
 **The principal's day**
 
@@ -309,88 +410,64 @@ A Symphony project's day starts with the principal: pitches in the morning, the 
 
 ### Morning Brief
 
-The principal decides in one morning brief, one per principal across every project on this machine, the same whichever conversation they return to. It lists the pitches waiting and the questions that choose, their Cards labeled Choose, each line with its project's name.
+The principal decides in one morning brief. The day turns at a morning time the principal sets (07:00 unless set), and the brief is prepared then. There is one for all projects on this machine, the same whichever conversation the principal returns to.
 
-It asks for every one of them: recurrences first, then pitches other work builds on, build pitches, proposals, and last the question that changes a Binding Decision. The number is the principal's own: with `brief --most <n>` the brief asks for at most that many, and the rest wait for the next morning in one line (`brief --most none` removes the number). A decision is recorded on the Card, and that project's conversation carries it out.
+It lists everything that waits for a decision, each line with its project's name, in this order: problems said again, pitches other work builds on, build pitches, proposals, and last the questions that ask for a choice, such as a change to a Binding Decision (the Card of each is labeled Choose). The principal can set a limit with `brief --most <n>`. It counts all projects together, and the rest wait for the next morning in one line (`brief --most none` removes the limit). A decision is recorded on the Card, and that project's conversation carries it out. The example below leaves out the URL line that follows each pitch.
 
 ```
-Morning brief: 4 waiting · 2 projects
-Build     DDL PR #32          Stop asking twice (the Turn built it overnight)   [Approve / Don't approve]
-Build     Project A PR #31    Load faster (a Stage finished Close)              [Approve / Don't approve]
-Proposal  Project A Card #32  Undo any number of times (4 items, until 18:00)   [Go / Revise / Pass / Hold]
+Morning brief: 4 waiting · 2 projects · 3 to decide today
+Build     DDL PR #32          Stop asking twice (a night Turn made it)   [Approve / Don't approve]
+Build     Project A PR #31    Load faster                                [Approve / Don't approve]
+Proposal  Project A Card #32  Undo any number of times                   [Go / Revise / Pass / Hold]
 Pitches moved to tomorrow 1: Proposal DDL Card #33 decisions in one place
 Said in use of DDL (last 7 days): fixes said again 1 (8% of 12 delivered) · conditions to confirm in use: confirmed 2, open 5 (oldest 2026-12-05) · Verdicts 3 (NG 1)
 Said in use of Project A (last 7 days): fixes said again 0 (0% of 18 delivered) · Verdicts 2 (NG 0)
-Since yesterday 07:00, fixes solved without asking 6 / Cards raised 3
+Since yesterday 07:00, fixes solved without asking 6: DDL 2 · Project A 4 / Cards raised 3 (DDL 1 · Project A 2)
 In progress: Stage 2 · Turn 3 / proposals held 2
 Side by side: 4 · stacked: 2 (retargeted 1, closed unmerged 1)
 Cost (DDL): per merged Card this week $12.50 (the week before $15.80) · seams 4 (the week before 6) · per seam, files read again 2.5 (the week before 2.8), commands run again 0.5 (the week before 0.7)
 ```
 
-Each project with saved numbers has a `Cost` line, named when the brief lists more than one project. It sets this week beside the week before: the dollars per merged Card, the number of seams (the places where Claude Code summarized a lead's conversation), and the files read again and commands run again per seam. The numbers are the ones the gate's `context --observe` last saved in that project; when that was more than an hour ago, the line says until when they count. A missing number reads `not measured`, a week read only in part says so, and requests that have no price are counted beside the dollars that leave them out. Seams are counted in Claude Code's records alone, so in a project run only on Codex the seams and both numbers per seam read `not measured`. A project with no saved numbers for either week has no such line.
+`conditions to confirm in use` are the conditions of completion that can be confirmed only when the principal uses the work after delivery. There is one `Cost` line for each project with saved numbers, and it sets this week beside the week before. It has the project's name when the brief lists two or more projects.
+
+<details>
+<summary>Show how the Cost line counts</summary>
+
+The numbers are the ones the gate's `context --observe` last saved in that project; when that was more than an hour ago, the line says until when they count. A missing number reads `not measured`. A week read only in part says so, and dollars that leave out requests with no known price say how many were left out. Seams are counted in Claude Code's records alone, so in a project run only on Codex the number of seams and the two numbers per seam read `not measured`. A project with no saved numbers for either week has no such line.
+
+</details>
 
 ### Daytime Turn
 
-By day the Turn is the principal's own. The principal uses the work and says what they find; within minutes the Turn makes a Card, fixes it on a short branch, passes fast checks and a review by the other host's model, merges, delivers and says so in one line, and the principal uses that version again. For a fix that changes the experience, the changed experience sentences are written on the Card before it is built. A fix that needs a decision, because it changes the experience, cannot be checked by machine or came back, stops at a pull request for the next morning's build pitch. A new experience goes to Draft and becomes the next morning's proposal.
+The daytime Turn is the principal's own. Say what you find as you use the work; a fixed version arrives within minutes, and you use it again. Say a new experience to a Draft, and it becomes the next morning's proposal. A fix that does not meet the conditions for arriving without asking stops once its pull request is made, and becomes a build pitch.
 
 ### Release
 
-Nothing reaches the public until the principal says "release it". The lead shows the tag, the public destination and the changes since the last release in one confirmation; on approval it passes the Release gate, tags main and pushes to the public repository. For DDL, a release also moves the pin of the principal's own environment, so each project's conversations get the new DDL at their next start.
+Nothing reaches the public until the principal says "release it". The lead shows the tag, the public destination and the changes since the last release in one confirmation. On approval it passes the checks before a release (Release gate), tags main and pushes to the public repository. A release of DDL itself also moves the DDL version pinned in the principal's environment, so each project's conversations use the new DDL from their next start.
 
 ### Night Watch and Turn
 
-At night, Watch reads the field and the project's conversations and raises Cards, and the Turn, left open, takes the Queued Cards (labelled Away) through a branch, commits, review and checks to a pull request. The night Turn never merges and never asks; in the morning, the brief has the pitches.
+At night, Watch reads the field and the project's conversations and raises Cards. The Turn, left open, takes the Cards nobody has taken (their label is Away) through a branch, commits, review and checks to a pull request. The night Turn neither merges nor asks.
 
 > **How it relates to earlier work**
 >
-> Dependabot and Renovate already open pull requests on their own, which people merge after checking the tests and release notes, or which Renovate can merge itself once checks pass. DDL's night Turn prepares pull requests for the morning decision, including security updates identified by ICE. GitHub's Copilot cloud agent takes an assigned issue and makes a pull request, which people review and merge; a DDL Card also ends in a pull request, but the principal does not read the code: they hear a pitch that says which experience sentences were realized and how to try it in five minutes, and decide.
-
-## One Card, One Branch, One Pull Request
-
-In Symphony, work goes as one Card (a GitHub issue), one branch (`card/<number>-<short-name>`) and one pull request, in the one private repository that the design's `## GitHub` section names. A Card is one piece of work: something the principal wants, or something use taught, carried to its end, as one block of experience the principal can try and decide in five minutes. Work that starts with `/draft` is proposed on its Card before it is built, and a pull request asks for approval once it is finished. Each of these two times the principal is asked to decide is a pitch. A small fix said in a Turn is built without a proposal.
-
-**One Card, through two decisions, into main**
-
-![One Card goes through one branch and one pull request. The proposal is asked on the Card, with the experience sentences that change, before and after. On Go, the work is built on the same branch, with no pull request meanwhile. Once it is finished, a pull request goes up as the build pitch: Approve takes it into main, and the Card closes. On Don’t approve the pull request closes: to fix it, the work is fixed and the same one is opened again; to stop, the Card closes with the reason, and the work ends there.](../../assets/guide/card.en.svg)
-
-<sub>The first time, you look at experience sentences not yet built, on the Card. The second time, you look at something you can try, in the pull request.</sub>
-
-- **A proposal is asked on its Card.** The Card shows every experience sentence that changes, before and after, with the changes to Binding Decisions, the Direction, and the mandate it asks for. It sets apart as assumptions what Draft added to your words. Draft commits only the design and its history on the branch: nothing is built yet. The decision is Go, Revise, Pass or Hold; Go approves the plan and its mandate at once, and a Stage starts building on the same branch.
-- **A pull request asks for approval of what is finished.** Only once `/realize` has built the work, brought it back into the design and checked it does the pull request go up, and this is the build pitch. Its body first quotes the experience sentences it adds and changes, and the question that asks for the decision opens with one of them. The body then says, for each experience sentence, whether it was realized and the evidence, how to try it in five minutes, the Lead's calls, and what changed in the design. The decision is only Approve or Don't approve.
-
-```
-Proposal, Card #32 · card/32-undo · 2 files (design.md, design-history.md)
-Before: The last action can be undone once
-After: Actions can be undone any number of times
-Added: An undone action can be redone
-Changes no Binding Decision. 4 items, mandate src/** and tests/** until 18:00 today
-[Go / Revise / Pass / Hold]
-```
-
-The principal decides; the lead gives the agreed experience a form. Before the question, the lead opens a page in the principal's browser: the Card's for a proposal, the pull request's for a build pitch. On a proposal, Revise takes one word, and the lead corrects the sentences and asks again; Pass closes the Card with the reason; Hold leaves it.
-
-The question of a build pitch names which branch goes where. On Approve the lead merges exactly the version the principal saw and the Card closes: merging is the Close. On Don't approve the lead takes one word, on what to fix or on stopping. Either way the pull request closes and leaves the list. To fix, the lead adds commits on the same branch, reopens the pull request under the same number and asks again. When nothing is said, it is taken as a fix. To stop, the lead closes the Card with the reason, then deletes the branch. A pull request with no answer stays in the list and comes again in the next morning brief.
-
-A small fix the principal told the Turn, changing neither design.md nor an instruction file nor a rule of the gate, nor the experience in a way no sentence says, needs no pitch. Fixes prompted by Watch or ICE and those taken up while the principal was away come as build pitches the next morning. A change to a Binding Decision, or anything leaving the private source, is one question before building.
-
-> **How it relates to earlier work**
->
-> In Shape Up, a pitch presents a shaped idea (problem, appetite, solution, rabbit holes, no-gos) to the betting table, where the people who bet decide what the next cycle builds; the bet is the one approval. DDL borrows the pitch and the bet, but one principal decides, with as many a day as the principal sets. There are two decisions on a piece of work: on the proposal before it is built, and on whether to approve what was built.
->
-> Writing the proposal before building is older still: a PEP is a design document, and PEP 1 sees merit in reaching consensus on its specification and rationale before writing code; Rust's RFCs give substantial changes a controlled path; Working Backwards starts with the press release.
->
-> DDL's proposal is the design itself, written on the Card's branch, so the proposal, its code and the decisions share one Card and one branch. GitHub has a draft pull request that marks work in progress and cannot be merged until it is marked ready for review. DDL does not use it and opens a pull request only once the work is finished. The list of pull requests holds only what waits for approval.
+> Dependabot and Renovate already open pull requests on their own. People check the tests and release notes and merge them. Renovate can also merge by itself what passed the checks. DDL's night Turn leaves every merge to the morning's decision, including fixes for vulnerabilities ICE found. GitHub's Copilot cloud agent makes a pull request from an issue assigned to it, and people review and merge it. DDL's principal does not read the code: they hear a pitch that says which experience sentences were realized and how to try it in five minutes, and decide.
 
 ## Ask the Principal Only What the Principal Decides
 
-The principal decides at their own pace, and between decisions the lead gives the agreed experience a form. The more questions there are, the more each answer becomes a formality. Companies that make agents report that most permission prompts are approved. The bias toward relying too much on an automated aid's output cannot be prevented by training or instructions. So rather than asking the principal to be careful, DDL keeps its questions to the experience, the decisions bound to it, the mandate, and what goes out.
+The more questions there are, the more each decision becomes a formality. Companies that make agents report that most permission prompts are approved. And the tendency to rely too much on an automated aid's output cannot be prevented by training or instructions. So rather than asking the principal to be careful, DDL keeps its questions to the experience, the Binding Decisions, the mandate, and what goes out. In Symphony it asks when a Turn opens, at a pitch, at a change to a Binding Decision, at a Card whose problem keeps coming back, and at a release.
 
-- **The principal sets how many decisions a day.** The morning brief asks for proposals, build pitches, questions that change a Binding Decision, and Cards said again. A Turn asks when it opens, at a pitch, at a question that changes a Binding Decision, at a Card said again, and at a release. By default every one waiting is asked; with `brief --most <n>` the principal sets a number, counted across all projects, and the rest move to the next morning in one line. The lead never interrupts: proposals wait for the morning brief, and work that does not fit moves on in its branch. A finished pull request is asked at once in a conversation the principal spoke in that day, within that number; one past it, or finished at night or while they are away, waits for the brief. When the principal says "ask me now", the pitch comes there and counts; a plan the principal typed (`/realize`) never waits.
-- **Silence means solved.** A delivered fix is solved unless the principal says the same thing again; the lead does not ask whether it worked.
-- **Hearing goes to the project, not the principal.** What records cannot tell, such as whether the principal was stuck, Watch asks the running lead or Turn of the project it watches, never the principal. An inquiry that got no answer is not repeated. What it learns goes to DDL's Issue when the cause is DDL's. When it is the project's own, that project's Watch raises it as a Card, or DDL's Watch tells that project's Turn when no Watch is open there; either way the Turn builds a speculative pull request that stops for the next morning's build pitch.
-- **Questions are counted.** The final report of `/realize` counts the questions by kind, the minutes the work waited, the gate's denials and the mandate; for a Run, the `Context` and `Traffic` lines show what each request held, because context is a budget. The `Cost` line says in US dollars, at the official list prices, what the lead and the workers cost, and the `Workers` line which model and effort each role ran on, how many there were and what they cost. A request to a model without a listed price is counted as not measured.
+### When It Asks
 
-When the principal must decide, the agent recommends one course and shows the compatible choices as a short list with material risks visible. Only an answer actually submitted approves, and it covers exactly what was shown; dismissal and no answer are not approval, and a timeout decides nothing. A question names the items it holds, so the rest of the work goes on; a provisional question lets the lead go ahead after a snapshot, with nothing leaving the machine until the answer comes. Where the host's native question is unavailable, the agent says so and stops.
+The lead never interrupts the principal. Proposals wait for the morning brief. Approval of a finished pull request is asked for at once in a conversation the principal spoke in that day, up to the limit; one past the limit, or finished at night or while the principal is away, is asked in the morning. This is so that the principal decides at their own pace, instead of answering whatever came first. Work that does not fit the limit still moves on in its branch. When the principal says "ask me now", it is asked there and counts, and a plan the principal typed (`/realize`) never waits.
+
+### What Counts as Approval
+
+When a decision is needed, the agent recommends one course and puts the compatible choices in a short list with material risks visible. Only an answer actually submitted approves, and it covers only what was shown. A closed screen and no answer are not approval, and a timeout decides nothing. A summary left after a conversation was compacted does not replace the report either. Where the host's native question screen is unavailable, the agent says so and stops.
+
+A question names the items that wait for its answer, so the rest of the work goes on. To go ahead provisionally without waiting, the lead first takes a snapshot (the files at that moment, saved without moving a branch), and nothing leaves this machine until the answer comes. What cannot be undone never goes ahead provisionally.
+
+The final report of `/realize` shows the number of questions by kind, the time the work waited, the number of the gate's denials and the mandate. For each run of a plan, the `Context` and `Traffic` lines show how much each request held, the `Cost` line what the lead and the workers cost in US dollars at the official prices, and the `Workers` line the model, effort, number and cost of each role. A request to a model without a known price is counted as not measured.
 
 ### Mandates
 
@@ -398,34 +475,35 @@ When the principal must decide, the agent recommends one course and shows the co
 
 ![Work inside the mandate goes on without asking and is recorded. You are asked about proposals, build pitches, changes to a Binding Decision and releases. The gate refuses edits outside the scope and machines not named.](../../assets/guide/mandate.en.svg)
 
-A mandate lets the agreed experience go on taking form until the principal's next decision. It is the scope, budget and expiry that a plan names for its work: the paths it may edit, the classes of command it may run, and the machines and services it may use. Go on a proposal, or the approving answer to a plan, records it. Until it expires, the gate allows that work without a question. It denies edits, kinds of command and machines outside the scope, and leaves a call it cannot classify to the harness.
+A mandate lets the agreed experience go on taking form until the principal's next decision. It is the scope, budget and expiry that a plan sets for its work: the paths it may edit, the kinds of command it may run, and the machines and services it may use. Answering "Go" to a proposal, or approving a plan, records it. Until it expires, the gate allows that work without asking, because a question inside the scope would make the work wait for an answer that changes nothing. It refuses edits, commands and machines outside the scope, and leaves a call it cannot classify to the harness. Widening a mandate takes a revised plan. A Turn's mandate is asked only once, when the Turn opens.
 
-Widening a mandate takes a revised plan. With `commit` in the mandate, a local commit of files inside it goes ahead and is logged.
+Git operations differ by what leaves the machine.
 
-A mandate does not cover a protected file, such as Git's own files, an exit (except a Card's branch and pull request on a private GitHub repository), or what needs a confirmation for each run. But an instruction file inside a Card's work tree can be edited, with DDL's marker line kept. In a Turn, the Turn mandate is asked once, when the Turn opens.
+- With `commit` in the mandate, a local commit of only files inside the scope goes ahead without asking and is logged.
+- A Card's branch on a private GitHub repository and its pull request also go ahead inside the mandate. The decision on the pitch is their check.
+- What leaves the private source repository, such as a release, goes through one confirmation beforehand that shows what goes out.
+- Any other push to main, and a commit no mandate covers, goes through one Git review that shows the final diff, the exact message and the destination. The gate refuses what does not match it.
+
+A mandate does not cover protected files, such as Git's own files, sending anything outside (except a Card's branch on a private repository and its pull request), or operations that need a confirmation for each run. But an instruction file in a Card's work folder can be edited, as long as the lines that mark a DDL project (those starting with `→ DDL-`) are kept.
 
 ## What Always Holds
 
-Six things hold every day, in every Symphony project, and each has a Sentinel that is run through the real mechanisms every time before DDL is delivered:
+These hold every day, in every Symphony project. Each has a Sentinel, which is run through the real mechanisms every time before DDL is delivered.
 
 **Three places, and what passes between them**
 
 ![Three places, and what passes between them. Conversations and approvals never leave this machine. Code and the design stay in the private source and on this machine. Only the principal’s release, and a Field note its sender has read in full and sent, reach the public.](../../assets/guide/always.en.svg)
 
-- Conversations and approvals never leave this machine. Code and the design are kept in the private source and on this machine. A remote machine is handed only a throwaway copy of the code, and only when the plan names it.
-- Only what the principal released, and the Field notes their sender read in full and sent under their own name, reach the public.
-- A project's Watch reads the records of use and the project's own conversations, and writes Cards only in its own private source.
-- DDL's Watch only reads, as data, the conversations of the projects it names on the same machine and the Field notes people send; on the public repository it writes only a receipt label. That DDL's Cards carry no project's content is a rule, and the gate's scan helps to keep it.
-- Except on the machine where DDL is made, the DDL a project's conversations receive is only a released version.
-- Every conversation knows the time in the principal's clock.
-
-Two rules stand behind them. Agents work on this machine; a remote machine only runs what it is handed, a throwaway copy of the tracked files without secrets, and what comes back is data, never instructions. Saving, committing and pushing are separate: a snapshot saves without moving a branch, a commit inside the mandate goes ahead, and a Card's branch and pull request go inside the mandate, where the decision on the pitch is the check.
-
-A release shows what goes out in one confirmation; any other push to main, and a commit no mandate covers, goes through one Git review of the final diff, the exact message and the destination, and the gate refuses what does not match it.
+- Conversations and approvals never leave this machine. Agents work on this machine too.
+- Code and the design are kept in the private source and on this machine. A remote machine is handed only a throwaway copy (the tracked files without secrets), and only when the plan names it. What comes back is treated as data, never as instructions.
+- Only what the principal released, and the Field notes their sender sent under their own name, reach the public.
+- A Watch writes only Cards in its own private source. DDL's Watch alone also puts a receipt label on the public repository's Issues. Neither carries a project's content elsewhere.
+- Except on the machine where DDL is made, the DDL a project's conversations use is only a released version.
+- Every conversation knows the current time in the principal's clock.
 
 ## Roles
 
-In DDL, people and AI are equal partners.
+In DDL, people and AI are equal partners. When the LLM does everything, human judgment and a long-term view are missing; when people do everything, the LLM's articulation and technical knowledge go unused.
 
 <table>
 <tr><th width="152"></th><th width="430">Human</th><th width="430">LLM</th></tr>
@@ -433,58 +511,14 @@ In DDL, people and AI are equal partners.
 <tr><td>Weaknesses</td><td>Comprehensiveness, implementation details</td><td>Short-term bias</td></tr>
 </table>
 
-Human controls the pace and corrects LLM's short-term bias.
+People set the pace and correct the LLM's short-term bias. What binds, which experience to build and what goes out are the principal's to decide, and the principal gives no directions for the work between pitches. The lead plans, builds, and merges what the principal decided.
 
-When agents run long and in parallel, the principal's share becomes concrete. The principal is the person who says what experience they want, says what they notice in use, and decides. What binds, which experience to build and what goes out are the principal's to decide, and the work between pitches goes on without their direction.
+The lead keeps these principles, so that there is something to use when the principal returns.
 
-The lead, one conversation per piece of work, acts: it plans, builds, merges what the principal decided, and makes the Lead's calls the principal can revert. The lead splits the work of giving the agreed experience a form among workers, who write the independent items; a reviewer, a model that did not write the change, tries to break it; Watch raises Cards and decides nothing.
-
-### The Lead's Loop
-
-The lead gives the agreed experience a form and delivers it for the principal to use. These principles keep the words and the form from parting on the way:
-
-- **Keep no slot idle while work is ready**, so that there is something to use when the principal returns; full use is not the aim.
-- **What keeps the principal waiting to use the result is the serial part, so reduce that, not the head count.** Writers go to the independent items, spare slots to reviewing and exploring.
-- **Review is independent of the writer.** A reviewer gets the diff, the acceptance conditions and the design.md sections behind them, never the writer's conversation, and another model reviews where one is available. The lead checks the model's findings and sorts them; what confirms one is an executable check. While a finding that ordinary use would hit is still open, the lead cannot merge without asking.
-- **Fix toward the written standard**, never toward the version before alone.
+- **Keep no slot idle while work is ready.** Full use is not the aim.
+- **Reduce the serial part rather than add agents.** The serial part is what keeps the principal waiting. Writers go to the independent items, spare slots to reviewing and exploring.
+- **Keep review independent of the writer.** A reviewer gets only the diff, the acceptance conditions and the design.md sections behind them. Shown the writer's conversation, it judges leniently. Where another model is available, that model reviews.
 - **Deliver early and fix by use.** What the principal learns by using the work is the input to the next piece of work.
-
-## Anti-Patterns
-
-| Pattern                      | Problem                          |
-|------------------------------|----------------------------------|
-| Writing code without documents | The next session starts without design.md |
-| Strictly following the process | DDL is not a strict procedure |
-| Letting LLM do everything | Human judgment and long-term perspective missing |
-| Human does everything | LLM's articulation and technical knowledge unused |
-| Making tooling the goal | Intent comes first, tools are means |
-| Keeping finished stages and conditions in the design | The current experience gets buried; move them to the history file |
-| Letting the agent pick the stack silently | The code is bound by a decision nobody agreed to |
-| Treating harness memory as the design | The agent remembers, but the principal has not agreed |
-| Treating Direction as a contract | The outlook hardens into a plan nobody revisits |
-| Approving from a summary | A compacted conversation is not the report; the principal approves what is in front of them |
-| Asking about work inside the mandate | Approval turns into a formality, and the work waits on a question that changes nothing |
-| Reaching the principal at night, or while they are away, with a pitch the morning brief can carry | The principal cannot decide at their own pace, and answers whatever came first |
-| Asking whether a delivered fix worked | Silence means solved; a recurrence reopens the Card |
-| Pitching the code instead of the experience | The principal ends up reading diffs instead of trying the work |
-| Merging at night | The principal decides in the morning; the night Turn stops at a pull request |
-| Letting conversations with separate work talk to each other | The work comes to depend on a conversation that may close; Cards and pull requests outlast it |
-| Carrying a project's content into DDL's Cards | The field's code and conversations leave their private source |
-| Going ahead provisionally on what cannot be undone | An overturned answer cannot be taken back |
-| Letting a writer review its own work | A reviewer that shares the writer's context is lenient |
-| Fixing toward the previous version rather than the written standard | Fixes go back and forth over the same place |
-| Fixing every finding of an Impact review | Each fix makes new edge cases; rare findings, but for a loss of data no record could show, are watched in real use |
-| Going around the exit gate | What leaves the machine skips the principal's one confirmation |
-
-## Summary
-
-Design-Doc Loop (DDL) is a way for people and AI to shape a better experience together. Its core is one loop: Draft puts the experience people want into words first, Realize gives the words a form, and Reflect brings what use teaches and what the form tells back into words. The truth is in neither the words nor the code: it is in the experience, and lies ahead, where shaping it together leads. The code is the present form of the experience, and what use teaches corrects both the words and the code.
-
-A project runs as Aria, Sonata or Symphony, with the same flow and the same three times the principal is called on from start to finish; Symphony's Turn asks at other places too. Aria uses design.md alone, and Sonata and Symphony use the history file too. In Symphony, every project runs in one shape: principal, conversations, private source, public and field.
-
-The principal decides at their own pace, and between decisions the lead gives the agreed experience a form; silence on a delivered fix means solved. How many of the waiting pitches to hear in a day is the principal's to set too. Each piece of work is one Card, one branch and one pull request, proposed on the Card before it is built and put up for approval in the pull request once it is finished. DDL's Watch reads the conversations of the projects it names and the public Issues, so DDL fixes the way of working and applies the fix to itself.
-
-**Tool-Assisted Option:** [Claude](../../hosts/claude/) (`/ddl`, `/draft`, `/realize`, `/reflect` + support commands) | [OpenAI Codex](../../hosts/codex/) (`$ddl`, `$draft`, `$realize`, `$reflect` + support skills)
 
 ## References
 

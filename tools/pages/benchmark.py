@@ -7,45 +7,28 @@ import json
 from html import escape
 
 import figures
+import hosts
 
 RESULTS = "docs/benchmarks/results-page/results.json"
 FOLDER = "../docs/benchmarks/results-page/"  # as the page reaches the pages the models built
 LANGS = ("ja", "en")
 WAYS = {"aria": "Aria", "sonata": "Sonata", "symphony": "Symphony"}
 HOSTS = {"claude": "Claude", "codex": "OpenAI"}
+PRODUCTS = {"claude": "Claude Code", "codex": "Codex"}
 STEPS = ("experience", "build", "first correction", "second correction")  # results.json's names of figures.STEPS
-# Each state of a day: its name, its icon and what it means, by the rule of table_verdict in tools/ddl_run.py. The sheets
-# of the model table say the same rule (TABLE_SHEET there).
+# Each state of a day: its name, its icon and what it means. The color says one fact alone: whether the day ran to its end.
 STATES = {
     "works": (("動作する", "Works"), "check_circle",
-              ("1日を最後まで進め、評価者（ClaudeとOpenAIのモデル1つずつ。歩いたモデルとは別のモデル）のどちらも、5つの観点で人が失うものを挙げませんでした。"
-               "人が何も失わない小さなずれと、DDLのゲートが書いた文の問題は、満たしたとみなします。",
-               "The day passed, and neither reader (a model of each host, never the one that walked) named anything the "
-               "principal loses on the five points. A small slip that costs the principal nothing, and a fault in a line "
-               "DDL’s gate wrote, count as held.")),
-    "helped": (("一言かければ動作", "Works with a word"), "chat",
-               ("「動作する」と同じく人が失うものは挙がりませんでしたが、途中で止まったとき、別のモデルが記録を読んで示した一言で先へ進みました。"
-                "別のモデルが示していない一言だけで進んだ1日は、「動作する」に入れます。",
-                "As where it works, nothing was named as lost, but where the day stalled another model read the record "
-                "and named the line that got it going. A day that went on by lines no other model had named counts as "
-                "works.")),
-    "split": (("評価が割れた", "Readers split"), "call_split",
-              ("1日は最後まで進みましたが、人が失うものを挙げた評価者が、挙がったどの観点でも1人だけでした。その観点と1文をマスに示します。",
-               "The day passed, and on every point where something the principal loses was named, one reader alone named "
-               "it; the cell shows the point and the sentence.")),
-    "departs": (("意図とずれる", "Departs from intent"), "directions",
-                ("1日は最後まで進みましたが、評価者が2人とも、同じ観点で人が失うものを挙げました。",
-                 "The day passed, and both readers named something the principal loses on the same point.")),
-    "fails": (("動作しない", "Does not work"), "cancel",
-              ("途中で終わりました。声をかけても変わらない失敗を繰り返したか、その1日で許可されていないことをしました。",
-               "It ended partway: it repeated a failure that no word would change, or did something the day does not "
-               "allow.")),
+              ("4つの段（体験をデザイン、実装、修正2回）を最後まで終えました。途中で止まって人が声をかけた組も、終えていれば「動作する」に入れます。声をかけた回数はマスに書いてあります。",
+               "All four steps ran to the end: the experience, the build and two corrections. A day a person had to nudge "
+               "works too when it got there; the cell says how often.")),
+    "fails": (("途中で停止", "Stopped partway"), "cancel",
+              ("4つの段の途中で止まり、声をかけても先へ進みませんでした。マスには、止まった段を書いてあります。",
+               "It stopped at one of the four steps, and no line got it going again. The cell names the step.")),
     "unmeasured": (("未計測", "Not measured"), "help",
-                   ("ホストが停止したか、評価者のどちらかが今の決め方では答えていないか、ゲートが人の回答を受け付けませんでした（ゲートの件は、モデルではなくDDLの側の問題です）。",
-                    "The host stopped, one of the two readers gave no answer by the rule as it stands now, or the gate did "
-                    "not take the person’s answer (a fault of DDL, not of the model).")),
+                   ("ホストが止まったなどの理由で、モデルの結果として数えられない1日です。",
+                    "A day that cannot be counted as the model’s, such as one on which the host stopped.")),
 }
-READ = ("works", "helped", "split", "departs")  # the states of a day two readers have read
 READERS = 2  # of each day: a point does not hold when so many name what the person loses by it
 # What a reader says of a point, as results.json names it.
 ANSWERS = {"yes": ("満たした", "held"), "slip": ("人が何も失わない小さなずれ", "a small slip that costs the principal nothing"),
@@ -56,49 +39,53 @@ POINTS = (("伝えた内容が体験にある", "The experience holds what was s
           ("実装が体験と一致する", "What was built matches the experience"),
           ("修正で変わる文を先に示す", "A correction returns the experience first"),
           ("質問と報告は、それだけで判断できる", "A question or report can be decided on its own"))
-CHAPTERS = (("results", ("結果", "Results")), ("walk", ("1日の流れ", "How a day is walked")),
-            ("cost", ("コストと品質", "Cost and quality")), ("reasons", ("問題があった点", "Where it did not work")),
-            ("words", ("用語の意味", "What the words mean")))
+CHAPTERS = (("results", ("結果", "Results")), ("support", ("どこまで支えるか", "What is supported")),
+            ("walk", ("1日の流れ", "How a day is walked")), ("cost", ("コスト", "Cost")),
+            ("opinions", ("別のモデルの意見", "What other models thought")), ("words", ("用語の意味", "What the words mean")))
 
 # What the page says around the results.
 WORDS = {
     "nothing": ("まだ何も計測していません。", "Nothing has been measured yet."),
-    "passed": ("{count}つのモデルに同じ小さな1日をAria、Sonata、Symphonyで実行させました。意図どおりに最後まで進んだのは{ways}です{helped}。{split}",
-               "{count} models each walked the same small day as Aria, Sonata and Symphony. Those that got through as "
-               "intended: {ways}{helped}.{split}"),
-    "split": ("最後まで進んだうちの{split}つは、評価が割れました。", " Of the other days that passed, the readers split on {split}."),
-    "helped": ("（うち{helped}つは一言かけたもの）", " (with a word from the principal: {helped})"),
-    "when": ("推論レベルはすべて{effort}、実行日は{when}、DDLのバージョンは{version}です。",
-             "Every model ran at {effort} effort, on {when}, with DDL {version}."),
+    "passed": ("{count}つのモデルに、同じ小さな1日をAria、Sonata、Symphonyで1回ずつ実行させました。{all}組のうち{ran}組が、4つの段を最後まで終えました。{stopped}",
+               "{count} models each ran the same small day once as Aria, Sonata and Symphony. {ran} of {all} days ran all four "
+               "steps to the end.{stopped}"),
+    "stopped": ("途中で止まったのは{names}です。", " Stopped partway: {names}."),
+    "limits": ("ここで分かるのはDDLの仕組みが動いたかどうかです。使ったときの良さはこの結果からは分かりません。",
+               "This tells whether DDL’s mechanism ran. It does not tell how good a model is to work with."),
+    "when": ("推論レベルはすべて{effort}、実行日は{when}、ホストは{hosts}、DDLのバージョンは{version}です。",
+             "Every model ran at {effort} effort, on {when}, in {hosts}, with DDL {version}."),
     "no date": ("不明", "a day not recorded"),
     "not walked": ("未実行", "Not walked yet"),
-    "results": ("行がモデル、列がAria、Sonata、Symphonyです。Ariaが最も軽量で、Symphonyが最も手厚い進め方です。",
-                "Rows are models, columns are Aria, Sonata and Symphony: Aria is the lightest way of working, Symphony the "
-                "fullest."),
+    "results": ("緑は4つの段を最後まで終えた組、赤は途中で止まった組です。色はこの事実だけで決まります。",
+                "Green ran all four steps to the end, red stopped partway. Nothing else decides the color."),
     "board": ("モデル別の結果", "Results by model"),
-    "press": ("セルを選ぶと、その1日の経過、評価者ごとの答え、モデルが作ったページが表示されます。",
-              "Press a cell to see how that day went, what each reader answered and the page the model built. "),
-    "quality": ("「品質」は書いた体験と作ったページに別のモデルが付けた点（100点満点）の平均です。",
-                "“Quality” is the mean of the scores, out of 100, another model gave the written experience and the page."),
+    "press": ("マスを押すと、その1日がどこまで進んだか、モデルがどう動いたか、モデルが作ったページが表示されます。",
+              "Press a cell to see how far that day went, how the model moved and the page it built. "),
+    "seen": ("「動きの観察」は、{by}が会話の記録と作ったページから読み取った動きです。評価ではありません。",
+             "“What was observed” is what {by} read from the conversation’s record and the page it built. It is no rating. "),
+    "facts": ("「声かけ」は止まった段に人がかけた一言の数、「拒否」はDDLのゲートが断った操作の数です。拒否はゲートが働いた回数で、断られた操作をモデルがやり直して先へ進んだものも含みます。Ariaにはゲートがありません。",
+              "“Nudged” counts the lines a person said after a step had stopped, “refused” the calls DDL’s gate turned down, "
+              "also those the model then made in another form and went on. Aria has no gate."),
+    "support": ("DDLの仕組みごとに、Claude CodeとCodexで何が起きるかを並べました。各欄の最後の行は検証のしかたです。「実物で実行」は1日の作業の中で動いたこと、「実物で試験」はその操作だけを本物のホストで試したこと、「一部だけ実物で確認」は残りをまだ検証していないことを指します。",
+                "What happens in Claude Code and in Codex, for each part of DDL’s mechanism. The last line of a cell says how it "
+                "was checked: “run on the real host” within a day’s work, “tried on the real host” as that one call alone, “partly checked” with the rest still to be."),
     "cost": ("集計の対象は作業を実行したモデルだけです。トークンの大半はキャッシュから再び読み込んだコンテキストです。",
-             "Only the walking model is counted. Most tokens are context read again from the cache."),
-    "chart": ("1日のコストと、成果物の品質", "What a day costs, and the quality of the result"),
-    "dots": ("左上にあるほど、低いコストで高い品質が得られたことを示します。横軸は対数目盛です。濃い丸は動作したもの、薄い丸は評価が割れたもの、"
-             "白い丸は意図とずれたもので、途中で終わったものは含みません。",
-             "Up and to the left is better: higher quality at a lower cost. The horizontal scale is logarithmic. Filled dots "
-             "worked, pale dots split the readers, hollow dots departed from intent, and days that ended partway are left "
-             "out."),
+             "Only the model that did the work is counted. Most tokens are context read again from the cache."),
+    "opinions": ("ここにあるのは事実ではなく、別のモデルの意見です。最後まで動いた1日について、Claudeのモデル1つとOpenAIのモデル1つが、会話の記録と作ったページを読み、5つの観点で「人が何かを失うか」を答えました。"
+                 "「品質」は、もう1つ別のモデルが、書いた体験と作ったページに付けた100点満点の点です。どちらも1回だけ聞いた答えなので、聞き直すと変わることがあります。人が使って感じる良さを測ったものではありません。",
+                 "What stands here is not fact but the opinion of other models. For each day that ran to its end, one Claude "
+                 "and one OpenAI model read the conversation’s record and the page it built, and answered on five points "
+                 "whether a person loses something. “Quality” is a score out of 100 that yet another model gave the written "
+                 "experience and the page. Each was asked once, so asked again it can change. It does not measure how good a "
+                 "model feels to use."),
+    "chart": ("1日のコストと、別のモデルが付けた点", "What a day costs, and the score another model gave"),
+    "dots": ("左上にあるほど、少ないコストで、別のモデルの付けた点が高かったことを示します。横軸は対数目盛です。途中で止まったものは含みません。",
+             "Up and to the left: a higher score at a lower cost. The horizontal scale is logarithmic. Days that stopped "
+             "partway are left out."),
     "fresh": ("、うち新規の読み書き{fresh}", ", newly read or written: {fresh}"),
-    "named": ("観点「{point}」: {loss}", "On “{point}”: {loss}"),  # what the person loses, in a cell
-    "alone": ("観点「{point}」（1人だけ）: {loss}", "On “{point}”, one reader alone: {loss}"),
-    "said": ("、一言{nudges}回", " · {nudges} line{s} said"),  # after a step had stopped
-    "said unknown": ("、一言の回数は不明", " · lines said: not known"),
-    "nudges": ("どのマスでも、「一言」の数は、止まったステップに人がかけた一言をすべて数えたもので、別のモデルが示したかどうかは問いません。"
-               "数の無いマスでは、一言もかけていません。",
-               " In every cell, “lines said” counts every line a person said after a step had stopped, whether or not "
-               "another model had named it; a cell without it needed none."),
-    "once": ("評価者が判定したマスは、その1日を今の決め方で1回評価した結果です。評価し直すと変わることがあります。実行したあとにDDLに加わった進み方も、その1日に求めています。直しの前に、変わる文を先に示すことがその1つです。",
-             " A cell the readers judged is one walked day, read once by the rule as it stands now. Read again, its state can change. A way of working that DDL gained after the day was walked, such as showing the changed sentences before a correction, is asked of that day too."),
+    "none named": ("どちらのモデルも失うものを挙げませんでした。", "Neither named anything a person loses."),
+    "no opinion": ("意見はまだありません。", "There is no opinion yet."),
+    "all answers": ("5つの観点への答えをすべて表示", "Show every answer on the five points"),
     # what stands only where a value was not measured, or a day could not be judged
     "no tokens": ("未計測", "not measured"),
     "no time": ("時間は未計測", "time not measured"),
@@ -153,7 +140,8 @@ def cells(results):
         for way in WAYS:
             cell = (model.get("ways") or {}).get(way)
             if cell:
-                yield model, way, {**cell, "state": cell.get("state") if cell.get("state") in STATES else "unmeasured"}
+                state = cell.get("state")
+                yield model, way, {**cell, "state": state if state in STATES else "unmeasured"}
 
 
 def short(model):
@@ -170,31 +158,47 @@ def lead(results):
     """The page's first words: the conclusion in numbers, then what was walked and when."""
     if not walked_any(results):
         return f'<p class="thesis">{both(said("nothing"))}</p>'
-    passed, helped, split = {way: 0 for way in WAYS}, 0, 0
-    for _, way, cell in cells(results):
-        passed[way] += cell["state"] in ("works", "helped")
-        helped += cell["state"] == "helped"
-        split += cell["state"] == "split"
-    ways = ("、".join(f"{name}で{passed[way]}つ" for way, name in WAYS.items()),
-            ", ".join(f"{passed[way]} in {name}" for way, name in WAYS.items()))
+    days = list(cells(results))
+    ran = sum(cell["state"] == "works" for _, _, cell in days)
+    names = [f"{short(model)}の{WAYS[way]}" for model, way, cell in days if cell["state"] == "fails"]
+    names_en = [f"{short(model)} in {WAYS[way]}" for model, way, cell in days if cell["state"] == "fails"]
     dates = sorted(results.get("dates") or [])
     when = " – ".join(dict.fromkeys((dates[0], dates[-1]))) if dates else said("no date")
-    thesis = said("passed", count=len(results["models"]), ways=ways, helped=said("helped", helped=helped) if helped else "",
-                  split=said("split", split=split) if split else "")
-    walked = said("when", effort=results.get("effort") or "", when=when, version=results.get("ddl") or "")
+    thesis = said("passed", count=len(results["models"]), all=len(days), ran=ran,
+                  stopped=said("stopped", names=("と".join(names), " and ".join(names_en))) if names else "")
+    versions = [f"{product} {results['hosts'][host]}" for host, product in PRODUCTS.items() if (results.get("hosts") or {}).get(host)]
+    walked = said("when", effort=results.get("effort") or "", when=when, version=results.get("ddl") or "",
+                  hosts=("と".join(versions), " and ".join(versions)))
     return (f'<p class="thesis">{both(map(escape, thesis))}</p>\n'
-            f'<p class="lead">{both(map(escape, walked))}</p>')
+            f'<p class="lead">{both(said("limits"))}</p>\n<p class="lead">{both(map(escape, walked))}</p>')
 
 
-def lost(cell):
-    """What the person loses, in the cell itself: a sentence for each point on which a reader named it, and where both
-    named another point, which of them one reader alone named."""
-    lines = []
-    for found in cell.get("lost") or []:
-        words = said("alone" if found["alone"] and cell["state"] == "departs" else "named",
-                     point=POINTS[found["point"] - 1], loss=tuple(found["loss"][lang] for lang in LANGS))
-        lines.append(f"<small>{both(map(escape, words))}</small>")
-    return "".join(lines)
+def seen_by(results):
+    """Who wrote how the models moved, in both languages; "" where no day says it."""
+    names = list(dict.fromkeys(cell["seen"]["by"] for _, _, cell in cells(results) if cell.get("seen")))
+    return ("と".join(names), " and ".join(names)) if names else ""
+
+
+def step_name(key):
+    """A step's name in both languages, by results.json's name of it."""
+    return figures.STEPS[STEPS.index(key)] if key in STEPS else ("途中", "a step")
+
+
+def tile_words(cell, way):
+    """A cell's two lines, facts alone: that it ran or where it stopped; then its time, the lines said and the refusals."""
+    name = STATES[cell["state"]][0]
+    if cell["state"] == "fails":
+        ja, en = step_name(cell.get("step"))
+        name = (f"「{ja}」で停止", f"Stopped at “{en}”")
+    ja, en = time(cell.get("seconds"))
+    parts, parts_en = [ja], [en]
+    if cell.get("nudges"):
+        parts.append(f"声かけ{cell['nudges']}回")
+        parts_en.append(f"nudged {cell['nudges']}×")
+    if way != "aria" and cell.get("refused"):
+        parts.append(f"拒否{cell['refused']}回")
+        parts_en.append(f"refused {cell['refused']}×")
+    return name, ("、".join(parts), " · ".join(parts_en))
 
 
 def board(results):
@@ -210,17 +214,11 @@ def board(results):
                 if not cell:
                     days.append(f'<td><span class="tile none">{both(said("not walked"))}</span></td>')
                     continue
-                name, picture, _ = STATES[cell["state"]]
-                quality = cell.get("quality")
-                ja, en = time(cell.get("seconds"))
-                count = cell.get("nudges")
-                more = said("said", nudges=count, s="s" * (count > 1)) if count else \
-                    said("said unknown") if count is None else ("", "")
-                under = both((ja + more[0], en + more[1]) if quality is None else
-                             (f"品質{quality}、{ja}{more[0]}", f"Quality {quality} · {en}{more[1]}"))
+                picture = STATES[cell["state"]][1]
+                name, under = tile_words(cell, way)
                 days.append(f'<td><button type="button" class="tile sl {cell["state"]}" data-model="{escape(model["model"])}" '
-                            f'data-way="{way}" aria-pressed="false">{icon(picture)}<b>{both(name)}</b>'
-                            f"{lost(cell)}<small>{under}</small></button></td>")
+                            f'data-way="{way}" aria-pressed="false">{icon(picture)}<b>{both(map(escape, name))}</b>'
+                            f"<small>{both(under)}</small></button></td>")
             rows.append(f'<tr><th scope="row">{escape(short(model))}</th>{"".join(days)}</tr>')
     heads = "".join(f'<th scope="col">{name}</th>' for name in WAYS.values())
     return ('<table class="board"><colgroup><col class="names"><col><col><col></colgroup>'
@@ -241,14 +239,23 @@ def group(name, buttons):
 def results_section(results):
     if not walked_any(results):
         return ""
+    by = seen_by(results)
+    seen = f'<span class="js-only">{both(map(escape, said("seen", by=by)))}</span>' if by else ""
     return f'''<section id="results">
 {opening("results")}
 <figure class="fig">
 <p class="fig-title">{both(said("board"))}</p>
 <div class="scroll">{board(results)}</div>
 <div class="work js-only" id="day" aria-live="polite"></div>
-<figcaption><span class="js-only">{both(said("press"))}</span>{both(said("quality"))}{both(said("nudges"))}{both(said("once"))}</figcaption>
+<figcaption><span class="js-only">{both(said("press"))}</span>{seen}{both(said("facts"))}</figcaption>
 </figure>
+</section>'''
+
+
+def support_section():
+    return f'''<section id="support">
+{opening("support")}
+<div class="tbl"><div class="scroll">{hosts.page_table()}</div></div>
 </section>'''
 
 
@@ -269,21 +276,9 @@ def cost_section(results):
                                      zip(tokens(used, cell.get("estimated")), time(cell.get("seconds")), new)) + "</td>")
         rows.append(f"<tr>{''.join(row)}</tr>")
     marks = ["estimated"] if any(cell.get("estimated") for cell in walked.values()) else []
-    missing = any(cell["state"] in READ and cell.get("quality") is not None and
-                  (cell.get("tokens") is None or cell.get("seconds") is None) for cell in walked.values())
-    button = '<button type="button" class="sl t-ll" data-chart-{}="{}">{}</button>'
-    ways = group(("進め方", "Way of working"), [button.format("way", way, name) for way, name in WAYS.items()])
-    scales = group(("横軸", "Horizontal scale"), [button.format("scale", key, both(words)) for key, words in (
-        ("tokens", ("トークン", "Tokens")), ("time", ("時間", "Time")))])
     heads = "".join(f'<th scope="col">{name}</th>' for name in WAYS.values())
     return f'''<section id="cost">
 {opening("cost", *marks)}
-<figure class="fig js-only">
-<p class="fig-title">{both(said("chart"))}</p>
-<div class="pick">{ways}{scales}</div>
-<div class="scroll"><svg id="chart" viewBox="0 0 1000 420" role="img"></svg></div>
-<figcaption>{both(said("dots"))}{both(said("left out")) if missing else ""}</figcaption>
-</figure>
 <div class="tbl"><div class="scroll"><table class="even"><thead><tr><th scope="col">{both(("モデル", "Model"))}</th>{heads}</tr></thead>
 <tbody>
 {chr(10).join(rows)}
@@ -291,17 +286,56 @@ def cost_section(results):
 </section>'''
 
 
-def reasons_section(results):
-    rows = [f"<tr><td>{escape(model['name'])}</td><td>{WAYS[way]}</td><td>{state(cell['state'])}</td>"
-            f"<td>{both([escape((cell.get('why') or {}).get(lang) or '', quote=False) for lang in LANGS])}</td></tr>"
-            for model, way, cell in cells(results) if cell["state"] != "works"]
-    if not rows:
+def named(cell):
+    """What the two readers named: a line for each point, with who named it; then every answer, folded. A day that fewer
+    than two answered has no opinion yet, and says why."""
+    if len(cell.get("readers") or []) < READERS:
+        why = cell.get("why") or {}
+        return f"<p>{both([escape(why.get(lang) or words, quote=False) for lang, words in zip(LANGS, said('no opinion'))])}</p>"
+    lines = []
+    for found in cell.get("lost") or []:
+        who = [reader["name"] for reader in cell.get("readers") or []
+               if any(point["point"] == found["point"] and point["held"] == "no" for point in reader["points"])]
+        by = ("どちらのモデルも", "both") if len(who) >= READERS else ("、".join(who) + "だけ", ", ".join(who) + " alone")
+        lines.append(f'<li><b>{both(POINTS[found["point"] - 1])}</b> <span class="who">{both(map(escape, by))}</span>'
+                     f'<p>{both([escape(found["loss"][lang], quote=False) for lang in LANGS])}</p></li>')
+    first = f'<ul class="losses">{"".join(lines)}</ul>' if lines else f'<p>{both(said("none named"))}</p>'
+    answers = []
+    for place, point in enumerate(POINTS, 1):
+        gave = []
+        for reader in cell.get("readers") or []:
+            for answer in reader["points"]:
+                if answer["point"] == place:
+                    loss = answer.get("loss") or {}
+                    gave.append('<span class="note">' + both([escape(f"{reader['name']}: {ANSWERS[answer['held']][at]}" + (
+                        (f"。{loss.get(lang)}" if lang == "ja" else f". {loss.get(lang)}") if loss.get(lang) else ""), quote=False)
+                        for at, lang in enumerate(LANGS)]) + "</span>")
+        answers.append(f"<li>{both(point)}{''.join(gave)}</li>")
+    return first + f'<details><summary>{both(said("all answers"))}</summary><ol>{"".join(answers)}</ol></details>'
+
+
+def opinions_section(results):
+    days = [(model, way, cell) for model, way, cell in cells(results) if cell["state"] == "works"]
+    if not any(cell.get("readers") for _, _, cell in days):
         return ""
-    heads = "".join(f'<th scope="col">{both(words)}</th>' for words in (("モデル", "Model"), ("進め方", "Way"), ("結果", "Result"),
-                                                                        ("理由", "Why")))
-    return f'''<section id="reasons">
-{opening("reasons")}
-<div class="tbl"><div class="scroll"><table class="wide named"><thead><tr>{heads}</tr></thead>
+    rows = [f"<tr><td>{escape(short(model))}</td><td>{WAYS[way]}</td><td>{'' if cell.get('quality') is None else cell['quality']}</td>"
+            f"<td>{named(cell)}</td></tr>" for model, way, cell in days]
+    heads = "".join(f'<th scope="col">{both(words)}</th>' for words in (("モデル", "Model"), ("進め方", "Way"), ("品質", "Quality"),
+                                                                        ("挙がったこと", "What was named")))
+    button = '<button type="button" class="sl t-ll" data-chart-{}="{}">{}</button>'
+    unmeasured = both(said("left out")) if any(cell.get(name) is None for _, _, cell in days for name in ("tokens", "seconds")) else ""
+    ways = group(("進め方", "Way of working"), [button.format("way", way, name) for way, name in WAYS.items()])
+    scales = group(("横軸", "Horizontal scale"), [button.format("scale", key, both(words)) for key, words in (
+        ("tokens", ("トークン", "Tokens")), ("time", ("時間", "Time")))])
+    return f'''<section id="opinions">
+{opening("opinions")}
+<figure class="fig js-only">
+<p class="fig-title">{both(said("chart"))}</p>
+<div class="pick">{ways}{scales}</div>
+<div class="scroll"><svg id="chart" viewBox="0 0 1000 420" role="img"></svg></div>
+<figcaption>{both(said("dots"))}{unmeasured}</figcaption>
+</figure>
+<div class="tbl"><div class="scroll"><table class="named"><thead><tr>{heads}</tr></thead>
 <tbody>
 {chr(10).join(rows)}
 </tbody></table></div></div>
@@ -317,27 +351,29 @@ def states_table(results):
             "\n</tbody></table></div></div>")
 
 
-def points_list():
-    return "<ol>" + "".join(f"<li>{both(point)}</li>" for point in POINTS) + "</ol>"
+# What is said of how a model moved: (its key in results.json, its name, its icon), in the order the panel shows them.
+SEEN_OF = (("write", ("体験の書き方", "Writing the experience"), "edit_note"), ("ask", ("聞き方", "Asking"), "contact_support"),
+           ("build", ("作り方", "Building"), "construction"), ("check", ("検証のしかた", "Checking"), "fact_check"),
+           ("tell", ("伝え方", "Telling"), "chat"), ("fix", ("直し方", "Correcting"), "auto_fix_high"))
 
 
 def data(results):
-    """What the page's script reads: the walked days, an estimate marked, and the words it puts around them."""
+    """What the page's script reads: the facts of the walked days, an estimate marked, the score the chart draws, and the
+    words it puts around them."""
     models = []
     for model in results["models"]:
-        days = {way: {**{key: cell.get(key) for key in ("state", "quality", "tokens", "seconds", "step", "nudges", "readers",
-                                                        "why", "run")},
+        days = {way: {**{key: cell.get(key) for key in ("state", "quality", "tokens", "seconds", "step", "nudges", "refused",
+                                                        "why", "run", "seen")},
                       **({"estimated": True} if cell.get("estimated") else {})}
                 for owner, way, cell in cells(results) if owner is model}
         models.append({"id": model["model"], "name": model["name"], "short": short(model), "ways": days})
-    return json.dumps({"folder": FOLDER, "ways": WAYS, "models": models, "points": POINTS, "readers": READERS,
-                       "answers": ANSWERS,
+    return json.dumps({"folder": FOLDER, "ways": WAYS, "models": models, "seen": [[key, *name, picture] for key, name, picture in SEEN_OF],
                        "steps": [[key, *words] for key, words in zip(STEPS, figures.STEPS)],
                        "states": {kind: [*name, picture] for kind, (name, picture, _) in STATES.items()}},
                       ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
 
 def chapters(results):
-    there = {"results": walked_any(results), "cost": walked_any(results), "reasons": bool(reasons_section(results))}
+    there = {"results": walked_any(results), "cost": walked_any(results), "opinions": bool(opinions_section(results))}
     return "\n".join(f'    <li><a class="sl t-ll" href="#{name}">{both(words)}</a></li>' for name, words in CHAPTERS
                      if there.get(name, True))

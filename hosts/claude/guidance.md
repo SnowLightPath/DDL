@@ -42,6 +42,7 @@ The line above imports the notebook's outline, which the adapter's gate derives 
 | `/refactoring` | Improve the code without changing the experience |
 | `/turn` | Make this conversation the project's Turn: what the principal notices in use is fixed, delivered as a small version, and used again |
 | `/watch` | Make this conversation the project's Watch: it reads how the thing is used and raises what to fix as Cards (`/watch close` closes it) |
+| `/ice` | Show what an intruder could take now, and what to do after a break-in |
 
 ## Structure
 

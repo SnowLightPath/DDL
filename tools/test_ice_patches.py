@@ -44,7 +44,8 @@ class Project(unittest.TestCase):
             "node_modules/private": {"link": True, "resolved": "other-project"}}})
         with patch("ice_data.fetch", return_value=feed(publication(), publication("other"))) as fetch:
             result = patches.report(self.root, self.cache)
-        fetch.assert_called_once_with("npm", self.cache, offline=False, names={"date-helper"})
+        fetch.assert_called_once_with("npm", self.cache, offline=False, names={"date-helper"},
+                                      given=patches.ice_data.gate_folder())
         self.assertEqual(result["inventory"], 2)
         item, = result["notices"]
         self.assertEqual((item["version"], item["fixed"]), ("1.1.0", "1.1.1"))
@@ -52,6 +53,49 @@ class Project(unittest.TestCase):
         self.assertEqual(item["source"], "https://osv.dev/vulnerability/TEST-123")
         self.assertNotIn("instead", json.dumps(result))
         self.assertTrue(result["unverified"])
+
+    def test_a_scan_that_cannot_get_out_names_the_gates_call_once(self):
+        """Inside a host's sandbox OSV does not answer: the report names one call of the person's installed gate, for the
+        feeds that gate did not try in vain within the last hour. A project's copy of the skill names the same gate,
+        which alone is run outside; without one that fetches, the report says so."""
+        self.write("package-lock.json", {"packages": {"node_modules/date-helper": {"version": "1.1.0"}}})
+        self.write("requirements.txt", "calendar==1.0\n")
+        home, store = self.root.parent / "home", self.root.parent / "store"
+        shut = dict(feed(), status="unavailable", reached=False)
+        unfetched = [f"{eco}: OSV was not reached, and no DDL installed for the person (`bin/install.sh`) can fetch it"
+                     for eco in ("PyPI", "npm")]
+
+        def scan(layout):
+            with patch.object(patches, "__file__", str(layout / "skills/realize/scripts/patches.py")):
+                return patches.report(self.root, self.cache)
+
+        with patch("ice_data.fetch", return_value=shut), patch.dict("os.environ", {
+                "HOME": str(home), "DDL_GATE_GRANT_DIR": str(store)}):
+            for host in (".claude", ".codex"):
+                copy = self.root / (".agents" if host == ".codex" else host)  # Codex reads a project's skills there
+                hooks = home / host / "hooks"
+                hooks.mkdir(parents=True)
+                (hooks / "ddl_gate.py").write_text("")
+                for holds in (None, "a gate that fetches nothing yet"):
+                    if holds:
+                        (hooks / "ddl_ice.py").write_text(holds)
+                    result = scan(copy)
+                    self.assertNotIn("gate_call", result)
+                    self.assertLessEqual(set(unfetched), set(result["unverified"]))
+                (hooks / "ddl_ice.py").write_text("ice --feeds")
+                for layout in (home / host, copy):
+                    result = scan(layout)
+                    self.assertEqual(result["gate_call"],
+                                     f'python3 "$HOME/{host}/hooks/ddl_gate.py" ice --feeds PyPI,npm')
+                    self.assertFalse(set(unfetched) & set(result["unverified"]))
+            (store / "osv").mkdir(parents=True)
+            (store / "osv" / "npm.tried").touch()
+            self.assertEqual(scan(home / ".claude")["gate_call"],
+                             'python3 "$HOME/.claude/hooks/ddl_gate.py" ice --feeds PyPI')
+            (store / "osv" / "PyPI.tried").touch()
+            self.assertNotIn("gate_call", scan(home / ".claude"))
+        with patch("ice_data.fetch", return_value=feed()):
+            self.assertNotIn("gate_call", patches.report(self.root, self.cache))
 
     def test_npm_shrinkwrap_supersedes_package_lock_even_when_unreadable(self):
         self.write("package-lock.json", {"dependencies": {"date-helper": {"version": "1.0.0"}}})

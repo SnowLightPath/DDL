@@ -146,7 +146,7 @@ A question that waits for the principal stops the work it is about, and a Card's
 | a plan takes over a Run whose items another Run holds | refused, naming that Run | `test_takeover_is_refused_for_a_run_another_run_took_over` in `RunStartTakeoverTest`, tools/test_ddl_run.py |
 | a main work tree's file hard-linked with one in a held Card's work tree | refused, saying it is the same file on disk | `test_the_same_file_on_disk_as_a_held_one_is_held_and_another_cards_own_file_is_not` in `HoldTest`, tools/test_ddl_gate.py |
 | another Card's `src/app.py` beside a held `.ddl/trees/*/src/*.py` | must not be refused | the same test |
-| `keep --cwd` in a folder outside the project | refused, the advice naming where results stay | `test_keep_runs_in_a_linked_work_tree_it_is_given_and_a_peer_chaining_cd_is_told_to_give_it` |
+| `keep --cwd` in a folder outside the project | refused, the advice naming where results stay | `test_keep_runs_in_a_linked_work_tree_it_is_given_and_a_peers_cd_there_gives_the_same_answer` |
 | `open plan.html` through `/tmp/x/sh` while a question waits | waits for the answer | `test_a_page_opens_beside_a_question_only_through_a_usual_shell` in `TurnPullRequestTest` |
 | the same through no named shell, `zsh` or `/opt/homebrew/bin/fish` | must not be refused | the same test |
 | `open https://github.com/acme/app-prs/issues/12` while a question asks the proposal of Card #12, also at a comment and beside a local page; Card #13's page, pull request #12's | passes; must wait | `test_the_page_of_a_proposals_card_opens_while_its_question_waits` in `TurnPullRequestTest`, tools/test_ddl_gate.py |

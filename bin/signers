@@ -1,0 +1,3 @@
+# Who signs DDL's updates: `git pull` and bin/update.sh take in nothing else (bin/ddl_update.py).
+# One line per key: * namespaces="git" <type> <public key>
+* namespaces="git" sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBDSGA3vPAkNxwAPy4RFpI88LBGLxhnOculsQujyYvgXzWPi5GLxu6Y2rYk08pe5UfnPBtWDQ66p1abZHRfCysOUAAAAEc3NoOg==

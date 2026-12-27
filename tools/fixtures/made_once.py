@@ -1,22 +1,49 @@
 """What the tests make once a suite and give to each test: a Git repository takes several programs to make, and a program file
 written anew is checked by the system at its first start."""
 import atexit
+import functools
 import hashlib
 import os
 import pathlib
 import shutil
 import struct
+import sys
 import tempfile
 
 import git_answers
 
 _programs = []  # the directory of the programs, once there is one
 _places = {}  # name -> the directory several tests are given in turn
+_not_run = []  # the IDs of the tests this shell could not run (needs_priority)
 _made = {}  # key -> (the directory that keeps what was made, what `taken` says of it, what `make` returned)
 PASSING = "maintenance.lock"  # what `git commit` leaves for a moment after it ended, while it looks whether to tidy up
 OWN_FOLDER = '"${0%/*}"'  # in a shell program: the directory it lies in, as it was started from PATH
 # In a shell program: `prints <file>` for `cat <file>`, without starting a program; the last line gets its end.
 PRINTS = 'prints() { while IFS= read -r line || [ -n "$line" ]; do printf "%s\\n" "$line"; done < "$1"; }\n'
+
+
+def _say_not_run():
+    if _not_run:
+        print("Warning: not run, since this shell may not change a priority (from a Card's work tree, the installed gate runs "
+              "them: `python3 \"$HOME/.claude/hooks/ddl_gate.py\" keep -- python3 <the test file> <Class.test>`): "
+              + ", ".join(_not_run), file=sys.stderr, flush=True)
+
+
+def needs_priority(test):
+    """For a test that changes the priority of a process: the sandbox an agent's commands run in lets nobody, so there the
+    test is skipped, and the output ends with its name. From a Card's work tree the installed gate's `keep` and
+    `validate` run it."""
+    @functools.wraps(test)
+    def run(self):
+        try:
+            os.nice(0)
+        except OSError:
+            if not _not_run:
+                atexit.register(_say_not_run)
+            _not_run.append(self.id())
+            self.skipTest("this shell may not change a priority")
+        return test(self)
+    return run
 
 
 def folder():

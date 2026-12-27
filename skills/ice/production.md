@@ -1,0 +1,19 @@
+# What production holds
+
+Production is where others reach the thing from outside its maker's machine, a trial place too. `/realize` reads this before it builds something for there, and again before it goes there; `/ice` reads the running place against it. Read the names of settings, never their values: cut them off before a command prints, or this conversation's record keeps them.
+
+1. **Nothing made for development goes out.** Its settings, sign-ins, keys, sample people, debug pages and consoles are left out of what goes out, not switched off by a setting. What a framework brings and cannot leave out is fixed closed in production's own start, where no setting of the running place opens it.
+2. **Production does not start with one.** What goes out checks its own settings before it takes a request (a debug mode, a missing key, one that development uses or that says so in any spelling, `devkey` too, a sample sign-in), and no setting can say "this is not production". With one left it ends, naming the setting and where it stands, never its value. Where nothing starts (a static site, a function), the build ends instead.
+3. **Its keys and passwords are its own**, made for it. A development one is refused in the words any wrong one gets, at the API gateway too.
+4. **An error shows three things**, on a page and in an API's answer alike: what happened, what to do next, a number. When the thing itself failed they are fixed words and that number; nothing comes from the exception, the request's settings or the environment, also where the server or the gateway answers before the app does. By the number the maker finds the cause in the record, from which the values of keys were taken before it was written. What the person can put right (a wrong entry) goes on saying which, and keeps what they typed.
+5. **Before it goes out, read what goes out**: the built thing as it will run, with the host's and the gateway's settings, not the source alone. A push or merge the host deploys from is going out. With something of development left it does not go, and no confirmation is asked: take it out and build again. What only a person's screen can change or show, say once: the screen and the setting's name. This reading finds things; it is no guard, 1 to 4 are.
+
+A key that an error page has shown is out. Closing the page is not enough: replace the key where it was made, end what it signed in, and read what it opened.
+
+## In a running place
+
+`/ice` lists what is still there of development, by name and place: the app's settings, the host's and the gateway's, also those someone set by hand, and the debug address, opened as a visitor, of which only that it opens is kept. Cause no error for the list. What you had no right or no way to read is "not seen", never "none". Taking something out of a running place is asked: someone may be using it.
+
+## The one try
+
+Once, when any of this is new or changed, on a copy of production that you run yourselves and nobody uses, in a temporary folder of its own. Make that folder first and end where it cannot be made: a plain `mktemp -d` fails in a Mac's sandbox, and the lines after it then write the made-up settings over the project's real ones, which Git may not hold. There: start it with a development setting left in, open the debug address, sign in with a development sign-in, cause one error and read what a visitor gets, and see the rightful person go on. Record and read it as `/ice`'s file says for an app's rights; `files` are those that settle production's start, its sign-in and what answers an error. The host's and the gateway's settings are in no file: a record they settle too has `"elsewhere": true` and speaks for the day of the try alone. In Aria there is no gate to record with: tell what was tried and what was seen, and that nobody can read it later. Repeat nothing.

@@ -26,10 +26,11 @@ SITE = "https://snowlightpath.github.io/DDL/experience/"  # where the documents 
 PAGES = {"design_philosophy_extended.md": "philosophy.html"}
 # The chapters of the page: each second-level heading of the documents after the first, in order; the name of a chapter
 # in the list of chapters, or none for one the list leaves out.
-CHAPTERS = (("why", ("なぜ必要か", "Why")), ("doc", ("デザイン", "Design")), ("ways", ("Aria、Sonata、Symphony", "Aria, Sonata, Symphony")),
-            ("loop", ("ループ", "The loop")), ("shape", ("同じ構成", "One shape")), ("day", ("1日", "A day")),
-            ("card", ("Cardとピッチ", "Cards")), ("budget", ("質問と委任", "Questions and mandates")), ("always", ("常に守ること", "Always")),
-            ("roles", ("役割", "Roles")), ("avoid", ("避けたいこと", "Avoid")), ("summary", None), ("references", None))
+CHAPTERS = (("why", ("なぜ必要か", "Why")), ("doc", ("デザイン", "Design")), ("loop", ("ループ", "The loop")),
+            ("ways", ("3つの進め方", "Three ways")), ("ice", ("ICE", "ICE")), ("shape", ("Symphony", "Symphony")),
+            ("card", ("Cardとピッチ", "Cards")), ("fix", ("修正", "Fixes")), ("watch", ("Watch", "Watch")), ("day", ("1日", "A day")),
+            ("budget", ("質問と委任", "Questions and mandates")), ("always", ("常に守ること", "Always")), ("roles", ("役割", "Roles")),
+            ("references", None))
 
 
 class GuideError(Exception):

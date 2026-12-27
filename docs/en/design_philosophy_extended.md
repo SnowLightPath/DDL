@@ -119,7 +119,7 @@ The left follows the figure in the 1992 paper. The right applies it to DDL. What
 
 #### Engelbart's Words and Their Form in DDL
 
-In DDL, Engelbart's ideas take the forms below. The right column gives the mechanisms that run them and the rules that are kept as instructions.
+In DDL, Engelbart's ideas take the forms below. “The mechanism that runs it” gives the mechanisms and the rules that are kept as instructions.
 
 | Engelbart's words | Its form in DDL | The mechanism that runs it |
 |---|---|---|
@@ -1113,7 +1113,7 @@ Chopin says of itself that it is neither a product nor a finished prototype and 
 
 ### 3.6 All of It Side by Side
 
-Looked at one by one, each thing GitHub has released overlaps with some part of DDL, and none overlaps with the whole. With the elements of DDL down the side and GitHub's things across the top, it looks like this.
+Looked at one by one, each thing GitHub has released overlaps with some part of DDL, and none overlaps with the whole. Element by element, DDL and GitHub's things compare like this.
 
 **Where the elements of DDL are found at GitHub**
 
@@ -2014,6 +2014,32 @@ Commands implement DDL as Phase-based workflows with Detection Targets, STOP gat
 | `/docs` | Make the documents tell the experience as it is now |
 | `/refactoring` | Improve the code without changing the experience |
 | `/watch` | Make this conversation the project's Watch: it reads how the thing is used and raises what to fix as Cards (`/watch close` closes it) |
+| `/ice` | Show what an intruder could take now, and what to do after a break-in |
+
+Before updating DDL, open `/ice` to see what still needs checking for keys and updates. The command compares the files installed for Codex and Claude on this Mac with those in the copy of DDL it uses. If only Codex matches, check Claude's installation next. A difference cannot tell you which version is newer. A match alone cannot tell you whether DDL prevented harm on this Mac.
+
+For keys, the comparison covers only the key handler. Check sandbox settings separately. If the settings cannot be read, their status is unknown. For each host, `/ice` shows whether the updater files match and whether the host is set to verify signatures. Isolated test results appear separately. DDL's private source checkout receives no published updates, so check updates in an installation that receives them.
+
+Local results remain visible without a code review. The project's optional UTF-8 file `.ddl/ice-evidence.json` holds up to 256 KiB of summaries and triggers no actions. Here DDL rejected an unsigned update in isolation. Whether work could continue remains unchecked. Replace `revision` with the full commit ID of the DDL version tested.
+
+```json
+{
+  "schema": 1,
+  "reports": [{
+    "of": "updates", "source": "isolated", "status": "passed",
+    "revision": "0123456789abcdef0123456789abcdef01234567",
+    "scope": ["unsigned"], "remaining": ["continuity"]
+  }]
+}
+```
+
+Use integer `schema` 1 and one entry per check in the `reports` array. A `revision` of 40 or 64 lowercase hexadecimal digits counts as current only if it matches DDL's HEAD exactly. A missing or invalid ID leaves the version unknown.
+
+- For a code review, set `source` to `Daybreak` or `review`, `status` to `complete` and `findings` to an integer from 0 to 999,999,999. Zero applies only to the code reviewed. An `isolated` test can be `passed` or `failed`. Either check can be `interrupted`, in which case a review's count is optional.
+- The optional arrays `scope` and `remaining` list checks done and still needed. A check cannot appear in both arrays. For `of` set to `keys`, use `door` or `sandbox`. For `updates`, use `unsigned`, `unlisted`, `signed` or `continuity`.
+- Optional `at` gives the ISO 8601 UTC time ending in `Z`, such as `"2026-12-26T10:00:00Z"`. Optional `evidence` and `fix` each name an issue or pull request in this repository. Use `#` followed by 1–10 digits with no leading zero, as in `"#123"`.
+
+When protection changes, `/ice` separates earlier results from today's gaps. In this example, a person or model independent of the builder must read the record from this Mac to confirm that the current version actually rejected the unsigned update, no harm occurred and you kept working.
 
 Every command follows the same structure.
 1. **Phases**: ordered steps (INIT → SURVEY/READ → WORK → REPORT (+++STOP) → EXECUTE → VERIFY), laid out in the command template, the Example of the protocol's Command authoring operation

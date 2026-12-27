@@ -1,0 +1,55 @@
+features.network_proxy = true  # DDL: without it Codex ignores the list of names below and opens the whole network
+default_permissions = "ddl"
+
+[permissions.ddl]
+extends = ":workspace"
+
+[permissions.ddl.filesystem]
+"~/.ssh" = "deny"
+"~/.aws" = "deny"
+"~/.azure" = "deny"
+"~/.gnupg" = "deny"
+"~/.config/gcloud" = "deny"
+"~/.config/gh/hosts.yml" = "deny"
+"~/.config/git/credentials" = "deny"
+"~/.git-credentials" = "deny"
+"~/.docker/config.json" = "deny"
+"~/.kube/config" = "deny"
+"~/.netrc" = "deny"
+"~/.npmrc" = "deny"
+"~/.pypirc" = "deny"
+"~/.claude.json" = "deny"
+"~/.claude/.credentials.json" = "deny"
+"~/.codex/auth.json" = "deny"
+"~/Library/Keychains" = "deny"
+"~/.env" = "deny"
+"~/.env.local" = "deny"
+"~/.cache/ddl" = "write"
+
+# No pattern such as "~/**/.env": Codex then lets no folder below home be renamed or removed.
+[permissions.ddl.filesystem.":workspace_roots"]
+".env" = "deny"
+".env.local" = "deny"
+
+[permissions.ddl.network]
+enabled = true
+allow_local_binding = true
+
+[permissions.ddl.network.domains]
+"registry.npmjs.org" = "allow"
+"pypi.org" = "allow"
+"files.pythonhosted.org" = "allow"
+# Not GitHub: anyone can send there with a sign-in of their own. The gate carries `gh` and git (tools/ddl_door.py).
+
+[shell_environment_policy]
+ignore_default_excludes = false
+# The line above also drops the names of Git's own settings (GIT_CONFIG_KEY_0…), which the desktop app hands over: with
+# their count and no names, git stops. Without the count it reads none of them; and a value may hold a key.
+exclude = ["GIT_CONFIG_COUNT", "GIT_CONFIG_VALUE_*"]
+
+[shell_environment_policy.set]
+npm_config_globalconfig = "~/.codex/ddl-npmrc"
+# Caches of the sandbox's own: `npx` and `uvx` start programs from yours, also outside it.
+npm_config_cache = "~/.cache/ddl/npm"
+UV_CACHE_DIR = "~/.cache/ddl/uv"
+PIP_CACHE_DIR = "~/.cache/ddl/pip"

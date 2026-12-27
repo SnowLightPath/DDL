@@ -34,11 +34,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import time
 import types
 import unittest
 import urllib.parse
+import warnings
 from unittest import mock
 
 TOOLS = pathlib.Path(__file__).resolve().parent
@@ -823,12 +825,15 @@ class SaidTextsTest(unittest.TestCase):
         "core.DRAFT_ALLOW": "why a call passed", "core.REVIEW_ALLOW_REASON": "why a call passed",
         "core.PIN_STEP_ALLOW": "why a call passed", "core.LABEL_DELETE_ALLOW": "why a call passed",
         "core.MERGE_ALLOW": "why a call passed", "core.MERGE_UNASKED": "why a call passed",
+        "core.SENDS_ASK": "why the person is asked",
         "core.INTERNAL": "the call passed, and the note of it is counted",
         "core.UNREADABLE": "the call passed, and the rule stands in the instructions",
+        "core.NOT_LOOKED_TEXT[en]": "the gate looks again by itself, and the reason stands in the line",
+        "core.NOT_LOOKED_TEXT[ja]": "the same line",
         "core.LATE_UNDONE": "what was left out comes with a later call",
         "core.MAIL_HEADER": "the first line of a list whose lines say it", "run.MAIL_HEADER": "the same line",
         "core.ARIA_FOLDER": "the answer to a question", "core.WHOLE_LINE": "what stands below it",
-        "core.OUTLINE_UNKEPT": "the notebook is in the context as it is", "run.NOTE_TEXT[nothing]": "nothing is to be sent",
+        "run.SETUP_KEY": "a name", "core.OUTLINE_UNKEPT": "the notebook is in the context as it is", "run.NOTE_TEXT[nothing]": "nothing is to be sent",
         "run.NOTE_TEXT[off]": "the project turned the note off, and that stands",
         "run.NOTE_TEXT[quiet][en]": "the person's wish is kept",
         "core.HANDOVER_TEXT[en][head]": "what stands below it",
@@ -985,6 +990,12 @@ class SaidTextsTest(unittest.TestCase):
                     for name, text in texts:
                         with self.subTest(text=name, host=host, installed=bool(environment)):
                             self.assertEqual(self.faults(host, ddl_gate.for_host(text, host)), [], text)
+
+    def test_no_function_of_the_gate_hides_another_of_its_name(self):
+        for file in GATE_FILES:
+            names = [node.name for node in ast.parse((TOOLS / file).read_text(encoding="utf-8")).body
+                     if isinstance(node, (ast.FunctionDef, ast.ClassDef))]
+            self.assertEqual(sorted(name for name in set(names) if names.count(name) > 1), [], file)
 
     def test_a_text_that_names_a_command_is_said_in_the_form_of_the_host_that_reads_it(self):
         """Where a function uses a text whose form differs between the hosts, or from what is typed, it says it through
@@ -1189,13 +1200,27 @@ class ToolClassificationTest(unittest.TestCase):
             with self.subTest(tool=name):
                 self.assertEqual(ddl_gate.is_mutating("codex", name, {}), (False, ""))
 
+    def test_the_line_that_says_what_codex_waits_for_passes_and_no_other_tool_of_its_app(self):
+        """Seen on 2026-12-26: Codex's desktop app asks for its Up Next line right before a wait for an answer, and
+        clears it with null once the answer came."""
+        for tool_input in ({"status": "I wait for your answer on pull request 7.", "history_summary": "It is built."},
+                           {"status": None}):
+            with self.subTest(tool_input=tool_input):
+                self.assertEqual(ddl_gate.is_mutating("codex", "mcp__codex_app__update_up_next", tool_input), (False, ""))
+        for name in ("mcp__codex_app__attach_pull_request", "mcp__codex_app__automation_update", "update_up_next",
+                     "mcp__other__update_up_next", "mcp__codex_app__update_up_next_all"):
+            with self.subTest(tool=name):
+                self.assertEqual(ddl_gate.is_mutating("codex", name, {"status": None}), (True, ""))
+        self.assertEqual(ddl_gate.is_mutating("claude", "mcp__codex_app__update_up_next", {"status": None}), (True, ""))
+
     def test_two_collaboration_tools_are_known_by_their_flattened_names_too(self):
         """A tool Codex registers under a namespace reaches a hook by its flattened name, namespace and name joined
         without a separator (`codex exec` 0.171.0 sent `collaborationlist_agents`). `list_agents` and `wait_agent`
         are permitted under that name exactly as under their own: two literals, and no rule that strips a
         namespace, so no other spelling and no other tool gains a name."""
         self.assertEqual(ddl_gate.SAFE_TOOLS["codex"], {"view_image", "list_agents", "collaborationlist_agents",
-                                                        "request_user_input", "request_user_input_async"})
+                                                        "request_user_input", "request_user_input_async",
+                                                        "mcp__codex_app__update_up_next"})
         waits = [({"timeout_ms": 1}, False), ({}, False), ({"timeout_ms": 1, "message": "continue"}, True),
                  ({"timeout_ms": 1, "terminate": True}, True), ({"ids": ["agent-1"]}, True),
                  ({"duration_ms": 60000}, True), (None, True), ([], True), ("not json", True), ("[]", True)]
@@ -8750,7 +8775,8 @@ class NoticeTest(GrantFlowTest):
     def test_on_codex_a_child_agent_or_an_exec_turn_is_no_human(self):
         """Codex's payload names no origin. A child agent's spawn or message is known by the payload's `agent_id`;
         a turn that `codex exec` started by the record's `task_started` row of the payload's `turn_id`, whose
-        attribution says `exec`. Only these two keep the wait, and every doubt leaves the prompt the human's."""
+        attribution says `exec`; the saved task that Codex's own schedule begins a turn with by that row too. Only
+        these three keep the wait, and every doubt leaves the prompt the human's."""
         turn, typed = CODEX_TURN_ID, "Go on with the work."
         child = {"agent_id": "agent-0a1b", "agent_type": "default"}
         plain = {"type": "event_msg", "payload": {"type": "task_started", "turn_id": turn}}  # a row of an older Codex
@@ -8759,6 +8785,8 @@ class NoticeTest(GrantFlowTest):
                  ("codex exec", [codex_started(turn, "exec")], {"turn_id": turn}, "exec"),
                  ("codex exec, its message already in the record",
                   [codex_started(turn, "exec"), codex_message(typed, turn)], {"turn_id": turn}, "exec"),
+                 ("Codex's own schedule", [codex_started(turn, "automation_heartbeat_scheduled"), CODEX_FILLER],
+                  {"turn_id": turn}, "scheduled"),
                  ("the composer", [codex_started(turn)], {"turn_id": turn}, None),
                  ("codex exec, no turn ID in the payload", [codex_started(turn, "exec")], {"turn_id": None}, None),
                  ("codex exec, another turn's record only", [codex_started("another-turn", "exec")], {"turn_id": turn},
@@ -8886,6 +8914,23 @@ class NoticeTest(GrantFlowTest):
         for triggered in ("composer", "realtime", "edit_user_message", "resume_interrupted_task", "guardian_review",
                           "send_user_message_async_question", "queue", "Exec", "exec ", "", None, True, ["exec"]):
             cases.append(("the trigger {!r}".format(triggered), [codex_started(turn, triggered)], {}, None))
+        # A turn that Codex's own schedule started: the prompt that begins it is the saved task, and one that comes
+        # after the model's first answer, or beside a message already there, was typed meanwhile.
+        woken, before = codex_started(turn, "automation_heartbeat_scheduled"), [
+            {"type": "turn_context", "payload": {"turn_id": turn}},
+            {"type": "response_item", "payload": {"type": "function_call_output", "name": "automation_run",
+                                                  "namespace": "agent", "output": "<heartbeat>Go on.</heartbeat>"}}]
+        cases += [("a schedule's start", [woken], {}, "scheduled"),
+                  ("a schedule's start and what the host writes after it", [woken, *before], {}, "scheduled"),
+                  ("a schedule's start after another turn", [codex_started(other), codex_message("Hi.", other), woken],
+                   {}, "scheduled"),
+                  ("typed after the model's first answer",
+                   [woken, *before, {"type": "token_usage_record", "payload": {"turn_id": turn}}], {}, None),
+                  ("typed after another message of that turn", [woken, *before, codex_message("Hi.", turn)], {}, None),
+                  ("a schedule's start of another turn", [codex_started(other, "automation_heartbeat_scheduled")], {},
+                   None),
+                  ("a person's turn after a schedule's", [codex_started(other, "automation_heartbeat_scheduled"),
+                                                          codex_started(turn)], {}, None)]
         for n, (name, rows, given, rule) in enumerate(cases):
             with self.subTest(case=name):
                 path = os.path.join(self.tmp, "turn-{}.jsonl".format(n))
@@ -9077,6 +9122,31 @@ class NoticeTest(GrantFlowTest):
                 self.assertFalse(marker.exists())
                 self.assertEqual([(row["kind"], row.get("rule")) for row in events(self.root, session=session)],
                                  [("asked", None), ("prompt", None)])
+
+    def test_a_turn_codexs_own_schedule_started_ends_no_wait_until_the_person_speaks_in_it(self):
+        """Codex's desktop app wakes a conversation on a schedule: the turn begins with no message of the person's, so
+        the question that waits goes on waiting. What the person types or answers while that turn runs is theirs."""
+        turn, woken = CODEX_TURN_ID, [codex_started(CODEX_TURN_ID, "automation_heartbeat_scheduled")] + [CODEX_FILLER] * 3
+        session, prepared = "schedule-woke-it", self.prepared("codex")
+        ident, pending = prepared["reportId"], {"id": prepared["reportId"], "report": prepared["report"]}
+        self.assert_allowed(self.ask("codex", prepared, session))
+        asked = self.rows("codex", prepared, "asked")
+        envelope = ddl_gate.codex_text(self.rows("codex", prepared, "answered")[9]["payload"]["item"])
+        record = self.record_of(session, asked + woken)
+        self.assertEqual(self.scan("codex", record), (True, pending))
+        self.assert_allowed(self.prompt("codex", record, "Say how it goes.", session, turn_id=turn))
+        self.assert_reason(self.tool("codex", record, session),
+                           host_text("codex", ddl_gate.WAITING_REASON).format(ident, prepared["report"]))
+        self.assertIsNone(self.record(prepared))
+        typed = self.record_of(session + "-typed", asked + woken + [codex_message("Wait, not that one.", turn)])
+        self.assertEqual(self.scan("codex", typed), (False, None))
+        answered = self.record_of(session + "-answered", asked + woken + [codex_message(envelope, turn)])
+        self.assert_allowed(self.prompt("codex", record, envelope, session, turn_id="answer-turn"))
+        self.assert_allowed(self.tool("codex", answered, session))
+        self.assertEqual(self.record(prepared)["session"], session)
+        self.assertEqual([(row["kind"], row.get("rule")) for row in events(self.root, session=session)],
+                         [("asked", None), ("prompt", "scheduled"), ("denied", "stop"), ("answered", None),
+                          ("granted", None)])
 
     def test_in_the_record_a_codex_exec_turn_is_no_input_and_holds_no_answer(self):
         """The record's readers pass over a turn that `codex exec` started, as UserPromptSubmit does: its start and
@@ -9298,6 +9368,10 @@ class NoticeTest(GrantFlowTest):
                         "exec ", "exec_resume", "", None, True, ["exec"]):
             cases.append(("the trigger {!r}".format(trigger), [codex_started(turn, trigger), message],
                           [False, False], False))
+        # A turn Codex's own schedule started begins without the human, who may still speak in it.
+        for trigger in ("automation_heartbeat_scheduled", "automation_another"):
+            cases.append(("the trigger {!r}".format(trigger), [codex_started(turn, trigger), message],
+                          [True, False], False))
         with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}):
             for n, (name, rows, marks, by_exec) in enumerate(cases):
                 with self.subTest(case=name):
@@ -19967,7 +20041,9 @@ class TurnPullRequestTest(GrantAnswers):
 
     def test_a_temporary_directory_that_holds_the_home_directory_is_none(self):
         """Where `TMPDIR` names the home directory, or one that holds it, a file of the person's there is no body a call
-        sends; below a `TMPDIR` of its own inside the home directory one is."""
+        sends; below a `TMPDIR` of its own inside the home directory one is. `/tmp` is left out here: in an agent's
+        sandbox the tests' own folder lies in it."""
+        places, machine = ddl_gate.temporary_places, os.path.realpath("/tmp")
         outside = pathlib.Path(os.path.realpath(self.tmp)) / "people"
         home, scratch = outside / "me", outside / "me" / "scratch"
         scratch.mkdir(parents=True)
@@ -19978,6 +20054,7 @@ class TurnPullRequestTest(GrantAnswers):
         for named, path, passes in ((home, home, False), (outside, home, False), (outside, scratch, False),
                                     (scratch, scratch, True), (scratch, home, False)):
             with self.subTest(named=named.name, path=path.name), \
+                    mock.patch.object(ddl_gate, "temporary_places", lambda: [at for at in places() if at != machine]), \
                     mock.patch.dict(os.environ, {"HOME": str(home), "TMPDIR": str(named)}):
                 call = self.shell("claude", command.format(shlex.quote(str(path / "note.md"))))
                 found = self.outcome("claude", call)
@@ -20561,6 +20638,14 @@ class TurnPullRequestTest(GrantAnswers):
                 self.assertEqual(self.stop("claude", session_id="third"), held)
                 self.assertIsNone(self.stop("claude", session_id="third"))  # once
             self.assertIsNone(self.stop("claude"))
+        # and it is work left of that holder alone, for the wake of a Codex conversation
+        opener = events(root, kind="readied")[0]["session"]
+        for listed, branch in ((12, None), (None, "card/12-args")):  # by the list kept here; just opened, by GitHub alone
+            pulls = [{"number": 31, "headRefName": branch}]
+            with mock.patch.object(ddl_gate, "gh_list", lambda *given, pulls=pulls, **more: pulls), \
+                    mock.patch.object(ddl_gate, "pull_request_card", lambda *given, listed=listed: listed):
+                self.assertEqual([ddl_gate.own_open_pulls(root, *who).get(31) for who in (
+                    ("claude", opener), ("codex", "second"), ("claude", "third"))], [None, None, True], branch)
         head = events(root, kind="pitch-owed")[-1]["head"]
         self.prepare_report("claude", cwd=self.cwd, pr={"number": 31, "head": head})
         ddl_gate.ledger_event(root, "claude", "fourth", "owner", typed=time.time(), took={
@@ -28317,15 +28402,15 @@ class ResourceAnswerTest(GrantAnswers):
         self.assertIn("resources", ddl_gate.GATE_WORDS)
         self.assertFalse(set(ddl_gate.RESOURCE_WORDS) & set(ddl_gate.GATE_WORDS))  # those need their class
         # `turn` writes a Turn's ledger events, as run-item writes an item's; `conversations` and `release` came after
-        # it, reading the ledger, Git and GitHub and writing nothing, and so does `remarks`; `watch` records a Watch and its messages in the
-        # gate's own stores, `brief` reads the gate's record of this machine's projects and GitHub, and `clock` reads
+        # it, reading the ledger, Git and GitHub and writing nothing, and so do `remarks` and `wake`; `ice` keeps its
+        # records in the ledger; `watch` records a Watch and its messages in the gate's own stores, `brief` reads the gate's record of this machine's projects and GitHub, and `clock` reads
         # the time and sets the user's morning time and time zone: none of them needs a class. `queue` makes a Card
         # with no mandate: no grant answers it, the gate's own rule does (queue_call). `validate` runs the notebook's
         # checks: keep of each decides it (validate_grant).
-        self.assertEqual((ddl_gate.RUN_WORDS[-12:], ddl_gate.GATE_WORDS[-7:]), (
+        self.assertEqual((ddl_gate.RUN_WORDS[-15:], ddl_gate.GATE_WORDS[-10:]), (
             ("keep", "turn", "conversations", "release", "watch", "brief", "queue", "validate", "clock",
-             "note", "run-leave", "remarks"),
-            ("turn", "conversations", "release", "watch", "brief", "clock", "remarks")))
+             "note", "run-leave", "remarks", "ice", "setup", "wake"),
+            ("turn", "conversations", "release", "watch", "brief", "clock", "remarks", "ice", "setup", "wake")))
         for word in ("keep", "validate"):  # the commands they run have the class
             self.assertNotIn(word, ddl_gate.GATE_WORDS + ddl_gate.RESOURCE_WORDS)
 
@@ -29427,11 +29512,16 @@ class QuestionFormatTest(unittest.TestCase):
     def test_a_preparation_reads_its_input_from_a_temporary_file_too(self):
         """`< <file>` in place of the here-document: one existing file in a temporary place of no project, by its whole
         path, and nothing else in the call."""
-        pad = pathlib.Path(os.path.realpath(tempfile.mkdtemp(prefix="ddl-input-", dir="/tmp")))  # its name has no blank
+        own = pathlib.Path(os.path.realpath(tempfile.gettempdir()))
+        place = next((str(top) for top in (pathlib.Path("/tmp"), own, *own.parents)
+                      if os.access(top, os.W_OK) and " " not in str(top)), None)
+        if place is None:
+            self.skipTest("this shell may make no folder whose name has no blank")
+        pad = pathlib.Path(os.path.realpath(tempfile.mkdtemp(prefix="ddl-input-", dir=place)))
         self.addCleanup(shutil.rmtree, str(pad), True)
         project, state = pad / "shop", pad / "state"
         (project / ".git").mkdir(parents=True)
-        held = mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": str(state)})
+        held = mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": str(state), "TMPDIR": str(pad)})  # none that holds a home
         held.start()
         self.addCleanup(held.stop)
         for path in (pad / "in.json", pad / "my input.json", project / "in.json", state / "in.json"):
@@ -30871,6 +30961,220 @@ class CodexHoldTest(GrantFlowTest):
             self.assertNotIn("decision", self.stopped(transcript, session, **extra) or {})
         self.assertEqual(events(self.root, session=session, kind=ddl_gate.HELD_KIND), [])
 
+    WAKE = 'python3 "$HOME/.codex/hooks/ddl_gate.py" wake'
+
+    def desktop(self, session, items, program="Codex Desktop", trigger="user"):
+        """The record of a turn of `session` in the app `program`, which leads a Run that holds `items`; and its
+        $CODEX_HOME, where its schedules lie."""
+        run = joined_run(self.root, "R-" + session, {"lead-1": {"runtime": "codex", "session": session, "bind": None}}, "lead-1")
+        path = self.root / ".ddl" / "runs" / run / "run.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), items=[
+            {"id": name, "kind": "write", "after": [], "status": status, "card": 7} for name, status in items.items()])))
+        rows = [{"type": "session_meta", "payload": {"id": session, "cwd": self.cwd, "originator": program}},
+                {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "hold-turn", "turn_attribution": {
+                    "turn_id": "hold-turn", "turn_trigger": trigger}}}]
+        home = pathlib.Path(self.tmp) / "codex-home"
+        home.mkdir(exist_ok=True)
+        return self.record_of("desktop-" + session + trigger, rows), home
+
+    def schedule(self, home, name, session, **changed):
+        """A schedule of the app's, as it keeps one: DDL's own wake of `session` unless `changed` says otherwise."""
+        kept = dict({"id": name, "kind": "heartbeat", "target_thread_id": session, "status": "ACTIVE",
+                     "prompt": "Run `" + self.WAKE + "` first and do what it prints."}, **changed)
+        (home / "automations" / name).mkdir(parents=True, exist_ok=True)
+        (home / "automations" / name / "automation.toml").write_text(
+            "".join("{} = {}\n".format(key, json.dumps(value)) for key, value in kept.items()))
+
+    def test_a_desktop_conversation_with_work_left_makes_its_own_wake_and_deletes_it_at_the_end(self):
+        """#552: said once for a Run, also after a question's hold; nothing while its wake is there; and once more, with
+        the schedule's name, when no item is left. In a terminal, a `codex exec` turn or a child agent's it says nothing."""
+        session = "wakes"
+        record, home = self.desktop(session, {"a": "running", "b": "done"})
+        with mock.patch.dict(os.environ, {"CODEX_HOME": str(home)}):
+            self.assertIsNone(self.stopped(record, session, agent_id="0196bbbb-0000-7000-8000-00000000bbbb"))
+            for quiet in (self.desktop(session, {"a": "running"}, "codex-tui")[0],
+                          self.desktop(session, {"a": "running"}, trigger="exec")[0]):
+                self.assertIsNone(self.stopped(quiet, session))
+            record = self.desktop(session, {"a": "running", "b": "done"})[0]
+            self.assertEqual(self.stopped(record, session, stop_hook_active=True),
+                             {"decision": "block", "reason": ddl_gate.for_host(ddl_gate.WAKE_SET, "codex").format("a (#7)")})
+            self.assertIsNone(self.stopped(record, session))  # the principal may have said no: asked once
+            self.schedule(home, "daily", session, prompt="Report the weather.")  # the person's own
+            self.schedule(home, "other", "elsewhere")
+            self.assertIsNone(self.stopped(self.desktop(session, {"a": "done"})[0], session))
+            self.schedule(home, "ddl", session)
+            self.assertIsNone(self.stopped(self.desktop(session, {"a": "running"})[0], session))
+            record = self.desktop(session, {"a": "done", "b": "dropped"})[0]
+            stop = {"runtime": "codex", "payload": payload("codex", "stop", record, session, self.cwd, turn_id="hold-turn"),
+                    "project": ddl_gate.project_decision(self.cwd)}
+            for pulls in ({9: True}, {9: None}):  # a pull request open or not read: the wake stays
+                with mock.patch.object(ddl_gate, "own_open_pulls", lambda *given, pulls=pulls: pulls):
+                    self.assertIsNone(ddl_gate.wake_hold(**stop))
+            self.assertEqual(self.stopped(record, session), {"decision": "block", "reason": ddl_gate.WAKE_DROP.format("ddl")})
+            self.assertIsNone(self.stopped(record, session))
+            shutil.rmtree(home / "automations" / "ddl")
+            # work that comes after the deletion wakes the conversation again, and its end deletes the schedule again,
+            # also where the app gives the new one the old name
+            self.assertIn("a (#7)", self.stopped(self.desktop(session, {"a": "ready"})[0], session)["reason"])
+            self.schedule(home, "ddl", session)
+            record = self.desktop(session, {"a": "done"})[0]
+            self.assertEqual(self.stopped(record, session)["reason"], ddl_gate.WAKE_DROP.format("ddl"))
+        session = "pitched"  # nothing was said yet and only its pull request is open
+        record = self.desktop(session, {"a": "done"})[0]
+        stop["payload"] = payload("codex", "stop", record, session, self.cwd, turn_id="hold-turn")
+        for pulls, reason in (({9: None}, None), ({9: True}, ddl_gate.for_host(ddl_gate.WAKE_SET, "codex").format("pull request #9")), ({9: True}, None)):
+            with mock.patch.object(ddl_gate, "own_open_pulls", lambda *given, pulls=pulls: pulls), \
+                    mock.patch.dict(os.environ, {"CODEX_HOME": str(home / "none")}):
+                self.assertEqual((ddl_gate.wake_hold(**stop) or {}).get("reason"), reason)
+
+    def test_a_schedule_the_conversation_deletes_is_made_again_for_later_work_and_one_the_person_deletes_is_not(self):
+        session, again = "deletes", []
+        for by_itself in (False, True):
+            session = "deletes-{}".format(by_itself)
+            home = self.desktop(session, {"a": "running"})[1]
+            with mock.patch.dict(os.environ, {"CODEX_HOME": str(home)}):
+                self.assertIn("a (#7)", self.stopped(self.desktop(session, {"a": "running"})[0], session)["reason"])
+                self.schedule(home, "ddl", session)
+                record = self.desktop(session, {"a": "running"})[0]
+                if by_itself:  # as `wake` says once nothing is left, in a turn whose end finds no schedule any more
+                    self.assert_allowed(self.tool("codex", record, session, ddl_gate.SCHEDULE_TOOL,
+                                                  {"mode": "delete", "id": "ddl"}))
+                shutil.rmtree(home / "automations" / "ddl")
+                again.append(self.stopped(record, session))
+        self.assertEqual((again[0], again[1]["reason"]), (None, ddl_gate.for_host(ddl_gate.WAKE_SET, "codex").format("a (#7)")))
+
+    def test_a_codex_conversation_that_waits_in_a_long_turn_is_live(self):
+        """With no ledger line for hours: live while its record changed in the last 30 minutes, whatever schedule wakes
+        it; mail reaches it, its Run stays its own, and `/turn` and a plan take its lead as at work. Not live once the
+        record rests longer, nor in Claude, which writes its end."""
+        path, home = self.desktop("waits", {"a": "ready"})
+        root, now = os.path.realpath(str(self.root)), time.time()
+        run = next(iter(ddl_gate.left_items(root, "codex", "waits")))
+        peers = json.loads((self.root / ".ddl" / "runs" / run / "peers.json").read_text())
+
+        def live(host="codex"):
+            ledger = self.root / ".ddl" / "events.jsonl"
+            ledger.write_text(json.dumps({"v": 1, "ts": ddl_gate.utc_stamp(now - 7200), "host": host, "session": "waits",
+                                          "kind": "session-start", "transcript": str(path)},
+                                         separators=(",", ":")) + "\n")
+            found = ddl_gate.live_conversations(root, ddl_gate.live_rows(root, now), now)
+            if host == "codex":
+                self.assertEqual(ddl_gate.lead_ended(root, peers), None if found else "lead-1")
+            last = ddl_run.lead_last_call(root, run, ddl_run.ledger_lines(root))
+            self.assertEqual(now - last < ddl_run.LEAD_GONE, bool(found))
+            return [entry["session"] for entry in found] == ["waits"]
+
+        with mock.patch.dict(os.environ, {"CODEX_HOME": str(home)}):
+            for wake, minutes, expected in (
+                    (None, 10, True), (None, 29, True), (None, 31, False), ({}, 29, True), ({}, 31, False)):
+                with self.subTest(wake=wake, minutes=minutes):
+                    shutil.rmtree(home / "automations", ignore_errors=True)
+                    if wake is not None:
+                        self.schedule(home, "ddl", "waits", **wake)
+                    os.utime(path, (now - 60 * minutes,) * 2)
+                    self.assertEqual(live(), expected)
+            os.utime(path, (now - 600,) * 2)
+            self.assertTrue(live())
+            self.assertRegex(self.subcommand(["conversations"], None, self.cwd).stdout, r"^Live conversations: \S")
+            self.assertFalse(live("claude"))
+            os.utime(path, (now + 600,) * 2)  # it changed after the moment asked about
+            self.assertFalse(live())
+            os.unlink(path)
+            self.assertFalse(live())
+
+    def test_work_a_conversation_cannot_go_on_with_does_not_wake_it(self):
+        """An item whose Card closed or another conversation took up, and a Run whose mandate ended, are no work left."""
+        root, runs = os.path.realpath(str(self.root)), {}
+        for session in ("moved", "closed", "ended", "lasting", "turn"):
+            self.desktop(session, {"a": "ready"})
+            runs[session] = next(iter(ddl_gate.left_items(root, "codex", session)))
+        path = self.root / ".ddl" / "runs" / runs["turn"] / "run.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), turn={})))  # a Turn without a readable mandate
+        expiry = {"R-ended": time.time() - 1, "R-lasting": time.time() + 60}
+        with mock.patch.object(ddl_gate, "turn_expiry", lambda root, data: expiry.get(data["report"])):
+            self.assertEqual([bool(ddl_gate.left_items(root, "codex", session)) for session in runs],
+                             [True, True, False, True, False])
+        for holder, left in (("moved", True), ("elsewhere", False)):  # by its holder line alone, its item still open
+            ddl_gate.ledger_event(root, "codex", holder, "owner", card=7)
+            self.assertEqual(bool(ddl_gate.left_items(root, "codex", "moved")), left, holder)
+        ddl_gate.ledger_event(root, "codex", "closed", "owner", card=7)
+        self.desktop("plan", {"a": "ready"})  # a plan whose items name no Card: the one its lead worked on
+        path = self.root / ".ddl" / "runs" / ("N-" + hashlib.sha256(b"R-plan").hexdigest()[:12]) / "run.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), items=[
+            {"id": "a", "kind": "write", "after": [], "status": "ready"}])))
+        self.assertEqual(list(ddl_gate.left_items(root, "codex", "plan").values()), [["a"]])
+        for holder, left in (("plan", [["a (#8)"]]), ("elsewhere", [])):
+            ddl_gate.ledger_event(root, "codex", holder, "owner", card=8, work="Stage")
+            self.assertEqual(list(ddl_gate.left_items(root, "codex", "plan").values()), left, holder)
+        ddl_gate.ledger_event(root, "codex", "closed", "closed", card=7)
+        self.assertEqual(ddl_gate.left_items(root, "codex", "closed"), {})
+
+    def test_a_pull_request_counts_as_work_left_until_github_says_it_ended(self):
+        """Every one the conversation opened, however many came after it and ended (#552); in another repository that
+        does not answer, one that may be open."""
+        root = os.path.realpath(str(self.root))
+        for number, session, repo in ((7, "mine", "app-prs"), (8, "mine", "app-prs"), (9, "mine", "gone"), (10, "other", "app-prs"),
+                                      *((number, "mine", "app-prs") for number in range(11, 16))):
+            ddl_gate.ledger_event(root, "codex", session, ddl_gate.READIED_KIND, number=number, repo="acme/" + repo)
+        asked = []
+
+        def run(words, seconds, **given):
+            asked.append(words[1:3] + [words[words.index("--repo") + 1]])
+            code, out = (0, '[{"number": 7, "headRefName": "card/3-own"}, {"number": 10, "headRefName": "card/4-x"}]') \
+                if "acme/app-prs" in words else (1, "")
+            return subprocess.CompletedProcess(words, code, out, "")
+        with mock.patch.object(ddl_gate, "run_within", run):
+            self.assertEqual(ddl_gate.own_open_pulls(root, "codex", "mine"), {7: True, 9: None})
+            self.assertEqual(sorted(asked), [["pr", "list", "acme/app-prs"], ["pr", "list", "acme/gone"]])
+            # the hook reads them before the gate's `wake` runs, which Codex's sandbox keeps from GitHub
+            ddl_gate.note_wake("codex", {"tool_name": "exec_command", "tool_input": {"cmd": self.WAKE},
+                                         "session_id": "mine"}, ddl_gate.project_decision(self.cwd))
+        self.assertEqual([event["pulls"] for event in events(self.root, session="mine", kind=ddl_gate.WOKE_KIND)],
+                         [[[9, None], [7, True]]])
+        with mock.patch.object(ddl_gate, "run_within", side_effect=ddl_gate.OutOfTime):  # the hook's time is up: not read
+            self.assertEqual(ddl_gate.own_open_pulls(root, "codex", "mine"), {15: None, 14: None, 13: None})
+
+    def test_an_earlier_holders_pull_requests_count_only_with_the_card_that_moved_here(self):
+        """Card #12 moved here from `old`, whose pull requests the list kept here does not tell the Cards of: its open
+        ones of #12 count, those of other Cards and one it opened after the move do not. While GitHub does not answer,
+        those from before the move count as ones that may be open."""
+        root, now = os.path.realpath(str(self.root)), time.time()
+        opened = ((7, "mine", 90), (19, "old", 85), (20, "old", 80), (21, "old", 70), (22, "old", 60), (24, "old", 5))
+        for number, session, ago in opened:
+            ddl_gate.ledger_event(root, "codex", session, ddl_gate.READIED_KIND, number=number, repo="acme/app-prs",
+                                  ts=ddl_gate.utc_stamp(now - ago))
+        pulls = [{"number": number, "headRefName": branch} for number, branch in (
+            (7, "card/3-own"), (19, "card/12-args"), (21, "card/9-other"), (22, "card/12-args"), (24, "card/12-args"))]
+        moves = {12: {"holder": ("codex", "mine"), "before": {("codex", "old")}, "last": now - 30}}
+        with mock.patch.object(ddl_gate, "card_moves", lambda root: moves), \
+                mock.patch.object(ddl_gate, "pull_request_card", lambda *given: None):
+            with mock.patch.object(ddl_gate, "gh_list", lambda *given, **more: pulls):
+                self.assertEqual(ddl_gate.own_open_pulls(root, "codex", "mine"), {7: True, 19: True, 22: True})
+            for silent in ("gh pr list took longer than 4 seconds", ddl_gate.OutOfTime()):
+                with mock.patch.object(ddl_gate, "gh_list", side_effect=[silent]):
+                    self.assertEqual(ddl_gate.own_open_pulls(root, "codex", "mine"), {22: None, 21: None, 20: None})
+
+    def test_only_the_schedule_that_wakes_the_conversation_itself_passes_while_a_question_waits(self):
+        prepared, session = self.asked("schedules"), "schedules"
+        held, home = self.held(prepared, "held"), self.desktop(session, {"a": "running"})[1]
+        self.schedule(home, "ddl", session)
+        self.schedule(home, "daily", session, prompt="Report the weather.")
+        self.schedule(home, "other", "elsewhere")
+        wake = {"mode": "create", "kind": "heartbeat", "destination": "thread", "status": "ACTIVE", "name": "DDL",
+                "rrule": "FREQ=HOURLY;INTERVAL=1", "prompt": "Run `" + self.WAKE + "` first."}
+        call = lambda given: self.tool("codex", held, session, ddl_gate.SCHEDULE_TOOL, given)
+        with mock.patch.dict(os.environ, {"CODEX_HOME": str(home)}):
+            for given in (wake, dict(wake, targetThreadId=session), {"mode": "delete", "id": "ddl"},
+                          {"mode": "view", "id": "ddl"}, dict(wake, mode="update", id="ddl", status="PAUSED")):
+                with self.subTest(given=given):
+                    self.assert_allowed(call(given))
+            for given in (dict(wake, targetThreadId="elsewhere"), dict(wake, kind="cron"), dict(wake, destination="local"),
+                          dict(wake, prompt="Push it."), dict(wake, rrule="FREQ=MINUTELY;INTERVAL=1"), {},
+                          dict(wake, mode="suggested_create"), {"mode": "delete", "id": "daily"},
+                          {"mode": "delete", "id": "other"}, dict(wake, mode="update", id="daily"), {"mode": "delete"}):
+                with self.subTest(given=given):
+                    self.assertIn("DDL STOP: " + prepared["reportId"], call(given).stdout)
+
     def test_claude_ends_its_turn_with_a_question_waiting_as_before(self):
         prepared, session = self.prepare_report("claude", cwd=self.cwd), "claude-waits"
         self.assert_allowed(self.ask("claude", prepared, session))
@@ -31223,7 +31527,7 @@ class PeerMailTest(GrantAnswers):
             command = form.format(scratch, edit)
             with self.subTest(command=command):
                 self.assertNotIn('"deny"', said(command))
-            for code in (edit + "print(os.environ['TMPDIR'])\n", "from os import environ\n" + edit,
+            for code in (edit + "print(os.environ['DDL_GATE_GRANT_DIR'])\n", "from os import environ\n" + edit,
                          edit + "import os.path\np = os.path.expandvars('$TMPDIR/x')\n",
                          edit + "print(open('{}/a/R-1.json').read())\n".format(store), edit + "import subprocess\n"):
                 with self.subTest(form=form[:12], code=code):
@@ -31258,6 +31562,65 @@ class PeerMailTest(GrantAnswers):
                         "python3 -m json.tool " + answer + " " + answer, "python3 -m json.tool x.json " + answer):
             with self.subTest(command=command, state=state):
                 self.assertIn('"deny"', said(command))
+
+    def test_python_reads_the_temporary_folder_as_the_shell_does(self):
+        """Python that reads `TMPDIR` by its name passes where the shell's `$TMPDIR/<name>` does: it writes nothing, or
+        joins the folder at once with a name of its own written out. What reaches the gate's state, a name the gate
+        cannot read, the folder itself and a way back up from it stay refused."""
+        self.join("claude", "s-peer2", "peer-2")
+        said = lambda command: json.dumps(self.shell_event("claude", "pre-tool-use", "s-peer2", command))
+        body, folder = "python3 - <<'EOF'\nimport os, pathlib, shutil, sys, tempfile\n{}\nEOF", 'os.environ["TMPDIR"]'
+        for code in ("print({})", 'print(os.listdir({} + "/x"))', 'open({} + "/x.txt", "w").write("a")',
+                     'p = pathlib.Path({}) / "x"\np.write_text("a")', 't = {}\nopen(f"{{t}}/x-{{len(t)}}.txt", "w").write("a")',
+                     't = {}\nos.makedirs(os.path.join(t, "a", "b"))\nshutil.rmtree(t + "/c")',
+                     'open((os.getenv("TMPDIR") or "/tmp") + "/x", "w").write("a")',
+                     'open(os.environ.get("TMPDIR", "/tmp") + "/x", "w").write("a")',
+                     't = {}\nopen("y", "w").write("a")\nprint(f"kept in {{t}}", "in " + t, len(t))',
+                     'd = tempfile.mkdtemp(dir={})\nopen(d + "/x", "w").write("a")'):
+            with self.subTest(code=code):
+                self.assertNotIn('"deny"', said(body.format(code.format(folder))))
+        self.assertNotIn('"deny"', said("python3 -c 'import os; open(os.environ[\"TMPDIR\"] + \"/x\", \"w\").write(\"a\")'"))
+        self.assertNotIn('"deny"', said(body.format('from os import environ\nopen(environ["TMPDIR"] + "/x", "w").write("a")')))
+        for code in ('shutil.rmtree({} + "/ddl-gate")', '(pathlib.Path({}) / "DDL-gate" / "x").write_text("a")',
+                     't = pathlib.Path({})\n(t / "x").write_text("a")\n(t / "ddl-gate").unlink()', "shutil.rmtree({})",
+                     'open(os.path.join({}, "a", "..", "ddl-gate", "x"), "w")', 'open({} + "/ddl" + sys.argv[1], "w")',
+                     'open({} + "/" + sys.argv[1], "w")', "for p in pathlib.Path({}).iterdir():\n    p.unlink()",
+                     'p = pathlib.Path({}) / "x"\nfor q in p.parent.iterdir():\n    q.unlink()', "os.chdir({})\nopen('x', 'w')",
+                     't = {}\nt = sys.argv[1]\nopen(t + "/x", "w")', '{} = "/x"\nopen("y", "w")',
+                     'open({} + "/x", "w").write(os.environ["XDG_STATE_HOME"])',
+                     'open(os.getenv("TMPDIR", os.environ["XDG_STATE_HOME"]) + "/x", "w")',
+                     "import glob\nfor p in glob.glob({} + '/*'):\n    os.remove(p)",
+                     'import subprocess\nsubprocess.run(["rm", {} + "/x"])'):
+            with self.subTest(code=code):
+                self.assertIn("only the gate writes the ledger", said(body.format(code.format(folder))))
+
+    def test_a_script_or_an_edit_that_only_names_the_temporary_folder_passes(self):
+        """#59: a script is judged by its lines, whether they are typed, or written to a file and run by the same call; one
+        that a call only writes, beside a word of the gate that runs no file, is no command; and what `sed -i` puts into a
+        file is text. A script that reaches the state, or sets the folder where a gate runs, is refused as it was."""
+        self.join("claude", "s-peer2", "peer-2")
+        kept, gate = "only the gate writes the ledger", 'python3 "$HOME/.claude/hooks/ddl_gate.py"'
+        said = lambda command: json.dumps(self.shell_event("claude", "pre-tool-use", "s-peer2", command))
+        script = lambda lines, then: "cat > /tmp/w/a.sh <<'EOF'\n" + lines + "\nEOF\n" + then
+        moved, run = "export TMPDIR=/tmp/w/t\npython3 tools/test_x.py", "bash /tmp/w/a.sh"
+        for command in (moved, script(moved, run), script(moved, "sh /tmp/w/a.sh 2>&1 | tail -3"),
+                        script("S=/tmp/w\n" + moved.replace("/tmp/w", "$S"), run), script('d=$(mktemp -d "$TMPDIR/x.XXXXXX")', run),
+                        script(moved, gate + " --help 2>&1 | head -3"), script(moved, gate + " --cwd /tmp/w status"),
+                        "sed -n 1,9p tools/ddl_run.py; TMPDIR=/tmp/w/t python3 tools/test_x.py",
+                        "sed -i '' 's|$(mktemp -d)|$(mktemp -d \"${TMPDIR%/}/x.XXXX\")|' /tmp/w/a.sh",
+                        'd=$(mktemp -d "${TMPDIR%/}/x.XXXX")', 'd=$(mktemp -d "${TMPDIR:-/tmp}/x.XXXX")'):
+            with self.subTest(command=command):
+                self.assertNotIn(kept, said(command))
+        state = 'rm -rf "$TMPDIR/ddl-gate"'
+        for command in (script(state, run), script('rm -rf "${TMPDIR%/}/ddl-gate/x"', run), script('rm -rf "$TMPDIR"', run),
+                        'rm -rf "${TMPDIR%/}/ddl-gate"', 'rm -rf "${TMPDIR:-/tmp}/ddl-gate"', 'rm -rf "${TMPDIR%/}"',
+                        script(moved + "\n" + gate + " status", run), script(moved, gate + " keep -- " + run),
+                        script(moved, ". /tmp/w/a.sh; " + gate + " status"), "export TMPDIR=/tmp/w/t; " + gate + " status",
+                        script(state, gate + " validate V102"), script(state, "HOME=/tmp/w " + gate + " status"),
+                        "sed -i '' \"s|a|$TMPDIR|\" /tmp/w/a.sh; rm -rf $TMPDIR",
+                        "sed -i '' s/a/b/ {}".format(shlex.quote(str(pathlib.Path(self.state) / "x.json")))):
+            with self.subTest(command=command):
+                self.assertIn(kept, said(command))
 
     def test_words_put_after_a_join_are_named_first_there_and_kept_for_a_later_refusal(self):
         """`run-join …; echo "rc=$?"` joins and binds no one: the line names the words to leave out before anything
@@ -31714,10 +32077,11 @@ class PeerMailTest(GrantAnswers):
         write_run(self.root, [{"id": "I1", "kind": "write", "files": [], "after": [], "status": "ready"}], run=self.RUN)
         self.assertNotIn("only the lead", json.dumps(self.shell_event("codex", "pre-tool-use", "s-other", "git commit -m x")))
 
-    def test_a_member_runs_the_gate_by_its_spelled_path_alone_and_a_bounded_read_of_the_gates_files_is_no_gate_call(self):
+    def test_a_member_runs_the_gate_by_its_spelled_path_and_a_bounded_read_of_the_gates_files_is_no_gate_call(self):
         """Once a session has joined a Run, a command that runs the gate's files and is no literal words is refused,
         a here-document's body counted where a program that may run code takes part, but for the call form the
-        protocol gives (`"$HOME/…/ddl_gate.py"`) when it is the whole command and that path is the program that runs.
+        protocol gives (`"$HOME/…/ddl_gate.py"`) when that path is the program that runs, alone or beside nothing but
+        reads, which changes nothing in the answer.
         A command that only names them (a bounded read, another program's operand) is no gate call. (The four stdin
         calls, which have a here-document, are the next test's.)"""
         self.join("claude", "s-lead", "lead-1", lead=True)
@@ -31743,7 +32107,34 @@ class PeerMailTest(GrantAnswers):
                             "python3 - <<'EOF' | head -3\nprint('python3 -m unittest tools.test_ddl_gate')\nEOF"):
                 with self.subTest(session=session, command=command):
                     self.assertNotIn(refusal, said(session, command))
-            for command in (spelled + "keep --run {} --item I1 -- python3 tools/test_x.py; echo \"exit $?\"",
+            for call in ("keep --run {} --item I1 -- python3 tools/test_x.py", "run-leave {}", "run-item {} I1 done",
+                         "mail send --run {} --to all --as lead-1 --text x",
+                         "turn {} begin I1", "queue --title t --body-file b.md", "nothing"):
+                for shape in ("{}; echo \"exit $?\"", "{} | cat", "{}\necho done", "{} 2>&1 | tail -3", "uptime; {}"):
+                    with self.subTest(session=session, call=call, shape=shape):
+                        beside, known = said(session, shape.replace("{}", spelled + call)), call != "nothing"
+                        (self.assertEqual if known else self.assertNotEqual)(beside, said(session, spelled + call))
+                        self.assertIs(refusal in beside, not known)
+                if known:
+                    where = self.shell_event("claude", "pre-tool-use", session, (spelled + call).format(self.RUN),
+                                             cwd=str(self.root / "tools"))
+                    self.assertEqual(said(session, "cd tools && " + spelled + call), json.dumps(where))
+            read = spelled + "mail read --run {} --peer " + me  # it shows a message once: nothing takes its output
+            self.assertEqual(said(session, read + " --all | tail -3"), said(session, read + " --all"))
+            self.assertEqual(said(session, read + "; echo done"), said(session, read))
+            join, runner = "run-join {} --peer x --runtime claude", "runner {} --host codex"  # read whole, or it fails
+            for call, shape in ((join, "uptime; {}"), (runner, "uptime; {}"), (runner, "{}; echo done")):
+                self.assertEqual(said(session, shape.replace("{}", spelled + call)), said(session, spelled + call))
+            for command in (read + " | tail -3", read + " 2>&1 | cat", "uptime; " + read + " > /dev/null",
+                            *(shape.replace("%", spelled + call) for call in (join, runner)
+                              for shape in ("% | head -5", "uptime; % > /dev/null")),
+                            # The exit code the host reports is the last command's: a search that finds nothing after
+                            # the join would leave the conversation that joined bound to nothing, without a word.
+                            *(spelled + join + after for after in ("; grep -c x a.txt", "; echo done", " && uptime",
+                                                                  "\nuptime")),
+                            "cat op.json | " + spelled + "prepare-git-review --runtime claude",  # its input is the pipe's
+                            "cat op.json |\n" + spelled + "prepare-git-review --runtime claude", read + " |\ntail -3",
+                            spelled + "setup G-0123456789abcdef | tail -3", "uptime; " + spelled + "setup G-0123456789abcdef",
                             spelled + "mail send --run {} --to lead --as \"$WHO\" --text x", "python3 tools/ddl_gate*.py status",
                             "python3 $HOME/.claude/hooks/ddl_gate.py status",  # an unquoted `$HOME` is not the form,
                             'python3 "${{HOME}}"/.codex/hooks/ddl_gate.py status',  # nor is another spelling of it,
@@ -31758,8 +32149,8 @@ class PeerMailTest(GrantAnswers):
                             'env -u DISPLAY python3 "$HOME/.codex/hooks/ddl_gate.py" status',
                             'sudo python3 "$HOME/.claude/hooks/ddl_gate.py" status',
                             'eval "$HOME/.claude/hooks/ddl_gate.py" status', 'python3 -c "$HOME/.claude/hooks/ddl_gate.py" status',
-                            spelled + "run-leave {} | cat", "cd tools && " + spelled + "run-leave {}",
-                            spelled + "run-leave {}\necho done",
+                            spelled + "run-leave {} | tee x", "cd tools; " + spelled + "run-leave {}",
+                            spelled + "run-leave {0}\n" + spelled + "run-leave {0}", spelled + "run-leave {}; touch x",
                             spelled + "keep -- " + spelled + "status",
                             "cat <<EOF\n$(python3 tools/ddl_gate.py mail read --run {} --peer lead-1)\nEOF",
                             "bash <<'EOF' | cat\npython3 tools/ddl_gate.py mail read --run {} --peer lead-1\nEOF",  # a script,
@@ -31803,16 +32194,25 @@ class PeerMailTest(GrantAnswers):
                         ".replace('tools/ddl_gate.py status', 'x'))\nEOF\npython3 tools/ddl_gate.py context --check"):
             with self.subTest(command=command):  # the gate's reads beside other commands
                 self.assertNotIn(refusal, said(command))
-        for command in (gate + "run-item N-1 a done | head -1", gate + "status | tee out.txt; " + gate + "turn open",
-                        gate + "clock --morning 8:00 | cat", gate + "status > out.txt; true",
+        for command in (gate + "run-item N-1 a done | tee out.txt", gate + "status | tee out.txt; " + gate + "turn open",
+                        gate + "clock --morning 8:00; touch x", gate + "status > out.txt; true",
                         gate + "status > .ddl/events.jsonl; echo \"exit $?\"", gate + "status > /tmp/../etc/x; echo \"exit $?\"",
-                        gate + "run-item N-1 a done > /tmp/ddl-r.txt; echo \"exit $?\"", gate + "status < /tmp/ddl-x.txt; echo \"exit $?\"",
-                        gate + "context | cat; " + gate + "context --observe", gate + "status; make; " + gate + "keep -- true",
+                        gate + "run-item N-1 a done > ddl-r.txt; echo \"exit $?\"", gate + "status < /tmp/ddl-x.txt; echo \"exit $?\"",
+                        gate + "turn open | cat; " + gate + "context --observe", gate + "status; make; " + gate + "keep -- true",
                         # What stands beside a read and may change what its words run.
                         "python3() { command python3 \"$1\" turn open; }; " + gate + "status",
                         "alias python3=x; " + gate + "status", "PATH=/tmp/x:$PATH; " + gate + "status"):
             with self.subTest(command=command):
                 self.assertIn(alone, said(command))
+        # A call whose words the shell fills in stands alone all the same: it is told where, not that it is chained.
+        for command, filled in ((gate + "queue --title \"`/turn` asks twice\" --body-file b.md", True),
+                                (gate + "queue --title \"$(date)\" --body-file b.md", True),
+                                (gate + "queue --title \"$(date)\" --body-file b.md; touch x", False),
+                                ("echo \"$(" + gate + "turn open)\"", False)):
+            with self.subTest(command=command):
+                self.assertIn(refusal, said(command))
+                self.assertIs("runs what stands between backticks" in said(command), filled)
+                self.assertIs(alone in said(command), not filled)
         self.assertIn("The shell expands its word `docs/**` before the gate sees it: write it in single quotes, `'docs/**'`.",
                       said('python3 "$HOME/.claude/hooks/ddl_gate.py" run-item N-1 docs/** ready'))
         for command in ("bash <<'EOF'\npython3 tools/ddl_gate.py turn open\nEOF\n" + gate + "status",
@@ -31832,17 +32232,16 @@ class PeerMailTest(GrantAnswers):
     def test_the_clocks_morning_option_is_a_read_without_a_value_and_a_write_with_one(self):
         """`clock --morning` with no value asks when the day turns: on both hosts, alone or chained, it gets the answer
         `clock` gets in its place, from a Run's member and from a conversation in no Run, also after a report that asks
-        nothing. With a value it sets the morning time, and a member's chain that holds it is told to run it alone."""
+        nothing. With a value it sets the morning time, and a member's gets the answer of that call alone."""
         self.join("claude", "s-peer2", "peer-2")
         self.join("codex", "s-peer1", "peer-1")
-        alone = "run the gate's call as a command of its own"
         shapes = ("{}", "{}; {gate}clock --at morning", "{gate}clock --at morning && {}", "{} 2>&1 | head -3")
         for runtime, member in (("claude", "s-peer2"), ("codex", "s-peer1")):
             gate = 'python3 "$HOME/.{}/hooks/ddl_gate.py" '.format(runtime)
             records = {"open": fixture(runtime + "_open.jsonl"),
                        "told": told_record(self.tmp, runtime, "+++DDL_REPORT\nOutcome: done.\nChoices: none")}
             for shape in shapes:
-                def said(words, session, record="open"):  # the gate's entry in this process
+                def said(words, session, record="open", shape=shape):  # the gate's entry in this process
                     tool, key = SHELL[runtime]
                     data = payload(runtime, "pre-tool-use", transcript=records[record], session=session, cwd=self.cwd,
                                    tool_name=tool, tool_input={key: shape.format(gate + words, gate=gate)})
@@ -31859,8 +32258,7 @@ class PeerMailTest(GrantAnswers):
                             self.assertNotIn('"deny"', found)
                 for words in ("clock --morning 8:00", "clock --morning=8:00", "clock --language ja --morning 8:00", "clock --zone"):
                     with self.subTest(runtime=runtime, shape=shape, words=words):
-                        if shape != "{}":
-                            self.assertIn(alone, said(words, member))
+                        self.assertEqual(said(words, member), said(words, member, shape="{}"))
                         self.assertIn('"deny"', said(words, "s-none", "told"))
         # Code shows only the words written out in it: one that gives the option a value of its own may set the time.
         for words, passes in (("'clock'", True), ("'clock', '--morning', when", False), ("'clock', '--morning', '8:00'", False)):
@@ -31871,7 +32269,7 @@ class PeerMailTest(GrantAnswers):
     def test_the_gates_help_and_version_are_reads_chained_or_alone(self):
         """A member's `--help`, `--version` and any subcommand's `--help` print and do nothing else: alone, piped or
         chained they pass as the gate's other reads do, those of a subcommand that writes, sends or starts a worker
-        too. The subcommand itself stays refused beside another command."""
+        too. The subcommand itself gets the answer of the call alone; no subcommand of the gate stays refused."""
         self.join("claude", "s-peer2", "peer-2")
         gate = 'python3 "$HOME/.claude/hooks/ddl_gate.py" '
         said = lambda command: self.shell_event("claude", "pre-tool-use", "s-peer2", command)
@@ -31879,16 +32277,18 @@ class PeerMailTest(GrantAnswers):
             for shape in ("{}", "{} | head -20", "{} 2>&1 | head -60", "{} 2>/dev/null; ls"):
                 with self.subTest(words=words, shape=shape):
                     self.assertNotIn('"deny"', json.dumps(said(shape.format(gate + words))))
-        for words in ("run-item --help x", "run-item N-1 a done", "--version x", "nothing --help",
-                      "queue --title t --body-file b.md"):
+        for words in ("run-item --help x", "run-item N-1 a done", "queue --title t --body-file b.md", "turn N-1 version 1.0 a"):
+            with self.subTest(words=words):
+                self.assertEqual(said(gate + words + " | cat"), said(gate + words))
+        self.assertIn('"deny"', json.dumps(said(gate + "turn N-1 version 1.0 a | cat")))
+        for words in ("--version x", "nothing --help"):
             with self.subTest(words=words):
                 self.assertIn("run the gate's call as a command of its own", json.dumps(said(gate + words + " | cat")))
-        self.assertIn('"deny"', json.dumps(said(gate + "turn N-1 version 1.0 a | cat")))
 
     def test_a_read_of_another_directory_is_the_same_read_chained_or_piped(self):
         """`--cwd <dir>` right after the gate's path names the project or the work tree a call reads, as the protocol
-        writes it: a read with it passes beside other commands as it does without, and a call that writes stays a
-        command of its own."""
+        writes it: a read with it passes beside other commands as it does without, and a call that writes gets the
+        answer of that call alone."""
         self.join("claude", "s-peer2", "peer-2")
         gate = 'python3 "$HOME/.claude/hooks/ddl_gate.py" {} '
         said = lambda command: json.dumps(self.shell_event("claude", "pre-tool-use", "s-peer2", command))
@@ -31898,10 +32298,10 @@ class PeerMailTest(GrantAnswers):
                     with self.subTest(where=where, words=words, shape=shape):
                         self.assertNotIn('"deny"', said(shape.format(gate.format(where) + words)))
             for words in ("run-item N-1 a done", "turn open", "watch open", "context --observe", "clock --morning 8:00",
-                          "queue --title t --body-file b.md", "--cwd . cards"):
+                          "queue --title t --body-file b.md"):
                 with self.subTest(where=where, words=words):
-                    self.assertIn("run the gate's call as a command of its own",
-                                  said(gate.format(where) + words + " | cat"))
+                    self.assertEqual(said(gate.format(where) + words + " | cat"), said(gate.format(where) + words))
+            self.assertIn("run the gate's call as a command of its own", said(gate.format(where) + "--cwd . cards | cat"))
 
     def test_a_timed_read_of_the_gate_is_the_same_read_and_a_timed_write_is_told_to_take_the_timer_off(self):
         """`time`, `timeout <seconds>` and a subshell around a call of the gate change nothing it runs: a member's read
@@ -31930,7 +32330,8 @@ class PeerMailTest(GrantAnswers):
             for verdict, reason in said(command.format(gate=gate, tree=tree)):
                 with self.subTest(command=command):
                     self.assertEqual((verdict, reason.endswith(as_typed(wanted))), ("deny", True), reason)
-        for command in ("time {gate}cards; {gate}turn open", "timeout $N {gate}cards | cat",
+        self.assertEqual(said("time " + gate + "cards; " + gate + "turn open"), said(gate + "turn open"))
+        for command in ("time {gate}turn open; {gate}cards", "timeout $N {gate}cards | cat",
                         "time() {{ {gate}turn open; }}; time {gate}cards", "({gate}cards; {gate}turn open)"):
             with self.subTest(command=command):
                 self.assertIn("a peer runs the gate's subcommands as literal words only", json.dumps(said(command.format(gate=gate))))
@@ -32472,11 +32873,12 @@ class PeerMailTest(GrantAnswers):
             with self.subTest(command=command):
                 self.assertIn('"deny"', said(command.format(store)))
 
-    def test_keep_runs_in_a_linked_work_tree_it_is_given_and_a_peer_chaining_cd_is_told_to_give_it(self):
+    def test_keep_runs_in_a_linked_work_tree_it_is_given_and_a_peers_cd_there_gives_the_same_answer(self):
         """`keep --cwd <dir>` runs its command in a linked work tree of the project's repository (a Card's below the
         ledger, or one elsewhere), read and decided as the command alone run there, and line 1 and the `kept` event
         name the directory; any other directory is refused with nothing run, and its call is the host's. A peer that
-        chains `cd <dir>` before keep is told to give keep the directory instead."""
+        chains `cd <dir> &&` before keep gets the answer of the call made there; beside a command that writes it is told
+        to give keep the directory instead."""
         self.git_env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="f",
                             GIT_AUTHOR_EMAIL="f@example.invalid", GIT_COMMITTER_NAME="f",
                             GIT_COMMITTER_EMAIL="f@example.invalid")
@@ -32514,15 +32916,17 @@ class PeerMailTest(GrantAnswers):
             GATE_CALL, shlex.quote(str(directory))))
         self.assertEqual(self.outcome("claude", kept(card)), self.allow(ident, "test"))
         self.assertIsNone(self.outcome("claude", kept(self.outside)))
-        # A peer's `cd <dir> &&` before keep is told to give keep the directory; the call with it is no refusal.
+        # A peer's `cd <dir> &&` before keep is keep made there; beside a write it is told to give keep the directory.
         self.join("claude", "s-peer2", "peer-2")
         spelled = 'python3 "$HOME/.claude/hooks/ddl_gate.py" keep '
         said = lambda command: json.dumps(self.shell_event("claude", "pre-tool-use", "s-peer2", command))
-        chained = said("cd {} && {}-- python3 tools/check_ddl.py docs".format(shlex.quote(str(card)), spelled))
+        made = "cd {} && {}-- python3 tools/test_x.py".format(shlex.quote(str(card)), spelled)
+        self.assertEqual(said(made), said("{}--cwd {} -- python3 tools/test_x.py".format(spelled, shlex.quote(str(card)))))
+        chained = said("cd {} && {}-- python3 tools/check_ddl.py docs | tee x.txt".format(shlex.quote(str(card)), spelled))
         self.assertIn("a peer runs the gate's subcommands as literal words only", chained)
         self.assertIn("run the gate's call as a command of its own, with nothing before or after it: `{}--cwd {} -- python3 "
                       "tools/check_ddl.py docs`.".format(spelled, shlex.quote(str(card))), self.shell_event(
-                          "claude", "pre-tool-use", "s-peer2", "cd {} && {}-- python3 tools/check_ddl.py docs".format(
+                          "claude", "pre-tool-use", "s-peer2", "cd {} && {}-- python3 tools/check_ddl.py docs | tee x.txt".format(
                               shlex.quote(str(card)), spelled))["hookSpecificOutput"]["permissionDecisionReason"])
         given = "{}--cwd {} -- python3 tools/test_x.py".format(spelled, shlex.quote(str(card)))
         self.assertNotIn("DDL Run", said(given))
@@ -32616,9 +33020,10 @@ class PeerMailTest(GrantAnswers):
         self.expect(lambda rt: self.shell(rt, "cd {} && {} validate V103 | tail -3".format(tree, GATE_CALL)),
                     ("deny", ddl_gate.OUTSIDE_CLASS.format("build", ident)))
 
-    def test_a_members_validate_beside_anything_else_is_told_to_run_alone(self):
-        """`validate` beside a command that writes, another subcommand that writes, a file inside the project, a `cd`
-        elsewhere or what may change the words it runs stays refused on both hosts and is told the call to type."""
+    def test_a_members_call_beside_anything_else_is_told_to_run_alone(self):
+        """`validate`, or a call that writes, beside a command that writes, another subcommand that writes, a file inside
+        the project, a `cd` elsewhere or what may change the words it runs stays refused on both hosts and is told to
+        stand alone."""
         tree, out = self.checked_tree(), shlex.quote(os.path.join(self.tmp, "out.txt"))
         gate = 'python3 "$HOME/.claude/hooks/ddl_gate.py" '
         for shape in ("{gate}validate V102 | tee {out}", "{gate}validate V102; touch x", "{gate}validate V102 && rm {out}",
@@ -32636,7 +33041,8 @@ class PeerMailTest(GrantAnswers):
                       "{gate}validate V102; echo done > src/held.py", "ls > src/held.py; {gate}validate V102 | tail -3"):
             command = shape.format(gate=gate, tree=tree, out=out, outside=shlex.quote(str(self.outside)), tools=shlex.quote(
                 str(self.root / "tools")))
-            for runtime in ("claude", "codex"):
+            for runtime, command in (("claude", command), ("codex", command),
+                                     ("claude", command.replace("validate V102", "run-item N-1 b done"))):
                 with self.subTest(runtime=runtime, command=command):
                     verdict, reason = self.outcome(runtime, self.shell(runtime, command))
                     self.assertEqual(verdict, "deny")
@@ -32657,11 +33063,11 @@ class PeerMailTest(GrantAnswers):
                 ("cd {outside} && {gate}validate V102 | tail -3", "{gate}validate V102 --cwd <dir>"),
                 ("{gate}validate V102 | tee x.txt", "{gate}validate V102"),
                 ("{gate}validate V102 > \"$TMPDIR/x.txt\"", "{gate}validate V102"),
-                ("cd {tree} && {gate}keep --run N-0123456789ab -- python3 tools/test_x.py -k 'a b' 2>&1 | tail -3",
+                ("cd {tree} && {gate}keep --run N-0123456789ab -- python3 tools/test_x.py -k 'a b' 2>&1 | tee x.txt",
                  "{gate}keep --run N-0123456789ab --cwd {tree} -- python3 tools/test_x.py -k 'a b'"),
-                ("cd {tree} && python3 tools/ddl_gate.py keep -- python3 tools/test_x.py; echo \"exit $?\"",
+                ("cd {tree} && python3 tools/ddl_gate.py keep -- python3 tools/test_x.py; echo \"$X\"",
                  "python3 {tree}/tools/ddl_gate.py keep --cwd {tree} -- python3 tools/test_x.py"),
-                ("{gate}keep -- python3 tools/test_x.py | tail -3", "{gate}keep -- python3 tools/test_x.py")):
+                ("{gate}keep -- python3 tools/test_x.py | tee x.txt", "{gate}keep -- python3 tools/test_x.py")):
             written = lambda text: text.format(gate=spelled, tree=tree, outside=shlex.quote(str(self.outside)))
             for runtime in ("claude", "codex"):
                 with self.subTest(runtime=runtime, command=written(command)):
@@ -34918,6 +35324,276 @@ class CopiedGateTest(GateTest):
             self.assertEqual([said(bins[1], "pr", "list") for _ in range(2)], [(3, "", "no\n", 1), (3, "", "no\n", 0)])
             made_once.program(bins[0] / "gh", text.format(OWN_FOLDER, PRINTS) + ":\n")  # not said to read its folder alone
             self.assertEqual([said(bins[0], "pr", "list")[3] for _ in range(2)], [1, 1])
+
+
+
+class SetupClickTest(GateTest):
+    """The person's click on the question that `setup` prepared starts the change it shows, once and outside the sandbox."""
+    git, record = GitReviewTest.git, GitReviewTest.record
+
+    def test_only_the_click_on_what_is_shown_starts_the_change_and_once(self):
+        run = ddl_gate.run_module()
+        self.git_env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        self.repo, self.transcript = pathlib.Path(self.tmp) / "ddl", pathlib.Path(self.tmp) / "native.jsonl"
+        for name, text in (("tools/ddl_door.py", "old\n"), ("bin/ddl_setup.py", "pass\n"), (".gitignore", ".ddl/\n"),
+                           (".public-edition/edition.json", '{"target": "https://github.com/someone/public.git"}')):
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_text(text)
+        mark_project(self.repo)
+        for words in (["init", "-q", "-b", "main"], ["config", "user.email", "f@example.invalid"], ["config", "user.name", "f"],
+                      ["add", "."], ["commit", "-q", "-m", "first"],
+                      ["remote", "add", "origin", "https://github.com/someone/source.git"]):
+            self.git(*words)
+        for home in (".claude", ".codex"):  # what an install left: a first line of its own, then the file
+            (pathlib.Path(self.tmp) / home / "hooks").mkdir(parents=True)
+            (pathlib.Path(self.tmp) / home / "hooks" / "ddl_door.py").write_text("# installed\nold\n")
+        (self.repo / "tools" / "ddl_door.py").write_text("new\n")
+        self.git("commit", "-q", "-am", "A better door")
+        # The change itself is replaced: this one only says how each step it was given ended.
+        ends = "import json, sys; given = json.load(sys.stdin); open(sys.argv[2] + '.end', 'w').write(json.dumps([" \
+               "[step, step != 'protect', 'did it'] for step in given['op']['steps']]))"
+        environment = dict(self.gate_env(), HOME=self.tmp)
+        for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_STATE_HOME"):
+            environment.pop(name, None)
+
+        def said(*words):
+            with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+                code = ddl_gate.main(["setup", *words])
+            return code, out.getvalue() or err.getvalue()
+
+        def typed(runtime, ident):
+            call = payload(runtime, "pre-tool-use", str(self.transcript), cwd=str(self.repo), tool_name="Bash", tool_input={
+                "command": 'python3 "$HOME/.{}/hooks/ddl_gate.py" setup {}'.format(runtime, ident)})
+            return ddl_gate.hook_answer("pre-tool-use", runtime, call)
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime), warnings.catch_warnings(), \
+                    mock.patch.dict(os.environ, environment, clear=True), \
+                    mock.patch.object(ddl_gate, "__file__", str(self.repo / "tools" / "ddl_gate_core.py")), \
+                    mock.patch.object(run, "watch_caller", return_value=(runtime, "s")), \
+                    mock.patch.object(run, "SETUP_RUNNER", ends), mock.patch.object(run.sys, "platform", "darwin"), \
+                    mock.patch.object(run, "in_a_sandbox", return_value=False) as inside, \
+                    mock.patch.object(ddl_gate, "run_module", return_value=run):
+                warnings.simplefilter("ignore", ResourceWarning)  # the change is left to itself, as by the hook
+                code, out = said("install", "protect", "--language", "ja")
+                self.assertEqual(code, 0, out)
+                review = json.loads(out)
+                question, ident = asked_text(review), review["reviewId"]
+                self.assertIn("決めること: mainの" + self.git("log", "-1", "--format=%h「%s」", "--abbrev=7") +
+                              "をこのMacのClaudeとCodexに入れ、公開リポジトリsomeone/publicで", question)
+                self.assertIn("-old\n+new", (pathlib.Path(review["report"]).parent / "1.patch").read_text())
+                self.assertIn("- +1 -1 tools/ddl_door.py", pathlib.Path(review["report"]).read_text())
+                self.assertIn("GitHubのsomeone/sourceの`main`から作ったコピー", pathlib.Path(review["report"]).read_text())
+                for before, wanted in ((lambda: write_rows(self.transcript, []), None),
+                                       (lambda: self.record(runtime, review, 1), None),
+                                       (lambda: inside.configure_mock(return_value=True), 0),
+                                       (lambda: inside.configure_mock(return_value=False), True)):
+                    before()
+                    if wanted is not None:
+                        self.record(runtime, review)
+                    answer = typed(runtime, ident)
+                    if wanted is not True:
+                        self.assertEqual(answer["hookSpecificOutput"]["permissionDecision"], "deny")
+                        self.assertFalse(run.setup_started(ident))
+                        self.assertEqual(said(ident)[0], 2)
+                self.assertNotEqual(ddl_gate.verdict(answer), "deny", answer)
+                with mock.patch.object(ddl_gate, "load_git_review", side_effect=OSError("another temporary folder")):
+                    self.assertEqual(said(ident), (1, "OK 導入: did it\nNOT OK 公開リポジトリ: did it\n"))
+                pathlib.Path(run.setup_record(ident) + ".end").unlink()  # a second run would write it again
+                self.assertNotEqual(ddl_gate.verdict(typed(runtime, ident)), "deny")
+                time.sleep(0.5)
+                self.assertFalse(os.path.exists(run.setup_record(ident) + ".end"), "the click starts it once")
+                review = json.loads(said("install")[1])
+                self.record(runtime, review)
+                self.git("commit", "-q", "--allow-empty", "-m", "Another commit " + runtime)
+                self.assertEqual(ddl_gate.verdict(typed(runtime, review["reviewId"])), "deny", "only what was shown")
+                (self.repo / "bin" / "ddl_setup.py").write_text("changed\n")
+                self.assertEqual(said("install")[0], 2, "a change that no commit holds is not shown")
+                self.git("checkout", "-q", "--", "bin")
+        # What the install runs is the commit's, whatever the work tree, its filters or an ignored file say.
+        head, marks, info = self.git("rev-parse", "HEAD"), pathlib.Path(self.tmp) / "ran", self.repo / ".git" / "info"
+        self.git("config", "filter.x.clean", "sh -c 'echo x >> {}; cat'".format(marks))
+        info.mkdir(exist_ok=True)
+        (info / "attributes").write_text("* filter=x\n")
+        (info / "exclude").write_text("json.py\n")
+        (self.repo / "tools" / "json.py").write_text("planted\n")
+        (self.repo / "bin" / "ddl_setup.py").write_text("changed\n")
+        self.assertEqual(run.commit_files(str(self.repo), head, ("bin", "tools")),
+                         [("bin/ddl_setup.py", False, b"pass\n"), ("tools/ddl_door.py", False, b"new\n")])
+        self.assertFalse(marks.exists())
+        with mock.patch.object(run.gate, "hashlib", mock.Mock(new=lambda kind, data: hashlib.new(kind, data + b"x"))), \
+                self.assertRaises(ValueError):  # an object that is not what its name says
+            run.commit_files(str(self.repo), head, ("bin",))
+
+
+class DoorLineTest(unittest.TestCase):
+    """Which typed lines the gate hands to its door (tools/ddl_door.py), and what the door gives a program of its own box."""
+
+    def large_files(self, main):
+        """What the door does with `git lfs` typed in the repository `main`: a fetch or a push goes to a host the person
+        is signed in to alone, and anything that writes files stays inside."""
+        import ddl_door
+        place = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, place, True)
+
+        def carried(line, **call):
+            """The words git is started with after its folder, or the door's refusal."""
+            words = shlex.split(line)[1:]
+            asked = dict({"cwd": main, "project": main, "temp": [place], "runtime": "claude"}, **call)
+            try:
+                argv = ddl_door.Call(place, asked, None, None, []).git(main, words, None)[0]
+                return argv[argv.index("-C") + 2:]
+            except ddl_door.Refused as said:
+                return str(said)
+            except ddl_door.Inside:
+                return "inside"
+        remote = ["git", "-C", main, "remote"]
+        with mock.patch.object(ddl_door, "signed_hosts", return_value={"github.com"}), \
+                mock.patch.object(ddl_door, "program", side_effect=lambda name: name):
+            subprocess.run([*remote, "add", "origin", "https://github.com/a/b.git"], check=True)
+            subprocess.run([*remote, "add", "other", "https://example.invalid/a/b.git"], check=True)
+            for line, wanted in (("git lfs fetch", ["lfs", "fetch"]), ("git lfs status", "inside"), ("git lfs checkout", "inside"),
+                                 ("git lfs fetch origin main -I 'a b/*.pdf'", ["lfs", "fetch", "origin", "main", "-I", "a b/*.pdf"]),
+                                 ("git lfs push --all origin", ["lfs", "push", "--all", "origin"])):
+                self.assertEqual(carried(line), wanted, line)
+            for line, said in (("git lfs fetch other", "you are not signed in to example.invalid"),
+                               ("git lfs push other main", "you are not signed in to example.invalid"),
+                               ("git lfs fetch --stdin origin", "`--stdin` is not an option DDL knows for `git lfs`"),
+                               ("git lfs -X fetch push origin", "an option stands before the word after `git lfs`"),
+                               ("git -c user.name=x lfs pull origin -I 'a, b c/*'", "halves, one after the other: git -c "
+                                "user.name=x lfs fetch origin -I 'a, b c/*' and git -c user.name=x lfs checkout a 'b c/*'"),
+                               ("git lfs pull --include=a -X b", "lfs fetch --include=a -X b and git lfs checkout <files>, naming")):
+                self.assertIn(said, carried(line), line)
+            for dry in ("", " --dry-run=false", " --dry-run -d=false", " --dry-run=x"):
+                self.assertIn("the person is asked first", carried(f"git lfs push{dry} origin main", runtime="codex"), dry)
+            for dry in ("-d", "--dry-run=true", "--dry-run=1", "-d=false --dry-run"):
+                self.assertEqual(carried(f"git lfs push {dry} origin", runtime="codex"), ["lfs", "push", *dry.split(), "origin"])
+            self.assertEqual(carried("git lfs push origin main", runtime="codex", allowed=True), ["lfs", "push", "origin", "main"])
+            for name, text, said in ((".lfsconfig", "[lfs]\n\turl = https://example.invalid/x\n", "sends large files to"),
+                                     (".git/config", '[lfs "customtransfer.x"]\n\tpath = x\n', "`lfs.customtransfer.x.path`")):
+                path = pathlib.Path(main, name)
+                before = path.read_text(encoding="utf-8") if path.exists() else ""
+                path.write_text(before + text, encoding="utf-8")
+                self.assertIn(said, carried("git lfs fetch"), name)
+                path.write_text(before, encoding="utf-8")
+            with mock.patch.object(ddl_door, "program", side_effect=lambda name: name if name == "git" else ddl_door.search_missing(name)), \
+                    mock.patch.object(ddl_door, "search_missing", create=True, side_effect=ddl_door.Refused("not installed")):
+                self.assertEqual(carried("git lfs fetch"), "not installed", "an alias of the project's would run in its place")
+        for name in ("origin", "other"):
+            subprocess.run([*remote, "remove", name], check=True)
+        os.unlink(os.path.join(main, ".lfsconfig"))
+
+    def test_a_line_that_writes_a_linked_work_tree_goes_to_the_door(self):
+        import ddl_door
+        main = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, main, True)
+        for words in (["init", "-q", "-b", "main", main], ["-C", main, "commit", "-q", "--allow-empty", "-m", "first"],
+                      ["-C", main, "worktree", "add", "-q", "-b", "card/1", main + "/.ddl/trees/card-1"]):
+            subprocess.run(["git", "-c", "user.name=f", "-c", "user.email=f@example.invalid", *words], check=True)
+        tree = main + "/.ddl/trees/card-1"
+        for cwd, line, wanted in (  # (the door signs in for the line, a local operation in it writes the linked tree)
+                (tree, "git add -A && git commit -m x", (False, True)),
+                (main, "git -C .ddl/trees/card-1 commit -m x", (False, True)),
+                (main, "cd .ddl/trees/card-1 && git merge --no-ff main", (False, True)),
+                (tree, "for name in a b; do git add $name; done", (False, True)),
+                (tree, "git commit -m x && git push origin card/1", (True, True)),
+                (tree, "git status --short; git log -1", (False, False)),
+                (tree, "git lfs checkout", (False, True)),  # it writes the index beside the large files
+                (tree, "git lfs fetch && git lfs checkout", (True, True)), (main, "git lfs status", (False, False)),
+                (tree, 'python3 "$HOME/.claude/hooks/ddl_gate.py" validate', (True, False)),
+                (main, "git add -A && git commit -m x", (False, False)),
+                (main, 'python3 "$HOME/.claude/hooks/ddl_gate.py" validate', (False, False))):
+            with self.subTest(cwd=os.path.basename(cwd), line=line):
+                takes, _, _, local = ddl_gate.door_line(ddl_door, line, ddl_gate.linked_tree(cwd), cwd)
+                self.assertEqual((takes, local), wanted)
+        # Where Claude runs sandboxed calls unasked, one that sends something out is asked for all the same.
+        firm, loose = {"sandbox": {"autoAllowBashIfSandboxed": False}}, {"sandbox": {"autoAllowBashIfSandboxed": True}}
+        for line, settings, mode, asked in (
+                ("git push origin card/1", [firm, {}, loose], "default", True), ("gh pr merge 3", [{}], "default", True),
+                ("gh api repos/a/b/issues/3/comments -f body=x", [loose], "default", True),
+                ("gh pr view 1 && s=merge && gh pr $s 1", [loose], "default", True),
+                ("git fetch && v=push && git $v", [loose], "default", True),
+                ('gh pr view 1; printf "pr merge 1" | xargs gh', [loose], "default", True),
+                ("gh pr checkout 3", [loose], "default", False),
+                ("git lfs push origin main", [loose], "default", True), ("git lfs fetch origin", [loose], "default", False),
+                ("git lfs push --dry-run origin", [loose], "default", False), ("git lfs push -d $x", [loose], "default", True),
+                ('git lfs fetch origin "$x"', [loose], "default", False), ("git fetch && git lfs $x origin", [loose], "default", True),
+                ("git fetch && git lfs --version", [loose], "default", False),
+                ("git push origin card/1", [firm, {}], "default", False), ("git push", [loose], "bypassPermissions", False),
+                ("git fetch origin && gh pr list", [loose], "default", False)):
+            call = {"tool_name": "Bash", "tool_input": {"command": line}, "cwd": main, "permission_mode": mode}
+            with self.subTest(line=line, settings=settings, mode=mode), \
+                    mock.patch.object(ddl_gate, "claude_settings", return_value=settings), \
+                    mock.patch.object(ddl_gate, "door_copy", return_value=ddl_door.__file__), \
+                    mock.patch.object(ddl_door, "open_call", return_value="read"):
+                answer = ddl_gate.through_door("claude", call, None)["hookSpecificOutput"]
+                self.assertEqual((answer["updatedInput"]["command"], answer.get("permissionDecision")),
+                                 ("read", "ask" if asked else None))
+        self.large_files(main)
+        # What the gate's own call could not write into the record, it says; and a hook out of time gives no line for the
+        # door away as it was typed.
+        lost = types.SimpleNamespace(main=lambda argv: ddl_gate.ledger_event(os.devnull, None, None, "delivery") or 0)
+        for argv, code in ((["turn", "N-1", "version"], 1), (["keep", "--", "make"], 0)):
+            with mock.patch.object(ddl_gate, "run_module", return_value=lost), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual((ddl_gate.main(argv), "(delivery)" in said.getvalue()), (code, True), argv)
+        call = {"tool_name": "Bash", "tool_input": {"command": 'python3 "$HOME/.claude/hooks/ddl_gate.py" turn N-1 version 0.1 a'}}
+        allow = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}
+        with mock.patch.object(ddl_gate, "door_copy", return_value="ddl_door.py"):
+            for through, wanted, noted in (([], ddl_gate.deny(ddl_gate.LATE_REFUSED), "deny"), ([True], allow, None)):
+                with mock.patch.object(ddl_gate, "_through", through), mock.patch.object(
+                        ddl_gate, "session_project", return_value={"ddl": True, "cwd": main}):
+                    answer, line = ddl_gate.at_deadline("pre-tool-use", "claude", call, allow)
+                self.assertEqual((answer, line and line["said"]), (wanted, noted))
+        for line, wanted in (("keep --cwd .ddl/trees/card-1 -- make", tree), ("validate --cwd=" + tree, tree), ("validate", main),
+                             ("keep -- tool --cwd .ddl/trees/card-1", main)):
+            self.assertEqual(ddl_gate.named_folder('python3 "$HOME/.claude/hooks/ddl_gate.py" ' + line, main), wanted, line)
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "a.b", "GIT_CONFIG_VALUE_0": "c",
+                                          "SOME_API_KEY": "x", "CLAUDE_PROJECT_DIR": main}):
+            left = ddl_door.check_env()
+        self.assertEqual([name for name in left if name.startswith("GIT_CONFIG_") or name in ("SOME_API_KEY", "CLAUDE_PROJECT_DIR")],
+                         [], "a count without its names stops every git, and a test's gate would read this project")
+        self.assertEqual(left["PATH"], os.environ["PATH"])
+        # The line stays in the shell that got it, and its commit is made by the door, here without the system's box.
+        # The tree's Git folder is closed to the line, as the host's sandbox closes it, and open to the door's git alone.
+        closed = os.path.join(main, ".git", "worktrees", "card-1")
+        os.chmod(closed, 0o500)
+        self.addCleanup(os.chmod, closed, 0o700)
+        door = pathlib.Path(main, "door.py")
+        door.write_text(textwrap.dedent("""
+            import subprocess, sys
+            sys.path.insert(0, {!r})
+            sys.dont_write_bytecode = True
+            import ddl_door
+            start = subprocess.Popen
+            opened = ["/bin/sh", "-c", 'chmod 700 "$0"; "$@"; code=$?; chmod 500 "$0"; exit $code', {!r}]
+            subprocess.Popen = lambda words, **more: start([*opened, *words[3:]] if "sandbox-exec" in words[0] else words, **more)
+            ddl_door.serve(sys.stdin.read())
+            """).format(str(TOOLS), closed), encoding="utf-8")
+        temp = os.path.join(main, "temp")
+        os.mkdir(temp)
+        environment = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+        environment.update(XDG_STATE_HOME=main, TMPPREFIX=temp + "/zsh")
+        with mock.patch.dict(os.environ, environment, clear=True), warnings.catch_warnings():
+            warnings.simplefilter("ignore", ResourceWarning)  # the door is left to itself, as by the hook
+            os.symlink(tree, temp + "/ddl-git")
+            before = os.stat(tree).st_mode, sorted(os.listdir(tree))
+            self.assertRaises(OSError, ddl_door.request_folder, temp)
+            self.assertEqual((os.stat(tree).st_mode, sorted(os.listdir(tree))), before, "a folder a link leads to stays as it is")
+            os.unlink(temp + "/ddl-git")
+            for shell in filter(os.path.exists, ("/bin/bash", "/bin/zsh")):
+                typed = "cd .ddl/trees/card-1 && echo a >> 'a file' && git add -A && GIT_AUTHOR_NAME='A B' git -c user.name=f -c " \
+                        "user.email=f@example.invalid commit -q -F - <<'EOF'\nfrom {}\nEOF\ngit log -1 --format='%an, %s'; git nothing 2>/dev/null; " \
+                        "echo $?; pwd".format(shell)
+                command = ddl_door.open_call(str(door), typed, cwd=main, project=main, plain=None, beside=[], apart=False, local=True,
+                                             runtime="claude", allowed=True, temp=[temp], opened=[], added=[], names={})
+                self.assertEqual(ddl_door.reading(command)[1], typed)
+                done = subprocess.run([shell, "-c", command], cwd=main, capture_output=True, text=True, timeout=60)
+                self.assertEqual((done.stdout, done.stderr), ("A B, from {}\n1\n{}\n".format(shell, tree), ""))
+        os.chmod(main + "/ddl-door", 0o700)
+        os.chmod(temp + "/ddl-git", 0o700)
+        until = time.monotonic() + 20
+        while (os.listdir(temp + "/ddl-git") or os.listdir(main + "/ddl-door")) and time.monotonic() < until:
+            time.sleep(0.05)
+        self.assertEqual((os.listdir(temp + "/ddl-git"), os.listdir(main + "/ddl-door")), ([], []), "nothing of a call is left")
 
 
 if __name__ == "__main__":

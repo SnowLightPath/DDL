@@ -81,7 +81,7 @@ fill: var(--md-sys-color-on-surface);
 <rect class="f-card" x="412" y="334" width="256" height="88" rx="12" data-chains="8"/>
 <text class="f-t f-h" x="426" y="360">プロトコルとコマンド</text>
 <text class="f-t f-sub" x="426" y="384">命令セットと9つの操作、</text>
-<text class="f-t f-sub" x="426" y="403">11のコマンド</text>
+<text class="f-t f-sub" x="426" y="403">12のコマンド</text>
 <rect class="f-card" x="678" y="334" width="256" height="88" rx="12" data-chains="2 8"/>
 <text class="f-t f-h" x="692" y="360">ゲート</text>
 <text class="f-t f-sub" x="692" y="384">停止、チェック、許可、集計。</text>

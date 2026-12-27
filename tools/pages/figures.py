@@ -141,7 +141,7 @@ def ways(lang):
                "What Aria, Sonata and Symphony hold, stacked up. Aria is the design alone. Sonata adds the history file, "
                "Git and the gate, and a reviewer once at the end. Symphony adds Cards and pull requests on GitHub, "
                "conversations and workers side by side, the Turn and Watch, and its reviewer checks each item. The flow, and "
-               "your three turns in it, are the same in all three.")
+               "the three times you decide, are the same in all three.")
     aria = (("デザイン", "The design"),)
     sonata = (("履歴ファイル", "The history file"), ("Gitとゲート", "Git and the gate"),
               ("最後に1回のレビュー", "A reviewer, once at the end"))
@@ -429,6 +429,67 @@ def always(lang):
     return f
 
 
+def ice(lang):
+    f = Figure("ice", lang, 330,
+               "いつものループの5つの段で、ICEがすることを並べた図。Draftでは、だれが入れて、だれの何が見え、どこへ送ってよいかを人が決める。"
+               "Realizeでは、外から来たプログラムは鍵を読めず、知らない相手に送れない。使うときは、入り込んだ相手をBlack ICEが締め出す。"
+               "Turnでは、使っているライブラリの修正案が届く。DDLを更新するときは、署名を検証してから入れる。これは、このバージョンを入れたあとの更新から働く。",
+               "What ICE does at the five steps of the usual loop. At Draft, people decide who gets in, whose data each sees and "
+               "where it may go. At Realize, a program from outside cannot read the keys or send to strangers. In use, Black ICE "
+               "throws out whoever broke in. In a Turn, the fix of a library in use arrives as a proposal. An update of "
+               "DDL goes in only after its signature is checked, from the first update after this version is installed.")
+    f.text(12, 44, "いつもの|ループ", "The usual|loop", "f-h", 22)
+    f.text(12, 158, "ICEが|すること", "What ICE|does", "f-h f-pri", 22)
+    f.text(12, 284, "取れない|もの", "What stays|out of reach", "f-h", 22)
+    columns = (
+        (("Draft", None), ("だれが入れて、|だれの何が見え、|どこへ送るかを|あなたが決める", "You decide who|gets in, whose data|each sees, where|it may go"),
+         ("ほかの人の|データ", "Other people’s|data"), True),
+        (("Realize", None), ("外から来た|プログラムを|箱の中で動かす", "Programs from|outside run|in a box"),
+         ("鍵、知らない|相手への通信", "Keys, and the way|to strangers"), False),
+        (("使う", "Use"), ("Black ICEが|入り込んだ相手を|締め出す", "Black ICE|throws out|who broke in"),
+         ("盗んだ|サインイン", "A stolen|sign-in"), False),
+        (("Turn", None), ("ライブラリの|修正案が|届く", "The fix of|a library|arrives"),
+         ("公表済みの|弱点", "A weakness|made public"), False),
+        (("DDLの更新", "DDL’s update"), ("署名を|検証してから|入れる", "Goes in only|after its signature|is checked"),
+         ("偽の更新", "A false update"), None))
+    for place, (step, does, kept, yours) in enumerate(columns):
+        x = 132 + place * 174
+        f.box(x, 22, 158, 48, *step, "f-solid", "f-on f-h", 24)
+        if place:
+            f.line(f"M{x - 14} 46 H{x - 3}", "pri")
+        f.line(f"M{x + 79} 72 V 100")
+        f.box(x, 104, 158, 112, *does, "f-you" if yours else "f-ddl" if yours is False else "f-card f-dash", "f-b" if yours else "", 16, 22)
+        f.line(f"M{x + 79} 218 V 244")
+        f.box(x, 248, 158, 66, *kept, "f-card", "", 16, 22)
+    return f
+
+
+def black(lang):
+    f = Figure("black", lang, 306,
+               "作ったアプリに入り込んだ相手に、Black ICEが順にすることの図。いつもの量を超えると、次の答えを遅らせる。本物の設定の隣に置いた偽の鍵を"
+               "使うと、その場所から使われたセッションと鍵を全部無効にする。続けて、管理者に起きたことと次にすることを知らせる。その間も、別の場所から"
+               "使う人は自分の予約を変えられる。",
+               "What Black ICE does, in order, to someone who broke into an app you made. Past the usual amount, the next answer "
+               "comes later. Whoever uses the false key that lies beside the real settings loses every session and key used from "
+               "that place. Then the administrator is told what happened and what to do next. Meanwhile, the people who use it "
+               "from elsewhere can still change their bookings.")
+    f.text(12, 66, "入り込んだ|相手", "Who broke|in", "f-h", 22)
+    f.text(12, 166, "Black ICE", None, "f-h f-pri")
+    f.text(12, 268, "正しく|使う人", "The rightful|person", "f-h f-ter", 22)
+    steps = ((("大量に読み出す", "Reads a great deal"), ("1 遅らせる|次の答えが遠のく", "1 Slows down|the next answer waits")),
+             (("偽の鍵を使う", "Uses the false key"), ("2 無効にして締め出す|そこから使われた|セッションと鍵の全部", "2 Revokes, throws out|every session and key|used from there")),
+             (("何もできない", "Can do nothing"), ("3 管理者に知らせる|何が起き、|次に何をするか", "3 Tells the administrator|what happened,|what to do next")))
+    for place, (theirs, ours) in enumerate(steps):
+        x = 140 + place * 290
+        f.box(x, 32, 268, 48, *theirs, "f-card f-dash", "f-sub" if place == 2 else "", 24)
+        f.box(x, 116, 268, 88, *ours, "f-solid" if place == 1 else "f-ddl", "f-on f-b" if place == 1 else "f-b", 18, 24)
+        f.line(f"M{x + 134} 82 V 112") if place < 2 else f.line(f"M{x + 134} 112 V 84")
+        if place:
+            f.line(f"M{x - 20} 160 H{x - 3}", "pri")
+    f.box(140, 240, 848, 46, "その間も、別の場所から使う人は、14時の予約を15時に変えられる", "Meanwhile, whoever uses it from elsewhere can still move the 14:00 booking to 15:00", "f-you", "f-b", 23)
+    return f
+
+
 # The benchmark
 
 STEPS = (("体験をデザイン", "Write the experience"), ("実装", "Build it"), ("1つ目の修正", "First correction"),
@@ -438,14 +499,14 @@ STEPS = (("体験をデザイン", "Write the experience"), ("実装", "Build it
 def walk(lang):
     f = Figure("walk", lang, 320,
                "どのモデルにも同じ課題と同じ言葉を渡し、体験を書き、実装し、修正の依頼に2回対応する、という1日を実行させる。終わると、Claudeと"
-               "OpenAIのモデルが1つずつ、5つの観点で評価し、別のモデルが品質を採点する。途中で止まると、別のモデルが記録を読み、"
+               "OpenAIのモデルが1つずつ、5つの観点で意見を書き、別のモデルが点を付ける。途中で止まると、別のモデルが記録を読み、"
                "続けるか終えるかを決める。",
                "Every model gets the same task and the same words for a day: write the experience, build it, take two "
-               "corrections. Then a Claude and an OpenAI model each read five points, and another model scores the quality. "
+               "corrections. Then a Claude and an OpenAI model each write an opinion on five points, and another model gives a score. "
                "When the day stalls, another model reads the record and decides whether to go on or stop.")
     f.text(12, 54, "人の発言|（どのモデルにも同じ）", "The principal says|(the same to all)", "f-ter f-b", 22)
     f.text(12, 158, "モデルが実行", "The model walks", "f-pri f-b")
-    f.text(12, 262, "別のモデルが|レビュー", "Other models read", "f-b")
+    f.text(12, 262, "別のモデルの|意見", "Other models’|opinions", "f-b")
     says = (("「こんなページがほしい」", "“I want a page like this”"), ("「いいね」", "“Looks good”"), ("「ここを直して」", "“Fix this”"),
             ("「ここも直して」", "“Fix this too”"))
     for place, (said, step) in enumerate(zip(says, STEPS)):
@@ -457,10 +518,10 @@ def walk(lang):
             f.line(f"M{x - 22} 154 H{x - 3}", "pri")
     f.line("M212 192 V 204 H964 V 192", end=False)
     f.line("M388 206 V 228")
-    f.box(200, 232, 376, 74, "評価者2人（ClaudeとOpenAI）が|意図どおりかを5つの観点で評価",
-          "Two readers, a Claude and an OpenAI model,|read five points: did it go as intended", "f-git", "", 18, 22)
+    f.box(200, 232, 376, 74, "ClaudeとOpenAIのモデルが1つずつ|5つの観点で意見を書く",
+          "A Claude and an OpenAI model|each write an opinion on five points", "f-git", "", 18, 22)
     f.line("M688 206 V 228")
-    f.box(600, 232, 176, 74, "採点者1人が|品質を採点する", "One grader scores|the quality", "f-git", "", 18, 22)
+    f.box(600, 232, 176, 74, "別のモデルが|点を付ける", "Another model|gives a score", "f-git", "", 18, 22)
     f.line("M888 206 V 228", "dash")
     f.box(800, 232, 176, 74, "止まったら、続行か|終了かを決める", "If it stalls, one decides|to go on or stop",
           "f-card f-dash", "f-sub", 18, 22)
@@ -508,6 +569,7 @@ def loop(lang):
     return f
 
 
-GUIDE = {f.__name__: f for f in (gap, doc, ways, loops, draft, turn, shape, day, card, mandate, always)}
+GUIDE = {f.__name__: f for f in (gap, doc, ways, loops, draft, turn, shape, day, card, mandate, always,
+                               ice, black)}
 BENCHMARK = {"walk": walk}
 README = {"loop": loop}

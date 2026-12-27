@@ -10,24 +10,24 @@ See the [guide](https://snowlightpath.github.io/DDL/experience/guide.html), the 
 
 ## Install
 
-With Python 3.11 or later, install once for Claude or Codex on your machine; your settings stay.
+Once per machine, with Python 3.11+; your settings stay.
 
 ```bash
 git clone https://github.com/SnowLightPath/DDL.git
 bash DDL/bin/install.sh
 ```
 
-The model table ([English](./docs/model-table.md), [日本語](./docs/ja/model-table.md)) says which models work as Aria, Sonata and Symphony.
+The model table ([English](./docs/model-table.md), [日本語](./docs/ja/model-table.md)) says which models work in each way below.
 
 ## First command
 
-Open your project and type `/ddl` (Claude) or `$ddl` (the Codex GUI, where every command starts with `$`). Pick how the project runs, then say what experience you want:
+Open your project and type `/ddl` (Claude) or `$ddl` (Codex GUI, where commands start with `$`). Pick how the project runs, then say what experience you want:
 
 - **Aria**: a folder and its design, no Git.
 - **Sonata**: Git. One lead takes one draft to one commit.
 - **Symphony**: GitHub, Cards and pull requests, conversations side by side.
 
-In all three you review the draft, plan and result. Moving up only adds. ICE checks advisories locally. You decide which security fixes to take.
+In all three you review draft, plan and result. ICE checks advisories locally; you decide on fixes.
 
 | Command | What it does |
 |---|---|
@@ -37,24 +37,25 @@ In all three you review the draft, plan and result. Moving up only adds. ICE che
 | `/reflect` | Detect where code or use has parted from the experience in design.md, then reconcile |
 | `/turn` | Make this conversation the project's Turn: what the principal notices in use is fixed, delivered as a small version, and used again |
 | `/watch` | Make this conversation the project's Watch: it reads how the thing is used and raises what to fix as Cards |
+| `/ice` | Show what an intruder could take now, and what to do after a break-in |
 | `/validate` | Run the project's checks, to find what is broken before people use it |
 | `/resonate` | Keep the documents saying the same in every language |
 | `/docs` | Make the documents tell the experience as it is now |
 | `/refactoring` | Improve the code without changing the experience |
 | `/commit` | Bring what the form tells back into the words, then record the verified changes |
 
-You are the principal, who says what they want, says what they notice in use, and decides. The host guides say how approvals work: [Claude](./hosts/claude/README.md), [Codex](./hosts/codex/README.md).
+You are the principal, who says what they want, says what they notice in use, and decides. [How Claude and Codex differ](./docs/hosts.md) ([日本語](./docs/ja/hosts.md)); guides: [Claude](./hosts/claude/README.md), [Codex](./hosts/codex/README.md).
 
 ## When DDL gets in your way
 
-The mechanism is there for the loop, so the defect is DDL's. Say so in the conversation: DDL writes a Field note, with nothing from your project, and sends it only after you read it all, as a public issue under your account. Or use the [form](https://github.com/SnowLightPath/DDL/issues/new?template=field-note.yml).
+The mechanism is there for the loop, so the defect is DDL's. Say so in the conversation: DDL writes a Field note, with nothing from your project, and sends it only once you read it, as a public issue in your name. Or use the [form](https://github.com/SnowLightPath/DDL/issues/new?template=field-note.yml).
 
 - **Lighter**: `/ddl aria` keeps the design alone, once open Cards and pull requests are closed.
-- **Out**: run `bash DDL/bin/uninstall.sh` and delete the lines that start with `→ DDL-` or `→ Read the DDL protocol` from each project's instruction file. `design.md` stays yours.
+- **Out**: run `bash DDL/bin/uninstall.sh` and delete the lines starting with `→ DDL-` or `→ Read the DDL protocol` from each project's instruction file. `design.md` stays yours.
 
 ## Read more
 
-- [All documentation](./docs/README.md)
+- [All documents](./docs/README.md)
 - The idea behind DDL: [English](./docs/en/design_philosophy.md) · [日本語](./docs/ja/design_philosophy.md)
 
 ## License

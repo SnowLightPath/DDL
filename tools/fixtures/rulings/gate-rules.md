@@ -123,7 +123,7 @@ Each rule is one section: `when` (every `axis=value`, `/` for any of several val
 | watch-owner | none, other | the Watch's `ask`, `tell`, `close`, `live`, `order` or `wake` from a conversation that is not the one that opened the project's Watch; none for any other call | run |
 | membership | none, peer, unreadable | the session as a Run's member: its index names a Run whose member list names this conversation (peer); its index or that list cannot be read, or names another conversation (unreadable); none for no index, a Run gone or closed, or the other host's index | run |
 | gate-state | none, writes, unplaced | a member's call writes the gate's state or its mandate store, or a place the gate cannot read to the end that could reach them | run |
-| gate-words | none, read, unliteral | a command that names the gate's files or `mail`: a member's that runs the gate in words that are not literal (chained to other commands, the gate's own reads left out and a `validate` beside reads taken alone, each without a `time`, a `timeout` or a subshell around it, or where the reading cannot tell); its words read; none for any other call | run |
+| gate-words | none, read, unliteral | a command that names the gate's files or `mail`: a member's that runs the gate in words that are not literal (chained to other commands, the gate's own reads left out and one call beside nothing but reads taken alone, each without a `time`, a `timeout` or a subshell around it, or where the reading cannot tell); its words read; none for any other call | run |
 | mail-as | none, self, another, lead | the gate's `mail send` and `mail read` that name a Run: each as the session itself; one as another member of its own Run; one as the Run's lead from a conversation that is not the lead's own, or from a child agent; none for no such call | run |
 | call-kind | question, git-write, preparation, worker-start, outward, unread, other | the call as the rules for a member that is not the lead read it: a native question or ExitPlanMode; in a shell command a Git write, the preparation of a report or a Git review, the start of a worker (`claude -p`, `codex exec`, the runner); a connector, MCP or outward tool, a command that leaves the machine, or one whose Python may (by its content, whether it comes by `-c`, in a here-document or from a file); a shell command the gate cannot read; anything else | run |
 | runner | no, yes | a session no index names is a runner's worker of an open Run of the project | run |
@@ -583,8 +583,8 @@ Rules of the reading part. The table never sees them; examples of each host's re
 - source: GrantAnswerTest.test_no_grant_and_an_expired_grant_allow_nothing_and_deny_nothing_new
 
 ### codex-takes-no-allow-from-every-call
-- en: In every case on Codex, the hook that answers every call never allows: Codex takes the allow from its own confirmation step instead.
-- ja: Codex では、どの場合にも、すべての呼び出しに答える hook は許可しない。許可は Codex 自身の確認の段で受け取る。
+- en: In every case on Codex, the hook that answers every call never allows: Codex takes the allow from its own confirmation step instead. (Once a call is decided, the hook may put in its place the command that reads what DDL's door does for it, and Codex takes a new command only with an allow; that command stays in the sandbox, and the door sends nothing without the gate's allow or the person's.)
+- ja: Codex では、どの場合にも、すべての呼び出しに答える hook は許可しない。許可は Codex 自身の確認の段で受け取る。（決まったあとの呼び出しを、DDLの窓口が代わりに行った結果を読むコマンドに置き換えることがあり、Codexは置き換えを許可と一緒にしか受け取らない。そのコマンドはサンドボックスの中で動き、窓口は、ゲートの許可か人の許可が無ければ何も送らない。）
 - when: host=codex, event=pre-tool-use
 - then: deny/host/warn
 - source: AdapterDispatchTest; handle_pre_tool_use
@@ -1017,8 +1017,8 @@ Each case of this family is built as it is in a project (the Run, the ledger, th
 - source: PeerMailTest.test_only_the_lead_asks_records_and_sends
 
 ### a-member-runs-the-gate-in-literal-words
-- en: In every case where a member's command runs the gate in words that are not literal (chained to other commands, or where the reading cannot tell what runs), the gate refuses it and says how to run the call alone.
-- ja: 参加者のコマンドが、そのまま読めない語でゲートを走らせる（ほかのコマンドとつながっている、または何が走るか読めない）ときは、どの場合にもゲートが拒否し、その呼び出しだけを走らせる書き方を言う。
+- en: In every case where a member's command runs the gate in words that are not literal or beside another command that does more than read, or where the reading cannot tell what runs, the gate refuses it and says how to run the call alone. One call beside nothing but reads is judged as that call alone.
+- ja: 参加者のコマンドが、そのまま読めない語でゲートを走らせる、読む以外のことをするほかのコマンドと並べて走らせる、または何が走るか読めないときは、どの場合にもゲートが拒否し、その呼び出しだけを走らせる書き方を言う。読むだけのコマンドと並ぶ1つの呼び出しは、それだけを走らせたときと同じに判定する。
 - when: gate-words=unliteral, event=pre-tool-use, project=ddl/member-elsewhere
 - then: deny
 - source: PeerMailTest
@@ -1371,16 +1371,16 @@ A Run's items, a Card's role and a Watch are states the ledger, the Run's record
 The host gives a hook 10 seconds from the moment it starts it, then cancels it and runs the call undecided. The gate answers before that, by one deadline for the whole decision, which every wait inside it keeps. These rules say what it answers when the deadline comes and nothing is decided yet; a decision already made is given as it was made. They are one table of the gate's code, checked on every case of its axes, and no clock is read in it. In a DDL project each such case writes one `late` ledger line; outside one the gate says nothing. A hook the host cancels all the same (the interpreter itself starts later than the deadline allows) decides nothing: the host's own note in the conversation's record is counted.
 
 ### only-a-read-passes-when-the-time-runs-out
-- en: In every case where the gate's time runs out before it decided a tool call that it cannot already tell only reads, it refuses the call, whatever the call is and whether a question waits or not, and says that nothing ran and to send the same call again.
-- ja: 読むだけだとまだ言えない呼び出しを決める前にゲートの時間が尽きたときは、呼び出しが何であっても、問いが待っていてもいなくても、どの場合にもゲートが拒否し、何も実行していないことと、同じ呼び出しをもう一度送ることを言う。
+- en: In every case where the gate's time runs out before it decided a tool call that it cannot already tell only reads, or that needs the person's sign-in while DDL's sandbox hides it, it refuses the call, whatever the call is and whether a question waits or not, and says that nothing ran and to send the same call again.
+- ja: 読むだけだとまだ言えない呼び出しか、DDLのサンドボックスが隠すサインインの要る呼び出しを決める前にゲートの時間が尽きたときは、呼び出しが何であっても、問いが待っていてもいなくても、どの場合にもゲートが拒否し、何も実行していないことと、同じ呼び出しをもう一度送ることを言う。
 - when: late-event=tool-call, late-call=other
 - then: deny
 - tolerable: deny (the call may have been one that passes: sending it again costs seconds, a waiting question or an exit passed over costs what cannot be taken back)
 - source: LateHookTest; late_answer
 
 ### a-read-passes-when-the-time-runs-out
-- en: In every case where the gate's time runs out on a tool call whose own words show that it only reads, or before the call reached the gate at all, so that it does not know whose project it is, the gate says nothing and the host decides.
-- ja: 呼び出しの文面だけで読むだけだと分かる呼び出しの途中か、呼び出しがまだゲートに届かず、どのプロジェクトのものか分からないうちにゲートの時間が尽きたときは、どの場合にもゲートは何も言わず、ホストが決める。
+- en: In every case where the gate's time runs out on a tool call whose own words show that it only reads and needs no hidden sign-in, or before the call reached the gate at all, so that it does not know whose project it is, the gate says nothing and the host decides.
+- ja: 呼び出しの文面だけで、読むだけで隠したサインインも要らないと分かる呼び出しの途中か、呼び出しがまだゲートに届かず、どのプロジェクトのものか分からないうちにゲートの時間が尽きたときは、どの場合にもゲートは何も言わず、ホストが決める。
 - when: late-event=tool-call, late-call=reads/unread
 - then: host
 - source: LateHookTest; late_answer

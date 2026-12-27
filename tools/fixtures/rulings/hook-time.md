@@ -5,7 +5,7 @@ The host gives a hook a set time, 10 seconds where nothing else is said, and the
 ### the-gate-answers-before-the-host-cancels-it
 - en: In every case where a hook of the gate has not decided 2 seconds before the end of the time the host gives it, the gate answers then, by the rules of `gate-rules.md` (When the gate runs out of time), and every wait of the decision (Git, GitHub, a lock) ends before that.
 - when: any hook event on either host. The host's time is 10 seconds, or what the hook's own command says with `--within` (10 to 60), which the settings write beside the `timeout` of that hook; so the gate answers at 8 seconds, or at 28 where they give 30. The seconds count from the start of the process the host started, the shell and the interpreter's own start included where the system tells it (macOS, Linux), else from the gate's first line
-- except: a decision already made, whose record or mail is still being written: that decision is given
+- except: a decision already made, whose record or mail is still being written: that decision is given. But a call that DDL's door was still to take (`gh`, Git with GitHub, the gate's own calls from a Card's work tree) is refused as one that ran out of time, since as typed it would run in the sandbox, without the sign-in and with the project's record closed
 - then: one answer, once, and in a DDL project one `late` ledger line {event, tool, toolUseId, shape, rule: what the call was read as, said: deny, host or warn, seconds}. A refusal is one sentence, the same for every call: nothing ran, send the same call again; for several questions asked in one call it adds that they may be asked one at a time
 - tolerable: a call refused so would have passed: it is sent again. What the cut-off decision had not written (an overlap told, a mail line, an outline) comes with a later call
 
@@ -53,16 +53,16 @@ The host gives a hook a set time, 10 seconds where nothing else is said, and the
 ### checks-make-way-for-the-hooks
 - en: In every case where DDL runs a check, the check and all it starts run at a lower priority than the hooks, and the walk of the gate's rules leaves some of the machine's cores free.
 - when: `validate` runs a check of the notebook; `keep` runs a test or a check; `validate --rules` shares its walk out; doctor runs the rules check and the examples of the gate's reading
-- except: Windows, and a place that lets nobody change a priority, such as Codex's sandbox, where it stays as it is and the check runs all the same; a machine with one or two cores, whose cores the walk uses all; a build run by `keep`; `validate`, `keep` and doctor themselves, which hold the ledger's locks or answer the principal
-- then: niceness 10, set by the system's `nice` or by the forked process itself as it starts; of more than two cores an eighth stays free, at least one. Which checks run, their exit codes, their output and what a signal does to them stay as they were
+- except: Windows, and a place that lets nobody change a priority, such as Codex's sandbox, where it stays as it is and the check runs all the same; a machine with one core, which the walk uses; a build run by `keep`; `validate`, `keep` and doctor themselves, which hold the ledger's locks or answer the principal
+- then: niceness 10, set by the system's `nice` or by the forked process itself as it starts; the walk takes half of the cores, and one at least. Which checks run, their exit codes, their output and what a signal does to them stay as they were
 - tolerable: a suite started by hand, without `keep` or `validate`, keeps the caller's priority. macOS's background class would keep a check off the fast cores, but it doubles a check's time
 
 ### validates-share-the-places-their-checks-run-in
 - en: In every case where several `validate` calls of one user run at the same time on one machine, in one project or in several, they run at most four checks together, and one walk of the gate's rules at a time.
 - when: a call is about to start a check, or the walk of `validate --rules`
-- except: a `validate` that a check starts itself, which belongs to that check's place; a call that has waited five minutes, or that cannot write the gate's state directory, which goes on without a place
-- then: the call waits until a place is free. A place is a lock the system frees when its holder ends, however it ends; a call that waits holds up no other but one that asks for the same check of the same tree, and an interruption ends the wait at once
-- tolerable: each check can start up to five minutes later than before. Doctor's examples and a suite started by hand take no place. Two calls whose temporary folders differ do not see each other
+- except: a `validate` that a check starts itself, which belongs to that check's place; a call that has waited five minutes for a check's place or thirty for the walk's, or that cannot write the gate's state directory, which goes on without a place
+- then: the call waits until a place is free; one that waits for the walk's place first says so in a line, with whose walk it is, or `?` where that cannot be read, and waits alike where nobody can hear it. A place is a lock the system frees when its holder ends, however it ends; a call that waits holds up no other but one that asks for the same check of the same tree, and an interruption ends the wait at once
+- tolerable: a check can start up to five minutes later, and a walk up to thirty. Doctor's examples and a suite started by hand take no place. Two calls whose temporary folders differ do not see each other
 
 | Case | Behaviour | Fixed by |
 |---|---|---|
@@ -81,6 +81,7 @@ The host gives a hook a set time, 10 seconds where nothing else is said, and the
 | a lock another process holds | the wait ends with the deadline | `test_a_held_lock_ends_with_the_deadline` in `LateHookTest` |
 | a decision that hangs where no wait can be bounded | the process answers and ends by itself | `test_a_decision_that_hangs_is_answered_by_the_process` in `LateHookTest` |
 | the decision was made and its bookkeeping hangs | the decision, not a late answer | the same test |
+| the decision was made and DDL's door had not taken the call yet | refused, one `late` line | `test_a_line_that_writes_a_linked_work_tree_goes_to_the_door` in `DoorLineTest`, tools/test_ddl_gate.py |
 | three merges asked in one dialog, the hook before it cut off, all three answered | each merge passes; one `asked` and one `answered` line each | `test_answers_count_though_their_hook_was_cut_off.py` |
 | one question alike, on Claude and on Codex | counts | `test_one_question_whose_hook_was_cut_off_counts` in `HeardAnswerTest`, tools/test_ddl_gate.py |
 | the same with an option added to the question; prepared before the last typed prompt; resolved by the idle timeout; answered in typed text; a prompt typed after the answer, also before the record holds it; the record of a Codex child agent | counts nothing | `test_no_other_question_or_answer_counts` in `HeardAnswerTest` |
@@ -99,7 +100,7 @@ The host gives a hook a set time, 10 seconds where nothing else is said, and the
 | `keep` with a check, a test and a build | niceness 10 for the first two, the caller's for the build | `test_a_check_makes_way_for_the_hooks_and_a_build_keeps_its_priority` in `KeepTest`, tools/test_ddl_run.py |
 | a signal to end sent to `keep` | reaches the check; its output so far is saved, and the exit code tells the signal | `test_a_signal_to_keep_reaches_the_check_and_its_output_is_saved` in `KeepTest` |
 | a check whose file names no interpreter | fails with exit 127, as before; no shell runs it | `test_a_file_the_system_cannot_start_still_fails_as_before` in `ValidateTest` |
-| the walk of the rules on 1, 2, 4 and 18 cores | 1, 2, 3 and 16 processes | `test_the_walk_leaves_cores_to_the_hooks_on_a_machine_with_more_than_two` in `GateRulesTest`, tools/test_ddl_run.py |
+| the walk of the rules on 1, 2, 4 and 18 cores | 1, 1, 2 and 9 processes | `test_the_walk_leaves_cores_to_the_hooks_on_a_machine_with_more_than_two` in `GateRulesTest`, tools/test_ddl_run.py |
 | a check, and a process of the walk, where the system refuses to change or even to tell a priority | runs as it is | `test_a_check_runs_as_it_is_where_the_system_lets_nobody_change_a_priority` in `KeepTest`, tools/test_ddl_run.py; `test_doctors_tests_run_as_they_are_where_the_system_lets_nobody_change_a_priority` in `SetupTest`, tools/test_ddl_setup.py |
 | the same walk alone and shared out | the same paths in the same order; the processes at niceness 10 | `test_the_walks_processes_make_way_for_the_hooks_and_find_the_same_paths` in `GateRulesTest` |
 | doctor's rules check and examples, and a program they start | niceness 10; doctor itself stays as it was | `test_the_processes_doctor_tests_the_gate_with_make_way_for_the_hooks` in `SetupTest`, tools/test_ddl_setup.py |
@@ -107,7 +108,7 @@ The host gives a hook a set time, 10 seconds where nothing else is said, and the
 | a call killed while its check holds the only place | the waiting call runs its check | `test_a_place_a_killed_validate_held_is_taken_again` in `ValidateTest` |
 | a call that waits for a place: interrupted; its time for the wait over | ends at once with nothing run; runs its check | `test_a_wait_for_a_place_ends_after_its_time_and_at_once_when_interrupted` in `ValidateTest` |
 | a check that runs `validate` itself, one place in all | both end | `test_a_validate_a_check_starts_never_waits_for_the_place_that_check_holds` in `ValidateTest` |
-| a second rules check while one walks; `--list` | waits; prints the rules at once | `test_one_rules_check_walks_at_a_time_and_a_list_of_the_rules_waits_for_none` in `GateRulesTest` |
+| a second rules check while one walks; `--list` | says so and waits; prints the rules at once | `test_one_rules_check_walks_at_a_time_and_a_list_of_the_rules_waits_for_none` in `GateRulesTest` |
 
 What stays uncovered: the start of any program can stall for up to seconds while cores are free, on a machine whose security software inspects each start. Four hooks were seen to run out of time in such a stall of about 30 seconds. A lower priority and free cores do not shorten it; that fewer programs start at once is what the shared places are for.
 

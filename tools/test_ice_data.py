@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/realize/scripts"))
@@ -76,6 +76,25 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(again["as_of"], "2099-01-02T03:04:05Z")
         request = self.open.call_args.args[0]
         self.assertEqual(request.get_header("If-none-match"), '"0123456789abcdef0123456789abcdef"')
+
+    def test_what_the_gate_fetched_stands_for_a_check_where_the_sandbox_lets_nothing_out(self):
+        given = self.cache.parent / "store" / "osv"
+        self.assertEqual(self.fetch(given=given)["status"], "current")  # the gate fetched nothing yet: as before
+        ice_data._cached(self.cache / "npm-v2.sqlite").db.close()
+        (self.cache / "npm-v2.sqlite").unlink()
+        self.open.return_value = response(archive(advisory()))
+        with patch.object(ice_data, "_now", return_value="2026-12-27T00:00:00Z"):
+            self.assertEqual(ice_data.fetch("npm", given)["status"], "current")
+        self.open.side_effect = URLError("not allowed")
+        for now, status in (("2026-12-27T00:59:00Z", "current"), ("2026-12-27T01:01:00Z", "stale")):
+            with patch.object(ice_data, "_now", return_value=now):
+                feed = self.fetch(given=given)
+            self.assertEqual((feed["status"], feed["as_of"]), (status, "2026-12-27T00:00:00Z"))
+            self.assertEqual(feed["records"], [advisory()])
+            self.assertEqual(feed["reached"], status == "current")
+        given.chmod(0o755)  # not the folder the gate made
+        with patch.object(ice_data, "_now", return_value="2026-12-27T00:30:00Z"):
+            self.assertNotEqual(self.fetch(given=given)["as_of"], "2026-12-27T00:00:00Z")
 
     def test_cpython_release_tags_only_from_upstream(self):
         def git(repo):

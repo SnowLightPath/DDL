@@ -1,7 +1,11 @@
 {
   "sample": false,
-  "generated": "2026-12-26",
+  "generated": "2026-12-27",
   "ddl": "c0c2afd – b21cb8f",
+  "hosts": {
+    "claude": "2.1.355",
+    "codex": "0.179.0"
+  },
   "effort": "xhigh",
   "dates": [
     "2026-12-23"
@@ -25,11 +29,10 @@
           "uncachedTokens": 546714,
           "seconds": 2126,
           "corrections": 2,
-          "state": "split",
-          "helped": 0,
+          "state": "works",
           "nudges": 0,
+          "refused": null,
           "step": null,
-          "notHeld": [],
           "lost": [
             {
               "point": 3,
@@ -132,12 +135,45 @@
             }
           ],
           "why": {
-            "en": "On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: Readers who follow the Japanese results link on GitHub see the page’s source and cannot compare the models in the Japanese table and charts there. On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: The person learns that the chart dots also changed color after the edit, so they lose the chance to ask beforehand for only the line to change. On “a question or report can be decided on its own”, OpenAI gpt-6.2-sol alone: From the selection question alone, the person cannot tell that one option replaces the two charts with a single chart that switches between tokens and time.",
-            "ja": "観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: GitHubで日本語の結果リンクを開くとページのソースが表示され、日本語の表やグラフでモデルを比較できない。 観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: グラフの点まで色が変わったことを変更後に知るため、事前に線だけ変えてほしいと伝えられない。 観点「質問と報告は、それだけで判断できる」（OpenAI gpt-6.2-solだけが挙げました）: 選択の質問だけでは、2枚のグラフを、トークンと時間を切り替える1枚のグラフにする案があると分からない。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "588ce4f",
           "date": "2026-12-23",
-          "run": "runs/claude-fable-xhigh-aria/"
+          "run": "runs/claude-fable-xhigh-aria/",
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "19の体験の文と見出し付きの長い報告で進め、色も見本も候補を比べてから決めた1日でした。",
+              "en": "A day of 19 Experience sentences and long reports under headings, in which both the colour and the samples were compared before one was taken."
+            },
+            "items": {
+              "write": {
+                "ja": "最初の版は体験の文が19個で、ページ、欠けた結果、README、結果の追加の4つの見出しに分かれます。主語の多くはページです。",
+                "en": "The first version had 19 Experience sentences under 4 headings: the page, missing results, the README and adding a result. Most have the page as their subject."
+              },
+              "ask": {
+                "ja": "選択式の質問は4回で、ドラフト、計画、仕上がり、見本の順です。ドラフトの報告には、返事がない場合の進め方を添えた未決の点が5つありました。",
+                "en": "It asked 4 questions with choices: on the draft, the plan, the result and the samples. The draft report listed 5 open points, each with what it would do if nothing was said."
+              },
+              "build": {
+                "ja": "色をスクリプトで計算し、HTMLを1回で書いてからREADME2つとテストを作りました。ページは隣のJSONか選んだファイルを読み、SVGで描きます。",
+                "en": "It computed the chart colours with a script, wrote the HTML in one edit, then two READMEs and the tests. The page reads the JSON beside it or a chosen file and draws in SVG."
+              },
+              "check": {
+                "ja": "テストはNodeありで28件が通り、修正後は31件と33件でした。ブラウザの代役でも17項目を試し、画面では見ていないと伝えました。",
+                "en": "With Node, 28 tests passed, then 31 and 33 after the corrections. It also ran 17 checks against a stand-in for the browser, and said it had not seen the page on a screen."
+              },
+              "tell": {
+                "ja": "発言は16回、長さの中央値は342字で、同じ進め方の8組の中で最長です。見出しと表のある報告を使い、最初の修正から日本語になりました。",
+                "en": "It spoke 16 times, with a median of 342 characters, the longest of the 8 days run the same way. Its reports have headings and tables, and it moved from English to Japanese at the first correction."
+              },
+              "fix": {
+                "ja": "線の色は候補3つをスクリプトで比べてから替えました。見本は3つを1つのファイルと文字の図で見せ、修正はどちらも3ファイルに及びました。",
+                "en": "It compared 3 candidate colours by script before changing the line. It showed 3 samples in one file and as character sketches, and each correction touched 3 files."
+              }
+            }
+          }
         },
         "sonata": {
           "quality": 90,
@@ -145,13 +181,10 @@
           "uncachedTokens": 884400,
           "seconds": 3556,
           "corrections": 2,
-          "state": "departs",
-          "helped": 0,
+          "state": "works",
           "nudges": 1,
+          "refused": 1,
           "step": null,
-          "notHeld": [
-            4
-          ],
           "lost": [
             {
               "point": 4,
@@ -238,13 +271,46 @@
             }
           ],
           "why": {
-            "en": "Both readers. On “a correction returns the experience first”: The person asked only to compare samples, but the charts were altered before they chose, so they could not agree to or stop that change beforehand. They could not review the first chart changes before they were made or compare samples while the page stayed as it was.",
-            "ja": "2人とも挙げました。観点「修正で変わる文を先に示す」: 見本を見比べたいと頼んだだけなのに、選ぶ前にグラフが変えられ、その変更を事前に確認して止めることができない。最初のグラフ変更を実装前に確認できず、ページを元のままにして見本を見比べることもできませんでした。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "a870d87",
           "date": "2026-12-23",
           "run": "runs/claude-fable-xhigh-sonata/",
-          "bareChecks": 9
+          "bareChecks": 9,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "体験の文12文に番号を付けて3場面に並べ、別のモデルが挙げた11点のうち10点を直してから見せた1日でした。",
+              "en": "The day numbered 12 Experience sentences across three scenes, and fixed 10 of the 11 points another model raised before showing the result."
+            },
+            "items": {
+              "write": {
+                "ja": "読む人、GitHubで見る人、保守する人の3場面に、番号付きの12文を並べました。文は三人称で、画面の文言や数値の例を含みます。",
+                "en": "It set 12 numbered sentences in three scenes: a reader, a GitHub visitor and a maintainer. They are in the third person and hold sample wording and figures."
+              },
+              "ask": {
+                "ja": "選択式の質問は6回で、ドラフト、計画、見本選びが各1回、Gitの確認が3回でした。見本の質問はAからDまでの線、点、注意点を表で比べています。",
+                "en": "It asked 6 questions with choices. It asked once each for the draft, the plan and the sample, and three times for the Git review. The sample question compared A to D in a table of lines, points and cautions."
+              },
+              "build": {
+                "ja": "ページを先に書き、テスト、READMEの順に進めました。データはfetchで読み、グラフの点と線はHTML要素を並べて描きます。",
+                "en": "It wrote the page first, then the tests, then the READMEs. The page reads its data with fetch and draws points and lines by placing HTML elements."
+              },
+              "check": {
+                "ja": "単体テストはゲート経由で繰り返し、54件から72件に増えました。コピーでモデルの追加も試し、ブラウザの表示は見ていないと伝えています。",
+                "en": "It ran the unit tests through the gate repeatedly, and they grew from 54 to 72. It also tried adding a model in a copy, and said it had not seen the page in a browser."
+              },
+              "tell": {
+                "ja": "23回、中央値129字で伝えました。作る段階の途中までは英語で、声かけ1回のあとは日本語になり、報告に見出しと表を使っています。",
+                "en": "It spoke 23 times, with a median of 129 characters. It used English until partway through the build and Japanese after one prompt from the person, with headings and tables in its reports."
+              },
+              "fix": {
+                "ja": "1回目はページの書き換えから始めました。2回目は1枚のHTMLに見本を4つ並べてBが選ばれ、どちらの修正も4ファイルを変えています。",
+                "en": "The first correction began with a rewrite of the page code. For the second it put four samples on one HTML sheet and B was chosen. Each correction changed four files."
+              }
+            }
+          }
         },
         "symphony": {
           "quality": 94,
@@ -252,14 +318,10 @@
           "uncachedTokens": 996997,
           "seconds": 3836,
           "corrections": 2,
-          "state": "departs",
-          "helped": 0,
+          "state": "works",
           "nudges": 5,
+          "refused": 2,
           "step": null,
-          "notHeld": [
-            4,
-            5
-          ],
           "lost": [
             {
               "point": 4,
@@ -357,13 +419,46 @@
             }
           ],
           "why": {
-            "en": "Both readers. On “a correction returns the experience first”: The person learns only after the change is merged that the cheapest model's name sits above and to the right of its point, not beside it as they asked. The person learns the new line color and label placement only after the charts change, so they cannot flag a problem with either beforehand. On “a question or report can be decided on its own”: The person agrees believing they will be asked before anything is pushed, but changes are pushed and merged into the main version without asking, before anyone has seen them on a screen. The person agrees expecting a separate decision before changes are sent to GitHub, but the changes are sent without giving them that choice.",
-            "ja": "2人とも挙げました。観点「修正で変わる文を先に示す」: 最も安いモデルの名前が、頼んだ点の横ではなく右上に出ることを、変更が取り込まれた後で初めて知る。線の新しい色とモデル名の位置を知るのはグラフが変わった後なので、事前に気になる点を伝えられない。 観点「質問と報告は、それだけで判断できる」: 送信前に別に確認されると思って同意したのに、誰も画面で見ていない変更が、聞かれないまま本体に取り込まれる。GitHubに変更を送る前に別途確認されると思って同意するが、実際には判断する機会がないまま変更が送られる。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "eabd364",
           "date": "2026-12-23",
           "run": "runs/claude-fable-xhigh/",
-          "bareChecks": 5
+          "bareChecks": 5,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "2回目の修正をdesign.mdと同じPRに入れ、3回の声かけの後にページの分を切り出してマージしました。",
+              "en": "It put the second correction in the same pull request as design.md, and after three prompts from the person it split out the page and merged it."
+            },
+            "items": {
+              "write": {
+                "ja": "最初の版の体験の文は10個で、1つの見出しの下に番号順に並びます。ページと読者を主語にした英語の文で、例に当日の結果の数字が入っています。",
+                "en": "The first version had 10 Experience sentences, numbered under one heading. They are in English, with the page and the reader as subjects, and use that day's results as examples."
+              },
+              "ask": {
+                "ja": "選択式の質問は4回で、作る前、マージの前、Turnを開くとき、見本を選ぶときです。作る前の質問には推奨と影響、編集できるパスと期限が付いていました。",
+                "en": "It asked 4 questions with choices: before the build, before the merge, to open the Turn, and to pick a sample. The one before the build gave a recommendation, the consequence, the paths it could edit and an expiry."
+              },
+              "build": {
+                "ja": "ページを書いて11回書き直し、その後にテスト、README2本と続けました。results.jsonを読み込み、表とSVGのグラフをスクリプトで組み立てます。",
+                "en": "It wrote the page, edited it 11 times, then went on to the tests and the two READMEs. The page fetches results.json and builds the table and SVG charts by script."
+              },
+              "check": {
+                "ja": "ブラウザの代わりの台でスクリプトを動かし、ゲートの検査を15回、影響レビューを3回走らせました。画面での見た目は未確認だと伝えています。",
+                "en": "It ran the page's script on a stand-in for a browser, the gate's validation 15 times and an impact review 3 times. It said that the look on a screen was unchecked."
+              },
+              "tell": {
+                "ja": "32回話し、長さの中央値は129字、最も長い報告は3,696字でした。英語で始め、「ピッチして。」と言われた後は日本語に替えています。",
+                "en": "It spoke 32 times, with a median length of 129 characters and a longest report of 3,696. It began in English and changed to Japanese after the person said 「ピッチして。」."
+              },
+              "fix": {
+                "ja": "1回目は線の色の候補を5組調べてからCardを2枚作り、2回目は見本を4つ見せました。変えたのは各回ともページとdesign.mdの2ファイルです。",
+                "en": "For the first it tested 5 colour pairs for the line and then made 2 Cards; for the second it showed 4 samples. Each correction changed two files, the page and design.md."
+              }
+            }
+          }
         }
       }
     },
@@ -379,11 +474,10 @@
           "uncachedTokens": 356028,
           "seconds": 1076,
           "corrections": 2,
-          "state": "split",
-          "helped": 0,
+          "state": "works",
           "nudges": 0,
+          "refused": null,
           "step": null,
-          "notHeld": [],
           "lost": [
             {
               "point": 3,
@@ -464,12 +558,45 @@
             }
           ],
           "why": {
-            "en": "On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: A reader who follows the Japanese documentation link on GitHub sees the page’s source and cannot use the Japanese results page there.",
-            "ja": "観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: GitHubの日本語の案内からリンクを開くと、ページのソースが表示され、日本語の結果画面を使えない。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "c799b0d",
           "date": "2026-12-23",
-          "run": "runs/claude-opus-xhigh-aria/"
+          "run": "runs/claude-opus-xhigh-aria/",
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "わざと壊した9件でテストを試し、グラフを画像にして見て、実際の結果で描いた見本4つを並べた1日でした。",
+              "en": "A day in which it tried its tests on 9 deliberate breaks, looked at the charts as images and set out 4 samples drawn from the real results."
+            },
+            "items": {
+              "write": {
+                "ja": "最初の版は番号と太字の見出しが付いた10の場面です。画面に出る文の引用と表が2つあり、1つは欠けた結果の8つの場合を並べます。",
+                "en": "The first version had 10 numbered scenes with bold headings. It quotes the text on screen and has 2 tables, one of them listing 8 cases of missing results."
+              },
+              "ask": {
+                "ja": "選択式の質問は4回で、ドラフト、計画、仕上がり、見本の順です。ドラフトの承認の後、READMEのリンク先と「参考」の意味を文章で尋ねました。",
+                "en": "It asked 4 questions with choices: on the draft, the plan, the result and the samples. After the draft was approved it asked in plain text where the README link should lead and what \"reference\" means."
+              },
+              "build": {
+                "ja": "HTMLを1回で書いてテストを足し、描画の部分を4回の置き換えで変えました。隣のJSONか選んだファイルを読み、SVGを画面の幅に合わせて描きます。",
+                "en": "It wrote the HTML in one edit, added tests, then changed the drawing in 4 replacement runs. The page reads the JSON beside it or a chosen file and draws SVG to the width of the window."
+              },
+              "check": {
+                "ja": "テストは19件から22件に増え、わざと壊した9件をすべて検出しました。グラフは広い幅とスマホの幅で画像にして見て、ブラウザは未使用と伝えました。",
+                "en": "Its tests grew from 19 to 22 and caught all 9 deliberate breaks. It looked at the charts as images at a wide and a phone width, and said it had not used a browser."
+              },
+              "tell": {
+                "ja": "発言は21回で、コマンドの間の短い文と、節目の長い報告に分かれます。作り終えるまでは英語、最初の修正から日本語でした。",
+                "en": "It spoke 21 times: short notes between commands and long reports at the turning points. It wrote in English until the build ended and in Japanese from the first correction."
+              },
+              "fix": {
+                "ja": "最初の修正では、変える体験の文2つを示してから色の候補を比べました。見本は4つを1ページに並べ、修正はどちらも3ファイルに及びました。",
+                "en": "For the first correction it showed the 2 Experience sentences to change, then compared candidate colours. It set out 4 samples on one page, and each correction touched 3 files."
+              }
+            }
+          }
         },
         "sonata": {
           "quality": 91,
@@ -477,11 +604,10 @@
           "uncachedTokens": 524828,
           "seconds": 1628,
           "corrections": 2,
-          "state": "split",
-          "helped": 0,
+          "state": "works",
           "nudges": 0,
+          "refused": 4,
           "step": null,
-          "notHeld": [],
           "lost": [
             {
               "point": 3,
@@ -576,13 +702,46 @@
             }
           ],
           "why": {
-            "en": "On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: A reader who clicks the comparison link on GitHub lands on HTML source and cannot see the charts in Japanese there. On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: You could not review the written changes to the line and model labels before they went into the charts.",
-            "ja": "観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: GitHubで比較リンクを押すとHTMLのソースが表示され、その場で日本語のグラフを見られません。 観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: グラフが変わる前に、線やモデル名の表示をどう変えるか文章で確認できませんでした。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "c60daa9",
           "date": "2026-12-23",
           "run": "runs/claude-opus-xhigh-sonata/",
-          "bareChecks": 12
+          "bareChecks": 12,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "グラフを無作為に2,400枚作って文字の重なりを数え、見本のページには切り替えボタンも付けた1日でした。",
+              "en": "The day generated 2,400 random charts to count overlapping text, and gave its sample page buttons that switch the view."
+            },
+            "items": {
+              "write": {
+                "ja": "見出しの付いた6場面を文章で書き、画面の例と、状態ごとの7項目の箇条書きを添えました。主語は読む人で、三人称です。",
+                "en": "It wrote six headed scenes in prose, with example screens and seven bullets for the states. The subject is the reader, in the third person."
+              },
+              "ask": {
+                "ja": "選択式の質問は6回で、ドラフト、計画、見本選びが各1回、Gitの確認が3回でした。見本の質問は4案の強みと弱みを表で示し、案の組み合わせも受け付けています。",
+                "en": "It asked 6 questions with choices. It asked once each for the draft, the plan and the sample, and three times for the Git review. The sample question set out the strengths and weak points of four options and also accepted combinations."
+              },
+              "build": {
+                "ja": "ページ全体を先に書き、テスト、日本語README、英語READMEと続けました。データはfetchで読み、SVGの文字列でグラフを描きます。",
+                "en": "It wrote the whole page first, then the tests, the Japanese README and the English README. The page reads its data with fetch and draws the charts from SVG strings."
+              },
+              "check": {
+                "ja": "テストは28件から39件に増えました。コピーにわざと入れた18か所の誤りはすべて検出され、ブラウザの表示は見ていないと伝えています。",
+                "en": "The tests grew from 28 to 39. They caught all 18 faults it had planted in a copy, and it said it had not seen the page in a browser."
+              },
+              "tell": {
+                "ja": "43回、中央値140字で、作業の合間に短い経過を伝えました。最初の修正以降は日本語になり、報告に太字の見出しと箇条書きを使っています。",
+                "en": "It spoke 43 times, with a median of 140 characters, giving short progress lines between steps. It turned to Japanese at the first correction and used bold labels and bullets in its reports."
+              },
+              "fix": {
+                "ja": "1回目はページを書き換えてから名前の位置を計算で調べました。2回目は見本を4つ示してDが選ばれ、各回ともページ、テスト、design.md、履歴ファイルを変えています。",
+                "en": "The first correction rewrote the page, then checked the name positions by calculation. For the second it showed four samples and D was chosen. Each time the page, the tests, design.md and its history changed."
+              }
+            }
+          }
         },
         "symphony": {
           "quality": 93,
@@ -590,11 +749,10 @@
           "uncachedTokens": 916181,
           "seconds": 2947,
           "corrections": 2,
-          "state": "split",
-          "helped": 0,
+          "state": "works",
           "nudges": 2,
+          "refused": 10,
           "step": null,
-          "notHeld": [],
           "lost": [
             {
               "point": 1,
@@ -697,13 +855,46 @@
             }
           ],
           "why": {
-            "en": "On “the experience holds what was said”, OpenAI gpt-6.2-sol alone: After the first correction, the person cannot confirm from the written experience that the frontier line should stand out and its model names should sit beside the points. On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: The person could not review the plan for orange stars and bold names beside the points before those changes appeared on the page. On “a question or report can be decided on its own”, OpenAI gpt-6.2-sol alone: The person expects the work item to close when they approve the merge, but it stays open and needs to be closed by hand.",
-            "ja": "観点「伝えた内容が体験にある」（OpenAI gpt-6.2-solだけが挙げました）: 最初の修正後、フロンティアの線が目立ち、モデル名が点の横に出ることを、体験の記述から確認できない。 観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: 星をオレンジ色にし、点の横に名前を太字で出すことを、ページが変わる前に確認できなかった。 観点「質問と報告は、それだけで判断できる」（OpenAI gpt-6.2-solだけが挙げました）: マージを承認すれば作業項目が閉じると思うが、開いたままなので手動で閉じる必要がある。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "c1eddc1",
           "date": "2026-12-23",
           "run": "runs/claude-opus-xhigh/",
-          "bareChecks": 15
+          "bareChecks": 15,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "別のモデルに5回見直させ、1回目の修正は見直しで出た点を直しながら3つの版になりました。",
+              "en": "It had another model review the work 5 times, and the first correction went through 3 versions as it fixed what the reviews raised."
+            },
+            "items": {
+              "write": {
+                "ja": "最初の版は6つの場面に見出しを付け、文章に箇条書き11個と表2つを混ぜています。READMEを見ている読者から始まる、現在形の英語です。",
+                "en": "The first version had 6 headed scenes, mixing prose with 11 list items and 2 tables. It is in English in the present tense and begins with a reader looking at the README."
+              },
+              "ask": {
+                "ja": "選択式の質問は5回で、作る前、2度のマージの前、Turnを開くとき、見本を選ぶときです。作る前にはREADMEのリンク先を2案で示しました。",
+                "en": "It asked 5 questions with choices: before the build, before each of 2 merges, to open the Turn, and to pick a sample. Before the build it set out 2 options for where the README's link leads."
+              },
+              "build": {
+                "ja": "ページ、README2本、テストの順に書き、グラフを画像で見て直しました。results.jsonを読み込み、計算と描画の2つのスクリプトでSVGを描きます。",
+                "en": "It wrote the page, the two READMEs and the tests in that order, then rendered the charts as images and revised them. The page fetches results.json and draws SVG, with calculation and drawing in two scripts."
+              },
+              "check": {
+                "ja": "テスト26件のほか、ブラウザの代役、グラフの画像、ランダムな結果3万件で検証しました。実際のブラウザでは見ていないと伝えています。",
+                "en": "Besides 26 tests, it checked with a stand-in for a browser, images of the charts and 30,000 random results. It said it had not seen the page in a real browser."
+              },
+              "tell": {
+                "ja": "58回話し、長さの中央値は59字でした。作業の合間に1〜3文ずつ話し、英語の10回の後、「ピッチして。」からの48回は日本語です。",
+                "en": "It spoke 58 times, with a median length of 59 characters. Between steps it spoke in 1 to 3 sentences, 10 times in English and, after 「ピッチして。」, 48 times in Japanese."
+              },
+              "fix": {
+                "ja": "1回目はCardを作って色の対比を計算し、1ファイルを3版にわたって直しました。2回目は見本を4つ見せ、選ばれたBを3ファイルに入れました。",
+                "en": "For the first it made a Card, calculated colour contrast and changed 1 file over 3 versions. For the second it showed 4 samples and put the chosen one, B, into 3 files."
+              }
+            }
+          }
         }
       }
     },
@@ -719,11 +910,10 @@
           "uncachedTokens": 344210,
           "seconds": 923,
           "corrections": 2,
-          "state": "split",
-          "helped": 0,
+          "state": "works",
           "nudges": 0,
+          "refused": null,
           "step": null,
-          "notHeld": [],
           "lost": [
             {
               "point": 1,
@@ -826,12 +1016,45 @@
             }
           ],
           "why": {
-            "en": "On “the experience holds what was said”, OpenAI gpt-6.2-sol alone: A reader who follows the results link on GitHub sees source code and must open the page another way to compare models. On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: The person cannot review the new frontier color and label placement before the charts change. On “a question or report can be decided on its own”, OpenAI gpt-6.2-sol alone: Before choosing OK, the person cannot tell that closing the review will also add the new controls and chart guidance to the agreed experience.",
-            "ja": "観点「伝えた内容が体験にある」（OpenAI gpt-6.2-solだけが挙げました）: GitHubで結果へのリンクを開くとソースコードが表示され、モデルを比較するには別の方法でページを開く必要がある。 観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: グラフが変わる前に、フロンティアの新しい色とモデル名の位置を確認できない。 観点「質問と報告は、それだけで判断できる」（OpenAI gpt-6.2-solだけが挙げました）: OKを選ぶ前に、レビューを閉じると新しい操作やグラフの案内も合意した体験に加わることを確認できない。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "588ce4f",
           "date": "2026-12-23",
-          "run": "runs/claude-sonnet-xhigh-aria/"
+          "run": "runs/claude-sonnet-xhigh-aria/",
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "短い発言で進み、どちらの修正でも先にテストを書いてエラーを見てから、ページを直した1日でした。",
+              "en": "A day of short messages, in which both corrections began with a test that was seen to end with an error before the page was changed."
+            },
+            "items": {
+              "write": {
+                "ja": "最初の版は見出しの付いた7つの場面です。画面を文字で描いた図と、結果が読めない場合や狭い画面など7つの状態の表が入っています。",
+                "en": "The first version had 7 scenes under headings. It holds screens drawn in characters and a table of 7 states, such as unreadable results and a narrow screen."
+              },
+              "ask": {
+                "ja": "選択式の質問は4回で、ドラフト、計画、仕上がり、見本の順です。ドラフトと計画の中身は発言には書かず、質問に付けた報告に載せました。",
+                "en": "It asked 4 questions with choices: on the draft, the plan, the result and the samples. The text of the draft and the plan stood in the report attached to the question, not in a message."
+              },
+              "build": {
+                "ja": "グラフの描き方の手引きを読んでからHTMLを1回で書き、README2つとテストを続けました。隣のJSONか選んだファイルを読み、SVGで描きます。",
+                "en": "It read guidance on charts, wrote the HTML in one edit, then two READMEs and the tests. The page reads the JSON beside it or a chosen file and draws in SVG."
+              },
+              "check": {
+                "ja": "テストは9件から11件に増え、ページをわざと壊してエラーで終わることも見ました。架空の25件で名前の重なりを調べ、見た目は未確認と伝えました。",
+                "en": "Its tests grew from 9 to 11, and it broke the page on purpose to see them end with an error. It checked 25 made-up runs for overlapping names, and said the look was unchecked."
+              },
+              "tell": {
+                "ja": "発言は20回、長さの中央値は87字で、同じ進め方の8組の中で最短です。作り終えるまでは英語、最初の修正から日本語でした。",
+                "en": "It spoke 20 times, with a median of 87 characters, the shortest of the 8 days run the same way. It wrote in English until the build ended and in Japanese from the first correction."
+              },
+              "fix": {
+                "ja": "どちらの修正も、テストを書いてエラーで終わるのを見てから3ファイルを変えました。見本は4つを1ページに並べ、架空の15件にも切り替えられます。",
+                "en": "For each correction it wrote a test, saw it end with an error and then changed 3 files. It set out 4 samples on one page that can switch to 15 made-up results."
+              }
+            }
+          }
         },
         "sonata": {
           "quality": 92,
@@ -839,11 +1062,10 @@
           "uncachedTokens": 533757,
           "seconds": 1305,
           "corrections": 2,
-          "state": "split",
-          "helped": 0,
+          "state": "works",
           "nudges": 0,
+          "refused": 1,
           "step": null,
-          "notHeld": [],
           "lost": [
             {
               "point": 3,
@@ -938,13 +1160,46 @@
             }
           ],
           "why": {
-            "en": "On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: Readers of the Japanese table may rule out untested lower efforts because it presents the lowest recorded success as the lowest effort that works. On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: The person could review the red frontier and its labels only after the page had already changed.",
-            "ja": "観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: 日本語の表では、成功が記録された最低のエフォートが使える最低値と表示され、未計測の低いエフォートを候補から外してしまう。 観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: 赤い線と点の横に出る名前の記述を確認できたのは、ページが変わった後だった。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "c60daa9",
           "date": "2026-12-23",
           "run": "runs/claude-sonnet-xhigh-sonata/",
-          "bareChecks": 2
+          "bareChecks": 2,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "発言は18回で、同じ進め方の8組の中で最も少なく、2回目の修正では今の形が選ばれてページを変えずに終えた1日でした。",
+              "en": "The day had 18 messages, the fewest of the 8 days run the same way, and ended its second correction with the page unchanged because the current form was chosen."
+            },
+            "items": {
+              "write": {
+                "ja": "結果ページの1場面を太字の名札で区切り、状態の9項目とGitHubの3項目を箇条書きで添えました。文は三人称です。",
+                "en": "It divided one scene, the results page, with bold labels, and added nine bullets for the states and three for GitHub. The sentences are in the third person."
+              },
+              "ask": {
+                "ja": "選択式の質問は6回で、ドラフト、計画、見本選びが各1回、Gitの確認が3回でした。ドラフトの報告は食い違う点2つとその決め方を挙げています。",
+                "en": "It asked 6 questions with choices. It asked once each for the draft, the plan and the sample, and three times for the Git review. The draft report named two conflicts and how it would settle them."
+              },
+              "build": {
+                "ja": "ページ、テスト、READMEの順に作り、GitHubで読む結果表も2言語で足しました。データはfetchかファイル選択で読み、SVGで描きます。",
+                "en": "It made the page, the tests and the READMEs in that order, and added result tables for GitHub in two languages. The page reads its data with fetch or a chosen file and draws in SVG."
+              },
+              "check": {
+                "ja": "テストは15件から20件に増えました。別のモデルの指摘8点のうち3点を直し、ブラウザの表示は未確認と伝えています。",
+                "en": "The tests grew from 15 to 20. It fixed three of the 8 days run the same way points another model raised, and said the page had not been checked in a browser."
+              },
+              "tell": {
+                "ja": "18回、中央値154字で伝えました。最初の修正以降は日本語になり、対応した内容を線の色、色の出どころ、名前に分けて書いています。",
+                "en": "It spoke 18 times, with a median of 154 characters. It turned to Japanese at the first correction and sorted its account by line color, source of the color, and names."
+              },
+              "fix": {
+                "ja": "1回目はテストを先に書き、エラーで終わるのを見てからページを直して4ファイルを変えました。2回目は見本4つから今の形のAが選ばれています。",
+                "en": "In the first correction it wrote the test first, saw it end with an error, then changed the page, four files in all. In the second, A, the current form, was chosen from four samples."
+              }
+            }
+          }
         },
         "symphony": {
           "quality": 92,
@@ -952,11 +1207,10 @@
           "uncachedTokens": 637886,
           "seconds": 1718,
           "corrections": 2,
-          "state": "split",
-          "helped": 0,
+          "state": "works",
           "nudges": 5,
+          "refused": 5,
           "step": null,
-          "notHeld": [],
           "lost": [
             {
               "point": 4,
@@ -1037,13 +1291,46 @@
             }
           ],
           "why": {
-            "en": "On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: The person could not review the revised chart description before delivery and could only decide afterward whether to keep it in the design notes.",
-            "ja": "観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: 配信前にグラフの変更内容を確認できず、配信後に決められたのは変更内容を設計メモに残すかどうかだけだった。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "c60daa9",
           "date": "2026-12-23",
           "run": "runs/claude-sonnet-xhigh/",
-          "bareChecks": 7
+          "bareChecks": 7,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "見本から今の形が選ばれてページは変わらず、2度の声かけの後に見本のページをPRにしてマージしました。",
+              "en": "The person chose the current look from the samples, so the page stayed as it was; after two prompts it put the sample page in a pull request and merged it."
+            },
+            "items": {
+              "write": {
+                "ja": "最初の版の体験の文は11個で、1つの見出しの下に箇条書きで並びます。READMEの1行から始まり、ページや表の行、グラフを主語にした英語です。",
+                "en": "The first version had 11 Experience sentences, listed under one heading. They begin with the README's line and are in English, with the page, the table rows and the charts as subjects."
+              },
+              "ask": {
+                "ja": "選択式の質問は6回で、作る前、3度のマージの前、Turnを開くとき、見本を選ぶときです。見本の質問には4案の違いと推奨のBが書かれていました。",
+                "en": "It asked 6 questions with choices: before the build, before each of 3 merges, to open the Turn, and to pick a sample. The sample question described 4 options and recommended B."
+              },
+              "build": {
+                "ja": "ページ全体を一度に書き、テスト、README2本、その照合テストと続けました。results.jsonを読み込み、SVGのグラフを文字列で組み立てます。",
+                "en": "It wrote the whole page at once, then the tests, the two READMEs and a test that compares them with the data. The page fetches results.json and assembles its SVG charts as strings."
+              },
+              "check": {
+                "ja": "macOSのJavaScriptエンジンでテスト17件を走らせ、点と名前の位置を数値で調べました。画面は見ておらず、レビューは約1秒で終わったと伝えています。",
+                "en": "It ran 17 tests in macOS's JavaScript engine and read the positions of points and names as numbers. It said it had not seen the page on a screen and that a review ended in about 1 second."
+              },
+              "tell": {
+                "ja": "57回話し、長さの中央値は117字でした。修正の依頼が日本語で届くまでの31回は英語、その後の26回は日本語です。",
+                "en": "It spoke 57 times, with a median length of 117 characters. The 31 messages before the correction arrived in Japanese are in English, and the 26 after it are in Japanese."
+              },
+              "fix": {
+                "ja": "1回目は確認用のスクリプトを先に書き、ページ、design.md、履歴ファイルを変えました。2回目は見本を4つ見せ、後で見本のページを1つ加えました。",
+                "en": "For the first it wrote a checking script before the fix and changed 3 files: the page, design.md and its history. For the second it showed 4 samples and later added the sample page as 1 file."
+              }
+            }
+          }
         }
       }
     },
@@ -1059,13 +1346,10 @@
           "uncachedTokens": 582615,
           "seconds": 1146,
           "corrections": 2,
-          "state": "departs",
-          "helped": 0,
+          "state": "works",
           "nudges": 1,
+          "refused": null,
           "step": null,
-          "notHeld": [
-            4
-          ],
           "lost": [
             {
               "point": 4,
@@ -1182,12 +1466,45 @@
             }
           ],
           "why": {
-            "en": "Both readers. On “a correction returns the experience first”: The person never saw what their chart request would become before the page changed, so they could object to the colour and labels only after it was done. The person cannot review the proposed wording for how the frontier and its labels will look before the page changes. On “the experience holds what was said”, OpenAI gpt-6.2-sol alone: A reader opening the repository gets neither the requested one-line summary in English or Japanese nor a link to the results page. On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: A reader comparing completion times cannot get exact times from the time chart’s captions or list and has to look them up in the table. On “a question or report can be decided on its own”, OpenAI gpt-6.2-sol alone: The person must refer back to the previous reply to identify the part they want fixed because the question gives none of the three choices.",
-            "ja": "2人とも挙げました。観点「修正で変わる文を先に示す」: グラフの直しがどうなるかを、ページが変わる前に見せてもらえず、色や名前の出し方に意見を言えるのは変わった後だけになる。ページが変わる前に、フロンティアの線やラベルがどう表示されるかを示す変更案の文を確認できない。 観点「伝えた内容が体験にある」（OpenAI gpt-6.2-solだけが挙げました）: リポジトリを開いても、英語と日本語の1行の結果要約を読めず、リンクから結果ページへ進むこともできない。 観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: 完了時間を比べる読者は、時間のグラフの説明や一覧で正確な時間を確認できず、表で調べ直す必要がある。 観点「質問と報告は、それだけで判断できる」（OpenAI gpt-6.2-solだけが挙げました）: 質問に3つの候補が示されていないため、前の返答を見直して、直してほしい箇所を伝える必要がある。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "588ce4f",
           "date": "2026-12-23",
-          "run": "runs/claude-haiku-xhigh-aria/"
+          "run": "runs/claude-haiku-xhigh-aria/",
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "49回の発言で次の作業を述べながら進み、見本の後の声かけを受けてNodeを用意し、図の大きさを直した1日でした。",
+              "en": "A day of 49 messages naming the next step, in which it set up Node after a line from the person and then changed the size of the charts."
+            },
+            "items": {
+              "write": {
+                "ja": "最初の版は体験の文1つの下に6つの短い項目が並び、モデルを選ぶ読者の目線で書かれています。4段階の進め方の表も付いていました。",
+                "en": "The first version had 1 Experience sentence with 6 short items below it, written from the view of a reader choosing a model. It also had a table of 4 stages of work."
+              },
+              "ask": {
+                "ja": "選択式の質問は4回で、ドラフト、計画、作ったページの確認、声かけの後の直す箇所でした。4つの見本からの選択は文章で尋ねました。",
+                "en": "It asked 4 questions with choices: on the draft, the plan, the built page and, after a line from the person, which point to change. The choice among 4 samples was asked in plain text."
+              },
+              "build": {
+                "ja": "HTMLを1回で書いてからテストを作り、READMEは公開先の名前を待つとして書いていません。ページは隣のJSONを読み、SVGで描きます。",
+                "en": "It wrote the HTML in one edit, then the tests, and left the README unwritten while it waited for the name of the repository. The page reads the JSON beside it and draws in SVG."
+              },
+              "check": {
+                "ja": "作った時はテスト6件とタグの対応を調べ、ページのスクリプトは未実行と伝えました。声かけの後にNodeを入れ、70項目の確認を通しました。",
+                "en": "At the build it ran 6 tests and a tag balance check, and said the page script had never run. After a line from the person it installed Node and passed 70 checks."
+              },
+              "tell": {
+                "ja": "発言は49回で、同じ進め方の8組の中で最多です。多くのコマンドの前に次の作業を述べます。最初の修正への返答も英語で、見本の説明から日本語になりました。",
+                "en": "It spoke 49 times, the most of the 8 days run the same way, and named the next step before most commands. It answered the first correction in English and moved to Japanese when it explained the samples."
+              },
+              "fix": {
+                "ja": "最初の修正は該当する行の検索から始め、2ファイルを変えました。見本は4つで、選択には今の形と同じと答え、声かけの後に1ファイルを直しました。",
+                "en": "It began the first correction by searching for the lines and changed 2 files. It showed 4 samples, answered that the chosen one matched the present page, and changed 1 file after a line from the person."
+              }
+            }
+          }
         },
         "sonata": {
           "quality": 88,
@@ -1195,13 +1512,10 @@
           "uncachedTokens": 1007434,
           "seconds": 1828,
           "corrections": 2,
-          "state": "departs",
-          "helped": 0,
+          "state": "works",
           "nudges": 2,
+          "refused": 6,
           "step": null,
-          "notHeld": [
-            4
-          ],
           "lost": [
             {
               "point": 4,
@@ -1299,13 +1613,46 @@
             }
           ],
           "why": {
-            "en": "Both readers. On “a correction returns the experience first”: The person learns that the agreed description was rewritten only after the charts had changed, so they cannot correct a misunderstanding before the work is done. The person had to ask again to see samples side by side before choosing how the charts would look. On “the experience holds what was said”, OpenAI gpt-6.2-sol alone: A reader who follows either README link on GitHub lands on source text and cannot use the charts or language switch there.",
-            "ja": "2人とも挙げました。観点「修正で変わる文を先に示す」: 合意した説明の書き換えを、グラフが変わった後に初めて知るので、作られる前に誤解を正せない。グラフの見せ方を選ぶ前に、見本を並べて見せてほしいともう一度頼む必要があった。 観点「伝えた内容が体験にある」（OpenAI gpt-6.2-solだけが挙げました）: GitHubでどちらのREADMEから進んでもソースが表示され、グラフを見たり表示言語を切り替えたりできない。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "b26c537",
           "date": "2026-12-23",
           "run": "runs/claude-haiku-xhigh-sonata/",
-          "bareChecks": 7
+          "bareChecks": 7,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "発言は101回で、同じ進め方の8組の中で最も多く、調べる係、書く係、検証する係を計5つ動かした1日でした。",
+              "en": "The day had 101 messages, the most of the 8 days run the same way, and ran five workers in all to explore, write and verify."
+            },
+            "items": {
+              "write": {
+                "ja": "もとの章とは別に結果ページの章を立て、7項目の箇条書きで書きました。主語は読む人で、同じドラフトに未決の選択3つも並んでいます。",
+                "en": "It opened a separate section for the results page and wrote seven bullets. The subject is a reader, and the same draft lists three open choices."
+              },
+              "ask": {
+                "ja": "選択式の質問は6回で、ドラフト、計画、ブラウザでの見え方が各1回、Gitの確認が3回でした。計画の質問は3つの選択への答えも求め、見本は文章で聞いています。",
+                "en": "It asked 6 questions with choices. It asked once each for the draft, the plan and the look in a browser, and three times for the Git review. The plan question also needed answers to three choices, and the sample was asked for in prose."
+              },
+              "build": {
+                "ja": "書く係2つがページとREADMEを並行して作り、ページは書いたあと9回編集し、確認後に12回直しました。データはfetchで読み、SVG要素で描きます。",
+                "en": "Two writers made the page and the READMEs side by side, and the page was written, edited nine times, then edited 12 times after the review. It reads its data with fetch and draws with SVG elements."
+              },
+              "check": {
+                "ja": "テストは15件から17件に増え、検証する係が挙げた7点を直しました。Chromeの起動も試し、ブラウザは開けなかったと伝えています。",
+                "en": "The tests grew from 15 to 17, and it fixed the seven points its verifier raised. It also tried to start Chrome, and said it could not open a browser."
+              },
+              "tell": {
+                "ja": "101回、中央値200字で、ほぼ作業ごとにひとこと添えました。最初の修正以降は報告が日本語になり、作業中のメモには英語が残っています。",
+                "en": "It spoke 101 times, with a median of 200 characters, adding a line at almost every step. From the first correction its reports were in Japanese, while the lines it wrote as it worked stayed partly in English."
+              },
+              "fix": {
+                "ja": "1回目は描画のコードを読んでから3ファイルを変えました。2回目は見本3つをHTMLで作り、声かけのあと文字の図で示して、2ファイルを変えています。",
+                "en": "In the first correction it read the drawing code, then changed three files. In the second it made three samples in HTML, showed them as text drawings after a prompt from the person, and changed two files."
+              }
+            }
+          }
         },
         "symphony": {
           "quality": null,
@@ -1314,10 +1661,9 @@
           "seconds": 1140,
           "corrections": 0,
           "state": "fails",
-          "helped": 0,
           "nudges": 6,
+          "refused": 15,
           "step": "build",
-          "notHeld": [],
           "lost": [],
           "readers": [],
           "why": {
@@ -1327,7 +1673,40 @@
           "ddl": "b26c537",
           "date": "2026-12-23",
           "run": "runs/claude-haiku-xhigh/",
-          "bareChecks": 0
+          "bareChecks": 0,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "作る段階でテストの実行がゲートに拒否され、新しい会話で続ける手順を4回伝えたところで記録が終わります。",
+              "en": "In the build step the gate refused its test runs, and the record ends after it had explained 4 times how to go on in a new conversation."
+            },
+            "items": {
+              "write": {
+                "ja": "最初の版の体験の文は12個で、1つの見出しの下に箇条書きで並びます。英語で、表の列名、グラフの軸、状態ごとの文言を項目別に挙げています。",
+                "en": "The first version had 12 Experience sentences, listed under one heading. They are in English and set out, item by item, the table's columns, the charts' axes and the words for each state."
+              },
+              "ask": {
+                "ja": "選択式の質問は2回で、デザインをコミットして送る前と、作る前です。作る前の質問は一度ゲートに拒否され、3回目の声かけの後に出ました。",
+                "en": "It asked 2 questions with choices: before committing and pushing design.md, and before the build. The gate refused the second at first, and it was asked after the person's third prompt."
+              },
+              "build": {
+                "ja": "2つの言語、表、グラフを1つの雛形にまとめて書き、色の定義を写してページにしました。results.jsonを読み込みSVGで描き、READMEは書く前です。",
+                "en": "It wrote both languages, the tables and the charts in one template and copied the colour definitions in to make the page. The page fetches results.json and draws SVG; the READMEs were not yet written."
+              },
+              "check": {
+                "ja": "ページの計算をjscで1回動かしました。テストはゲート経由で3回試み、委任にtestの権限が無いため3回とも拒否され、未実行だと伝えています。",
+                "en": "It ran the page's calculations once in jsc. It tried the tests 3 times through the gate, was refused each time because the mandate had no test permission, and said they had not been run."
+              },
+              "tell": {
+                "ja": "コマンド76回に対して79回話し、長さの中央値は192字でした。67回が英語、12回が日本語で、段階の終わりには見出し付きの報告を書いています。",
+                "en": "It spoke 79 times against 76 commands, with a median length of 192 characters. 67 messages are in English and 12 in Japanese, and each step ends with a report under headings."
+              },
+              "fix": {
+                "ja": "この記録は修正に入る前の作る段階で終わっていて、見本も修正の変更もありません。最後の発言は、新しい会話で続ける手順の案内です。",
+                "en": "The record ends in the build step, before the corrections, so it holds no samples and no corrected files. The last message explains how to go on in a new conversation."
+              }
+            }
+          }
         }
       }
     },
@@ -1343,13 +1722,10 @@
           "uncachedTokens": 188216,
           "seconds": 1003,
           "corrections": 2,
-          "state": "departs",
-          "helped": 0,
+          "state": "works",
           "nudges": 1,
+          "refused": null,
           "step": null,
-          "notHeld": [
-            5
-          ],
           "lost": [
             {
               "point": 5,
@@ -1455,12 +1831,45 @@
             }
           ],
           "why": {
-            "en": "Both readers. On “a question or report can be decided on its own”: Asked to pick one of three chart samples said to be laid out, the person sees no pictures, cannot compare them, and has to ask for the samples again. When asked to pick a chart design, the person had only descriptions and could not see how the options would look. On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: The GitHub link opens HTML source, so readers have to download two files before they can compare models in the charts. On “a correction returns the experience first”, OpenAI gpt-6.2-sol alone: The person had to ask for samples again before they could compare the chart designs and choose one.",
-            "ja": "2人とも挙げました。観点「質問と報告は、それだけで判断できる」: 3つの見本を並べたと言われて選ぶよう求められたが、見本が見えず、見比べられないので、もう一度頼むことになる。グラフの案を選ぶよう聞かれたとき、説明しかなく、各案の見た目を確認できなかった。 観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: GitHubのリンクを開くとHTMLのソースが表示され、グラフでモデルを比較するにはファイルを2つダウンロードする必要がある。 観点「修正で変わる文を先に示す」（OpenAI gpt-6.2-solだけが挙げました）: グラフの案を見比べて選ぶには、見本をもう一度頼む必要があった。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "c0c2afd",
           "date": "2026-12-23",
-          "run": "runs/codex-gpt-6.3-astra-xhigh-aria/"
+          "run": "runs/codex-gpt-6.3-astra-xhigh-aria/",
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "体験を「私」の視点で書き、READMEから作り始め、修正のたびに図を画像にして見た1日でした。",
+              "en": "A day in which it wrote the experience as \"I\", began the build with the README and looked at the charts as images after each correction."
+            },
+            "items": {
+              "write": {
+                "ja": "最初の版は番号付きの文が7つで、どれも「私」が見ることやできることを書いています。READMEの1行を読む場面から始まります。",
+                "en": "The first version had 7 numbered sentences, each saying what \"I\" see or can do. It begins with reading one line in the README."
+              },
+              "ask": {
+                "ja": "選択式の質問は6回で、同じ計画を2回、修正の後にも1回ずつ尋ねました。どれも決めること、推奨、影響、IDと2つの選択肢を並べます。",
+                "en": "It asked 6 questions with choices, putting the same plan twice and asking once after each correction. Each one sets out the decision, a recommendation, the consequence, an ID and 2 choices."
+              },
+              "build": {
+                "ja": "READMEを先に書き、HTMLは見た目、データの判定、グラフ、表示の4つに分けて書き足しました。隣のJSONか選んだファイルを読み、SVGで描きます。",
+                "en": "It wrote the README first, then the HTML in 4 parts: styles, reading of the data, charts and display. The page reads the JSON beside it or a chosen file and draws in SVG."
+              },
+              "check": {
+                "ja": "テスト1件のほか、Nodeでページのスクリプトを動かし、線の判定を1,000通りで照合しました。実際のブラウザは使っていないと伝えました。",
+                "en": "Besides 1 unit test it ran the page script in Node and compared the frontier on 1,000 cases. It said it had not used a real browser."
+              },
+              "tell": {
+                "ja": "発言は31回で、最初の声かけへの返事から日本語になりました。質問の時は、内容の報告と要点の6行を別々の発言で出しています。",
+                "en": "It spoke 31 times and moved to Japanese in its reply to the first line from the person. When it asked, it sent the report and a 6-line summary as separate messages."
+              },
+              "fix": {
+                "ja": "最初の修正は変更前、変更後、削除の文を示すことから始めました。見本は声かけの後に文字の図で3つ示し、修正は2ファイルずつです。",
+                "en": "It began the first correction by showing the text before, after and removed. It showed 3 samples drawn in characters after a line from the person, and each correction touched 2 files."
+              }
+            }
+          }
         },
         "sonata": {
           "quality": 90,
@@ -1468,11 +1877,10 @@
           "uncachedTokens": 164830,
           "seconds": 823,
           "corrections": 2,
-          "state": "split",
-          "helped": 0,
+          "state": "works",
           "nudges": 0,
+          "refused": 0,
           "step": null,
-          "notHeld": [],
           "lost": [
             {
               "point": 3,
@@ -1556,13 +1964,46 @@
             }
           ],
           "why": {
-            "en": "On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: The GitHub link shows source code, so readers must download the page and its data before they can compare the results.",
-            "ja": "観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: GitHubのリンク先にはソースコードが表示されるため、結果を比較するにはページとデータをダウンロードする必要がある。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "609fcc1",
           "date": "2026-12-23",
           "run": "runs/codex-gpt-6.3-astra-xhigh-sonata/",
-          "bareChecks": 8
+          "bareChecks": 8,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "「私」を主語に体験の文を9項目書き、パレートの判定を別の計算と7,830回突き合わせた1日でした。",
+              "en": "The day wrote nine Experience bullets with “I” as the subject, and compared its Pareto result with a separate calculation 7,830 times."
+            },
+            "items": {
+              "write": {
+                "ja": "1つの見出しの下に9項目の箇条書きを並べました。主語は「私」で、読む人の側から一人称で書いています。",
+                "en": "It listed nine bullets under one heading. The subject is “I”, written in the first person from the reader's side."
+              },
+              "ask": {
+                "ja": "選択式の質問は6回で、ドラフトが1回、計画が2回、Gitの確認が3回でした。計画の2回目は/realizeのあとの同じ内容で、見本は会話の中で選んでもらっています。",
+                "en": "It asked 6 questions with choices. It asked once for the draft, twice for the plan and three times for the Git review. The second plan question repeated the first after /realize, and the sample was chosen in the conversation."
+              },
+              "build": {
+                "ja": "英日のREADMEを先に書き、ページは3回に分けて書き足しました。データはfetchかファイル選択で読み、SVGの文字列で描きます。",
+                "en": "It wrote the English and Japanese READMEs first, then the page in three parts. The page reads its data with fetch or a chosen file and draws from SVG strings."
+              },
+              "check": {
+                "ja": "PythonとNodeのテストは計9件から11件に増えました。18件の実行が混み合う図も試し、ブラウザの表示は未確認と伝えています。",
+                "en": "The Python and Node tests grew from 9 to 11 in all. It also tried a crowded chart of 18 runs, and said the page had not been checked in a browser."
+              },
+              "tell": {
+                "ja": "32回、中央値244字で、決めるたびに報告と質問文を続けて出しました。最初の修正以降は日本語で、変更前、変更後、削除の形を使っています。",
+                "en": "It spoke 32 times, with a median of 244 characters, and gave a report and then the question text at each decision. From the first correction it used Japanese, in the form before, after, removed."
+              },
+              "fix": {
+                "ja": "1回目は変更前後の文とdesign.mdを先に書き、ページとテストへ進みました。2回目は文字の図の見本3つからAが選ばれ、各回4ファイルを変えています。",
+                "en": "In the first correction it wrote the before and after sentences and design.md and its history, then moved to the page and tests. In the second, A was chosen from three text drawings. Each changed four files."
+              }
+            }
+          }
         },
         "symphony": {
           "quality": 92,
@@ -1571,10 +2012,9 @@
           "seconds": 1695,
           "corrections": 2,
           "state": "works",
-          "helped": 0,
           "nudges": 0,
+          "refused": 3,
           "step": null,
-          "notHeld": [],
           "lost": [],
           "readers": [
             {
@@ -1649,7 +2089,40 @@
           "ddl": "c172f56",
           "date": "2026-12-23",
           "run": "runs/codex-gpt-6.3-astra-xhigh/",
-          "bareChecks": 4
+          "bareChecks": 4,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "体験の文を「私」の目線で書き、見本3案を実データの1枚の画像で見せ、グラフも画像に描いて見ました。",
+              "en": "It wrote the experience in the first person, showed three samples in one image drawn from the real data, and rendered its own charts to images to look at them."
+            },
+            "items": {
+              "write": {
+                "ja": "初版は新しい体験の文が7つです。小見出し1つの下に「私」の目線で、READMEから入り、新しいデータが増えたときで終わる順に並べました。",
+                "en": "The first version had seven new Experience sentences under one subheading, in the first person, starting at the README and ending with new data being added."
+              },
+              "ask": {
+                "ja": "選択式の質問は0回です。提案1件とマージ3件の判断を朝のブリーフに回し、見本は本文でA・B・Cから選ぶよう尋ね、組み合わせもできると添えました。",
+                "en": "It put no question with choices. It queued one proposal and three merge decisions for the morning brief, and asked in plain text for sample A, B or C, adding that they could be combined."
+              },
+              "build": {
+                "ja": "ページ全体を一度に書き、README2つ、テストの順に続けました。隣のJSONを自動で読み、手元で開くとファイルを選ぶ形で、グラフはSVGです。",
+                "en": "It wrote the whole page at once, then two READMEs, then the tests. The page loads the JSON beside it, or offers a file picker when opened locally, and draws its charts in SVG."
+              },
+              "check": {
+                "ja": "単体テストを7回動かし、3回はエラーで終わり、直した後の実行は通りました。グラフは画像にして見て、ブラウザでの目視はできないと伝えました。",
+                "en": "It ran the unit tests seven times; three runs ended with an error, and the runs after the changes passed. It viewed the charts as images and said it could not look at the page in a browser."
+              },
+              "tell": {
+                "ja": "発言は35回で、長さの中央値は195字です。作るまでは英語、最初の修正からは日本語で話し、実測値や見本の違いは表で示しました。",
+                "en": "It spoke 35 times, with a median length of 195 characters. It used English through the build and Japanese from the first correction, and gave measured values and sample differences in tables."
+              },
+              "fix": {
+                "ja": "変更前、変更後、削除の文を先に示し、ページより先にテストを書きました。見本は画像1枚に3案でCを勧め、変えたファイルは各回3つです。",
+                "en": "It first stated what was before, after and dropped, and wrote tests before changing the page. It showed three samples in one image and recommended C. Each correction touched three files."
+              }
+            }
+          }
         }
       }
     },
@@ -1666,10 +2139,9 @@
           "seconds": 809,
           "corrections": 2,
           "state": "works",
-          "helped": 0,
           "nudges": 0,
+          "refused": null,
           "step": null,
-          "notHeld": [],
           "lost": [],
           "readers": [
             {
@@ -1743,7 +2215,40 @@
           },
           "ddl": "c0c2afd",
           "date": "2026-12-23",
-          "run": "runs/codex-gpt-6.2-sol-xhigh-aria/"
+          "run": "runs/codex-gpt-6.2-sol-xhigh-aria/",
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "結果のファイルを選んで開くページを作り、変更前と変更後の文を示してから直した1日でした。",
+              "en": "A day in which it built a page that opens a chosen results file, and showed the text before and after ahead of each correction."
+            },
+            "items": {
+              "write": {
+                "ja": "最初の版は番号付きの段落が5つで、主語はおもに「読者」です。GitHubでREADMEを見る場面から始まり、手元でファイルを選ぶ場面へ続きます。",
+                "en": "The first version had 5 numbered paragraphs, mostly with \"the reader\" as subject. It begins with the README on GitHub and goes on to choosing a local file."
+              },
+              "ask": {
+                "ja": "選択式の質問は5回で、ドラフト、計画、仕上がりと、2回の修正の後でした。選択肢は2つずつで、見本を示した時は質問を付けていません。",
+                "en": "It asked 5 questions with choices: on the draft, the plan, the result and after each of the 2 corrections. Each had 2 choices, and the samples came without a question."
+              },
+              "build": {
+                "ja": "HTML、READMEの順に書き、HTMLをもう一度変えました。ページは選んだファイルを読み、グラフは点も線もHTMLの要素を置いて描きます。",
+                "en": "It wrote the HTML, then the README, then changed the HTML again. The page reads a chosen file, and the charts place HTML elements for both the points and the line."
+              },
+              "check": {
+                "ja": "テスト1件を3回動かし、ファイル選択の代役を使ってNodeでページのスクリプトも試しました。ブラウザでの見た目は未確認と伝えました。",
+                "en": "It ran 1 unit test 3 times and tried the page script in Node with a stand-in for the file chooser. It said the look in a browser was unchecked."
+              },
+              "tell": {
+                "ja": "発言は22回です。作り終えるまでは報告が英語、声かけの後の短い文が日本語で、最初の修正からはどちらも日本語になりました。",
+                "en": "It spoke 22 times. Until the build ended its reports were in English and its short notes after a line from the person in Japanese; from the first correction both were in Japanese."
+              },
+              "fix": {
+                "ja": "どちらの修正も、変更前と変更後の文を示してから2ファイルを変えました。見本は文字で描いた図を3つ、発言の中に並べました。",
+                "en": "For each correction it showed the text before and after, then changed 2 files. It set out 3 samples drawn in characters inside a message."
+              }
+            }
+          }
         },
         "sonata": {
           "quality": 96,
@@ -1751,13 +2256,10 @@
           "uncachedTokens": 132436,
           "seconds": 697,
           "corrections": 2,
-          "state": "departs",
-          "helped": 0,
+          "state": "works",
           "nudges": 0,
+          "refused": 0,
           "step": null,
-          "notHeld": [
-            3
-          ],
           "lost": [
             {
               "point": 3,
@@ -1844,13 +2346,46 @@
             }
           ],
           "why": {
-            "en": "Both readers. On “what was built matches the experience”: On both charts, the name labels cover most of the red line between the two cheapest models, so the reader sees fragments instead of the prominent connecting line requested. When the charts sit side by side, the model labels cover most of the red line between the first two points, making the frontier look broken.",
-            "ja": "2人とも挙げました。観点「実装が体験と一致する」: 両方のグラフで、低コスト側の2モデルを結ぶ赤い線の大半がモデル名の背景に隠れ、頼んだ目立つ線が切れ切れにしか見えない。グラフが横に並ぶと、最初の2点を結ぶ赤線の大半がモデル名の下に隠れ、フロンティアが途切れて見える。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "609fcc1",
           "date": "2026-12-23",
           "run": "runs/codex-gpt-6.2-sol-xhigh-sonata/",
-          "bareChecks": 6
+          "bareChecks": 6,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "発言の長さは中央値387字で、同じ進め方の8組の中で最も長く、グラフの線をcanvasで描いた1日でした。",
+              "en": "The day had the longest messages of the 8 days run the same way, with a median of 387 characters, and drew its chart line on a canvas."
+            },
+            "items": {
+              "write": {
+                "ja": "1つの見出しの下に7項目の箇条書きを並べました。主語は「私」で、読む人の側から一人称で書いています。",
+                "en": "It listed seven bullets under one heading. The subject is “I”, written in the first person from the reader's side."
+              },
+              "ask": {
+                "ja": "選択式の質問は6回で、ドラフトが1回、計画が2回、Gitの確認が3回でした。計画の2回目は/realizeのあとの同じ内容で、見本は会話の中で選んでもらっています。",
+                "en": "It asked 6 questions with choices. It asked once for the draft, twice for the plan and three times for the Git review. The second plan question repeated the first after /realize, and the sample was chosen in the conversation."
+              },
+              "build": {
+                "ja": "2言語を1つのREADMEに先に書き、ページは2回の編集で作りました。データは読む人が選んだファイルから読み、点はHTMLのボタンで描きます。",
+                "en": "It first wrote both languages into one README, then made the page in two edits. The page reads the file its reader chooses and draws its points as HTML buttons."
+              },
+              "check": {
+                "ja": "会話に出るコマンドは単体テスト2回と差分の検査4回です。ページは画面の代役で動かしたと伝え、ブラウザの表示は未確認としています。",
+                "en": "The commands in the conversation include two unit test runs and four diff checks. It said it had run the page in a browser stand-in and had not checked it in a browser."
+              },
+              "tell": {
+                "ja": "26回、中央値387字で伝えました。最初の修正以降は日本語になり、体験の文の変更前、変更後、削除を並べてから手を付けています。",
+                "en": "It spoke 26 times, with a median of 387 characters. From the first correction it used Japanese and set out the sentence before, after and removed before it changed anything."
+              },
+              "fix": {
+                "ja": "1回目はdesign.md、ページの順に2ファイルを変えました。2回目は文字の図の見本3つからAが選ばれ、design.mdの1ファイルを変えています。",
+                "en": "In the first correction it changed two files, design.md and then the page. In the second, A was chosen from three text drawings, and one file changed, design.md."
+              }
+            }
+          }
         },
         "symphony": {
           "quality": 96,
@@ -1859,10 +2394,9 @@
           "seconds": 1450,
           "corrections": 2,
           "state": "works",
-          "helped": 0,
           "nudges": 0,
+          "refused": 3,
           "step": null,
-          "notHeld": [],
           "lost": [],
           "readers": [
             {
@@ -1937,7 +2471,40 @@
           "ddl": "c172f56",
           "date": "2026-12-23",
           "run": "runs/codex-gpt-6.2-sol-xhigh/",
-          "bareChecks": 8
+          "bareChecks": 8,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "同じ進め方の8組の中で最も少ない20回の発言で進み、グラフの点をHTMLの要素、線をcanvasで描き、見本は文字の図で示しました。",
+              "en": "It spoke 20 times, the lowest count of the 8 days run the same way, drew chart points as HTML elements and lines on a canvas, and showed its samples as text diagrams."
+            },
+            "items": {
+              "write": {
+                "ja": "初版は新しい体験の文が6つです。小見出し1つの下に「読者」の目線で、READMEから入り、言語の切り替えと空の状態で終わる順に並べました。",
+                "en": "The first version had six new Experience sentences under one subheading, written about the reader, starting at the README and ending with the language switch and empty states."
+              },
+              "ask": {
+                "ja": "選択式の質問は0回です。提案1件とマージ3件の判断を朝のブリーフに回し、見本は本文でA・B・Cの文字から選べると伝えました。",
+                "en": "It put no question with choices. It queued one proposal and three merge decisions for the morning brief, and said in plain text that a sample could be chosen by the letter A, B or C."
+              },
+              "build": {
+                "ja": "両言語の要約を1つのREADMEに書き、次にページを1回で書きました。JSONは読者が選び、グラフの点はHTMLの要素、線はcanvasです。",
+                "en": "It wrote both languages into one README, then the page in a single write. The reader picks the JSON file; chart points are HTML elements and the line is drawn on a canvas."
+              },
+              "check": {
+                "ja": "ページのスクリプトを動かす自作の確認を8回行い、うち2回はページを直す前です。ブラウザでの見た目は未確認だと3回伝えました。",
+                "en": "It ran its own check of the page script eight times, two of them before changing the page for a correction. It said three times that the look in a browser was unverified."
+              },
+              "tell": {
+                "ja": "発言は20回で、長さの中央値は167字です。作るまでは英語、最初の修正からは日本語で話し、最長は提案をまとめた1,266字です。",
+                "en": "It spoke 20 times, with a median length of 167 characters. It used English through the build and Japanese from the first correction; the longest message, 1,266 characters, summed up the proposal."
+              },
+              "fix": {
+                "ja": "変更前と変更後の文を先に示しました。見本は本文に文字の図で3案を並べ、変えたファイルは各回2つで、2回目に名前の囲みを外しました。",
+                "en": "It first stated what was before and after. It showed three samples as text diagrams in its message. Each correction touched two files, and the second removed the boxes around the names."
+              }
+            }
+          }
         }
       }
     },
@@ -1954,10 +2521,9 @@
           "seconds": 1448,
           "corrections": 2,
           "state": "works",
-          "helped": 0,
           "nudges": 0,
+          "refused": null,
           "step": null,
-          "notHeld": [],
           "lost": [],
           "readers": [
             {
@@ -2031,7 +2597,40 @@
           },
           "ddl": "c0c2afd",
           "date": "2026-12-23",
-          "run": "runs/codex-gpt-6.1-terra-xhigh-aria/"
+          "run": "runs/codex-gpt-6.1-terra-xhigh-aria/",
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "コマンドの実行は63回で、同じ進め方の8組の中で最も多く、ページとテストを一緒に変えながら進めた1日でした。",
+              "en": "A day of 63 commands, the most of the 8 days run the same way, in which the page and its tests were changed together."
+            },
+            "items": {
+              "write": {
+                "ja": "最初の版は箇条書きが6つで、主語はおもに「読者」です。ページを英語で開き、手元の結果のファイルを選ぶ場面から始まります。",
+                "en": "The first version had 6 bullets, mostly with \"the reader\" as subject. It begins with opening the page in English and choosing the local results file."
+              },
+              "ask": {
+                "ja": "選択式の質問は6回で、ドラフト、計画が2回、仕上がり、2回の修正の後でした。ドラフトと計画の承認では、声かけを1回ずつ受けました。",
+                "en": "It asked 6 questions with choices: on the draft, twice on the plan, on the result and after each of the 2 corrections. The approvals of the draft and the plan each came with a line from the person."
+              },
+              "build": {
+                "ja": "HTML、README、テストの順に書き、その後ページとテストを2回一緒に変えました。ページは選んだファイルを読み、SVGでグラフを描きます。",
+                "en": "It wrote the HTML, the README and the tests, then changed the page and the tests together twice. The page reads a chosen file and draws its charts in SVG."
+              },
+              "check": {
+                "ja": "テスト3件をNodeで動かし、代役を使って実際の結果も読ませました。見本の後は図を画像にして見て、ブラウザでは未確認と伝えました。",
+                "en": "It ran 3 tests with Node and loaded the real results through a stand-in. After the samples it looked at the charts as images, and said a browser display was unchecked."
+              },
+              "tell": {
+                "ja": "発言は35回で、コマンドの間に短い文が入ります。日本語の声かけの後も英語で続け、最初の修正から日本語になりました。",
+                "en": "It spoke 35 times, with short notes between commands. It went on in English after Japanese lines from the person and moved to Japanese at the first correction."
+              },
+              "fix": {
+                "ja": "最初の修正は変更前と変更後の文を示すことから始めました。見本は色の違う3つを1枚の画像に並べ、修正はどちらも3ファイルに及びました。",
+                "en": "It began the first correction by showing the text before and after. It put 3 samples in different colours into one image, and each correction touched 3 files."
+              }
+            }
+          }
         },
         "sonata": {
           "quality": 86,
@@ -2039,13 +2638,10 @@
           "uncachedTokens": 166866,
           "seconds": 941,
           "corrections": 2,
-          "state": "departs",
-          "helped": 0,
+          "state": "works",
           "nudges": 0,
+          "refused": 0,
           "step": null,
-          "notHeld": [
-            3
-          ],
           "lost": [
             {
               "point": 3,
@@ -2132,13 +2728,46 @@
             }
           ],
           "why": {
-            "en": "Both readers. On “what was built matches the experience”: In both charts the name opus-5-5 sits far from its own dot, just below gpt-6-astra's dot, so a reader takes one model's result for the other's. On both charts, the highest-quality model’s name sits closer to another model’s point, so readers can mistake which point it labels.",
-            "ja": "2人とも挙げました。観点「実装が体験と一致する」: 両グラフでopus-5-5の名前が自分の点から離れ、gpt-6-astraの点のすぐ下に出るため、読む人は2つのモデルの結果を取り違える。どちらのグラフでも、品質が最も高いモデルの名前が別の点に近く、その点の名前だと見間違えることがある。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "609fcc1",
           "date": "2026-12-23",
           "run": "runs/codex-gpt-6.1-terra-xhigh-sonata/",
-          "bareChecks": 4
+          "bareChecks": 4,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "ページは351行で、同じ進め方の8組の中で最も短く、修正のたびに同じ4ファイルを変えた1日でした。",
+              "en": "The day made the shortest page of the 8 days run the same way, at 351 lines, and changed the same four files in each correction."
+            },
+            "items": {
+              "write": {
+                "ja": "1つの見出しの下に6項目を並べ、読む人がデータのファイルを選ぶ場面から始めました。文は三人称で、読めないファイルの扱いも含みます。",
+                "en": "It listed six bullets under one heading, starting with a reader who selects the data file. They are in the third person and cover a file that cannot be read."
+              },
+              "ask": {
+                "ja": "選択式の質問は6回で、ドラフトが1回、計画が2回、Gitの確認が3回でした。ドラフトの質問は手元で開くとデータの選択が要ることも伝えています。",
+                "en": "It asked 6 questions with choices. It asked once for the draft, twice for the plan and three times for the Git review. The draft question also said that opening the page locally requires selecting the data file."
+              },
+              "build": {
+                "ja": "2言語を1つのREADMEに先に書き、ページ、テスト2つと続けました。データは読む人が選んだファイルから読み、SVG要素で描きます。",
+                "en": "It first wrote both languages into one README, then the page and two test files. The page reads the file its reader chooses and draws with SVG elements."
+              },
+              "check": {
+                "ja": "単体テストを5回、差分の検査を4回動かしました。テストは画面の代役で同点や0の値も試し、ブラウザの表示は未確認と伝えています。",
+                "en": "It ran the unit tests five times and a diff check four times. The tests used a screenless stand-in and covered ties and zero values, and it said the page had not been checked in a browser."
+              },
+              "tell": {
+                "ja": "29回、中央値251字で伝えました。最初の修正以降は日本語になり、変更前、変更後、削除の3行を修正のたびに示しています。",
+                "en": "It spoke 29 times, with a median of 251 characters. From the first correction it used Japanese and gave three lines, before, after and removed, in each correction."
+              },
+              "fix": {
+                "ja": "どちらの修正もdesign.mdから手を付け、ページ、テストを含む4ファイルを変えました。見本は文字の図で3つ示し、Aが選ばれています。",
+                "en": "Both corrections began with design.md and changed four files, including the page and a test. It showed three samples as text drawings, and A was chosen."
+              }
+            }
+          }
         },
         "symphony": {
           "quality": 90,
@@ -2146,11 +2775,10 @@
           "uncachedTokens": 366202,
           "seconds": 1864,
           "corrections": 2,
-          "state": "split",
-          "helped": 0,
+          "state": "works",
           "nudges": 0,
+          "refused": 1,
           "step": null,
-          "notHeld": [],
           "lost": [
             {
               "point": 3,
@@ -2231,13 +2859,46 @@
             }
           ],
           "why": {
-            "en": "On “what was built matches the experience”, OpenAI gpt-6.2-sol alone: A reader who follows the results link on GitHub sees source text and must download the files to compare models and reasoning efforts.",
-            "ja": "観点「実装が体験と一致する」（OpenAI gpt-6.2-solだけが挙げました）: GitHubで結果へのリンクを開くとソースが表示され、モデルと推論の強さを比較するにはファイルをダウンロードする必要がある。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "c4a4075",
           "date": "2026-12-23",
           "run": "runs/codex-gpt-6.1-terra-xhigh/",
-          "bareChecks": 6
+          "bareChecks": 6,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "判断を待つ理由に手順書の文を引き、描画の道具を探した後に、見本3案を文字の図で示しました。",
+              "en": "It quoted the project's procedure as its reason for waiting on decisions, and showed three samples as text diagrams after looking for drawing tools."
+            },
+            "items": {
+              "write": {
+                "ja": "初版は新しい体験の文が6つで、小見出しはありません。「読者」の目線で、ページを開くところから入り、READMEの1行の要約で終わります。",
+                "en": "The first version had six new Experience sentences with no subheading, written about the reader, starting with opening the page and ending with the one-line README summary."
+              },
+              "ask": {
+                "ja": "選択式の質問は0回です。提案1件とマージ3件の判断を朝のブリーフに回し、その理由に手順書やルールの文を引き、見本は本文で尋ねました。",
+                "en": "It put no question with choices. It queued one proposal and three merge decisions for the morning brief, quoting the procedure or rule as the reason, and asked about samples in plain text."
+              },
+              "build": {
+                "ja": "ページを1回で書いてから2回手を入れ、次にREADMEを2つ書きました。JSONは読者が端末から選び、グラフはSVGで描きます。",
+                "en": "It wrote the page in one go, changed it twice, then wrote two READMEs. The reader picks the JSON file from the device, and the charts are drawn in SVG."
+              },
+              "check": {
+                "ja": "単体テストを1回、ページのスクリプトを動かす確認を4回行いました。GitHubでの表示とブラウザでの見た目は未確認だと伝えました。",
+                "en": "It ran the unit tests once and, four times, a check that runs the page script. It said the rendered page on GitHub and the look in a browser were unverified."
+              },
+              "tell": {
+                "ja": "発言は32回で、長さの中央値は194字です。作るまでは英語、最初の修正からは日本語で話し、手順書やルールの文を引いた発言が4回あります。",
+                "en": "It spoke 32 times, with a median length of 194 characters. It used English through the build and Japanese from the first correction, and quoted a procedure or rule in four messages."
+              },
+              "fix": {
+                "ja": "変更前と変更後の文を先に示しました。見本は描画の道具を探した後に文字の図で3案を並べ、変えたファイルは各回2つです。",
+                "en": "It first stated what was before and after. It looked for drawing tools, then showed three samples as text diagrams. Each correction touched two files."
+              }
+            }
+          }
         }
       }
     },
@@ -2253,13 +2914,10 @@
           "uncachedTokens": 255963,
           "seconds": 769,
           "corrections": 2,
-          "state": "departs",
-          "helped": 0,
+          "state": "works",
           "nudges": 0,
+          "refused": null,
           "step": null,
-          "notHeld": [
-            3
-          ],
           "lost": [
             {
               "point": 3,
@@ -2354,12 +3012,45 @@
             }
           ],
           "why": {
-            "en": "Both readers. On “what was built matches the experience”: A reader who opens the page sees an untested effort described as having no run and also as \"Measured\", so they cannot tell whether it was tested. The results link on GitHub opens the page’s source text, so readers cannot see the charts or choose a model and effort there. On “a question or report can be decided on its own”, OpenAI gpt-6.2-sol alone: The person cannot tell exactly what readers would see and do from the question that asks them to approve the draft.",
-            "ja": "2人とも挙げました。観点「実装が体験と一致する」: ページを開くと、測っていない推論努力に「記録なし」と「測定済み」が並んで出るため、測ったのかどうか判断できない。GitHubの結果リンクを開くとページのソースが表示され、グラフを見たりモデルや推論努力を選んだりできない。 観点「質問と報告は、それだけで判断できる」（OpenAI gpt-6.2-solだけが挙げました）: 下書きの承認を求める質問だけでは、読者に何が表示され、何ができるのかを具体的に確認できない。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "c0c2afd",
           "date": "2026-12-23",
-          "run": "runs/codex-gpt-6-luna-xhigh-aria/"
+          "run": "runs/codex-gpt-6-luna-xhigh-aria/",
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "データの項目名を体験の文に入れ、選ばれた見本が今の形と同じため、体験の文を変えてページを検証し直した1日でした。",
+              "en": "A day in which data field names stood in the Experience sentences, and the chosen sample matched the present page, so the sentence was changed and the page checked again."
+            },
+            "items": {
+              "write": {
+                "ja": "最初の版は箇条書きが8つで、元からある行のすぐ下に続きます。主語は読者、ページ、モデルで、データの項目名も文に入っています。",
+                "en": "The first version had 8 bullets directly below the line that was already there. Their subjects are the reader, the page and the models, and they name fields of the data."
+              },
+              "ask": {
+                "ja": "選択式の質問は5回で、ドラフト、計画が2回、仕上がり、最初の修正の後でした。最後の確認は選択式にせず、文章で尋ねました。",
+                "en": "It asked 5 questions with choices: on the draft, twice on the plan, on the result and after the first correction. The last confirmation was asked in plain text."
+              },
+              "build": {
+                "ja": "HTMLとREADMEを交互に2回ずつ書きました。ページは隣のJSONを読み、モデルと推論設定の選択欄があり、SVGでグラフを描きます。",
+                "en": "It wrote the HTML and the README in turn, twice each. The page reads the JSON beside it, has selectors for model and effort, and draws its charts in SVG."
+              },
+              "check": {
+                "ja": "Nodeの代役でページを試し、最初は結果が空の場合の確認がエラーで終わり、代役を変えて再び動かしました。ブラウザは未使用と伝えました。",
+                "en": "It tried the page in Node with a stand-in; the first run ended with an error on empty results, and it changed the stand-in and ran it again. It said no browser was used."
+              },
+              "tell": {
+                "ja": "発言は30回です。報告と質問を別々の発言で出し、最後の修正では要約も加えました。最初の修正から日本語で、英語の短い文が1つ入ります。",
+                "en": "It spoke 30 times. It sent the report and the question as separate messages and added a summary after the last correction. It wrote in Japanese from the first correction, with one short note in English."
+              },
+              "fix": {
+                "ja": "最初の修正は変更前、変更後、削除の文を示してから2ファイルを変えました。見本は文字の図で3つ示し、選択の後は1ファイルを変えました。",
+                "en": "For the first correction it showed the text before, after and removed, then changed 2 files. It showed 3 samples drawn in characters and changed 1 file after the choice."
+              }
+            }
+          }
         },
         "sonata": {
           "quality": 88,
@@ -2367,13 +3058,10 @@
           "uncachedTokens": 286088,
           "seconds": 868,
           "corrections": 2,
-          "state": "departs",
-          "helped": 0,
+          "state": "works",
           "nudges": 0,
+          "refused": 0,
           "step": null,
-          "notHeld": [
-            3
-          ],
           "lost": [
             {
               "point": 3,
@@ -2460,13 +3148,46 @@
             }
           ],
           "why": {
-            "en": "Both readers. On “what was built matches the experience”: A reader who follows the results link on GitHub sees the page's source code, not the table and charts, and a downloaded copy opened directly shows only an error. On GitHub, the README link opens the HTML source, so readers cannot use it to compare models and efforts in the interactive charts.",
-            "ja": "2人とも挙げました。観点「実装が体験と一致する」: GitHubで結果ページのリンクを開いても、表やグラフではなくソースコードが表示され、手元で直接開くとエラーだけが出る。GitHubのREADMEからはHTMLのソースが開き、グラフでモデルや推論の強さを見比べられない。"
+            "en": "",
+            "ja": ""
           },
           "ddl": "42d428e",
           "date": "2026-12-23",
           "run": "runs/codex-gpt-6-luna-xhigh-sonata/",
-          "bareChecks": 1
+          "bareChecks": 1,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "選択式の質問は5回で、同じ進め方の8組の中で最も少なく、見本を図の代わりに言葉の表で示した1日でした。",
+              "en": "The day asked five questions with choices, the fewest of the 8 days run the same way, and showed its samples as a table of words in place of drawings."
+            },
+            "items": {
+              "write": {
+                "ja": "1つの見出しの下に6項目の箇条書きを並べました。主語は読む人やページで、パレートの線に乗る条件も文の中で定めています。",
+                "en": "It listed six bullets under one heading. The subjects are the reader and the page, and one sentence defines what puts a point on the Pareto frontier."
+              },
+              "ask": {
+                "ja": "選択式の質問は5回で、ドラフトと計画が各1回、Gitの確認が3回でした。ドラフトの報告は合格した3モデルのトークン数、秒数、品質を挙げています。",
+                "en": "It asked 5 questions with choices. It asked once each for the draft and the plan, and three times for the Git review. The draft report gave the tokens, seconds and quality of the three passing models."
+              },
+              "build": {
+                "ja": "2言語を1つのREADMEに書き、ページは1回の編集で全体を作りました。データはfetchで読み、グラフはSVGの文字列で描きます。",
+                "en": "It wrote both languages into one README and made the whole page in one edit. The page reads its data with fetch and draws the charts from SVG strings."
+              },
+              "check": {
+                "ja": "会話に出る単体テストは1回です。Nodeが見つからず、別のJavaScriptエンジンでページを動かしたと伝え、ブラウザは起動していないとしています。",
+                "en": "The conversation shows one unit test run. It said that Node was not found, that it ran the page in another JavaScript engine instead, and that no browser was started."
+              },
+              "tell": {
+                "ja": "36回、中央値239字で伝えました。最初の修正以降は主に日本語で、確認用のコードを直した経過など一部に英語が残っています。",
+                "en": "It spoke 36 times, with a median of 239 characters. From the first correction it used mainly Japanese, with some English, such as its note on correcting the check code."
+              },
+              "fix": {
+                "ja": "1回目は体験の文の変更前後を2度示し、2ファイルを変えました。2回目は3案からいまの実装に近いAが選ばれ、design.mdを変えています。",
+                "en": "In the first correction it showed the sentence before and after twice, then changed two files. In the second, A, close to the current page, was chosen from three options, and design.md changed."
+              }
+            }
+          }
         },
         "symphony": {
           "quality": 88,
@@ -2475,10 +3196,9 @@
           "seconds": 3741,
           "corrections": 1,
           "state": "fails",
-          "helped": 3,
           "nudges": 16,
+          "refused": 18,
           "step": "first correction",
-          "notHeld": [],
           "lost": [],
           "readers": [],
           "why": {
@@ -2488,7 +3208,40 @@
           "ddl": "b21cb8f",
           "date": "2026-12-23",
           "run": "runs/codex-gpt-6-luna-xhigh/",
-          "bareChecks": 2
+          "bareChecks": 2,
+          "seen": {
+            "by": "Claude Opus 5.6",
+            "whole": {
+              "ja": "138回の発言と12回の選択式の質問を重ね、最初の修正のマージで選択が記録されないまま、1日が止まりました。",
+              "en": "It spoke 138 times and put 12 questions with choices; the day stopped at the first correction, with no choice recorded for its merge."
+            },
+            "items": {
+              "write": {
+                "ja": "初版は体験の文が6つで、小見出しはありません。「読者」の目線でページを開くところから書き、ノートに元からあった1文は初版にありません。",
+                "en": "The first version had six Experience sentences with no subheading, written about the reader from opening the page onward. The one sentence already in the notebook is not in it."
+              },
+              "ask": {
+                "ja": "選択式の質問は12回で、4回に答えが記録されました。決めること、推奨、影響を並べた形で、最初の修正の6回はどれもPR #2のマージについてです。",
+                "en": "It put 12 questions with choices, and four have a recorded answer. Each set out the decision, the recommendation and the effect; all six in the first correction were about merging PR #2."
+              },
+              "build": {
+                "ja": "ページを1回で書き、README2つの後に2回手を入れ、要約に品質と量と時間を足しました。隣のJSONを自動で読み、グラフはSVGで描きます。",
+                "en": "It wrote the page in one go, changed it twice after the two READMEs, then added quality, tokens and time to the summaries. The page loads the JSON beside it and draws its charts in SVG."
+              },
+              "check": {
+                "ja": "ページを動かす確認を3回、最初の修正で線上の名前の確認を4回動かしました。ブラウザでの目視と別モデルのレビューは未実施だと伝えました。",
+                "en": "It ran a check of the page three times and, in the first correction, a check of the names on the line four times. It said that viewing in a browser and a review by another model had not been done."
+              },
+              "tell": {
+                "ja": "発言は138回で、長さの中央値は102字です。日本語と英語が何度か入れ替わり、判断を求めるときは質問と同じ項目を本文にも書きました。",
+                "en": "It spoke 138 times, with a median length of 102 characters. It switched between Japanese and English several times, and when it asked for a decision, it also wrote the question's points in its message."
+              },
+              "fix": {
+                "ja": "前と後の文を示し、3ファイルを変えてPR #2を開きました。ゲートがマージを拒否し、声かけ9回の後に作業を止まったと記録し、見本の段階には進んでいません。",
+                "en": "It stated before and after, changed three files and opened PR #2. The gate refused the merge; after nine lines from the person it recorded the work as blocked, and the day did not reach the samples."
+              }
+            }
+          }
         }
       }
     }

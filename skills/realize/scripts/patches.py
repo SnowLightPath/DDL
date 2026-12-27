@@ -10,6 +10,7 @@ import platform
 import re
 import stat
 import sys
+import time
 import tomllib
 
 # In isolated mode the interpreter does not add the script's own directory.
@@ -26,6 +27,19 @@ VERSION = r"[0-9][A-Za-z0-9.!+_-]{0,100}"
 PIN = re.compile(rf"({PY_NAME})(?:\[[\w, .-]+\])?\s*==\s*({VERSION})(?:\s+--hash=\S+)*")
 OTHER = ("Cargo.lock", "go.mod", "go.sum", "Gemfile.lock", "composer.lock", "pom.xml",
          "build.gradle", "pnpm-lock.yaml", "yarn.lock", "Pipfile.lock", "bun.lock", "pdm.lock", "setup.py")
+
+
+READ = ("package.json", "package-lock.json", "npm-shrinkwrap.json", ".python-version", "uv.lock", "poetry.lock",
+        "pyproject.toml")
+REQUIREMENTS = re.compile(r"requirements[\w.-]*\.txt", re.ASCII)
+
+
+UNREAD = "cannot read the project root"
+
+
+def names_versions(filename):
+    """Whether `inventory` has something to say of a file of this name: `/ice` looks for the folders that hold one."""
+    return filename in READ or filename in OTHER or bool(REQUIREMENTS.fullmatch(filename))
 
 
 def read(path):
@@ -120,7 +134,7 @@ def inventory(root):
     try:
         files = {entry.name for entry in root.iterdir()}
     except OSError:
-        return {}, ["cannot read the project root"]
+        return {}, [UNREAD]
     # npm ignores package-lock.json whenever a shrinkwrap is present.
     if "npm-shrinkwrap.json" in files:
         files.discard("package-lock.json")
@@ -142,7 +156,7 @@ def inventory(root):
             elif filename == ".python-version":
                 add("Python", filename, "CPython", read(root / filename).strip())
             elif (filename in ("uv.lock", "poetry.lock") or
-                  re.fullmatch(r"requirements[\w.-]*\.txt", filename, re.ASCII) or
+                  REQUIREMENTS.fullmatch(filename) or
                   filename == "pyproject.toml" and not files.intersection(("uv.lock", "poetry.lock"))):
                 if filename.startswith("requirements") and files.intersection(("pip.conf", "pip.ini")):
                     continue
@@ -180,15 +194,41 @@ def notices(eco, packages, records, gaps, index):
             gaps.add(f"{eco}: incomplete public record")
 
 
+def gate_call(feeds, gaps):
+    """The call of the person's own installed gate that fetches `feeds` outside the host's sandbox, but for those it did
+    not reach within the last hour; None when none is left, or no such gate is installed (`gaps` then says so). A
+    project's copy names the person's gate too: only that one is run outside."""
+    left = [feed for feed in sorted(feeds) if not tried_lately(ice_data.gate_folder() / (feed + ".tried"))]
+    if not left:
+        return None
+    folder = Path(os.path.abspath(__file__)).parents[3]  # .claude, .codex, or a project's .agents
+    gate = Path.home() / (".claude" if folder.name == ".claude" else ".codex") / "hooks" / "ddl_gate.py"
+    try:
+        fetches = gate.is_file() and "--feeds" in gate.with_name("ddl_ice.py").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        fetches = False
+    if not fetches:
+        gaps.update(f"{feed}: OSV was not reached, and no DDL installed for the person (`bin/install.sh`) can fetch it"
+                    for feed in left)
+        return None
+    return f'python3 "$HOME/{gate.relative_to(Path.home())}" ice --feeds {",".join(left)}'
+
+
+def tried_lately(path):
+    """Whether the gate noted at `path`, within the last hour, that it did not reach OSV either."""
+    return path.exists() and time.time() - path.stat().st_mtime < ice_data.FRESH
+
+
 def report(root, cache, offline=False):
     pins, missing = inventory(root)
     gaps = set(missing)
     grouped = defaultdict(lambda: defaultdict(list))
     for (eco, name, version), files in sorted(pins.items()):
         grouped[eco][name].append((version, files))
-    updates, feeds = [], {}
+    updates, feeds, closed = [], {}, []
     for eco, packages in grouped.items():
-        feed = ice_data.fetch(eco, cache, offline=offline, names=set(packages))
+        feed = ice_data.fetch(eco, cache, offline=offline, names=set(packages), given=ice_data.gate_folder())
+        closed += [] if feed.get("reached", True) else [eco]
         # A single publication can appear in several databases under different IDs.
         matched, index = {}, defaultdict(list)
         for item in notices(eco, packages, feed["records"], gaps, index):
@@ -199,6 +239,7 @@ def report(root, cache, offline=False):
             elif not other or item["id"] < other["id"]:
                 matched[key] = item
         feeds[eco] = {key: feed[key] for key in ("as_of", "source", "status", "reason")}
+        feeds[eco]["versions"] = sum(map(len, packages.values()))
         candidates = {}
         for item in matched.values():
             item["current"] = feed["status"] == "current"
@@ -221,16 +262,21 @@ def report(root, cache, offline=False):
             updates.append(item)
     updates.sort(key=lambda item: (item["status"] != "affected", not item["fixed"], item["ecosystem"],
                                    item["name"], item["version"], item["id"]))
-    return {"coverage": "Project root only. Check nested projects and unlisted formats separately.",
-            "inventory": len(pins), "feeds": feeds, "unverified": sorted(gaps), "notices": updates}
-
+    call = gate_call(closed, gaps)
+    result = {"coverage": "Project root only. Check nested projects and unlisted formats separately.",
+              "inventory": len(pins), "feeds": feeds, "unverified": sorted(gaps), "notices": updates}
+    return dict(result, gate_call=call) if call else result
 
 
 def card_index(path, repo, limit=1000):
-    """A full list includes closed Cards: a decline is also a decision."""
+    """The Cards of the file at `path`, as `tracked` tells them."""
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo or ""):
         raise ValueError
-    cards = json.loads(read(path))
+    return tracked(json.loads(read(path)), repo, limit)
+
+
+def tracked(cards, repo, limit=1000):
+    """The fixes each Card follows. A full list includes closed Cards: a decline is also a decision."""
     if not isinstance(cards, list) or not 1 <= limit <= 100000 or len(cards) >= limit:
         raise ValueError
     known = defaultdict(dict)
