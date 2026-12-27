@@ -1146,11 +1146,12 @@ class SetupTest(unittest.TestCase):
             self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
             return proc.stdout.strip()
 
-        def publish(version, key, listed, after="HEAD"):
+        def publish(version, key, listed, after="HEAD", end="\n"):
             run(published, "git", "reset", "-q", "--hard", after)
             (published / "version").write_text(version)
-            kind, public = (self.base / f"{listed}.pub").read_text().split()[:2]
-            (published / "bin/signers").write_text(f'# who signs\n* namespaces="git" {kind} {public}\n')
+            lines = ['* namespaces="git" {} {}\n'.format(*(self.base / f"{name}.pub").read_text().split()[:2])
+                     for name in listed.split()]
+            (published / "bin/signers").write_text("# who signs" + end + "".join(lines))
             (published / "bin/ddl_setup.py").write_text(  # an install that fails while a file `busy` lies beside it
                 "import pathlib, sys\nif pathlib.Path(__file__).with_name('busy').exists():\n    sys.exit(1)\n"
                 f"sys.path.insert(0, {str(ROOT / 'bin')!r})\nimport ddl_update\n"
@@ -1177,7 +1178,7 @@ class SetupTest(unittest.TestCase):
                     self.assertEqual((came, said), (None, "Stopped: this update does not carry the usual signature. "
                                                           "You stay on v1.\n"))
                     self.assertEqual((run(clone, "git", "rev-parse", "HEAD"), (clone / "version").read_text()), (installed, "v1"))
-            publish("v2", "usual", "usual", installed)
+            publish("v2", "usual", "usual another", installed)  # from here on either key signs
             words = mock.Mock(dry_run=False, claude=True, codex=True, project=None)
             busy = clone / "bin/busy"
             busy.touch()
@@ -1192,6 +1193,20 @@ class SetupTest(unittest.TestCase):
                 code, said = update()
                 self.assertEqual((code, said.partition(".")[0]), (0, "No newer version"))
                 self.assertNotIn("not installed", said)
+                publish("v3", "another", "usual another")
+                self.assertEqual((update()[0], (clone / "version").read_text()), (0, "v3"))
+            # A clone that skipped the version that listed a new key: each version is held against the list before it.
+            # After a lone carriage return the new key still stands in the comment, for ssh-keygen as for a reader.
+            for first, end, taken in (("another", "\n", False), ("", "\n", False), ("usual", "\r", False), ("usual", "\n", True)):
+                with self.subTest(first=first, end=end):
+                    run(clone, "git", "reset", "-q", "--hard", installed)
+                    publish("v2", first, "another usual", installed, end)
+                    tip = publish("v3", "another", "another")
+                    came, said = self.in_home(ddl_setup.updates.take_in, clone, "v1", ["claude", "codex"])
+                    self.assertEqual((came, said), (True, "") if taken else (
+                        None, "Stopped: this update does not carry the usual signature. You stay on v1.\n"))
+                    self.assertEqual((run(clone, "git", "rev-parse", "HEAD"), (clone / "version").read_text()),
+                                     (tip, "v3") if taken else (installed, "v1"))
             # An install notes by itself, also after a `git pull`, for which host it did not end; an uninstall forgets the host.
             left = lambda **words: self.in_home(ddl_setup.updates.unfinished, clone, **words)[0]
             hooks = self.codex_file("hooks.json", "{")

@@ -37,13 +37,15 @@ PLACES = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin"
 
 # The files the sandbox settings hide (hosts/claude/ice.json, denyRead): the same list, for what runs beside a sign-in.
 HIDDEN = (".ssh", ".aws", ".azure", ".gnupg", ".config/gcloud", ".config/gh/hosts.yml", ".config/git/credentials",
-          ".git-credentials", ".docker/config.json", ".kube/config", ".netrc", ".npmrc", ".pypirc", ".claude.json",
-          ".claude/.credentials.json", ".codex/auth.json", "Library/Keychains", ".env", ".env.local")
+          ".config/ddl/signing/ddl-release-passphrase", ".git-credentials", ".docker/config.json", ".kube/config", ".netrc",
+          ".npmrc", ".pypirc", ".claude.json", ".claude/.credentials.json", ".codex/auth.json", "Library/Keychains", ".env",
+          ".env.local")
 SECRET_NAME = re.compile(r"/\.env(\.local)?$")
 
 # Who reads which of them to sign in; nobody else does, also in the boxes of `gh` and of the gate.
 SIGNS_IN = {".ssh": ("/usr/bin/ssh", "ssh"), ".config/gh/hosts.yml": ("gh",), ".netrc": ("git-remote-https", "git-remote-http"),
             ".config/git/credentials": ("git-credential-store",), ".git-credentials": ("git-credential-store",),
+            ".config/ddl/signing/ddl-release-passphrase": ("/usr/bin/ssh-keygen",),  # git starts it to sign an update of DDL
             "Library/Keychains": ("git-credential-osxkeychain", "git-credential-manager", "security", "/usr/bin/ssh", "ssh", "gh",
                                   "git-remote-https")}
 # Files of a project that a host or an editor starts programs from; a pull request's agents and skills may, too.

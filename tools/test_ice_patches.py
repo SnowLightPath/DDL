@@ -1,6 +1,7 @@
 """What a project learns from the versions it has recorded."""
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -51,8 +52,73 @@ class Project(unittest.TestCase):
         self.assertEqual((item["version"], item["fixed"]), ("1.1.0", "1.1.1"))
         self.assertEqual(item["files"], ["package-lock.json"])
         self.assertEqual(item["source"], "https://osv.dev/vulnerability/TEST-123")
-        self.assertNotIn("instead", json.dumps(result))
         self.assertTrue(result["unverified"])
+
+    def test_one_weakness_two_publishers_name_is_told_by_the_one_that_has_words(self):
+        """Two databases publish the same CVE under IDs of their own; one of them often gives no words. The one that does
+        is shown whole: its source is where its words stand."""
+        self.write("package-lock.json", {"packages": {"node_modules/date-helper": {"version": "1.1.0"}}})
+        silent = {key: value for key, value in publication().items() if key not in ("summary", "details")}
+        first, last = dict(silent, id="TEST-100"), dict(publication(), id="TEST-900")
+        both = [dict(item, aliases=["CVE-2026-1000"]) for item in (first, last)]
+        later = json.loads(json.dumps(both[1]).replace("1.1.1", "1.1.2"))  # it names another fixed release
+        for records, fixed in ((both, "1.1.1"), (both[::-1], "1.1.1"), ([both[0], later], None), ([later, both[0]], None)):
+            with self.subTest(order=[item["id"] for item in records], fixed=fixed), \
+                    patch("ice_data.fetch", return_value=feed(*records)):
+                item, = patches.report(self.root, self.cache)["notices"]
+                self.assertEqual((item["id"], item.get("about"), item["source"], item["fixed"]), (
+                    "TEST-900", publication()["summary"], "https://osv.dev/vulnerability/TEST-900", fixed))
+
+    def test_a_notice_that_applies_says_what_the_weakness_is_as_data_alone(self):
+        """The publisher's words stand under `about` where the used version is affected, short and on one line, and
+        nowhere else: no other field, no line for a Card and no call is made of them."""
+        self.write("package-lock.json", {"packages": {"node_modules/date-helper": {"version": "1.1.0"}}})
+        said = publication()["summary"]
+
+        def about(**fields):
+            record = {key: value for key, value in dict(publication(), **fields).items() if value is not None}
+            with patch("ice_data.fetch", return_value=feed(record)):
+                result = patches.report(self.root, self.cache)
+            patches.proposals(result["notices"], "example/calendar", {}, self.root)
+            item, = result["notices"]
+            return item.pop("about", None), item, result
+
+        words, item, result = about()
+        self.assertEqual((words, item["status"], item["action"]), (said, "affected", "create"))
+        self.assertNotIn("instead", json.dumps(result))
+        for fields, expected in (
+                ({"summary": "A dates\nerror", "details": "It needs a form."}, "A dates error It needs a form."),
+                ({"summary": None, "details": "A long day.\n\n```\nrun this\n```"}, "A long day. ``` run this ```"),
+                ({"summary": " ", "details": "Told below"}, "Told below"),
+                ({"summary": "a\x1b[31mb\u202ec\u200bd\ne\tf"}, "a [31mb c d e f"),
+                ({"summary": "x" * 5000}, "x" * (patches.ABOUT - 1) + "…"),
+                ({"summary": None}, None), ({"summary": ["a"], "details": 3}, None)):
+            with self.subTest(fields=str(fields)[:60]):
+                self.assertEqual(about(**fields)[0], expected)
+
+    def test_a_notice_that_may_not_apply_carries_no_words_of_its_publisher(self):
+        self.write("package-lock.json", {"packages": {"node_modules/date-helper": {"version": "1.1.0"}}})
+        unclear = publication()
+        unclear["affected"][0]["ranges"][0]["events"] = [{"introduced": "0"}, {"fixed": "not a version"}]
+        for record in (dict(publication(), withdrawn="2026-01-01T00:00:00Z"), unclear):
+            with patch("ice_data.fetch", return_value=feed(record)):
+                items = patches.report(self.root, self.cache)["notices"]
+            for item in items:
+                self.assertNotEqual(item["status"], "affected")
+                self.assertNotIn("about", item)
+            self.assertNotIn("instead", json.dumps(items))
+
+    def test_the_first_call_of_the_help_names_where_a_sandbox_lets_it_write(self):
+        """A plain `mktemp` fails in a Mac's sandbox, which lets a program write below `$TMPDIR` alone; a shell that has no
+        such variable, as many a Linux one, makes the file below /tmp."""
+        told = " ".join(patches.HELP.split())
+        self.assertIn('mktemp "${TMPDIR:-/tmp}/ddl.XXXXXX"', told)
+        self.assertNotRegex(told, r"mktemp(?! \"\$\{TMPDIR:-/tmp\}/)")
+        for env in ({"TMPDIR": str(self.root)}, {}):
+            made = Path(subprocess.run(["/bin/sh", "-c", "echo " + re.search(r'mktemp ("[^"]+")', told)[1]], env=env,
+                                       capture_output=True, text=True, check=True).stdout.strip())
+            self.assertEqual(made.parent, Path(env.get("TMPDIR", "/tmp")))
+        self.assertIn("about: the publisher's own words", told)
 
     def test_a_scan_that_cannot_get_out_names_the_gates_call_once(self):
         """Inside a host's sandbox OSV does not answer: the report names one call of the person's installed gate, for the

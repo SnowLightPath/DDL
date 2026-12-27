@@ -1,9 +1,16 @@
 """Updates of this clone of DDL (bin/update.sh): only what a key of bin/signers signed comes in, and only on top of the
 installed version.
 
+bin/update.sh checks every version since the installed one, in the order they were published: the first against the
+list the installed version holds, each next one against the list of the version before it. So a clone that skipped the
+version that brought a new key still takes in what that key signed. One version without such a signature refuses them all,
+and so does one with two parents: a published version is one commit on the one before. A version whose list holds no key
+ends the checking, as the installed list checks nothing when it holds none.
+
 Git itself does the check. Install sets two values in the clone's own configuration, so that `git pull` refuses an
 update before any file of it is there: `branch.main.mergeOptions` (`--ff-only --verify-signatures`) and
-`gpg.ssh.allowedSignersFile`, the list this version holds. An update brings the next list only once it is taken in.
+`gpg.ssh.allowedSignersFile`, the list the installed version holds. `git pull` checks the newest version alone, against
+that list: past a change of keys, only bin/update.sh goes on.
 Nothing is set while bin/signers holds no key, nor in the private source, whose commits others sign. A value the person
 set stays. The first clone checks nothing, and neither does a version from before the list."""
 
@@ -12,6 +19,8 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 
 SIGNERS = "bin/signers"
 OPTIONS = "branch.main.mergeOptions"
@@ -19,9 +28,11 @@ LIST = "gpg.ssh.allowedSignersFile"
 UNFINISHED = "ddl-update"  # in the clone's Git folder: the hosts whose install began, or waits, and did not end yet
 
 
-def git(root, *args):
+def git(root, *args, text=True):
+    """No stand-in the clone holds for a commit (`refs/replace`) is read: what is checked is what comes in."""
     return subprocess.run(["git", "-C", str(root), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+                          stderr=subprocess.PIPE, env=dict(os.environ, GIT_NO_REPLACE_OBJECTS="1"),
+                          **{"encoding": "utf-8", "errors": "replace"} if text else {})
 
 
 def is_source(root):
@@ -29,12 +40,15 @@ def is_source(root):
     return (root / ".public-edition").exists()
 
 
-def lists_a_key(root):
+def holds_a_key(data):
+    return any(line.strip() and not line.lstrip().startswith(b"#") for line in data.splitlines())
+
+
+def lists_a_key(signers):
     try:
-        lines = (root / SIGNERS).read_text(encoding="utf-8").splitlines()
+        return holds_a_key(signers.read_bytes())
     except OSError:
         return False
-    return any(line.strip() and not line.lstrip().startswith("#") for line in lines)
 
 
 def settings(root):
@@ -43,7 +57,7 @@ def settings(root):
 
 def guard(root, action, report):
     """Set, check or take out the two values. Install renews the path of a clone that was moved."""
-    if not (root / ".git").exists() or action != "uninstall" and (is_source(root) or not lists_a_key(root)):
+    if not (root / ".git").exists() or action != "uninstall" and (is_source(root) or not lists_a_key(root / SIGNERS)):
         return
     for name, value in settings(root).items():
         have = git(root, "config", "--local", "--get-all", name).stdout.splitlines()
@@ -65,12 +79,47 @@ def guard(root, action, report):
             (report.good if done else report.fail)(f"{name}: `git pull` takes in signed updates only")
 
 
-def signed(root, commit):
-    """Whether a key of the installed list signed `commit`. Only an SSH signature counts: GitHub puts one of another form
+def signed(root, commit, signers):
+    """Whether a key of the list `signers` signed `commit`. Only an SSH signature counts: GitHub puts one of another form
     on what anybody with a token makes there, and a person's own keyring may know that one."""
     header = git(root, "cat-file", "commit", commit).stdout.partition("\n\n")[0]
     return "\ngpgsig -----BEGIN SSH SIGNATURE-----\n" in header and not git(
-        root, "-c", f"{LIST}={root / SIGNERS}", "-c", "gpg.minTrustLevel=fully", "verify-commit", commit).returncode
+        root, "-c", f"{LIST}={signers}", "-c", "gpg.minTrustLevel=fully", "verify-commit", commit).returncode
+
+
+def all_signed(root, tip):
+    """Whether each version after the installed one, up to `tip`, is signed by a key of the list the version before it
+    holds. The versions must follow one another from the installed one, one parent each, as published versions do: what a
+    merge brings beside them nobody would have checked. A list without a key ends the checking there, as the installed
+    one checks nothing when it holds none; a list that is no plain file is not trusted."""
+    signers = root / SIGNERS
+    if not lists_a_key(signers):
+        return True
+    before = git(root, "rev-parse", "--verify", "HEAD^{commit}").stdout.strip()
+    versions = [line.split() for line in git(root, "rev-list", "--topo-order", "--reverse", "--parents",
+                                             f"HEAD..{tip}").stdout.splitlines()]
+    for version, *parents in versions:
+        if not before or parents != [before]:
+            return False
+        before = version
+    if before != tip:  # Git could not list them: nothing was checked
+        return False
+    with tempfile.TemporaryDirectory() as beside:  # outside the clone, whose files stay as they are
+        for version, _ in versions:
+            if not signed(root, version, signers):
+                return False
+            entry = git(root, "ls-tree", version, "--", SIGNERS)
+            found = entry.stdout.split()
+            if entry.returncode or found and (found[0] not in ("100644", "100755") or found[1] != "blob"):
+                return False
+            held = git(root, "cat-file", "blob", found[2], text=False) if found else None
+            if held is not None and held.returncode:
+                return False
+            if held is None or not holds_a_key(held.stdout):
+                return True
+            signers = Path(beside) / version
+            signers.write_bytes(held.stdout)  # as Git holds it: another line end could make a key of a comment
+    return True
 
 
 def can_check(root):
@@ -105,7 +154,12 @@ def say(japanese, english):
 def take_in(root, version, hosts):
     """Fetch the published version and take it in. True with a new one, or when the last one's install for one of `hosts`
     stopped half way (`unfinished`); False when there is none, None when refused.
-    What runs here is the installed version: nothing of the update is started, or even written, before the check."""
+    What runs here is the installed version: before every check has passed nothing of the update is started and no
+    file of this clone changes (what Git fetched lies in its own folder)."""
+    def unsigned():
+        say(f"止めました: この更新には、いつもの署名がありません。いまの版（{version}）のまま動いています。",
+            f"Stopped: this update does not carry the usual signature. You stay on {version}.")
+
     if is_source(root):
         say("ここはDDLの正本なので、公開版からは更新しません。", "This is DDL's source, which takes no published update.")
         return None
@@ -127,17 +181,19 @@ def take_in(root, version, hosts):
             return True
         say(f"新しい版はありません。いまの版（{version}）のまま動いています。", f"No newer version. You stay on {version}.")
         return False
-    if lists_a_key(root) and not can_check(root):
+    if lists_a_key(root / SIGNERS) and not can_check(root):
         say(f"更新していません: 署名を確かめるには、Git 2.34以降とssh-keygenが要ります。いまの版（{version}）のまま動いています。",
             f"Not updated: checking the signature takes Git 2.34 or later and ssh-keygen. You stay on {version}.")
         return None
-    if lists_a_key(root) and not signed(root, tip):
-        say(f"止めました: この更新には、いつもの署名がありません。いまの版（{version}）のまま動いています。",
-            f"Stopped: this update does not carry the usual signature. You stay on {version}.")
-        return None
     if git(root, "merge-base", "--is-ancestor", "HEAD", tip).returncode:
-        say(f"止めました: この更新は、いまの版（{version}）の続きではありません。いまの版のまま動いています。",
-            f"Stopped: this update does not continue {version}. You stay on it.")
+        if lists_a_key(root / SIGNERS) and not signed(root, tip, root / SIGNERS):  # the words it always had for this
+            unsigned()
+        else:
+            say(f"止めました: この更新は、いまの版（{version}）の続きではありません。いまの版のまま動いています。",
+                f"Stopped: this update does not continue {version}. You stay on it.")
+        return None
+    if not all_signed(root, tip):
+        unsigned()
         return None
     done = git(root, "merge", "--quiet", "--ff-only", "--no-verify-signatures", tip)
     if done.returncode:

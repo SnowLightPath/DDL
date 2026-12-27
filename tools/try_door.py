@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 CODE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 TREE = os.path.realpath(sys.argv[1]) if sys.argv[1:] else CODE
@@ -30,7 +31,7 @@ def git(*words, cwd=repo):
 def typed(line, cwd, project, **more):
     """The line as the hook would hand it over, through this tree's door: (exit code, what it printed)."""
     apart = core.linked_tree(cwd)
-    takes, others, alone, local = core.door_line(door, line, apart, cwd)
+    takes, others, alone, local = core.door_line(door, line, apart, cwd, None, RECORD)
     if not takes and not local:
         return None, "the gate would not hand this line over"
     kept = {name: os.environ.get(name) for name in more}
@@ -41,7 +42,8 @@ def typed(line, cwd, project, **more):
     finally:
         for name, value in kept.items():
             os.environ.pop(name) if value is None else os.environ.update({name: value})
-    shut = "(version 1)(allow default)(deny file-write* (subpath \"{}/.git/worktrees\"))".format(project)  # as Claude's sandbox does
+    # As Claude's sandbox does: the folders of the linked work trees, and the whole of a `.git` that came after its start.
+    shut = "(version 1)(allow default)(deny file-write* (subpath \"{}/.git{}\"))".format(project, "" if project == later else "/worktrees")
     done = subprocess.run([*(["/usr/bin/sandbox-exec", "-p", shut] if local else []), "/bin/zsh", "-c", call], cwd=cwd,
                           capture_output=True, text=True, timeout=180)
     return done.returncode, (done.stdout + done.stderr).strip()
@@ -55,6 +57,14 @@ git("worktree", "add", "-q", "-b", "card/1", ".ddl/trees/card-1")
 git("worktree", "add", "-q", "-b", "card/2", ".ddl/trees/card-2")
 git("commit", "-q", "--allow-empty", "-m", "on main")
 card = repo + "/.ddl/trees/card-1"
+RECORD, later = repo + "/record.jsonl", repo + "/later"  # a conversation's record, and a repository made after it began
+open(RECORD, "w", encoding="utf-8").close()
+time.sleep(0.1)
+git("init", "-q", "-b", "main", later)
+git("config", "user.name", "f", cwd=later)
+git("config", "user.email", "f@example.invalid", cwd=later)
+with open(later + "/CLAUDE.md", "w", encoding="utf-8") as fh:
+    fh.write("\u2192 DDL-PROTOCOL\n")  # as /ddl leaves it before the first commit
 os.mkdir(repo + "/hooks-try")
 with open(repo + "/.env", "w", encoding="utf-8") as fh:
     fh.write("MADE_UP=1\n")
@@ -87,6 +97,8 @@ told = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "credential.https://example
 tries = (  # what it shows, the line, where, the project, what the shell is told, whether it should end well, a word it prints
     ("a commit in a Card's work tree", "echo a > a.txt && git add -A && git commit -q -m second && git log --oneline -1", card, repo, {}, True, "second"),
     ("a merge there, from the main work tree", "cd .ddl/trees/card-1 && git merge --no-ff -q -m third main && git log --oneline -1", repo, repo, {}, True, "third"),
+    ("the first commit of a repository made in the conversation", "echo a > a.txt && git add -A && git commit -q -m opening && git log "
+     "--oneline -1", later, later, {}, True, "opening"),
     ("the Git folder of DDL's own Card tree", "git update-index -q --refresh && echo written", TREE, MAIN, {}, True, "written"),
     ("python beside a commit", "python3 -c 'print(6*7)' && git add -A", card, repo, {}, True, "42"),
     ("a git hook there has no network, no sign-in file, and leaves settings alone", "git -c core.hooksPath=../../../hooks-try commit -q "

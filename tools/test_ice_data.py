@@ -1,5 +1,6 @@
 """Exercise the public feed boundary without network access."""
 
+import errno
 from io import BytesIO
 import json
 from pathlib import Path
@@ -95,6 +96,24 @@ class FeedTests(unittest.TestCase):
         given.chmod(0o755)  # not the folder the gate made
         with patch.object(ice_data, "_now", return_value="2026-12-27T00:30:00Z"):
             self.assertNotEqual(self.fetch(given=given)["as_of"], "2026-12-27T00:00:00Z")
+
+    def test_a_cache_the_sandbox_closes_leaves_the_feed_to_the_gate(self):
+        """Nothing was asked of OSV where the snapshot has no place to be kept, so the gate can still fetch it; what it
+        fetched is then read, with the cache as closed as before."""
+        self.cache.mkdir(mode=0o500)
+        self.addCleanup(self.cache.chmod, 0o700)
+        self.assertEqual(self.fetch()["reached"], False)
+        self.open.assert_not_called()
+        for number in (errno.EPERM, errno.EACCES, errno.EROFS):  # Seatbelt, a mode, a read-only mount
+            with patch.object(ice_data.Path, "mkdir", side_effect=OSError(number, "closed")):
+                self.assertEqual(self.fetch()["reached"], False)
+                self.assertEqual(self.fetch(offline=True)["reached"], True)  # nobody wanted it fetched
+        with patch.object(ice_data.Path, "mkdir", side_effect=OSError(errno.ENOSPC, "full")):
+            self.assertEqual(self.fetch()["reached"], True)
+        given = self.cache.parent / "store" / "osv"
+        self.assertEqual(ice_data.fetch("npm", given)["status"], "current")
+        feed = self.fetch(given=given)
+        self.assertEqual((feed["status"], feed["reached"], feed["records"]), ("current", True, [advisory()]))
 
     def test_cpython_release_tags_only_from_upstream(self):
         def git(repo):

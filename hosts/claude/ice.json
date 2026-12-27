@@ -19,6 +19,7 @@
         "~/.config/gcloud",
         "~/.config/gh/hosts.yml",
         "~/.config/git/credentials",
+        "~/.config/ddl/signing/ddl-release-passphrase",
         "~/.git-credentials",
         "~/.docker/config.json",
         "~/.kube/config",

@@ -29,7 +29,7 @@ KEYS = (  # what is hidden from a program the agent starts (hosts/claude/ice.jso
     ("github", ("~/.config/gh/hosts.yml", "~/.config/git/credentials", "~/.git-credentials")),
     ("ai", ("~/.claude/.credentials.json", "~/.claude.json", "~/.codex/auth.json")),
     ("api", ("~/.env", "~/.env.local")),
-    ("ssh", ("~/.ssh/*",)),
+    ("ssh", ("~/.ssh/*", "~/.config/ddl/signing/ddl-release-passphrase")),
     ("keychain", ("~/Library/Keychains/*.keychain-db",)),
     ("cloud", ("~/.aws/credentials", "~/.azure/*", "~/.config/gcloud/credentials.db", "~/.kube/config")),
     ("registry", ("~/.npmrc", "~/.pypirc", "~/.netrc", "~/.docker/config.json")))
@@ -56,6 +56,10 @@ TEXT = {
         "update": "DDLの更新", "checked": "入っている版が、動かす前に署名を確かめます",
         "unchecked": "署名を確かめていません（{}）", "no-key": "この版には、署名する人の一覧がまだありません",
         "source": "ここはDDLの正本なので、公開版の更新は受け取りません", "unset": "DDLを入れ直すと効きます",
+        "sign": "署名する鍵: {}本（{}）", "sign-finger": "指で開くもの: {}", "sign-phrase": "パスフレーズで開くもの: {}",
+        "sign-last": "この鍵を失うと、更新に署名する手段が残りません",
+        "sign-copied": "一覧の鍵は、どれか1本だけで更新に署名できます。パスフレーズの鍵はコピーできるファイルで、その守りが効くかは未確認です",
+        "sign-wait": "このマシンのパスフレーズの鍵は、まだ一覧に無いので、更新の署名には使えません",
         "tries": "Black ICEが本物で試した記録", "keys": "手元の鍵（{}）", "updates": "DDLの更新", "app": "作ったアプリ",
         "target": "照合したDDLの版", "stamp": "版の印", "no-version": "版は不明",
         "keys-files": "鍵を扱うファイルの照合（サンドボックスの設定は別に確認してください）",
@@ -124,6 +128,11 @@ TEXT = {
         "checked": "the installed version checks the signature before anything of one runs",
         "unchecked": "the signature is not checked ({})", "no-key": "this version lists nobody who signs yet",
         "source": "this is DDL's source, which takes no published update", "unset": "reinstalling DDL sets it",
+        "sign": "keys that sign: {} ({})", "sign-finger": "opened by the finger: {}", "sign-phrase": "opened by a passphrase: {}",
+        "sign-last": "losing this key leaves no way to sign an update",
+        "sign-copied": "any one listed key can sign an update alone. The passphrase key is a file that can be copied; "
+                       "whether its protection holds is not checked yet",
+        "sign-wait": "this machine's passphrase key is not in the list yet, so it cannot sign an update",
         "tries": "What Black ICE tried on the real thing", "keys": "Keys on this machine ({})", "updates": "DDL's updates",
         "app": "The app built here", "never": "not tried yet", "stopped": "stopped. {answered} {went_on}",
         "fixes": "Fixes not yet in", "fixes-none": "none found among the {} compared",
@@ -376,6 +385,44 @@ def revision(gate, root):
     return None
 
 
+SIGNER = re.compile(r"(?:^|\s)((?:sk-)?(?:ssh|ecdsa)-\S+)\s+(AAAA[\w+/=]+)")
+
+
+def signer_lines(root):
+    """The lines of the list of who signs DDL's updates, without its comments; none where it cannot be read."""
+    try:
+        with open(os.path.join(root, "bin", "signers"), encoding="utf-8") as fh:
+            return [line.strip() for line in fh if line.strip() and not line.lstrip().startswith("#")]
+    except (OSError, UnicodeError):
+        return []
+
+
+def signing(root, language):
+    """How many keys sign DDL's updates and how each opens, by the public halves alone: an `sk-` key needs the finger,
+    an ordinary one is a file that a passphrase opens."""
+    said = TEXT[language]
+    keys = {found[2]: found[1] for found in map(SIGNER.search, signer_lines(root) if root else ()) if found}
+    if not keys:
+        return []
+    finger = sum(kind.startswith("sk-") for kind in keys.values())
+    phrase = len(keys) - finger
+    ways = [said[name].format(n) for name, n in (("sign-finger", finger), ("sign-phrase", phrase)) if n]
+    lines = [said["sign"].format(len(keys), said["comma"].join(ways))]
+    if phrase:
+        lines.append(said["sign-copied"])
+    if len(keys) == 1:
+        lines.append(said["sign-last"])
+    try:  # only DDL's source has this file, and it names a passphrase key only where one is used
+        with open(os.path.join(root, ".public-edition", "edition.json"), encoding="utf-8") as fh:
+            public = os.path.expanduser(json.load(fh)["passphrase_key"]) + ".pub"
+        with open(public, encoding="utf-8") as fh:
+            if fh.read().split()[1] not in keys:
+                lines.append(said["sign-wait"])
+    except (OSError, ValueError, LookupError, TypeError):
+        pass
+    return lines
+
+
 def updates(gate, root=None):
     """(whether the installed version checks an update's signature, the word that says why not, what it goes by)."""
     root = root or ddl_root(__file__)
@@ -383,11 +430,7 @@ def updates(gate, root=None):
         return False, "inside", ""
     if os.path.exists(os.path.join(root, ".public-edition")):
         return False, "source", ""
-    try:
-        with open(os.path.join(root, "bin", "signers"), encoding="utf-8") as fh:
-            signers = [line.strip() for line in fh if line.strip() and not line.lstrip().startswith("#")]
-    except (OSError, UnicodeError):
-        signers = []
+    signers = signer_lines(root)
     if not signers:
         return False, "no-key", ""
     try:
@@ -771,10 +814,11 @@ def listing(gate, top, folder, host, repository, language):
            if scopes and scope in re.split(r",\s*", scopes[1])]
     lines.append(row(said["token"], said["comma"].join(can) or said["fine" if answer else "silent"]))
     on, why, _ = updates(gate)
+    root = ddl_root(__file__)
     lines.append(row(said["update"], update_status(said, on, why)))
+    lines += [row("", text) for text in signing(root, language)]
     kept, partial = read_records(folder)
     saved = reports(folder)
-    root = ddl_root(__file__)
     commit = revision(gate, root)
     lines += ["", row(said["target"], commit or version_stamp(Path(__file__).resolve().parent) or said["no-version"])]
     for part in PARTS:

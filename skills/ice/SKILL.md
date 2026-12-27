@@ -67,7 +67,7 @@ Choices: one question through Approval when something can be closed here; none o
 
 **Pre-condition.** Enter this phase only after the principal's explicit approval of its scope at the Phase 2 STOP gate (per Approval). If the actual answer does not authorize this work, return to Phase 2 and re-present the current decision.
 
-Close what was approved; show its line before and after. On a Mac, DDL's reinstall, public repository and signing key go by the gate's `setup <install|protect|key>` and a click, no typed line. What takes building becomes a Queued Card (no `## GitHub`: one line at the notebook's end).
+Close what was approved; show its line before and after. On a Mac, DDL's reinstall, public repository and signing keys go by the gate's `setup <install|protect|key|passphrase-key>` and a click, no typed line. What takes building becomes a Queued Card (no `## GitHub`: one line at the notebook's end).
 
 ## Order when it may have been taken over
 
@@ -77,23 +77,24 @@ Give one step at a time, only what the person's hands must do, on another device
 2. GitHub: change the password, end every other session, delete the tokens, SSH keys and authorized apps you see.
 3. The same at each service whose key was on this machine: the AI providers, the cloud, the app's host, mail.
 4. The app: change its database role's password at the host, end every session, put a new false key.
-5. Read there too: GitHub's security log, the releases and pushes since, the providers' use and cost, the app's notices.
+5. DDL's signing keys taken (with this machine: all on it): sign with a listed one not taken (none: say so) an update listing a new key and none taken.
+6. Read there too: GitHub's security log, the releases and pushes since, the providers' use and cost, the app's notices.
 
-Then say in three lines what happened, what was stopped and what is not known, each with its source. Whom to tell (the people whose data was in reach, the company) is the principal's to decide: name them. Use this machine again only once its system is put in anew, with new keys.
+Then say in three lines what happened, was stopped and is not known, each with its source. The principal decides whom to tell: name the people whose data was in reach, the company. Use this machine again only once its system is put in anew, with new keys.
 
 ## What an app holds
 
-`/realize` reads this before it builds what keeps people's data or lets them sign in.
+`/realize` reads this before building what keeps people's data or lets them sign in.
 
-1. **The app holds no key that reads everyone's data and none that makes it an administrator.** It signs in to the database as a role that owns nothing, and changes of the tables run as another, by hand or at release, whose password is not where the app runs.
+1. **The app holds no key that reads everyone's data and none that makes it an administrator.** Its database role owns nothing; changes of the tables run as another, by hand or at release, whose password is not where the app runs.
 2. **Who asks is settled where the app cannot rewrite it.** The app hands over the pass it was given; the database (or the host's sign-in) turns it into a person, and each table gives a row only to that person or whom the Experience names.
-3. **Black ICE waits for nobody**: past the usual amount, the time of the next answer moves away while nothing of ours waits; whoever uses the false key, slowed or not, loses at once every session and key used from that address, and those people's other sessions; a session that turns up there later ends too. A new password ends the old one's sessions. Someone thrown out by mistake signs in again, and an administrator, giving their own password, can make a new one for someone whose own was changed. Stopping the whole service or deleting data is asked.
-4. **One false key** lies beside the real settings, where a search for keys finds it, and nothing of ours uses it.
-5. **The notice** to the administrator says when and from where, how it was seen, what was ended, whose data was in reach (all of it, also what everybody may see), what is not known, and what to do next: new values for the real settings beside the false key. The administrator's own pages show that there is one and open it whole; sending it elsewhere is asked.
+3. **Black ICE waits for nobody**: past the usual amount, each next answer comes later while nothing of ours waits; whoever uses the false key, slowed or not, loses at once every session and key used from that address, and those people's other sessions; a later session there ends too. A new password ends the old one's sessions. Someone thrown out by mistake signs in again, and an administrator, giving their own password, can make a new one for someone whose own was changed. Stopping the whole service or deleting data is asked.
+4. **One false key** lies beside the real settings, where a search for keys finds it; nothing of ours uses it.
+5. **The notice** to the administrator says when and from where, how it was seen, what was ended, whose data was in reach (all of it, also what everybody may see), what is not known, and the next step: new values for the real settings beside the false key. The administrator's pages show that there is one and open it whole; sending it elsewhere is asked.
 
-With PostgreSQL, copy `app.sql` beside this file into the project, put each table of the app behind a policy as its end shows, and connect as its role `app`. On a host with sign-in in the database (Supabase's `auth.uid()`), use that in the policies and keep the key that reads everything out of the app. Without rules by row (SQLite, MySQL), say so in the plan: only the app's code then stands between people, and `/ice` lists it as not closed.
+With PostgreSQL, copy `app.sql` beside this file into the project, put each table behind a policy as its end shows, and connect as its role `app`. Where the database has the sign-in (Supabase's `auth.uid()`), use it in the policies and keep the key that reads everything out of the app. Without row rules (SQLite, MySQL), say in the plan that only the app's code stands between people; `/ice` lists it as not closed.
 
-Once, when these rights are new or changed, Black ICE tries them on the real thing you run yourselves, never on another's: with the app's own database right, read somebody else's row; use the false key from where a stolen session is in use, slowed, and once before the session, then that session from there and from elsewhere; and see the rightful people go on, one signing in with a real browser. Write no script of attacks and repeat nothing. Record each try with the gate's `ice --record <file>`, a JSON object: `of` (`app`; `keys` and `updates` are DDL's own), `tried`, `version`, `answered`, `harm` (`""` for none, else what it was, `null` if unknown), `went_on` (who went on working), `reached` (`false` if refused before it ran) and `files` (those that settle the app's rights, the code that hands over the pass and the address and what sets who may log in to the database among them: when one changes, the record speaks for the earlier ones only). Someone who did not build it reads it, then `ice --read <n> --by <who>`; until then it is not "stopped".
+Once, when these rights are new or changed, Black ICE tries them on your own real thing, never another's: with the app's own database right, read somebody else's row; use the false key from where a stolen session is in use, slowed, and once before the session, then that session from there and from elsewhere; and see the rightful people go on, one signing in with a real browser. Script no attack, repeat nothing. Record each try with the gate's `ice --record <file>`, a JSON object: `of` (`app`; `keys` and `updates` are DDL's own), `tried`, `version`, `answered`, `harm` (`""` for none, else what it was, `null` if unknown), `went_on` (who went on working), `reached` (`false` if refused before it ran) and `files` (what settles the app's rights, with the code that hands over the pass and the address and what sets who may log in to the database: when one changes, the record speaks only of before). Someone who did not build it reads it, then `ice --read <n> --by <who>`; until then it is not "stopped".
 
 ## Constraints
 

@@ -10093,6 +10093,44 @@ class SideBySideTest(TurnFixture):
         self.assertEqual(self.closes("--reply", "14=DDL leaves this to the host."), [
             "gh issue close 14 --repo SnowLightPath/DDL --reason 'not planned' --comment 'DDL leaves this to the host.'"])
 
+    def test_a_key_that_the_list_users_have_lacks_does_not_sign_an_edition(self):
+        """That list is the one of the edition before. The key it holds, opened by a passphrase, signs; a window stands in."""
+        top, signing = self.tmp / "edition", self.tmp / "signing"
+        for folder in (top / "bin", top / ".public-edition", signing):
+            folder.mkdir(parents=True)
+        lines = {}
+        for name in ("listed", "new"):
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "a throwaway", "-f", str(signing / name)], check=True)
+            lines[name] = '* namespaces="git" ' + (signing / (name + ".pub")).read_text()
+
+        def git(*words):
+            return subprocess.run(["git", "-C", str(top), *words], check=True, capture_output=True, text=True,
+                                  env=dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull)).stdout.strip()
+
+        git("init", "-q", "-b", "public")
+        for listed in (lines["listed"], lines["listed"] + lines["new"]):
+            (top / "bin" / "signers").write_text(listed)
+            git("add", "bin")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgSign=false", "commit",
+                "-q", "-m", "an edition")
+        built = git("rev-parse", "public")
+        self.write(signing / "window", '#!/bin/sh\necho "$1" >> {0}/asked\ncat {0}/typed\n'.format(OWN_FOLDER))
+        for key, typed, said, asked in (("new", "a throwaway", "is not in the bin/signers that users have by now", False),
+                                        ("listed", "another", "nothing was signed: the passphrase was wrong", True),
+                                        ("listed", "a throwaway", None, True)):
+            with self.subTest(key=key, typed=typed), mock.patch.object(
+                    ddl_run, "passphrase_window", return_value=[str(signing / "window")]):
+                (signing / "typed").write_text(typed + "\n")
+                (top / ".public-edition" / "edition.json").write_text(json.dumps({
+                    "remote": "public-edition", "branch": "public", "target_branch": "main",
+                    "author": {"name": "Fixture", "email": "fixture@example.invalid"}, "passphrase_key": str(signing / key)}))
+                if said:
+                    with self.assertRaisesRegex(ValueError, said):
+                        ddl_run.release_sign(str(top))
+                else:
+                    self.assertIn("Signed the edition with the passphrase", ddl_run.release_sign(str(top)))
+                self.assertEqual((git("rev-parse", "public") == built, (signing / "asked").exists()), (bool(said), asked))
+
     def test_a_second_turn_does_not_begin_while_the_open_ones_lead_is_at_work(self):
         run, _ = self.turn_run()
         self.rewrite(run, lead="L")
@@ -13251,6 +13289,43 @@ class WatchTest(TurnFixture):
         self.assertEqual(said(self.watching("live")), [
             "project A · claude-N (new):", "  principal: A conversation that started after the last reading.",
             "project B · claude-L:", "  principal: Build it again."])
+
+    def test_watch_live_follows_a_record_the_host_moved_and_counts_one_that_is_gone(self):
+        """A conversation that moves to a Card's work tree takes its record to that folder's name, before any start line
+        says so: what was said in between is printed at the next reading, once, also after the start line names the new
+        place. A record that is nowhere is counted as not read, one its conversation has not written yet is not."""
+        def ledger(session, kind, **fields):
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                ddl_gate_core.ledger_event(self.root, "claude", session, kind, **fields)
+
+        def say(path, text, cwd):
+            with path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(dict(user_text(text), cwd=cwd, timestamp=ddl_gate_core.utc_stamp())) + "\n")
+
+        def said():
+            lines = self.watching("live")
+            return [line.split("principal: ")[1] for line in lines if "principal: " in line], \
+                "not read" in lines[0].replace("not read to their end", ""), any("(new)" in line for line in lines)
+        self.watching("open", "--projects", self.root)
+        projects, tree = self.home / ".claude" / "projects", os.path.join(self.root, ".ddl", "trees", "card-7")
+        first = projects / ddl_run.claude_folder(self.root) / "M.jsonl"
+        moved = projects / ddl_run.claude_folder(tree) / "M.jsonl"
+        moved.parent.mkdir(parents=True)
+        self.conversation(self.project, "M", [user_text("Said before the move.")])
+        ledger("M", "session-start", transcript=str(first))
+        self.assertEqual(said(), (["Said before the move."], False, False))
+        os.rename(first, moved)
+        say(moved, "Said after the move.", tree)
+        ledger("M", "prompt")
+        self.assertEqual(said(), (["Said after the move."], False, False))
+        say(moved, "Said before the start line.", tree)
+        ledger("M", "session-start", transcript=str(moved))
+        self.assertEqual(said(), (["Said before the start line."], False, False))
+        self.assertEqual(said(), ([], False, False))
+        ledger("Q", "session-start", transcript=str(first.parent / "Q.jsonl"))  # nothing was said there yet
+        self.assertEqual(said(), ([], False, False))
+        ledger("Q", "prompt")
+        self.assertEqual(said(), ([], True, False))
 
     def test_a_new_watch_reads_on_from_where_the_projects_last_watch_stopped(self):
         """What the principal said after the last Watch's last reading, in a conversation that closed before the next
@@ -20600,6 +20675,25 @@ class ContextTest(RunFixture):
         self.assertEqual(self.measured("--startup", "--runtime", "claude")["notMeasured"], [
             "startup.notebook", "startup.memory", "startup.skills.plugins", "startup.skills.switchedOff", "notebookForm",
             "notebookWhole"])
+
+    def test_check_tells_a_memory_index_over_its_limit_and_fails_no_card_for_it(self):
+        # Any conversation writes the index, and it is no part of the repository a Card changes: over its limit it is
+        # told and fails nothing, and what else is over fails as before, the index told beside it.
+        memory = self.home / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", self.root) / "memory" / "MEMORY.md"
+        memory.parent.mkdir(parents=True)
+        unsized = ["not measured: codex guidance", "not measured: codex memory"]
+        note = ["note: claude memory: 6001 of 6000 B"]
+
+        def check():
+            code, stdout, stderr = self.call("context", "--check")
+            self.assertEqual(stderr, "")
+            return code, stdout.splitlines()
+        memory.write_text("m" * 6000)
+        self.assertEqual(check(), (0, ["CONTEXT_OK"] + unsized))
+        memory.write_text("m" * 6001)
+        self.assertEqual(check(), (0, ["CONTEXT_OK"] + note + unsized))
+        (self.home / ".claude" / "CLAUDE.md").write_text("u" * 12001)
+        self.assertEqual(check(), (1, ["claude userGuidance: 12001 of 12000 B"] + note + unsized))
 
     def test_check_in_a_linked_work_tree_sizes_its_notebook_as_the_main_tree_will(self):
         # A Card's work tree lies below the ledger, where no session has kept an outline file yet: its notebook is

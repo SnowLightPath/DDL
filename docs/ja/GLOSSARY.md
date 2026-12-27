@@ -189,6 +189,7 @@ DDL自身のものを指すときには使いません。ほかの方法を紹�
 | exit / outward-facing action | 外部への操作 |  | Exit gateは英語のまま |
 | permission prompt / permission rule | 権限の確認 / 権限ルール |  |  |
 | allow / deny | 許可する / 拒否する |  |  |
+| passphrase | パスフレーズ | 合言葉 | 署名の鍵を開く語句。サービスの「パスワード」とは別 |
 | question / native question UI | 質問 / 標準の選択画面 |  |  |
 | pending（STOPが） | 待機中 |  |  |
 | decision（ピッチへの） | 判断 |  |  |

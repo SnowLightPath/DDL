@@ -19,7 +19,7 @@ Each rule is one section: `when` (every `axis=value`, `/` for any of several val
 | resource-rule | none, refuses | a call to a resource whose mandate belongs to another conversation | composition |
 | provisional-hold | none, refuses | a provisional question the calling conversation asked is unanswered and the call may leave the machine | composition |
 | review | none, matched, unmatched | the call is a Git exit (commit, push, tag, a pull request or issue the review names) and a reviewed proposal the principal approved matches it, or none does; matched too for the deletion of a label the principal approved by name (label-deletion) | composition |
-| record | waiting, open, unreadable, error | whether a question waits for the principal's answer, read from the conversation record and the marker (open for a call that acts only apart from what every waiting question holds); error: the reading failed | composition |
+| record | waiting, open, unreadable, error | whether a question waits for the principal's answer, read from the conversation record and the marker (open for a call that acts only apart from what every waiting question holds, and, where only reports that ask nothing stand, for a Git step a mandate's work begins with); error: the reading failed | composition |
 | question | none, refuses | the call asks a question that is not the prepared one, unchanged and current | composition |
 | writes | yes, no | whether the call may change something; after a report that asks nothing, a read of the gate's own, of Cards or in Python changes nothing | composition |
 | preparation | yes, no | the call is the gate's own preparation of a report or a Git review | composition |

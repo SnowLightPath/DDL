@@ -36,6 +36,22 @@ The gate keeps who holds a Card, reads which role a Card's label names, and lets
 |---|---|---|
 | a conversation refused on #41, held by the Turn's item or by its holder line; the Turn drops the item | told once that #41 is free; its holder line passes | `test_a_dropped_item_frees_its_card_and_those_refused_on_it_hear` in `TurnCardTest`, tools/test_ddl_gate.py |
 
+### a-holder-gives-its-card-back-by-a-line
+- en: In every case where a Card's holder writes a comment on it that begins `Owner: none` (`担当: 無し`), it holds the Card no longer, unless its own Run's unfinished item names the Card; and a conversation whose holder line took a Card from an idle one is told so in the answer to that call, with this way back.
+- when: a `gh issue comment` whose body, given in the call or by a file, has that line first, on either host; a holder line on a Card whose holder was idle
+- except: the same line by a conversation that does not hold the Card, or in the body of a new Card: a plain line, which records nothing; a Card taken from a conversation that had closed, or moved by the command the Principal typed: nothing is said of the way back
+- then: a `let-go` ledger line {card, repo} of the holder. When an unfinished item of another conversation's Run names the Card, that conversation holds it again and is the one told; else each conversation refused on the Card meanwhile is told once that it is free. One that waits on the conversation whose item names the Card goes on waiting, and hears when that item is dropped. While the holder's own Run has an unfinished item of the Card, nothing is let go and it is told which item to drop
+- tolerable: the taking itself is not stopped, since the next conversation must be able to take a silent one's Card. One call that writes both lines on a Card, in either order, keeps a Card its conversation did not hold and lets go one it held, and a conversation that waits on a Card of one repository may hear that the Card of the same number in the other is free; the earlier holder hears of it only when it is refused. A comment that failed on GitHub has let the Card go all the same: the holder meant it. Two conversations that agree by mail change nothing until the holder writes the line: the gate cannot tell what a peer says from what it wishes
+
+| Case | Behaviour | Fixed by |
+|---|---|---|
+| the Turn's item holds #41, the Turn is idle, another's comment begins with a holder line, then with `Owner: none`, `担当: 無し` or `担当：なし。`, on Claude and Codex | told at once whom it took the Card from; after the line the Turn is told that the Card is its own again and passes, the other is refused | `test_a_holder_gives_its_card_back_by_a_line_on_it` in `TurnCardTest`, tools/test_ddl_gate.py |
+| a holder without a Run; the line first by a conversation that was refused, then by the holder | nothing, then free, and the refused one is told | `test_a_card_given_back_that_no_item_names_is_free_and_those_refused_hear` in `TurnCardTest` |
+| a conversation refused on the Turn's #41; another takes the Card and gives it back; then the Turn drops its item | the one that waited is told that the Card is free | `test_one_who_waits_on_the_turn_hears_though_the_card_went_away_and_came_back` in `TurnCardTest` |
+| the line on a Card of the project's other repository, whose number an own item has | let go; the item stays | `test_a_card_of_another_repository_is_given_back_though_an_item_has_its_number` in `TurnCardTest` |
+| the line by a Run's lead whose item of the Card is unfinished | stays its own, naming the item to drop | `test_a_card_its_own_run_still_works_on_is_not_given_back_by_a_line` in `TurnCardTest` |
+| a Card taken after `/clear`; a new Card whose body begins `Owner: none` | nothing is said; no holder is recorded | `test_a_card_taken_from_a_conversation_that_closed_or_made_with_no_holder_says_nothing` in `TurnCardTest` |
+
 ### a-title-says-no-state
 - en: In every case where a Card's or pull request's title ends or begins with a word for its state, or with a name the project's Cards show their state by, alone in brackets, or begins with `WIP:` or `Draft:`, the conversation that gave the title is told in one line the title without it, and the gate makes no Card of its own with such a title.
 - when: a `gh issue create|edit` or `gh pr create|edit` that ended well and gave a title, from a conversation of a DDL project; the gate's `queue --title` and `turn <N-id> card <item> --new`

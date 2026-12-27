@@ -28,7 +28,7 @@ Usage (from inside the project; the project and its `.ddl/` ledger come from the
                                   [--ordinary|--rare] [--data-loss|--no-data-loss] [--reverses <x.y.z>:<F-id>]
                                   [--main]
   python3 tools/ddl_run.py remarks <pull request> [--all] [--language en|ja]
-  python3 tools/ddl_run.py setup <install|protect|key>… [--language en|ja]
+  python3 tools/ddl_run.py setup <install|protect|key|passphrase-key>… [--language en|ja]
   python3 tools/ddl_run.py setup G-<id>
   python3 tools/ddl_run.py wake
   python3 tools/ddl_run.py report (--transcript FILE --runtime claude|codex | --session ID | --run N-ID)
@@ -679,7 +679,8 @@ measured bytes exceed their limit (a value that is not measured is never over). 
 {project: false}. A usage error prints `DDL context: …` and exits 2.
 `context --check` holds the same sizes of both hosts against the same limits in one call: it prints `CONTEXT_OK` and
 exits 0 when no measured material is over its limit, else one line per material, `<host> <material>: <n> of <limit>
-B`, and exits 1. A limited material that is not measured is named on a line of its own, `not measured: <host>
+B`, and exits 1. Claude's memory index is told and fails nothing: over its limit it is a line `note: claude memory: <n>
+of <limit> B` after the others, and the exit is what the rest makes it. A limited material that is not measured is named on a line of its own, `not measured: <host>
 <material>`, after `CONTEXT_OK` too; a notebook that is not measured is exit 1 and never `CONTEXT_OK`. A notebook
 whose fences do not pair gets no outline: a first line `notebook: a fence opened at line <n> is not closed before the
 fence at line <m> (<notebook>)` (or `before the end of the file`), exit 1. Outside a DDL
@@ -19785,8 +19786,7 @@ def startup_sizes(host, cwd=None):
     top, home = gate.project_root(decision), os.path.expanduser("~")
     if host == "claude":
         user, skills = os.path.join(home, ".claude"), os.path.join(top, ".claude", "skills")
-        slug = re.sub(r"[^A-Za-z0-9]", "-", gate.ledger_root(decision))
-        memory = os.path.join(user, "projects", slug, "memory", "MEMORY.md")
+        memory = gate.memory_index(gate.ledger_root(decision))
         memory = file_size(memory) if os.path.isfile(memory) else NOT_MEASURED
         guidance = os.path.join(user, "CLAUDE.md")
     else:
@@ -19811,17 +19811,20 @@ def startup_sizes(host, cwd=None):
 def startup_check(cwd=None):
     """`context --check`: (exit status, lines). Both hosts' startup_sizes against their limits: CONTEXT_OK and 0
     when no measured material is over its limit, else `<host> <material>: <n> of <limit> B` for each one that is,
-    and 1. A limited material that is not measured follows on a line of its own, `not measured: <host>
+    and 1. Claude's memory index, which any conversation writes and no Card changes, fails nothing: over its limit it is
+    a line `note: claude memory: <n> of <limit> B` after the rest. A limited material that is not measured follows on a line of its own, `not measured: <host>
     <material>`; when it is the notebook the status is 1 and CONTEXT_OK is not printed. A notebook whose fences
     do not pair has no outline: the gate's fence_problem line comes first, the status is 1 and CONTEXT_OK is not
     printed. Outside a DDL project nothing is sized: CONTEXT_OK and 0."""
-    over, unsized, unread = [], [], False
+    over, notes, unsized, unread = [], [], [], False
     for host in gate.RUNTIMES:
         found = startup_sizes(host, cwd)
         if found.get("project") is False:
             return 0, [CONTEXT_OK]
         sizes = dict(found["startup"], skills=found["startup"]["skills"]["bytes"])
-        over += ["{} {}: {} of {} B".format(host, name, sizes[name], found["limits"][name]) for name in found["over"]]
+        for name in found["over"]:
+            line = "{} {}: {} of {} B".format(host, name, sizes[name], found["limits"][name])
+            notes.append("note: " + line) if name == "memory" else over.append(line)
         missing = [name for name in found["limits"] if type(sizes[name]) is not int]
         unsized += ["{}: {} {}".format(NOT_MEASURED, host, name) for name in missing]
         unread = unread or "notebook" in missing
@@ -19831,7 +19834,7 @@ def startup_check(cwd=None):
     except Exception:
         problem = None  # the sizes above already say what could not be read
     over = ([gate.shown(problem)] if problem else []) + over  # a file's name stays on one line
-    return (1 if over or unread else 0), (over or ([] if unread else [CONTEXT_OK])) + unsized
+    return (1 if over or unread else 0), (over or ([] if unread else [CONTEXT_OK])) + notes + unsized
 
 
 def swap_key(text):
@@ -21462,8 +21465,8 @@ CONVERSATIONS_TEXT = {
            "comma": ", ", "more": "+{}", "proposals": "Proposals in flight: {}", "none": "No proposal is in flight",
            "proposal": "#{} {} ({})", "unread": "Proposals in flight: could not be read ({})",
            "nogithub": "the design names no ## GitHub repository"}}
-RELEASE_USAGE = ("usage: ddl_gate.py release [--prepare [--pin <directory>] [--reply <issue>=<one line>]... | --sign | --withdraw] "
-                 "[--language en|ja]")
+RELEASE_USAGE = ("usage: ddl_gate.py release [--prepare [--pin <directory>] [--reply <issue>=<one line>]... | "
+                 "--sign [--passphrase] | --withdraw] [--language en|ja]")
 # The tracked list of DDL's public issues (gate.NOTE_REPOSITORY) fixed and declined, as main holds it at a release;
 # a release that publishes there closes each issue the list gained since the previous release's tag, and each fixed
 # one opened again since, with RELEASE_REPLY for a fixed one, and for a declined one the lead's one line (`--reply
@@ -21476,6 +21479,50 @@ RELEASE_FORM = re.compile(r"([A-Za-z0-9._/-]*)<n>([A-Za-z0-9._/-]*)")  # a tag's
 RELEASE_STEPS = {"public edition": "公開版", "personal environment pin": "個人環境のピン"}  # the steps' Japanese names
 EDITION_FILE = (".public-edition", "edition.json")  # how a project's public edition is set up
 SIGN_SECONDS = 60  # for the finger
+PASSPHRASE_SECONDS = 90  # for the passphrase, in its window: a call that waits for it still ends within two minutes
+# macOS's window for the passphrase. Its question is an argument, so nothing in it can become a part of this program.
+PASSPHRASE_DIALOG = """on run argv
+try
+tell me to activate
+end try
+set theAnswer to display dialog (item 1 of argv) with title "DDL" default answer "" with hidden answer giving up after %d
+if gave up of theAnswer then error "nobody typed" number 1
+if text returned of theAnswer is "" then error number -128
+return text returned of theAnswer
+end run""" % PASSPHRASE_SECONDS
+# What ssh-keygen starts to ask for the passphrase. Once a window was closed, the next one does not open: ssh-keygen takes
+# a closed window for an empty passphrase and asks again. A question past the last one means that the two entries differ.
+PASSPHRASE_SCRIPT = """#!/bin/sh
+here=${{0%/*}}
+[ -e "$here/ended" ] && exit 1
+n=1
+while ! mkdir "$here/$n" 2>/dev/null; do
+    n=$((n + 1))
+    [ "$n" -gt {asks} ] && echo differ > "$here/ended" && exit 1
+done
+{window} {line}"
+
+$1" 2> "$here/said" || {{ echo window > "$here/ended"; exit 1; }}
+"""
+PASSPHRASE_TEXT = {
+    "ja": {"sign": "パスフレーズを打つと、DDLの更新に署名します。", "make": "新しい鍵のパスフレーズを決めて、同じものを2回打ってください。無作為に選んだ6語以上にします。",
+           "none": "パスフレーズを打つ窓を出すプログラムが、このマシンに見つかりませんでした。ssh-askpassを入れてから、もう一度進めてください",
+           "closed": "パスフレーズが打たれないまま、窓が閉じられました。もう一度進めてください",
+           "late": "{}秒のあいだパスフレーズが打たれず、窓が閉じました。もう一度進めてください",
+           "differ": "1回目と2回目のパスフレーズが違いました。もう一度進めてください",
+           "empty": "パスフレーズが打たれませんでした。もう一度進めてください",
+           "failed": "パスフレーズを打つ窓を開けませんでした（{}）", "wrong": "パスフレーズが違いました。もう一度実行してください",
+           "wrong or closed": "パスフレーズが違うか、打たれないまま窓が閉じられました。もう一度進めてください"},
+    "en": {"sign": "Type the passphrase to sign the DDL update.",
+           "make": "Choose the new key's passphrase, six or more randomly drawn words, and type the same one twice.",
+           "none": "no program that opens a window for the passphrase was found on this machine. Add ssh-askpass, then try "
+                   "again",
+           "closed": "the window was closed with no passphrase typed. Go ahead again",
+           "late": "no passphrase was typed within {} seconds, and the window closed. Go ahead again",
+           "differ": "the two passphrases typed were not the same. Go ahead again",
+           "empty": "no passphrase was typed. Go ahead again",
+           "failed": "the window for the passphrase could not be opened ({})", "wrong": "the passphrase was wrong. Run it again",
+           "wrong or closed": "the passphrase was wrong, or the window was closed with none typed. Go ahead again"}}
 EDITION_PATHS = {"include": ".public-edition/include", "files": ".public-edition/files"}
 SIGNING_PROGRAM = "/usr/lib/ssh-keychain.dylib"  # macOS's way to a key that its Secure Enclave keeps and a finger opens
 EDITION_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")  # a remote or branch name as the edition's setup gives it
@@ -21489,7 +21536,28 @@ RELEASE_TEXT = {
            "left": "公開のIssue {}件はこの確認案に入りません（1つの確認案は20操作まで）: {}。修正したIssueはオープンのままなら次のリリースで"
                    "クローズします。見送りのIssueはそれだけの確認案でクローズしてください",
            "unreadable": "公開のIssueはクローズしません: mainの{}を読み取れません",
-           "unasked": "再オープンされた公開のIssueは調べていません（{}）。クローズするのは前回のリリースのあとに一覧に加わったIssueだけです"},
+           "unasked": "再オープンされた公開のIssueは調べていません（{}）。クローズするのは前回のリリースのあとに一覧に加わったIssueだけです",
+           "sign": {
+               "already": "公開版{}には、もう署名があります。",
+               "signed": {"finger": "指で公開版に署名しました: {}（署名の前は{}）。次はプッシュです。",
+                          "passphrase": "パスフレーズで公開版に署名しました: {}（署名の前は{}）。次はプッシュです。",
+                          "file": "公開版に署名しました: {}（署名の前は{}）。次はプッシュです。"},
+               "late": {"finger": "{}秒のあいだ指が置かれなかったので、何も署名していません。もう一度実行してください。",
+                        "passphrase": "{}秒のあいだパスフレーズが打たれなかったので、何も署名していません。もう一度実行してください。",
+                        "file": "{}秒のあいだに署名が終わらなかったので、何も署名していません。もう一度実行してください。"},
+               "nothing": "何も署名していません: {}。",
+               "no key": "何も署名していません: {}のsigning_keyにもpassphrase_keyにも、このマシンにある鍵が書かれていません。",
+               "no passphrase key": "何も署名していません: {}のpassphrase_keyに、このマシンにある鍵が書かれていません。",
+               "lid": "何も署名していません: Macのふたが閉じていて、指を使えません。ふたを開けて、もう一度実行してください。",
+               "no Mac": "何も署名していません: この鍵は指で開くもので、Macでしか使えません。",
+               "make": "指が使えないときの鍵は`ddl_gate.py setup passphrase-key`で作れ、指で署名した更新で利用者に届いたあとから使えます。",
+               "other": "指が使えないときは、パスフレーズで署名する`ddl_gate.py release --sign --passphrase`を実行してください。",
+               "unprotected": "何も署名していません: 鍵{}はパスフレーズで守られていません。",
+               "half": "何も署名していません: 鍵{0}がなく、公開鍵{0}.pubだけがあります。コピーを戻してから、もう一度実行してください。",
+               "not yet": "何も署名していません: 鍵{}は、利用者がいま持っている{}にありません。この鍵は、そこにある鍵で先に署名した更新で利用者に届き、"
+                          "そのあとから使えます。",
+               "unlisted": "何も署名していません: 鍵{}は、この公開版の{}にありません。",
+               "unverified": "何も署名していません: 鍵{}の署名を、{}で検証できませんでした。"}},
     "en": {"line": "Release {}: tag {} {}{}. {}", "since": "{} commits since the last release",
            "first": "the first release, {} commits", "cards": " (Cards closed: {})",
            "unread": " (the closed Cards could not be read: {})", "nothing": "Nothing changed since the last release {}",
@@ -21502,7 +21570,32 @@ RELEASE_TEXT = {
                    "closes a fixed one that is still open; close a declined one in a Git review of its own",
            "unreadable": "No public issue is closed: main's {} cannot be read",
            "unasked": "Public issues opened again were not looked at ({}); only those the list gained since the last "
-                      "release are closed"}}
+                      "release are closed",
+           "sign": {
+               "already": "The edition {} is signed already.",
+               "signed": {"finger": "Signed the edition with the finger: {} (was {}). Its push is next.",
+                          "passphrase": "Signed the edition with the passphrase: {} (was {}). Its push is next.",
+                          "file": "Signed the edition: {} (was {}). Its push is next."},
+               "late": {"finger": "no finger came within {} seconds; nothing was signed. Run it again.",
+                        "passphrase": "no passphrase came within {} seconds; nothing was signed. Run it again.",
+                        "file": "the signature took more than {} seconds; nothing was signed. Run it again."},
+               "nothing": "nothing was signed: {}.",
+               "no key": "nothing was signed: {} names no signing_key and no passphrase_key that is on this machine; see "
+                         "Updates in docs/maintainers/README.md.",
+               "no passphrase key": "nothing was signed: {} names no passphrase_key that is on this machine.",
+               "lid": "nothing was signed: the Mac's lid is closed, so the finger cannot be used. Open it, then run this again.",
+               "no Mac": "nothing was signed: a finger opens this key, and only on a Mac.",
+               "make": "A key for when the finger cannot be used is made with `ddl_gate.py setup passphrase-key`; it signs once "
+                       "an update signed with the finger has brought it to the users.",
+               "other": "When the finger cannot be used, run `ddl_gate.py release --sign --passphrase`, which signs with the "
+                        "passphrase.",
+               "unprotected": "nothing was signed: no passphrase protects the key {}.",
+               "half": "nothing was signed: the key {0} is gone and only its public half {0}.pub is there. Put its copy back, "
+                       "then run this again.",
+               "not yet": "nothing was signed: the key {} is not in the {} that users have by now. It reaches them with an "
+                          "update that a key listed there signs first, and signs after that.",
+               "unlisted": "nothing was signed: the key {} is not in this edition's {}.",
+               "unverified": "nothing was signed: the signature of the key {} could not be checked against {}."}}}
 
 
 def live_conversations(root, events, now, caller=None):
@@ -21893,18 +21986,145 @@ def release_edition(top):
     return edition
 
 
-def release_sign(top):
-    """The line that says the edition built on the local branch of release_edition is signed: its commit made again
-    with the signature of the key EDITION_FILE names (`signing_key`), all else equal. A key the Secure Enclave keeps asks
-    for the finger here. ValueError with the reason otherwise."""
+def lid_closed():
+    """Whether this Mac's lid is closed, so that no finger reaches its sensor; False where that cannot be told."""
     import subprocess
-    edition = release_edition(top)
+    try:
+        said = subprocess.run(["/usr/sbin/ioreg", "-r", "-k", "AppleClamshellState"], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=5).stdout
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return '"AppleClamshellState" = Yes' in said
+
+
+def key_file(path):
+    """(public half as EDITION_SIGNERS writes it, `finger`, `passphrase` or None: what opens it) of the OpenSSH private key
+    file at `path`, from the part of it that is never encrypted. ValueError for another file."""
+    import base64
+    with open(path, "rb") as fh:
+        raw = base64.b64decode(b"".join(line for line in fh.read().splitlines() if not line.startswith(b"-----")))
+    fields, at = [], len(b"openssh-key-v1\0")
+    if raw[:at] != b"openssh-key-v1\0":
+        raise ValueError("{} is no OpenSSH private key file.".format(path))
+    for before in (0, 0, 0, 4):  # the cipher, how its key is made, that one's options; after the number of keys, the public half
+        size = int.from_bytes(raw[at + before:at + before + 4], "big")
+        fields.append(raw[at + before + 4:at + before + 4 + size])
+        at += before + 4 + size
+    kind = fields[3][4:4 + int.from_bytes(fields[3][:4], "big")].decode("ascii", "replace")
+    return "{} {}".format(kind, base64.b64encode(fields[3]).decode("ascii")), \
+        "finger" if kind.startswith("sk-") else "passphrase" if fields[0] != b"none" else None
+
+
+def public_half(path):
+    """The public half, as EDITION_SIGNERS writes it, of the key a passphrase opens, whose private file is `path`; None
+    where it is not there. The private file is hidden from this process, so nothing here looks for it."""
+    with contextlib.suppress(FileNotFoundError), open(path + ".pub", encoding="utf-8") as fh:
+        return " ".join(fh.read().split()[:2])
+    return None
+
+
+def protected(path):
+    """Whether a passphrase protects the private key file at `path`: ssh-keygen, which may read it, tries an empty one.
+    FileNotFoundError where no file is; ValueError with ssh-keygen's reason where that cannot be told."""
+    import subprocess
+    try:
+        done = subprocess.run([ssh_keygen(), "-y", "-P", "", "-f", path], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, errors="replace", timeout=20)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("ssh-keygen: {}".format(exc)) from None
+    if not done.returncode:
+        return False
+    if "incorrect passphrase supplied" in done.stderr:
+        return True
+    if "No such file" in done.stderr:
+        raise FileNotFoundError(path)
+    raise ValueError(gate.shown((done.stderr.strip().splitlines() or ["ssh-keygen"])[-1], 200))
+
+
+def passphrase_window():
+    """The words of the program that asks for a passphrase in a window and prints it, the question to follow them; None
+    where there is none."""
+    import shutil
+    if sys.platform == "darwin":
+        return ["/usr/bin/osascript", "-e", PASSPHRASE_DIALOG]
+    if gate.WINDOWS:  # Git for Windows brings one
+        place = (gate.git_text(os.getcwd(), "--exec-path", optional=True) or "").strip()
+        return next(([os.path.join(place, name)] for name in ("git-askpass.exe", "git-gui--askpass")
+                     if place and os.path.isfile(os.path.join(place, name))), None)
+    found = os.environ.get("SSH_ASKPASS") or shutil.which("ssh-askpass")
+    return [found] if found else None
+
+
+@contextlib.contextmanager
+def passphrase_asked(line, language, asks=1):
+    """(what a program that starts ssh-keygen gets in its environment, a function that says why no passphrase came, or
+    None) for as long as the passphrase may be asked, `asks` times, in a window under our `line`. ssh-keygen starts the
+    window and reads what it prints, so the passphrase never passes through this process. No agent is asked and nothing is
+    kept. ValueError where no window is found."""
+    import shlex
+    import tempfile
+    window, why = passphrase_window(), PASSPHRASE_TEXT[language]
+    if not window:
+        raise ValueError(why["none"])
+    env = {"SSH_ASKPASS_REQUIRE": "force", "SSH_AUTH_SOCK": None, "SSH_SK_PROVIDER": None}
+    if gate.WINDOWS:  # its programs start no shell script: the window is named itself, and cannot say that it was closed
+        yield dict(env, SSH_ASKPASS=window[0]), lambda: None
+        return
+    with tempfile.TemporaryDirectory(prefix="ddl-ask-") as place:
+        script = os.path.join(place, "ask")
+        with open(script, "w", encoding="utf-8") as fh:
+            fh.write(PASSPHRASE_SCRIPT.format(asks=asks, window=shlex.join(window), line=shlex.quote(line)))
+        os.chmod(script, 0o700)
+
+        def ended():
+            found = {}
+            for name in ("ended", "said"):
+                with contextlib.suppress(OSError), open(os.path.join(place, name), encoding="utf-8", errors="replace") as fh:
+                    found[name] = fh.read().strip()
+            said = found.get("said", "")
+            if not found.get("ended"):
+                return None
+            if found["ended"] == "differ":
+                return why["differ"]
+            return why["late"].format(PASSPHRASE_SECONDS) if "nobody typed" in said else \
+                why["closed"] if not said or "(-128)" in said else why["failed"].format(gate.shown(said.splitlines()[-1], 200))
+        yield dict(env, SSH_ASKPASS=script), ended
+
+
+def release_key(edition, passphrase, said):
+    """(path, public half, what opens it) of the key that signs: the finger's (`signing_key`) where a finger can be put on,
+    else the one a passphrase opens (`passphrase_key`), which `passphrase` chooses outright. ValueError, in the words
+    `said`, when neither can sign here."""
+    named, shut = "/".join(EDITION_FILE), None
+    first, second = (os.path.expanduser(edition.get(name) or "") for name in ("signing_key", "passphrase_key"))
+    if first and not passphrase and os.path.isfile(first):
+        public, opens = key_file(first)
+        shut = None if opens != "finger" else "no Mac" if sys.platform != "darwin" else "lid" if lid_closed() else None
+        if not shut:
+            return first, public, opens
+    public = public_half(second) if second else None
+    if public:
+        try:
+            safe = protected(second)
+        except FileNotFoundError:
+            raise ValueError(said["half"].format(second)) from None
+        except ValueError as exc:
+            raise ValueError(said["nothing"].format(exc)) from None
+        if not safe:  # whoever copied the file could sign with it
+            raise ValueError(said["unprotected"].format(second))
+        return second, public, "passphrase"
+    raise ValueError(" ".join([said[shut] if shut else said["no passphrase key" if passphrase else "no key"].format(named),
+                               said["make"]]))
+
+
+def release_sign(top, language="en", passphrase=False):
+    """The line that says the edition built on the local branch of release_edition is signed: its commit made again
+    with the signature of release_key's key, all else equal. Here the finger or the passphrase is asked for, and only for
+    a key that the list its users have by now holds (gate.edition_signers). ValueError with the reason otherwise."""
+    import subprocess
+    said, edition = gate.for_host(RELEASE_TEXT[language]["sign"]), release_edition(top)
     if isinstance(edition, str):
         raise ValueError(edition + ".")
-    key = os.path.expanduser(edition.get("signing_key") or "")
-    if not key or not os.path.isfile(key):
-        raise ValueError("{} names no signing_key that is there; see Updates in docs/maintainers/README.md.".format(
-            "/".join(EDITION_FILE)))
     branch = "refs/heads/" + edition["branch"]
     old = gate.git_text(top, "rev-parse", "--verify", "--quiet", branch + "^{commit}", optional=True)
     if not old:
@@ -21914,7 +22134,7 @@ def release_sign(top):
     signers = gate.git_read(top, "cat-file", "blob", "{}:{}".format(old, gate.EDITION_SIGNERS), optional=True) or b""
     if b"\ngpgsig " in header:
         gate.check_edition_signature(top, old, header, signers)
-        return "The edition {} is signed already.".format(old[:7])
+        return said["already"].format(old[:7])
     fields = dict(line.split(" ", 1) for line in header.decode("utf-8", "surrogateescape").split("\n") if " " in line)
     env = {}
     for role in ("author", "committer"):
@@ -21922,26 +22142,44 @@ def release_sign(top):
         if not found:
             raise ValueError("the edition commit's {} cannot be read.".format(role))
         env.update(zip(("GIT_{}_{}".format(role.upper(), name) for name in ("NAME", "EMAIL", "DATE")), found.groups()))
-    if os.path.exists(SIGNING_PROGRAM):
+    key, public, opens = release_key(edition, passphrase, said)
+    asked = gate.edition_signers(top, header, signers)
+    if not any(" {} ".format(public) in " {} ".format(" ".join(line.split())) for line in
+               asked.decode("utf-8", "replace").splitlines() if not line.lstrip().startswith("#")):
+        raise ValueError(said["unlisted" if asked is signers else "not yet"].format(key, gate.EDITION_SIGNERS))
+    other = said["other"] if opens == "finger" and public_half(os.path.expanduser(edition.get("passphrase_key") or "")) \
+        else said["make"] if opens == "finger" else ""
+    wait = PASSPHRASE_SECONDS + 10 if opens == "passphrase" else SIGN_SECONDS  # the window closes itself first
+    if opens == "finger":
         env["SSH_SK_PROVIDER"] = SIGNING_PROGRAM
     parent = ["-p", fields["parent"]] if "parent" in fields else []
-    try:  # as long as a person needs to put the finger on
-        made = gate.run_git(top, ["commit-tree", "-S", fields["tree"], *parent], SIGN_SECONDS, (
-            "-c", "gpg.format=ssh", "-c", "gpg.ssh.program=/usr/bin/ssh-keygen" if env.get("SSH_SK_PROVIDER")
-            else "gpg.ssh.program=ssh-keygen", "-c", "user.signingkey=" + key), env, input=message)
-    except subprocess.TimeoutExpired:
-        raise ValueError("no finger came within {} seconds; nothing was signed. Run it again.".format(SIGN_SECONDS)) from None
+    with passphrase_asked(PASSPHRASE_TEXT[language]["sign"], language) if opens == "passphrase" \
+            else contextlib.nullcontext(({}, lambda: None)) as (window, ended):
+        try:
+            made = gate.run_git(top, ["commit-tree", "-S", fields["tree"], *parent], wait, (
+                "-c", "gpg.format=ssh", "-c", "gpg.ssh.program=" + ssh_keygen(), "-c", "user.signingkey=" + key),
+                dict(env, **window), input=message)
+        except subprocess.TimeoutExpired:
+            raise ValueError(" ".join([said["late"][opens or "file"].format(wait), other]).strip()) from None
+        why = ended()
     new = made.stdout.decode("ascii", "replace").strip()
     if made.returncode or not new:
-        said = made.stderr.decode("utf-8", "replace").strip().splitlines() or ["Git gave no reason"]
-        raise ValueError("nothing was signed: " + gate.shown(said[-1], 200))
+        told = made.stderr.decode("utf-8", "replace").strip()
+        if not why and "incorrect passphrase supplied" in told:
+            why = PASSPHRASE_TEXT[language]["wrong or closed" if gate.WINDOWS else "wrong"]
+        why = why or gate.shown((told.splitlines() or ["Git gave no reason"])[-1], 200)
+        raise ValueError(" ".join([said["nothing"].format(why), other]).strip())
     try:
         gate.check_edition_signature(top, new, gate.git_read(top, "cat-file", "commit", new).partition(b"\n\n")[0], signers)
     except ValueError:
-        raise ValueError("the edition's {} does not list the key {}, so nothing was signed.".format(
-            gate.EDITION_SIGNERS, edition["signing_key"])) from None
+        raise ValueError(said["unverified"].format(key, gate.EDITION_SIGNERS)) from None
     gate.git_text(top, "update-ref", "-m", "sign the edition", branch, new, old)
-    return "Signed the edition: {} (was {}). Its push is next.".format(new[:7], old[:7])
+    return said["signed"][opens or "file"].format(new[:7], old[:7])
+
+
+def ssh_keygen():
+    """macOS's own, which knows the Secure Enclave, whatever else is on PATH."""
+    return "/usr/bin/ssh-keygen" if sys.platform == "darwin" else "ssh-keygen"
 
 
 def release_submodule(directory, url, top):
@@ -22133,21 +22371,24 @@ def release_command(argv):
     and names that release (with `--prepare`, exit 1). One conversation prepares a release at a time
     (gate.claim_release): while another does, or a Turn is open elsewhere, a line names it, and `--prepare` prepares
     nothing (exit 1); `--withdraw` gives this conversation's preparation up. `--sign` signs the edition once it is built
-    (release_sign)."""
+    (release_sign), with `--passphrase` by the key that a passphrase opens."""
     argv, replies = release_replies(argv)
-    options = word_options(argv, ("--pin", "--language"), ("--prepare", "--sign", "--withdraw"), RELEASE_USAGE)
+    options = word_options(argv, ("--pin", "--language"), ("--prepare", "--sign", "--passphrase", "--withdraw"),
+                           RELEASE_USAGE)
     language, prepare = options.get("--language", "en"), "--prepare" in options
     if language not in RELEASE_TEXT or ("--pin" in options or replies) and not prepare \
-            or prepare + ("--sign" in options) + ("--withdraw" in options) > 1:
+            or prepare + ("--sign" in options) + ("--withdraw" in options) > 1 \
+            or "--passphrase" in options and "--sign" not in options:
         raise ValueError(RELEASE_USAGE)
     if "--pin" in options and not os.path.isdir(options["--pin"]):
         raise ValueError("--pin names the personal environment's repository, a directory.")
     decision = gate.project_decision(os.getcwd())
     if not decision["ddl"]:
         raise ValueError("a release belongs to a DDL project; run this from inside the project.")
-    top, said = gate.project_root(decision), RELEASE_TEXT[language]
+    top, said = gate.project_root(decision), gate.for_host(RELEASE_TEXT[language])
     if "--sign" in options:
-        return 0, [release_sign(top)], []
+        words = options.get("--language") or gate.note_language(gate.ledger_root(decision))  # a person reads the window
+        return 0, [release_sign(top, words, "--passphrase" in options)], []
     root, caller = gate.ledger_root(decision), watch_caller()
     if "--withdraw" in options:
         if not caller[1]:
@@ -23400,6 +23641,15 @@ def watch_scan(watch, language, now):
         [text["gather-next"].format(watch["collect"])] if watch.get("collect") else [])
 
 
+def file_node(path):
+    """(device, inode) of the file at `path`, by which a kept place names it (live_tail); None when there is none."""
+    try:
+        status = os.stat(path)
+    except OSError:
+        return None
+    return status.st_dev, status.st_ino
+
+
 def live_tail(path, kept, budget, until):
     """What the file at `path` (a conversation record or a ledger) holds past the place an earlier reading kept,
     `kept` ({node, end, tail}): (entries, place, used, whole, fresh). `entries` are the JSON objects of its whole
@@ -23783,12 +24033,14 @@ def live_records(home, since, now, roots):
 def live_reads(root, watch, now, recent, known, since=None):
     """(the conversations of the project at `root` live now, the Watch's own aside, {(host, session): kind}; the
     records to read, [(path, (host, session), worker)]; those of the live ones that are at rest, a set: read like the
-    others, but not counted as live). At rest: a conversation the host only compacted or woke for a short look in that
-    time (quiet_rows, only_woken, codex_only_woken), none of its workers' records changed since. Live: a ledger line in
+    others, but not counted as live; how many of the live ones have a record that is nowhere). At rest: a
+    conversation the host only compacted or woke for a short look in that time (quiet_rows, only_woken, codex_only_woken), none of its workers' records changed since. Live: a ledger line in
     the last gate.LIVE_SECONDS that is not its close (gate.latest_calls), or a timed line of its record in that time (`recent`, live_records) with its
     working directory in the project, unless its latest ledger line is its close. Its kind is gate.live_conversations'.
-    Each conversation's record is the one its start line names, else the one found; its workers' are read with it,
-    `worker` naming them: a Claude conversation's subagents changed in that time, and the Codex rollouts its thread
+    Each conversation's record is the one its start line names, else the one found, also when the named one is gone (the
+    host moves a record when its conversation goes to another work tree, before a start line names the new place); a
+    record that is nowhere counts when the ledger holds more of its conversation than its start, since until the first
+    prompt the host has written none. Its workers' are read with it, `worker` naming them: a Claude conversation's subagents changed in that time, and the Codex rollouts its thread
     started (and theirs in turn) among `recent`. After an earlier reading, `since` is the moment this one goes on from:
     a conversation of the project that is live no more but whose record has a line from then on is read too, with the
     workers changed since. Each record is read once."""
@@ -23806,6 +24058,12 @@ def live_reads(root, watch, now, recent, known, since=None):
     live = {key: transcripts.get(key) for key, moment in last.items()
             if key[0] in gate.RUNTIMES and now - moment < gate.LIVE_SECONDS and key != own}
     children, over, floor = {}, {}, now - gate.LIVE_SECONDS
+    gone = {key for key, path in transcripts.items() if not os.path.exists(path)}
+    transcripts.update({(item["host"], item["session"]): item["path"] for item in sorted(
+        recent, key=lambda item: item["last"]) if (item["host"], item["session"]) in gone and not item["parent"]})
+    live.update({key: transcripts[key] for key in gone if key in live})
+    said = {(event.get("host"), event.get("session")) for event in rows if event.get("kind") != "session-start"}
+    lost = sum(key in live and key in said and not os.path.exists(transcripts[key]) for key in gone)
     for item in recent:
         key = (item["host"], item["session"])
         if item["parent"]:
@@ -23861,7 +24119,7 @@ def live_reads(root, watch, now, recent, known, since=None):
             and (only_woken if key[0] == "claude" else codex_only_woken)(path, floor)
             and not any(moved_since(worker, floor) is not None for worker in (claude_workers(path) or () if key[0] == "claude"
                                                                              else [item["path"] for item in children.get(key[1], ())]))}
-    return {key: kinds.get(key) for key in live}, reads, rest
+    return {key: kinds.get(key) for key in live}, reads, rest, lost
 
 
 def live_state(watch):
@@ -24150,6 +24408,13 @@ def watch_live(watch, language, now):
                for root in places}
     records = {root: live_reads(root, watch, now, recent, known, None if before is None or since_of[root] > before
                                 else begun) for root in places}
+    unread += sum(record[3] for record in records.values())
+    # A record the host moved is the same file at another path: its reading goes on from the place kept for the old one.
+    moved = {tuple(place["node"]): path for path, place in state["places"].items() if isinstance(place, dict)
+             and isinstance(place.get("node"), list) and not os.path.exists(path)}
+    for record in {path for found in records.values() for path, _, _ in found[1]} - set(state["places"]):
+        if file_node(record) in moved:
+            state["places"][record] = state["places"].pop(moved.pop(file_node(record)))
     # What people said comes first in every project, then the workers, whose records grow by whole pictures; in each,
     # what the last reading left comes before the rest, so that one large record keeps no other waiting twice.
     waits = lambda record: not (isinstance(state["places"].get(record), dict) and state["places"][record].get("begun"))
@@ -24178,7 +24443,7 @@ def watch_live(watch, language, now):
                          "#{}".format(event[key]) if key == "card" else str(event[key])
                          for key in WATCH_LIVE_FIELDS if event.get(key) not in (None, "", [])]
                 turns.append((moment, "turn", " ".join([event["kind"]] + parts)))
-        kinds, reads, rest = records[root]
+        kinds, reads, rest, _ = records[root]
         live += len(kinds) - len(rest)
         refusals += sum(map(len, denied.values()))
         found = {}
@@ -26357,8 +26622,9 @@ def ice_command(argv):
 # GitHub or makes a key. `setup <step>…` prepares the question that shows what changes, bound to the commit. The click on
 # it is found by the gate's hook, which runs outside the sandbox: for the call `setup G-<id>` it starts set_up once
 # (gate.setup_answer), and that call waits for what set_up says. No other word of the gate starts it.
-SETUP_USAGE = "usage: ddl_gate.py setup <install|protect|key>… [--language en|ja], and after the click ddl_gate.py setup G-<id>"
-SETUP_STEPS = ("install", "protect", "key")
+SETUP_USAGE = ("usage: ddl_gate.py setup <install|protect|key|passphrase-key>… [--language en|ja], and after the click "
+               "ddl_gate.py setup G-<id>")
+SETUP_STEPS = ("install", "protect", "key", "passphrase-key")
 # What an install alone changes: it is copied or merged into the person's settings, and what does that. The skills and the
 # rest of the gate are links into the checkout; from DDL's private source, into the copy of GitHub's `main` that the
 # install makes in the gate's store (`follows`; bin/ddl_copy.py).
@@ -26374,19 +26640,21 @@ SETUP_TEXT = {
         "install": ("{branch}の{commit}「{subject}」をこのMacのClaudeとCodexに入れ", "るか"),
         "protect": ("公開リポジトリ{github}で、鍵の検出と、鍵の入ったプッシュの拒否をオンに", "するか"),
         "key": ("DDLの更新に署名する鍵「" + SETUP_KEY + "」をこのMacのSecure Enclaveに作", "るか"),
-        "going on": {"install": "", "protect": "し", "key": "り"},
+        "passphrase-key": ("指が使えないときにDDLの更新に署名する、パスフレーズで開く鍵をこのマシンに作", "るか"),
+        "going on": {"install": "", "protect": "し", "key": "り", "passphrase-key": "り"},
         "why": "進める。変わるのは、ここと全文に書いたものだけ", "why install": "。窓口を先に試し、通らなければ入れない",
         "then": {"install": "どのプロジェクトの会話にもすぐ効く", "protect": "鍵に見える文字の入ったプッシュをGitHubが断る",
-                 "key": "Macのふたを開けておき、聞かれたら指を置く"},
-        "report": ("このMacとGitHubを変える確認案", "入れるコミット", "いまの窓口が入ったコミット。下はここからの差分", "わからない。下は全文",
+                 "key": "Macのふたを開けておき、聞かれたら指を置く",
+                 "passphrase-key": "無作為に選んだ6語以上をパスフレーズに決め、開く窓で2回打つ"},
+        "report": ("このマシンとGitHubを変える確認案", "入れるコミット", "いまの窓口が入ったコミット。下はここからの差分", "わからない。下は全文",
                    "入れたときに変わる、コピーと設定", "変わるファイルはない", "差分を確認する", "GitHubでオンにする設定", "作る鍵",
                    "コマンド、protocol、ゲートは、このコミットの全体に替わります。上の一覧は、コピーで入るものと設定です。",
                    "承認するのは、ここに書いた変更だけです。コミットが変わった場合は、改めて確認します。クリックのあとで何か言うと、取り消されます。",
                    "コマンド、protocol、ゲートは、GitHubの{}の`main`から作ったコピーで動きます。会話の中のプログラムは、そのコピーを書き換えられません。"
                    "`main`が進むと、クリックなしで新しいコピーに替わります。上の一覧は、クリックしたときに変わるファイルと設定です。"),
         "waiting": "まだ動いています（{}）。同じ行をもう一度打つと、続きを待ちます。", "stopped": "途中で止まりました。ここまでの記録: {}",
-        "names": {"install": "導入", "protect": "公開リポジトリ", "key": "署名の鍵"},
-        "long": "3つまとめると問いの1行に収まりません。1つずつ聞いてください。",
+        "names": {"install": "導入", "protect": "公開リポジトリ", "key": "署名の鍵", "passphrase-key": "パスフレーズの鍵"},
+        "long": "まとめると問いの1行に収まりません。1つずつ聞いてください。",
         "unread": "見せたコミットをGitから読めなかったので、入れていません: {}",
         "tried": "窓口が試しを通らなかったので、入れていません:\n{}", "installed": "入れました",
         "not installed": "入れきれませんでした:\n{}", "on": "鍵の検出とプッシュの拒否はオンです",
@@ -26394,18 +26662,27 @@ SETUP_TEXT = {
         "key made": "鍵を作り、署名を1回検証しました。公開鍵: {}", "key there": "鍵はもうあり、署名を1回検証しました。公開鍵: {}",
         "closed": "Macのふたが閉じていてTouch IDを使えず、鍵を作れませんでした。ふたを開けてから、もう一度進めてください。",
         "no key": "鍵を作れませんでした: {}", "no handle": "鍵は作ってありますが、その取っ手を取り出せませんでした（見つかった取っ手: {}）。{}",
-        "no finger": "鍵はありますが、署名できませんでした（{}）。公開鍵: {}"},
+        "no finger": "鍵はありますが、署名できませんでした（{}）。公開鍵: {}",
+        "passphrase made": "パスフレーズで開く鍵を作りました。公開鍵: {}\n  鍵ファイル{}と、同じ名前の.pubのコピーを、このマシンの外にも置いてください。",
+        "passphrase there": "パスフレーズで開く鍵はもうあります。公開鍵: {}",
+        "unprotected": "{}に、パスフレーズで守られていない鍵があります。それをよそへ移してから、もう一度進めてください",
+        "half": "鍵{0}と公開鍵{0}.pubの片方だけがあります。もう片方を戻すか、残っている方をよそへ移してから、もう一度進めてください",
+        "left": "{}。守られていない鍵が{}に残っているおそれがあり、消せませんでした（{}）。手で消してください"},
     "en": {
         "install": ("install {commit} \"{subject}\" of {branch} for Claude and Codex on this Mac", "?"),
         "protect": ("turn on secret scanning and push protection for the public repository {github}", "?"),
         "key": ("make the key \"" + SETUP_KEY + "\", which signs DDL's updates, in this Mac's Secure Enclave", "?"),
-        "going on": {"install": "", "protect": "", "key": ""},
+        "passphrase-key": ("make a key on this machine that a passphrase opens, which signs DDL's updates when the "
+                           "finger cannot", "?"),
+        "going on": {"install": "", "protect": "", "key": "", "passphrase-key": ""},
         "why": "Go ahead: only what stands here and in the report changes",
         "why install": "; the door is tried first, and nothing is installed when a try fails",
         "then": {"install": "Conversations in every project use it at once",
                  "protect": "GitHub refuses a push that holds what looks like a key",
-                 "key": "keep the Mac's lid open and put your finger on when asked"},
-        "report": ("Review of a change to this Mac and to GitHub", "Commit to install", "The door installed now came with commit",
+                 "key": "keep the Mac's lid open and put your finger on when asked",
+                 "passphrase-key": "choose six or more randomly drawn words as the passphrase and type them twice in the window "
+                                   "that opens"},
+        "report": ("Review of a change to this machine and to GitHub", "Commit to install", "The door installed now came with commit",
                    "not known; the files below are whole", "Copies and settings this install changes", "No file changes", "Full diff",
                    "Turned on at GitHub", "Key to make",
                    "The commands, the protocol and the gate become those of this commit whole; the list above holds the copies and the "
@@ -26417,7 +26694,8 @@ SETUP_TEXT = {
                    "list above holds the copies and the settings."),
         "waiting": "Still running ({}). Type the same line again to go on waiting.",
         "stopped": "It stopped midway. What it said until then: {}",
-        "names": {"install": "Install", "protect": "Public repository", "key": "Signing key"},
+        "names": {"install": "Install", "protect": "Public repository", "key": "Signing key",
+                  "passphrase-key": "Passphrase key"},
         "long": "one line of the question cannot hold all of these: ask them one at a time.",
         "unread": "nothing was installed: the commit shown could not be read from Git: {}",
         "tried": "nothing was installed: the door did not pass its tries:\n{}", "installed": "installed",
@@ -26427,7 +26705,14 @@ SETUP_TEXT = {
         "key there": "the key was there, and a signature was checked. Public key: {}",
         "closed": "the key was not made: Touch ID does not work while the Mac's lid is closed. Open it, then go ahead again.",
         "no key": "the key was not made: {}", "no handle": "the key is there, but its handle could not be taken out (handles found: {}). {}",
-        "no finger": "the key is there, but it did not sign ({}). Public key: {}"}}
+        "no finger": "the key is there, but it did not sign ({}). Public key: {}",
+        "passphrase made": "made the key that a passphrase opens. Public key: {}\n  Keep a copy of the key file {} and its .pub somewhere "
+                           "outside this machine too.",
+        "passphrase there": "the key that a passphrase opens is there already. Public key: {}",
+        "unprotected": "a key that no passphrase protects lies at {}. Move it away, then go ahead again",
+        "half": "only one of the key {0} and its public half {0}.pub is there. Put the other one back, or move this one away, "
+                "then go ahead again",
+        "left": "{}. A key that nothing protects may be left at {} and could not be removed ({}): delete it by hand"}}
 
 
 def setup_record(ident):
@@ -26516,6 +26801,8 @@ def setup_report(op, ja, ident, title, patch):
         lines += ["", "{}: {}: {}".format(words[7], op["github"], ", ".join(SETUP_ON_GITHUB))]
     if "key" in op["steps"]:
         lines += ["", "{}: {} ({})".format(words[8], SETUP_KEY, setup_key())]
+    if "passphrase-key" in op["steps"]:
+        lines += ["", "{}: {} (passphrase) ({})".format(words[8], SETUP_KEY, setup_key() + "-passphrase")]
     return [*lines, "", words[10], ""]
 
 
@@ -26527,7 +26814,8 @@ def setup_key():
 
 def setup_command(argv):
     """`setup <step>…`: the preparation of its question, as prepare-git-review prints one; `setup G-<id>`: (exit status, the
-    lines the change said). ValueError for a usage error, a system that is no Mac or a checkout with changes of its own."""
+    lines the change said). `passphrase-key` alone asks nothing where that key is there: the line says so. ValueError for a
+    usage error, a system that is no Mac (but for `passphrase-key`) or a checkout with changes of its own."""
     words, language = list(argv), None
     if "--language" in words[:-1]:
         at = words.index("--language")
@@ -26539,14 +26827,17 @@ def setup_command(argv):
     if not set(words) <= set(SETUP_STEPS):
         raise ValueError(SETUP_USAGE)
     host, root = watch_caller()[0], gate.cwd_ledger()[0]
-    if sys.platform != "darwin" or host is None:
-        raise ValueError("this works in a conversation of Claude or Codex on a Mac; elsewhere the person types "
-                         "`bash bin/install.sh` in DDL's folder.")
+    if host is None or sys.platform != "darwin" and words != ["passphrase-key"]:
+        raise ValueError("this works in a conversation of Claude or Codex, and all but `passphrase-key` only on a Mac; "
+                         "elsewhere the person types `bash bin/install.sh` in DDL's folder.")
+    language = language or (gate.note_language(root) if root else "en")
+    there = passphrase_key_there(SETUP_TEXT[language]) if words == ["passphrase-key"] else None
+    if there:
+        return int(not there[0]), [there[1]]
     op, patch = setup_operation(words)
     changed = gate.work_tree_change(op["repo"], "x")[0]["files"] if "install" in words else []
     if changed:
         raise ValueError("commit first what changed in {}: {}.".format(op["repo"], ", ".join(path for _, path in changed[:5])))
-    language = language or (gate.note_language(root) if root else "en")
     if any(gate.fit_line(line) != line for line in setup_lines(op, language == "ja")):  # the click would approve words cut off
         raise ValueError(SETUP_TEXT[language]["long"])
     review = gate.prepare_git_review(host, {"language": language}, change=(op, patch))
@@ -26586,17 +26877,23 @@ def setup_start(ident, review):
     """Start set_up for the clicked `review`, outside the sandbox and once. ValueError when the review is not what this
     gate would show now, or when this process is itself in a sandbox."""
     import subprocess
-    if sys.platform != "darwin" or in_a_sandbox():
-        raise ValueError("it can only start from the host's own hook on a Mac")
-    asked = review["operations"][0]
+    asked, mac = review["operations"][0], sys.platform == "darwin"
+    if not mac and asked.get("steps") != ["passphrase-key"] or mac and in_a_sandbox():
+        raise ValueError("it can only start from the host's own hook" + (" on a Mac" if not mac else ""))
     if len(review["operations"]) != 1 or asked["kind"] != "setup" or set(asked["steps"]) - set(SETUP_STEPS):
         raise ValueError("that review changes nothing of this Mac")
     if setup_operation(asked["steps"])[0] != asked or gate.review_lines(review) != review["lines"] or review.get("again"):
         raise ValueError("the checkout or the installed version changed after it was shown")
     place = setup_record(ident)
     os.makedirs(os.path.dirname(place), mode=0o700, exist_ok=True)
-    env = dict(gate.door_module().clean_env(), **{name: os.environ[name] for name in ("CODEX_HOME", "DDL_GATE_GRANT_DIR")
-                                                  if name in os.environ})
+    if gate.WINDOWS:  # no door there, and its short list would name no folder of Windows's programs
+        env = dict(os.environ)
+    else:
+        env = dict(gate.door_module().clean_env(), **{name: os.environ[name] for name in ("CODEX_HOME", "DDL_GATE_GRANT_DIR")
+                                                      if name in os.environ})
+    if not mac and not gate.WINDOWS:  # where a window opens
+        env.update({name: os.environ[name] for name in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR",
+                                                        "DBUS_SESSION_BUS_ADDRESS") if name in os.environ})
     log = os.open(place + ".log", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         os.write(log, (review["language"] + "\n").encode("ascii"))
@@ -26621,7 +26918,7 @@ def set_up(place):
         print("== " + step, flush=True)
         try:
             good, said = set_up_install(op, text, place) if step == "install" else \
-                {"protect": set_up_github, "key": set_up_key}[step](op, text)
+                {"protect": set_up_github, "key": set_up_key, "passphrase-key": set_up_passphrase_key}[step](op, text)
         except Exception as exc:
             good, said = False, "{}: {}".format(type(exc).__name__, exc)
         print(said, flush=True)
@@ -26777,6 +27074,60 @@ def set_up_key(op, text):
     if code:
         return False, text["no finger"].format(said[-200:], public)
     return True, text["key made" if made else "key there"].format(public)
+
+
+def passphrase_key_there(text):
+    """(whether it can sign, the line that says so) of the key at the place of the one a passphrase opens; None where none
+    is."""
+    path = setup_key() + "-passphrase"
+    public = public_half(path)
+    try:
+        if not protected(path):
+            return False, text["unprotected"].format(path)
+    except FileNotFoundError:
+        return (False, text["half"].format(path)) if public else None
+    except ValueError as exc:
+        return False, text["no key"].format(exc)
+    return (True, text["passphrase there"].format(public)) if public else (False, text["half"].format(path))
+
+
+def set_up_passphrase_key(op, text):
+    """The key that a passphrase opens, made unless it is there. ssh-keygen asks for the passphrase twice in a window. A key
+    it made with none, as it does for an empty answer and once the window is closed, is taken away again. No trial
+    signature, which would ask a third time."""
+    path, language = setup_key() + "-passphrase", "ja" if text is SETUP_TEXT["ja"] else "en"
+    there = passphrase_key_there(text)
+    if there:
+        return there
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    good, stuck = False, None
+    try:
+        with passphrase_asked(PASSPHRASE_TEXT[language]["make"], language, asks=2) as (asked, ended):
+            env = {name: value for name, value in {**os.environ, **asked}.items() if value is not None}
+            code, said = told(ssh_keygen(), "-t", "ed25519", "-a", "100", "-C", SETUP_KEY + " (passphrase)", "-f", path,
+                              env=env, wait=2 * PASSPHRASE_SECONDS + 20)
+            why = ended()
+        if not why and code:
+            why = said[-300:]
+        elif not why:
+            public = public_half(path)
+            good = bool(protected(path) and public)
+            why = PASSPHRASE_TEXT[language]["empty"]
+    except (OSError, ValueError) as exc:
+        why = str(exc)
+    finally:
+        if not good:
+            for name in (path, path + ".pub"):
+                try:
+                    os.unlink(name)
+                except FileNotFoundError:
+                    pass
+                except OSError as exc:
+                    stuck = stuck or exc.strerror
+    if good:
+        return True, text["passphrase made"].format(public, path)
+    why = text["no key"].format(why)
+    return False, text["left"].format(why, path, stuck) if stuck else why
 
 
 def clock_command(argv):

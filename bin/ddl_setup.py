@@ -61,10 +61,11 @@ both come from `hosts/<host>/guidance.md`).
              gate's mandate store is left in place and named when it holds anything, and removed when
              it is empty; it searches for no project and says what stays in each one that used DDL
   update     take in the newest published version of this clone and install it (bin/update.sh): the installed version
-             checks the signature first, against its own bin/signers, and starts or writes nothing of an update
-             that no key there signed or that does not continue it (bin/ddl_update.py). An update whose
-             install stopped half way is installed by the same command again. Install makes
-             `git pull` in this clone refuse the same
+             checks the signatures first, of every version since it in the order published, the first against its
+             own bin/signers and each next against the list of the one before, and for an update that fails this
+             or is not one version after another from it on starts nothing and changes no file of this clone
+             (bin/ddl_update.py). An update whose install stopped half way is installed by the same command again.
+             Install makes `git pull` in this clone refuse a newest version that no key of the installed list signed
   env        `open [folder]` lets what Claude Code runs read that project's .env and .env.local, which the
              sandbox settings hide, `close [folder]` hides them again, and without a word it lists the open
              ones. `~/.claude/ddl-env.json` keeps what it added apart from what the person allowed. Codex

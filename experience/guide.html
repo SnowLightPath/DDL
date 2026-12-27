@@ -1874,14 +1874,14 @@ async with Client(
 <tbody>
 <tr><td>このマシンの鍵</td><td>OSのサンドボックス</td><td>エージェントが動かすプログラムは、決まった場所にあるGitHub、クラウド、SSH、APIの鍵を読めず、許した宛先のほかへは送れない。ほかの名前のファイルに書いた鍵は守れない</td><td>macOSのClaude CodeとCodex（ホームに導入した場合）。Linux、WSL2、CodexからのGitとGitHubの操作は未検証</td></tr>
 <tr><td>アプリが預かるデータ</td><td>データベース</td><td>アプリのコードに穴が残っていても、ほかの人の行を渡さない。アプリは全員のデータを読める鍵を持たない</td><td>DDLのひな形を入れ、表ごとにルールを付けたPostgreSQLのアプリ。SQLiteとMySQLでは効かない</td></tr>
-<tr><td>DDLの更新</td><td>署名と、DDLを公開する人の指</td><td>公開する人のマシンの鍵が全部盗まれても、指が無ければ更新を出せない。署名の合わない更新は動かす前に断り、いまのバージョンで動き続ける</td><td>このバージョンを入れたあとの更新から働く。本物の更新ではまだ検証していない</td></tr>
+<tr><td>DDLの更新</td><td>署名と、DDLを公開する人の指かパスフレーズ</td><td>公開する人のマシンの鍵が全部盗まれても、指かパスフレーズが無ければ更新を出せない。署名の合わない更新は動かす前に断り、いまのバージョンで動き続ける。飛ばした更新は公開された順に署名を検証するので、途中で替わった鍵も受け取れる</td><td>このバージョンを入れたあとの更新から働く。本物の更新ではまだ検証していない</td></tr>
 <tr><td>公開リポジトリ</td><td>GitHub</td><td>紛れ込んだ鍵を見つけ、鍵の入ったプッシュを断る</td><td>DDL自身の公開リポジトリだけ。あなたのリポジトリでは、GitHubの設定で自分でオンにする</td></tr>
 </tbody></table>
 <table lang="en" class="even"><colgroup><col style="width: 19%"><col style="width: 17%"><col style="width: 37%"><col style="width: 28%"></colgroup><thead><tr><th scope="col">What is protected</th><th scope="col">What holds the protection</th><th scope="col">How it protects</th><th scope="col">Where it works now</th></tr></thead>
 <tbody>
 <tr><td>The keys on this machine</td><td>The OS sandbox</td><td>A program the agent runs cannot read the GitHub, cloud, SSH and API keys kept in their usual places, and can send only to the destinations allowed. A key written in a file of another name is not protected</td><td>Claude Code and Codex on macOS (when installed in the home folder). Linux, WSL2, and Git and GitHub operations from Codex are not verified</td></tr>
 <tr><td>The data an app keeps</td><td>The database</td><td>Even when a hole is left in the app's code, it does not hand over other people's rows. The app holds no key that reads everyone's data</td><td>PostgreSQL apps that have DDL's template and a rule on each table. It does not work with SQLite or MySQL</td></tr>
-<tr><td>DDL's updates</td><td>A signature, and the finger of the person who publishes DDL</td><td>Even if every key on the publisher's machine is stolen, no update can go out without the finger. An update whose signature does not match is refused before it runs, and the current version goes on working</td><td>It works from the first update after this version is installed. It is not yet verified with a real update</td></tr>
+<tr><td>DDL's updates</td><td>A signature, and the finger or the passphrase of the person who publishes DDL</td><td>Even if every key on the publisher's machine is stolen, no update can go out without the finger or the passphrase. An update whose signature does not match is refused before it runs, and the current version goes on working. The signatures of skipped updates are checked in the order they were published, so a key that changed on the way is taken in</td><td>It works from the first update after this version is installed. It is not yet verified with a real update</td></tr>
 <tr><td>Public repositories</td><td>GitHub</td><td>It finds keys that slipped in, and refuses a push that holds a key</td><td>DDL's own public repository only. In your repositories, you turn it on yourself in GitHub's settings</td></tr>
 </tbody></table>
 </div></div>

@@ -77,7 +77,7 @@ Each entry: what happens → what to do. *Walked*: a model's day in a disposable
 
 - **both**: walk dispatch and questions on both hosts. Matching stamps hid different key handlers (observed 12-26) → compare each copy.
 - **both**: use a real sandbox, Mac line endings and GitHub URL. Name stand-ins. Check Git permissions and what `gh` remembers.
-- **Codex**: walks skip hook trust and subagents.
+- **Codex**: walks skip hook trust and subagents, and hold no installed gate or `~/.cache/ddl` (walked 12-27) → put public lists there by `--setup`.
 - **Codex**: try `codex sandbox -P <profile> -C <dir> -- <command>` without a model first.
 - **Codex**: a key alone uses ChatGPT sign-in (401) → set the provider with `-c`.
 - **Codex**: `codex exec` sleeps on questions. Resume fires SessionStart, retiring them → end the step there and hide that event.

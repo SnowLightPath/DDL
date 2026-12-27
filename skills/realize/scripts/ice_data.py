@@ -3,6 +3,7 @@
 from collections import namedtuple
 from contextlib import closing
 from datetime import datetime, timezone
+import errno
 from http.client import HTTPException
 import json
 import os
@@ -23,6 +24,7 @@ from ice_match import canonical
 
 _FEEDS = {"Python": "GIT", "PyPI": "PyPI", "npm": "npm"}
 _CPYTHON = "https://github.com/python/cpython"
+_CLOSED = (errno.EPERM, errno.EACCES, errno.EROFS)
 _MIB = 1024 * 1024
 _DOWNLOAD = 320 * _MIB
 _EXPANDED = 2048 * _MIB
@@ -278,7 +280,8 @@ def _age(snapshot):
 def fetch(ecosystem, cache_dir, *, offline=False, names=None, given=None):
     """Check an allowlisted public snapshot. Iterate records once before reading final status. What the gate fetched into
     `given` (gate_folder) within FRESH stands for a check of its own, and an older one where OSV is not reached and it is
-    the newer of the two. `reached` is False when nothing answered: a host's sandbox lets no program out to OSV."""
+    the newer of the two. `reached` is False when nothing answered: a host's sandbox lets no program out to OSV, or
+    closes the cache (_CLOSED), so that nothing was asked. `offline` wanted nothing asked."""
     feed = dict(status="unavailable", as_of=None, source="", reason="", records=(), reached=True)
     if not isinstance(ecosystem, str) or ecosystem not in _FEEDS:
         feed["reason"] = "No supported OSV feed"
@@ -303,7 +306,7 @@ def fetch(ecosystem, cache_dir, *, offline=False, names=None, given=None):
     except (OSError, HTTPException, sqlite3.Error, zipfile.BadZipFile, zlib.error, struct.error,
             RuntimeError, EOFError, ValueError) as error:
         feed["reason"] = "Could not retrieve, verify or store the OSV snapshot"
-        feed["reached"] = not isinstance(error, URLError)
+        feed["reached"] = offline or not isinstance(error, URLError) and getattr(error, "errno", None) not in _CLOSED
     if kept and (not cached or kept.checked > cached.checked):
         cached, kept = kept, cached
     if kept:
