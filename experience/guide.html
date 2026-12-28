@@ -811,15 +811,14 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 /* The way in: six chapters in two rows */
 .toc { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
 
-/* A screen the person answers on: what it says, and the choices as buttons to see, not to press */
+/* A sample of a screen the person answers on: what it says, and the choices as words, since nothing here is pressed */
 .screen { max-width: 860px; margin: 24px 0 32px; padding: 20px 24px; border-radius: var(--md-sys-shape-corner-extra-large); background: var(--md-sys-color-surface-container-high); line-height: var(--md-sys-typescale-title-medium-line-height); }
 .screen-turn { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--md-sys-color-tertiary); font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
 .screen-title { margin-bottom: 12px; font-size: var(--md-sys-typescale-title-medium-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
 .screen-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0; padding: 12px 16px; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container-lowest); }
-.screen-row > b { color: var(--md-sys-color-primary); font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
-.picks { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
-.pick-one { padding: 5px 14px; border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-full); font-weight: var(--md-sys-typescale-label-large-weight); }
-.pick-one.first { border-color: var(--md-sys-color-tertiary); background: var(--md-sys-color-tertiary); color: var(--md-sys-color-on-tertiary); }
+.screen-row > b { font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
+.picks { font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
+.screen-row > .picks { margin-left: auto; }
 
 #references .points li { font-size: var(--md-sys-typescale-body-medium-size); line-height: var(--md-sys-typescale-body-medium-line-height); overflow-wrap: anywhere; }
 </style>
@@ -1036,7 +1035,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 .ph-read :is(a:not(.ph-b, .ph-link, .ph-ref)), .ph-rest a:not(.ph-ref) { color: var(--md-sys-color-primary); text-decoration: underline; }
 .ph-read .screen { display: grid; gap: 8px; margin: 0 0 16px; padding: 16px; border-radius: 24px; background: var(--md-sys-color-surface-container-high); }
 .ph-read .screen p { margin: 0; line-height: var(--dd-line-text); }
-.ph-read .screen-row { flex-wrap: wrap; }
+.ph-read .screen-row > .picks { margin-left: 0; }
 .ph-read blockquote, .ph-rest blockquote { margin: 0 0 16px; padding: 16px 20px; border: 0; border-radius: 24px; background: var(--md-sys-color-surface-container-high); font-size: var(--md-sys-typescale-body-large-size); line-height: var(--dd-line-long); }
 .ph-rest > * { max-width: none; }
 .ph-rest p { margin: 0 0 14px; }
@@ -1528,14 +1527,14 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <p lang="en">The agent looks into the folder and then asks its first question. On the way, Claude Code or Codex may ask whether it may read or write a file. Look at what it asks, allow it, and the work goes on.</p>
 <h3><span lang="ja">3つから1つを選ぶ</span><span lang="en">Choose One of Three</span></h3>
 </div>
-<div class="screen" lang="ja"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>あなたの番</p>
+<div class="screen" lang="ja"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>画面の例: あなたの番</p>
 <p class="screen-title">決めること: どれで始めますか？ Aria、Sonata、Symphonyの三つから選びます。</p>
 <p class="screen-text">推奨: Aria。まだ空の新しいフォルダなので、いちばん身軽に始められ、あとからSonataやSymphonyに上げられます。</p>
-<div class="screen-row"><span class="picks"><span class="pick-one first">Aria</span><span class="pick-one">Sonata</span><span class="pick-one">Symphony</span></span></div></div>
-<div class="screen" lang="en"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>Your turn</p>
+<p class="screen-text picks">選択肢: Aria / Sonata / Symphony</p></div>
+<div class="screen" lang="en"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>Sample screen: your turn</p>
 <p class="screen-title">Decision: Which do we start with?</p>
 <p class="screen-text">Recommendation: Aria, because this folder is empty and it is the lightest way to begin; you can move up later.</p>
-<div class="screen-row"><span class="picks"><span class="pick-one first">Aria</span><span class="pick-one">Sonata</span><span class="pick-one">Symphony</span></span></div></div>
+<p class="screen-text picks">Choices: Aria / Sonata / Symphony</p></div>
 <div class="col">
 <p lang="ja">はじめてなら、フォルダだけで始められるAriaを選びます。エージェントが会話の始めに読む指示ファイルが1つ置かれ、「Ariaで始めました。どんな体験がほしいですか？」と聞かれます。</p>
 <p lang="en">The first time, choose Aria, which needs only a folder. One instruction file, which the agent reads at the start of a conversation, is put there, and you are asked: "Started as Aria. What experience do you want?"</p>
@@ -1557,14 +1556,14 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <p lang="ja">文がそろうと、ドラフト（下書き）の全文が表示され、保存するかを聞かれます。</p>
 <p lang="en">When the sentences are there, the whole draft is shown, and you are asked whether to save it.</p>
 </div>
-<div class="screen" lang="ja"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>あなたの番</p>
+<div class="screen" lang="ja"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>画面の例: あなたの番</p>
 <p class="screen-title">決めること: お出かけの持ち物ページの下書きをdesign.mdに保存するか、直すか。</p>
 <p class="screen-text">影響: design.mdに書くだけで、ページはまだ作りません。チェックは使った端末のブラウザの中だけに残る前提です。</p>
-<div class="screen-row"><span class="picks"><span class="pick-one first">いいね</span><span class="pick-one">修正</span></span></div></div>
-<div class="screen" lang="en"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>Your turn</p>
+<p class="screen-text picks">選択肢: いいね / 修正</p></div>
+<div class="screen" lang="en"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>Sample screen: your turn</p>
 <p class="screen-title">Decision: Save this draft of the day-out packing page as the design?</p>
 <p class="screen-text">Consequence: Looks good writes it to design.md in this folder, including the things and details I chose; nothing is built yet.</p>
-<div class="screen-row"><span class="picks"><span class="pick-one first">Looks good</span><span class="pick-one">Revise</span></span></div></div>
+<p class="screen-text picks">Choices: Looks good / Revise</p></div>
 <div class="col">
 <p lang="ja">全文を読みます。まかせたことはエージェントの案で埋まり、どれが案なのかも示されるので、そこをよく見ます。ほしいものになっていれば「いいね」、違うところがあれば「修正」を選んで、直したいところを言います。「いいね」を選ぶと、文がフォルダの<code>design.md</code>に保存されます。</p>
 <p lang="en">Read all of it. What you left open is filled with the agent's proposals, and it says which those are, so look at them closely. Choose "Looks good" when it is what you want, or "Revise" and say what to change. "Looks good" saves the sentences in <code>design.md</code> in your folder.</p>
@@ -1572,14 +1571,14 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <p lang="ja">「作って」と言うか、<code>/realize</code>と打ちます。作り始める前に、進め方を1回だけ聞かれます。</p>
 <p lang="en">Say "build it", or type <code>/realize</code>. Before it starts, you are asked once about the plan.</p>
 </div>
-<div class="screen" lang="ja"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>あなたの番</p>
+<div class="screen" lang="ja"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>画面の例: あなたの番</p>
 <p class="screen-title">決めること: お出かけの持ち物ページを、保存した下書きのとおりに作り始めるか、進め方を直すか。</p>
 <p class="screen-text">推奨: 作る。index.htmlを一枚だけ置く形なら、何も入れずにブラウザで開くだけで使えます。</p>
-<div class="screen-row"><span class="picks"><span class="pick-one first">いいね</span><span class="pick-one">修正</span></span></div></div>
-<div class="screen" lang="en"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>Your turn</p>
+<p class="screen-text picks">選択肢: いいね / 修正</p></div>
+<div class="screen" lang="en"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>Sample screen: your turn</p>
 <p class="screen-title">Decision: Build the day-out packing page as designed?</p>
 <p class="screen-text">Recommendation: Looks good, because one file you open in a browser gives you everything in the design, with nothing to install.</p>
-<div class="screen-row"><span class="picks"><span class="pick-one first">Looks good</span><span class="pick-one">Revise</span></span></div></div>
+<p class="screen-text picks">Choices: Looks good / Revise</p></div>
 <div class="col">
 <p lang="ja">「いいね」を選ぶと、エージェントがページを作り、動かして検証します。例では1分あまりでできました。</p>
 <p lang="en">On "Looks good", the agent builds the page, runs it and checks it. In the example this took a little over a minute.</p>
@@ -2688,20 +2687,20 @@ async with Client(
 <p lang="ja">design.mdに非公開のGitHubリポジトリが指定されていれば、DraftはCardを作成し、mainからブランチを切って、design.mdと履歴ファイルだけをコミットします。Cardには変わる体験の文を1つ残らず前と後で並べ、確定事項の変更、Direction、求める委任（確認なしで進めてよい範囲）を添えます。人間が言っていないのにDraftが足したところは「前提」として分けます。</p>
 <p lang="en">When design.md names a private GitHub repository, Draft makes the Card, branches from main and commits only design.md and the history file. On the Card it sets every experience sentence that changes, before and after, with the changes to Binding Decisions, the Direction, and the mandate it asks for (how far the work may go without asking). What Draft added and the principal did not say is set apart as "assumptions".</p>
 </div>
-<div class="screen" lang="ja"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>あなたの番</p>
+<div class="screen" lang="ja"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>画面の例: あなたの番</p>
 <p class="screen-title">提案 Card #32 · card/32-undo · 2ファイル（design.md、design-history.md）</p>
 <p class="screen-text">前: 直前の操作を1回だけ取り消せる</p>
 <p class="screen-text">後: 何回でも取り消せる</p>
 <p class="screen-text">足す文: 取り消した操作をやり直せる</p>
 <p class="screen-text">確定事項は変えない。タスク4つ、委任はsrcとtestsの中で、今日18:00まで</p>
-<div class="screen-row"><span class="picks"><span class="pick-one first">進める</span><span class="pick-one">修正</span><span class="pick-one">見送り</span><span class="pick-one">保留</span></span></div></div>
-<div class="screen" lang="en"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>Your turn</p>
+<p class="screen-text picks">選択肢: 進める / 修正 / 見送り / 保留</p></div>
+<div class="screen" lang="en"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>Sample screen: your turn</p>
 <p class="screen-title">Proposal, Card #32 · card/32-undo · 2 files (design.md, design-history.md)</p>
 <p class="screen-text">Before: The last action can be undone once</p>
 <p class="screen-text">After: Actions can be undone any number of times</p>
 <p class="screen-text">Added: An undone action can be redone</p>
 <p class="screen-text">Changes no Binding Decision. 4 items, mandate inside src and tests, until 18:00 today</p>
-<div class="screen-row"><span class="picks"><span class="pick-one first">Go</span><span class="pick-one">Revise</span><span class="pick-one">Pass</span><span class="pick-one">Hold</span></span></div></div>
+<p class="screen-text picks">Choices: Go / Revise / Pass / Hold</p></div>
 <div class="col">
 <p lang="ja">「進める」は計画と委任の承認を兼ね、Stageが同じブランチで実装を始めます。「修正」なら、一言を聞いて文を直し、もう一度聞きます。「見送り」なら、理由を残してCardをクローズします。「保留」なら、そのまま残します。</p>
 <p lang="en">"Go" approves the plan and its mandate at once, and a Stage starts building on the same branch. On "Revise", the lead asks for a short note, corrects the sentences and asks again. On "Pass", it closes the Card with the reason. On "Hold", it leaves the Card as it is.</p>
@@ -2996,11 +2995,11 @@ async with Client(
 <p lang="ja">並ぶのは判断を待っているものすべてで、どの行にもプロジェクト名が付きます。順番は再発した問題、続きの作業が上に重なっているピッチ、実装のピッチ、提案、最後に確定事項の変更などの選択の質問です（どれもCardのラベルはChoose）。件数の上限はPrincipalが<code>brief --most &lt;n&gt;</code>で決められます。全プロジェクトを1つにまとめて数え、残りは1行にして翌朝に回します（<code>brief --most none</code>で解除します）。判断はCardに記録され、そのプロジェクトの会話が実行します。次の例では、ピッチごとに続くURLの行を省略しています。</p>
 <p lang="en">It lists everything that waits for a decision, each line with its project's name, in this order: problems said again, pitches other work builds on, build pitches, proposals, and last the questions that ask for a choice, such as a change to a Binding Decision (the Card of each is labeled Choose). The principal can set a limit with <code>brief --most &lt;n&gt;</code>. It counts all projects together, and the rest wait for the next morning in one line (<code>brief --most none</code> removes the limit). A decision is recorded on the Card, and that project's conversation carries it out. The example below leaves out the URL line that follows each pitch.</p>
 </div>
-<div class="screen" lang="ja"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>あなたの番</p>
+<div class="screen" lang="ja"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>画面の例: あなたの番</p>
 <p class="screen-title">朝のブリーフ（待っているピッチ4件 · 2つのプロジェクト · 今日判断するのは3件まで）</p>
-<div class="screen-row"><b>実装 DDL PR #32 同じ質問を繰り返さない（夜間にTurnが作成）</b><span class="picks"><span class="pick-one first">承認する</span><span class="pick-one">承認しない</span></span></div>
-<div class="screen-row"><b>実装 プロジェクトA PR #31 読み込みを高速化</b><span class="picks"><span class="pick-one first">承認する</span><span class="pick-one">承認しない</span></span></div>
-<div class="screen-row"><b>提案 プロジェクトA Card #32 何回でも取り消せる</b><span class="picks"><span class="pick-one first">進める</span><span class="pick-one">修正</span><span class="pick-one">見送り</span><span class="pick-one">保留</span></span></div>
+<div class="screen-row"><b>実装 DDL PR #32 同じ質問を繰り返さない（夜間にTurnが作成）</b><span class="picks">選択肢: 承認する / 承認しない</span></div>
+<div class="screen-row"><b>実装 プロジェクトA PR #31 読み込みを高速化</b><span class="picks">選択肢: 承認する / 承認しない</span></div>
+<div class="screen-row"><b>提案 プロジェクトA Card #32 何回でも取り消せる</b><span class="picks">選択肢: 進める / 修正 / 見送り / 保留</span></div>
 <p class="screen-text">あすに回したピッチ1件: 提案 DDL Card #33 判断を1か所で</p>
 <p class="screen-text">DDLを使って言われたこと（この7日間）: もう一度言われた直し1件（届けた12件の8%） · 使って確認する条件: 確認した2件、残り5件（最も古いもの2026-12-05） · Verdict 3（NG 1）</p>
 <p class="screen-text">プロジェクトAを使って言われたこと（この7日間）: もう一度言われた直し0件（届けた18件の0%） · Verdict 2（NG 0）</p>
@@ -3008,11 +3007,11 @@ async with Client(
 <p class="screen-text">進行中: Stage 2 · Turn 3 / 保留中の提案2件</p>
 <p class="screen-text">並行して作成したPR 4本 · 上に重ねたPR 2本（ベースの変更1、マージせずにクローズ1本）</p>
 <p class="screen-text">費用（DDL）: マージしたCard 1枚あたり今週は12.50ドル（前の週は15.80ドル） · 区切りの回数4（前の週6） · 区切り1回あたりの読み直したファイル2.5（前の週2.8）、やり直したコマンド0.5（前の週0.7）</p></div>
-<div class="screen" lang="en"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>Your turn</p>
+<div class="screen" lang="en"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>Sample screen: your turn</p>
 <p class="screen-title">Morning brief: 4 waiting · 2 projects · 3 to decide today</p>
-<div class="screen-row"><b>Build</b><span>DDL PR #32</span><span>Stop asking twice (a night Turn made it)</span><span class="picks"><span class="pick-one first">Approve</span><span class="pick-one">Don't approve</span></span></div>
-<div class="screen-row"><b>Build</b><span>Project A PR #31</span><span>Load faster</span><span class="picks"><span class="pick-one first">Approve</span><span class="pick-one">Don't approve</span></span></div>
-<div class="screen-row"><b>Proposal</b><span>Project A Card #32</span><span>Undo any number of times</span><span class="picks"><span class="pick-one first">Go</span><span class="pick-one">Revise</span><span class="pick-one">Pass</span><span class="pick-one">Hold</span></span></div>
+<div class="screen-row"><b>Build</b><span>DDL PR #32</span><span>Stop asking twice (a night Turn made it)</span><span class="picks">Choices: Approve / Don't approve</span></div>
+<div class="screen-row"><b>Build</b><span>Project A PR #31</span><span>Load faster</span><span class="picks">Choices: Approve / Don't approve</span></div>
+<div class="screen-row"><b>Proposal</b><span>Project A Card #32</span><span>Undo any number of times</span><span class="picks">Choices: Go / Revise / Pass / Hold</span></div>
 <p class="screen-text">Pitches moved to tomorrow 1: Proposal DDL Card #33 decisions in one place</p>
 <p class="screen-text">Said in use of DDL (last 7 days): fixes said again 1 (8% of 12 delivered) · conditions to confirm in use: confirmed 2, open 5 (oldest 2026-12-05) · Verdicts 3 (NG 1)</p>
 <p class="screen-text">Said in use of Project A (last 7 days): fixes said again 0 (0% of 18 delivered) · Verdicts 2 (NG 0)</p>

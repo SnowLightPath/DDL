@@ -155,7 +155,8 @@ def quote(texts):
 
 
 def screen(text, lang):
-    """The screen a text block stands for: its first line, a row for each line with choices, and what is left."""
+    """The sample of a screen that a text block stands for: its first line, a row for each thing with choices of its own,
+    and what is left. The choices are words, as in the document: a shape to press would promise what a sample does not do."""
     rows = []
     for place, line in enumerate(text.split("\n")):
         choices = CHOICES.match(line)
@@ -164,10 +165,10 @@ def screen(text, lang):
             continue
         words = [escape(part, quote=False) for part in re.split(r"\s{2,}", choices[1].strip()) if part]
         said = "".join(f"<b>{part}</b>" if not n else f"<span>{part}</span>" for n, part in enumerate(words))
-        picks = "".join(f'<span class="pick-one{"" if n else " first"}">{escape(pick.strip(), quote=False)}</span>'
-                        for n, pick in enumerate(choices[2].split(" / ")))
-        rows.append(f'<div class="screen-row">{said}<span class="picks">{picks}</span></div>')
-    turn = "あなたの番" if lang == "ja" else "Your turn"
+        picks = ("選択肢: " if lang == "ja" else "Choices: ") + escape(choices[2], quote=False)
+        rows.append(f'<div class="screen-row">{said}<span class="picks">{picks}</span></div>' if said else
+                    f'<p class="screen-text picks">{picks}</p>')
+    turn = "画面の例: あなたの番" if lang == "ja" else "Sample screen: your turn"
     return (f'<div class="screen" lang="{lang}"><p class="screen-turn"><span class="icon" aria-hidden="true">person</span>'
             f"{turn}</p>\n" + "\n".join(rows) + "</div>")
 
