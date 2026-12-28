@@ -38,7 +38,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
    - `led`: this is its Turn (`took`: tell of taking over from a quiet lead, `started`: approved mandate). Run any `join`, handle `commit` or `uncommitted` per Phase 3. Without Watch take `watch public` issues (Turn). Say expiry and open counts (`cards`) in one line, naming other projects: `This conversation is the Turn (mandate until 12-27). Open Cards: Queued 2, Field 1`.
    - `ask`: no Turn mandate is in force there, or one older than the contract (`renews`; say its `why`; the new Run carries its open Cards): prepare one from the contract (Turn Formats) for the Phase 2 question (`queue: true` when two or more ask).
      With `added`, the question says Symphony's usual contract went in, and its repository.
-   - `needs`: ask its `reason` (Approval), run `turn contract --repository <owner>/<repo>` (`--internal` if chosen), then this again.
+   - `needs`: ask its `reason` (Approval), run `turn contract --repository <owner>/<repo>` (`--internal` if chosen; if they chose to make it private, first `gh repo edit <owner>/<repo> --visibility private --accept-visibility-change-consequences`), then this again.
    - `refused`: the notice is its `reason` line; nothing opens there.
 2. Words after `/turn`: with `led`, make them the Turn's first Card as Take says (the gate's `turn <N-id> card <item> --new`) and add `Made it Card #41; fixing it` to the notice; with `refused`, put them on a Queued Card by the gate's `queue`, its body as Take says, and add where the Turn is (`Made it Card #47 (Queued); the Turn picks it up`); with `ask`, keep them for the answer.
 

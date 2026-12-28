@@ -92,7 +92,7 @@ For D7, present options (change the Binding Decision or the Experience, or confi
 
 With a private `## GitHub` outside Sonata, save first, unasked, on a Card's branch, inside the `/draft` mandate (Run Formats). Make the Card (Queued) or take `#<n>`; in its work tree (Turn), on `card/<n>-<slug>` cut from main or an unmerged proposal's branch it builds on (2 levels at most; Close step 5), save (Phase 4 step 1) and commit only the notebook and its history. Then:
 
-- Nothing to build (wording, a reason): run the checks of what changed, push, open one pull request, ask its one build pitch (Close step 5)
+- Nothing to build (wording, a reason): run the checks of what changed, push, open one pull request, queue its build pitch (Close step 5)
 - Something to build: a proposal, asked on the Card, no pull request. Push, then:
   1. Comment it on the Card (`gh issue comment`): whole, each Experience sentence it adds, changes (before and after) or takes out (the gate compares them); Binding Decision changes; Direction; `Assumptions` (Close Formats); the mandate: paths with the notebook and its history, classes with `commit`, `pr` and `card`, expiry. Label the Card Choose
   2. Prepare its question: `card` with the pushed head and that mandate as `grant` (Approval Formats), `Assumptions` in its report too, after an agreed sample its consequence line naming the screens that will work and will not yet. Queue it for the morning brief or, when the principal said so, open the Card's page and ask now; never ask when to ask

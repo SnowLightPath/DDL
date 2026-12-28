@@ -1,0 +1,360 @@
+/* The pages laid out for whatever window they are in, from 600px up (a phone has its own screens, phone/).
+   Sizes come from the window: text, icons and buttons grow together. What stands beside what comes from the room left. */
+/* Without a script, on a narrow screen: the pages in a line on top */
+.dk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 16px; }
+.dk-head, .dk-tree { display: none; }
+.dk-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.dk-foot { display: flex; align-items: center; gap: 4px; }
+/* One button for the language and one for the light: the other choice is the one shown */
+:root[lang="ja"] .dk-foot [data-lang="ja"], :root[lang="en"] .dk-foot [data-lang="en"],
+:root[data-theme="light"] .dk-foot [data-theme-choice="light"], :root[data-theme="dark"] .dk-foot [data-theme-choice="dark"] { display: none; }
+@media (prefers-color-scheme: light) { :root:not([data-theme]) .dk-foot [data-theme-choice="light"] { display: none; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .dk-foot [data-theme-choice="dark"] { display: none; } }
+.dk-mac, .is-mac .dk-pc { display: none; }
+.is-mac .dk-mac { display: inline; }
+.dk-find { display: none; }
+.dk-stage { display: contents; }
+@view-transition { navigation: auto; }
+@media (min-width: 600px) and ((min-height: 500px) or (pointer: fine)) {
+  html { font-size: var(--dd-root); scroll-padding-top: 1rem; }
+  :root { --dd-button: 2.5rem; --dd-chip: 2rem; --dd-icon-in-button: 1.125rem; --dd-button-corner-rest: 1.25rem; --dk-bar: 15rem; }
+  :root.dk-min { --dk-bar: 4rem; }
+  :root body { display: grid; grid-template-columns: var(--dk-bar) minmax(0, 1fr); min-height: 100dvh; }
+  html:not(.js) .sheet { grid-column: -2 / -1; }   /* without a script the lists at the end stand beside the sidebar, which stays in view: the last column, or the only one */
+
+  /* The way around: names where there is room, icons where there is less, one line on top where there is little */
+  .dk-bar { position: sticky; top: 0; z-index: 6; display: flex; flex-direction: column; gap: 4px; min-width: 0; height: 100dvh; padding: 12px 0 12px 12px; overflow: hidden; view-transition-name: dk-bar; }
+  .dk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 3rem; flex: none; padding-left: 12px; }
+  .dk-head b { font-size: var(--md-sys-typescale-title-medium-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); white-space: nowrap; }
+  .dk-ib { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: 50%; color: var(--md-sys-color-on-surface-variant); }
+  .dk-ib .icon { font-size: var(--dd-icon-nav); line-height: var(--dd-icon-nav); }
+  .dk-ib .mark { width: 1.5rem; height: 1.5rem; }
+  .dk-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 2.5rem; flex: none; padding: 0 12px 0 .6875rem; border-radius: 1.25rem; color: var(--md-sys-color-on-surface); text-align: start; text-decoration: none; white-space: nowrap; }
+  .dk-row .icon { font-size: var(--dd-icon-row); line-height: var(--dd-icon-row); color: var(--md-sys-color-on-surface-variant); }
+  .dk-row kbd { margin-left: auto; padding: 0; border: 0; background: none; box-shadow: none; font: inherit; font-size: var(--md-sys-typescale-label-medium-size); color: var(--md-sys-color-on-surface-variant); }
+  .dk-search { margin-bottom: 8px; background: color-mix(in srgb, var(--md-sys-color-surface-container-lowest) 70%, transparent); box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant); }
+  .dk-pages { display: flex; flex-direction: column; gap: 2px; min-height: 0; flex: 1; }
+  .dk-pages > .dk-row[aria-current] { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+  .dk-pages > .dk-row[aria-current] .icon { color: inherit; }
+  .dk-tree { display: block; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 4px 0 8px; }
+  .dk-tree .dk-row { min-height: 2rem; padding: 6px 12px 6px .6875rem; border-radius: 1rem; white-space: normal; align-items: flex-start; font-size: var(--md-sys-typescale-body-medium-size); line-height: var(--dd-line-row); }
+  .dk-tree .dk-n { flex: none; width: 1.125rem; text-align: center; color: var(--md-sys-color-on-surface-variant); font-variant-numeric: tabular-nums; }
+  .dk-tree .dk-row[aria-current] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: var(--dd-weight-current); }
+  .dk-tree .dk-row[aria-current] .dk-n { color: inherit; }
+  .dk-tree .dk-in { padding-left: calc(1.8125rem + 12px); }
+  .dk-tree .dk-kind { margin: 8px 0 2px; padding: 0 12px 0 .6875rem; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-label-medium-size); line-height: var(--dd-line-row); font-weight: var(--dd-weight-strong); }
+  .dk-foot { display: flex; align-items: center; gap: 4px; flex: none; padding-top: 8px; }
+  .dk-foot .dk-lang { width: auto; min-width: 2.5rem; padding: 0 12px; border-radius: 1.25rem; margin-left: auto; white-space: nowrap; }
+  .dk-min :is(.dk-head b, .dk-tree, .dk-row kbd), :root.dk-min:not(.dk-bare) .dk-row > :not(.icon) { display: none; }
+  .dk-min .dk-bar { align-items: center; padding: 12px 0; }
+  .dk-min .dk-row { width: 2.5rem; padding: 0; justify-content: center; }
+  .dk-min .dk-head { padding: 0; justify-content: center; }
+  .dk-min .dk-foot { flex-direction: column; }
+  .dk-min .dk-foot .dk-lang { margin: 0; padding: 0; font-size: var(--md-sys-typescale-label-medium-size); }
+
+  /* The pages that are read. One chapter at a time, and the window's own scroll */
+  .dk-stage { container: page / inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 100dvh; padding: 0 clamp(16px, 2.6vw, 64px); }
+  .dk-stage > main { flex: 1; width: 100%; max-width: 68rem; padding: 0 0 6rem; counter-reset: fig; }
+  .dk-stage > main:has(.board) { max-width: 80rem; }
+  .dk-stage > main > .hero { padding-top: 1.5rem; }
+  .dk-stage .fig svg { min-width: 0; max-width: 76rem; margin-inline: auto; }
+  .dk-stage .scroll > table { min-width: 0; }
+  .dk-told, .dk-h { display: none; }
+  .dk-told { margin: 0; }
+  @container page (max-width: 55.99rem) {
+    .dk-stage .dk-two > .scroll, .dk-stage .dk-two > svg { display: none; }
+    .dk-told { display: block; }
+    .fig:has(> .dk-told .fx-foot) > figcaption { display: none; }
+  }
+  @container page (max-width: 59.99rem) {
+    .dk-stage .scroll > .map { display: block; }
+    .dk-stage .map thead, .dk-stage .map .dk-none { display: none; }
+    .dk-stage .map tbody { display: grid; gap: 24px; }
+    .dk-stage .map tbody > tr:not(.dk-under) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 6px; }
+    .dk-stage .map tbody > tr > th { grid-column: 1 / -1; padding: 0 0 4px; }
+    .dk-stage .map tbody > tr > .takes { grid-column: 1 / -1; }
+    .dk-stage .map .dk-under, .dk-stage .map .dk-under > td { display: block; }
+    .map .dk-h { display: block; margin-bottom: 6px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-label-medium-size); font-weight: var(--dd-weight-strong); }
+  }
+  @container page (max-width: 67.99rem) {
+    .dk-stage .scroll > .chains { display: block; }
+    .dk-stage .chains thead, .dk-stage .chains .dk-none { display: none; }
+    .dk-stage .chains tbody { display: grid; gap: 24px; }
+    .dk-stage .chains tbody > tr:not(.dk-under) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 6px; }
+    .dk-stage .chains tbody > tr > th { grid-column: 1 / -1; padding: 0 0 4px; }
+    .dk-stage .chains tbody > tr:not(.dk-under) { position: relative; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+    .dk-stage .chains tbody > tr > th { position: absolute; left: 10px; top: 0; z-index: 1; display: grid; place-items: center; height: 3.5rem; padding: 0; }
+    .dk-stage .scroll > table.chains tbody td.idea { grid-column: 1 / -1; min-height: 3.5rem; padding: 0 16px 0 4rem; display: flex; align-items: center; }
+    .dk-stage .chains .idea > .dk-h, .dk-stage .chains tbody td + td::before { display: none; }
+    .dk-stage .chains .dk-under, .dk-stage .chains .dk-under > td { display: block; }
+    .chains .dk-h { display: block; margin-bottom: 6px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-label-medium-size); font-weight: var(--dd-weight-strong); }
+  }
+  @container page (max-width: 43.99rem) { .dk-stage .scroll > table :is(td, th) { overflow-wrap: anywhere; } }
+
+  /* The results: every cell has the same size and the same four corners */
+  .dk-stage .scroll > table.board { min-width: 0; border-spacing: 6px; margin: 0 -6px; width: calc(100% + 12px); }
+  .dk-stage .board .names { width: 9.75rem; }
+  .dk-stage .scroll > table.board thead th { padding: 4px 12px; }
+  .dk-stage .scroll > table.board tbody th { padding: 0; font-size: var(--md-sys-typescale-title-small-size); }
+  .dk-stage .scroll > table.board .host th { padding: 10px 0 0; }
+  .dk-stage .board .tile { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 4px; min-height: 4rem; height: 100%; padding: 0 12px; border-radius: var(--md-sys-shape-corner-large); }
+  .dk-l { display: flex; justify-content: space-between; align-items: center; gap: 8px; white-space: nowrap; line-height: var(--dd-line-row); color: var(--md-sys-color-on-surface); font-size: var(--md-sys-typescale-body-small-size); }
+  .dk-l i { font-style: normal; font-variant-numeric: tabular-nums; }
+  .dk-s { display: flex; align-items: center; gap: 6px; color: var(--state); }
+  .dk-stage .board .tile .dk-s b { font-size: var(--md-sys-typescale-title-small-size); line-height: var(--dd-line-row); }
+  .dk-stage .board tbody td { height: 4rem; }
+  .dk-stage .scroll:has(> .board) { overflow: visible; mask-image: none; }
+  .dk-stage .scroll:has(> .board) ~ .sideways { display: none; }
+  .dk-stage.dk-beside #results .fig > .scroll { height: 100%; }
+  .dk-stage.dk-beside .board { height: 100%; }
+  .dk-stage.dk-beside .board :is(thead tr, .host) { height: 2.25rem; }
+  @container page (max-width: 45.99rem) {
+    .dk-stage .board .names { width: 6.75rem; }
+    .dk-stage .scroll > table.board tbody th { white-space: normal; text-wrap: balance; }
+    .dk-stage .scroll > table.board thead th { padding: 4px 8px; text-align: start; }
+    .dk-stage .board .tile { padding: 0 6px; text-align: start; }
+    .dk-stage .board .tile .icon { display: none; }
+    .dk-stage .board .dk-l { gap: 4px; }
+  }
+  .dk-two-n { line-height: var(--dd-line-small); color: var(--md-sys-color-on-surface-variant); }
+  .dk-stage .fig > .work { margin-top: 16px; }
+  /* A pressed day: the page the model built first and large, then how far it went and its numbers; what was observed below */
+  .dk-stage.dk-beside #results .fig:has(.work) { display: grid; grid-template-columns: minmax(0, 1fr) clamp(23rem, 32cqi, 28rem); grid-template-rows: auto 1fr auto auto; column-gap: 20px; }
+  .dk-stage.dk-beside #results .fig > .fig-title, .dk-stage.dk-beside #results .fig > .scroll { grid-column: 1; }
+  .dk-stage.dk-beside #results .fig > .work { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 20px; }
+  .dk-stage.dk-beside #results .fig > :is(.dk-observed, figcaption) { grid-column: 1 / -1; }
+  .dk-stage #day .work-head { align-items: center; gap: 4px 10px; }
+  .dk-stage #day .work-head h3 { flex-basis: 100%; }
+  .dk-stage #day .day-parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .dk-stage #day .day-parts > div:last-child { order: -1; display: grid; gap: 12px; }
+  .dk-stage #day .day-parts > div:last-child > * { margin: 0; }
+  .dk-stage #day .sample { order: 3; font-size: var(--md-sys-typescale-body-small-size); line-height: var(--dd-line-small); }
+  .dk-stage #day .btn { justify-self: start; }
+  .dk-stage #day dl + dl { margin-top: 12px; padding-top: 12px; }
+  .dk-stage #day dl:nth-of-type(2) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
+  .dk-stage #day .steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+  .dk-stage #day .steps li { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 8px; white-space: nowrap; }
+  .dk-observed { margin-top: 20px; padding: 20px 24px; border-radius: var(--md-sys-shape-corner-large-increased); background: var(--md-sys-color-surface-container-low); }
+  .dk-observed > dl { margin: 0 0 16px; padding: 0 0 16px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+  .dk-observed dt { color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-title-small-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+  .dk-observed dd { margin: 4px 0 0; }
+  .dk-observed .seen { margin: 0; padding: 0; border: 0; }
+  .dk-observed .seen ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 28px; }
+  .dk-of { margin-left: 12px; color: var(--md-sys-color-on-surface-variant); font-weight: var(--md-sys-typescale-body-medium-weight); }
+  @container page (min-width: 44rem) {
+    .dk-stage:not(.dk-beside) #day .day-parts { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: 28px; }
+    .dk-stage:not(.dk-beside) #day .day-parts > div:first-child { display: contents; }
+    .dk-stage:not(.dk-beside) #day .day-parts > div:last-child { grid-column: 1; grid-row: 1 / span 4; }
+    .dk-stage:not(.dk-beside) #day .day-parts dl { grid-column: 2; margin: 0; }
+    .dk-stage:not(.dk-beside) #day .seen { grid-column: 1 / -1; margin: 0; }
+  }
+  .dk-stage .scroll > table .dk-under > td { padding: 0; border: 0; }
+  .dk-stage .dk-under .work { position: sticky; left: 0; width: min(100%, calc(100cqi - 3rem)); margin: 0 0 8px; }
+  /* The way back is for the keyboard: to the eye the row that was pressed is right above */
+  .dk-stage .work-head { position: relative; }
+  .dk-stage .work-head .btn:not(:focus-visible) { position: absolute; right: 0; top: 0; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+  .dk-stage .work-head .btn:focus-visible { position: absolute; right: 0; top: -4px; margin: 0; background: var(--md-sys-color-surface-container-high); }
+
+  /* The workflow: one screen where the window is tall enough, a page that scrolls where it is not */
+  .js.dk-tool body { height: auto; overflow: visible; }
+  .js .app { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; height: auto; min-height: 100dvh; padding-top: 12px; }
+  .js .app .top-bar { display: flex; padding: 0 16px 10px 8px; }
+  .js:root:root .app .work { grid-template-columns: minmax(0, 1fr) clamp(16.5rem, 24vw, 44rem); grid-template-rows: auto minmax(27rem, 1fr); gap: 10px 16px; padding: 0 16px 0 8px; }
+  .js .app .tpanel { grid-column: 2; grid-row: 1 / span 2; }
+  .js .app .view { zoom: 1; padding: clamp(20px, 2vw, 40px); }
+  .js .app .dock { container: dock / inline-size; position: sticky; bottom: 0; z-index: 4; display: block; padding: 12px 8px; }
+  .js .app .dock .toolbar { width: fit-content; margin-inline: auto; }
+  .js .app .step-row { display: flex; }
+  .js .app .count { display: none; }
+  .js .app .sp { width: 2.25rem; height: 2rem; }
+  @container dock (max-width: 68rem) { .js .app .step-row { display: none; } .js .app .count { display: inline; } }
+  @media (min-height: 640px) { .js .app { height: 100dvh; } .js:root:root .app .work { grid-template-rows: auto minmax(0, 1fr); } }
+}
+/* A tall or a narrow window: the words go below the picture, and the page scrolls */
+@media (min-width: 600px) and (max-width: 1079px) and ((min-height: 500px) or (pointer: fine)), (min-width: 1080px) and (max-width: 1199px) and (max-aspect-ratio: 1/1) {
+  .js .app { height: auto; grid-template-rows: auto max-content 1fr; }
+  .js:root:root .app .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto clamp(20rem, 50vh, 40rem) max-content; height: auto; }
+  /* The seven steps and the two levels are shown whole: the page scrolls, not the picture's frame */
+  .js:root:root:is(.is-top, .is-forms, .is-shape) .app .work { grid-template-rows: auto max-content max-content; }
+  .js:is(.is-top, .is-forms, .is-shape) .gpanel { height: auto; }
+  .js:is(.is-top, .is-forms) .score-pane.on, .js.is-shape .shape-pane.on { position: relative; inset: auto; container-type: inline-size; overflow: visible; }
+  .js .app .views { position: relative; height: auto; }
+  .js .app .dock { align-self: end; }
+  .js .app .tpanel { grid-column: 1; grid-row: 3; overflow: visible; }
+  .js .app .view.shown { position: relative; inset: auto; overflow: visible; }
+}
+@media (min-width: 600px) and (max-width: 699px) and ((min-height: 500px) or (pointer: fine)) { .score { zoom: .84; } }
+/* Little width: the way around becomes one line on top */
+@media (min-width: 600px) and (max-width: 899px) and ((min-height: 500px) or (pointer: fine)) {
+  :root body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .dk-bar { flex-direction: row; align-items: center; height: auto; padding: 8px 12px; background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 92%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  .dk-head b, .dk-tree, .dk-pages .icon, .dk-search kbd, :root:not(.dk-bare) .dk-search > :not(.icon), .dk-bar:has(> .dk-tree:empty) .dk-head { display: none; }
+  .dk-bar { overflow: visible; }
+  .dk-head { order: -2; height: auto; padding: 0; }
+  .dk-toc .dk-tree { display: block; position: absolute; top: 100%; left: 12px; width: min(22rem, calc(100vw - 24px)); max-height: calc(100dvh - 6rem); margin-top: 4px; padding: 12px; border-radius: var(--md-sys-shape-corner-extra-large); background: var(--md-sys-color-surface-container-low); box-shadow: var(--md-sys-elevation-level3); }
+  .dk-pages { flex-direction: row; order: -1; }
+  .dk-bar .dk-row { width: auto; padding: 0 14px; }
+  .dk-bar .dk-search { width: 2.5rem; margin: 0; padding: 0; justify-content: center; }
+  .dk-foot { padding: 0; }
+  .js .app, .dk-stage { min-height: calc(100dvh - 3.5rem); }
+  .js .app .work, .js .app .top-bar { padding-inline: 16px; }
+}
+@media (min-width: 600px) and ((min-height: 500px) or (pointer: fine)) {
+  /* Finding a chapter, a step, a model or a word */
+  .dk-find { width: min(640px, calc(100vw - 64px)); max-height: min(600px, calc(100dvh - 160px)); margin: 96px auto auto; padding: 0; border: 0; border-radius: var(--md-sys-shape-corner-extra-large); background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-on-surface); box-shadow: var(--md-sys-elevation-level3); overflow: hidden; }
+  .dk-find[open] { display: flex; flex-direction: column; }
+  .dk-find::backdrop { background: color-mix(in srgb, var(--md-sys-color-scrim) 32%, transparent); }
+  .dk-find label { display: flex; align-items: center; gap: 12px; flex: none; height: 64px; padding: 0 24px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+  .dk-find label .icon { font-size: var(--dd-icon); line-height: var(--dd-icon); color: var(--md-sys-color-on-surface-variant); }
+  .dk-find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: var(--md-sys-typescale-title-medium-size); }
+  .dk-hits { overflow-y: auto; padding: 8px; scrollbar-width: thin; }
+  .dk-hits h4 { margin: 8px 16px 4px; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--dd-weight-strong); }
+  .dk-hit { display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 10px 16px; border-radius: var(--md-sys-shape-corner-medium); text-align: start; }
+  .dk-hit small { margin-left: auto; flex: none; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); }
+  .dk-hit.on { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+  .dk-word { padding: 10px 16px; }
+  .dk-word span { display: block; color: var(--md-sys-color-on-surface-variant); }
+  .dk-nothing { padding: 24px 16px; color: var(--md-sys-color-on-surface-variant); }
+}
+@media (min-width: 600px) { .gsizer { overflow-x: clip; } }
+@media (min-width: 600px) and ((min-height: 500px) or (pointer: fine)) {
+  .js .app .views { container: words / inline-size; }
+  @container words (max-width: 26rem) {
+    .js .app .hero-title { font-size: var(--dd-title-in-panel); line-height: var(--dd-line-tight); }
+    .js .app .hero-sum { font-size: var(--md-sys-typescale-body-large-size); line-height: var(--dd-line-text); }
+  }
+  .dk-stage main p, .js .app .views p { text-wrap: pretty; }
+}
+/* The seven steps grow with the letters */
+@media (min-width: 1080px) and ((min-height: 500px) or (pointer: fine)) {
+  .score { --names: 7.75rem; --row: 2.75rem; --you: 3.625rem; max-width: 100rem; }
+  @container (max-height: 58rem) { .score { --row: 1.9rem; --you: 2.6rem; } }
+  @container (max-height: 50.5rem) { .score { --row: 1.69rem; --you: 2.375rem; } }
+  @container (max-height: 47rem) { .score { --row: 1.56rem; --you: 2.25rem; gap: 8px; } }
+  .sc-num { width: 1.75rem; height: 1.75rem; border-radius: .875rem; }
+  .sys-pick { height: 2rem; padding: 0 1rem; border-radius: 1rem; }
+}
+/* Everything in its place. One line of icons down the left, the same on every page, open or folded.
+   One colour says what is chosen. An icon is 18px beside a word and 24px alone; a button that holds only an icon is a 40px circle. */
+@media (min-width: 600px) and ((min-height: 500px) or (pointer: fine)) {
+  .dk-search > .icon, .dk-ib .icon { flex: none; }
+  .dk-ib .mark { width: 1.25rem; height: 1.25rem; }
+  .dk-row { gap: .75rem; }
+  .dk-tree .dk-in, .dk-tree .dk-kind { padding-left: 2.5625rem; }
+  .dk-tree .dk-kind { margin: .75rem 0 .125rem; }
+  .dk-tree .dk-kind:first-child { margin-top: 0; }
+  .dk-tree .dk-row { padding-inline: .6875rem .75rem; }
+  .dk-foot .dk-lang { margin-left: 0; color: var(--md-sys-color-on-surface-variant); }
+
+  /* The workflow's bar: which picture, which time of day, and at the far end the words and the full screen */
+  .js .app .top-bar { min-height: 2.5rem; gap: .5rem .75rem; padding: 0 1rem .75rem .5rem; }
+  .js .app .pswitch { flex-wrap: nowrap; gap: .75rem; margin-right: 0; }
+  .js .app .tools { flex: 1; justify-content: flex-start; gap: .5rem; margin-left: 0; }
+  .js .app .scen-g { margin-right: auto; }
+  .js .app :is(.tool-label, .scen-g .icon, .gl-btn .icon, .map-head .icon, .shape-head .icon) { display: none; }
+  .js .app .gl-btn .gname { display: inline; }
+  .js .app .gl-btn.btn { width: auto; padding: 0 1rem; }
+  .js .app .fs-btn { width: 2.5rem; height: 2.5rem; margin: 0; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+  .js .app .bgroup > button[aria-pressed="true"] { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+
+  /* The picture's own line stands inside its frame: its title, or the layers it shows */
+  .js:root:root .app .work { row-gap: 0; column-gap: 1rem; }
+  .js .app .work::before { content: ""; grid-column: 1; grid-row: 1 / span 2; border-radius: var(--md-sys-shape-corner-extra-large-increased); background: var(--md-sys-color-surface-container-lowest); box-shadow: var(--md-sys-elevation-level1); }
+  .js .app :is(.layer-row, .map-head, .shape-head) { position: relative; min-height: 3.5rem; padding: .75rem 1.25rem; }
+  .js .app .layer-row { gap: .375rem; }
+  .js .app .gpanel { border-radius: 0 0 var(--md-sys-shape-corner-extra-large-increased) var(--md-sys-shape-corner-extra-large-increased); background: none; box-shadow: none; }
+  .js .app .tgl { height: 2rem; gap: .375rem; padding: 0 .75rem 0 .5rem; border-radius: 1rem; }
+  .js .app .tpanel .icon.i14 { font-size: var(--dd-icon-row); line-height: var(--dd-icon-row); font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 20; }
+  .js .app .tpanel [data-open="glossary"], .js .app .tpanel :has(> [data-open="glossary"]:only-child) { display: none; }
+
+  /* The steps below, on every page and at every place */
+  .js:not(.in-sym) .app .dock, .js:not(.in-sym) .app .dock .icon { visibility: visible; }
+  .js:not(.icons-ready) .app .dock .icon { visibility: hidden; }
+  .js .app .dock { padding-block: .75rem; }
+  .js .app .toolbar { padding: .5rem; gap: .5rem; }
+  .js .app #next { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+  .js .app .sp .badge-done { display: none; }
+  .js .app .sp.done { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+  .js .app .sp[aria-current="step"] { border-radius: 1rem; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+}
+@media (min-width: 900px) and ((min-height: 500px) or (pointer: fine)) {
+  .dk-bar, .dk-min .dk-bar { flex-wrap: nowrap; align-items: stretch; gap: 0; padding: .75rem 0 1.25rem .75rem; overflow-y: auto; scrollbar-width: none; }
+  .dk-head, .dk-min .dk-head { justify-content: flex-start; gap: .5rem; height: 2.5rem; margin-bottom: .5rem; padding: 0; }
+  .dk-search { margin-bottom: .75rem; }
+  .dk-pages { flex: none; gap: .25rem; }
+  /* The column of icons is one size, folded or open; the mark is drawn to the edge of its box, so its box is smaller */
+  .dk-bar .dk-row > .icon { font-size: var(--dd-icon-nav); line-height: var(--dd-icon-nav); }
+  .dk-bar .dk-row { padding-left: .5rem; }
+  .dk-min .dk-bar .dk-row { padding: 0; }
+  .dk-tree .dk-row { padding-left: .5rem; }
+  .dk-tree .dk-n { width: 1.5rem; }
+  .dk-bar .dk-tree .dk-in, .dk-bar .dk-tree .dk-kind { padding-left: 2.75rem; }
+  .dk-tree { flex: 1 0 8rem; height: 0; margin-top: .75rem; padding: .75rem 0 1.5rem; border-top: 1px solid var(--md-sys-color-outline-variant); -webkit-mask-image: linear-gradient(var(--md-sys-color-scrim) calc(100% - 1.5rem), transparent); mask-image: linear-gradient(var(--md-sys-color-scrim) calc(100% - 1.5rem), transparent); }
+  .dk-tree:empty { border-color: transparent; }
+  .dk-foot { gap: .25rem; margin-top: auto; padding: 0; }
+  .dk-min .dk-foot { padding-top: .75rem; }
+  .dk-min .dk-foot { flex-direction: column-reverse; align-items: flex-start; }
+  .dk-min .dk-search { background: none; box-shadow: none; }
+  .js .app { padding-top: .75rem; }
+}
+@media (min-width: 600px) and (max-width: 899px) and ((min-height: 500px) or (pointer: fine)) {
+  .dk-bar .dk-search { background: none; box-shadow: none; }
+  .dk-bar .dk-search .icon { font-size: var(--dd-icon-nav); line-height: var(--dd-icon-nav); }
+  .dk-foot { margin-left: 0; }
+  .js .app .top-bar { padding-inline: 1rem; }
+}
+/* The words below the picture keep their distance from it */
+@media (min-width: 600px) and (max-width: 1079px) and ((min-height: 500px) or (pointer: fine)), (min-width: 1080px) and (max-width: 1199px) and (max-aspect-ratio: 1/1) {
+  .js .app .tpanel { margin-top: .75rem; }
+}
+/* Little width: which picture and the two buttons on the first line, the time of day on the second */
+@media (min-width: 600px) and (max-width: 1079px) and ((min-height: 500px) or (pointer: fine)) {
+  .js .app .top-bar { flex-wrap: wrap; }
+  .js .app .tools { display: contents; }
+  .js .app .gl-btn { margin-left: auto; }
+  .js .app .fs-btn { margin-left: -.25rem; }
+  .js .app .scen-g { order: 3; flex: 1 0 100%; margin: 0; }
+  .js:not(.in-sym) .app .scen-g { display: none; }
+}
+@media (min-width: 600px) and (max-width: 759px) and ((min-height: 500px) or (pointer: fine)) {
+  .js .app .pswitch { gap: .375rem; }
+  .js .app .bgroup > :is(a, button) { padding: 0 .75rem; }
+}
+.dk-told .ph-tabs [aria-pressed="true"] { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+/* The pages that are read keep what a page is: the contents are links, and paper gets the words alone */
+.dk-tree a.dk-row { text-decoration: none; }
+.dk-tree a.dk-row[hidden] { display: none; }
+@media print {
+  .dk-bar, .js .app .dock, .js .app .tools { display: none !important; }
+  :root body { display: block; }
+  .fig, .tbl { break-inside: avoid; }
+}
+@media (min-width: 600px) and (max-width: 899px) and ((min-height: 500px) or (pointer: fine)) { html { scroll-padding-top: 4.5rem; } }
+@media (min-width: 600px) and (max-width: 899px) and ((min-height: 500px) or (pointer: fine)) { .dk-bar .dk-tree .dk-row { width: 100%; padding: 6px 12px; } .dk-bar .dk-tree .dk-in { padding-left: 2.75rem; } }
+@media (min-width: 600px) and (max-width: 679px) and ((min-height: 500px) or (pointer: fine)) { .dk-bar { gap: 4px; padding-inline: 8px; } .dk-bar .dk-pages { flex-wrap: nowrap; } .dk-bar .dk-pages .dk-row { padding: 0 .5rem; } }
+/* Without the icon font: the names stand where the icons would, in a column wide enough for them */
+@media (min-width: 600px) and ((min-height: 500px) or (pointer: fine)) {
+  .dk-bare .dk-bar .icon { display: none; }
+  .dk-bare .dk-ib[data-dk="side"]::before { content: "\2630"; }
+  .dk-bare .dk-ib[data-theme-choice="light"]::before { content: "\2600\FE0E"; }
+  .dk-bare .dk-ib[data-theme-choice="dark"]::before { content: "\263E\FE0E"; }
+  .dk-bare .dk-bar .dk-search { width: auto; padding: 0 .75rem; }
+}
+@media (min-width: 900px) and ((min-height: 500px) or (pointer: fine)) {
+  :root.dk-bare.dk-min { --dk-bar: 5.75rem; }
+  .js.dk-bare.dk-tool.dk-min body { grid-template-columns: 5.75rem minmax(0, 1fr); }
+  .dk-bare.dk-min .dk-bar .dk-row { width: auto; margin-right: .5rem; padding: 0 .5rem; font-size: var(--md-sys-typescale-label-small-size); }
+}
+/* On a small window the opened sidebar lies over the workflow: the picture keeps its width */
+@media (min-width: 900px) and (max-width: 1319px) and ((min-height: 500px) or (pointer: fine)) {
+  .js.dk-tool body { grid-template-columns: 4rem minmax(0, 1fr); }
+  .js.dk-tool .app { grid-column: 2; }
+  .js.dk-tool:not(.dk-min) .dk-bar { position: fixed; inset: 0 auto 0 0; width: 15.75rem; padding-right: .75rem; background: var(--md-sys-color-surface-container-low); box-shadow: var(--md-sys-elevation-level3); border-radius: 0 var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0; }
+}
+@media (min-width: 1080px) and (max-width: 1199px) and ((min-height: 500px) or (pointer: fine)) { .js .app .bgroup > :is(a, button) { padding: 0 .75rem; } }
+@media (min-width: 600px) and (max-width: 679px) and ((min-height: 500px) or (pointer: fine)) { .js .app .bgroup > :is(a, button) { padding: 0 .5rem; } .js .app .gl-btn.btn { padding: 0 .75rem; } }
+/* A link to a chapter goes there at once: the pages are long, and a slide past ten chapters is nothing to read */
+@media (min-width: 600px) and ((min-height: 500px) or (pointer: fine)) { html:not(.dk-tool) { scroll-behavior: auto; } }
+/* An idea chosen in the figure told from top to bottom */
+.dk-told .fx-ideas [aria-pressed="true"] { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+.dk-told .fx.dk-lit { box-shadow: inset 0 0 0 2px var(--md-sys-color-primary); }

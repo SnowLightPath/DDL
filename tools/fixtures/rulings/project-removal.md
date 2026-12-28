@@ -23,7 +23,7 @@ A hook is the one thing where it errs toward removing. A command that holds `ddl
 | a value DDL writes that stood there right before DDL last came, as the newest backup without DDL's hooks shows (an install into settings that changed since DDL was in them keeps them first); one that did not stand there, or where every backup holds DDL's hooks | stays and is named; goes | `test_a_value_the_person_had_before_ddl_stays_when_ddl_goes` |
 | a settings file that cannot be read, or that holds DDL's entries behind a link | nothing of that host removed; one `not OK` line, exit 1; the other host goes on | `test_uninstall_of_a_project_leaves_a_host_whole_whose_wiring_it_cannot_take_out` |
 | copies behind a link to a directory | left, the link named once | `test_uninstall_of_a_project_never_removes_behind_a_link` |
-| the instruction files, `design.md`, `design-history.md`, `.ddl/` | never touched; named, with what to delete by hand | `test_uninstall_of_a_project_says_what_stays_and_is_harmless_a_second_time` |
+| the instruction files, `design.md`, `design-history.md`, `.ddl/` | never touched; named, with what else to delete | `test_uninstall_of_a_project_says_what_stays_and_is_harmless_a_second_time` |
 | nothing of DDL's | says so, exit 0 | `test_uninstall_of_a_project_without_ddl_says_so` |
 | the home directory, or an empty name, as the project | refused, nothing changed | `test_uninstall_of_a_project_refuses_the_home_directory_an_empty_name_and_no_directory` |
 

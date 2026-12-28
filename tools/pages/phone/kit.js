@@ -1,7 +1,7 @@
 /* What the phone's four pages share: the bar under the thumb, the sheet from below, the way back, and the figures. */
 window.PH = (() => {
   const root = document.documentElement, ph = document.querySelector('.phone');
-  const mq = matchMedia('(max-width: 599px), (max-height: 499px) and (pointer: coarse)');
+  const mq = matchMedia('(max-width: 599.98px), (max-height: 499px) and (pointer: coarse)');
   const both = (j, e) => `<span lang="ja">${j}</span><span lang="en">${e}</span>`;
   const ic = n => `<span class="icon" aria-hidden="true">${n}</span>`;
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -161,5 +161,8 @@ window.PH = (() => {
   const enter = hash => history.pushState({ in: deep() + 1 }, '', hash);
   const stay = hash => history.replaceState(history.state, '', hash);
   const hash = () => new URLSearchParams(location.hash.slice(1));
-  return { ph, root, mq, both, ic, nav, bar, back, seg, copy, sheet, shut, slide, leave, cards, figure, start, enter, stay, hash, still };
+  // A place of the page as a link names it: an id, or a heading below it by its English words (`loop~reflect`, `streams~limits~2`)
+  const slug = h => ([...h.querySelectorAll('[lang="en"]')].map(s => s.textContent).join('') || h.textContent).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const spot = k => { const [id, words, n] = k.split('~'), el = id && document.getElementById(id); return el && words ? [...el.querySelectorAll('h3')].filter(h => slug(h) === words)[(n || 1) - 1] || el : el; };
+  return { ph, root, mq, both, ic, nav, bar, back, seg, copy, sheet, shut, slide, leave, cards, figure, start, enter, stay, hash, spot, still };
 })();

@@ -721,10 +721,11 @@ PINNED_RULES = {
                       "Synchronous: wait for the principal's actual answer.", "Resume only when a submitted answer ",
                       "Advance approval covers only ", "Apply only the approved scope, "),
         "Formats": ("The three actions: ",),
-        "Exceptions": ("| A receipt (accepted, no answer), ", "| A conversation summary (compaction) ",
+        "Exceptions": ("| A receipt (accepted, no answer), ", "| A summary (compaction) ",
                        "| A clarification, details or revision request | ", "| Interface unavailable or not permitted ",
                        "| Informational report ", "| A STOP that collects input ",
-                       "| Preparation unavailable or failing | ", "| Advance approval named in the answer | ",
+                       "| Preparation unavailable or failing | ", "| The gate, sandbox or host stops a step | ",
+                       "| Advance approval named in the answer | ",
                        "| A `provisional` question | ", "| An interrupted STOP "),
     },
     "protocol/close.md": {
@@ -870,7 +871,7 @@ PINNED_ADAPTER_LINES = {
     "hosts/claude/guidance.md": {
         "Notebook": ("@../.ddl/outline/design.md",),
         "Behavior": ("4. In a project whose notebook has a `## Turn` section, ",),
-        "Constraints": ("+++NEVER: Auto-proceed past a +++STOP",
+        "Constraints": ("+++NEVER: Auto-proceed past a +++STOP", "+++NEVER: Hand the principal an edit or a command to type",
                         "+++NEVER: Add AI attribution to commits or generated code"),
     },
     "hosts/codex/agents/explorer.toml": {
@@ -883,7 +884,7 @@ PINNED_ADAPTER_LINES = {
         "Protocol": ("In Aria and Sonata these lines win over a skill's words, ", "- **What they lack:** ",
                      "- **Questions:** only the save, the plan, "),
         "Behavior": ("4. In a project whose notebook has a `## Turn` section, ",),
-        "Constraints": ("+++NEVER: Auto-proceed past a +++STOP",
+        "Constraints": ("+++NEVER: Auto-proceed past a +++STOP", "+++NEVER: Hand the principal an edit or a command to type",
                         "+++NEVER: Add AI attribution to commits or generated code"),
     },
 }
@@ -2214,6 +2215,77 @@ class ProtocolTest(unittest.TestCase):
                           "page: experience/other.html:6: a text in English only: write its Japanese before it, a span "
                           "with lang=ja"])
 
+    def test_a_page_that_would_break_on_a_computer_is_named(self):
+        """The sidebar's chapters are the page's, in its order; every cell of the results has its four corners; no id is
+        there twice; no class of the sidebar's rules is another style's too."""
+        check_ddl.load_pages()
+        import desk
+        benchmark, guide = (ROOT / f"experience/{name}.html" for name in ("benchmark", "guide"))
+        results, text = benchmark.read_text(encoding="utf-8"), guide.read_text(encoding="utf-8")
+        self.assertEqual(desk.faults("benchmark", results) + desk.faults("guide", text), [])
+        parts = desk.chapters("g", '<main><section id="a"><h2>A</h2><h3>Its Limits</h3><h3>Its Limits</h3></section></main>')
+        self.assertEqual([row["k"] for row in desk.entries("g", "", parts)], ["a", "a~its-limits", "a~its-limits~2"])  # each its own place
+        parts = desk.chapters("g", '<main><section id="a" data-name-ja="問い" data-name-en="Ask"><h2>What to say</h2></section></main>')
+        self.assertEqual(desk.entries("g", "", parts, [("m", "M")]),  # found by the sidebar's name, and in the phone's words
+                         [{"p": "g", "k": "a", "t": ["What to say"] * 2, "a": ["問い", "Ask"]}, {"p": "g", "k": "day=m", "t": ["M", "M"]}])
+        line = re.search(r'<a class="dk-row sl" href="#doc">.*?</a>\n', text)[0]
+        cell = re.search(r'<span class="dk-l dk-two-n">', results)[0]
+        for page, old, new, said in (
+                (text, line, "", "g: the sidebar has no line for #doc"),
+                (text, 'href="#doc"><span class="dk-n"', 'href="#dock"><span class="dk-n"', "g: the sidebar leads to #dock, which is no chapter"),
+                (text, '<section id="doc"', '<section id="why"', "g: the id why is there 2 times"),
+                (text, "<style id=\"dd-phone\">", "<style id=\"dd-phone\">.dk-row { margin: 0; }",
+                 "g: .dk-row has rules both in the sidebar's style and in another of the page"),
+                (results, cell, '<span class="other">', "g: a cell of the results (aria) has the corners [3], not [2, 1]")):
+            with self.subTest(said):
+                self.assertIn(old, page)
+                self.assertIn(said, desk.faults("g", page.replace(old, new, 1)))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node to run the page's script")
+    def test_the_sidebar_opens_as_each_window_leaves_room(self):
+        """The workflow opens with its sidebar folded, whatever was chosen there before, but on a very wide window; opened
+        by hand it stays open while the window changes, a little or past the width where it no longer covers the picture.
+        The pages that are read open as the reader left them."""
+        walk = """
+        const kept = {}, out = [];
+        let width = 0;
+        function open(kind) {
+          const has = new Set(kind === 'workflow' ? ['dk-tool'] : []), window = {};
+          new Function('document', 'matchMedia', 'localStorage', 'navigator', 'window', process.argv[1])(
+            { documentElement: { classList: { contains: c => has.has(c), toggle: (c, on) => { has[on ? 'add' : 'delete'](c); } } } },
+            q => ({ matches: width >= +/min-width: (\\d+)/.exec(q)[1] }),
+            { getItem: k => k in kept ? kept[k] : null, setItem: (k, v) => { kept[k] = v; } }, { platform: '' }, window);
+          return { say: () => has.has('dk-min') ? 'folded' : 'open', side: window.DD_SIDE };
+        }
+        for (const [kind, at, then] of JSON.parse(process.argv[2])) {
+          width = at;
+          const first = open(kind), said = [first.say()];
+          first.side.flip(); width = then; first.side.fold(); said.push(first.say());
+          width = at; said.push(open(kind).say());
+          out.push(said);
+        }
+        console.log(JSON.stringify(out));"""
+        # the first width and the next: as it opens, pressed and the window at the next width, and as it opens the next time
+        windows = {("workflow", 1000, 980): ["folded", "open", "folded"], ("workflow", 1319, 1299): ["folded", "open", "folded"],
+                   ("workflow", 1280, 1320): ["folded", "open", "folded"], ("workflow", 1400, 1280): ["folded", "open", "folded"],
+                   ("workflow", 1919, 1899): ["folded", "open", "folded"], ("workflow", 2000, 1980): ["open", "folded", "folded"],
+                   ("read", 1000, 980): ["folded", "open", "open"], ("read", 1300, 1280): ["open", "folded", "folded"]}
+        ran = subprocess.run(["node", "-e", walk, (ROOT / "tools/pages/desk/side.js").read_text(encoding="utf-8"),
+                              json.dumps(list(windows))], capture_output=True, text=True, timeout=20)
+        self.assertEqual((ran.returncode, ran.stderr), (0, ""))
+        self.assertEqual(dict(zip(windows, json.loads(ran.stdout))), windows)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node to run the page's script")
+    def test_the_bar_below_the_workflow_counts_steps_only_where_there_are_some(self):
+        """The workflow's first picture has no steps, so the bar below it shows no count; a day shows where one is in it."""
+        text = (ROOT / "experience/index.html").read_text(encoding="utf-8")
+        lines = re.findall(r"(?m)^    countEl\..*$", text)
+        script = ("const said = (ws, cur) => { const countEl = {}, S = { cur }, walking = () => ws.length > 0, wi = ws.indexOf(cur);\n"
+                  + "\n".join(lines) + "\n  return countEl.hidden ? 'none' : countEl.textContent; };\n"
+                  "console.log([said([], 0), said([1, 2, 3], 0), said([1, 2, 3], 2)].join('\\n'));")
+        ran = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=20)
+        self.assertEqual((ran.stderr, ran.stdout.splitlines()), ("", ["none", "– / 3", "2 / 3"]))
+
     def test_page_holds_the_pages_and_their_figures_to_the_build(self):
         """The page mode: a shared block changed in one page, the guide's document changed without a build, a changed
         figure file and a file that is no figure each fail by file, with what to do; the tree as the build writes it
@@ -2227,14 +2299,17 @@ class ProtocolTest(unittest.TestCase):
         page, figure = "experience/benchmark.html", "assets/guide/day.en.svg"
         run = "differs from its sources: run python3 tools/pages/build.py"
         cases = {"a shared block": (page, "<style id=\"dd-site\">", "<style id=\"dd-site\"> ", f"{page}: {run}"),
-                 "the guide's document": (guide, "\n## References\n", "\n## Works\n", f"experience/guide.html: {run}"),
+                 "the guide's document": (guide, "\n## References\n", "\n## Works\n", [
+                     f"experience/{name}.html: {run}" for name in ("benchmark", "guide", "index", "philosophy")]),  # each page finds it
                  "what a host supports, changed in one place": ("docs/hosts.md", "| Permission is needed |", "| Permission |",
                                                                 f"docs/hosts.md: {run}"),
                  "a figure": (figure, "</svg>", " </svg>", f"{figure}: {run}")}
-        for name in ("guide", "index", "philosophy", "benchmark"):  # each page leads to DDL on GitHub from its bar
-            self.assertIn('<a class="site-github sl" href="https://github.com/SnowLightPath/DDL" aria-label="GitHub" '
-                          'title="GitHub"><svg class="mark"',
-                          (self.repo / f"experience/{name}.html").read_text(encoding="utf-8"))
+        for name in ("guide", "index", "philosophy", "benchmark"):  # each page leads to DDL on GitHub from its sidebar
+            text = (self.repo / f"experience/{name}.html").read_text(encoding="utf-8")
+            self.assertIn('<a class="site-github dk-ib sl" href="https://github.com/SnowLightPath/DDL" aria-label="GitHub" '
+                          'title="GitHub"><svg class="mark"', text)
+            # the sidebar stands in the page before any script, with every chapter of a page that is read
+            self.assertEqual(text[text.index('<aside class="dk-bar">'):text.index("</aside>")].count('aria-current="page"'), 1)
         # the site's own address opens the guide, with what the address names, and works without scripts too
         entry = (self.repo / "index.html").read_text(encoding="utf-8")
         self.assertIn("location.replace('experience/guide.html' + location.search + location.hash)", entry)
@@ -2250,7 +2325,8 @@ class ProtocolTest(unittest.TestCase):
                     text = (self.repo / name).read_text(encoding="utf-8")
                     self.assertIn(old, text)
                     write(self.repo / name, text.replace(old, new))
-                    self.assertEqual(check_ddl.check_page_build(), [f"page: {error}"])
+                    self.assertEqual(check_ddl.check_page_build(),
+                                     [f"page: {one}" for one in ([error] if isinstance(error, str) else error)])
                     write(self.repo / name, text)
             write(self.repo / "assets/guide/old.svg", "<svg/>")
             self.assertEqual(check_ddl.check_page_build(),
@@ -2278,7 +2354,7 @@ class ProtocolTest(unittest.TestCase):
         results = self.benchmark_results(aria={"seconds": None}, sonata={"tokens": None, "uncachedTokens": None},
                                          symphony={"estimated": True, "uncachedTokens": None})
         board, cost = page.board(results), page.cost_section(results)
-        self.assertIn('<small><span lang="ja">時間は未計測</span><span lang="en">time not measured</span></small>', board)
+        self.assertIn('<span><span lang="ja"><i>–</i>分</span><span lang="en"><i>–</i> min</span></span>', board)
         for made in (board, cost):
             self.assertIsNone(re.search(r"(?<!\d)0(?:分|万| min|\.0M)", made))
         for cell in ('<td><span lang="ja">1,109万<span class="note">時間は未計測、うち新規の読み書き55万</span></span><span lang="en">11.1M'
@@ -2330,8 +2406,8 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(boxes, {("40px", "40px"), ("56px", "32px")})
 
     def test_benchmark_page_colors_a_day_by_its_end_alone_and_keeps_opinions_apart(self):
-        """The benchmark page: a cell says whether the day ran to its end or where it stopped, its time, the lines said
-        and the refusals; what the readers named and the score stand in the chapter of opinions, under the facts."""
+        """The benchmark page: a cell says in its four corners whether the day ran to its end, its minutes, the lines said
+        and, where there is a gate, the refusals; what the readers named and the score stand in the chapter of opinions, under the facts."""
         page = check_ddl.load_pages().benchmark
         loss = {"en": "No row & no name.", "ja": "行も名前も無い。"}
         opus, sol = self.benchmark_reader("claude", "opus", 3, gate=(5,)), self.benchmark_reader("codex", "gpt-6.2-sol")
@@ -2341,14 +2417,15 @@ class ProtocolTest(unittest.TestCase):
             sonata={"nudges": 1, "refused": 4, "readers": [opus, both], "lost": [{"point": 3, "alone": None, "loss": loss}]},
             symphony={"state": "fails", "step": "build", "quality": None, "why": {"en": "It stood still.", "ja": "進まなかった。"}})
         board = re.findall(r'<td><button .*?</td>', page.board(results), re.S)
-        for tile, state, name, under in zip(
-                board, ("works", "works", "fails"),
-                (("動作する", "Works"), ("動作する", "Works"), ("「実装」で停止", "Stopped at “Build it”")),
-                (("35分、声かけ2回", "35 min · nudged 2×"), ("35分、声かけ1回、拒否4回", "35 min · nudged 1× · refused 4×"),
-                 ("35分", "35 min"))):
+        for tile, state, name, below in zip(
+                board, ("works", "works", "fails"), (("動作する", "Works"), ("動作する", "Works"), ("停止", "Stopped")),
+                ((("声かけ", "nudged", 2),), (("声かけ", "nudged", 1), ("拒否", "refused", 4)), (("声かけ", "nudged", 0), ("拒否", "refused", 0)))):
             self.assertIn('class="tile sl {}"'.format(state), tile)
-            self.assertIn('<b><span lang="ja">{}</span><span lang="en">{}</span></b><small><span lang="ja">{}</span><span lang="en">'
-                          '{}</span></small>'.format(*name, *under), tile)
+            self.assertIn('<b><span lang="ja">{}</span><span lang="en">{}</span></b></span><span><span lang="ja"><i>35</i>分</span>'
+                          '<span lang="en"><i>35</i> min</span></span></span>'.format(*name), tile)
+            self.assertIn('<span class="dk-l dk-two-n">' + "".join(
+                f'<span><span lang="ja">{ja} <i>{n}</i></span><span lang="en">{en} <i>{n}</i></span></span>' for ja, en, n in below)
+                          + "</span></button>", tile)
         self.assertEqual(len(board), 3)
         for word in ("行も名前も無い", "No row", "品質", "Quality"):
             self.assertNotIn(word, "".join(board))
@@ -2376,8 +2453,8 @@ class ProtocolTest(unittest.TestCase):
         self.assertIn("どちらのモデルも失うものを挙げませんでした。", symphony)
         # the first words count what ran to its end and name what stopped; the chapters come facts first
         said = page.lead(results)
-        for word in ("3組のうち2組が、4つの段を最後まで終えました。途中で止まったのはgpt-6-lunaのSymphonyです。",
-                     "2 of 3 days ran all four steps to the end. Stopped partway: gpt-6-luna in Symphony."):
+        for word in ("3組のうち2組が、4つの段を最後まで終えました。途中で止まったのはgpt-6-lunaのSymphony（「実装」）です。",
+                     "2 of 3 days ran all four steps to the end. Stopped partway: gpt-6-luna in Symphony (at “Build it”)."):
             self.assertIn(word, said)
         names = [name for name, _ in page.CHAPTERS]
         self.assertLess(names.index("results"), names.index("opinions"))
@@ -2397,6 +2474,44 @@ class ProtocolTest(unittest.TestCase):
         self.assertIn("is what Claude Opus 5.6 read from", made)
         self.assertNotIn("動きの観察", page.results_section(self.benchmark_results(aria={})))
         self.assertEqual(json.loads(page.data(self.benchmark_results(aria={"seen": seen})))["models"][0]["ways"]["aria"]["seen"], seen)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node to run the page's script")
+    def test_a_step_opened_on_a_phone_shows_every_row(self) -> None:
+        """What happens in a step, opened on a phone: its rows come without the fold a wide window gives them, and the
+        step they are copied from keeps it."""
+        own = (ROOT / "tools/pages/phone/workflow.js").read_text(encoding="utf-8")
+        opened = re.search(r"(?ms)^  function sheet\(\) \{\n.*?^  \}\n", own).group(0)
+        script = """
+          const made = names => ({ names: new Set(names), get classList() { return { remove: n => this.names.delete(n) }; } });
+          const rows = made(['lines', 't-bl', 'fold']), box = made(['fbox']), at = { d: 'project', n: 1 }, DAYS = {};
+          const source = () => ({ querySelectorAll: () => [rows, box] }), long = () => true, both = (ja, en) => en;
+          const copy = x => made(x.names); let shown = null; const lift = (title, inside) => { shown = inside; };
+          """ + opened + "\nsheet(); console.log(JSON.stringify([shown.map(x => [...x.names]), [...rows.names]]));"
+        ran = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=20)
+        self.assertEqual((ran.stderr, json.loads(ran.stdout or "null")),
+                         ("", [[["lines", "t-bl"], ["fbox"]], ["lines", "t-bl", "fold"]]))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node to run the page's script")
+    def test_a_layer_folded_for_room_keeps_its_rows(self) -> None:
+        """What happens in a step, beside its picture: a layer that is folded only to make room keeps its rows, and one
+        the reader switched off takes them away, also where the step would fold it anyway."""
+        text = (ROOT / "experience/index.html").read_text(encoding="utf-8")
+        rule = re.search(r"(?ms)^    const used = usedNow\(\), framed.*?^    ALL_LAYERS\.forEach.*?;\n", text).group(0)
+        script = """
+          const ALL_LAYERS = ['you', 'conv', 'private'], g = { LAYERS: ALL_LAYERS };
+          const hidden = (needs, shown, held) => {
+            const out = [], usedNow = () => needs, root = { classList: { toggle: (name, on) => { if (on) out.push(name); } } };
+            """ + rule + """
+            return out;
+          };
+          const needs = { you: 1, private: 1 };
+          console.log(JSON.stringify([
+            hidden(needs, { you: 1, conv: 0, private: 1 }, null),
+            hidden(needs, { you: 1, conv: 0, private: 0 }, { on: { private: 0 } }),
+            hidden(needs, { you: 1, conv: 0, private: 1 }, { on: { conv: 0 } }),
+            hidden(null, { you: 1, conv: 1, private: 1 }, null)]));"""
+        ran = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=20)
+        self.assertEqual((ran.stderr, json.loads(ran.stdout or "null")), ("", [[], ["off-private"], ["off-conv"], []]))
 
     @unittest.skipUnless(shutil.which("node"), "the page's script needs node to run here")
     def test_benchmark_page_s_script_says_a_missing_value_and_an_estimate(self):
@@ -3191,8 +3306,8 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 154),
-                                           ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 48)):
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 155),
+                                           ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 50)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
                                  {path: {part: len(pins) for part, pins in parts.items()} for path, parts in listed.items()})
@@ -3203,13 +3318,13 @@ class ProtocolTest(unittest.TestCase):
                         for pinned_text, opening in zip(table[path][part], openings):
                             self.assertTrue(pinned_text.startswith(opening),
                                             f"{name}: {path}: {part}: {pinned_text[:60]!r} does not open with {opening!r}")
-        # The closed sections, 33 of the rules: every unit of these is pinned.
+        # The closed sections, 34 of the rules: every unit of these is pinned.
         self.assertEqual(check_ddl.CLOSED_SECTIONS, {
             "protocol/SKILL.md": ("Pending STOP",), "protocol/approval.md": ("Exceptions",),
             "protocol/git-review.md": ("Exceptions",), "protocol/run.md": ("Exceptions",),
             "protocol/flow.md": ("Exceptions",)})
         self.assertEqual(sum(len(PINNED_RULES[path][section]) for path, names in check_ddl.CLOSED_SECTIONS.items()
-                             for section in names), 33)
+                             for section in names), 34)
         # The shared Phase 0 line pinned in the template, and so in every command: its whole text.
         self.assertEqual(check_ddl.SHARED_PINS, {"3. Read `design.md` when": THIRD})
 

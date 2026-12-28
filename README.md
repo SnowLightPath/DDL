@@ -51,7 +51,7 @@ You are the principal, who says what they want, says what they notice in use, an
 The mechanism is there for the loop, so the defect is DDL's. Say so in the conversation: DDL writes a Field note, with nothing from your project, and sends it only once you read it, as a public issue in your name. Or use the [form](https://github.com/SnowLightPath/DDL/issues/new?template=field-note.yml).
 
 - **Lighter**: `/ddl aria` keeps the design alone, once open Cards and pull requests are closed.
-- **Out**: run `bash DDL/bin/uninstall.sh` and delete the lines starting with `→ DDL-` or `→ Read the DDL protocol` from each project's instruction file. `design.md` stays yours.
+- **Out**: ask the agent to uninstall DDL: it runs `bash DDL/bin/uninstall.sh` and takes DDL's lines out of each project's instruction file. `design.md` stays yours.
 
 ## Read more
 

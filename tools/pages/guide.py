@@ -24,8 +24,8 @@ INTENT = re.compile(r"\*\*Intent:\*\*\s*(.+)")
 PUBLIC = "https://github.com/SnowLightPath/DDL/blob/main/"
 SITE = "https://snowlightpath.github.io/DDL/experience/"  # where the documents link to the pages
 PAGES = {"design_philosophy_extended.md": "philosophy.html"}
-# The chapters of the page: each second-level heading of the documents after the first, in order; the name of a chapter
-# in the list of chapters, or none for one the list leaves out.
+# The chapters of the page: each second-level heading of the documents after the first, in order, and its short name in
+# the sidebar, or none for one the sidebar calls by its heading.
 CHAPTERS = (("why", ("なぜ必要か", "Why")), ("doc", ("デザイン", "Design")), ("loop", ("ループ", "The loop")),
             ("ways", ("3つの進め方", "Three ways")), ("ice", ("ICE", "ICE")), ("shape", ("Symphony", "Symphony")),
             ("card", ("Cardとピッチ", "Cards")), ("fix", ("修正", "Fixes")), ("watch", ("Watch", "Watch")), ("day", ("1日", "A day")),
@@ -179,7 +179,7 @@ def code(texts):
 
 
 def page(root, figures):
-    """(the list of chapters, the opening, the chapters) as HTML; `figures` are the guide's drawings by name."""
+    """(the opening, the chapters) as HTML; `figures` are the guide's drawings by name."""
     names = [DOCUMENT.format(lang=lang) for lang in ("ja", "en")]
     pair = [blocks((root / name).read_text(encoding="utf-8")) for name in names]
     for ja, en in zip(*pair):
@@ -211,7 +211,9 @@ def page(root, figures):
                                  "tools/pages/guide.py")
             if chapter:
                 column(False)
-                out.append(("</section>\n" if chapter > 1 else "") + f'<section id="{CHAPTERS[chapter - 1][0]}">')
+                named, words = CHAPTERS[chapter - 1]
+                given = f' data-name-ja="{words[0]}" data-name-en="{words[1]}"' if words else ""
+                out.append(("</section>\n" if chapter > 1 else "") + f'<section id="{named}"{given}>')
                 column(True)
                 out.append(f"<h2>{both(texts)}</h2>")
             continue
@@ -270,5 +272,4 @@ def page(root, figures):
                          "tools/pages/guide.py")
     if missing := [name for name in figures if name not in seen]:
         raise GuideError(f"{names[0]}: no picture of {', '.join(missing)}")
-    listed = "\n".join(f'    <li><a class="sl t-ll" href="#{name}">{both(words)}</a></li>' for name, words in CHAPTERS if words)
-    return listed, "\n".join(opening[:-1]), "\n".join(out)
+    return "\n".join(opening[:-1]), "\n".join(out)

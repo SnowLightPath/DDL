@@ -93,6 +93,13 @@ CLOSED = {runtime: str(FIXTURES / (runtime + "_closed_in_turn.jsonl")) for runti
 git_answers.keep()
 
 
+def setUpModule():
+    """A shell script starts a job in its background (`&`) with SIGINT ignored, and what the job starts inherits that: no
+    interrupt that a test sends would then stop anything. So the suite takes interrupts, however it was started."""
+    if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+
+
 def launcher():
     """tools/ddl_gate.py as a module: its functions, without running it."""
     spec = importlib.util.spec_from_file_location("ddl_gate_launcher_for_test", GATE)
@@ -2467,6 +2474,9 @@ class TableTest(ResourceTest):
             self.assertEqual({state: name + ": " + text[0].upper() + text[1:] for state, (name, _, text) in told.items()}, shown)
             for line in (*words["legend"].values(), words["facts"]):
                 self.assertIn("- " + line, published)
+            sheet_says, page_says = page.STEP_READ[at]  # the one sentence the page says its own way: where the step is read
+            self.assertEqual({state: text[at] for state, text in page.meanings().items() if text[at] != page.STATES[state][2][at]},
+                             {"fails": page.STATES["fails"][2][at].removesuffix(sheet_says) + page_says})
             for sheet, key in (("facts", "facts"), ("opinions_note", "opinions"), ("limits", "limits"), ("passed", "passed"),
                                ("estimated", "estimated"), ("none_named", "none named")):
                 self.assertEqual(plain(words[sheet]), plain(page.WORDS[key][at]))
@@ -4591,6 +4601,159 @@ class TableTest(ResourceTest):
         self.assertTrue(lines[1].startswith("Pairs to walk: 6 (Claude Opus Symphony; "), lines)
         self.assertTrue(lines[1].endswith(", each at xhigh."), lines)
 
+    OVER = "the API model list could not be read (keyless: Your sign-in has expired)"
+
+    def at_the_company(self, words, *lists, walk=None, reader=AssertionError("a model was asked"), project="fixture"):
+        """`table <words>` where Claude lists opus and OpenAI's list gives each of `lists` in turn, the last one again: a
+        text is why it could not be read. `walk` gives (status, options of walked) of a pair by (model, way), 300,000
+        tokens each and 100 for the readers of one that passed. (exit code, what it printed, the pairs walked, the commands that wait)."""
+        rows = [dict(self.row("opus", ("xhigh",)), host="claude", driver="claude_code", label="Claude Opus")]
+        lists, walked, out = list(lists), [], io.StringIO()
+
+        def codex(project):
+            found = lists.pop(0) if len(lists) > 1 else lists[0]
+            if isinstance(found, str):
+                raise ValueError(found)
+            return [self.row(model, ("xhigh",)) for model in found], []
+
+        def one(root, row, effort, project, minutes, **options):
+            walked.append((row["model"], row.get("runsAs") or "symphony"))
+            status, more = (walk or {}).get(walked[-1], ("pass", {}))
+            return self.walked(row, walked[-1][1], status, tokens=300_000, **more), status == "unmeasured"
+        env = {"DDL_GATE_GRANT_DIR": str(self.tmp / "sign-in"), "CLOUDSDK_CONFIG": str(self.tmp / "gcloud")}
+        with mock.patch.dict(os.environ, env), mock.patch.object(ddl_run, "in_a_sandbox", return_value=False), \
+                mock.patch.object(ddl_run, "table_root", return_value=str(self.project)), \
+                mock.patch.object(ddl_run, "table_keyless_project", return_value=(project, None)), \
+                mock.patch.object(ddl_run, "table_claude_rows", return_value=rows), \
+                mock.patch.object(ddl_run, "table_codex_rows", side_effect=codex), \
+                mock.patch.object(ddl_run, "table_preflight", return_value=None), \
+                mock.patch.object(ddl_run, "table_walk_one", side_effect=one), \
+                mock.patch.object(ddl_run, "table_install_driver", side_effect=lambda copy: None), \
+                mock.patch.object(ddl_run, "table_reader_call", side_effect=reader), \
+                mock.patch.object(ddl_run, "table_say", side_effect=lambda line: out.write(line + "\n")), \
+                mock.patch.object(ddl_run.gate, "say_text", side_effect=out.write), \
+                contextlib.redirect_stderr(out):
+            code = ddl_run.main(["table", *words])
+            waits = [wait["command"].replace("ddl_gate.py table ", "") for wait in ddl_run.sign_in_state().get("waits", [])]
+        return code, out.getvalue(), walked, waits
+
+    def test_a_walk_of_both_hosts_walks_claude_s_pairs_now_and_keeps_only_what_needs_the_company_s_api(self):
+        code, said, walked, waits = self.at_the_company(
+            ["walk", "--limit", "2000000", "--no-judge", "--pairs", "opus:aria,gpt-6-luna:sonata"], self.OVER)
+        self.assertEqual((code, walked), (3, [("opus", "aria")]), said)
+        self.assertEqual(waits, ["walk --limit 1699900 --no-judge --pairs gpt-6-luna:sonata"])
+        # a pair of OpenAI's alone waits whole, and nothing is walked
+        code, said, walked, waits = self.at_the_company(["walk", "--limit", "9", "--pairs", "gpt-6-luna"], self.OVER)
+        self.assertEqual((code, walked, waits[1:]), (3, [], ["walk --limit 9 --pairs gpt-6-luna"]), said)
+
+    def test_a_walk_the_sign_in_cut_goes_on_with_what_is_left_of_its_limit(self):
+        words = lambda limit: ["walk", "--limit", limit]
+        code, said, walked, waits = self.at_the_company(words("2000000"), self.OVER)
+        self.assertEqual((code, len(walked), waits), (3, 3, ["walk --limit 1099700"]), said)
+        # back before Claude's pairs were done: the same call goes on, with the rest
+        code, said, walked, waits = self.at_the_company(words("1900000"), self.OVER, ["gpt-6-luna"])
+        self.assertEqual((code, walked), (0, [("gpt-6-luna", way) for way in ("aria", "sonata", "symphony")]), said)
+        self.assertEqual(waits, ["walk --limit 1099700"])  # that of the first call
+        # less than a pair's worth is left: it says so and keeps nothing
+        code, said, walked, waits = self.at_the_company(
+            ["walk", "--limit", "500000", "--pairs", "opus:aria,gpt-6-luna:aria"], self.OVER)
+        self.assertEqual((walked, len(waits)), ([("opus", "aria")], 1), said)
+        self.assertIn("The token limit is used up", said)
+
+    def test_reading_claude_s_days_again_waits_for_the_sign_in_since_openai_s_model_reads_them_too(self):
+        code, said, _, waits = self.at_the_company(["read", "--pairs", "opus:aria"], self.OVER)
+        self.assertEqual((code, waits), (3, ["read --pairs opus:aria"]), said)
+        code, said, _, waits = self.at_the_company(["read", "--pairs", "opus:sonata"], "the list has an unexpected shape")
+        self.assertEqual((code, len(waits)), (2, 1), said)  # another failure is refused, and nothing waits
+        # a day walked while the sign-in was over has no answer of OpenAI's reader: only that one waits
+        code, said, _, waits = self.at_the_company(["walk", "--limit", "2000000", "--pairs", "opus:symphony"], self.OVER,
+                                                   walk={("opus", "symphony"): ("pass", {"other": ()})})
+        self.assertEqual((code, len(waits)), (3, 2), said)
+        self.assertRegex(waits[1], self.LEFT.format("opus:symphony"))
+
+    def test_a_table_call_that_asked_nothing_of_the_company_s_api_does_not_say_that_it_works(self):
+        def after(project):
+            self.at_the_company(["walk", "--limit", "9", "--pairs", "gpt-6-luna"], self.OVER)
+            code, said, _, _ = self.at_the_company(["plan"], ["gpt-6-luna"], project=project)
+            self.assertEqual(code, 0, said)
+            state = json.loads((self.tmp / "sign-in/sign-in.json").read_text(encoding="utf-8"))
+            return "worked" in state, "refused" in state
+        self.assertEqual(after(None), (False, True))  # no Keyless project: OpenAI's list was not read
+        self.assertEqual(after("fixture"), (True, False))
+        path = self.tmp / "sign-in/sign-in.json"
+        path.write_text(json.dumps({"refused": time.time() + 60}), encoding="utf-8")  # found ended after this call began
+        self.at_the_company(["plan"], ["gpt-6-luna"])
+        self.assertIn("refused", json.loads(path.read_text(encoding="utf-8")))
+
+    def test_a_list_that_failed_for_another_reason_than_the_sign_in_starts_no_later_walk(self):
+        words = ["walk", "--limit", "2000000", "--no-judge", "--pairs", "opus:aria,gpt-6-luna:aria"]
+        for why in ("the connection was reset", "keyless: The gcloud command was not found."):
+            code, said, walked, waits = self.at_the_company(words, why, ["gpt-6-luna"])
+            self.assertEqual((code, walked, waits), (0, [("opus", "aria")], []), said)
+            self.assertIn("table walk --limit 1699900 --no-judge --pairs gpt-6-luna:aria`", said)  # what is left is told
+        code, said, walked, waits = self.at_the_company(words, self.OVER, ["gpt-6-luna"])
+        self.assertEqual((code, walked), (0, [("opus", "aria"), ("gpt-6-luna", "aria")]), said)
+
+    def test_a_sign_in_that_ends_in_the_middle_keeps_what_was_not_finished(self):
+        words = ["walk", "--limit", "3000000", "--pairs", "opus:aria,gpt-6-luna:aria"]
+        fell = {("gpt-6-luna", "aria"): ("unmeasured", {})}
+        code, said, walked, waits = self.at_the_company(words, ["gpt-6-luna"], walk=fell)
+        self.assertEqual((code, len(walked), waits), (0, 3, []), said)  # the host broke off for another reason
+        code, said, walked, waits = self.at_the_company(words, ["gpt-6-luna"], self.OVER, walk=fell)
+        self.assertEqual((code, waits), (3, ["walk --limit 2099900 --pairs gpt-6-luna:aria"]), said)
+
+    def test_a_reading_the_sign_in_cut_keeps_the_days_still_to_be_read(self):
+        luna = self.row("gpt-6-luna", ("xhigh",))
+        self.stored((luna, "aria", "pass"), (luna, "sonata", "pass"))
+        none = lambda *call: (None, 0, False, {"seconds": 1, "error": "it stopped"})
+        words = ["read", "--pairs", "gpt-6-luna:aria"]
+        code, said, _, waits = self.at_the_company(words, ["gpt-6-luna", "gpt-6.2-sol"], reader=none)
+        self.assertEqual((code, waits), (0, []), said)
+        code, said, _, waits = self.at_the_company(words, ["gpt-6-luna", "gpt-6.2-sol"], self.OVER, reader=none)
+        self.assertEqual((code, len(waits)), (3, 1), said)
+        self.assertRegex(waits[0], self.LEFT.format("gpt-6-luna:aria"))
+
+    LEFT = r"\Aread --pairs {} --unread-since 20[0-9]{{2}}-[0-9T:.-]+Z\Z"  # what a cut reading keeps
+
+    def test_what_a_cut_reading_left_is_named_and_not_read_again_once_another_conversation_read_it(self):
+        luna, lists = self.row("gpt-6-luna", ("xhigh",)), ["gpt-6-luna", "gpt-6.2-sol"]
+        self.stored((luna, "aria", "pass"), (luna, "sonata", "pass"))
+        asked = []
+
+        def reader(answers):
+            def one(copy, project, reader, *call):
+                asked.append(reader[0])
+                return (self.reading_answer(self.missed()), 1, False, {"seconds": 1}) if len(asked) <= answers else \
+                    (None, 0, False, {"seconds": 1, "error": "it stopped"})
+            return one
+        # asked for without names: the first day is read, and the sign-in ends before the second
+        code, said, _, waits = self.at_the_company(["read", "--at-once", "1"], lists, self.OVER, reader=reader(2))
+        self.assertEqual((code, len(waits)), (3, 1), said)
+        left = re.search(r"--pairs gpt-6-luna:(aria|sonata) ", waits[0])
+        self.assertTrue(left, waits)
+        evidence = self.newest()["gpt-6-luna", left[1]][1]["evidence"]
+        ddl_run.table_write_pair(self.project, self.walked(luna, left[1], evidence=evidence))  # read elsewhere in the meantime
+        code, said, _, now = self.at_the_company(shlex.split(waits[0]), lists)
+        self.assertEqual((code, now), (0, []), said)
+        # named to be read anew, a day whose readers all answered already is what is left, and is read once it is back
+        words, asked[:] = ["read", "--pairs", "gpt-6-luna:" + left[1]], []
+        code, said, _, waits = self.at_the_company(words, lists, self.OVER, reader=reader(0))
+        self.assertEqual((code, len(waits)), (3, 1), said)
+        asked[:] = []
+        code, said, _, now = self.at_the_company(shlex.split(waits[0]), lists, reader=reader(2))
+        self.assertEqual((code, len(asked), now), (0, 2, []), said)
+        code, said, _, _ = self.at_the_company(shlex.split(waits[0]), lists)  # it was read since
+        self.assertEqual(code, 0, said)
+        with self.assertRaises(ValueError):
+            ddl_run.table_command(["read", "--unread-since", "yesterday"])
+
+    def test_a_publish_that_waits_for_the_sign_in_does_not_end_as_one_that_was_done(self):
+        with mock.patch.object(ddl_run, "table_publish", return_value=["published"]) as publish:
+            code, said, _, waits = self.at_the_company(["publish"], self.OVER)
+            self.assertEqual((code, waits, publish.call_count), (3, ["publish"], 0), said)
+            code, said, _, waits = self.at_the_company(["publish"], ["gpt-6-luna"])
+            self.assertEqual((code, waits, said), (0, [], "published\n"))
+
     def test_a_limit_holds_between_pairs_and_a_pair_another_walk_has_is_left(self):
         rows = [self.row(model, ("xhigh",)) for model in ("gpt-6-luna", "gpt-6-terra", "gpt-6-sol")]
         calls = []
@@ -4702,7 +4865,7 @@ class TableTest(ResourceTest):
             "Nobody has written how the model moved on OpenAI gpt-6-sol Aria, OpenAI gpt-6-sol Sonata: write it by "
             "tools/fixtures/bench/seen.md and publish it with `ddl_gate.py table publish --seen <file>`.")
         unmade = ddl_run.gate.for_host("No small picture could be made; one of the same walk stays on the page, else "
-                                       "`ddl_gate.py table publish` in a terminal of your own makes it: ")
+                                       "the next `ddl_gate.py table publish` on a computer with a browser makes it: ")
         for found, first, missed in ((str(browser), new.hex(), "sol-sonata"),
                                      (None, old, "sol-aria, sol-sonata")):  # no browser: the page keeps what it has
             shutil.rmtree(self.project / "docs/benchmarks/results-page/runs", ignore_errors=True)  # its pages are new
@@ -5555,6 +5718,162 @@ class RemoteTest(ResourceTest):
         self.refused("remote", "careful", "--confirmed", self.prepared(), "--", "true",  # prepared, never answered
                      says="is no confirmation the principal approved in this project")
 
+    def queue(self, job):
+        """A queue on the machine: `qsub` puts `job` in and keeps the PATH and the directory it was typed under (the file
+        it returns), which `qstat -f` tells as PBS does, a long line broken with a tab; `qdel` says what it was asked to
+        end."""
+        place = self.tmp / "machine"
+        made = place / "made"
+        self.write(place / "qsub", "#!/bin/sh\nprintf '%s' \"PBS_O_PATH=$PATH,PBS_O_WORKDIR=$PWD\" > '{}'\n"
+                                   "echo 'job 9 waits'; echo '{}'\n".format(made, job))
+        self.write(place / "qstat", '#!/bin/sh\nif [ "$1" = -f ]; then printf "Job Id: %s\\n    Job_Name = job.sh\\n" "$2"; '
+                                    'printf "    Variable_List = %s\\n" "$(cat \'{}\')" | fold -w 61 | sed "2,\\$s/^/\t/"; '
+                                    'else echo "qstat $*"; fi\n'.format(made))
+        self.write(place / "qdel", '#!/bin/sh\necho "qdel $*"\n')
+        return made
+
+    def test_giving_a_confirmed_machine_back_and_reading_it_ask_nothing_more(self):
+        """`qdel <job>` and `qstat`, alone, run on a resource that asks each run while an answered confirmation or a
+        mandate names it: as often as wanted, with that confirmation used up and whatever the principal said since. Words
+        to stop end the reading and never the giving back, of a job this project's `remote` started; everything else
+        keeps its confirmation."""
+        self.queue("123.pbs1")
+        needs = "asks for the principal's confirmation on each run"
+        for path in self.grants.rglob("grants/*.json"):
+            path.unlink()
+        self.refused("remote", "careful", "--", "qdel", "123", says="no `remote` of this project started 123 on careful")
+        self.refused("remote", "careful", "--", "qstat", says="no answered confirmation names careful")
+        question = {"question": "Run it?\nRun\nOne run\nReport: R-00000000000000c4\n/r", "header": "Run",
+                    "multiSelect": False, "options": [{"label": "Run", "description": "Once"},
+                                                      {"label": "Not now", "description": "Later"}]}
+        rows = [{"type": "assistant", "message": {"role": "assistant", "content": [
+                    {"type": "tool_use", "id": "q", "name": "AskUserQuestion", "input": {"questions": [question]}}]}},
+                {"type": "user", "message": {"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": "q", "content": "answered"}]},
+                 "permissionDecision": {"source": "user"},
+                 "toolUseResult": {"questions": [question], "answers": {question["question"]: "Run"}}}]
+        spoken = self.project.parent / "spoken.jsonl"
+
+        def said(*texts):
+            spoken.write_text("".join(json.dumps(row) + "\n" for row in rows + [
+                {"type": "user", "message": {"role": "user", "content": text}, "origin": {"kind": "human"}}
+                for text in texts]))
+        ident, record = self.confirm([{"resource": "careful", "action": "qsub job.sh"}], ident="R-00000000000000c4",
+                                     transcript=str(spoken))
+        said()
+        self.answer("remote", "careful", "--confirmed", ident, "--", "qsub", "job.sh")  # the job, and the item is used
+        self.assertEqual(self.events("remote")[-1]["jobs"], ["123.pbs1"])
+        shutil.rmtree(self.remote_home / ".ddl-runs", ignore_errors=True)
+        refs = self.ddl_refs()
+        self.logs["ssh"].unlink()
+        self.refused("remote", "careful", "--", "qdel", "123", "9", says="no `remote` of this project started 9 on careful")
+        self.refused("remote", "careful", "--", "qdel", "123.other", says="no `remote` of this project started 123.other on")
+        for texts in ((), ("How far is it?",), ("ジョブは止めてある?", "The stop hook is slow"),
+                      ("中止しないで", "止めてほしくない", "中止しましたか", "中止はしていない", "やめてほしくないです")):
+            said(*texts)
+            for words in (("qdel", "123.pbs1"), ("qstat", "-a", "123"), ("qstat", "-a", "123")):
+                with self.subTest(texts=texts, words=words):
+                    result = self.answer("remote", "careful", "--", *words)
+                    self.assertEqual((self.whole(result), result["confirmed"], result["exit"]),
+                                     ([" ".join(words)], ident, 0))
+        self.assertEqual((self.ddl_refs(), (self.remote_home / ".ddl-runs").exists()), (refs, False))  # nothing went there
+        self.assertEqual(self.whole(self.answer("remote", "careful", "--", "qdel", "123", FAKE_LOAD="9.00")), ["qdel 123"])
+        for text in ("もう止めて", "中止", "中止して", "中止していいです", "やめてください", "Stop", "OK, please cancel it"):
+            said("How far is it?", text)
+            with self.subTest(text=text):
+                self.assertEqual(self.whole(self.answer("remote", "careful", "--", "qdel", "123")), ["qdel 123"])
+                self.logs["ssh"].unlink()
+                self.refused("remote", "careful", "--", "qstat", says="the principal said to stop")
+        said()
+        for words in (("qsub", "job.sh"), ("qrls", "123"), ("qdel",), ("qdel", "-W", "force", "123"), ("./qdel", "123"),
+                      ("qdel.sh", "123"), ("qdel", "123; true"), ("qdel", "$(id)"), ("qstat", "&&", "true"),
+                      ("qstat", ">", "f"), ("bash", "-c", "qdel 123")):
+            with self.subTest(words=words):
+                self.refused("remote", "careful", "--", *words, says=needs)
+        record.unlink()
+        self.grant(["careful"])  # a mandate that names it covers the same, and nothing more
+        self.assertEqual(self.answer("remote", "careful", "--", "qdel", "123")["grant"], GRANT_ID)
+        self.logs["ssh"].unlink()
+        self.refused("remote", "careful", "--", "qsub", "job.sh", says=needs)
+
+    def test_a_job_no_remote_of_the_project_started_is_given_back_with_its_own_confirmation(self):
+        """A job an older DDL started, or another work's: the confirmation of that very command stops it, once. The
+        numbers a script prints are no jobs; what `qsub` itself prints is one, with or without its server's name."""
+        self.queue("77[]")
+        for name, said in (("qdel", "gone $*"), ("count.sh", "42\n42.45\n42.6e5")):
+            self.write(self.tmp / "machine" / name, "#!/bin/sh\necho \"{}\"\n".format(said))
+        ident, record = self.confirm([{"resource": "careful", "action": action} for action in
+                                      ("count.sh", "qdel 42", "qsub job.sh")])
+        self.answer("remote", "careful", "--confirmed", ident, "--", "count.sh")
+        self.assertNotIn("jobs", self.events("remote")[-1])
+        self.logs["ssh"].unlink()
+        self.refused("remote", "careful", "--", "qdel", "42", says="needs the principal's confirmation of that very command")
+        self.refused("remote", "careful", "--confirmed", ident, "--", "qdel", "43", says="is for the command")
+        stop = ("remote", "careful", "--confirmed", ident, "--", "qdel", "42")
+        self.assertEqual(self.answer(*stop, code=3, FAKE_SSH_FAIL="99")["unavailable"], "the connection was refused")
+        self.assertEqual(self.whole(self.answer(*stop)), ["gone 42"])  # the confirmation was not used up by that
+        self.assertEqual([item["used"] is None for item in json.loads(record.read_text())["items"]], [False, False, True])
+        self.answer("remote", "careful", "--confirmed", ident, "--", "qsub", "job.sh")
+        self.assertEqual(self.events("remote")[-1]["jobs"], ["77[]"])
+        self.assertEqual(self.whole(self.answer("remote", "careful", "--", "qdel", "77[3].pbs1")), ["gone 77[3].pbs1"])
+
+    def test_a_job_is_ours_only_when_the_queue_says_this_project_put_it_in(self):
+        """A queue uses its numbers again, and a script prints another work's job: neither is stopped without the
+        confirmation of that very command, and nothing is stopped when the queue does not say whose call it was. A job a
+        script put in from anywhere is ours, and one the queue no longer holds is no one's to lose."""
+        ident, record = self.confirm([{"resource": "careful", "action": action} for action in
+                                      ("put.sh", "list.sh", "qdel 123")])
+        made = self.queue("123.pbs1")
+        self.write(self.tmp / "machine" / "put.sh", "#!/bin/sh\ncd / && qsub job.sh\n")
+        self.write(self.tmp / "machine" / "list.sh", "#!/bin/sh\necho 55.pbs1\n")
+        self.answer("remote", "careful", "--confirmed", ident, "--", "put.sh")
+        stop, mine = ("remote", "careful", "--", "qdel"), made.read_text()
+        self.assertTrue(mine.endswith("PBS_O_WORKDIR=/"), mine)
+        self.assertGreater(len(mine), 180)  # so that the queue breaks the line
+
+        def kept(job, **env):
+            code, stdout, stderr = self.call(*stop, job, **env)
+            self.assertEqual((code, stdout), (2, ""), stderr)
+            self.assertIn("does not show that {} was put in by this project".format(job), stderr)
+        self.assertEqual(self.whole(self.answer(*stop, "123")), ["qdel 123"])
+        self.answer("remote", "careful", "--confirmed", ident, "--", "list.sh")
+        self.assertEqual(self.events("remote")[-1]["jobs"], ["55.pbs1"])
+        kept("55")  # put in by the other call, whose job 55 is not
+        for told in ("", "PBS_O_PATH=/usr/bin:/bin,PBS_O_WORKDIR=/home/other", re.sub(r"snap-[0-9]{8}", "snap-20250101", mine)):
+            made.write_text(told)
+            with self.subTest(told=told):
+                self.assertNotEqual(told, mine)
+                kept("123")
+        for said, code, stopped in (("qstat: Unknown Job Id 123.pbs1", 153, True), ("qstat: 123.pbs1 Job has finished, use -x", 35, True),
+                                    ("qstat: cannot connect to server", 111, False)):
+            self.write(self.tmp / "machine" / "qstat", "#!/bin/sh\necho '{}' >&2\nexit {}\n".format(said, code))
+            with self.subTest(said=said):
+                if stopped:
+                    self.assertEqual(self.whole(self.answer(*stop, "123")), ["qdel 123"])
+                else:
+                    kept("123")
+        refs = self.ddl_refs()
+        result = self.answer("remote", "careful", "--confirmed", ident, "--", "qdel", "123", FAKE_LOAD="9.00")
+        self.assertEqual((self.whole(result), result["confirmed"], self.ddl_refs()), (["qdel 123"], ident, refs))  # no code went
+        self.assertTrue(all(item["used"] for item in json.loads(record.read_text())["items"]))  # its own confirmation, used
+        kept("123")  # once
+        self.queue("123.pbs1")
+        made.write_text(mine)
+        self.assertEqual(self.answer(*stop, "123", code=3, FAKE_SSH_FAIL="99")["unavailable"], "the connection was refused")
+
+    def test_words_to_stop_are_read_in_the_conversation_that_reads_its_jobs(self):
+        """Two conversations confirmed runs on one machine: the older one's own confirmation is the one looked at there."""
+        key = ddl_gate_core.project_key(str(self.project))
+        for ident, session, at in (("R-" + "1" * 16, "S-old", "2026-11-24T00:00:00Z"), ("R-" + "2" * 16, "S-new", "2026-11-25T00:00:00Z")):
+            path = pathlib.Path(self.grants) / key / "confirmations" / (ident + ".json")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"id": ident, "projectKey": key, "approvedAt": at, "session": session,
+                                        "items": [{"resource": "careful", "action": "qstat", "used": None}]}))
+        with mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": str(self.grants)}):
+            found = [ddl_gate_core.standing_confirmation(str(self.project), "careful", session)["session"]
+                     for session in ("S-old", "S-new", "S-third", None)]
+        self.assertEqual(found, ["S-old", "S-new", "S-new", "S-new"])
+
     def test_the_confirmed_command_is_compared_word_for_word(self):
         ident, record = self.confirm([{"resource": "careful", "action": "bash -c 'echo printf X'"},
                                       {"resource": "careful", "action": "bash -c 'echo  a\tb'"}])
@@ -5799,6 +6118,43 @@ class ServiceTest(ResourceTest):
         self.assertEqual((result["status"], result["reason"]), ("stopped", "the next step would write"))
         self.assertEqual(self.answer("service", "svc", "--prompt-file", str(self.item), code=3,
                                      PATH="/usr/bin:/bin")["unavailable"], "codex is not on PATH")
+
+    def test_a_read_only_call_the_company_sign_in_stopped_waits_for_it_and_a_confirmed_one_does_not(self):
+        self.write(self.tmp / "fakebin" / "keyless", "#!/bin/sh\n[ -z \"$OVER\" ] || { echo \"keyless: $OVER\" >&2; exit 1; }\n"
+                   "shift 2; exec codex \"$@\"\n")
+        (self.home / ".config" / "ddl" / "codex").write_text("keyless codex 'my project'\n", encoding="utf-8")
+        (self.tmp / "gcloud").mkdir()
+        self.env["CLOUDSDK_CONFIG"] = str(self.tmp / "gcloud")
+        words = ["service", "svc", "--prompt-file", str(self.item)]
+
+        def state():
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                return ddl_run.sign_in_state()
+        with mock.patch.object(ddl_run, "in_a_sandbox", return_value=False):
+            ident, _ = self.confirm([{"resource": "svc", "action": "List the jobs", "digest": sha256(self.item.read_bytes())}])
+            result = self.answer(*words, "--confirmed", ident, code=3, OVER="Your sign-in has expired.")
+            self.assertNotIn("this check waits", result["reason"])  # it was used: the same words are refused from now on
+            self.assertEqual(state().get("waits", []), [])
+            result = self.answer(*words, code=3, FAKE_CODEX_EXIT="1", FAKE_CODEX_STDERR="Error: not logged in; run codex login")
+            self.assertEqual((result["status"], state().get("waits", [])), ("authorization", []))  # another sign-in
+            result = self.answer(*words, code=3, OVER="Your sign-in has expired.")
+            self.assertIn("so this check waits", result["reason"])
+            self.assertEqual([wait["command"] for wait in state()["waits"]], [shlex.join(["ddl_gate.py", *words])])
+            text = self.item.read_bytes()
+            self.item.unlink()
+            code, stdout, stderr = self.call(*words)
+            self.assertEqual((code, stdout), (2, ""), stderr)
+            self.assertIn("the prompt file {} cannot be read".format(self.item), stderr)
+            self.assertEqual(len(state()["waits"]), 1)  # nothing started, so it still waits
+            self.item.write_bytes(text)
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                ddl_run.sign_in_change(lambda kept: kept.update(refused=time.time() + 60))  # found ended after this call began
+            self.assertEqual(self.answer(*words, FAKE_CODEX_ANSWER=self.ANSWER)["status"], "answered")
+            self.assertEqual((state()["waits"], "refused" in state()), ([], True))
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                ddl_run.sign_in_change(lambda kept: kept.update(refused=time.time()))
+            self.assertEqual(self.answer(*words, FAKE_CODEX_ANSWER=self.ANSWER)["status"], "answered")
+            self.assertEqual(("refused" in state(), "worked" in state()), (False, True))
 
     def test_every_refusal_comes_before_codex(self):
         self.refused("service", "box", "--prompt-file", str(self.item), says="is not a service reached through Codex")
@@ -6514,6 +6870,71 @@ class ValidateTest(RunFixture):
                                              "Scopesの表になく、ファイルを宣言していないスコープ: delta"]))
         self.assertEqual(self.ran_now(), [])
         self.refused("validate", "V109", says="the notebook has no check V109")
+
+    def test_a_heading_that_cannot_be_read_is_named_with_its_line_and_no_check_runs(self):
+        """A check whose heading lost the blank behind its number ran under a name nobody can call, and no line said
+        so: the notebook is read as a whole, so a call that names another check fails too."""
+        right = VALIDATE_FILES["design.md"]
+        for heading, told in (("# V102beta, alpha: reads b", "V102"), ("# V102検査, beta: reads b", "V102"),
+                              ("# V102：beta", "V102"), ("  #V102(beta) reads b", "V102"),
+                              ("# V１０２ beta: reads b", "V102")):
+            text = right.replace("# V102 beta: reads b", heading)
+            line = text.split("\n").index(heading) + 1
+            (self.project / "design.md").write_text(text, encoding="utf-8")
+            problem = ("notebook: the heading of a check at line {} cannot be read: `{}`; a heading is `# {} <scopes>`, "
+                       "with a space after the number (design.md)").format(line, heading.strip(), told)
+            for ids in ((), ("V101",), ("V102",), ("--all",)):
+                with self.subTest(heading=heading, ids=ids):
+                    self.assertEqual(self.refused("validate", *ids, says=problem, KEEP_RAN=str(self.ran)),
+                                     "DDL validate: {}\nNothing was run.\n".format(problem))
+                    self.assertEqual(self.ran_now(), [])
+            with self.subTest(heading=heading, call="context --check"):
+                code, stdout, stderr = self.call("context", "--check")
+                self.assertEqual((code, stdout.splitlines()[0], stderr), (1, problem, ""))
+                self.assertNotIn("CONTEXT_OK", stdout)
+        self.assertFalse((self.project / ".ddl" / "validated.jsonl").exists())
+        two = right.replace("# V101 alpha", "# V101alpha,").replace("# V103 gamma", "# V103、gamma")
+        (self.project / "design.md").write_text(two, encoding="utf-8")
+        stderr = self.refused("validate", says="`# V101alpha,")
+        self.assertIn("`# V103、gamma, delta: reads the flag unrecorded`", stderr)  # each one, not the first alone
+
+    def test_a_cards_work_tree_is_checked_by_its_own_notebook(self):
+        """A heading set right on a Card's branch still held every check while the main work tree kept the broken one,
+        and one broken on the branch alone was not told: the main tree's notebook was read for both."""
+        right, broken = VALIDATE_FILES["design.md"], VALIDATE_FILES["design.md"].replace("# V102 beta", "# V102beta,")
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "files")
+        tree = self.project / ".ddl" / "trees" / "card-7"
+        self.git("worktree", "add", "-q", "-b", "card/7-heading", str(tree))
+        for main, own in ((broken, right), (right, broken)):
+            (self.project / "design.md").write_text(main, encoding="utf-8")
+            (tree / "design.md").write_text(own, encoding="utf-8")
+            with self.subTest(broken="the main tree" if main == broken else "the Card's tree"):
+                code, stdout, stderr = self.call("validate", "V101", cwd=str(tree), KEEP_RAN=str(self.ran))
+                if own == right:
+                    self.assertEqual((code, stderr), (0, ""), stdout)
+                    (self.project / "design.md").write_text("# Other\n", encoding="utf-8")  # `show` counts the same ones
+                    self.assertEqual(ddl_gate_core.shown_checks(os.path.realpath(tree), str(self.project)), 4)
+                else:
+                    self.assertEqual(code, 2, stdout)
+                    self.assertIn("cannot be read: `# V102beta,", stderr)
+
+    def test_a_heading_that_can_be_read_and_a_comment_that_mentions_a_check_pass(self):
+        right = VALIDATE_FILES["design.md"]
+        beta = "# V102 beta: reads b\npython3 tools/check_b.py\n"
+        for text in (right, right.replace("# V102 beta: reads b", "# V102"), right.replace("# V102 beta", "# V102: beta"),
+                     right.replace("# V102 beta", "#V102 beta"), right.replace("# V102 beta", "# V102a beta"),
+                     right.replace(beta, beta + "# V101 と同じ\n"), right.replace(beta, beta + "# V101's fixtures\n"),
+                     right.replace(beta, beta + "# V101は先に走る\n"),
+                     right.replace(beta, beta + "# see V101, V103\n"),
+                     right.replace("# V102 beta", "# V101's fixtures"), right.replace("# V102 beta", "# Verify, beta"),
+                     right.replace("## Validation\n", "## Validation\n\n# V9x, prose\n"),
+                     right + "\n## Next\n\n```bash\n# V9x, elsewhere\npython3 tools/check_b.py\n```\n"):
+            with self.subTest(text=text[text.index("## Validation"):]):
+                (self.project / "design.md").write_text(text, encoding="utf-8")
+                self.assertEqual(self.validate("V101")[0], 0)
+                code, stdout, stderr = self.call("context", "--check")
+                self.assertEqual((code, stdout.splitlines()[0], stderr), (0, "CONTEXT_OK", ""))
 
     def test_the_ledger_line_of_a_check_that_failed_comes_after_those_of_the_checks_that_passed(self):
         """The newest line is where the work stands: after a summary the lead goes on from the check that failed."""
@@ -7800,6 +8221,58 @@ class FlowTest(RunFixture):
         self.assertEqual(len(starts), 3)
         self.assertTrue(all(later - earlier >= 0.9 for earlier, later in zip(starts, starts[1:])), starts)
         self.assertIn("-m a-model -c ", self.logged()[0])
+
+    def test_items_the_company_sign_in_stopped_stay_ready_and_their_runner_is_named_once_it_is_back(self):
+        """A failed item is never run again on its own, and what comes after it would wait for it for good."""
+        run = self.start_run([{"id": "I1", "kind": "verify"}, {"id": "I2", "kind": "verify", "after": ["I1"]}])
+        for name in ("I1", "I2"):
+            self.prompt(run, name, "go\n")
+        self.write(self.tmp / "runner-bin" / "keyless", "#!/bin/sh\n[ -z \"$OVER\" ] || { echo \"keyless: $OVER\" >&2; exit 1; }\n"
+                   "shift 2; exec codex \"$@\"\n")
+        way = self.home / ".config" / "ddl" / "codex"
+        way.parent.mkdir(parents=True, exist_ok=True)
+        way.write_text("keyless codex 'my project'\n")
+        (self.tmp / "gcloud").mkdir()
+        kept = {"CLOUDSDK_CONFIG": str(self.tmp / "gcloud"), "DDL_GATE_GRANT_DIR": str(self.grants)}
+        self.env.update(kept)
+        with mock.patch.dict(os.environ, kept), mock.patch.object(ddl_run, "in_a_sandbox", return_value=False):
+            lines = self.runner(run, "--max", "1", code=3, OVER="Your sign-in has expired.")
+            self.assertEqual((lines[1]["status"], lines[-1]["waits"], lines[-1]["failed"]), ("waits", ["I1"], []))
+            self.assertIn("so this check waits", lines[1]["reason"])
+            self.assertEqual(self.statuses(run), {"I1": "ready", "I2": "ready"})
+            self.assertEqual([wait["command"] for wait in ddl_run.sign_in_state()["waits"]],
+                             ["ddl_gate.py runner {} --max 1".format(run)])
+            lines = self.runner(run, "--max", "1", "--stagger", "0")
+            self.assertEqual((lines[-1]["done"], "waits" in lines[-1]), (["I1", "I2"], False))
+            self.runner(run, "--max", "1")  # the kept call itself, with nothing left to run
+            state = ddl_run.sign_in_state()
+            self.assertEqual((state["waits"], "worked" in state), ([], True))
+            ddl_run.sign_in_change(lambda kept: kept.update(refused=time.time() + 60))  # found ended after its worker began
+            late = self.start_run([{"id": "I1", "kind": "verify"}])
+            self.prompt(late, "I1", "go\n")
+            self.assertEqual(self.runner(late, "--max", "1")[-1]["done"], ["I1"])
+            self.assertIn("refused", ddl_run.sign_in_state())
+
+    def test_a_runner_the_sign_in_stopped_stays_kept_when_a_worker_that_began_before_ends_well(self):
+        run = self.start_run([{"id": "I1", "kind": "verify"}, {"id": "I2", "kind": "verify"}])
+        self.prompt(run, "I1", "DELAY=3\n")
+        self.prompt(run, "I2", "go\n")
+        self.write(self.tmp / "runner-bin" / "keyless", "#!/bin/sh\nmkdir \"$ONCE\" 2>/dev/null || "
+                   "{ echo 'keyless: Your sign-in has expired.' >&2; exit 1; }\nshift 2; exec codex \"$@\"\n")
+        way = self.home / ".config" / "ddl" / "codex"
+        way.parent.mkdir(parents=True, exist_ok=True)
+        way.write_text("keyless codex 'my project'\n")
+        (self.tmp / "gcloud").mkdir()
+        kept = {"CLOUDSDK_CONFIG": str(self.tmp / "gcloud"), "DDL_GATE_GRANT_DIR": str(self.grants)}
+        self.env.update(kept)
+        with mock.patch.dict(os.environ, kept), mock.patch.object(ddl_run, "in_a_sandbox", return_value=False):
+            lines = self.runner(run, "--max", "2", "--stagger", "1", code=3, ONCE=str(self.tmp / "once"))
+            self.assertEqual((lines[-1]["done"], lines[-1]["waits"], self.statuses(run)), (["I1"], ["I2"], {
+                "I1": "done", "I2": "ready"}))
+            state = ddl_run.sign_in_state()
+            self.assertEqual([wait["command"] for wait in state["waits"]],
+                             ["ddl_gate.py runner {} --max 2 --stagger 1".format(run)])
+            self.assertIn("refused", state)  # and what began before says nothing of the sign-in now
 
     def test_a_timeout_kills_every_process_group_of_the_worker(self):
         run = self.start_run([{"id": "I1", "kind": "verify"}])
@@ -12300,7 +12773,7 @@ class UsualContractTest(TurnFixture):
         self.visible("INTERNAL")
         self.notebook.write_text(text, encoding="utf-8")
         change, create = "members_can_change_repo_visibility", "members_can_create_private_repositories"
-        ask, edit, make = "ask one of its owners", "gh repo edit", "gh repo create"
+        ask, edit, make = "ask one of its owners", "the agent then makes it so", "gh repo create"
         for role, settings, there, away in (
                 ("member", {change: False, create: False}, (ask, "Please change the visibility of example-corp/shop to "
                  "private", "orgs/example-corp/people", "members cannot make a new one"), (edit, make)),
@@ -14202,7 +14675,16 @@ class BriefTest(TurnFixture):
         queued.mkdir(parents=True)
         (queued / "G-0123456789abcdef.json").write_text(json.dumps(
             {"id": "G-0123456789abcdef", "current": "G-0123456789abcdef", "ids": ["G-0123456789abcdef"]}))
-        self.assertEqual(self.brief("--language", "ja"), [
+        pitched = self.grants / ddl_gate_core.project_key(self.root) / "queued"  # of a pull request gh cannot list now
+        pitched.mkdir(parents=True, exist_ok=True)
+        (pitched / "R-0123456789abcdef.json").write_text(json.dumps(
+            {"id": "R-0123456789abcdef", "current": "R-0123456789abcdef", "ids": ["R-0123456789abcdef"], "pull": 31,
+             "decision": "PR #31を入れるか。"}))
+        lines = self.brief("--language", "ja")
+        said = lines.pop(1)
+        self.assertTrue(said.startswith("まだ聞いていない質問2件: ") and "LanternのGitの確認（G-0123456789abcdef、" in said
+                        and "PR #31を入れるか。（R-0123456789abcdef、" in said, said)
+        self.assertEqual(lines, [
             "朝のブリーフ（待っているピッチ0件 · 2つのプロジェクト · DDLのGitHubを読み取れず、件数は不完全）",
             "DDL: GitHubを読み取れませんでした（gh pr list failed: HTTP 404）。時間をおいて読み直すと、読み取れることがあります。このマシンの記録では、未回答のGitの確認0件",
             "Lantern: ## GitHubなし。未回答のGitの確認1件",
@@ -14414,8 +14896,8 @@ class BriefTest(TurnFixture):
             self.assertEqual((said()["state"], said()["items"]), ("go-on", ["N-0123456789ab: a (#7)"]))
             with mock.patch.object(ddl_gate_core, "armed_questions", lambda session: [{"id": "R-1"}]):
                 self.assertEqual(said()["state"], "waits")
-        for state in ("waits", "go-on"):  # no question on the screen while nobody is there to answer it
-            self.assertIn("at night, or on a day the principal has not spoken here", ddl_run.WAKE_DO[state])
+        for state in ("waits", "go-on"):  # a start by schedule asks nobody
+            self.assertIn("DDL says here when to ask it", ddl_run.WAKE_DO[state])
         for argv, env in ((("wake",), {"CODEX_THREAD_ID": ""}), (("wake", "now"), {"CODEX_THREAD_ID": session})):
             code, stdout, stderr = self.call(*argv, CLAUDE_CODE_SESSION_ID="", **env)
             self.assertEqual((code, stdout, stderr.startswith("DDL wake: ")), (2, "", True))
@@ -14470,6 +14952,7 @@ class BriefTest(TurnFixture):
         note("s-stage", "owner", 5.1, card=12, repo="acme/lantern", work="Stage", line="Stage")
         note("s-stage", "asked", 5, id="G-" + "3" * 16)
         note("s-stage", "prompt", 4, rule="notification")  # a background task ended: no one answered
+        note("s-stage", "session-start", 3, rule="compact", agent="a-worker")  # its worker's, not its own
         lines = self.brief("--language", "ja")
         said = [line for line in lines if line.startswith("画面に")]
         self.assertEqual(len(said), 1, lines)
@@ -14478,6 +14961,27 @@ class BriefTest(TurnFixture):
         self.assertNotIn("判断を待つものはありません", lines)
         self.assertRegex("\n".join(self.brief()), r"Questions on screen without an answer 1: Lantern, Claude \(#12\), a "
                                                   r"Git review since ")
+
+    def test_the_brief_names_the_queued_questions_nobody_asked_and_no_pitch_twice(self):
+        """A plan's question and a Git review of Lantern's lie queued; a pitch lies there too, which its pull request on
+        GitHub lists, and a question on a screen is named as that alone."""
+        self.stack([])
+        lantern = str(self.lantern)
+        queued = self.grants / ddl_gate_core.project_key(lantern) / "queued"  # this test's own store
+        queued.mkdir(parents=True)
+        at, asked = ddl_gate_core.utc_stamp(time.time() - 5 * 3600), "R-" + "4" * 16
+        for ident, more in (("R-" + "1" * 16, {"decision": "Drop the old column"}), ("G-" + "2" * 16, {}),
+                            ("R-" + "3" * 16, {"decision": "Merge #7", "pull": 7}), (asked, {"decision": "Which size"})):
+            (queued / (ident + ".json")).write_text(json.dumps(
+                dict({"id": ident, "current": ident, "ids": [ident], "createdAt": at}, **more)))
+        ddl_gate_core.ledger_event(lantern, "claude", "s-stage", "asked", ts=at, id=asked)
+        lines = self.brief()
+        self.assertEqual(len([line for line in lines if line.startswith("Questions on screen without an answer 1: ")]), 1)
+        said = [line for line in lines if line.startswith("Questions queued")]
+        self.assertEqual(len(said), 1, lines)
+        self.assertRegex(said[0], r"^Questions queued and not asked yet 2: Lantern, Drop the old column \(R-1{16}, since .+\) "
+                                  r"· Lantern, Git review \(G-2{16}, since .+\)$")
+        self.assertNotIn("Nothing waits for your decision", lines)
 
     def test_projects_that_share_a_card_repository_list_each_card_once_under_the_one_it_belongs_to(self):
         """Lantern's Turn contract names DDL's repository for its Cards: a Card DDL's own Watch reopened is not said
@@ -15620,7 +16124,10 @@ class IceCommandTest(ResourceTest):
         rules.write_text("-- changed\n", encoding="utf-8")
         listed = said()
         self.assertIn("#1: a record of the earlier rights; not known for those of now\n", listed)
-        self.assertIn("DDL's sandbox settings are not in force", listed)
+        self.assertTrue(listed.endswith("  DDL puts no limit on what an agent runs in Claude Code: where Claude Code or a setting of "
+                                        "yours does not stop it, it works with your rights and connects anywhere\n"), listed)
+        self.assertNotIn("sandbox", listed)
+        self.assertNotIn(__import__("ddl_ice").TEXT["en"]["keys"].format("Claude Code"), listed)
 
     def test_each_thing_tried_of_the_app_keeps_its_line_and_settings_in_no_file_speak_for_their_day(self):
         """Four tries of one app stand in the list together while its files are the ones tried; when a file changes, the
@@ -17112,6 +17619,168 @@ exec {1} "$@"
             got = self.review(run, "1.1")
             self.assertEqual((got["host"], "through" in got), ("codex", False))
         self.assertEqual(len(log.read_text().splitlines()), 2)
+
+    def signing(self, inside=False):
+        """The company sign-in's state of this test, its calls made in no sandbox (`inside`: in one, as Codex's own)."""
+        for patch in (mock.patch.dict(os.environ, {"CLOUDSDK_CONFIG": str(self.tmp / "gcloud"),
+                                                   "DDL_GATE_GRANT_DIR": str(self.grants)}),
+                      mock.patch.object(ddl_run, "in_a_sandbox", return_value=inside)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.env["CLOUDSDK_CONFIG"] = str(self.tmp / "gcloud")
+        (self.tmp / "gcloud").mkdir(exist_ok=True)
+
+    def signed(self, ago):
+        """The file only a sign-in writes, `ago` seconds old."""
+        path, at = self.tmp / "gcloud" / "credentials.db", time.time() - ago
+        path.write_text("not read")
+        os.utime(path, (at, at))
+
+    def test_a_review_the_company_sign_in_stops_waits_for_it_and_is_named_once_it_is_back(self):
+        """Without --host the lead's own CLI reads instead, and the review by Codex still waits: only that one verifies
+        a head. While the sign-in is over no rules check runs for nothing, and what the file holds is no key."""
+        run, _, _, _ = self.delivered_run()
+        self.signing()
+        self.signed(3600)
+        self.write(self.bins["both"] / "keyless", "#!/bin/sh\n[ -z \"$OVER\" ] || { echo \"keyless: $OVER\" >&2; exit 1; }\n"
+                   "shift 2; exec codex \"$@\"\n")
+        self.way_in("keyless codex 'my project'\n")
+        over = {"OVER": "Your sign-in has expired."}
+        got = self.review(run, "1.1", "--host", "codex")
+        self.assertEqual((got["status"], "waits" in got), ("reviewed", False))
+        self.assertEqual((ddl_run.sign_in_state()["waits"], "worked" in ddl_run.sign_in_state()), ([], True))
+        got = self.review(run, "1.1", **over)
+        self.assertEqual((got["host"], got["status"], [wait["command"] for wait in ddl_run.sign_in_state()["waits"]]),
+                         ("claude", "reviewed", ["ddl_gate.py turn {} review 1.1".format(run)]))
+        self.assertIn("DDL keeps the review by codex", got["hostReason"])
+        self.assertIn("wake --signed-in` in the background now", got["waits"])
+        ddl_run.sign_in_change(lambda state: (state.pop("refused", None), state.update(waits=[])))
+        got = self.review(run, "1.1", "--host", "codex", code=3, **over)
+        self.assertEqual(got["status"], "waits")
+        self.assertIn("so this check waits", got["reason"])
+        self.assertIn("ddl_gate.py", got["reason"])
+        waits = ddl_run.sign_in_state()["waits"]
+        self.assertEqual([(wait["command"], wait["run"], os.path.realpath(wait["cwd"])) for wait in waits],
+                         [("ddl_gate.py turn {} review 1.1 --host codex".format(run), run, os.path.realpath(self.project))])
+        with mock.patch.object(ddl_run, "review_rules", side_effect=AssertionError("the rules were checked")):
+            got = self.review(run, "1.1", "--host", "codex", code=3, **over)
+        self.assertEqual((got["status"], len(ddl_run.sign_in_state()["waits"])), ("waits", 1))
+        self.assertNotIn("my project", (self.grants / ddl_run.SIGN_IN_FILE).read_text())
+        self.signed(-1)
+        code, stdout, stderr = self.call("wake", "--signed-in")
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertIn("review 1.1 --host codex`", stdout)
+        self.assertEqual(self.review(run, "1.1", "--host", "codex")["status"], "reviewed")
+        self.assertEqual(ddl_run.sign_in_state()["waits"], [])
+        self.assertIn("nothing of this conversation waits", self.call("wake", "--signed-in")[1])
+
+    def test_a_review_that_began_before_the_sign_in_was_found_ended_does_not_say_that_it_is_back(self):
+        run, _, _, _ = self.delivered_run()
+        self.signing()
+        self.write(self.bins["both"] / "keyless", "#!/bin/sh\nshift 2; exec codex \"$@\"\n")
+        self.way_in("keyless codex 'my project'\n")
+        other, read = {"cwd": str(self.project), "command": "x", "run": None, "session": "s-other"}, ddl_run.review_answer
+
+        def meanwhile(path):  # another conversation finds it ended while this review runs
+            ddl_run.sign_in_heard("keyless: Your sign-in has expired.", False, str(self.project), other)
+            return read(path)
+        with mock.patch.object(ddl_run, "review_answer", side_effect=meanwhile):
+            self.assertEqual(self.review(run, "1.1", "--host", "codex")["status"], "reviewed")
+        state = ddl_run.sign_in_state()
+        self.assertEqual((ddl_run.sign_in_over(state), [wait["command"] for wait in state["waits"]]), (True, ["x"]))
+        self.assertEqual(self.review(run, "1.1")["status"], "reviewed")  # one that began after it does
+        self.assertNotIn("refused", ddl_run.sign_in_state())
+
+    def test_a_refusal_in_a_sandbox_and_a_missing_gcloud_are_no_ended_sign_in(self):
+        self.signing(inside=sys.platform == "darwin")
+        wait = {"cwd": str(self.project), "command": "ddl_gate.py turn N-1 review 1.1 --host codex"}
+        heard = lambda text: ddl_run.sign_in_heard(text, False, str(self.project), wait)
+        if sys.platform == "darwin":
+            self.assertEqual(heard("keyless: Your sign-in has expired."), ddl_run.SIGN_IN_WORDS["sandbox"])
+        self.assertEqual(heard("keyless: The gcloud command was not found."), ddl_run.SIGN_IN_WORDS["missing"])
+        self.assertIsNone(heard("codex: the model is overloaded"))
+        self.assertEqual(ddl_run.sign_in_state(), {})
+
+    @unittest.skipUnless(sys.platform == "darwin", "only macOS tells a process that it is in a sandbox")
+    def test_a_review_in_a_sandbox_does_not_say_that_it_waits(self):
+        """Nothing is kept from there, so nobody would name the review again: it is to be run outside instead."""
+        run, _, _, _ = self.delivered_run()
+        self.signing(inside=True)
+        self.write(self.bins["both"] / "keyless", "#!/bin/sh\nexit 1\n")
+        self.way_in("keyless codex 'my project'\n")
+        ddl_run.sign_in_change(lambda state: state.update(refused=time.time()))
+        got = self.review(run, "1.1", "--host", "codex", code=3)
+        self.assertEqual((got["status"], ddl_run.sign_in_state()["waits"]), ("unavailable", []))
+        self.assertIn("outside the sandbox", got["reason"])
+
+    def test_the_page_opens_once_a_day_for_each_reason_and_only_at_the_persons_own_words(self):
+        """By day it opens when a check waits; from 18:00 when the sign-in ends before the coming morning."""
+        self.signing()
+        root, zone = os.path.realpath(self.project), datetime.timezone(datetime.timedelta(hours=9))
+        at = lambda day, hour: datetime.datetime(2026, 12, day, hour, tzinfo=zone).timestamp()
+        opened, wait = [], {"root": root, "cwd": root, "command": "ddl_gate.py turn N-1 review 1.1 --host codex", "session": "S"}
+
+        def said(when, human=True, session="S"):
+            return ddl_run.sign_in_at_prompt(root, session, human, now=when)
+
+        def state(signed, **fields):
+            self.signed(time.time() - signed)
+            ddl_run.sign_in_change(lambda kept: (kept.clear(), kept.update({"opened": {}, "waits": []}, **fields)))
+
+        with mock.patch.object(ddl_run, "sign_in_open", side_effect=lambda: opened.append(1) or True), \
+                mock.patch.object(ddl_run, "can_open_a_page", return_value=True), \
+                mock.patch.object(ddl_gate_core, "clock_setting", return_value=dict(ddl_gate_core.clock_setting(), zone=zone)):
+            state(at(27, 9), worked=at(27, 17))  # signed in at 9: over at 1 in the night
+            self.assertIsNone(said(at(27, 17)))
+            self.assertIsNone(said(at(27, 19), human=False))
+            self.assertIn("ends at about", said(at(27, 19)))
+            self.assertIsNone(said(at(27, 20)))
+            self.assertEqual(len(opened), 1)
+            state(at(27, 17), worked=at(27, 18))  # signed in at 17: it lasts past the morning
+            self.assertIsNone(said(at(27, 19)))
+            state(at(27, 9), worked=at(27, 9) - 8 * 86400)  # the API is not used here
+            self.assertIsNone(said(at(27, 19)))
+            state(at(26, 20), refused=at(27, 12), waits=[wait])
+            self.assertIn("1 check waits", said(at(27, 13)))
+            self.assertIsNone(said(at(27, 14)))
+            self.assertEqual(len(opened), 2)
+            state(at(26, 20), refused=at(27, 12))  # nothing waits: by day no page
+            self.assertIsNone(said(at(27, 13)))
+            state(at(27, 15), refused=at(27, 12), waits=[wait])
+            self.assertIsNone(said(at(27, 16), session="another"))
+            state(at(27, 15), refused=at(27, 12), waits=[wait])
+            self.assertIn("in {}: `".format(root), said(at(27, 16), human=False))
+            self.assertEqual([kept["to"] for kept in ddl_run.sign_in_state()["waits"]], [["S"]])  # named, and kept until it starts
+            ddl_run.sign_in_started(wait)
+            self.assertEqual(ddl_run.sign_in_state()["waits"], [])
+
+    def test_a_page_that_ends_at_once_was_not_shown_and_is_tried_twice_a_day(self):
+        self.signing()
+        fails = {"any": (["/bin/sh", "-c", "exit 1"], None)}
+        opened = lambda: ddl_run.sign_in_state()["opened"]
+        with mock.patch.dict(ddl_run.SIGN_IN_PAGES, fails):
+            for tries in (1, 2):
+                ddl_run.sign_in_change(lambda state: state["opened"].update(evening="2026-12-27", day="2026-12-27", at=1))
+                ddl_run.sign_in_page("any")
+                self.assertEqual(opened(), {"failed": "2026-12-27", "tries": tries})
+            ddl_run.sign_in_change(lambda state: state["opened"].update(evening="2026-12-28", day="2026-12-28", at=2))
+            ddl_run.sign_in_page("any")
+            self.assertEqual(opened(), {"failed": "2026-12-28", "tries": 1})  # another day counts anew
+            ddl_run.sign_in_change(lambda state: state["opened"].update(waiting="2026-12-28", day="2026-12-28", at=3))
+            with mock.patch.object(ddl_run, "SIGN_IN_QUICK", 0):  # it stood there for a while: the person closed it
+                ddl_run.sign_in_page("any")
+            self.assertEqual(opened()["waiting"], "2026-12-28")
+
+    def test_how_long_a_sign_in_lasts_is_learned_from_the_call_that_got_through_last(self):
+        self.signing()
+        self.signed(10 * 3600)
+        ddl_run.sign_in_change(lambda state: state.update(worked=time.time() - 1800))
+        ddl_run.sign_in_heard("keyless: Your sign-in has expired.", False, str(self.project))
+        self.assertAlmostEqual(ddl_run.sign_in_state()["lasts"], 9.5 * 3600, delta=60)
+        self.signed(10)  # a later sign-in, and no call got through since: nothing is learned from it
+        ddl_run.sign_in_change(lambda state: state.update(refused=time.time() - 60))
+        ddl_run.sign_in_heard("keyless: Your sign-in has expired.", False, str(self.project))
+        self.assertAlmostEqual(ddl_run.sign_in_state()["lasts"], 9.5 * 3600, delta=60)
 
     def test_how_codex_starts_is_read_again_after_the_rules_check_of_a_review(self):
         """The rules check before a reviewer starts can take minutes, in which the user may change their file."""
@@ -20061,7 +20730,8 @@ class ContextTest(RunFixture):
         self.assertEqual(self.measured("--startup", "--runtime", "codex", CODEX_HOME=str(self.tmp / "codex-home")),
                          sized("codex", codex))
         # An instruction file that says what DDL is for leaves nothing to add, for its own host alone.
-        for text, left in zip(ddl_run.gate.START_TEXTS, (len(ddl_run.gate.WAYS_TEXT.encode("utf-8")), 0)):
+        texts = ddl_run.gate.START_TEXTS
+        for text, left in zip(texts, (len("\n\n".join(texts[at + 1:]).encode("utf-8")) for at in range(len(texts)))):
             with (project / "CLAUDE.md").open("a", encoding="utf-8") as told:
                 told.write("\n" + text + "\n")
             self.assertEqual([self.measured("--startup", "--runtime", host)["startup"]["opening"]

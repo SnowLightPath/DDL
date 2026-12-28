@@ -8,9 +8,11 @@ Usage:
 import contextlib
 import io
 import json
+import os
 import pathlib
 import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest import mock
@@ -279,6 +281,34 @@ class WalkHostsTest(unittest.TestCase):
         self.assertIn("hooks.json: no such hook" + "." * 900, card)
         for text in unset[1:]:
             self.assertIn("no Keyless project", text)
+
+    def test_a_walk_that_the_company_sign_in_stopped_says_that_it_waits(self):
+        """Its own line and record stay as they were; the walk is kept to be run again, and one that got through is not."""
+        options = walk_hosts.parse(["--host", "codex", "--keyless", "my project", "--name", "x", "--say", "/watch"])
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+
+            def walked(turn, spent):
+                class Side(FakeSide):
+                    copy, record = types.SimpleNamespace(tmp="/tmp/w"), root / "none"
+                    tokens, named, close = lambda self: spent, lambda self: "m", lambda self: None
+                Side.turn = lambda self, text, seconds: turn
+                with mock.patch.object(walk_hosts, "CodexSide", lambda options: Side()), \
+                        mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": str(root / "grants")}), \
+                        mock.patch.object(walk_hosts.run, "in_a_sandbox", return_value=False), \
+                        mock.patch.object(walk_hosts.run, "table_host_version", return_value="1.2.3"):
+                    return (*walk_hosts.walk_host("codex", options, root / "walks", root), walk_hosts.run.sign_in_state()["waits"])
+            status, said, waits = walked({"events": [], "timeout": False, "error": "keyless: Your sign-in has expired."}, 0)
+            self.assertEqual((status, [wait["command"] for wait in waits]), (2, [walk_hosts.again(options, "codex")]))
+            self.assertIn("this check waits", said)
+            events = [{"type": "item.completed", "item": words("ready")}]
+            status, said, waits = walked({"events": events, "timeout": False, "error": ""}, 1000)
+            self.assertEqual((waits, "waits" in said), ([], False))
+            path = root / "grants" / walk_hosts.run.SIGN_IN_FILE
+            self.assertNotIn("refused", json.loads(path.read_text(encoding="utf-8")))
+            path.write_text(json.dumps({"refused": time.time() + 60}), encoding="utf-8")  # found ended after this walk began
+            walked({"events": events, "timeout": False, "error": ""}, 1000)
+            self.assertIn("refused", json.loads(path.read_text(encoding="utf-8")))
 
     def test_a_failed_step_leaves_a_record_a_card_and_a_line_that_say_why(self):
         options = walk_hosts.parse(["--name", "clock", "--say", "/watch", "--expect", "DDL project: yes",

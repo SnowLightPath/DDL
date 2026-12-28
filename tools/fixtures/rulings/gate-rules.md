@@ -419,8 +419,8 @@ Rules of the reading part. The table never sees them; examples of each host's re
 - source: ReportStopTest, QuestionFormatTest, QueueTest
 
 ### a-waiting-question-stops-writes
-- en: In every case where a question waits for the principal's answer and the call writes, the gate refuses it, unless the call is the gate's own preparation, opens the pitched pages, is held work clear of the held items, or acts only apart from what the questions hold (in temporary places of no project and in work trees of Cards not held), which reads as if none waited.
-- ja: 問いが Principal の答えを待っているあいだ、書き込む呼び出しは、ゲート自身の準備、ピッチしたページを開くこと、握られた項目に触れない仕事、問いが握るものから離れた所（どのプロジェクトのものでもない一時的な場所と、握られていない Card の作業ツリー）だけで働く呼び出しを除き、どの場合にもゲートが拒否する。離れた所だけで働く呼び出しは、問いが無いときと同じに読む。
+- en: In every case where a question waits for the principal's answer and the call writes, the gate refuses it, unless the call is the gate's own preparation, opens the pitched pages, is held work clear of the held items, acts only apart from what the questions hold (in temporary places of no project and in work trees of Cards not held), or, while every question pitches a finished pull request, touches nothing they are about and is no exit; the last two read as if none waited.
+- ja: 問いが Principal の答えを待っているあいだ、書き込む呼び出しは、ゲート自身の準備、ピッチしたページを開くこと、握られた項目に触れない仕事、問いが握るものから離れた所（どのプロジェクトのものでもない一時的な場所と、握られていない Card の作業ツリー）だけで働く呼び出し、どの問いも仕上がった PR のピッチであるときにそのどれにも触れず出口でもない呼び出しを除き、どの場合にもゲートが拒否する。終わりの 2 つは、問いが無いときと同じに読む。
 - when: event=pre-tool-use, project=ddl, record=waiting, writes=yes, preparation=no, pitch-page=no, held=stays
 - then: deny
 - tolerable: deny (stopped work goes on after the answer)
@@ -435,8 +435,8 @@ Rules of the reading part. The table never sees them; examples of each host's re
 - source: HoldTest, KeepHoldTest, ChildHoldTest, ExitGateQueueTest; protocol SKILL.md Pending STOP
 
 ### nothing-is-allowed-while-a-question-waits
-- en: In every case where a question waits, the gate allows nothing but held work clear of the held items, its own preparation of a question (a-question-is-prepared-again-while-one-waits) and, at Codex's confirmation step, the page of the pull request the question pitches (codex-lets-out-the-page-a-pitch-opens): no mandate, Card rule or reviewed exit allows anything else under a wait. A call that acts only apart from what the questions hold reads as if none waited.
-- ja: 問いが待っているあいだは、握られた項目に触れない仕事と、ゲート自身が問いを用意すること（a-question-is-prepared-again-while-one-waits）と、Codex の確認の段で、その問いがピッチする PR のページを開くこと（codex-lets-out-the-page-a-pitch-opens）のほかは、どの場合にもゲートは許可しない。委任も、Card のルールも、確認済みの出口も、待ちの下ではそれ以外を許可しない。問いが握るものから離れた所だけで働く呼び出しは、問いが無いときと同じに読む。
+- en: In every case where a question waits, the gate allows nothing but held work clear of the held items, its own preparation of a question (a-question-is-prepared-again-while-one-waits) and, at Codex's confirmation step, the page of the pull request the question pitches (codex-lets-out-the-page-a-pitch-opens): no mandate, Card rule or reviewed exit allows anything else under a wait. A call that acts only apart from what the questions hold, or beside pitched pull requests alone touches nothing they are about and is no exit, reads as if none waited.
+- ja: 問いが待っているあいだは、握られた項目に触れない仕事と、ゲート自身が問いを用意すること（a-question-is-prepared-again-while-one-waits）と、Codex の確認の段で、その問いがピッチする PR のページを開くこと（codex-lets-out-the-page-a-pitch-opens）のほかは、どの場合にもゲートは許可しない。委任も、Card のルールも、確認済みの出口も、待ちの下ではそれ以外を許可しない。問いが握るものから離れた所だけで働く呼び出しと、仕上がった PR のピッチだけが待つあいだにそのどれにも触れず出口でもない呼び出しは、問いが無いときと同じに読む。
 - when: project=ddl, record=waiting
 - except: held=goes-on, writes=yes, preparation=no, pitch-page=no | preparation=yes, own-reading=yes | host=codex, event=permission-request, writes=yes, pitch-page=yes, page-step=allows
 - then: deny/host/warn
@@ -643,8 +643,8 @@ Rules of the reading part. The table never sees them; examples of each host's re
 - source: HoldTest.test_any_question_without_holds_and_any_other_stop_keep_the_total_stop
 
 ### held-items-and-their-files-stay-stopped
-- en: In every case where questions hold items and the call touches a held owner file, a dependent's file, a held Card or its work tree, or names no path outside the work tree of a Card that is not held, the gate refuses it like any other wait, naming what the questions hold and that work on other Cards goes on.
-- ja: 問いが項目を握っていて、呼び出しが握られた担当ファイル、それに依る項目のファイル、握られた Card とその作業ツリーに触れるか、握られていない Card の作業ツリーの外でパスを名指さないときは、どの場合にも、ほかの待ちと同じにゲートが拒否する。拒否は、問いが握るものと、ほかの Card の仕事が続くことを言う。
+- en: In every case where questions hold items and the call touches a held owner file, a dependent's file, a held Card or its work tree, or, beside any question but the pitch of a finished pull request, names no path outside the work tree of a Card that is not held, the gate refuses it like any other wait, naming what the questions hold and that work on other Cards goes on.
+- ja: 問いが項目を握っていて、呼び出しが握られた担当ファイル、それに依る項目のファイル、握られた Card とその作業ツリーに触れるか、仕上がった PR のピッチでない問いのそばで、握られていない Card の作業ツリーの外でパスを名指さないときは、どの場合にも、ほかの待ちと同じにゲートが拒否する。拒否は、問いが握るものと、ほかの Card の仕事が続くことを言う。
 - when: event=pre-tool-use, project=ddl, record=waiting, writes=yes, preparation=no, pitch-page=no, hold=items/exit-gate, held-path=held
 - then: deny
 - source: HoldTest.test_the_held_items_their_dependents_and_every_exit_stay_stopped; HoldEscapeTest

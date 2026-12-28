@@ -28,9 +28,9 @@ Usage (from inside the project; the project and its `.ddl/` ledger come from the
                                   [--ordinary|--rare] [--data-loss|--no-data-loss] [--reverses <x.y.z>:<F-id>]
                                   [--main]
   python3 tools/ddl_run.py remarks <pull request> [--all] [--language en|ja]
-  python3 tools/ddl_run.py setup <install|protect|key|passphrase-key>… [--language en|ja]
+  python3 tools/ddl_run.py setup <install|protect|key|passphrase-key>… | threads [--language en|ja]
   python3 tools/ddl_run.py setup G-<id>
-  python3 tools/ddl_run.py wake
+  python3 tools/ddl_run.py wake [--signed-in]
   python3 tools/ddl_run.py report (--transcript FILE --runtime claude|codex | --session ID | --run N-ID)
                                   [--language ja|en]
   python3 tools/ddl_run.py report --kinds [--since <date>] [--language ja|en]
@@ -70,7 +70,7 @@ Usage (from inside the project; the project and its `.ddl/` ledger come from the
   python3 tools/ddl_run.py table walk --limit tokens [--keyless project] [--step-minutes 20]
                                   [--pairs model[:way][,...]] [--no-judge (no grader, no reading)]
   python3 tools/ddl_run.py table read [--keyless project] [--pairs model[:way][,...]] [--at-once 6]
-                                  [--plan (asks no model)]
+                                  [--unread-since <time> (leaves out a named pair read after it)] [--plan (asks no model)]
   python3 tools/ddl_run.py table show [--language ja|en] [--keyless project] [--markdown | --json]
   python3 tools/ddl_run.py table publish [--task results-page] [--language ja|en] [--keyless project] [--seen <file>]
   python3 tools/ddl_run.py queue --title <title> --body-file <path> [--language en|ja]
@@ -241,7 +241,8 @@ what is seen now, and the nearest sentence or null) U1…, each cut after 20, ea
 control characters.
 It prints {event, baseVersion, base, baseReason?, head, covers?, host, through?, sameHost?, hostReason?,
 status (reviewed, failed, timeout, stopped, unavailable), reason?, findings, ordinary, dataLoss, ruling, cut?,
-unwritten? (how many; absent when no review read it), unwrittenCut?, copy?, lines (`F1 ordinary verified path:line —
+unwritten? (how many; absent when no review read it), unwrittenCut?, copy?, waits? (how to wait for the other host's
+review, which the ended company sign-in stopped), lines (`F1 ordinary verified path:line —
 …`, then `U1 path:line — …`), report, seconds, verified?, notVerified?} and writes a `review` event (the
 reviewer's host as `reviewer`); report.json lists the entries of `unwritten`. The gate keeps them with the head's
 review state: they remove no verification record, are not triaged, and hold the unasked merge of that head until their
@@ -364,7 +365,11 @@ whose `handover` holds `code`, and a `--snapshot` that names no commit. `--confi
 the gate recorded when the human approved a report's `confirm` item for this resource (never a Git review's
 G- ID, never a prepared report alone); it needs no grant, a grant never replaces it, and its item is marked used
 (a `confirmation-used` event) after the measurement and before the handover sends anything, so each is used once
-and a busy or unreachable machine leaves it unused. A busy machine (load1 at its cores or more, or under 10 percent free
+and a busy or unreachable machine leaves it unused. Of a resource carrying `confirm`, a command that is only `qdel
+<job>…` or `qstat …` needs none of its own (standing_command): an answered confirmation of the resource, used or not, or
+such a grant covers it as often as it runs, whatever the principal says later, but that words to stop end `qstat`; it
+hands nothing over, waits for no free machine, gives back only the jobs a `remote` of the project put in, as the queue's own record of each shows, and prints {machine, run, item, grant, confirmed, exit, seconds, output}.
+A busy machine (load1 at its cores or more, or under 10 percent free
 memory) gets nothing: {busy: measurement}, exit 4. What goes is a commit with no parent (no history), by the
 neutral identity, of tracked content only: HEAD's tree with the work tree's tracked changes (or the tree of
 `--snapshot`), less the gate's protected paths and the secret-shaped names (SECRET_NAMES), compared without
@@ -405,7 +410,8 @@ confirmation is used as `remote` uses it, once codex is found. It prints {servic
 data: JSON with a schema, else text) | reason, authorization: true when a sign-in is needed, seconds} and a
 `service` event without the answer; exit 0 answered, 1 stopped or failed, 3 authorization or no codex, and
 nothing retries. A codex that ends with another status than 0 although it answered is failed: `exit` holds that status, and
-`answer` the answer beside the reason.
+`answer` the answer beside the reason. A read-only call without a confirmation that the ended company sign-in stopped
+is kept, and named to be run again once it is back.
 
 `runner <N-id>` runs the Run's ready items as Codex workers on this machine while any is ready or running (with
 `--host claude`, Claude workers for a Codex lead: `claude -p --agent <role> --output-format stream-json --verbose
@@ -683,7 +689,9 @@ B`, and exits 1. Claude's memory index is told and fails nothing: over its limit
 of <limit> B` after the others, and the exit is what the rest makes it. A limited material that is not measured is named on a line of its own, `not measured: <host>
 <material>`, after `CONTEXT_OK` too; a notebook that is not measured is exit 1 and never `CONTEXT_OK`. A notebook
 whose fences do not pair gets no outline: a first line `notebook: a fence opened at line <n> is not closed before the
-fence at line <m> (<notebook>)` (or `before the end of the file`), exit 1. Outside a DDL
+fence at line <m> (<notebook>)` (or `before the end of the file`), exit 1. A check's heading in `## Validation` that
+cannot be read, as `validate` reads it, is a line `notebook: the heading of a check at line <n> cannot be read: …`,
+exit 1. Outside a DDL
 project nothing is sized: `CONTEXT_OK`. A `--cwd` that is no directory is a usage error: nothing was checked there.
 `context --swap` compares the notebook with the one at `--base` (the commit where the work tree's HEAD left that branch
 or commit; HEAD itself without it), read-only, sentence by sentence: a sentence of a paragraph, an item or a table's
@@ -819,7 +827,8 @@ fits is cut with ` …(+<n> B)`, nothing follows it but the last lines, and the 
 checks and keeps each result with the content of its inputs, so the same content is never checked twice. The checks
 are each `# V<n> <scopes>: …` entry of its `## Validation` blocks, then each `- <command> → <expected>` line of
 `## Acceptance Gates` (A1, A2, …, no scopes), in that order (notebook_checks); IDs select some, and an ID the notebook
-lacks is a usage error. It runs from the top of the working directory's work tree, or of the directory `--cwd` names
+lacks is a usage error. A heading that begins as one with a number does and cannot be read (`# V28core, docs: …`, no space
+behind the number) is named with its line, and nothing runs, whichever IDs the call names: exit 2. It runs from the top of the working directory's work tree, or of the directory `--cwd` names
 (a Card's work tree; refused as keep refuses it). A check runs as `keep` runs a command (kept_classes,
 run_kept, kept_file, kept_report and its `kept` event), at the lower priority `keep` gives a test, at most
 VALIDATE_AT_ONCE (4) at once, the checks of the user's other validate calls on this machine counted with them, in any
@@ -1148,7 +1157,8 @@ line went to DDL today; with nothing noted it prints `DDL noted nothing to send.
 the conversation's waits, `go-on` while a Run it leads holds items neither done nor dropped or a pull request it opened
 is open (`items`), `done` when none is left; `schedules` are the IDs of its own wakes. How the pull requests stand comes
 from the hook's line, since Codex's sandbox does not let this program reach GitHub. It only reads. Exit 2 outside a Codex
-conversation or a DDL project.
+conversation or a DDL project. `wake --signed-in`, in the background of a Claude conversation, ends when the company's
+sign-in is back, naming the checks of this project that waited for it (exit 0), or after 20 hours without it (exit 3).
 
 `remarks <pull request> [--all] [--language en|ja]` prints what reviewers (GitHub's Codex among them) left
 on the lines of a pull request of the project's `## GitHub` repository and GitHub does not show resolved, with `--all`
@@ -1295,14 +1305,15 @@ TURN_OPEN_TEXT = {
                     "trees get the contract once the principal commits that file",
            "no repository": "Symphony keeps its Cards and pull requests in a private GitHub repository, and this project "
                             "names none yet: which one is it (<owner>/<repo>)?",
-           "seen": "{} is {}, and Cards and pull requests go to a private repository only. Make it private (gh repo "
-                   "edit {} --visibility private --accept-visibility-change-consequences), or name another one",
+           "seen": "{0} is {1}, and Cards and pull requests go to a private repository only: name another one. {2} "
+                   "Or choose that {0} becomes private: the agent then makes it so, and GitHub "
+                   "erases its stars and watchers for good",
            "seen by an owner": "{0} is {1}, and Cards and pull requests go to a private repository only. The "
                                "organization {2} lets no member change that, so ask one of its owners "
                                "(https://github.com/orgs/{2}/people?query=role%3Aowner), for example: \"Please change the "
                                "visibility of {0} to private. Its issues and pull requests will hold the record of our "
                                "work, for the people on the project only.\" {3}",
-           "or make one": "Or make a private one (gh repo create <owner>/<repo> --private) and name it.",
+           "or make one": "Or name a new one: the agent makes it, private (gh repo create <owner>/<repo> --private).",
            "or name one": "Or name a private repository you already have: members cannot make a new one in {}.",
            "or internal": " Or choose to work in {} as it is, internal: every member of the company's GitHub then sees its "
                           "Cards and pull requests, your words in them included",
@@ -1327,13 +1338,14 @@ TURN_OPEN_TEXT = {
                     "Cardのワークツリーにも既定の設定が入る、と伝えてください",
            "no repository": "SymphonyではCardとプルリクエストを非公開のリポジトリ（GitHub）に置きますが、このプロジェクトにはまだ"
                             "指定がありません。どのリポジトリを使いますか（<owner>/<repo>）",
-           "seen": "{}は{}ですが、Cardとプルリクエストを置けるのは非公開のリポジトリだけです。非公開に変更するか（gh repo edit {} "
-                   "--visibility private --accept-visibility-change-consequences）、ほかのリポジトリを指定してください",
+           "seen": "{0}は{1}ですが、Cardとプルリクエストを置けるのは非公開のリポジトリだけです。ほかのリポジトリを指定して"
+                   "ください。{2}{0}を非公開に変えることも選べます。選ぶとエージェントが変更し、GitHubがそのスターとウォッチャーを"
+                   "消します（元に戻せません）",
            "seen by an owner": "{0}は{1}ですが、Cardとプルリクエストを置けるのは非公開のリポジトリだけです。組織{2}の設定では、"
                                "メンバーは公開範囲を変更できないため、組織のオーナー（https://github.com/orgs/{2}/people?query="
                                "role%3Aowner）に依頼してください。依頼文の例:「{0}の公開範囲を非公開（Private）に変更してください。"
                                "IssueとPull Requestに作業の記録を書くため、プロジェクトの関係者だけが見られるようにしたいです。」{3}",
-           "or make one": "新しい非公開のリポジトリを作成して（gh repo create <owner>/<repo> --private）、その名前を指定することもできます。",
+           "or make one": "新しい名前を指定することもできます。エージェントが非公開で作成します（gh repo create <owner>/<repo> --private）。",
            "or name one": "すでにある非公開のリポジトリを指定することもできます（{}ではメンバーは新しく作成できません）。",
            "or internal": "{}を社内公開のまま使うことも選べます。その場合、Cardとプルリクエストはそこに書かれるあなたの言葉も含めて、"
                           "会社のGitHubのメンバー全員が見られます",
@@ -2872,14 +2884,14 @@ def usual_contract(decision, root, language, given=None, internal=False):
 
 
 def seen_reason(repo, seen, text, offered=True):
-    """The line on a repository gh reports as `seen`, not private, in TURN_OPEN_TEXT's `text`: the command that makes it
-    private; or, where its organization keeps members from that (gate.org_forbids), whom to ask, in which words, and
-    what else there is, an internal repository as it is among them (when `offered`): the person's to choose."""
+    """The line on a repository gh reports as `seen`, not private, in TURN_OPEN_TEXT's `text`: which other one to
+    name, or that the agent makes it private at the person's choice; or, where its organization keeps members from that
+    (gate.org_forbids), whom to ask, in which words, and what else there is, an internal repository as it is among them (when `offered`): the person's to choose."""
     kept, owner = gate.org_forbids(repo), repo.partition("/")[0]
     word = SEEN_WORDS["ja" if text["seen"] == TURN_OPEN_TEXT["ja"]["seen"] else "en"].get(seen, seen.lower())
-    if not kept["change"]:
-        return text["seen"].format(repo, word, repo)
     more = text["or name one"].format(owner) if kept["create"] else text["or make one"]
+    if not kept["change"]:
+        return text["seen"].format(repo, word, more)
     return text["seen by an owner"].format(repo, word, owner, more + (
         text["or internal"].format(repo) if seen == "INTERNAL" and offered else ""))
 
@@ -4994,6 +5006,19 @@ def turn_review(root, run_id, run, argv):
             raise ValueError("--attempt names a review directory of version {} that --detach made and no review "
                              "used.".format(version))
         stamp = found[1]
+    waits = {"cwd": os.getcwd(), "run": run_id, "command": shell_line(["ddl_gate.py", "turn", run_id, "review", version] + [
+        word for name, value in given.items() if name not in ("--detach", "--attempt") for word in (name, value)])}
+    if "--host" in options and attempt is None and signed_in_through(host["through"]):
+        said = None
+        if sign_in_over(sign_in_state()):
+            said = sign_in_heard("sign-in has expired", False, root, waits)  # known before the minutes of the rules check
+        else:
+            sign_in_started(waits)
+        if said:
+            kept = said != SIGN_IN_WORDS["sandbox"]  # from a sandbox nothing is kept, so nothing waits
+            return REVIEW_EXIT["unavailable"], {"event": "review", "version": version, "host": host["host"],
+                                                "through": host["through"], "status": "waits" if kept else "unavailable",
+                                                "reason": gate.for_host(said)}
     lock = review_lock(reviews, version)
     result = {"run": run_id, "event": "review", "version": version, "baseVersion": base_version, "base": base,
               "baseReason": why, "stackedOn": lower, "head": head, "covers": covers or None, "host": host["host"],
@@ -5018,7 +5043,7 @@ def turn_review(root, run_id, run, argv):
         change = dict(result, items=[(name, next((item.get("card") for item in run["items"] if isinstance(item, dict)
                                                   and item.get("id") == name), None))
                                      for name in delivery.get("items", []) if isinstance(name, str)],
-                      serves=review_serves(root, events, run_id, version, covers),
+                      serves=review_serves(root, events, run_id, version, covers), waits=waits,
                       named=gate.named_unwritten(root, base) if base_version else [])  # else another branch's
         made = {}  # what the rules check found, for the second try
         code, output, second = review_attempt(root, run_id, git, change, host, options, events, attempt, stamp, began,
@@ -5031,7 +5056,8 @@ def turn_review(root, run_id, run, argv):
         review_next(root, attempt, os.path.join(retry, "report.json"))
         change = dict(change, host=second["host"], through=second["through"], model=None, sameHost=True,
                       hostReason=second["hostReason"] + left_out(second["host"]))
-        return review_attempt(root, run_id, git, change, second, unnamed, events, retry, stamp, began, made)[:2]
+        code, output, _ = review_attempt(root, run_id, git, change, second, unnamed, events, retry, stamp, began, made)
+        return code, dict(output, **{key: second[key] for key in ("waits",) if key in second})
     finally:
         if lock is not None:
             os.close(lock)
@@ -5176,12 +5202,19 @@ def review_attempt(root, run_id, git, change, host, options, events, attempt, st
         if second and second["program"] is None:
             reason = "{}; {} could not review instead: {}".format(reason, second["host"], second["problem"])
             second = None
+        if signed_in_through(host.get("through")):
+            said = sign_in_heard(file_end(files["stderr"]) if status == "failed" else "", status == "reviewed", root,
+                                 change.get("waits"), worker and worker.began)
+            reason = "{}. {}".format(reason, gate.for_host(said)) if said else reason
+            if second and said == gate.for_host(SIGN_IN_WORDS["waits"]):  # its own host's review verifies no head: the other's still waits
+                second["hostReason"] += SIGN_IN_WORDS["instead"]
+                second["waits"] = said
         findings, unwritten, unwritten_cut = [], None, None  # a review that did not read it does not say
         if status == "reviewed":
             findings, unwritten, unwritten_cut = answer["findings"], answer["unwritten"], answer.get("unwrittenCut")
         else:
             cut = 0
-        output = {key: value for key, value in change.items() if key not in ("items", "serves", "named")}
+        output = {key: value for key, value in change.items() if key not in ("items", "serves", "named", "waits")}
         output.update(status=status, reason=reason, findings=len(findings),
                       ordinary=sum(entry["ordinary"] for entry in findings),
                       dataLoss=sum(entry["dataLoss"] for entry in findings),
@@ -5219,8 +5252,10 @@ def review_attempt(root, run_id, git, change, host, options, events, attempt, st
             {entry["id"]: entry["ordinary"] for entry in findings}, other, own=why is None,
             unwritten=unwritten_kept(unwritten)), head),
             **({"notVerified": why} if why else {}))
-    return REVIEW_EXIT[status], {key: value for key, value in output.items() if value is not None or key in KEPT_NULL}, \
-        second
+    if status == "failed" and gate.for_host(SIGN_IN_WORDS["waits"]) in (output["reason"] or ""):
+        status = output["status"] = "waits"  # as the next call answers; the Run's record keeps that this one failed
+    return REVIEW_EXIT.get(status, REVIEW_EXIT["unavailable"]), \
+        {key: value for key, value in output.items() if value is not None or key in KEPT_NULL}, second
 
 
 def keep_review(root, write, head):
@@ -5660,7 +5695,8 @@ def resources_lines(argv):
 TABLE_USAGE = ("usage: ddl_gate.py table plan [--language ja|en] [--keyless project] [--pairs model[:way][,...]] | "
                "table walk --limit tokens [--keyless project] [--step-minutes 20] [--pairs model[:way][,...]] "
                "[--no-judge (no grader, no reading)] | "
-               "table read [--keyless project] [--pairs model[:way][,...]] [--at-once 6] [--plan (asks no model)] | "
+               "table read [--keyless project] [--pairs model[:way][,...]] [--at-once 6] "
+               "[--unread-since time (leaves out a named pair read after it)] [--plan (asks no model)] | "
                "table show [--language ja|en] [--keyless project] [--markdown | --json] | "
                "table publish [--task results-page] [--language ja|en] [--keyless project] [--seen <file>]")
 TABLE_EFFORT = "xhigh"  # every pair walks at this one effort
@@ -5977,7 +6013,7 @@ def table_check_file(path):
 def table_write_pair(root, row):
     path = os.path.join(table_directory(root), "pairs.jsonl")
     table_check_file(path)
-    gate.append_line(path, row)
+    gate.append_line(path, dict(row, written=gate.utc_stamp()))
 
 
 def table_revision():
@@ -6047,7 +6083,8 @@ def table_api_models(project):
                "with urllib.request.urlopen(req, timeout=20) as response: print(response.read().decode('utf-8'))\n")
     proc = table_subprocess(["keyless", "run", project, "--", "python3", "-c", program], timeout=35)
     if proc is None or proc.returncode:
-        raise ValueError("the API model list could not be read")
+        said = next((line for line in reversed((proc.stderr if proc else "").splitlines()) if line.startswith("keyless: ")), "")
+        raise ValueError("the API model list could not be read" + (" ({})".format(said) if said else ""))
     data = table_json_output(proc.stdout)
     entries = data.get("data") if isinstance(data, dict) else None
     if not isinstance(entries, list):
@@ -6121,7 +6158,8 @@ def table_claude_rows():
              "efforts": efforts, "hostVersion": version} for alias, title in TABLE_ALIASES]
 
 
-def table_hosts(project):
+def table_hosts(project, said=None):
+    """(rows, unsupported, messages) of the models both hosts list; why Codex's list could not be read goes into `said`."""
     rows, unsupported, messages = [], [], []
     try:
         rows += table_claude_rows()
@@ -6133,8 +6171,10 @@ def table_hosts(project):
         try:
             codex_rows, unsupported = table_codex_rows(project)
             rows += codex_rows
-        except Exception:
+        except Exception as exc:
             messages.append("codex")
+            if said is not None:
+                said.append(str(exc))
     return rows, unsupported, messages
 
 
@@ -6931,9 +6971,9 @@ def table_publish_shots(output, folders, held, language):
     if not missed:
         return shots, []
     return shots, [gate.for_host(
-        "画面の縮小画像を作成できませんでした。同じ1日の画像がページにあれば残し、無ければ、ご自分のターミナルで`ddl_gate.py table publish`を実行すると作成します: "
+        "画面の縮小画像を作成できませんでした。同じ1日の画像がページにあれば残します。無ければ、ブラウザーのあるコンピューターで次に`ddl_gate.py table publish`が動くときに作成します: "
         if language == "ja" else "No small picture could be made; one of the same walk stays on the page, else "
-        "`ddl_gate.py table publish` in a terminal of your own makes it: ") + ("、" if language == "ja" else ", ").join(missed)]
+        "the next `ddl_gate.py table publish` on a computer with a browser makes it: ") + ("、" if language == "ja" else ", ").join(missed)]
 
 
 def table_publish_place(task="results-page"):
@@ -7454,13 +7494,58 @@ def table_say(line):
     sys.stdout.flush()
 
 
+def table_wait(words):
+    """The `table` call of `words` as the check that waits for the company sign-in (sign_in_heard)."""
+    return {"cwd": os.getcwd(), "run": None, "session": watch_caller()[1],
+            "command": shell_line(["ddl_gate.py", "table", *words])}
+
+
+def table_go_on(options, left, project, limit, began, unread):
+    """What `left` {spent, walk, read}, the pairs a walk or a reading that began at `began` did not finish, still needs
+    of the company's API: kept as commands that name what is left, a walk's with the rest of its `limit`, while the
+    sign-in is over; run at once when it came back meanwhile (`unread`: why OpenAI's list could not be read as it began,
+    and when that was no ended sign-in, what is left is only told). The lines to add."""
+    if options.get("--no-judge"):  # nobody was to read its days
+        left["read"] = None
+    if left["walk"] is None and left["read"] is None:
+        return []
+    said, lines = [], []
+    table_hosts(project, said)
+    if not unread and not (any(word.search(said[0]) for word in (SIGN_IN_OVER, SIGN_IN_MISSING)) if said else
+                           (signed_in_at(sign_in_state()) or 0) > began):
+        return []  # what is left was left for another reason
+    for action, names in (("walk", ("--keyless", "--step-minutes", "--no-judge")), ("read", ("--keyless", "--at-once"))):
+        if left[action] is None:
+            continue
+        words = [action] + [word for name in names if name in options
+                            for word in ([name] if options[name] is True else [name, options[name]])]
+        if left[action]:
+            words += ["--pairs", ",".join(":".join(filter(None, pair)) for pair in left[action])]
+        if action == "walk":
+            words[1:1] = ["--limit", str(max(0, limit - left["spent"]))]
+        else:  # a pair another conversation reads until then is not read again
+            words += ["--unread-since", gate.utc_stamp(began)]
+        wait = table_wait(words)
+        if action == "walk" and limit - left["spent"] < TABLE_CALL_LIMIT:
+            lines.append("The token limit is used up, so what waits for the company's API is not walked.")
+        elif said:
+            heard = sign_in_heard(said[0], False, table_root(), wait) or TABLE_TEXT["en"]["list_error"]["codex"]
+            lines += [heard] * (heard not in lines) + ["Left to do: `{}`".format(gate.for_host(wait["command"]))]
+        elif unread and not SIGN_IN_OVER.search(unread):
+            lines.append("Left to do: `{}`".format(gate.for_host(wait["command"])))
+        else:
+            lines += table_command(words)
+    return lines
+
+
 def table_command(argv):
+    import time
     if not argv or argv[0] not in ("plan", "walk", "read", "show", "publish"):
         raise ValueError(TABLE_USAGE)
     action = argv[0]
     known = {"publish": (("--task", "--language", "--keyless", "--seen"), ()),
              "plan": (("--language", "--keyless", "--pairs"), ()),
-             "read": (("--keyless", "--pairs", "--at-once"), ("--plan",)),
+             "read": (("--keyless", "--pairs", "--at-once", "--unread-since"), ("--plan",)),
              "show": (("--language", "--keyless"), ("--markdown", "--json")),
              "walk": (("--limit", "--keyless", "--step-minutes", "--pairs"), ("--no-judge",))}[action]
     options = word_options(argv[1:], *known, TABLE_USAGE)
@@ -7471,13 +7556,31 @@ def table_command(argv):
         raise ValueError(TABLE_USAGE)
     limit = table_parse_count(options["--limit"]) if action == "walk" else None
     step_minutes = table_parse_count(options.get("--step-minutes"), TABLE_DEFAULT_STEP_MINUTES)
-    if step_minutes > 1440:
+    since = gate.iso_seconds(options.get("--unread-since"))
+    if step_minutes > 1440 or since is None and "--unread-since" in options:
         raise ValueError(TABLE_USAGE)
     project, keyless_problem = table_keyless_project(options.get("--keyless"))
     if action in ("walk", "read") and not project:
         line = TABLE_TEXT["en"]["list_error"].get(keyless_problem, TABLE_TEXT["en"]["no_keyless"])
         return [line, "No pairs were {}.".format("walked" if action == "walk" else "read")]
-    rows, unsupported, messages = table_hosts(project)
+    said, began, left = [], time.time(), {"spent": 0, "walk": None, "read": None}
+    rows, unsupported, messages = table_hosts(project, said)
+    mine = {row["model"] for row in rows if row["host"] == "claude"}
+    # Claude's own walk needs no company API; a day is read by a model of each host, whoever walked it
+    if action in ("read", "publish") or action != "show" and not (pairs and all(model in mine for model, _ in pairs)):
+        now = action == "walk" and (pairs is None or any(model in mine for model, _ in pairs))
+        if said:
+            heard = sign_in_heard(said[0], False, table_root(), None if now else table_wait(argv))
+            if heard and not now:
+                return [heard]
+            if now:
+                table_say(heard or "OpenAI's models cannot be reached now: Claude's are walked first, then what is left is told.")
+                left["walk"] = [pair for pair in pairs or () if pair[0] not in mine]
+                pairs = pairs and [pair for pair in pairs if pair[0] in mine]
+        else:
+            sign_in_started(table_wait(argv))
+            if project:  # else OpenAI's list was not asked for
+                sign_in_heard("", True, began=began)  # it came through the company's API
     if keyless_problem and keyless_problem not in messages:
         messages.insert(0, keyless_problem)
     if action in ("publish", "read") and messages:
@@ -7489,7 +7592,8 @@ def table_command(argv):
         return table_publish(table_root(), rows, unsupported, messages, task, language, options.get("--seen"))
     if action == "read":
         at_once, plan_only = table_parse_count(options.get("--at-once"), TABLE_AT_ONCE), "--plan" in options
-        return table_read_again(table_root(), rows, project, pairs, at_once, plan_only, table_say)
+        lines = table_read_again(table_root(), rows, project, pairs, at_once, plan_only, table_say, left, since)
+        return lines + table_go_on(options, left, project, None, began, None)
     if action == "plan":
         return table_plan_lines(language, rows, unsupported, messages, table_read_pairs(table_root()), pairs)
     if action == "show":
@@ -7504,8 +7608,9 @@ def table_command(argv):
         if problem:
             return ["Before any paid call, the walked copy could not run what its steps need, so nothing was "
                     "walked: " + problem]
-    return table_walk(table_root(), rows, unsupported, messages, limit, step_minutes, project,
-                      no_judge="--no-judge" in options, pairs=pairs)
+    lines = table_walk(table_root(), rows, unsupported, messages, limit, step_minutes, project,
+                       no_judge="--no-judge" in options, pairs=pairs, left=left)
+    return lines + table_go_on(options, left, project, limit, began, said and said[0])
 
 
 # What the walked steps run in the walked model's own sandbox and login shell, before any paid call, in a fresh copy
@@ -7587,12 +7692,14 @@ def table_under_way(root):
     return names
 
 
-def table_walk(root, rows, unsupported, messages, limit, step_minutes, project, no_judge=False, pairs=None):
+def table_walk(root, rows, unsupported, messages, limit, step_minutes, project, no_judge=False, pairs=None, left=None):
     """Walk the planned pairs (table_plan) one after another, each in a fresh copy that runs its way; walks of other
     pairs may run beside this one, since each pair holds a lock of its own. `limit` holds the walk between pairs, the
     graders', the readers' and the judges' tokens counted with the walked models' (table_day_cost): a pair begins only
     while a call's worth is left, and one that began goes to its end. A pair the host stopped is walked once more.
-    Every record carries its DDL version (`ddl`, `ddlVersion`)."""
+    Every record carries its DDL version (`ddl`, `ddlVersion`). `left` (table_go_on) takes what was spent, the pairs
+    without a result and the days that still wait for a reader."""
+    left = {"walk": None, "read": None} if left is None else left
     gate.needs_groups("a walk")
     text = TABLE_TEXT["en"]
     revision, version = table_revision(), gate.hook_version()
@@ -7629,6 +7736,11 @@ def table_walk(root, rows, unsupported, messages, limit, step_minutes, project, 
                     break
             result.update(ddl=revision, ddlVersion=version)
             table_write_pair(root, result)
+        left["spent"], todo = spent, "read" if table_to_read(result) else "walk"
+        if todo == "read" or result.get("result") == "unmeasured" and not table_gate_refused(result):
+            left[todo] = left[todo] or []
+            if todo == "read" or pairs is not None:  # without pairs named, the same walk plans it again
+                left[todo].append((row["model"], item["way"]))
         walked += 1
         cell = table_cell(result)
         lines.append("{}: {}{}".format(label, table_state_words("en", cell).replace("**", ""),
@@ -7660,17 +7772,18 @@ def table_day_name(record):
     return "{} {}".format(table_model_name(record, [record]), table_way(record).title())
 
 
-def table_read_plan(root, rows, pairs=None):
+def table_read_plan(root, rows, pairs=None, since=None):
     """The stored days `table read` has read: [{record, label, folder, readers, kept}] from the newest walk of each
     pair that passed, without `pairs` those that still wait for a reader (table_to_read), with `pairs` those, read anew
-    once no reader is missing.
+    once no reader is missing, but for one whose record is newer than `since` (seconds): it was read meanwhile.
     `folder` holds the day's kept files (None: they are gone), `readers` one for each host (table_readers) and `kept`
     the answers that count already, whose readers are not asked again."""
     wanted = None if pairs is None else {(model, way) for model, named in pairs for way in ([named] if named else TABLE_WAYS)}
     plan = []
     for (_, model, way), record in table_newest(table_read_pairs(root)).items():
         waits = table_to_read(record)
-        if record.get("result") != "pass" or (not waits if wanted is None else (model, way) not in wanted):
+        if record.get("result") != "pass" or (not waits if wanted is None else (model, way) not in wanted) or \
+                since is not None and not waits and (gate.iso_seconds(record.get("written")) or 0) > since:
             continue
         kept = table_answers(record) if waits else []
         have = {answer["host"]: (answer["host"], answer["model"]) for answer in kept}
@@ -7740,18 +7853,20 @@ def table_read_kept(root, item, project, making):
     return again, ""
 
 
-def table_read_again(root, rows, project, pairs=None, at_once=TABLE_AT_ONCE, plan_only=False, say=None):
+def table_read_again(root, rows, project, pairs=None, at_once=TABLE_AT_ONCE, plan_only=False, say=None,
+                     left=None, since=None):
     """Have stored days read again by the brief as it stands now (table_read_plan), so that a brief that changed reads
     every pair the same way without walking one again. What is read stands in the ledger; no published file is written.
     `say` takes what comes before the first call (table_read_plan_lines) and a line for each day as it ends, `at_once`
     of them read side by side. Returns the lines that close it: what is still not measured, what of every stored day is
     DDL's own fall (table_gate_lines), and the command that publishes (TABLE_READ_NEXT). `plan_only`: no model is asked.
-    The person may stop it: the days under way end and are kept, and the next call reads the rest (Refused)."""
+    The person may stop it: the days under way end and are kept, and the next call reads the rest (Refused). `left`
+    (table_go_on) takes the days still to be read."""
     import concurrent.futures
     import subprocess
     import threading
     making = threading.Lock()
-    say, plan = say or (lambda line: None), table_read_plan(root, rows, pairs)
+    say, plan = say or (lambda line: None), table_read_plan(root, rows, pairs, since)
     for line in table_read_plan_lines(plan, list(table_newest(table_read_pairs(root)).values()), at_once):
         say(line)
     if plan_only:
@@ -7803,9 +7918,11 @@ def table_read_again(root, rows, project, pairs=None, at_once=TABLE_AT_ONCE, pla
             raise Refused("the reading was stopped after {} of {} days, and {}. {}".format(
                 sum(not future.cancelled() for future in running), len(plan), again_for(left) + " reads the rest" if left
                 else "nothing is left to read", gate.for_host(TABLE_READ_NEXT))) from None
-    left = [future.result()[1] for item, future in zip(plan, running) if waits(future.result()[1], item)]
+    unread = [future.result()[1] for item, future in zip(plan, running) if waits(future.result()[1], item)]
+    if unread and left is not None:
+        left["read"] = [(record["model"], table_way(record)) for record in unread]
     lines = ["{} days are still to be read: {} asks again, and only the readers whose answer is missing.".format(
-        len(left), again_for(left))] if left else []
+        len(unread), again_for(unread))] if unread else []
     return lines + table_gate_lines(sorted(((table_day_name(record), record) for record in table_newest(
         table_read_pairs(root)).values()), key=lambda day: day[0])) + [gate.for_host(TABLE_READ_NEXT)]
 
@@ -10945,7 +11062,8 @@ bring() {
 # the command ends, what is left of its group is stopped the same way. Then the exit status, the output
 # (BRING_BODY), the hashes of the files the globs match inside work/ (as `find -path` reads a glob: `*`
 # also matches `/`), and the removal unless the directory is kept. The mark goes to no other program: `say` and the
-# line loop are bash's own.
+# line loop are bash's own. The command's PATH ends in a directory of this call that never exists: `qsub` keeps the PATH
+# it was typed under with the job, wherever the script had gone, so the queue itself tells whose call put it in (unseen_jobs).
 RUN_BODY = REMOVE_BODY + BRING_BODY + r'''
 stop_group() {
   kill -TERM -- "-$1" 2>/dev/null || return 0
@@ -11004,7 +11122,7 @@ main() {
   if ! mkdir "$dir/$hidden" 2>/dev/null; then say fail "the output directory cannot be made"; remove; return 0; fi
   log="$dir/$hidden/output.log"
   set -m
-  (cd "$dir/work" && exec bash -c "$command") > "$log" 2>&1 < /dev/null &
+  (cd "$dir/work" && export PATH="$PATH:$dir/jobs" && exec bash -c "$command") > "$log" 2>&1 < /dev/null &
   job=$!
   set +m
   watch "$job" 2>/dev/null < /dev/null &
@@ -11037,6 +11155,43 @@ def measurement(name, rest):
         return None
     return {"machine": name, "cores": cores, "load1": load1,
             "memFreePercent": round(100.0 * min(avail, total) / total, 1)}
+
+
+# Runs a command that needs no file of the project (standing_command) and brings its output back (BRING_BODY).
+STANDING_BODY = BRING_BODY + r'''
+main() {
+  load_brew
+  umask 077
+  log="$(mktemp)" || return 0
+  say started
+  bash -c "$command" > "$log" 2>&1 < /dev/null
+  say ended "$?"
+  bring "$log"
+  rm -f "$log"
+}
+'''
+
+
+# Which calls put each of `jobs` in, as its queue tells (unseen_jobs): `<run>/<name>` of every throwaway directory its
+# record names (the PATH and the directory `qsub` was typed under), `gone` for one the queue no longer holds. The queue breaks
+# its long lines with a tab.
+JOBS_BODY = r'''
+main() {
+  load_brew
+  local job told code
+  for job in "${jobs[@]}"; do
+    told="$(LC_ALL=C qstat -f "$job" 2>&1)"
+    code=$?
+    if [ "$code" -eq 0 ]; then
+      say job $(printf '%s' "$told" | tr -d '\n\t' | LC_ALL=C grep -oE "/$runs/[^/:,]+/[^/:,]+/" | sed "s|^/$runs/||; s|/\$||" | sort -u)
+    elif printf '%s\n' "$told" | LC_ALL=C grep -qiE 'unknown job|job has finished'; then
+      say job gone
+    else
+      say job
+    fi
+  done
+}
+'''
 
 
 def measure_machine(name, alias, here=False):
@@ -11237,6 +11392,101 @@ def code_grant(name):
     return None, "no active mandate of this project names {} with the class remote-run".format(name)
 
 
+NOT_OUR_JOB = ("no `remote` of this project started {0} on {1}, so it may be another work's: stopping it needs the principal's "
+               "confirmation of that very command. Prepare a question whose `confirm` holds it, then run it with `--confirmed <R-id>`.")
+NOT_THAT_JOB = ("the queue of {1} does not show that {0} was put in by this project, so it may be another work's under the "
+                "same number: nothing was stopped, and stopping it needs the principal's confirmation of that very command. "
+                "Prepare a question whose `confirm` holds it, then run it with `--confirmed <R-id>`.")
+
+
+def job_name(word):
+    """(number, server or None) of what names a job in a queue, whichever part of an array: 123, pbs1 of `123[4].pbs1`."""
+    number, _, server = word.partition(".")
+    return number.split("[")[0], server or None
+
+
+def job_lines(said, command):
+    """The jobs a remote command's output names each alone on a line, as `qsub` prints the one it put in: a bare number
+    is a job only of a command that is `qsub` itself, since a script prints counts too, and results such as 123.45: a
+    server's name begins with a letter."""
+    lines = [line.strip() for line in returned_output(said)[0].decode("utf-8", "replace").splitlines()]
+    return gate.unique([line for line in lines if re.fullmatch(gate.JOB, line)
+                        and (command[0] == "qsub" or (job_name(line)[1] or "")[:1].isalpha())])[:64]
+
+
+def job_calls(root, machine, word):
+    """`<run>/<name>` of each `remote` of this project on `machine` whose output named the job `word`, as the ledger tells:
+    same number, and same server where both name one."""
+    number, server = job_name(word)
+    return {str(event.get("jobsBy")) for event in gate.ledger_rows(root, ('"kind":"remote"',)) if event.get("machine") == machine
+            for job in event.get("jobs") or () if isinstance(job, str) and job_name(job)[0] == number
+            and (None in (server, job_name(job)[1]) or server == job_name(job)[1])}
+
+
+def strange_jobs(root, machine, words):
+    """The jobs among `words` that no `remote` of this project named on `machine`, as the ledger tells."""
+    return [word for word in words if not job_calls(root, machine, word)]
+
+
+def unseen_jobs(root, alias, machine, words):
+    """(the jobs among `words` the queue does not show as put in by the `remote` that named them, None), or (None, why it
+    could not be asked). The ledger alone does not tell: a queue uses its numbers again, and a script prints other jobs'
+    too. One the queue no longer holds is no one's to lose."""
+    mark = new_mark()
+    code, lines, stderr, _ = ssh_call(alias, remote_script(mark, (("runs", RUNS_DIR),), JOBS_BODY, arrays=(
+        ("jobs", [re.sub(r"\[[0-9]*\]", "[]", word) for word in words]),)), MEASURE_TIMEOUT)
+    told = [rest.split() for _, word, rest in marks(lines, mark) if word == "job"]
+    if len(told) != len(words):
+        return None, ssh_failure(code, stderr, MEASURE_TIMEOUT)
+    return [word for word, calls in zip(words, told)
+            if calls != ["gone"] and not job_calls(root, machine, word) & set(calls)], None
+
+
+def standing_command(root, alias, options, command, standing):
+    """`remote` of a command that gives back the jobs of a resource that asks each run, or reads them (`standing`:
+    gate.standing_operation): (exit status, JSON object). It gives back only what a `remote` of this project started there
+    (strange_jobs, then unseen_jobs in the queue itself): another work's job is lost with what it computed, so that one
+    takes the confirmation of its very command, once. An answered confirmation of the resource covers the rest, used or
+    not, whatever `--confirmed` names, the calling conversation's own first, else an active mandate as `remote` reads it (code_grant); neither is used up. It
+    waits for no free machine and hands nothing over. Words that say to stop end the reading alone."""
+    machine, run, item = options["machine"], options.get("--run"), options.get("--item")
+    strange = strange_jobs(root, machine, command[1:]) if standing == "stops" else []
+    if strange and "--confirmed" not in options:
+        raise Refused(NOT_OUR_JOB.format(", ".join(strange), machine))
+    own = find_confirmation(root, options["--confirmed"], machine, words=command) if strange else None
+    held = gate.standing_confirmation(root, machine, next(filter(None, (
+        os.environ.get(name) for name, _ in gate.HOST_SESSIONS)), None))
+    if held and standing == "reads" and gate.confirmation_stopped(held):
+        raise Refused(gate.READING_STOPPED.format(held["id"]))
+    grant, why = (None, None) if held else code_grant(machine)
+    if not held and not grant:
+        raise Refused("no answered confirmation names {}, and {}; ask the principal.".format(machine, why))
+    if standing == "stops":  # its answer also shows that the machine is reached, before a confirmation is used up
+        unseen, failed = unseen_jobs(root, alias, machine, command[1:])
+        if failed:
+            return EXIT_UNAVAILABLE, {"machine": machine, "unavailable": failed, "failures": 1}
+        if unseen and "--confirmed" not in options:
+            raise Refused(NOT_THAT_JOB.format(", ".join(unseen), machine))
+        own = own or (find_confirmation(root, options["--confirmed"], machine, words=command) if unseen else None)
+    if own:
+        held = use_confirmation(root, options["--confirmed"], machine, own)
+    limit, mark = options["--timeout"] * MINUTE, new_mark()
+    code, lines, stderr, _ = ssh_call(alias, remote_script(mark, (
+        ("command", shlex_join(command)), ("cap", REMOTE_OUTPUT), ("half", REMOTE_OUTPUT // 2),
+        ("chunk", REMOTE_CHUNK)), STANDING_BODY), limit, KEPT_LINES + 2 * REMOTE_OUTPUT // REMOTE_CHUNK + 2)
+    said = marks(lines, mark)
+    times = {word: (when, rest) for when, word, rest in said if word in ("started", "ended")}
+    if len(times) < 2 or not times["ended"][1].isdigit():
+        return EXIT_UNAVAILABLE, {"machine": machine, "unavailable": ssh_failure(code, stderr, limit), "failures": 1}
+    done, seconds = int(times["ended"][1]), round(times["ended"][0] - times["started"][0], 2)
+    result = {"machine": machine, "run": run, "item": item, "grant": grant["id"] if grant else None,
+              "confirmed": held["id"] if held else None, "exit": done, "seconds": seconds,
+              "output": remote_kept(root, run, item, machine, said, done, seconds, command)}
+    gate.ledger_event(root, None, None, "remote", machine=machine, item=item, run=run, exit=done, seconds=seconds,
+                      grant=result["grant"], confirmed=result["confirmed"])
+    return 0 if done == 0 else EXIT_FAILED, result
+
+
 def remote_command(argv):
     """`remote <machine> … -- <command>`: (exit status, JSON object). See the module's docstring."""
     options, globs, command = remote_options(argv)
@@ -11249,6 +11499,9 @@ def remote_command(argv):
     if here is not None:  # its alias may not resolve here, and a handover to itself would only copy the tree
         raise Refused("{} is this machine (hostname {}); run the command here, not through remote.".format(machine,
                                                                                                         here))
+    standing = gate.standing_operation(command) if "--confirmed" in options or entry and entry.get("confirm") else None
+    if standing:
+        return standing_command(root, alias, options, command, standing)
     if entry is not None and entry.get("confirm") and "--confirmed" not in options:
         raise Refused('{} asks for the principal\'s confirmation on each run (confirm = "{}"); pass --confirmed <R-id> '
                       'of a report whose confirmation of {} the principal approved.'.format(machine, entry["confirm"],
@@ -11321,9 +11574,11 @@ def remote_command(argv):
                   artifacts=artifacts, removed=True if "removed" in words else False)
     if "more" in words:
         result["artifactsCut"] = ARTIFACT_LIMIT
+    jobs = job_lines(said, command)
     gate.ledger_event(root, None, None, "remote", machine=machine, item=item, run=run, snapshot=commit, ref=ref,
                       exit=result["exit"], seconds=result["seconds"], timedOut=result["timedOut"] or None,
-                      removed=result["removed"], grant=result["grant"], confirmed=result.get("confirmed"))
+                      removed=result["removed"], grant=result["grant"], confirmed=result.get("confirmed"),
+                      jobs=jobs or None, jobsBy="{}/{}".format(run_name, name) if jobs else None)
     return (0 if result["exit"] == 0 and not result["timedOut"] else EXIT_FAILED), result
 
 
@@ -11401,7 +11656,7 @@ def read_text_file(path, what, raw=False):
             data = fh.read(TEXT_LIMIT + 1)
         text = data.decode("utf-8")
     except (OSError, UnicodeDecodeError):
-        raise Refused("the {} file cannot be read as UTF-8 text.".format(what)) from None
+        raise Refused("the {} file {} cannot be read as UTF-8 text.".format(what, path)) from None
     if len(data) > TEXT_LIMIT or not text.strip():
         raise Refused("the {} file must hold 1 to {} bytes of text.".format(what, TEXT_LIMIT))
     return (text, data) if raw else text
@@ -11493,11 +11748,15 @@ def service_command(argv):
     """`service <name> --prompt-file FILE …`: (exit status, JSON object). See the module's docstring."""
     import shutil
     import tempfile
+    import time
     options = service_options(argv)
     name = options["name"]
     root, _ = gate.cwd_ledger()
     if not root:
         raise Refused("service runs from inside a DDL project, whose mandate or confirmation covers the call.")
+    # A confirmation is used once, so the same words would be refused once the sign-in is back: such a call never waits.
+    wait = None if "--confirmed" in options else {"cwd": os.getcwd(), "run": None, "session": watch_caller()[1],
+                                                  "command": shell_line(["ddl_gate.py", "service", *argv])}
     table = resource_table()
     if not table:
         raise Refused("there is no resource table, so no service can be used.")
@@ -11547,6 +11806,9 @@ def service_command(argv):
             json.dump(shape, fh)
         argv = [*codex, "exec", "--skip-git-repo-check", "--ephemeral", "--color", "never", "-o", answer_file,
                 "--output-schema", schema_file] + (["--approve-for-me"] if approve else ["--sandbox", "read-only"]) + ["-"]
+        if wait:  # refused before this, it still waits
+            sign_in_started(wait)
+        began = time.time()
         try:
             code, lines, stderr, seconds = run_child(argv, prompt.encode("utf-8"), SERVICE_TIMEOUT, cwd=work)
         except OSError:
@@ -11585,6 +11847,9 @@ def service_command(argv):
             if code:  # the command did not end well: nobody knows what it left undone
                 status, reason = "failed", "codex{} ended with exit status {} after it had answered; its answer is in " \
                     "`answer`, and nothing was asked again".format(" ({})".format(through) if through else "", code)
+    if wait and signed_in_through(through):
+        said = sign_in_heard(stderr[-4096:], isinstance(answer, dict), root, wait, began)
+        reason = "{}. {}".format(reason, gate.for_host(said)) if said else reason
     result["status"] = status
     if status != "answered" and reason:
         result["reason"] = reason
@@ -11997,7 +12262,7 @@ class Worker:
         import subprocess
         import threading
         import time
-        self.item, self.files, self.host, self.session = item_id, files, host, None
+        self.item, self.files, self.host, self.session, self.began = item_id, files, host, None, time.time()
         handles = {}
         try:
             for name, path in files.items():  # an earlier try's file (or a planted link) never counts for this one
@@ -12067,8 +12332,9 @@ def runner_command(argv):
     """`runner <N-id> …`: run the Run's ready items as Codex workers until none is ready and none runs. One JSON line
     per state change, then a summary {run, workTree, done, failed, skipped, blocked, stopped?, seconds}; exit 0
     when none failed and nothing stopped it, 1 otherwise, 2 for a usage error or a Run another runner holds, 3
-    without codex. How codex starts here (host_program) is read again right before each worker starts: an item whose
-    worker cannot start so stays ready and is skipped, with the reason."""
+    without codex, and when items wait for the company sign-in, which ended: they stay ready (`waits`), and this call is
+    kept until it is back (sign_in_heard). How codex starts here (host_program) is read again right before each worker
+    starts: an item whose worker cannot start so stays ready and is skipped, with the reason."""
     import shutil
     import signal
     import time
@@ -12102,6 +12368,8 @@ def runner_command(argv):
                                     seconds=round(time.monotonic() - began, 2)))
 
     workers, skipped, ended, kinds, last_start = {}, [], {"done": [], "failed": []}, {}, None
+    wait, waits = {"cwd": os.getcwd(), "run": run_id, "command": shell_line(["ddl_gate.py", "runner", *argv])}, []
+    sign_in_started(wait)
     records, was_held = {}, {}  # the prepared records read so far; the items a question held, and which
     # Items a runner claimed and never ended (it died: this one holds the Run now): stop what is left of their worker
     # when it is provably that worker's, and fail them; they are never run again on their own.
@@ -12140,6 +12408,20 @@ def runner_command(argv):
         status, why = ("failed", reason) if reason else outcome(code, worker.files["events"], worker.files["out"])
         out = os.path.join(relative, "out", worker.item + WORKER_FILES["out"])
         took = round(time.monotonic() - worker.started, 2)
+        if worker.host == "codex" and not reason and signed_in_through(through):
+            # once an item was stopped, one that began before and ends well says nothing of the sign-in now
+            said = None if status == "done" and waits else sign_in_heard(
+                "" if status == "done" else file_end(worker.files["stderr"]), status == "done", root, wait, worker.began)
+            if said in gate.for_host([SIGN_IN_WORDS["waits"], SIGN_IN_WORDS["full"]]):
+                try:
+                    back = set_item(root, run_id, worker.item, "ready", mover="worker", reason="the company sign-in has ended")
+                except (OSError, ValueError):
+                    back = None
+                if back:  # else it was dropped, or its record cannot be written: it ends as any other
+                    waits.append(worker.item)
+                    skipped.append(worker.item)
+                    return say(item=worker.item, status="waits", reason=gate.for_host(said), took=took)
+            why = "{}. {}".format(why, gate.for_host(said)) if said else why
         try:
             if not set_item(root, run_id, worker.item, status, mover="worker", exit=code, out=out, reason=why,
                             took=took):
@@ -12296,8 +12578,8 @@ def runner_command(argv):
         blocked = held = None
     os.close(lock)  # the next runner may take the Run
     say(run=run_id, workTree=tree, done=ended["done"], failed=ended["failed"], skipped=skipped, blocked=blocked,
-        held=held, stopped=stopped)
-    return 1 if ended["failed"] or stopped else 0
+        held=held, stopped=stopped, waits=waits or None)
+    return 1 if ended["failed"] or stopped else EXIT_UNAVAILABLE if waits else 0
 
 
 # --- held, queued and provisional questions; restore ------------------------------------------
@@ -14462,7 +14744,7 @@ def batch_missed(reads, handed, before, top, known):
 # words of other projects' conversations, which are kept nowhere (main).
 OUTPUT_LIMITS = {
     "prepare-report": 4500, "prepare-git-review": 4500, "status": 5500,
-    "brief": 4500,
+    "brief": 4500, "brief --ask": 8000,
     "context --observe": 8000, "context --swap": 8000, "context --startup": 4500,
     "context --check": 1500, "context": 2500,
     "default": 8000,
@@ -15139,8 +15421,9 @@ def validate_command(argv):
     """`validate`: (exit status, the lines to print, the digests of the checks that failed now); the status is 1 when
     a check failed or disagrees, else VALIDATE_NOT_RUN when a selected check was not run, else 0. Refused (exit 2)
     before anything ran: a usage error, a working directory outside a DDL project, a `--cwd` directory keep_directory
-    refuses, a Run the ledger does not hold, an ID the notebook lacks, and a ledger that cannot take an output or a
-    check's lock (validating). `--cwd <dir>` runs it as from that directory: a Card's work tree, whose notebook and
+    refuses, a Run the ledger does not hold, a check's heading in the notebook that cannot be read (the gate's
+    heading_problems), an ID the notebook lacks, and a ledger that cannot take an output or a check's lock
+    (validating). `--cwd <dir>` runs it as from that directory: a Card's work tree, whose notebook and
     files the checks read. `--on <machine>` has the machine's queue run the checks that can run there (batch_stays) as
     one job (batch_run) while the others run here; one the job gives no answer for runs here too, as does one that did
     not pass there, for the result that counts (batch_again), and the lines name each place and why. A machine batch_machine refuses is refused before anything ran."""
@@ -15171,11 +15454,15 @@ def validate_command(argv):
         top = ""
     top = os.path.realpath(top or root)
     os.chdir(top)  # the notebook's commands name their files from the top
+    notebook = gate.checks_notebook(top, root)
     try:
-        with open(gate.notebook_path(gate.project_decision(top), root), encoding="utf-8", errors="replace") as fh:
+        with open(notebook, encoding="utf-8", errors="replace") as fh:
             lines = fh.read().splitlines()
     except OSError:
         lines = []
+    problems = gate.heading_problems(lines, os.path.relpath(os.path.realpath(notebook), top))
+    if problems:  # whichever checks the call names: the notebook is read as a whole
+        raise Refused("\n".join(problems + ["Nothing was run."]))
     checks = gate.notebook_checks(lines)
     missing = [ident for ident in ids if ident not in {check[0] for check in checks}]
     if missing:
@@ -15216,7 +15503,7 @@ def validate_command(argv):
         locks = validating(root, [(check["id"], check["command"], top) for check in plan
                                   if not check["reason"] and check["scopes"]])
     except OSError as exc:
-        raise Refused("the ledger cannot take a check's lock ({}); nothing was run.".format(exc)) from None
+        raise Refused("the ledger cannot take a check's lock ({}); nothing was run.{}".format(exc, gate.closed_in_tree())) from None
     scratch, opened, unkept = None, [], None
     there, handed, no_job, spent = {}, set(), None, {}  # what goes to the machine, and what came of it
     try:
@@ -19815,7 +20102,7 @@ def startup_check(cwd=None):
     a line `note: claude memory: <n> of <limit> B` after the rest. A limited material that is not measured follows on a line of its own, `not measured: <host>
     <material>`; when it is the notebook the status is 1 and CONTEXT_OK is not printed. A notebook whose fences
     do not pair has no outline: the gate's fence_problem line comes first, the status is 1 and CONTEXT_OK is not
-    printed. Outside a DDL project nothing is sized: CONTEXT_OK and 0."""
+    printed. So it is with a check's heading that cannot be read, a line for each (heading_problems). Outside a DDL project nothing is sized: CONTEXT_OK and 0."""
     over, notes, unsized, unread = [], [], [], False
     for host in gate.RUNTIMES:
         found = startup_sizes(host, cwd)
@@ -19831,9 +20118,10 @@ def startup_check(cwd=None):
     try:
         notebook = gate.read_notebook(measured_project(cwd))
         problem = notebook and gate.fence_problem(notebook[1], notebook[0])
+        headings = gate.heading_problems(notebook[1].splitlines(), notebook[0]) if notebook else []
     except Exception:
-        problem = None  # the sizes above already say what could not be read
-    over = ([gate.shown(problem)] if problem else []) + over  # a file's name stays on one line
+        problem, headings = None, []  # the sizes above already say what could not be read
+    over = ([gate.shown(problem)] if problem else []) + headings + over  # a file's name stays on one line
     return (1 if over or unread else 0), (over or ([] if unread else [CONTEXT_OK])) + notes + unsized
 
 
@@ -22897,7 +23185,7 @@ def made_up(watch, root, language):
 
 
 # The one line of the morning brief, `watch scan` and `watch live` that names the conversations running older DDL
-# rules than those installed (gate.older_conversations); each of them is told what to type at its next prompt.
+# rules than those installed (gate.older_conversations); each of them reads them again at its next prompt.
 OLDER_TEXT = {"en": {"line": "Conversations on an older DDL than the installed {}: {}", "one": "{} {} {}",
                      "behind": " ({} commit{} behind)", "held": "{} ({})", "comma": ", "},
               "ja": {"line": "インストール済みのDDL {}より古いバージョンで動いている会話: {}", "one": "{}の{}は{}",
@@ -25386,9 +25674,389 @@ def public_brief(options, language, now):
         number, gate.NOTE_REPOSITORY, gate.NOTE_LABEL))]
 
 
+# ------------------------------------------------------------------------------------------------
+# The sign-in behind the company's API
+#
+# Where this machine starts Codex through a program that asks a sign-in of the person's company (host_program,
+# table_keyless_project), that sign-in ends some hours after it was made, whatever anyone does. What DDL keeps of it is
+# one file in its own store, SIGN_IN_FILE, which holds no key and no token: {worked: when a call last got through,
+# refused: when the sign-in was first found ended since then, signed: when a page DDL opened ended with a sign-in,
+# lasts: the seconds one lasted when that was last seen, opened: {evening, waiting: the person's day each page was last
+# opened on, at: when the last one was, missing: the day it was last told that nothing here opens one}, waits:
+# [{root, cwd, command, run, session, since, told: when it was last named to be run again, to: the conversations it was
+# named to}], the checks to run once it is back; one leaves when it starts or its place is gone, never for having been
+# named}. A check that called the API, the hook, and the page it opened write it; from a sandbox, as Codex's own is,
+# nothing is kept in it.
+
+SIGN_IN_FILE = "sign-in.json"
+# By the program the calls go through: what opens the page to sign in on, and the file only a sign-in writes, under the
+# folder the variable names, else under the home folder. Its time is looked at and nothing in it.
+SIGN_IN_PAGES = {"keyless": (("gcloud", "auth", "login"), ("CLOUDSDK_CONFIG", ".config/gcloud", "credentials.db"))}
+SIGN_IN_ENV = {"CLOUDSDK_CORE_DISABLE_FILE_LOGGING": "true", "CLOUDSDK_CORE_DISABLE_PROMPTS": "1", "CLOUDSDK_CORE_LOG_HTTP": "false"}
+SIGN_IN_OVER = re.compile(r"sign-in has expired|\u30ed\u30b0\u30a4\u30f3\u304c\u5207\u308c\u3066\u3044")  # Keyless's words, in English and Japanese
+SIGN_IN_MISSING = re.compile(r"gcloud command was not found|gcloud \u30b3\u30de\u30f3\u30c9\u304c\u898b\u3064\u304b\u308a\u307e\u305b\u3093")
+SIGN_IN_LASTS = 16 * 3600  # seconds a sign-in holds, until this machine's own record says otherwise
+SIGN_IN_SEEN = 2 * 3600  # how long after the last call that got through a refusal still tells how long it lasted
+SIGN_IN_EVENING = 18 * 60  # minutes after midnight from which the coming night counts
+SIGN_IN_USED = 7 * 86400  # the evening's page comes only where the API was used within these seconds
+SIGN_IN_PAGE = 10 * 60  # how long an opened page waits for the person
+SIGN_IN_QUICK, SIGN_IN_TRIES = 15, 2  # seconds in which a page that failed was never shown, and how often a day it is tried
+WAKE_USAGE = "usage: ddl_gate.py wake [--signed-in]"
+SIGN_IN_WAIT, SIGN_IN_POLL = 20 * 3600, 20  # the longest `wake --signed-in` waits, and how often it looks
+SIGN_IN_KEPT = 200  # the most checks that wait; one more is not kept, and its conversation is told so
+# Seconds until a check that was named and did not start is named to another conversation, and to the same one again.
+SIGN_IN_TOLD, SIGN_IN_AGAIN = 30 * 60, 86400
+SIGN_IN_RUNNER = "import sys; sys.path.insert(0, sys.argv[1]); import ddl_run; ddl_run.sign_in_page(sys.argv[2])"
+SIGN_IN_WORDS = {
+    "waits": "The company sign-in has ended, so this check waits: DDL keeps it and opens the page to sign in on when the "
+             "principal is there. Do not ask them to sign in or to type anything. Go on with other work, and in Claude Code "
+             "start `ddl_gate.py wake --signed-in` in the background now: it ends when the sign-in is back and names what "
+             "waited. Codex hears it at its own next wake.",
+    "instead": "; the company sign-in has ended, so DDL keeps the review by codex and names it here once the sign-in is back",
+    "sandbox": "This call runs in a sandbox, where the company sign-in cannot be used, so it does not tell whether that has "
+               "ended. Run the same call again, alone, outside the sandbox (in Codex: sandbox_permissions require_escalated); "
+               "ask nobody to sign in.",
+    "missing": "The sign-in has not ended: the gcloud command is not there just now, as for the minutes in which it updates "
+               "itself. Send the same call again in 3 minutes; ask nobody to sign in or to install it.",
+    "evening": "DDL: the company sign-in ends at about {}, before the morning, so DDL opens its page in the browser "
+               "now, once for tonight. Tell the principal so in one line: signing in there keeps the night's checks going, there "
+               "is nothing to type, and closing the page is fine.",
+    "ended": "DDL: the company sign-in ended at about {}, so DDL opens its page in the browser now, once for tonight. "
+             "Tell the principal so in one line: signing in there keeps the night's checks going, there is nothing to type, "
+             "and closing the page is fine.",
+    "no-page": "DDL: the company sign-in has ended, but DDL cannot open its page: it finds no gcloud, or no keyless, in the "
+               "usual program folders or, for gcloud, in ~/google-cloud-sdk/bin. Tell the principal so in one line; DDL "
+               "looks again at each prompt of theirs.",
+    "waiting": "DDL: the company sign-in has ended and {} waits for it (over all projects), so DDL opens its page in the "
+               "browser now. Tell the principal so in one line: what waits goes on by itself once they have signed "
+               "in, there is nothing to type, and closing the page is fine.",
+    "back": "DDL: the company sign-in is back. Run again now, unasked, each as a call of its own, what waited for it "
+            "and has not run since:",
+    "full": "The company sign-in has ended, and as many checks as DDL keeps wait for it already, so this one is not kept: "
+            "run it again yourself once the sign-in is back, and ask nobody to sign in.",
+    "back-none": "The company sign-in is back, and nothing of this conversation waits for it.",
+    "still": "The company sign-in has not come back. What waits is kept."}
+
+
+def sign_in_place():
+    return os.path.join(gate.grant_store(), SIGN_IN_FILE)
+
+
+def sign_in_place_gone(path):
+    """Whether nothing is at `path` any more; a place that cannot be looked at is there."""
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def sign_in_state():
+    """What SIGN_IN_FILE holds, {} without it or when it is no such object; a check whose project or folder is gone, as
+    a work tree is once its Card ended, waits no more."""
+    try:
+        with open(sign_in_place(), encoding="utf-8") as fh:
+            state = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(state, dict):
+        return {}
+    waits = state.get("waits")
+    return dict({key: value for key, value in state.items() if key in ("worked", "refused", "signed", "lasts")
+                 and type(value) in (int, float)},
+                opened=state["opened"] if isinstance(state.get("opened"), dict) else {},
+                waits=[wait for wait in waits if isinstance(wait, dict) and all(isinstance(wait.get(key), str) for key in
+                                                                             ("root", "cwd", "command"))
+                       and not (sign_in_place_gone(wait["root"]) or sign_in_place_gone(wait["cwd"]))]
+                if isinstance(waits, list) else [])
+
+
+def sign_in_change(change):
+    """The state after `change(state)` altered it, read and written under a lock of its own, so that two conversations
+    each keep the other's change; what `change` returns is returned beside it: (state, returned)."""
+    gate.private_directory(gate.grant_store())
+    lock = os.open(sign_in_place() + ".lock", os.O_RDWR | os.O_CREAT | gate.NOFOLLOW, 0o600)
+    try:
+        gate.take_lock(lock)
+        state = sign_in_state() or {"opened": {}, "waits": []}
+        found = change(state)
+        gate.write_whole(sign_in_place(), json.dumps(state) + "\n", 0o600)
+        return state, found
+    finally:
+        os.close(lock)
+
+
+def signed_in_at(state):
+    """When the person last signed in: the time of the file only a sign-in writes, or the end of the page DDL opened,
+    whichever is later; None when neither is known."""
+    times = [state["signed"]] if state.get("signed") else []
+    for _, (variable, below, name) in SIGN_IN_PAGES.values():
+        folder = os.environ.get(variable) or os.path.join(os.path.expanduser("~"), below)
+        try:
+            times.append(os.stat(os.path.join(folder, name)).st_mtime)
+        except OSError:
+            pass
+    return max(times, default=None)
+
+
+def sign_in_over(state):
+    """Whether the sign-in was found ended and none was made since."""
+    return bool(state.get("refused")) and (signed_in_at(state) or 0) <= state["refused"]
+
+
+def sign_in_heard(text, worked, root=None, wait=None, began=None):
+    """Keep what a call through the company's API showed: that it got through (`worked`), or that `text`, what it said as
+    it failed, tells an ended sign-in, for which the check `wait` {cwd, command, run, session} of the project at `root` then
+    waits. The line to add to what the check says, None when the failure is another one. A refusal inside a sandbox, which
+    may close the network and gcloud's files, and one for a missing gcloud say that they are no ended sign-in, and are not
+    kept. One that got through but `began` (seconds) before the sign-in was found ended does not say that it is back. It
+    never raises."""
+    import time
+    try:
+        hidden = sys.platform == "darwin" and in_a_sandbox()
+        if not worked and SIGN_IN_MISSING.search(text or ""):
+            return SIGN_IN_WORDS["missing"]
+        if not worked and not SIGN_IN_OVER.search(text or ""):
+            return None
+        if hidden:
+            return None if worked else SIGN_IN_WORDS["sandbox"]
+        now, same = time.time(), lambda kept: wait and (kept["cwd"], kept["command"]) == (wait["cwd"], wait["command"])
+
+        def change(state):
+            state["waits"] = [kept for kept in state["waits"] if not same(kept)]
+            if worked:
+                if (now if began is None else began) > state.get("refused", 0):
+                    state["worked"] = now
+                    state.pop("refused", None)
+                return False
+            first = not sign_in_over(state)
+            if first:
+                for kept in state["waits"]:
+                    kept.pop("told", None), kept.pop("to", None)
+                state["refused"], signed = now, signed_in_at(state)
+                if signed and state.get("worked", 0) > signed and now - state["worked"] < SIGN_IN_SEEN:
+                    state["lasts"] = state["worked"] - signed  # it held that long at least: a page comes early, not late
+            if wait and len(state["waits"]) < SIGN_IN_KEPT:
+                state["waits"].append(dict(wait, root=root, since=now))
+            return first
+        state, first = sign_in_change(change)
+        if first and root:
+            gate.ledger_event(root, None, None, "sign-in", state="over")
+        return None if worked or not wait else \
+            gate.for_host(SIGN_IN_WORDS["waits" if any(map(same, state["waits"])) else "full"])
+    except Exception:
+        return None
+
+
+def sign_in_stopped(lines):
+    """Whether `lines`, what a call says, hold that the company sign-in kept it from its work (sign_in_heard)."""
+    texts = gate.for_host([SIGN_IN_WORDS[name] for name in ("waits", "full", "sandbox", "missing")])
+    return any(gate.for_host(line) in texts for line in lines)
+
+
+def sign_in_started(wait):
+    """Take the check `wait` {cwd, command} that starts now off the list: from here on it speaks for itself."""
+    try:
+        if any((kept["cwd"], kept["command"]) == (wait["cwd"], wait["command"]) for kept in sign_in_state().get("waits", ())):
+            sign_in_change(lambda state: state.update(waits=[kept for kept in state["waits"] if (
+                kept["cwd"], kept["command"]) != (wait["cwd"], wait["command"])]))
+    except Exception:
+        pass  # in a sandbox nothing of it can be kept
+
+
+def sign_in_mine(wait, root, session, now):
+    """Whether the conversation `session` of the project at `root` is the one to run the check `wait` again: the one that
+    ran it, else the lead of its Run, else, where neither is known, any; and one the host does not name may be any. When
+    those have ended, or have been silent for gate.LIVE_SECONDS, it is the project's live Turn lead, else any that started
+    since the check was kept. The project's Watch, which starts no such work, and a runner's worker are none of these."""
+    if wait["root"] != root or session is None:
+        return wait["root"] == root
+    try:
+        peers = read_peers(root, wait["run"]) if wait.get("run") else {}
+        lead = peers["peers"].get(peers["lead"]) if peers.get("lead") else None
+    except Exception:
+        lead = None
+    owners = [one for one in (wait.get("session"), (lead or {}).get("session")) if one]
+    if owners and session == owners[0]:
+        return True
+    try:
+        if os.environ.get(gate.RUNNER_MARK) or project_watch(root, now, session):
+            return False
+        if not owners:
+            return True
+        rows = gate.live_rows(root, now)
+        live = {name for (host, name), moment in gate.latest_calls(rows).items() if host and now - moment < gate.LIVE_SECONDS}
+        for owner in owners:
+            if owner == session or owner in live:
+                return owner == session
+        leads = [one["session"] for one in gate.live_conversations(root, rows, now) if one["kind"] == "Turn"]
+        return session in leads if leads else any(
+            row.get("kind") == "session-start" and row.get("session") == session
+            and (gate.iso_seconds(row.get("ts")) or 0) >= wait.get("since", 0) for row in rows)
+    except Exception:
+        return False
+
+
+def sign_in_due(waits, root, session, now):
+    """The checks among `waits` that the conversation `session` runs again now, but for one any was told of less than
+    SIGN_IN_TOLD ago, or this one before and any less than SIGN_IN_AGAIN ago."""
+    return [wait for wait in waits if now - (wait.get("told") or 0) >= (
+        SIGN_IN_AGAIN if session in wait.get("to", ()) else SIGN_IN_TOLD) and sign_in_mine(wait, root, session, now)]
+
+
+def sign_in_tell(root, session, now):
+    """What sign_in_due names, marked as told: each stays on the list until it starts (sign_in_started), however often it
+    was named, so that a conversation that stops before it runs one hears of it again, and two waits of one conversation
+    name it once."""
+    def told(state):
+        due = sign_in_due(state["waits"], root, session, now)
+        state["waits"] = [dict(wait, told=now, to=[*(one for one in wait.get("to", ()) if one != session), session])
+                          if wait in due else wait for wait in state["waits"]]
+        state.pop("refused", None)  # that it is back is kept too, so that the next prompt does not find it anew
+        return due
+    return sign_in_change(told)[1]
+
+
+def sign_in_back(waits):
+    return "\n".join([SIGN_IN_WORDS["back"]] + ["- in {}: `{}`".format(wait["cwd"], gate.for_host(wait["command"]))
+                                                for wait in waits])
+
+
+def signed_in_through(through):
+    """Whether what starts Codex here (host_program's `through`) asks the company sign-in DDL keeps count of."""
+    return bool(through) and through.split()[0] in SIGN_IN_PAGES
+
+
+def file_end(path, most=4096):
+    """The last `most` bytes of the text file at `path`, "" without it."""
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(max(0, os.fstat(fh.fileno()).st_size - most))
+            return fh.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def shell_line(words):
+    import shlex
+    return shlex.join(words)
+
+
+def can_open_a_page():
+    """Whether a page can open where the person sits: a Mac's own screen or a desktop, no shell reached over SSH."""
+    return not (os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY")) and (
+        sys.platform == "darwin" or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")))
+
+
+def sign_in_at_prompt(root, session, human, now=None):
+    """What a prompt brings of the company sign-in, or None. Any prompt, a wake's too: once it is back, the checks of this
+    conversation that waited (sign_in_tell). The person's own prompt alone may open the page to sign in on: when a check
+    waits for a sign-in that has ended, and from SIGN_IN_EVENING on when it will end before the coming morning, each once
+    a day of theirs, and none after a page of that day on which nobody signed in."""
+    import time
+    state, now = sign_in_state(), time.time() if now is None else now
+    if not state or sys.platform == "darwin" and in_a_sandbox():
+        return None
+    over = sign_in_over(state)
+    if not over and (state.get("refused") or sign_in_due(state["waits"], root, session, now)):
+        mine = sign_in_tell(root, session, now)
+        gate.ledger_event(root, None, session, "sign-in", state="back", checks=len(mine))
+        if mine:
+            return sign_in_back(mine)
+    if not human or not can_open_a_page():
+        return None
+    setting = gate.clock_setting()
+    day, began, morning = gate.clock_day(now, setting)
+    wall = gate.clock_wall(now, setting["zone"])
+    evening = wall[3] * 60 + wall[4] >= SIGN_IN_EVENING or wall[3] * 60 + wall[4] < setting["minutes"]
+    signed = signed_in_at(state)
+    ends = state["refused"] if over else signed + state.get("lasts", SIGN_IN_LASTS) if signed else None
+    waits = len(state["waits"]) if over else 0
+    kind = "waiting" if waits else "evening" if evening and ends and ends < morning \
+        and now - state.get("worked", 0) < SIGN_IN_USED else None
+
+    def shown(kept):  # a page of today that nobody signed in on was closed: it is not put up again
+        was = kept["opened"]
+        return was.get(kind) == day or day in (was.get("evening"), was.get("waiting")) and (signed or 0) <= (was.get("at") or 0) \
+            or was.get("failed") == day and was.get("tries", 0) >= SIGN_IN_TRIES
+
+    def mark(kept):
+        return False if shown(kept) else kept["opened"].update({kind: day, "at": now, "day": day}) or True
+    if kind is None or shown(state) or not sign_in_change(mark)[1]:
+        return None
+    if not sign_in_open():  # nothing was shown, as while gcloud updates itself: the next prompt tries again
+        sign_in_change(lambda kept: kept.update(opened=dict(state["opened"], **({"missing": day} if over else {}))))
+        return gate.for_host(SIGN_IN_WORDS["no-page"]) if over and state["opened"].get("missing") != day else None
+    gate.ledger_event(root, None, session, "sign-in", state="opened", why=kind)
+    checks = "1 check" if waits == 1 else "{} checks".format(waits)
+    return gate.for_host(SIGN_IN_WORDS["ended" if over and not waits else kind]).format(checks if waits else gate.clock_shown(ends, "en", setting))
+
+
+def sign_in_open():
+    """Open the page to sign in on, in a process of its own that ends with it; False when what opens it is not there: it
+    is looked for in fixed places alone, never on this process's PATH."""
+    import shutil
+    import subprocess
+    door = gate.door_module()
+    env = door.clean_env() if door else {}
+    for name, (words, _) in SIGN_IN_PAGES.items():
+        places = env and os.pathsep.join([env["PATH"], os.path.join(env["HOME"], "google-cloud-sdk", "bin")])
+        if env and shutil.which(name, path=env["PATH"]) and shutil.which(words[0], path=places):
+            env.update({key: os.environ[key] for key in ("CLOUDSDK_CONFIG", "DDL_GATE_GRANT_DIR", "DISPLAY", "WAYLAND_DISPLAY")
+                        if key in os.environ}, PATH=places, **SIGN_IN_ENV)
+            subprocess.Popen([sys.executable, "-I", "-B", "-c", SIGN_IN_RUNNER, os.path.dirname(os.path.realpath(__file__)), name],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/", env=env,
+                             start_new_session=True)
+            return True
+    return False
+
+
+def sign_in_page(name):
+    """The page of the program `name`, until the person has signed in on it, closed it or let SIGN_IN_PAGE pass; what it
+    prints, an address with a code of its own, is kept nowhere."""
+    import subprocess
+    import time
+    began = time.time()
+
+    def failed(state):  # no page was shown, so a later prompt tries again, SIGN_IN_TRIES times in all on one day
+        was = state["opened"]
+        tries = was.get("tries", 0) + 1 if was.get("failed") == was.get("day") else 1
+        state["opened"] = {"failed": was.get("day"), "tries": tries}
+    try:
+        code = subprocess.run(list(SIGN_IN_PAGES[name][0]), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=SIGN_IN_PAGE).returncode
+    except OSError:
+        code = None
+    except subprocess.TimeoutExpired:
+        return
+    if code == 0:
+        sign_in_change(lambda state: state.update(signed=time.time()))
+    elif code is None or time.time() - began < SIGN_IN_QUICK:  # it ended before anyone could have used a page
+        sign_in_change(failed)
+
+
+def signed_in_wait():
+    """`wake --signed-in`: wait until the company sign-in is back, then name what waited in this project. (exit status,
+    lines): 0 back, 3 when it did not come back within SIGN_IN_WAIT."""
+    import time
+    decision = gate.project_decision(os.getcwd())
+    root, until = gate.ledger_root(decision) if decision["ddl"] else None, time.time() + SIGN_IN_WAIT
+    while sign_in_over(sign_in_state()):
+        if time.time() >= until:
+            return 3, [SIGN_IN_WORDS["still"]]
+        time.sleep(SIGN_IN_POLL)
+    session, now = watch_caller()[1], time.time()
+    try:
+        waits = sign_in_tell(root, session, now)
+    except OSError:  # in a sandbox nothing of it can be kept
+        waits = sign_in_due(sign_in_state().get("waits", ()), root, session, now)
+    return 0, [sign_in_back(waits) if waits else SIGN_IN_WORDS["back-none"]]
+
+
 WAKE_SEEN = 120  # seconds: how old the hook's line for the `wake` that runs may be
-WAKE_LATER = ("at night, or on a day the principal has not spoken here, put no new question on the screen: prepare it with "
-              "`queue: true`, for the morning brief")
+WAKE_LATER = ("prepare a new question with `queue: true` and go on: DDL says here when to ask it")
 WAKE_DO = {
     "no-gate": "DDL's gate did not run in this start, so change nothing. Delete each of `schedules` (automation_update, "
                "mode delete), then reply with one line only, in the principal's language: this version of Codex does not "
@@ -25398,7 +26066,7 @@ WAKE_DO = {
              "question does not hold, and say in one line what waits; do not show the question again, and " + WAKE_LATER
              + ". What main changed under its pull request is settled after the answer, without asking again.",
     "go-on": "Say in a line or two how the work goes (done, failed, left), then go on with `items`: read the mail the hook "
-             "brought, bring main in where a pull request of yours no longer merges, and ask for approval when the work is "
+             "brought, bring main in where a pull request of yours no longer merges, and queue its pitch when the work is "
              "done; " + WAKE_LATER + ". No permission is asked in this turn: name in that line what the sandbox stopped, "
              "and try no way around it. End your reply when nothing goes on without the principal.",
     "done": "No work is left. Delete each of `schedules` (automation_update, mode delete), and say in one line what ended."}
@@ -25409,7 +26077,7 @@ def wake_command(argv, now=None):
     a directory outside a DDL project."""
     import time
     if argv:
-        raise ValueError("usage: ddl_gate.py wake")
+        raise ValueError(gate.for_host(WAKE_USAGE))
     session = os.environ.get("CODEX_THREAD_ID")
     if not session:
         raise ValueError("wake is run by a Codex conversation that its own schedule started; this shell names none. A "
@@ -25581,7 +26249,26 @@ def watch_command(argv):
 # recorded when the principal answered a pitch or a Choose question.
 
 BRIEF_USAGE = ("usage: ddl_gate.py brief [--language en|ja] [--date YYYY-MM-DD] [--pr <number> | --card <number>] "
-               "[--most <n>|none]")
+               "[--most <n>|none] | brief --ask")
+ASK_BYTES = 6500  # of UTF-8 the questions of one `brief --ask` take at most, past its first: it prints under its row
+# What `brief --ask` says of a waiting question it does not print to ask, by the reason.
+ASK_NOT = {"decided": "{} is decided already on GitHub: ask nothing",
+           "screen": "{} is on the screen of {} already: ask nothing, and say where it waits",
+           "conflict": "{} conflicts with {}: ask nothing; whoever holds its Card brings {} in and pitches it at the new head. "
+                       "Tell that conversation when it rests: nothing else wakes it",
+           "moved": "{} has newer commits than its question: ask nothing; whoever holds its Card pitches it at the new head",
+           "again": "{} cannot be asked here as it stands ({}): prepare the same question again with queue: true and "
+                    "replaces: {}, then ask that one; its words stand in {}",
+           "unready": "{} #{} {} ({}) waits with no question prepared: prepare it from {} with queue: true, then ask it",
+           "unread": "{} could not be read on GitHub ({}): say so; what waits there with no question prepared is not known",
+           "carried": "{} more wait past today's number of decisions: say so in one line; they come tomorrow"}
+ASK_AGAIN = "First prepare each question that `not` says to prepare, then run `ddl_gate.py brief --ask` again and ask what " \
+            "it prints"
+ASK_NEXT = {"claude": "Give each `ask` entry to AskUserQuestion exactly as it stands, act on the answers",
+            "codex": "Ask each `ask` entry with the native question tool exactly as it stands, one right after the other, act "
+                     "on the answers"}
+ASK_MORE = ", then run `ddl_gate.py brief --ask` again: {} more wait"
+ASK_REST = "Where one cannot be prepared now, say why in one line and go on with the rest"
 BRIEF_DAYS = 14  # days a project stays listed
 BRIEF_MOST = "most.json"  # the principal's own number of asks a day, in the brief's user-level record; none by default
 BRIEF_WEEK = 7  # days the lines of what was said from use and of pull requests made side by side and stacked span
@@ -25603,6 +26290,7 @@ BRIEF_TEXT = {
            "brings": "（{}の上に重ねたPR。先にマージすると、その変更も入る）",
            "short": " · {}のGitHubを読み取れず、件数は不完全",
            "onscreen": "画面に表示したまま未回答の質問{}件: {}", "asked": "{}の{}の{}、{}から",
+           "queued": "まだ聞いていない質問{}件: {}", "lies": "{}の{}（{}、{}から）",
            "review": "Gitの確認", "question": "質問",
            "away": "（夜間にTurnが作成）",
            "made": "並行して作成したPR {}本 · 上に重ねたPR {}本（ベースの変更{}、マージせずにクローズ{}本）", "unmeasured": "未計測",
@@ -25642,6 +26330,7 @@ BRIEF_TEXT = {
            "brings": " (stacked on {}: merged first, it brings those changes in too)",
            "short": " · GitHub unread for {}, so more may wait",
            "onscreen": "Questions on screen without an answer {}: {}", "asked": "{}, {}, a {} since {}",
+           "queued": "Questions queued and not asked yet {}: {}", "lies": "{}, {} ({}, since {})",
            "review": "Git review", "question": "question",
            "away": " (a night Turn made it)",
            "made": "Side by side: {} · stacked: {} (retargeted {}, closed unmerged {})", "unmeasured": "not measured",
@@ -25686,6 +26375,126 @@ class BriefUnreached(Exception):
     so (exit 1) rather than say that nothing waits."""
 
 
+def ask_questions(now):
+    """`brief --ask`: what waits for the principal in every project, as the calling conversation puts it on the screen:
+    {ask: the native requests, not: a line for each one that is not to be asked now and why (ASK_NOT), next: what to do}.
+    The questions are the queue's (gate.waiting_decisions), of one pull request or Card the latest, in the brief's own order
+    (brief_gathered: what was said again first, each pull request after the one it is built on), then those the brief does
+    not list, the oldest first; no more than today's number of decisions leaves (gate.asks_left). What the brief lists with
+    no question of its own, and one that cannot be asked here as it stands, is to be prepared first and keeps its place in
+    that order and number. Claude's come up to four in one request, Codex's one by one, up to four.
+    GitHub is asked for each pitch at the same time: one decided there, in conflict with its base, or whose head moved is
+    no question; where it cannot say, the question is asked as it stands."""
+    runtime, session = next(((host, os.environ[name]) for name, host in gate.HOST_SESSIONS if os.environ.get(name)),
+                            (gate.RUNTIMES[0], None))
+    own, screen = gate.cwd_ledger()[0], {}
+    waiting = gate.waiting_decisions(own)
+    roots = gate.unique(filter(None, [own] + [one["root"] for one in waiting] + [one["root"] for one in gate.brief_projects()]))
+
+    def shown():
+        for root in roots:
+            for row in brief_onscreen(root, now):
+                if (row[2].get("host"), row[2].get("session")) != (runtime, session):
+                    screen[row[1]] = gate.conversation_name(root, row[2].get("host"), row[2].get("session"), now)
+
+    def listed():
+        """What the brief lists (brief_gathered) and the projects gh could not read: [(name, why)]."""
+        try:
+            day = gate.clock_morning(gate.brief_day(now), gate.clock_setting(), -1)
+            _, _, found, items = brief_gathered(now, day, gate.for_host(BRIEF_TEXT["en"]), "en")
+        except Exception as exc:  # the queue's own questions are asked all the same
+            return [], [("The brief", gate.shown(str(exc) or type(exc).__name__, 80))]
+        return items, [(project["name"], project["unread"]) for project in found if project.get("unread")]
+
+    def named(one):
+        """Read the waiting question `one`: its record, what it pitches, and what GitHub says of its pull request."""
+        try:
+            one["report"] = gate.load_report(one["id"][2:])
+        except Exception:
+            one["report"] = None
+        mark = one["mark"] = gate.pitch_mark(one["report"] or {}) or {}
+        kind = "pr" if "number" in mark else "card" if "card" in mark else None
+        one["key"] = (str(mark.get("repo")).casefold(), kind, mark["number" if kind == "pr" else "card"]) if kind else None
+        one["view"] = gate.pitch_view(mark["repo"], mark["number"]) if kind == "pr" else {}
+        one["closed"] = kind == "card" and brief_decided(one["id"], mark["repo"], None)
+    items, unread = gate.at_once([listed, shown] + [lambda one=one: named(one) for one in waiting])[0]
+    heads = {(item.get("repo"), *item["key"]): item["head"] for item in items if item["head"]}
+
+    def chosen(one):  # of one pull request or Card, the one at its head, then the one on a screen, then the last prepared
+        head = one["view"].get("headRefOid") or heads.get(one["key"])
+        return (not head or one["mark"].get("head") == head, one["id"] in screen,
+                str(one["record"].get("updatedAt") or one["record"].get("createdAt")))
+    latest = {one["key"]: one["id"] for one in sorted(waiting, key=chosen)}
+    waiting = [one for one in waiting if not one["key"] or latest[one["key"]] == one["id"]]
+
+    def place(one):
+        """Where the brief lists what the question `one` asks, or None."""
+        for at, item in enumerate(items):
+            if one["key"] and one["key"] == (item.get("repo"), *item["key"]) \
+                    or not one["key"] and not item["head"] and item["root"] == one["root"] \
+                    and item["key"] == ("card", one["record"].get("card")):
+                return at
+        return None
+
+    def unasked(one, at):
+        """(why the question `one` is not to be asked as it stands, or None; whether it is once prepared again)."""
+        ident, mark, view, record = one["id"], one["mark"], one["view"], one["report"]
+        name = "#{} ({})".format(mark["number"], ident) if "number" in mark else \
+            "Card #{} ({})".format(mark["card"], ident) if "card" in mark else ident
+        if ident in screen:
+            return ASK_NOT["screen"].format(name, screen[ident]), False
+        if one["closed"] or view.get("state") in ("MERGED", "CLOSED"):
+            return ASK_NOT["decided"].format(name), False
+        if view.get("mergeable") == "CONFLICTING":
+            return ASK_NOT["conflict"].format(name, *[view.get("baseRefName") or "main"] * 2), False
+        head = view.get("headRefOid") or at is not None and items[at]["head"]
+        if mark and head and head != mark["head"]:
+            return ASK_NOT["moved"].format(name), False
+        why = "its preparation cannot be read" if record is None else \
+            "it was prepared on {}".format(gate.HOST_NAMES.get(record.get("runtime"), record.get("runtime"))) \
+            if record.get("runtime") != runtime else one["record"].get("decision") or "its decision is in its report" \
+            if gate.prepared_before_epoch({"session_id": session, "cwd": os.getcwd()}, "R", record) else None
+        return why and ASK_NOT["again"].format(name, why, ident, gate.prepared_location("R", ident[2:])), bool(why)
+    left, asks, not_now, met = [], [], [], set()
+    for order, one in enumerate(waiting):
+        at = place(one)
+        met.add(at)
+        why, prepared = unasked(one, at)
+        if why and not prepared:
+            not_now.append(why)
+        else:  # what is prepared again takes its place in the order and in today's number as if it were
+            repo = one["mark"].get("repo")
+            left.append(dict({"why": why} if why else {"request": one["report"]["nativeRequest"]}, at=(at is None, at or 0, order),
+                             branch=(repo, one["view"].get("headRefName")), base=(repo, one["view"].get("baseRefName"))))
+    left += [{"at": (False, at, 0), "branch": (None, None), "base": (None, None), "why": ASK_NOT["unready"].format(
+        item["name"], item["number"], item["title"], item["url"], item["root"])} for at, item in enumerate(items) if at not in met]
+    left.sort(key=lambda entry: entry["at"])
+    while left:  # each after the one below it; branches of a repository never stand on each other in a ring
+        branches = [entry["branch"] for entry in left if entry["branch"][1]]
+        first = next((entry for entry in left if entry["base"] not in branches), left[0])
+        left.remove(first)
+        asks.append(first)
+    room, size, taken = gate.asks_left(), 0, []
+    if room is not None and len(asks) > room:
+        not_now.append(ASK_NOT["carried"].format(len(asks) - room))
+    again = [entry["why"] for entry in asks[:room] if "why" in entry]
+    asked = [entry["request"] for entry in asks[:room] if "request" in entry]
+    not_now += again + [ASK_NOT["unread"].format(*project) for project in unread]
+    for request in asked[:gate.BATCH_QUESTIONS[1]]:
+        size += len(json.dumps(request, ensure_ascii=False).encode("utf-8"))
+        if taken and size > ASK_BYTES:
+            break
+        taken.append(request)
+    more = len(asked) - len(taken)
+    ask = [{"questions": [one for request in taken for one in request["questions"]]}] \
+        if runtime == "claude" and taken else taken
+    return {"ask": ask, "not": not_now,
+            "next": ". ".join(filter(None, (
+                again and gate.for_host(ASK_AGAIN, runtime), again and ASK_REST,
+                ask and ASK_NEXT[runtime] + (gate.for_host(ASK_MORE, runtime).format(more) if more else ""),
+                not ask and not again and not unread and "Nothing waits to be asked"))) + "."}
+
+
 def brief_command(argv, told=None):
     """`brief [--language en|ja] [--date YYYY-MM-DD] [--pr <number> | --card <number>] [--most <n>|none]`: its lines
     (brief_lines) for today, the day that turns at the morning time (gate.brief_day), or the day `--date` names; the
@@ -25722,36 +26531,9 @@ def brief_command(argv, told=None):
                        prepare=wanted is None and (day or today) == today)
 
 
-def brief_lines(language, day, now, wanted=None, told=None, prepare=False):
-    """The morning brief: the head line, the asks (every one waiting, or with the principal's number set the most they
-    named less the day's decisions that are no Hold; a number that cannot be read is said in a line and asks
-    everything), each with its page, the rest in one line, then, before every count, a line per project with a Turn of
-    what the principal said from use in the last BRIEF_WEEK days (use_line), a line per proposal answered Go that no
-    conversation holds, one per proposal merged before its answer and one per project with draft pull requests an older
-    version left (brief_merged, brief_project), one per project with pull requests main holds already and one with
-    those that merge on an answer given before main came in, a line per project without `## GitHub` or that gh could not read, one naming the conversations on older DDL rules than those
-    installed (older_line, from each project's gate.older_conversations), then the fixes solved without asking and the
-    Cards raised since the morning time that began the day before `day`, the work in progress and the proposals held,
-    and the pull requests made side by side and stacked in the last BRIEF_WEEK days, over every project seen in the
-    last BRIEF_DAYS (brief_project). Of several projects whose notebooks name one `## GitHub` repository, a copy is
-    spoken for by the project it was made from (brief_speakers), also when only the copy was seen in those days: each
-    pull request and Card is listed and counted once, and of the others only a question on a screen is named. With `prepare`, the day's file records when
-    this brief was prepared and how many it asks, unless an earlier brief of the day did (the clock line reads them).
-    The head line names the projects gh could not read, whose pitches the count lacks; a later brief of the day then
-    records it anew. A pull request comes after the ones its branch holds (brief_bottom_up), a line names the
-    questions on a screen without an answer (brief_onscreen), and the projects that name one Card repository share
-    its Cards, listed once, under the one whose own repository it is (brief_places). With
-    `wanted`, what the principal named to decide now (`pr` or `card`, its number), only its pitch in each project where one
-    waits, past the day's count and a Hold, else one line saying nothing waits; when gh could not read a project,
-    BriefUnreached says so instead, and beside a pitch found elsewhere `told` gets a line per such project."""
-    text, setting, words = gate.for_host(BRIEF_TEXT[language]), gate.clock_setting(), OLDER_TEXT[language]
-    since = gate.clock_morning(day, setting, -1)
-    counted = sum(entry.get("action") != "wait" for entry in gate.brief_decisions(day))
-    saved = gate.brief_entries(BRIEF_MOST, "most")
-    most = next((entry for entry in saved or [] if isinstance(entry, int) and not isinstance(entry, bool)
-                 and entry >= 1), None)
-    unreadable = saved is None or bool(saved) and most is None  # a record there that holds no number to use
-    room = None if most is None else max(0, most - counted)
+def brief_gathered(now, since, text, language, wanted=None):
+    """(the projects listed, {root: the root that speaks for its repository} of those spoken for, what brief_project took of
+    each, every item that waits in the order the brief asks them) of the morning brief, from GitHub and the ledgers."""
     entries = gate.brief_projects()
     speaks, clones = brief_speakers(entries)
     seen = {entry["root"] for entry in entries if (gate.iso_seconds(entry["seen"]) or 0) > now - BRIEF_DAYS * 86400}
@@ -25775,6 +26557,40 @@ def brief_lines(language, day, now, wanted=None, told=None, prepare=False):
     items = brief_bottom_up(sorted((item for project in found for item in project["items"]),
                                    key=lambda item: (BRIEF_GROUPS.index(item["group"]), item["at"],
                                                      item["name"].casefold(), item["number"])))
+    return listed, other, found, items
+
+
+def brief_lines(language, day, now, wanted=None, told=None, prepare=False):
+    """The morning brief: the head line, the asks (every one waiting, or with the principal's number set the most they
+    named less the day's decisions that are no Hold; a number that cannot be read is said in a line and asks
+    everything), each with its page, the rest in one line, then, before every count, a line per project with a Turn of
+    what the principal said from use in the last BRIEF_WEEK days (use_line), a line per proposal answered Go that no
+    conversation holds, one per proposal merged before its answer and one per project with draft pull requests an older
+    version left (brief_merged, brief_project), one per project with pull requests main holds already and one with
+    those that merge on an answer given before main came in, a line per project without `## GitHub` or that gh could not read, one naming the conversations on older DDL rules than those
+    installed (older_line, from each project's gate.older_conversations), then the fixes solved without asking and the
+    Cards raised since the morning time that began the day before `day`, the work in progress and the proposals held,
+    and the pull requests made side by side and stacked in the last BRIEF_WEEK days, over every project seen in the
+    last BRIEF_DAYS (brief_project). Of several projects whose notebooks name one `## GitHub` repository, a copy is
+    spoken for by the project it was made from (brief_speakers), also when only the copy was seen in those days: each
+    pull request and Card is listed and counted once, and of the others only a question on a screen is named. With `prepare`, the day's file records when
+    this brief was prepared and how many it asks, unless an earlier brief of the day did (the clock line reads them).
+    The head line names the projects gh could not read, whose pitches the count lacks; a later brief of the day then
+    records it anew. A pull request comes after the ones its branch holds (brief_bottom_up), a line names the
+    questions on a screen without an answer (brief_onscreen), one those queued and not asked
+    (brief_queued), and the projects that name one Card repository share its Cards, listed once, under the one whose own repository it is (brief_places). With
+    `wanted`, what the principal named to decide now (`pr` or `card`, its number), only its pitch in each project where one
+    waits, past the day's count and a Hold, else one line saying nothing waits; when gh could not read a project,
+    BriefUnreached says so instead, and beside a pitch found elsewhere `told` gets a line per such project."""
+    text, setting, words = gate.for_host(BRIEF_TEXT[language]), gate.clock_setting(), OLDER_TEXT[language]
+    since = gate.clock_morning(day, setting, -1)
+    counted = sum(entry.get("action") != "wait" for entry in gate.brief_decisions(day))
+    saved = gate.brief_entries(BRIEF_MOST, "most")
+    most = next((entry for entry in saved or [] if isinstance(entry, int) and not isinstance(entry, bool)
+                 and entry >= 1), None)
+    unreadable = saved is None or bool(saved) and most is None  # a record there that holds no number to use
+    room = None if most is None else max(0, most - counted)
+    listed, other, found, items = brief_gathered(now, since, text, language, wanted)
     if wanted is not None:
         named = brief_asks(text, [item for item in items if item["key"] == wanted])
         unread = [text["unreached"].format(wanted[1], project["name"], project["unread"])
@@ -25810,7 +26626,10 @@ def brief_lines(language, day, now, wanted=None, told=None, prepare=False):
     onscreen = sorted(row for project in found for row in project["onscreen"])
     if onscreen:
         lines.append(text["onscreen"].format(len(onscreen), " · ".join(row[1] for row in onscreen)))
-    if not items and not onscreen and not unread:
+    queued = sorted(row for project in found for row in project["queued"])
+    if queued:
+        lines.append(text["queued"].format(len(queued), " · ".join(row[1] for row in queued)))
+    if not items and not onscreen and not queued and not unread:
         lines.append(text["nothing"])
     lines += [use_line(language, project["use"], project["name"]) for project in found if project["use"]]
     counts = {name: sum(project["collisions"][name] for project in found) for name in BRIEF_COUNTS}
@@ -26041,8 +26860,9 @@ def brief_onscreen(root, now):
     """[(moment, id, conversation, pitched)] of the questions on a screen in the project at `root` without an answer,
     asked in the last BRIEF_ONSCREEN days: an `asked` ledger line whose ID has no `answered` line after it, and whose
     conversation wrote no later line that ends its question: the same question asked again (`ends`), a prompt the person
-    typed (one with a `rule`, such as a background task's notice or a scheduled wake, is no one's answer), a start or an
-    end. `conversation` is its entry as it was live then (gate.live_conversations), and `pitched` what of this project
+    typed (one with a `rule`, such as a background task's notice or a scheduled wake, is no one's answer), a start (a
+    child agent's, whose line names its `agent`, is none of the conversation's) or an end.
+    `conversation` is its entry as it was live then (gate.live_conversations), and `pitched` what of this project
     the question pitches, as its `prepared` line names it: (`card`, a proposal's Card) or (`number`, a pull request), None
     when it names neither."""
     waits, pitched = {}, {}
@@ -26060,7 +26880,8 @@ def brief_onscreen(root, now):
         elif kind == "answered":
             for ids in waits.values():
                 ids.pop(event.get("id"), None)
-        elif kind in BRIEF_ENDS and not (kind == "prompt" and event.get("rule")):
+        elif kind in BRIEF_ENDS and not (kind == "prompt" and event.get("rule")) and not (
+                kind == "session-start" and event.get("agent")):
             waits.pop(key, None)
     found = []
     for (host, session), ids in waits.items():
@@ -26075,6 +26896,19 @@ def brief_onscreen(root, now):
                 (entry for entry in then if (entry["host"], entry["session"]) == (host, session)),
                 {"host": host, "session": session, "kind": None, "cards": []}), pitched.get(ident)))
     return found
+
+
+def brief_queued(root, onscreen, pitches=False):
+    """[(moment, id, decision)] of the queued questions of the project at `root` (gate.open_markers) that nothing else
+    in the brief names, oldest first: none of those on a screen (`onscreen`, their IDs) and no pitch (the pull requests
+    and Cards on GitHub list it), but with `pitches`, where GitHub could not be read. `decision` is what the question decides, None for a Git review."""
+    found = []
+    for marker in gate.open_markers(gate.project_key(root)).values():
+        ident = str(marker["current"])
+        if ident in onscreen or not pitches and (marker.get("pull") or marker.get("proposal")):
+            continue
+        found.append((gate.iso_seconds(marker.get("createdAt")) or 0, ident, marker.get("decision")))
+    return sorted(found, key=lambda row: row[:2])
 
 
 def brief_decided(ident, github, pitched):
@@ -26225,13 +27059,13 @@ def brief_readied(decision, github, pull):
 def brief_project(entry, now, since, text, language, wanted=None, places=None, speaker=None, clones=None):
     """What the brief takes from one project of the record (`entry`): {name, items, line, merged, solved, raised (both
     counted from the moment `since`), onscreen (brief_onscreen's questions, each (moment, how it is said)),
-    stage, turn, held, side, onto, dropped, older (gate.older_conversations': (None, []) when its ledger cannot be
+    queued (brief_queued's, the same way), stage, turn, held, side, onto, dropped, older (gate.older_conversations': (None, []) when its ledger cannot be
     read), collisions and chosen (brief_collisions, from `since`), use (whether it has a line of what the principal
     said from use, which brief_lines counts once every project is read: it runs as Symphony, its notebook holds a whole
     `## Turn` and nothing is `wanted`), spoken}; None when its root is no DDL
     project any more. With `speaker`, the root of the project that speaks for its repository (brief_speakers), `spoken` is true and
-    all of it stays empty but the questions on a screen, less those the speaker's ledger holds too (a copy brings them
-    along): each waits for the principal, and nothing else would name it. One that pitches a pull request merged or
+    all of it stays empty but the queued questions and those on a screen, less those the speaker's ledger
+    holds too (a copy brings them along): each waits for the principal, and nothing else would name it. One that pitches a pull request merged or
     closed since waits no more (brief_decided) and is not named. With `clones`, of the pull requests only those are
     asked and counted here whose first holder this one is (brief_holders). Without `## GitHub`, or when gh cannot read
     it, `line` says so with the Git reviews waiting here, and nothing is asked of it. A Card
@@ -26269,6 +27103,11 @@ def brief_project(entry, now, since, text, language, wanted=None, places=None, s
         entry["name"], gate.live_names([asker], words["held"], words["comma"]),
         text["review" if ident.startswith("G-") else "question"], gate.clock_when(moment, language, now=now)))
         for moment, ident, asker in onscreen]
+    lies = lambda pitches: [(moment, text["lies"].format(
+        entry["name"], gate.shown(decides, 60) if isinstance(decides, str) and decides else
+        text["review" if ident.startswith("G-") else "question"], ident, gate.clock_when(moment, language, now=now)))
+        for moment, ident, decides in brief_queued(root, {row[1] for row in onscreen}, pitches)]
+    found["queued"] = lies(False)
     if speaker is not None:
         return found
     found["stage"], found["turn"] = brief_runs(root, now)
@@ -26302,6 +27141,7 @@ def brief_project(entry, now, since, text, language, wanted=None, places=None, s
             got = brief_read(args)
         if isinstance(got, str):
             found["line"], found["unread"] = text["unread"].format(entry["name"], got, reviews), got
+            found["queued"] = lies(True)
             return found
         read.append([item for item in got if type(item.get("number")) is int and item["number"] > 0])
         if kind == "issue":
@@ -26454,6 +27294,7 @@ def brief_project(entry, now, since, text, language, wanted=None, places=None, s
             if group:
                 found["items"].append(item(group, group, number, issue.get("title"), issue.get("createdAt"),
                                            issue.get("url")))
+                found["items"][-1]["repo"] = place.casefold()
             continue
         if one["state"] == "held" and wanted != key:
             found["held"] += 1  # not asked again at this head, unless named
@@ -26622,9 +27463,11 @@ def ice_command(argv):
 # GitHub or makes a key. `setup <step>…` prepares the question that shows what changes, bound to the commit. The click on
 # it is found by the gate's hook, which runs outside the sandbox: for the call `setup G-<id>` it starts set_up once
 # (gate.setup_answer), and that call waits for what set_up says. No other word of the gate starts it.
-SETUP_USAGE = ("usage: ddl_gate.py setup <install|protect|key|passphrase-key>… [--language en|ja], and after the click "
-               "ddl_gate.py setup G-<id>")
+SETUP_USAGE = ("usage: ddl_gate.py setup <install|protect|key|passphrase-key>… | threads [--language en|ja], and after the click ddl_gate.py setup G-<id>. No other setting has a click")
 SETUP_STEPS = ("install", "protect", "key", "passphrase-key")
+# A setting of the person's own, one to a question, which shows its lines before and after (setting_change in
+# bin/ddl_setup.py): how many threads Codex runs at once, and one project's .env, which Claude Code hides or reads.
+SETUP_SETTINGS = {"threads": "codex"}
 # What an install alone changes: it is copied or merged into the person's settings, and what does that. The skills and the
 # rest of the gate are links into the checkout; from DDL's private source, into the copy of GitHub's `main` that the
 # install makes in the gate's store (`follows`; bin/ddl_copy.py).
@@ -26642,7 +27485,8 @@ SETUP_TEXT = {
         "key": ("DDLの更新に署名する鍵「" + SETUP_KEY + "」をこのMacのSecure Enclaveに作", "るか"),
         "passphrase-key": ("指が使えないときにDDLの更新に署名する、パスフレーズで開く鍵をこのマシンに作", "るか"),
         "going on": {"install": "", "protect": "し", "key": "り", "passphrase-key": "り"},
-        "why": "進める。変わるのは、ここと全文に書いたものだけ", "why install": "。窓口を先に試し、通らなければ入れない",
+        "why": "進める。変わるのは、ここと全文に書いたものだけ",
+        "then unbound": {"install": "DDLのサンドボックスの設定が外れ、エージェントが動かすものは、あなたの権限で鍵のファイルも読め、どこへでもつながる"},
         "then": {"install": "どのプロジェクトの会話にもすぐ効く", "protect": "鍵に見える文字の入ったプッシュをGitHubが断る",
                  "key": "Macのふたを開けておき、聞かれたら指を置く",
                  "passphrase-key": "無作為に選んだ6語以上をパスフレーズに決め、開く窓で2回打つ"},
@@ -26650,13 +27494,13 @@ SETUP_TEXT = {
                    "入れたときに変わる、コピーと設定", "変わるファイルはない", "差分を確認する", "GitHubでオンにする設定", "作る鍵",
                    "コマンド、protocol、ゲートは、このコミットの全体に替わります。上の一覧は、コピーで入るものと設定です。",
                    "承認するのは、ここに書いた変更だけです。コミットが変わった場合は、改めて確認します。クリックのあとで何か言うと、取り消されます。",
-                   "コマンド、protocol、ゲートは、GitHubの{}の`main`から作ったコピーで動きます。会話の中のプログラムは、そのコピーを書き換えられません。"
+                   "コマンド、protocol、ゲートは、GitHubの{}の`main`から作ったコピーで動きます。"
                    "`main`が進むと、クリックなしで新しいコピーに替わります。上の一覧は、クリックしたときに変わるファイルと設定です。"),
         "waiting": "まだ動いています（{}）。同じ行をもう一度打つと、続きを待ちます。", "stopped": "途中で止まりました。ここまでの記録: {}",
         "names": {"install": "導入", "protect": "公開リポジトリ", "key": "署名の鍵", "passphrase-key": "パスフレーズの鍵"},
         "long": "まとめると問いの1行に収まりません。1つずつ聞いてください。",
         "unread": "見せたコミットをGitから読めなかったので、入れていません: {}",
-        "tried": "窓口が試しを通らなかったので、入れていません:\n{}", "installed": "入れました",
+        "installed": "入れました",
         "not installed": "入れきれませんでした:\n{}", "on": "鍵の検出とプッシュの拒否はオンです",
         "refused": "GitHubが断りました: {}", "off": "オンになっていません: {}",
         "key made": "鍵を作り、署名を1回検証しました。公開鍵: {}", "key there": "鍵はもうあり、署名を1回検証しました。公開鍵: {}",
@@ -26667,7 +27511,16 @@ SETUP_TEXT = {
         "passphrase there": "パスフレーズで開く鍵はもうあります。公開鍵: {}",
         "unprotected": "{}に、パスフレーズで守られていない鍵があります。それをよそへ移してから、もう一度進めてください",
         "half": "鍵{0}と公開鍵{0}.pubの片方だけがあります。もう片方を戻すか、残っている方をよそへ移してから、もう一度進めてください",
-        "left": "{}。守られていない鍵が{}に残っているおそれがあり、消せませんでした（{}）。手で消してください"},
+        "left": "{}。守られていない鍵が{}に残っているおそれがあり、消せませんでした（{}）。この鍵ではリリースに署名できません。残ったことをCardに書いてください",
+        "setting": {  # what is decided, and what it does
+            "threads": ("Codexが同時に動かすスレッドの上限を5にするか",
+                        "次に始めるCodexから、SWARMが並べて動かせるエージェントは5つまでになる")},
+        "why setting": "進める。書き換えるのは、下に書いた行だけ", "file": "変わるファイル", "lines": ("今の行:", "書き換えた後の行:", "（なし）"),
+        "backup": "いまのファイルのコピーを残す場所: {}",
+        "setting report": ("あなたの設定を変える確認案",
+                           "承認するのは、ここに書いた行だけです。クリックまでにファイルが変わった場合は、何も書きません。クリックのあとで何か言うと、"
+                           "取り消されます。"),
+        "file changed": "見せたあとでファイルが変わったので、何も書いていません。もう一度問いを用意してください", "written": "{}に、見せた行を書きました"},
     "en": {
         "install": ("install {commit} \"{subject}\" of {branch} for Claude and Codex on this Mac", "?"),
         "protect": ("turn on secret scanning and push protection for the public repository {github}", "?"),
@@ -26676,7 +27529,8 @@ SETUP_TEXT = {
                            "finger cannot", "?"),
         "going on": {"install": "", "protect": "", "key": "", "passphrase-key": ""},
         "why": "Go ahead: only what stands here and in the report changes",
-        "why install": "; the door is tried first, and nothing is installed when a try fails",
+        "then unbound": {"install": "DDL's sandbox settings come out: what an agent runs works with your rights, can read your key "
+                                    "files too and connects anywhere"},
         "then": {"install": "Conversations in every project use it at once",
                  "protect": "GitHub refuses a push that holds what looks like a key",
                  "key": "keep the Mac's lid open and put your finger on when asked",
@@ -26689,16 +27543,15 @@ SETUP_TEXT = {
                    "settings.",
                    "Approval covers only the changes written here. Another commit is asked again, and anything you say after "
                    "the click takes it back.",
-                   "The commands, the protocol and the gate run from a copy of the `main` of {} on GitHub. The copy lies in the "
-                   "gate's store, where no program of a conversation writes, and a newer `main` replaces it with no click. The "
-                   "list above holds the copies and the settings."),
+                   "The commands, the protocol and the gate run from a copy of the `main` of {} on GitHub, in the "
+                   "gate's store. A newer `main` replaces it with no click. The list above holds the copies and the settings."),
         "waiting": "Still running ({}). Type the same line again to go on waiting.",
         "stopped": "It stopped midway. What it said until then: {}",
         "names": {"install": "Install", "protect": "Public repository", "key": "Signing key",
                   "passphrase-key": "Passphrase key"},
         "long": "one line of the question cannot hold all of these: ask them one at a time.",
         "unread": "nothing was installed: the commit shown could not be read from Git: {}",
-        "tried": "nothing was installed: the door did not pass its tries:\n{}", "installed": "installed",
+        "installed": "installed",
         "not installed": "not all was installed:\n{}", "on": "secret scanning and push protection are on",
         "refused": "GitHub refused: {}", "off": "not on: {}",
         "key made": "made the key and checked a signature. Public key: {}",
@@ -26712,7 +27565,19 @@ SETUP_TEXT = {
         "unprotected": "a key that no passphrase protects lies at {}. Move it away, then go ahead again",
         "half": "only one of the key {0} and its public half {0}.pub is there. Put the other one back, or move this one away, "
                 "then go ahead again",
-        "left": "{}. A key that nothing protects may be left at {} and could not be removed ({}): delete it by hand"}}
+        "left": "{}. A key that nothing protects may be left at {} and could not be removed ({}): no release is signed "
+                "with it; write on the Card that it is left",
+        "setting": {
+            "threads": ("Set the most threads Codex runs at once to 5?",
+                        "From its next start in Codex, SWARM runs at most five agents side by side")},
+        "why setting": "Go ahead: only the lines below are written", "file": "File that changes",
+        "lines": ("Lines now:", "Lines after the change:", "(none)"), "backup": "A copy of the file as it is now goes to: {}",
+        "setting report": ("Review of a change to a setting of yours",
+                           "Approval covers only the lines written here. When the file changes before the click, nothing is written, "
+                           "and anything you say after the click takes it back."),
+        "file changed": "the file changed after it was shown, so nothing was written: prepare the question again", "written": "wrote the lines shown to {}"}}
+SETUP_TEXT["ja"]["names"].update({"threads": "Codexのスレッドの上限"})
+SETUP_TEXT["en"]["names"].update({"threads": "Codex's cap of threads"})
 
 
 def setup_record(ident):
@@ -26725,10 +27590,85 @@ def setup_started(ident):
     return os.path.lexists(setup_record(ident) + ".log")
 
 
+def setup_installer():
+    """bin/ddl_setup.py of the checkout or the copy of it that this file belongs to, which knows how the settings of the
+    hosts are read and written: this file stands in its `tools`, or in the layout made there, `dist/<host>/.<host>/hooks`.
+    A project's own copy of the gate came without one."""
+    folder = os.path.dirname(os.path.realpath(__file__))
+    top = os.path.dirname(folder)
+    if [os.path.basename(folder), os.path.basename(top)] in (["hooks", ".claude"], ["hooks", ".codex"]):
+        host = os.path.dirname(top)
+        made = os.path.basename(host) == os.path.basename(top)[1:] and os.path.basename(os.path.dirname(host)) == "dist"
+        top = os.path.dirname(os.path.dirname(host)) if made else None
+    path = top and os.path.join(top, "bin", "ddl_setup.py")
+    if not path or not os.path.isfile(path):
+        raise ValueError("this copy of DDL came without its installer")
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ddl_setup_for_the_click", path)
+    module, before = importlib.util.module_from_spec(spec), sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = before
+    return module
+
+
+def setting_change(step):
+    """What the click on `step` would write now (setting_change in bin/ddl_setup.py), and what writes it."""
+    import pathlib
+    installer = setup_installer()
+    return installer.setting_change(step, pathlib.Path(gate.host_home(SETUP_SETTINGS[step]))), installer
+
+
+def setting_operation(step):
+    """(operation, patch) of one setting: the file, a hash of all it holds now and will hold, and of its text the changed
+    lines alone, since the rest may hold a secret."""
+    import difflib
+    try:
+        change, _ = setting_change(step)
+    except (OSError, ValueError) as exc:
+        raise ValueError("{}. It stays undone: write it and the reason on the Card, or in your report without one, and ask "
+                         "nobody to edit it.".format(str(exc).rstrip("."))) from None
+    if change is None:
+        raise ValueError("nothing to change: the setting stands so already.")
+    now, then = [(change[key] or b"").decode("utf-8").splitlines() for key in ("now", "then")]
+    diff = [gate.shown(line) for line in difflib.unified_diff(now, then, n=0, lineterm="")][2:]
+    path = str(change["path"])
+    patch = "\n".join(["--- " + path, "+++ " + path, *diff, ""]).encode("utf-8")
+    top = os.path.realpath(os.path.dirname(os.path.dirname(os.path.realpath(gate.__file__))))
+    return {"kind": "setup", "repo": top, "steps": [step], "file": path, "real": os.path.realpath(path),
+            "backup": change["backup"] and str(change["backup"]),
+            "now": change["now"] is not None and gate.hashlib.sha256(change["now"]).hexdigest(),
+            "then": gate.hashlib.sha256(change["then"]).hexdigest(),
+            "lines": [[line[1:] for line in diff if line[:1] == sign] for sign in "-+"],
+            "patchHash": gate.hashlib.sha256(patch).hexdigest()}, patch
+
+
+def setting_lines(op, ja):
+    """What a question about a setting shows below its three lines: the file, and its lines before and after."""
+    text = SETUP_TEXT["ja" if ja else "en"]
+    now, then, none = text["lines"]
+    name = home_short(op["file"]) + (" ({})".format(home_short(op["real"])) if os.path.islink(op["file"]) else "")
+    kept = [text["backup"].format(home_short(op["backup"]))] if op["backup"] else []
+    return ["{}: {}".format(text["file"], name), now, *(op["lines"][0] or [none]), then, *(op["lines"][1] or [none]), *kept]
+
+
+def home_short(path):
+    """`path` with `~` for the person's folder."""
+    home = os.path.expanduser("~")
+    for start in (home, os.path.realpath(home)):
+        if path.startswith(start + os.sep):
+            return gate.shown("~" + path[len(start):])
+    return gate.shown(path)
+
+
 def setup_operation(steps):
     """(operation, patch) of `steps` in the checkout this gate runs from: its last commit and, for an install, the diff of
-    SETUP_COPIED from the commit whose door the hosts have now. It reads Git and the installed copies and runs nothing of
-    the checkout."""
+    SETUP_COPIED from the commit whose door the hosts have now; or of the one setting they name (setting_operation). It
+    reads Git and the installed copies and runs nothing of the checkout but, for a setting, the installer beside itself."""
+    if steps[0] in SETUP_SETTINGS:
+        return setting_operation(steps[0])
     here = os.path.dirname(os.path.realpath(gate.__file__))
     top = os.path.realpath(gate.git_text(here, "rev-parse", "--show-toplevel"))
     commit, branch = gate.git_text(top, "rev-parse", "HEAD"), gate.git_text(top, "rev-parse", "--abbrev-ref", "HEAD")
@@ -26740,7 +27680,7 @@ def setup_operation(steps):
         plain = ("diff", "--no-ext-diff", "--no-textconv", "--no-renames")
         span = (base or gate.git_text(top, "hash-object", "-t", "tree", os.devnull), commit, "--", *SETUP_COPIED)
         patch = gate.git_read(top, *plain, *span)
-        op.update(base=base, files=[line.split("\t") for line in gate.git_text(top, *plain, "--numstat", *span).splitlines()])
+        op.update(base=base, unbound=setup_unbinds(), files=[line.split("\t") for line in gate.git_text(top, *plain, "--numstat", *span).splitlines()])
         if gate.git_text(top, "cat-file", "-e", "{}:{}".format(commit, "/".join(EDITION_FILE)), optional=True) is not None:
             url = gate.git_text(top, "config", "--get", "remote.origin.url", optional=True)
             op["follows"] = gate.github_repo(re.sub(r"//[^/@]+@", "//", url)) if url else None
@@ -26754,6 +27694,13 @@ def setup_operation(steps):
             raise ValueError("{} names no public repository on GitHub.".format("/".join(EDITION_FILE)))
     op["patchHash"] = gate.hashlib.sha256(patch).hexdigest()
     return op, patch
+
+
+def setup_unbinds():
+    """The hosts whose settings hold the sandbox an earlier version put in, which an install takes out."""
+    import ddl_ice
+    return [host for host in ("claude", "codex") if os.path.lexists(os.path.join(gate.host_home(host), "ddl-ice.json"))
+            and ddl_ice.sandbox(gate, host) != ""]
 
 
 def setup_base(top, commit):
@@ -26778,18 +27725,25 @@ def setup_base(top, commit):
 def setup_lines(op, ja):
     """The question's decision, its recommendation and its consequence."""
     text, steps = SETUP_TEXT["ja" if ja else "en"], op["steps"]
+    if op.get("file"):
+        decision, then = text["setting"][steps[0]]
+        return [decision, text["why setting"], then]
     said = [text[step][0].format(branch=op["branch"], commit=op["commit"][:7], subject=gate.shown(op["subject"], 40),
                                  github=op.get("github")) for step in steps]
     before = [one + text["going on"][step] for step, one in zip(steps, said)][:-1]
     last = said[-1] + text[steps[-1]][1]
     decision = "、".join([*before, last]) if ja else " and ".join([", ".join(before), last] if before else [last])
-    return [decision if ja else decision[0].upper() + decision[1:], text["why"] + (text["why install"] if "install" in steps else ""),
-            ("。" if ja else "; ").join(text["then"][step] for step in steps)]
+    return [decision if ja else decision[0].upper() + decision[1:], text["why"],
+            ("。" if ja else "; ").join(text["then unbound" if step == "install" and op.get("unbound") else "then"][step] for step in steps)]
 
 
 def setup_report(op, ja, ident, title, patch):
     """The lines of the report: what each step changes, whole."""
     words = SETUP_TEXT["ja" if ja else "en"]["report"]
+    if op.get("file"):
+        heading, end = SETUP_TEXT["ja" if ja else "en"]["setting report"]
+        return ["# {} {}".format(heading, ident), "", *title.replace("\n\n", "\n").split("\n"), "",
+                "[{}](<{}>)".format(words[6], patch), "", end, ""]
     lines = ["# {} {}".format(words[0], ident), "", title, "", "- {}: {} {} ({}, {})".format(
         words[1], op["commit"], gate.shown(op["subject"]), op["branch"], op["repo"])]
     if "install" in op["steps"]:
@@ -26824,20 +27778,23 @@ def setup_command(argv):
         raise ValueError(SETUP_USAGE)
     if len(words) == 1 and gate.PREPARED_ID.fullmatch(words[0]) and words[0][0] == "G":
         return setup_said(words[0])
-    if not set(words) <= set(SETUP_STEPS):
+    if not set(words) <= set(SETUP_STEPS) and (len(words) != 1 or words[0] not in SETUP_SETTINGS):
         raise ValueError(SETUP_USAGE)
     host, root = watch_caller()[0], gate.cwd_ledger()[0]
     if host is None or sys.platform != "darwin" and words != ["passphrase-key"]:
-        raise ValueError("this works in a conversation of Claude or Codex, and all but `passphrase-key` only on a Mac; "
-                         "elsewhere the person types `bash bin/install.sh` in DDL's folder.")
+        raise ValueError("this works in a conversation of Claude or Codex, and all but `passphrase-key` only on a Mac; elsewhere it "
+                         "stays undone: write it and the reason on the Card, or in your report without one, and ask nobody to type "
+                         "it.")
     language = language or (gate.note_language(root) if root else "en")
     there = passphrase_key_there(SETUP_TEXT[language]) if words == ["passphrase-key"] else None
     if there:
         return int(not there[0]), [there[1]]
     op, patch = setup_operation(words)
-    changed = gate.work_tree_change(op["repo"], "x")[0]["files"] if "install" in words else []
+    changed = [] if "install" not in words else [line.split(None, 1)[-1] for line in gate.git_text(
+        op["repo"], "status", "--porcelain").splitlines()] if gate.kept_copies() else [  # a copy stands on no branch
+        path for _, path in gate.work_tree_change(op["repo"], "x")[0]["files"]]
     if changed:
-        raise ValueError("commit first what changed in {}: {}.".format(op["repo"], ", ".join(path for _, path in changed[:5])))
+        raise ValueError("commit first what changed in {}: {}.".format(op["repo"], ", ".join(changed[:5])))
     if any(gate.fit_line(line) != line for line in setup_lines(op, language == "ja")):  # the click would approve words cut off
         raise ValueError(SETUP_TEXT[language]["long"])
     review = gate.prepare_git_review(host, {"language": language}, change=(op, patch))
@@ -26880,9 +27837,13 @@ def setup_start(ident, review):
     asked, mac = review["operations"][0], sys.platform == "darwin"
     if not mac and asked.get("steps") != ["passphrase-key"] or mac and in_a_sandbox():
         raise ValueError("it can only start from the host's own hook" + (" on a Mac" if not mac else ""))
-    if len(review["operations"]) != 1 or asked["kind"] != "setup" or set(asked["steps"]) - set(SETUP_STEPS):
+    if len(review["operations"]) != 1 or asked["kind"] != "setup" \
+            or set(asked["steps"]) - set(SETUP_STEPS) and not (len(asked["steps"]) == 1 and asked["steps"][0] in SETUP_SETTINGS):
         raise ValueError("that review changes nothing of this Mac")
-    if setup_operation(asked["steps"])[0] != asked or gate.review_lines(review) != review["lines"] or review.get("again"):
+    if asked.get("file") and not setting_stands(asked):
+        raise ValueError(SETUP_TEXT["en"]["file changed"])
+    if setup_operation(asked["steps"])[0] != asked or gate.review_lines(review) != review["lines"] \
+            or review.get("again"):
         raise ValueError("the checkout or the installed version changed after it was shown")
     place = setup_record(ident)
     os.makedirs(os.path.dirname(place), mode=0o700, exist_ok=True)
@@ -26918,6 +27879,7 @@ def set_up(place):
         print("== " + step, flush=True)
         try:
             good, said = set_up_install(op, text, place) if step == "install" else \
+                set_up_setting(op, text) if step in SETUP_SETTINGS else \
                 {"protect": set_up_github, "key": set_up_key, "passphrase-key": set_up_passphrase_key}[step](op, text)
         except Exception as exc:
             good, said = False, "{}: {}".format(type(exc).__name__, exc)
@@ -26988,7 +27950,8 @@ def commit_files(top, commit, folders):
 
 def set_up_install(op, text, place):
     """The install of the commit shown, from the gate's own copy of it beside the record, where nothing in a sandbox writes:
-    first the door's tries (tools/try_door.py), then bin/ddl_setup.py, whose links lead to the checkout, or to the copy of
+    bin/ddl_setup.py runs. It leaves no sandbox of DDL's in force, and the gate uses its door (tools/ddl_door.py) in none
+    but that one, so the door's tries (tools/try_door.py) hold nothing back. The links lead to the checkout, or to the copy of
     the `main` the operation follows."""
     top, copy = op["repo"], place + ".tree"
     try:
@@ -27003,9 +27966,6 @@ def set_up_install(op, text, place):
                 fh.write(data)
             os.chmod(path, 0o700 if runs else 0o600)
         python = (sys.executable, "-I", "-B")
-        code, said = told(*python, os.path.join(copy, "tools", "try_door.py"), top, wait=300)
-        if code:
-            return False, text["tried"].format("\n".join(line for line in said.splitlines() if not line.startswith("OK"))[-1500:])
         code, said = told(*python, os.path.join(copy, "bin", "ddl_setup.py"), "install", "--checkout", top,
                           *(("--follow", op["follows"]) if op.get("follows") else ()), wait=600)
     finally:
@@ -27015,6 +27975,25 @@ def set_up_install(op, text, place):
     if code or failed:
         return False, text["not installed"].format("\n".join(failed)[-1500:] or said[-600:])
     return True, "\n  ".join([text["installed"], *(line for line in lines if "updated)" in line or "hooks changed" in line)])
+
+
+def setting_stands(op):
+    """Whether the change `op` shows is what would be written now, to the file as it was shown."""
+    try:
+        return setting_operation(op["steps"][0])[0] == op
+    except ValueError:
+        return False
+
+
+def set_up_setting(op, text):
+    """The lines shown, written into the person's settings file while it still holds what it held when they were shown."""
+    if not setting_stands(op):
+        return False, text["file changed"]
+    change, installer = setting_change(op["steps"][0])
+    if [change[key] is not None and gate.hashlib.sha256(change[key]).hexdigest() for key in ("now", "then")] != [op["now"], op["then"]]:
+        return False, text["file changed"]
+    installer.write_setting(change)
+    return True, text["written"].format(home_short(op["file"]))
 
 
 def set_up_github(op, text):
@@ -27637,6 +28616,10 @@ def main(argv) -> int:
             return 2
         say_output(argv, found)
         return 0
+    if argv == ["brief", "--ask"]:
+        import time
+        say_output(argv, ask_questions(time.time()))
+        return 0
     if argv and argv[0] == "brief":
         told = []  # the projects gh could not read to check a pull request named to decide (`--pr`)
         try:
@@ -27651,6 +28634,10 @@ def main(argv) -> int:
         for line in told:
             print("DDL brief: {}".format(line), file=sys.stderr)
         return 0
+    if argv == ["wake", "--signed-in"]:
+        code, lines = signed_in_wait()
+        print(gate.for_host("\n".join(lines)))
+        return code
     if argv and argv[0] == "wake":
         try:
             found = wake_command(argv[1:])
@@ -27708,7 +28695,7 @@ def main(argv) -> int:
             print("DDL table: {}".format(exc), file=sys.stderr)
             return 2
         say_output(argv, lines)
-        return 0
+        return REVIEW_EXIT["unavailable"] if sign_in_stopped(lines) else 0  # as a review that waits
     if argv and argv[0] == "runner":
         try:
             return runner_command(argv[1:])

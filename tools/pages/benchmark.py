@@ -29,6 +29,10 @@ STATES = {
                    ("ホストが止まったなどの理由で、モデルの結果として数えられない1日です。",
                     "A day that cannot be counted as the model’s, such as one on which the host stopped.")),
 }
+# Where a stopped day's step is read, the one sentence the page says its own way: a sheet's cell names the step, and the
+# page's is pressed for it.
+STEP_READ = (("マスには、止まった段を書いてあります。", "マスを押すと、止まった段と理由が出ます。"),
+             ("The cell names the step.", "Press the cell for the step and the reason."))
 READERS = 2  # of each day: a point does not hold when so many name what the person loses by it
 # What a reader says of a point, as results.json names it.
 ANSWERS = {"yes": ("満たした", "held"), "slip": ("人が何も失わない小さなずれ", "a small slip that costs the principal nothing"),
@@ -154,14 +158,21 @@ def walked_any(results):
     return any(True for _ in cells(results))
 
 
+def meanings():
+    """What each state means, in the words the page shows."""
+    return {kind: tuple(text.replace(*read) for text, read in zip(meaning, STEP_READ))
+            for kind, (_, _, meaning) in STATES.items()}
+
+
 def lead(results):
     """The page's first words: the conclusion in numbers, then what was walked and when."""
     if not walked_any(results):
         return f'<p class="thesis">{both(said("nothing"))}</p>'
     days = list(cells(results))
     ran = sum(cell["state"] == "works" for _, _, cell in days)
-    names = [f"{short(model)}の{WAYS[way]}" for model, way, cell in days if cell["state"] == "fails"]
-    names_en = [f"{short(model)} in {WAYS[way]}" for model, way, cell in days if cell["state"] == "fails"]
+    ends = [(short(model), WAYS[way], *step_name(cell.get("step"))) for model, way, cell in days if cell["state"] == "fails"]
+    names = [f"{model}の{way}（「{step}」）" for model, way, step, _ in ends]
+    names_en = [f"{model} in {way} (at “{step}”)" for model, way, _, step in ends]
     dates = sorted(results.get("dates") or [])
     when = " – ".join(dict.fromkeys((dates[0], dates[-1]))) if dates else said("no date")
     thesis = said("passed", count=len(results["models"]), all=len(days), ran=ran,
@@ -184,21 +195,19 @@ def step_name(key):
     return figures.STEPS[STEPS.index(key)] if key in STEPS else ("途中", "a step")
 
 
-def tile_words(cell, way):
-    """A cell's two lines, facts alone: that it ran or where it stopped; then its time, the lines said and the refusals."""
-    name = STATES[cell["state"]][0]
-    if cell["state"] == "fails":
-        ja, en = step_name(cell.get("step"))
-        name = (f"「{ja}」で停止", f"Stopped at “{en}”")
-    ja, en = time(cell.get("seconds"))
-    parts, parts_en = [ja], [en]
-    if cell.get("nudges"):
-        parts.append(f"声かけ{cell['nudges']}回")
-        parts_en.append(f"nudged {cell['nudges']}×")
-    if way != "aria" and cell.get("refused"):
-        parts.append(f"拒否{cell['refused']}回")
-        parts_en.append(f"refused {cell['refused']}×")
-    return name, ("、".join(parts), " · ".join(parts_en))
+def tile(cell, way):
+    """A cell's four corners, the same whatever the day was: its state and its minutes above, the lines said and the
+    calls refused below; what was not measured is a dash, and Aria has no gate."""
+    ja, en = ("停止", "Stopped") if cell["state"] == "fails" else STATES[cell["state"]][0]
+    minutes = None if cell.get("seconds") is None else int(cell["seconds"]) // 60
+
+    def number(value):
+        return f"<i>{'–' if value is None else value}</i>"
+    below = [("声かけ ", "nudged ", cell.get("nudges"))] + ([] if way == "aria" else [("拒否 ", "refused ", cell.get("refused"))])
+    return (f'<span class="dk-l"><span class="dk-s">{icon(STATES[cell["state"]][1])}<b>{both((ja, en))}</b></span>'
+            f'<span>{both((number(minutes) + "分", number(minutes) + " min"))}</span></span><span class="dk-l dk-two-n">'
+            + "".join(f"<span>{both((name + number(value), word + number(value)))}</span>" for name, word, value in below)
+            + "</span>")
 
 
 def board(results):
@@ -214,11 +223,8 @@ def board(results):
                 if not cell:
                     days.append(f'<td><span class="tile none">{both(said("not walked"))}</span></td>')
                     continue
-                picture = STATES[cell["state"]][1]
-                name, under = tile_words(cell, way)
                 days.append(f'<td><button type="button" class="tile sl {cell["state"]}" data-model="{escape(model["model"])}" '
-                            f'data-way="{way}" aria-pressed="false">{icon(picture)}<b>{both(map(escape, name))}</b>'
-                            f"<small>{both(under)}</small></button></td>")
+                            f'data-way="{way}" aria-pressed="false">{tile(cell, way)}</button></td>')
             rows.append(f'<tr><th scope="row">{escape(short(model))}</th>{"".join(days)}</tr>')
     heads = "".join(f'<th scope="col">{name}</th>' for name in WAYS.values())
     return ('<table class="board"><colgroup><col class="names"><col><col><col></colgroup>'
@@ -347,7 +353,7 @@ def states_table(results):
     more = {"unmeasured": both(said("unjudged"))} if any(cell.get("unjudged") for _, _, cell in cells(results)) else {}
     return ('<div class="tbl"><div class="scroll"><table><tbody>\n' +
             "\n".join(f"<tr><td>{state(kind)}</td><td>{both(meaning)}{more.get(kind, '')}</td></tr>"
-                      for kind, (_, _, meaning) in STATES.items()) +
+                      for kind, meaning in meanings().items()) +
             "\n</tbody></table></div></div>")
 
 
@@ -371,9 +377,3 @@ def data(results):
                        "steps": [[key, *words] for key, words in zip(STEPS, figures.STEPS)],
                        "states": {kind: [*name, picture] for kind, (name, picture, _) in STATES.items()}},
                       ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-
-
-def chapters(results):
-    there = {"results": walked_any(results), "cost": walked_any(results), "opinions": bool(opinions_section(results))}
-    return "\n".join(f'    <li><a class="sl t-ll" href="#{name}">{both(words)}</a></li>' for name, words in CHAPTERS
-                     if there.get(name, True))

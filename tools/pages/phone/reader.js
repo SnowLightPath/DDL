@@ -1,5 +1,5 @@
 (() => {
-  const { ph, root, both, ic, nav, bar, back, copy, sheet, leave, slide, cards, figure, start, enter, stay, hash } = PH;
+  const { ph, root, both, ic, nav, bar, back, copy, sheet, leave, slide, cards, figure, start, enter, stay, hash, spot } = PH;
   const ME = document.getElementById('dd-works') ? 'philosophy.html' : 'guide.html', KEY = 'ddl-phone-' + ME;
   const main = document.querySelector('main'), FIGS = [...main.querySelectorAll('figure.fig')];
   const DRAWN = JSON.parse(document.getElementById('dd-phone-figures').textContent);
@@ -157,7 +157,7 @@
   }
 
   // The screen that holds a place of the page: a chapter's first one, or the one with that heading or part
-  const holds = id => { for (const c of chapters) { const n = c.id === id ? 0 : c.screens.findIndex(s => s.ids.includes(id)); if (n >= 0) return [c, n + 1]; } return null; };
+  const holds = k => { const id = k.split('~')[0], h = k.includes('~') && spot(k); for (const c of chapters) { const m = h ? c.screens.findIndex(s => s.head === h || s.nodes.some(x => x.contains(h))) : -1, n = m >= 0 ? m : c.id === id ? 0 : c.screens.findIndex(s => s.ids.includes(id)); if (n >= 0) return [c, n + 1]; } return null; };
   const address = (c, n) => `#ch=${c.id}&n=${n}`;
   function route(from) {
     const h = hash(), c = chapters.find(x => x.id === h.get('ch'));

@@ -1,8 +1,8 @@
 /* The phone has pages of its own. They read the same steps, so what is said never differs from the wide page. */
 .phone { display: none; }
-@media (max-width: 599px), (max-height: 499px) and (pointer: coarse) {
+@media (max-width: 599.98px), (max-height: 499px) and (pointer: coarse) {
   .js body { overflow: hidden; }
-  .js .site-bar, .js .app, .js body > :is(main, .chapters, header, footer) { display: none !important; }
+  .js .app, .js .dk-bar, .js .dk-stage { display: none !important; }
   .js .phone { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; color: var(--md-sys-color-on-surface); -webkit-tap-highlight-color: transparent; }
 }
 :where(.phone) :is(button, a) { font: inherit; color: inherit; text-decoration: none; touch-action: manipulation; }

@@ -786,13 +786,30 @@ def cleaner(side):
     return clean
 
 
+def waiting(options, host):
+    """The walk on `host` as a check that waits for the company sign-in."""
+    return {"cwd": str(TOOLS.parent), "session": run.watch_caller()[1], "command": again(options, host)}
+
+
+def signed_in(host, options, steps, tokens, root, began):
+    """What the walk showed of the company sign-in Codex's calls go through (run.sign_in_heard): the line to print when the
+    host stopped for it, so that this walk waits, else None."""
+    if host != "codex":
+        return None
+    stopped = next((left["problem"][1] for left in steps if left["problem"] and left["problem"][0] == "host"), "")
+    said = run.sign_in_heard(stopped, bool(tokens) and not stopped, str(root), waiting(options, host), began)
+    return gate.for_host(said, "claude") if said else None
+
+
 def walk_host(host, options, folder, root):
     """One host's walk and its record in `folder`/<host>: (exit status, the line to print). A host that could not start
     leaves a record too: its first step says why, and the rest were not reached."""
     version, side, steps, started = run.table_host_version(host), None, None, time.monotonic()
-    tokens, model = 0, options.model or "not chosen yet"
+    tokens, model, began = 0, options.model or "not chosen yet", time.time()
     try:
         try:
+            if host == "codex":
+                run.sign_in_started(waiting(options, host))
             side = {"claude": ClaudeSide, "codex": CodexSide}[host](options)
             started = time.monotonic()
             steps = walk(side, host, options.steps, options.minutes)
@@ -802,6 +819,7 @@ def walk_host(host, options, folder, root):
             steps = steps or [step_left(typed(host, step["say"]), step, ("unreached", "") if at else why)
                               for at, step in enumerate(options.steps)]
         silent = bool(steps[0]["problem"]) and steps[0]["problem"][0] == "host" and not tokens  # no model answered
+        waits = signed_in(host, options, steps, tokens, root, began)
         clean, changed = cleaner(side), run.table_subprocess(["git", "-C", str(TOOLS), "status", "--porcelain"])
         done = {"name": options.name, "host": host, "version": version, "model": model, "way": options.way,
                 "commit": run.table_revision(), "changed": not changed or bool(changed.stdout.strip()),
@@ -812,7 +830,8 @@ def walk_host(host, options, folder, root):
         write(place, done, clean)
         if side and side.record.is_dir():
             shutil.copytree(side.record, place / "record", symlinks=True)
-        return 2 if silent else int(any(left["problem"] for left in steps)), clean(line(done, (place / "walk.md").relative_to(root)))
+        return 2 if silent else int(any(left["problem"] for left in steps)), clean(
+            line(done, (place / "walk.md").relative_to(root))) + ("\n" + waits if waits else "")
     except STOPPED as exc:
         return 2, "{} {}: the record could not be written: {}".format(HOSTS[host], version, " ".join(str(exc).split()))
     finally:

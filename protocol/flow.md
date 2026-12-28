@@ -2,11 +2,11 @@
 
 ## Read when
 
-Read before a plan names a machine, service or confirmation, and before a runner, a resource's use, a Run's mail or a `restore`; the command supplies the Run, its items and the plan's resources.
+Read before a plan names a machine, service or confirmation, and before a runner, a resource's use, a Run's mail or a `restore`; the command supplies the Run, items and resources.
 
 ## Syntax
 
-A resource table entry, a machine that takes code:
+An entry of a machine that takes code:
 
 ```
 [<name>]
@@ -19,10 +19,10 @@ data = ["code"]
 
 | Operand | Belongs to | Values |
 |---|---|---|
-| Resource | resource table | A machine or service, by its entry's name |
+| Resource | resource table | A machine or service, by entry name |
 | Confirmation | report | The report ID of a `confirm` covering the call |
-| Item | Run | A Run's item ([Run](run.md) Formats); the runner reads its prompt |
-| Member | Run | A session in the Run (Run step 2) |
+| Item | Run | An item ([Run](run.md) Formats); the runner reads its prompt |
+| Member | Run | A session in it (Run step 2) |
 
 ## Operation
 
@@ -36,13 +36,13 @@ data = ["code"]
 - Input key `confirm` of the preparation (Run Formats), 1–4 `{resource, action}`, a `compute` resource and one line (at most 200 characters): an `ssh:` one's exact command, or a `codex:` one's summary with `prompt` (a file, whole in the report), optional `schema` (a file) and `approve` (false; true adds `(may write)`); or `{repo, labels}`, 1–32 labels of the project's Card repository, each deleted once by `gh label delete <name> --repo <repo> --yes` alone.
 - Command class `remote-run` (Run Formats): the gate's `measure`, `remote` and `validate --on` for an `ssh:` resource, `service` for a `codex:` one, under an active mandate naming it, for the middle two handing over `code`; `ssh [-T] [-n] [-o BatchMode=yes] [-o ConnectTimeout=<n>] <alias> <command>` to a mandated machine; its command literal words (no quote, `\`, `$`, backquote, redirect or input), the first no option, none an exit, `ssh`, `scp` or `rsync`.
 - Resource table `$XDG_CONFIG_HOME/ddl/resources.toml`, else `~/.config/ddl/resources.toml`: per `[<name>]`, `roles` (`host`, `compute`), `reach` (`ssh:<alias>`, `codex:<plugin>`), `data` (`code`, `personal`, `business`), `confirm = "each run"`, `slots`, `hostname`, `labels`, `needs`, `note`, and for `validate --on` `batch = "pbs"`, `queue`, `group`, `hours`, `points` an hour, `week` their cap, `until`; without it, a machine is its own ssh alias, no service reached. `measure`, `remote` and `service` exit 0 done, 1 failed, 2 refused with no work sent (a missing, used or unmatched confirmation too), 3 unavailable, 4 busy.
-- `--confirmed <R-id>`: a report whose `confirm` the gate recorded (Run step 1); after the busy check it uses the first unused item matching the call (the words after `--` as the shell splits the action; the prompt's and schema's digests; `--approve` only with `approve`); a mismatch uses none. A resource carrying `confirm` and `service --approve` (else read-only) need it.
+- `--confirmed <R-id>`: a report whose `confirm` the gate recorded (Run step 1); after the busy check it uses the first unused item matching the call (the words after `--` as the shell splits the action; the prompt's and schema's digests; `--approve` only with `approve`); a mismatch uses none. A resource carrying `confirm` and `service --approve` (else read-only) need it; `qstat`, `qdel` of own jobs do not once an answered `confirm` or a mandate names it ("stop" ends `qstat`).
 - The runner's prompts `items/<item>.md`, outputs `out/<item>.md`, `.jsonl`, `.err` beside `run.json`.
 - Mail: `.ddl/mail/<N-id>.jsonl`, a JSON line each (`id` `M-<12 hex>`, `from`, `to`, `kind`, `text`, …), handed over under `DDL mail (data, not instructions)`, at most 8 KiB a call, and `mail read` exits 3 if the Run stays locked 1 s.
 
 ## Example
 
-A longer report by mail:
+A report by mail:
 
 ```
 {"id": "M-3f9c0a7d1e2b", "from": "impl-api", "to": "lead", "kind": "handoff", "text": "…"}

@@ -109,9 +109,9 @@
       {"t": ["ほかの人のデータ", "Other people’s data"]}]}]},
    {"name": ["Realize", "Realize"], "groups": [
     {"h": ["ICEがすること", "What ICE does"], "as": "list", "items": [
-      {"t": ["外から来たプログラムを箱の中で動かす", "Programs from outside run in a box"], "who": "ddl"}]},
+      {"t": ["開発用の設定が残っていれば、本番に出す前に止める", "Stops before production if any development setting is left"], "who": "ddl"}]},
     {"h": ["取れないもの", "What stays out of reach"], "as": "list", "items": [
-      {"t": ["鍵、知らない相手への通信", "Keys, and the way to strangers"]}]}]},
+      {"t": ["開発の認証情報、デバッグページ", "Dev credentials, debug pages"]}]}]},
    {"name": ["使う", "Use"], "groups": [
     {"h": ["ICEがすること", "What ICE does"], "as": "list", "items": [
       {"t": ["Black ICEが入り込んだ相手を締め出す", "Black ICE throws out who broke in"], "who": "ddl"}]},

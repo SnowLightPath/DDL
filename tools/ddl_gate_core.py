@@ -127,6 +127,7 @@ compute resources of the table (a resource with `confirm = "each run"` runs only
 ssh resource's action is the exact command, and a service's entry adds `prompt`, a file of at most 32 KiB in
 the project (not protected) or a temporary directory, whose text report.md shows whole and whose SHA-256 is kept,
 an optional `schema` file bound alike, and `approve` (whether it may write; false unless given, "(may write)").
+What stops or reads the jobs of a resource so confirmed asks nothing more (standing_operation).
 It adds a `Confirm` (`確認`) line after the grant's and a block to report.md, and on the same proof is recorded
 once as `<project key>/confirmations/R-<id>.json` {id, projectKey, root, items [{resource, action, digest?,
 schemaDigest?, approve?, used: null}], approvedAt, session, host}; tools/ddl_run.py finds the unused items
@@ -141,8 +142,8 @@ other unanswered provisional question of the Run may hold an item it holds or on
 answer is `provisional-confirmed` on the first option, `provisional-overturned` on another; words that choose none
 (an `answered` line with `words`) are no answer to any queued question, which waits on. Every queued report is kept
 as `<project key>/queued/<original R-id>.json` until a proven answer to any asking of it: its held files stay held
-meanwhile (edits and what commands name), a provisional one keeps every exit waiting, and Stop names those not
-asked yet (a systemMessage; it never blocks). `replaces: <R-id>` (with `queue: true`) asks an open one again (the
+meanwhile (edits and what commands name), a provisional one keeps every exit waiting; one not asked yet
+waits in the brief (`brief`), and no turn's end names it. `replaces: <R-id>` (with `queue: true`) asks an open one again (the
 same Run and items, snapshot, decision line and option labels) and takes over its marker; `status` lists them. A
 question that is no pitch and no draft's is refused without `holds`, queued or not, while an item of a Run the
 preparing conversation leads runs, and any with neither `holds` nor `queue` while a worker it started is live, since
@@ -210,7 +211,9 @@ Decisions (JSON on stdout; the exit status is always 0):
                       no path stays held; a call into a Card work tree below the ledger from outside
                       it is judged as made there (tree_call); a call that acts only in temporary
                       places of no project and in work trees of Cards not held, and is no exit, is
-                      answered as if no question waited (apart_from_holds); while every pending question
+                      answered as if no question waited (apart_from_holds), and so is every call that touches
+                      nothing they are about and is no exit while each pending question pitches a finished pull request
+                      (clear_of_pulls); while every pending question
                       is a queued Git review asked and waiting (an Exit gate), what an OPEN record
                       allows passes but a push or an exit (exit_gate_allow); while a provisional question
                       is unanswered, every command that may leave the machine (however quoted, the
@@ -324,9 +327,9 @@ Decisions (JSON on stdout; the exit status is always 0):
                       stands and whatever another start row of that turn says: exec_turns,
                       codex_prompt_rule), and with rule `scheduled`: one that begins a turn Codex's own schedule
                       started (scheduled_start); any other Codex prompt is the human's; prints nothing, but to a
-                      conversation that runs older DDL rules than those installed, once a day (clock_day)
-                      and when the rules changed between the two: additionalContext asking it to answer first and
-                      then say the line of older_rules (no restart is needed now, and what to type for one), and on a
+                      conversation that runs older DDL rules than those installed, once for each version that
+                      changed them: additionalContext asking it to answer first and read them again, and once a day
+                      (clock_day) to end with the line that it goes on (older_rules), and on a
                       human prompt while prepared questions wait: words that answer the one question, typed after
                       it or into its own field (words_answer), keep it armed for the record's proof and leave
                       the epoch; they are said to be that answer once the record shows them, here or at the
@@ -356,9 +359,10 @@ Decisions (JSON on stdout; the exit status is always 0):
                       every start puts the project into the morning brief's list of this machine's
                       DDL projects (note_project: `brief/projects.json` in the user-level store), but
                       none in a temporary place, and drops from it those and the ones that are gone;
-                      startup/clear/compact -> what DDL is for (LOOP_TEXT) and its three ways of working
-                      (WAYS_TEXT), first, each in a project where no instruction file the host loads holds
-                      it (missing_opening); a child agent gets none;
+                      startup/clear/compact -> what DDL is for (LOOP_TEXT), its three ways of working
+                      (WAYS_TEXT) and the rule against handing the principal a command (HAND_TEXT), first,
+                      each in a project where no instruction file the host loads holds it
+                      (missing_opening); resume/fork -> the rule alone; a child agent gets none;
                       a host that has no instruction file of its own beside the one with the marker
                       (host_file_missing) is told so at every start, after that notice and before the
                       notebook (HOST_FILE_NOTICE, at most 420 bytes: the missing file and the marker's
@@ -411,10 +415,10 @@ permission-request reads the same decision.
 The clock line: in a DDL project, the main conversation (no agent_id) gets one line of the time on the human's
 clock (clock_for, after the mail and what a Watch asks or tells) at every start and every prompt, and at a tool call
 (PreToolUse, PostToolUse) once CLOCK_HOURLY passed since its last line: `Now Sun 2026-12-20 19:49 +09:00 · 12 min
-since this conversation last ran`, then what holds of the day still yesterday's until the morning time, the morning
-brief, a mandate it asked that ends within the hour, the time zone's change, and at a tool call the last human prompt
-and how long the turn has run. What it remembers is `<state dir>/<session_id>.clock`, whose mtime is its last
-line's moment, so a call with no line due costs one stat; the end of each turn (Stop) is noted there.
+since this conversation last ran`, then what holds of the day still yesterday's until the morning time, a morning
+brief not prepared yet, a mandate it asked that ends within the hour, the time zone's change, and at a tool call the
+last human prompt and how long the turn has run. What it remembers is `<state dir>/<session_id>.clock`, whose mtime is its
+last line's moment, so a call with no line due costs one stat; the end of each turn (Stop) is noted there.
 
 The notice before a summary: a tool call (PreToolUse) of a main conversation of Claude whose latest request came within
 a tenth of the size the host summarizes it at gets SEAM_NOTICE as additionalContext, once until the next summary
@@ -439,9 +443,10 @@ per record, in `<state dir>/turns/<a hash of the record's path>.json` beside the
 a later call reads only what the record gained since (a start row written after a hook ran is found by the
 next). A memory that is missing, unreadable, another user's or another file's costs one reading of the whole
 record and never the decision; one that cannot be written costs that reading at every call. A prepared ID
-older than the session's
-`.git-epoch` (resume, fork, clear, or a new prompt; a queued Git review's `.session-epoch`) or its last compaction
-(`.compactions`) covers nothing, but a compaction after the human's submitted answer leaves that answer: its row
+older than the session's `.git-epoch` (resume, fork, clear, or a new prompt; a queued Git review's `.session-epoch`) or its last compaction
+(`.compactions`; a child agent's start has its lead's session and moves none of them) covers nothing, unless it pitches
+from the queue a commit that has not moved (waits_unmoved: it is asked as it stands, and its answer is held against the
+time it was asked); but a compaction after the human's submitted answer leaves that answer: its row
 still stands in the record, and SessionStart records what it proves. A grant without confirmations, asked alone
 and not queued, is the exception (approved_report): typed text after the human's submitted first option does not
 void it, nor does an epoch that moved after that answer, unless a later close of any question follows it or the
@@ -753,6 +758,8 @@ ASK_UNCHANGED = "DDL STOP: ask the prepared question for {} unchanged"
 PREPARE_FIRST = "DDL STOP: prepare the report and ask its question"
 NOT_PREPARED = "DDL STOP: {} was not prepared here; prepare the report again"
 PREDATES = "DDL STOP: {} predates the latest human message, resume or compaction; prepare the report again"
+# Behind it for one the queue holds: a pitch gets here only when its commit moved or its mandate ended (waits_unmoved).
+PREDATES_QUEUED = ", with `\"queue\": true`, `\"replaces\": \"{}\"` and the same decision line in its input"
 # Held, queued and provisional questions (each only where a report names it; without these keys nothing changes).
 # A report's optional keys are hashed into its ID only when given, so a report without them keeps its bytes.
 REPORT_OPTIONAL_KEYS = ("holds", "queue", "provisional", "replaces")
@@ -825,23 +832,18 @@ QUEUED_ANSWERED = (". If the principal has answered it already, the record shows
                    "ask it")
 QUEUED_HOLD = ("DDL queued: {0} holds {1} and is not answered yet; ask it (in a batch with the other queued questions) and "
                "wait for its answer. Work on other Cards goes on meanwhile" + QUEUED_ANSWERED)
-QUEUED_NOTICE = "DDL: queued questions not asked yet: {}. Ask them together in one question call."
 # Another conversation's wait, as the refused conversation and the one that waits read it (held_by): who holds what,
 # and that the rest goes on; to the holder, who waits on it, once per caller and target (tell_waiting).
 WAIT_HELD = "Held: {} is held by {} question {} ({}). Reads and work on other files go on."
 WAIT_ASKED, WAIT_PREPARED = "asked at {}, waiting for the principal", "prepared at {}, not asked yet"
 WAIT_ON_YOU = "Waiting on you: {} wants to write {}, which your question {} holds."
 WAIT_ON_CARD = "Waiting on you: {} wants to change Card #{}, which you hold."
-# Codex's wording of the two (pending_text): its question tool asks one question per call (the gate takes a batch from
+# Codex's wording of it (pending_text): its question tool asks one question per call (the gate takes a batch from
 # Claude only: question_asked), so the queued questions go one at a time, back to back at one break, or as one report
 # when they fit together.
 CODEX_QUEUED = {QUEUED_HOLD: ("DDL queued: {0} holds {1} and is not answered yet; ask it (one question at a time, back "
                               "to back with the other queued questions at one break) and wait for its answer. Work on "
-                              "other Cards goes on meanwhile" + QUEUED_ANSWERED),
-                QUEUED_NOTICE: ("DDL: queued questions not asked yet: {}. Ask them one at a time, back to back at one "
-                                "break with nothing else between, or as one combined report when their decisions are "
-                                "compatible.")}
-QUEUED_GIT_NOTICE = "DDL: queued Git reviews not asked yet: {}. Ask each alone at a break, with the principal there."
+                              "other Cards goes on meanwhile" + QUEUED_ANSWERED)}
 # A queued Git review (an Exit gate, Turn): its input keys, and the SHA a push of it names its commit by.
 GIT_REVIEW_INPUT_KEYS = ("language", "operations", "queue", "replaces")
 QUEUED_SOURCE = _Pattern("QUEUED_SOURCE", r"[0-9a-f]{7,64}")
@@ -929,10 +931,15 @@ NOTHING_ASKED_FORM = (" Not read-only: `{}`. Send a mandate's step again as one 
 HELD_ONLY = ("{}. It holds only {}; work on other Cards goes on meanwhile in their own work trees and in temporary folders: "
              "begin the command with `cd <that Card's work tree> &&`, or name that tree's test or check by its whole path. "
              "A script saved in a temporary folder that starts programs waits: the gate cannot tell where they lead.")
+# Beside questions that each pitch a finished pull request (held_scope's `pulls`) only what touches them waits
+# (clear_of_pulls): what the refusal says instead.
+HELD_PULLS = ("A script saved in a temporary folder that starts programs waits: the gate cannot tell where they lead.",
+              "There every command goes on that names nothing it holds and is no exit.")
 HELD_NONE = "exits and what no mandate covers"  # what waits beside questions that hold no item at all
 HELD_WAITS = ("a write, a `$(…)` or any other program waits",
               "a write of what it holds, a program given it, an exit and any other program outside those places wait, and "
               "so does a program beside a `$(…)` (but `mktemp`'s) or in a loop other than a `for` over words written out")
+HELD_PULLS_WAITS = HELD_WAITS[0], "an exit, and a command that begins in what it holds or names it, wait"
 
 
 def pending_text(runtime, text):
@@ -1124,6 +1131,10 @@ TURN_NAMES = {"ja": {"build": "ビルド", "test": "テスト", "check": "チェ
 # A report's confirmations: 1 to 4 {resource, action} for resources that ask each run, each used once, or
 # {repo, labels} for the deletion of labels of the project's Card repository (CONFIRM_DELETED of them), each label once.
 CONFIRM_ITEMS, CONFIRM_ACTION_LIMIT, CONFIRM_DELETED = (1, 4), 200, (1, 32)
+CONFIRM_APART = ("what runs is confirmed in a question of its own, prepared in the project whose work it is. Next: prepare the "
+                 "same input with \"kind\": \"confirm\" and its confirm, without card, pr, grant and options.")
+CONFIRM_TWICE = ("confirm names one thing twice, and each is confirmed once. Next: \"confirm\": {}. Work that runs twice is "
+                 "one entry whose action does both, or a second question after the first run.")
 CONFIRM_LABELS = {"ja": "確認", "en": "Confirm"}
 CONFIRM_HEADS = {"ja": {"text": "{}へのプロンプト（sha256 {}）:", "schemaText": "{}の回答のスキーマ（sha256 {}）:"},
                  "en": {"text": "Prompt for {} (sha256 {}):", "schemaText": "Schema for {} (sha256 {}):"}}
@@ -1388,8 +1399,29 @@ TURN_LEFT = ("DDL Turn: Queued Cards no Run item or holder takes: {}. Take each 
              "End the turn only after that, however many pull requests wait, or when a restart "
              "is needed, saying so plainly with what to type.")
 TURN_LEFT_KIND, TURN_GH_SECONDS = "cards-left", 4
-# A finished pull request is pitched before the turn ends. In a project that runs as Symphony and keeps its work in a
-# private `## GitHub` repository, a `gh pr create` or `gh pr reopen <n>` there that succeeded, or a `gh pr ready <n>` of a
+# When the principal is asked what waits (ask_due). Work goes on beside what waits for them, and the gate says when to ask,
+# so that no conversation guesses. A question on the screen stops its conversation on Claude until it is answered, so one
+# with work of its own left never asks; whoever asks, asks everything that waits, of every conversation: when they begin to
+# act again (`back`: their first line in any conversation after AWAY_SECONDS without a line or a click; the
+# conversation they speak to answers first), while they act (`here`: a conversation that ends its work before
+# AWAY_SECONDS have passed), and when nothing is left to go on with (`idle`: the last conversation of the project to
+# end its work). `<grant store>/brief/present.json` {at, since, host, session} keeps their last line or click, when this
+# stretch of them began, and where (principal_here). `brief --ask` prints the questions as they are asked. A turn's end is
+# held once for the same questions of a stretch (an `ask-now` ledger line {ids, why}); no notice is sent.
+PRESENT_FILE, AWAY_SECONDS = "present.json", 30 * 60
+TASK_ENDED = ("completed", "failed", "killed", "stopped", "cancelled")  # of Claude's background tasks (work_ahead)
+ASK_KIND, ASK_LEFT_FILE, ASK_LISTED = "ask-now", "most.json", 6  # the kind of its line, `brief --most`, the IDs named
+ASK_NOW = ("DDL: {0} the principal decides wait{1} ({2}), and {3}. {4} run `ddl_gate.py brief --ask`, put what it prints on the "
+           "screen as it stands, and act on the answers; then go on.")
+ASK_OPENS = ("DDL: the principal's day begins with these words. Answer what they said first, then run `ddl_gate.py brief --ask`: "
+             "prepare what it says to prepare, put what it prints on the screen as it stands, and act on the answers. When "
+             "nothing waits, say so in a few words.")
+ASK_WHY = {"back": "they have just begun to act again", "here": "they are here",
+           "idle": "no conversation of this project has work left to go on with"}
+ASK_FIRST = {"prompt": "Answer what they said first, then", "stop": "Now"}
+# A finished pull request's pitch is prepared before the turn ends, queued: the gate says when it is asked (ask_due), and
+# the work goes on meanwhile. In a project that runs as Symphony and keeps its work in a private
+# `## GitHub` repository, a `gh pr create` or `gh pr reopen <n>` there that succeeded, or a `gh pr ready <n>` of a
 # draft an older version left (Claude's or Codex's alike), adds READIED_NEXT to the conversation's context and leaves a
 # `readied` ledger line {number, repo} (readied_next); a
 # report prepared with `pr` leaves its number and head in its `prepared` line (a proposal's names its Card instead).
@@ -1398,8 +1430,9 @@ TURN_LEFT_KIND, TURN_GH_SECONDS = "cards-left", 4
 # readied_hold); once that pull request's Card moved to the conversation where the person typed its command, the Card's
 # present holder's is (card_moves). A gate older than these lines wrote only the report's ID in `prepared`: such a
 # report's own `pr`, read from the state directory, names the pull request and head it pitched (earlier_pitch).
-READIED_NEXT = ("Next: prepare the build pitch with pr (number {}, head: its commit now), then ask it or queue it for the "
-                "morning brief; the fix of a Turn that goes in unasked is merged now instead.")
+READIED_NEXT = ("Next: prepare the build pitch with pr (number {}, head: its commit now) and queue: true, then go on with "
+                "the next work: DDL says here when to ask it. The fix of a Turn that goes in unasked is merged now "
+                "instead.")
 READIED_KIND, PITCH_OWED_KIND = "readied", "pitch-owed"
 # A Card's or pull request's title says what people will see or do, no state (Reader's words): GitHub shows a draft by
 # its icon, and a Card's state is its label. One of these words, or a Card label of the project's (state_labels), alone
@@ -1437,7 +1470,7 @@ READIED_FIELDS = "state,isDraft,headRefOid"
 # (pull_merge), with or without a grant; every other merge, and a `gh api` that may write, are refused. A pull request
 # opens finished (unfinished_guard): `ready` is for a draft an older version left, which closes at any time too.
 # How many pull requests stay open is the lead's to keep within what the person can look at; the gate counts none.
-# A pull request may be built on a waiting one, two levels at most: `create --base <card branch>` only while that
+# A pull request may be built on a waiting one, at any height: `create --base <card branch>` only while that
 # branch's own open pull request targets the default branch (pull_stack); any other `create --base` names the default
 # branch, known here (repo_default), and `edit --base` moves one back onto the
 # default branch alone (repo_default). No branch another open pull request targets is deleted, by a merge or a close
@@ -1489,14 +1522,19 @@ PR_LOWER_UNREAD = ("DDL: the merge of {} is refused: whether the pull request of
 PR_MERGE_FORM = "gh pr merge <N> --repo <owner>/<repo> --match-head-commit <40 hex> --merge [--delete-branch]"
 PR_MERGE = ("DDL grant: `{}` is refused under grant {}: a pull request is merged only as `" + PR_MERGE_FORM + "`, "
             "literal and alone, from the conversation that asked the principal, once they answered Approve to that head "
-            "(`gh api` only reads). Pitch it and wait for that answer, then send it so")
+            "(`gh api` only reads). Queue its pitch (queue: true); once that answer is there, send it so")
 # A finished pull request leaves the list by the principal's answer: another way it closes is named here (pull_close).
 PR_UNCLOSED = ("DDL grant: `{0}` is refused under grant {1}: {2} #{3} at {4} is finished, and no answer Don't approve to it "
                "is recorded for this conversation (an answer holds for that head, the conversation that asked it and the "
-               "one that holds its Card, and {5} days, until a later one in any conversation){6}. Ask it: prepare the "
-               "build pitch with pr (number {3}, head {7}). One that another pull request replaces closes with `gh pr "
-               "close {3} --repo {2} --comment 'Replaced by #<its number>'`, and one built on a stopped Card's branch, "
-               "once that Card is closed, with `--comment 'Card #<that Card> stopped'`")
+               "one that holds its Card, and {5} days, until a later one in any conversation){6}. Queue its "
+               "build pitch: prepare it with pr (number {3}, head {7}) and queue: true. One that another pull request "
+               "replaces closes with `gh pr close {3} --repo {2} --comment 'Replaced by #<its number>'`, and one built on a stopped Card's branch, "
+               "once that Card is closed, with `--comment 'Card #<that Card> stopped'`. One its Card's holder found to need "
+               "a fix closes from that conversation with `--comment 'Rework: <what is wrong, one line>'`; the fix opens it "
+               "again (`gh pr reopen {3} --repo {2}`)")
+# What opens the `--comment` by which the conversation that holds the Card takes a finished pull request off the list to
+# fix it (pull_close): what is open there is what the principal can approve.
+REWORK_NAMED = _Pattern("REWORK_NAMED", r"(?is)\s*(?:rework|直し中|作り直し)\s*[:：]\s*\S.*")
 CLOSE_FAULTS = {  # why what `--comment` names does not close it, each with what stands there
     "none": "", "pull": "; {} is no open or merged pull request there ({})",
     "open": "; Card #{} below it is not closed yet",
@@ -1515,8 +1553,8 @@ PR_BRANCH_GONE = ("DDL grant: `{0}` is refused under grant {1}: GitHub holds no 
 # The deletion of a Card branch: what the principal answered to the pull request or the proposal at its tip decides it.
 BRANCH_UNANSWERED = ("DDL grant: `{0}` is refused under grant {1}: {2} changes the notebook, and no answer that lets it go is "
                      "recorded at {3} for this conversation (an answer holds for that head, the conversation that asked it, "
-                     "and {4} days). Ask it at this head: a proposal on its Card (prepare with card: number {5}, head {6}), "
-                     "finished work by its pull request (pr: its number, the same head); once the answer is Pass, or Don't "
+                     "and {4} days). Queue it at this head (queue: true): a proposal on its Card (prepare with "
+                     "card: number {5}, head {6}), finished work by its pull request (pr: its number, the same head); once the answer is Pass, or Don't "
                      "approve and the Card is closed, send the same call again")
 BRANCH_CARD_OPEN = ("DDL grant: `{0}` is refused under grant {1}: the principal did not approve #{2}, and Card #{3} is {4}. A "
                     "branch goes only once its Card is closed: keep it for the fix, or when the work stops close the Card "
@@ -1530,9 +1568,9 @@ PR_RETARGET = ("DDL grant: `{}` is refused under grant {}: a pull request moves 
                "and name them, from the commits its branch holds")
 PR_STACK = "DDL grant: `{}` is refused under grant {}: {}. {}"
 PR_STACK_STEP = {  # the step of each
-    "unopened": "Wait until that branch has its own pull request on the default branch, then send the same call again; "
+    "unopened": "Open that branch's own pull request first once its work is finished, then send the same call again; "
                 "when it went into main, bring main in and open this one without `--base`",
-    "wait": "Wait until that branch has its own pull request on the default branch, then send the same call again",
+    "wait": "Open that branch's own pull request first once its work is finished, then send the same call again",
     "leave": "Leave `--base` out: it opens on the default branch",
     "again": "Send the same call again once `gh pr list` answers"}
 # The same for `gh pr reopen`, which takes no `--base`.
@@ -1583,13 +1621,19 @@ PR_DECIDED_ELSEWHERE = ("DDL: the {} decided in another project's conversation f
 # and another model's Impact review (its verification record), which named nothing the person now sees, does or gets
 # that no Experience sentence says (merge_unwritten). Anything else waits for the build pitch.
 PR_UNMERGED = ("DDL grant: `{}` is refused under grant {}: no answer Approve to {} at {} is recorded for this "
-               "conversation (an answer holds for that head, the conversation that asked it, and {} days, until a "
-               "later one in any conversation), and this pull request waits for the build pitch: {}. The lead of a Turn "
+               "conversation (an answer holds for that head, the conversation that asked it and the one that holds its "
+               "Card, and {} days, until a later one in any conversation), and this pull request waits for the build pitch: {}. The lead of a Turn "
                "merges unasked only a fix the principal said in that Turn, which changes no file of the design or its "
                "history, no instruction file and no rule of the gate's, and passed the Turn gate and another model's "
                "Impact review at its head, which named nothing the person now sees, does or gets that no Experience "
                "sentence says; take the step the reason names, if it names one, else pitch the pull request as it is now "
                "and ask")
+# The same merge where the answer Approve stands, given in another conversation, and this one does not hold the Card (a
+# Card reopened after it closed has no holder until a holder line takes it). The principal is not asked again.
+PR_UNHELD = ("DDL grant: `{0}` is refused under grant {1}: the principal answered Approve to {2} at {3} ({4}) in another "
+             "conversation, and that answer is for the conversation that asked and for the one that holds the Card. Do not ask "
+             "again. Where this work is yours, post your holder line on {5} (`gh issue comment <n> --repo <owner>/<repo> "
+             "--body \"Owner: Stage · Claude\"`), then send this same merge again; else leave the merge to them")
 # The same merge where the answer stands in another project (merge_elsewhere): the form is why, and nothing is asked again.
 PR_MERGE_ELSEWHERE = ("DDL grant: `{}` is refused under grant {} for its form, not for want of an answer: the "
                       "principal's Approve to {} at {} ({}) is recorded in that pull request's own DDL project, {}, and the "
@@ -1759,11 +1803,16 @@ HERE, ELSEWHERE, UNTOLD = "here", "elsewhere", "untold"
 # A pull request the person merged or closed on its GitHub page is decided there (pitch_decided): its pitch is refused
 # at preparation with the line the lead says, so a web merge before the question withdraws the question. The same call
 # gives its body, which quotes a build's Experience sentences, and the branch it is built on (pitch_unquoted).
-PITCH_FIELDS = "state,headRefOid,mergedAt,closedAt,body,baseRefName"
+PITCH_FIELDS = "state,headRefOid,mergedAt,closedAt,body,baseRefName,headRefName,mergeable"
+PITCH_CONFLICTS = ("{0} #{1} conflicts with {2} on GitHub, so the principal could not approve it as it stands. Bring {2} in on "
+                   "its branch (`git fetch origin`, then `git merge --no-edit origin/{2}`), check, send the branch, and prepare "
+                   "the pitch at the new head. When the fix takes longer, close it until then: `gh pr close {1} --repo {0} "
+                   "--comment 'Rework: <what is wrong>'`")
 PITCH_MERGED = "{} was merged on GitHub at {}, head {}: it is not pitched; bring main in and close its Cards."
 PITCH_BEHIND = ("{} was merged on GitHub at {}, head {}: it is not pitched; the commits after {} are not in main: open "
                 "a follow-up pull request from the same branch.")
 PITCH_CLOSED = "{} was closed on GitHub at {} without a merge, head {}: it is not pitched."
+PITCH_CARD_CLOSED = "Card {} #{} was closed on GitHub: its proposal is not pitched."
 # A build pitch shows the principal the sentences of `## Experience` its head adds and takes out, as sentences:
 # one its body does not hold refuses the preparation; a body that could not be compared is said on stderr.
 PITCH_UNQUOTED = ("the body of {} does not quote {} of the notebook's ## Experience that its head changes, and the "
@@ -1895,8 +1944,9 @@ DRAFT_UNPITCHED = ("This project keeps its work on GitHub: a draft is asked on i
                    "card/<n>-<slug> in .ddl/trees/card-<n>, commit design.md and its history alone, push, write each "
                    "Experience sentence that changes in a comment on the Card, what stands now and what it becomes, then "
                    "prepare the question with card (number, head). A draft with nothing to build opens its finished pull "
-                   "request and prepares it with pr (number, head). Only which sample or screen fits is asked before "
-                   "that, with kind: sample.")
+                   "request and prepares it with pr (number, head). Before that only two things are asked: which sample "
+                   "or screen fits (kind: sample), and what runs on a resource that asks each run (kind: confirm, with "
+                   "confirm and no grant); a proposal's card takes both grant and confirm.")
 # Where the gate refused a step of that record (DRAFT_STEPS, in their order) and the draft went no further since
 # (refused_step), the proposal is asked on its Card all the same, though no branch on GitHub holds it: the way out
 # DRAFT_UNPITCHED then ends with. The question says so (CARD_REFUSED).
@@ -2001,7 +2051,10 @@ CARRIED_INPUT = _Pattern("CARRIED_INPUT", "(?s).*?" + CARRIED_PYTHON + r"(?P<giv
 TEMPORARY_STAND_IN = "/ddl-temporary"  # the temporary folder, where a use of its variable reaches nothing of the gate's
 TEMPORARY_MAKERS = {"mkdtemp", "mkstemp", "TemporaryDirectory", "NamedTemporaryFile", "TemporaryFile"}
 # A path below `$TMPDIR` (`${TMPDIR%/}` and `${TMPDIR:-/tmp}` too) that begins with a name of its own, and an assignment of a literal path to it (temporary_uses_out).
-TEMPORARY_USE = _Pattern("TEMPORARY_USE", r"\$(?:\{TMPDIR(?:%/|:?-/tmp/?)?\}|TMPDIR(?!\w))(?P<quote>\"?)/*(?P<name>[\w.-]+)(?P<rest>[^\s;|&<>()]*)")
+TEMPORARY_USE = _Pattern("TEMPORARY_USE", r"\$(?:\{TMPDIR(?:%/|:?-/tmp/?)?\}|TMPDIR(?!\w))(?P<quote>\"?)/*(?P<name>[\w.-]+)(?P<rest>(?:(?!\$\{?TMPDIR)[^\s;|&<>()])*)")
+# A variable set to `$TMPDIR` itself by a command of its own, and what stands in for it while its uses are written out.
+TEMPORARY_NAMED = _Pattern("TEMPORARY_NAMED", r"(?P<head>(?:^|[;\n])[ \t]*)(?P<name>[A-Za-z_]\w*)=(?P<quote>\"?)\$(?:\{TMPDIR(?:%/|:?-/tmp/?)?\}|TMPDIR)(?P=quote)(?=[ \t]*(?:[;\n]|&&|$))")
+TEMPORARY_HELD = "/ddl-held-temporary"
 TEMPORARY_SET = _Pattern("TEMPORARY_SET", r"(?<![\w$./-])TMPDIR=(?P<quote>[\"']?)(?P<path>/[\w./@%+-]+)(?P=quote)(?=[\s;&|)]|$)")
 # A message option's value quoted with no expansion in it (`--body '…'`, `-m "…"`): text the program gets, which
 # names nothing the gate's directories are (gate_dirs_hit reads the command without it).
@@ -2012,6 +2065,13 @@ LEDGER_SCRIPT_HINT = (". A command that only reads them passes (ls, cat, grep, w
                       "terminal); for anything else, write the command with its assignments into a script file under "
                       "this session's scratchpad in a call of its own, then run that script in the next one "
                       "(`sh <script>` or `python3 <script>`).")
+# The refusal of a command that uses the temporary folder itself, below which the gate's state lies, and names nothing of
+# the gate's (gate_dirs_hit): it speaks of the folder, for the ledger is nothing the command meant to touch.
+TEMPORARY_REASON = ("DDL gate: this command uses the temporary folder itself, and the gate keeps a folder of its own in it, so "
+                    "the gate cannot read that what the command writes or deletes stays clear of that one. Writing there is "
+                    "fine: give it a path of its own below the folder, written out (`$TMPDIR/out/x`, or `$T/out/x` after "
+                    "`T=$TMPDIR;`; in Python, the folder joined at once with a name written out), or a folder made by "
+                    "`T=$(mktemp -d)`, and run it again.")
 # A write whose target the gate cannot read, and which could land in the ledger or the gate's own files (ledger_guard).
 UNPLACED_REASON = ("DDL gate: the gate cannot read where this command writes{}, so it could be the ledger, which only "
                    "the gate writes. Name each file it writes by a literal path (a variable counts when the same "
@@ -2875,8 +2935,9 @@ GIT_ADDRESSES = ("remote.", "url.", "branch.", "submodule.")  # the settings tha
 HOST_NAMED = r"(?<![a-z0-9.-])(?<![^/]/){}(?![a-z0-9-]|\.[a-z0-9])"
 # Why a commit or a push is refused for what the environment holds, whether it was shown or not.
 ENVIRONMENT_GIT = ("the program this conversation runs in gives Git {} in the environment, so Git may do something else "
-                   "than what is shown. Taking it out in a shell does not reach the hook that checks the commit or push: "
-                   "start that program without it, or commit and push in a terminal of your own")
+                   "than what is shown. Taking it out in a shell does not reach the hook that checks the commit or push, so in "
+                   "this conversation it stays undone: write it and the reason on the Card, or in your report without one; a "
+                   "conversation that starts without it can commit and push")
 
 
 def ambient_git_override(here):
@@ -4156,7 +4217,8 @@ def clock_state_path(session):
 def clock_state(path):
     """What the clock line of one conversation remembers, {} when nothing is: the moments (epoch seconds) of its last
     `line`, its last `start`, the `turn` its last prompt began and its last `human` prompt, and the end of its last
-    turn (`stop`); the `offset` its last line showed, and the fixed zone it said it could not read (`unread`)."""
+    turn (`stop`), with what it left in the background then (`tasks`) and whether that goes on by itself (`ahead`:
+    work_ahead); the `offset` its last line showed, and the fixed zone it said it could not read (`unread`)."""
     try:
         with open(path, encoding="utf-8") as fh:
             state = json.load(fh)
@@ -4195,7 +4257,8 @@ def clock_for(runtime, payload, event):
     at a tool call once CLOCK_HOURLY passed since its last line (a call before that costs one stat, and so does one in
     a conversation that never had a line). `Now <time>`, then each part that holds, joined by ` · `: how long since the
     conversation last ran (clock_last_ran; not at a tool call, while it runs), the day still yesterday's until the
-    morning time, the morning brief (clock_brief), a mandate this conversation asked that ends within the hour, a time
+    morning time, that the morning brief is not prepared yet (clock_brief; one that is ready waits unsaid until the person
+    looks), a mandate this conversation asked that ends within the hour, a time
     zone whose offset changed since the last line, a fixed zone that cannot be read (once), and at a tool call the
     last human prompt and how long this turn has run. Only local files are read."""
     session = payload.get("session_id")
@@ -4222,7 +4285,8 @@ def clock_for(runtime, payload, event):
         parts.append(text["ran"].format(clock_span(now - last)))
     if day != "{:04d}-{:02d}-{:02d}".format(year, month, date):
         parts.append(text["still"].format(day, clock_hour(ends, setting)))
-    parts.append(clock_brief(day, now, setting))
+    if clock_brief(day, now, setting) == text["unprepared"]:
+        parts.append(text["unprepared"])
     for record in grant_records(project_key(root)):
         expires = iso_seconds((record.get("grant") or {}).get("expires"))
         if (record.get("host"), record.get("session")) == (runtime, session) and expires is not None \
@@ -4256,10 +4320,24 @@ def clock_stopped(payload):
         session = payload.get("session_id")
         if payload.get("agent_id") or not isinstance(session, str) or not session:
             return
-        path = clock_state_path(session)
-        clock_keep(path, dict(clock_state(path), stop=time.time()))
+        path, now = clock_state_path(session), time.time()
+        state = clock_state(path)
+        clock_keep(path, dict(state, stop=now, **dict(zip(("tasks", "ahead"), work_ahead(payload, state, now)))))
     except Exception:
         pass
+
+
+def work_ahead(payload, state, now):
+    """(tasks, ahead) at a turn's end by Claude's Stop `payload`: what the conversation left in the background
+    (`background_tasks`), {ID: when an end of a turn first saw it, by its clock's `state`}, and whether it goes on by
+    itself: a wake of its own is set (`session_crons`), or one of those was first seen less than AWAY_SECONDS ago. One
+    that runs longer with no wake set is taken for a server, which ends no work. Codex names neither."""
+    tasks, crons = payload.get("background_tasks"), payload.get("session_crons")
+    kept = state.get("tasks") if isinstance(state.get("tasks"), dict) else {}
+    seen = {task["id"]: kept[task["id"]] if isinstance(kept.get(task["id"]), (int, float)) else now
+            for task in (tasks if isinstance(tasks, list) else ())
+            if isinstance(task, dict) and isinstance(task.get("id"), str) and task.get("status") not in TASK_ENDED}
+    return seen, bool(crons) or any(now - at < AWAY_SECONDS for at in seen.values())
 
 
 def unique(items):
@@ -4489,6 +4567,7 @@ SETUP_CHOICES = {"ja": ("進める（推奨）", "内容を見直す", "保留�
 SETUP_DESCRIPTIONS = {"ja": ("表示した変更だけを、このマシンとGitHubに行います。", "何も変えずに、内容を見直します。", "何も変えません。"),
                       "en": ("Make exactly the changes shown, on this machine and on GitHub.", "Change nothing; revise what is shown.",
                              "Change nothing.")}
+SETTING_DESCRIPTION = {"ja": "表示した行だけを、そのファイルに書きます。", "en": "Write exactly the lines shown to that file."}
 
 
 def sonata_review(record):
@@ -4521,7 +4600,10 @@ def review_question(record):
             0 if language == "ja" else 1], op["comment"]) for op in record["operations"] if op["kind"] == "issue")
         return {"title": title + replies, "options": list(RELEASE_OPTIONS[language])}
     if record["operations"][0]["kind"] == "setup":
-        return {"title": title, "options": list(SETUP_CHOICES["ja" if record["language"] == "ja" else "en"])}
+        ja, op = record["language"] == "ja", record["operations"][0]
+        if op.get("file"):  # a setting of the person's: its lines before and after, below the three
+            title += "\n\n" + "\n".join(run_module().setting_lines(op, ja))
+        return {"title": title, "options": list(SETUP_CHOICES["ja" if ja else "en"])}
     if any(op["kind"] == "issue" for op in record["operations"]):
         return {"title": title, "options": ["返信して閉じる（推奨）", "内容を見直す", "保留する"] if record["language"] == "ja"
                 else ["Reply and close (Recommended)", "Revise this review", "Hold"]}
@@ -4565,7 +4647,10 @@ def native_git_request(record):
     elif kinds == {"note"}:
         descriptions = list(NOTE_DESCRIPTIONS["ja" if record["language"] == "ja" else "en"])
     elif kinds == {"setup"}:
-        descriptions = list(SETUP_DESCRIPTIONS["ja" if record["language"] == "ja" else "en"])
+        language = "ja" if record["language"] == "ja" else "en"
+        descriptions = list(SETUP_DESCRIPTIONS[language])
+        if record["operations"][0].get("file"):
+            descriptions[0] = SETTING_DESCRIPTION[language]
     return {"questions": [{"question": q["title"], "header": "DDL" if kinds == {"setup"} else "Git", "multiSelect": False,
                            "options": [{"label": label, "description": description}
                                        for label, description in zip(q["options"], descriptions)]}]}
@@ -5811,8 +5896,22 @@ def validated_confirm(confirm, stored=False):
                              "spaces: what will run.".format(CONFIRM_ACTION_LIMIT))
         named.append((item["resource"], action))
     if len(set(named)) != len(named):
-        raise ValueError("confirm entries must differ.")
+        raise ValueError(CONFIRM_TWICE.format(json.dumps(different(confirm), ensure_ascii=False)))
     return confirm
+
+
+def different(confirm):
+    """The entries of `confirm` that confirm different things, the first of each: the form to prepare next."""
+    kept, seen = [], set()
+    for item in confirm:
+        if "labels" in item:
+            names = [name for name in item["labels"] if not (
+                (item["repo"].casefold(), name.casefold()) in seen or seen.add((item["repo"].casefold(), name.casefold())))]
+            kept += [dict(item, labels=names)] if names else []
+        elif (item["resource"], item["action"]) not in seen:
+            seen.add((item["resource"], item["action"]))
+            kept.append(item)
+    return kept
 
 
 def validated_deletion(item):
@@ -7360,6 +7459,13 @@ def draft_question(runtime, root, data):
         raise ValueError(DRAFT_UNPITCHED + (DRAFT_WAY_ON.format(op) if op else ""))
 
 
+def confirms_alone(data):
+    """True when the preparation input `data` asks to confirm what will run and nothing else: `confirm`, with no mandate
+    beside it and no kind but `confirm`. What a question is says its input, never the command typed last."""
+    return data.get("confirm") is not None and data.get("grant") is None and data.get("turn") is None \
+        and data.get("kind") in (None, "confirm")
+
+
 def question_card(root, holds):
     """The Card a queued question is about, which its marker names: that of the first item it holds that has one, or
     None."""
@@ -7547,8 +7653,8 @@ def prepare_report(runtime, data):
     except OSError:  # no working directory to read: no project
         ledger = project = None
     samples = sample_question(data)
-    if data.get("card") is None and data.get("pr") is None:
-        draft_question(runtime, ledger, data)  # a draft on GitHub asks on its Card, a sample aside
+    if data.get("card") is None and data.get("pr") is None and not confirms_alone(data):
+        draft_question(runtime, ledger, data)  # a draft on GitHub asks on its Card, a sample or a confirmation aside
     grant, turn, visibility, github = data.get("grant"), data.get("turn") is not None, None, None
     pull = card_presentation(data, project, refused_step(runtime, ledger)) if data.get("card") is not None else \
         pull_presentation(data, project) if data.get("pr") is not None else None  # what it pitches (pitch_mark)
@@ -7685,7 +7791,7 @@ def prepare_report(runtime, data):
         # waiting until the answer to either (asked_entry's `settles`). Answered meanwhile, it is not asked.
         renew_marker(project, original, ident, "queue" in optional, holds, question_card(ledger, holds),
                      utc_stamp(created), dict(preparing_conversation(runtime), **pitches))
-    elif "queue" in optional:  # open until its answer: Stop names it while it is not asked, its holds stay held, and
+    elif "queue" in optional:  # open until its answer: the brief names it while it is not asked, its holds stay held, and
         # a provisional one keeps every exit waiting
         write_marker(project, {
             "id": ident, "current": ident, "ids": [ident], "holds": holds, "provisional": "provisional" in optional,
@@ -7813,24 +7919,26 @@ def pitch_remarks(pull, said):
 
 def gates_answers(data, key, kind):
     """Refuses what the report `data` may not carry beside `key` (`card` or `pr`), whose question takes the answers the
-    gate sets for a pitch of `kind` (PITCHES): it asks one thing, so it carries no Turn, confirmation or provisional
-    choice, nothing else pitched, and no grant but the mandate a proposal asks (its Go records it); options given with
-    it are refused rather than replaced, so that what the person reads is what each answer records."""
-    keys = ("turn", "confirm", "provisional", "options") + (("pr",) if key == "card" else ("grant",))
+    gate sets for a pitch of `kind` (PITCHES): it asks one thing, so it carries no Turn or provisional choice, nothing
+    else pitched, and no grant or confirmation but the mandate a proposal asks and the runs it needs (its Go, clicked,
+    records both); options given with it are refused rather than replaced, so that what the person reads is what each
+    answer records."""
+    keys = ("turn", "provisional", "options") + (("pr",) if key == "card" else ("grant", "confirm"))
     clash = [name for name in keys if data.get(name) is not None]
     if clash or data.get("multiSelect"):
         en, ja = ([option["label"] for option in PITCHES[kind][1][lang]] for lang in ("en", "ja"))
         raise ValueError("{} takes no {}: the gate sets the answers {} and {} ({}), one of which the principal chooses, "
-                         "and records it; only a proposal carries a grant, the mandate its Go approves.".format(
-                             key, ", ".join(clash) or "multiSelect", ", ".join(en[:-1]), en[-1], ", ".join(ja)))
+                         "and records it; only a proposal carries a grant, the mandate its Go approves.{}".format(
+                             key, ", ".join(clash) or "multiSelect", ", ".join(en[:-1]), en[-1], ", ".join(ja),
+                             " Of confirm: " + CONFIRM_APART if "confirm" in clash else ""))
 
 
 def card_presentation(data, project, op=None):
     """The mark `card` {repo, card, head, project?} of a report that asks a proposal on its Card: `card` is {number: the
     Card's, head: the commit its pushed `card/<n>-…` branch is at, 40 lowercase hexadecimal digits}, and the repository
     is the notebook's `## GitHub` one, which gh must report private (github_grant). It carries what gates_answers lets
-    it: a grant, the mandate its Go records, and `queue`, `holds` and `replaces` as any question. ValueError says what
-    is wrong.
+    it: a grant, the mandate its Go records, `confirm`, the runs the same Go confirms (by a click alone: worded_choice),
+    and `queue`, `holds` and `replaces` as any question. ValueError says what is wrong.
 
     What the principal decides on is the Card, so the Card is open, its branch on GitHub is at `head`, and its body or a
     comment holds each sentence of `## Experience` that head adds or takes out (card_waits). Where the gate refused the
@@ -7848,6 +7956,8 @@ def card_presentation(data, project, op=None):
     if project is None:
         raise ValueError("a proposal is asked from inside its DDL project.")
     other = pitched_project(card["project"], project, "card") if "project" in card else None
+    if other and data.get("confirm") is not None:
+        raise ValueError("card takes no confirm for another project's proposal: " + CONFIRM_APART)
     if other and data.get("grant") is not None:
         raise ValueError("card takes no grant for another project's proposal: a proposal's mandate is asked in a "
                          "conversation of its own project.")
@@ -7921,7 +8031,8 @@ def pull_presentation(data, project):
     conversation started there) and its own notebook's `## GitHub` repository private, which is the mark's `repo`, and
     the mark keeps its root as `project` (pitched_project). The answer is recorded in that project, for its
     conversations (proved_answer). A pull request gh reports merged or closed is refused with the line the lead says
-    (pitch_decided), and so is one whose body leaves out an Experience sentence its head adds or takes out, or whose
+    (pitch_decided), and so is one GitHub shows in conflict with the branch it goes into (pitch_conflicts), and one whose
+    body leaves out an Experience sentence its head adds or takes out, or whose
     `decision` shows none of them (pitch_unquoted)."""
     pull = data["pr"]
     if not isinstance(pull, dict) or not {"number", "head"} <= set(pull) <= {"number", "head", "pitch", "project",
@@ -7942,7 +8053,7 @@ def pull_presentation(data, project):
     other = pitched_project(pull["project"], project, "pr") if "project" in pull else None
     repo = github_grant(["pr"], notebook_text(other))[0]
     view = pitch_view(repo, pull["number"])
-    why = pitch_decided(repo, pull["number"], pull["head"], view) \
+    why = pitch_decided(repo, pull["number"], pull["head"], view) or pitch_conflicts(repo, pull["number"], view) \
         or pitch_unquoted(repo, pull["number"], pull["head"], view, data["decision"], other)
     if why:
         raise ValueError(why)
@@ -8212,6 +8323,13 @@ def pitch_decided(repo, number, head, data=None):
         PITCH_MERGED.format(name, when, short)
 
 
+def pitch_conflicts(repo, number, data):
+    """The line that refuses the pitch of pull request `number` of `repo` while gh's answer `data` (pitch_view) shows it in
+    conflict with the branch it goes into; None when it does not, and while GitHub has not worked it out yet."""
+    return PITCH_CONFLICTS.format(repo, number, data.get("baseRefName") or "main") \
+        if data.get("mergeable") == "CONFLICTING" else None
+
+
 def pitched_project(where, own, key):
     """The ledger root of the DDL project the directory `where` lies in, for a pitch of its proposal or pull request
     (`key`: card or pr, whose `project` names it) prepared in the project whose key is `own`; None when that is this
@@ -8317,11 +8435,12 @@ def visibility_fits(repo, found, text):
         and str(github_section(text)[0]).casefold() == repo.casefold()
 
 
-# What makes a repository one a Turn, a Watch and their pull requests may use, by what gh said of it: a command the
-# person runs, or another repository for the usual lines (`turn contract --repository`).
+# What makes a repository one a Turn, a Watch and their pull requests may use, by what gh said of it: another repository
+# for the usual lines, or this one made private at the person's choice (`turn contract --repository`).
 NOT_PRIVATE = {
-    "seen": "Make it private (`gh repo edit {} --visibility private --accept-visibility-change-consequences`), or name "
-            "another one (`ddl_gate.py turn contract --repository <owner>/<repo>`).",
+    "seen": "Ask which: another private one (`ddl_gate.py turn contract --repository <owner>/<repo>`), or {} itself, "
+            "which you make private with gh only when the principal chooses that in a question saying that GitHub then "
+            "erases its stars and watchers for good.",
     "unread": "If it does not exist yet, make it (`gh repo create {} --private --source . --remote origin`); else check "
               "its name and that `gh auth status` is signed in.",
     "seen by an owner": "Its organization lets no member change that, so only an owner of it can make {} private "
@@ -8529,6 +8648,44 @@ def review_epoch(record):
     asked question and not its preparation, so only resume, compaction, fork and clear end it; any other, every
     prompt too. The answer itself must still be the latest human input (native_git_choice)."""
     return ".session-epoch" if record.get("queue") is True else ".git-epoch"
+
+
+def pitch_stands(record):
+    """True when the prepared report `record` pitches something from the queue (a finished pull request, a proposal) with
+    no confirmations, its grant has not expired, and the commit it pitches is still the tip of a branch of a remote, as
+    the clone it lies in last saw it. Such a question is bound to its number and that commit, so neither a prompt nor a
+    compaction, a resume, a fork or a clear makes it old: it waits until it is asked (ask_due), and is asked
+    as it stands. False where that cannot be read, and the question is prepared again."""
+    mark = pitch_mark(record)
+    if record.get("queue") is not True or not mark or record.get("confirm"):
+        return False
+    root = mark.get("project") or record.get("root")
+    if not isinstance(root, str) or not root:
+        return False
+    if record.get("grant"):
+        try:
+            validated_grant(record["grant"], time.time())
+        except ValueError:
+            return False
+    return bool((git_text(root, "for-each-ref", "--points-at", mark["head"], "--format=%(refname)", "refs/remotes",
+                          optional=True) or "").strip())
+
+
+def counts_from(runtime, payload, ident, record, worded=None):
+    """The moment the epoch is held against for the answer to the question `ident` (kind, hex) of the report `record`: when
+    it was prepared; for a pitch that waited in the queue, when its question went on the screen, by the conversation's
+    record (heard_question, or `worded`, words_answer's), so that what came before it takes nothing from the answer. That
+    its commit stood was asked then (waits_unmoved): a branch that moved since takes nothing from it either. Without that
+    time it is the preparation's."""
+    if record.get("queue") is not True or not pitch_mark(record) or record.get("confirm"):
+        return record["createdAt"]
+    if worded:
+        asked = worded.get("asked")
+    else:
+        found = heard_question(runtime, payload.get("transcript_path"))
+        asked = iso_seconds(found[2]) if found and tuple(ident) in [
+            question_id(text) for text in question_texts(runtime, found[1]) if text] else None
+    return record["createdAt"] if asked is None else max(asked, record["createdAt"])
 
 
 def epoch_after(session_id, seconds):
@@ -8885,9 +9042,10 @@ def approved_report(runtime, payload, ident=None, with_answer=False, worded=None
         raise ValueError("the answer is none of those the pitch gives.")
     if not pitched and answer != record["options"][0]["label"]:
         raise ValueError("the selected option does not approve the plan.")
-    if predates_epoch(session, record["createdAt"], answered_at=answered_at) \
+    since = counts_from(runtime, payload, ident, record, worded)
+    if predates_epoch(session, since, answered_at=answered_at) \
             and not (alone and epoch_after(session, answered_at)) \
-            and not answered_last(runtime, payload, ident, record["createdAt"]):
+            and not answered_last(runtime, payload, ident, since):
         raise ValueError("the report predates the latest human message, resume or compaction.")
     if alone and predates_epoch(session, record["createdAt"], ".session-epoch", answered_at):
         raise ValueError("the report predates the latest resume or compaction.")
@@ -10534,8 +10692,13 @@ WAYS_TEXT = (
     "- After a build and after each correction, run what was made as its user does (a page with no browser at hand: its "
     "script, on the real data, with a stand-in for what the browser gives); tests alone do not show that it works. "
     "Report what it showed and what could not be run.")
-START_TEXTS = (LOOP_TEXT, WAYS_TEXT)
-OPENING_SOURCES = ("startup", "clear", "compact")  # after `resume` and `fork` the context still has it
+# The rule against handing the principal work of their hands, one of each template's constraints: a project whose
+# instruction file came from an older template hears it at a start, for no later text comes before the first stopped step.
+HAND_TEXT = ("+++NEVER: Hand the principal an edit or a command to type, also where a step is stopped or the host advises it "
+             "(the protocol\u2019s Approval operation)")
+START_TEXTS = (LOOP_TEXT, WAYS_TEXT, HAND_TEXT)
+OPENING_SOURCES = ("startup", "clear", "compact")  # after `resume` and `fork` the context still has it,
+HAND_SOURCES = ("resume", "fork")  # but for HAND_TEXT, which a conversation of before this rule never heard
 # `status`'s two Turn lines (turn_status), which doctor reads by their shape: the notebook's Turn contract, and which
 # hosts' instruction files carry the guidance Turn line, found by its stable part (TURN_GUIDANCE, hosts/*/guidance.md):
 # the template's, its text of before, or the line before the Turn opened only by its command, each of which a project's
@@ -11188,7 +11351,17 @@ def ledger_directory(root):
 _unwritten = []  # the kinds of the lines this process could not write: a host's sandbox may close the ledger to it
 CODE_OF_ANOTHER = ("keep", "validate", "context", "report")  # RUN_WORDS whose exit code is a check's or a reading's
 UNWRITTEN = ("DDL {}: this shell could not write to the project's record, so what this call says it did is not in it ({}): "
-             "look whether it took effect, and if not, send the same call again, alone.")
+             "look whether it took effect, and if not, send the same call again, alone.{}")
+
+
+def closed_in_tree():
+    """The next step for a Claude Code conversation in a linked work tree whose shell may not write the ledger. One that
+    moved there with EnterWorktree while sandbox settings were on keeps them after they are taken out (2.1.358), until it
+    leaves; a conversation begun since has none."""
+    if not os.environ.get("CLAUDECODE") or not linked_tree(os.getcwd()):
+        return ""
+    return (" If this conversation came into the work tree with EnterWorktree, Claude Code may keep the sandbox of that moment: "
+            "call ExitWorktree with action keep, do not enter again, and go on from the main tree with `cd <the work tree> &&`.")
 
 
 def ledger_event(root, runtime, session, kind, ts=None, nulls=(), **fields):
@@ -11283,7 +11456,8 @@ LIVE_LINE = "Live conversations: {}"  # SessionStart's line, the words `conversa
 LIVE_MOST = 3  # conversations a live line names; the others it counts (`+2`, `ほか2件`)
 LIVE_MARKS = ('"kind":"owner"', '"kind":"reopen"', '"kind":"watch"', '"kind":"watch-closed"', '"kind":"session-start"',
               '"id":"' + DRAFT_ID + '"', '"kind":"closed"', '"kind":"turn"', '"kind":"card"', '"kind":"again"',
-              '"status":"running"', '"kind":"let-go"')  # from closed on: what card_history reads; let-go: card_owners
+              '"status":"running"', '"kind":"let-go"',  # from closed on: what card_history reads; let-go: card_owners
+              '"kind":"rules-read"')  # start_versions
 # `担当:` also begins ordinary lines (`担当: 田中`, `担当: Turn（夜の確認）`), so it is a holder line only before one of
 # LIVE_KINDS with the `·` of its form after it.
 HOLDER_LINE = _Pattern("HOLDER_LINE", r"[ \t]*(?!担当[ \t]*[:：](?![ \t]*(?:Turn|Watch|Stage|Draft)[ \t]*·))"
@@ -15258,6 +15432,17 @@ def record_triage(root, run, version, head, report, finding, confirmed, ordinary
     return reviewed_head(root, run, head, work)
 
 
+# What stops a confirmed resource's jobs, gives them back or reads them: the whole command, by its exact words. It asks no
+# confirmation of its own while an answered one or a mandate names the resource, however often it runs, and nothing the
+# principal says later takes that back; words that say to stop (STOP_WORDS) stop the reading, never the giving back.
+JOB = r"[0-9]+(?:\[[0-9]*\])?(?:\.[A-Za-z0-9][A-Za-z0-9.-]*)?"
+STANDING = (("stops", _Pattern("STANDING_STOPS", r"qdel(?: " + JOB + r"){1,32}")),
+            ("reads", _Pattern("STANDING_READS", r"qstat(?: (?:-[A-Za-z0-9]+|" + JOB + r"|[A-Za-z][A-Za-z0-9_.-]*)){0,32}")))
+STOP_WORDS = _Pattern("STOP_WORDS", r"(?i)[止や]めて(?!い[るたな]|ある|は|も|ほしくな|欲しくな|おかな)|"
+                                    r"中止(?!し(?:な[いく]|ませ|た|まし|て(?:い[るたな]|は|も|ほしくな|欲しくな))|せず|は|に(?:し?な|は)|の|され)|"
+                                    r"(?:^|[\n.,;:!?])\W*(?:(?:please|now|then|ok)\W+)*(?:stop|cancel)\b(?!\s+hook)")
+READING_STOPPED = ("the principal said to stop after they confirmed {}, or said something its conversation's record does "
+                   "not show yet: nothing is read. Give the job back with `qdel <job>` when that is what they meant.")
 CONFIRMATION_CANCELLED = "the principal said something after they confirmed {}, which cancels it; ask it again."
 
 
@@ -15273,11 +15458,71 @@ def confirmation_cancelled(record):
     if said_after(runtime, path, record["id"]) is not False:
         return True
     times = (iso_seconds(entry.get("timestamp")) for entry, _ in record_rows(runtime, path, {"lines": 0, "parsed": 0}))
-    written = max(next((at for at in times if at is not None), 0), iso_seconds(record.get("approvedAt")) or 0)
+    return unwritten_prompt(record, max(next((at for at in times if at is not None), 0),
+                                        iso_seconds(record.get("approvedAt")) or 0))
+
+
+def unwritten_prompt(record, written):
+    """Whether the ledger holds a line the principal typed in the conversation of the confirmation `record` later than
+    `written` (seconds), where that conversation's own record ends."""
     return any(event.get("kind") == "prompt" and event.get("rule") is None and not event.get("reply")
-               and (event.get("host"), event.get("session")) == (runtime, record.get("session"))
+               and (event.get("host"), event.get("session")) == (record.get("host"), record.get("session"))
                and (iso_seconds(event.get("ts")) or 0) > written
                for event in ledger_rows(record.get("askedIn") or record.get("root"), ('"kind":"prompt"',)))
+
+
+def standing_operation(words):
+    """`stops` for the command `words` that gives a queue's jobs back, `reads` for one that reads their state
+    (STANDING), and None for any other: a job put in, held or let go again (qsub, qhold, qrls), a script, an option of
+    qdel's, and one with anything beside it, since each word holds only the letters of a job or of an option."""
+    text = " ".join(words)
+    return next((what for what, form in STANDING if form.fullmatch(text)), None)
+
+
+def standing_confirmation(project_root, resource, session=None):
+    """The newest confirmation the principal answered in the project at `project_root` that names `resource`, its items
+    used or not, or None; one of the conversation `session` goes before any other's, since its work is what is told to stop. What they said since takes no part here: `confirmation_stopped` says what it stops."""
+    key = project_key(os.path.realpath(project_root)) if project_root else None
+    try:
+        names = os.listdir(os.path.dirname(confirmation_file(key, "R-"))) if key else []
+    except OSError:
+        return None
+    records = [read_confirmation(confirmation_file(key, name[:-len(".json")]), name[:-len(".json")])
+               for name in names if name.endswith(".json")]
+    return max((record for record in records if record and record.get("projectKey") == key
+                and any(item.get("resource") == resource for item in record["items"])),
+               key=lambda record: (bool(session) and record.get("session") == session,
+                                   iso_seconds(record.get("approvedAt")) or 0), default=None)
+
+
+def confirmation_stopped(record):
+    """Whether the principal told the reading of what the confirmation `record` runs to stop: a line of theirs since
+    the answer, in the conversation that asked, holds STOP_WORDS. True also when that conversation's record no longer
+    shows the answer, or does not show yet a line the ledger has (prompt_note). An older gate's record names no
+    conversation and stands."""
+    path, runtime = record.get("transcript"), record.get("host")
+    if not isinstance(path, str):
+        return False
+    ident, said, closed, written = tuple(record["id"].split("-")), [], {}, 0
+    try:
+        for place, (what, value, at) in enumerate(screen_events(runtime, path)):  # from the last back
+            written = max(written, at or 0)
+            if what == "typed":
+                said.append((place, value[0], at))
+            elif what == "answered":
+                closed[value["call"]] = place, at, value.get("fields") or value["text"]
+            elif what == "question" and value["call"] in closed:
+                answer, answered, given = closed[value["call"]]
+                if ident in [question_id(text) for text in question_texts(runtime, value["request"]) if text]:
+                    return any(STOP_WORDS.search(text) and spoken < answer and (None in (at, answered) or at >= answered)
+                               for spoken, text, at in said) or unwritten_prompt(
+                                   record, max(written, iso_seconds(record.get("approvedAt")) or 0))
+                if given is not None and worded_fields(runtime, value["request"], given):  # words, not an option
+                    said += [(answer, str(text), answered) for text in (
+                        given.values() if isinstance(given, dict) else [given])]
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        pass
+    return True
 
 
 def confirmation_items(project_root, report_id, resource):
@@ -18310,6 +18555,25 @@ def validation_commands(project, root):
     return {command for _, command, _, _ in validation_entries(lines) if command}
 
 
+# A check's comment line in a `## Validation` block, and one that begins as the heading of a check with a number does
+# (`# V28`): not one whose number has an apostrophe behind it, which is a sentence's (`# V101's fixtures`).
+CHECK_LINE = _Pattern("CHECK_LINE", r"#\s*V\S")
+CHECK_NUMBER = _Pattern("CHECK_NUMBER", r"#\s*V(\d+)(?![\d'\u2019])")
+HEADING_PROBLEM = ("notebook: the heading of a check at line {} cannot be read: `{}`; a heading is `# V{} <scopes>`, with a "
+                   "space after the number ({})")
+
+
+def heading_problems(lines, name):
+    """A line for each check of the `## Validation` code blocks of the notebook `lines`, shown as `name`, whose heading
+    begins as one with a number does (CHECK_NUMBER) and whose ID is none `validate` can be given (VALIDATE_ID): the
+    space behind the number is missing (`# V28core, docs: …`), and the check would run under a name nobody can call.
+    `validate` refuses with these lines and `context --check` prints them. A comment without a command of its own is
+    no check, so one that only mentions a check in a sentence is none of them."""
+    return [HEADING_PROBLEM.format(number, shown(line, 80), "".join(str(int(digit)) for digit in found[1]), shown(name))
+            for number, line, (ident, command, _, _) in headed_entries(lines) if command
+            for found in [CHECK_NUMBER.match(line)] if found and not VALIDATE_ID.fullmatch(ident)]
+
+
 def check_comment(line):
     """(ID, scopes' text) of a check's comment line in a `## Validation` block: the ID is the first word after `#`
     (VALIDATION_ID), the scopes the rest of the text up to the first colon; when the ID stands alone before the colon
@@ -18325,14 +18589,19 @@ def validation_entries(lines):
     scopes (a tuple of names, split on commas) are the comment's (check_comment); `entry` is (its text, its expected
     value): the lines from its comment up to the next `# V…` comment or the block's end (command_lines), and the
     value of its first EXPECTED_LINE, stripped (None without one)."""
+    return [entry for _, _, entry in headed_entries(lines)]
+
+
+def headed_entries(lines):
+    """(the number of its comment line, counted from 1, that line, stripped, the entry) of each of validation_entries."""
     entries, section, block, current, text = [], False, False, None, None
 
     def flush():
         if current is not None:
-            ident, scopes = current[0]
-            entries.append((ident, command_lines("\n".join(current[1:])),
+            at, (ident, scopes) = current[0]
+            entries.append((at, ident, command_lines("\n".join(current[1:])),
                             tuple(name.strip() for name in scopes.split(",") if name.strip()), text))
-    for line in lines:
+    for number, line in enumerate(lines, 1):
         if not block and line.startswith("## "):
             section = line.strip() == "## Validation"
         elif section and line.lstrip().startswith("```"):
@@ -18342,15 +18611,15 @@ def validation_entries(lines):
         elif section and block:
             if line.lstrip().startswith("#"):
                 flush()
-                current = [check_comment(line)] if re.match(r"#\s*V\S", line.lstrip()) else None
+                current = [(number, check_comment(line))] if CHECK_LINE.match(line.lstrip()) else None
                 text = [] if current is not None else text  # the entry's text runs on past its command
             elif current is not None:
                 current.append(line)
             if text is not None:
                 text.append(line)
-    return [(ident, command, scopes, (command_lines("\n".join(text)), next(
-        (found[1].strip() for found in (EXPECTED_LINE.match(line.lstrip()) for line in text) if found), None)))
-            for ident, command, scopes, text in entries]
+    return [(at, lines[at - 1].strip(), (ident, command, scopes, (command_lines("\n".join(text)), next(
+        (found[1].strip() for found in (EXPECTED_LINE.match(line.lstrip()) for line in text) if found), None))))
+            for at, ident, command, scopes, text in entries]
 
 
 def notebook_checks(lines):
@@ -19297,8 +19566,8 @@ def ssh_machine(machine, grants, resources):
     resource; outside-grant for a machine no grant covers so.
 
     With a table, the ssh alias must be the `reach = ssh:<alias>` of a granted compute resource; a resource's name is
-    accepted only where it equals that alias. A resource with `confirm` is never covered: the host's confirmation
-    shows the command."""
+    accepted only where it equals that alias. A resource with `confirm` is never covered: the host's confirmation shows
+    each command, and what stops or reads its jobs goes through `remote`, which knows whose jobs they are."""
     table, problem = resources()
     granted = {name for record in grants for name in record["grant"]["machines"]}
     outside = OUTSIDE_MACHINE.format(machine, ", ".join(record["id"] for record in grants))
@@ -19309,9 +19578,10 @@ def ssh_machine(machine, grants, resources):
     held = [name for name, entry in table.items() if entry.get("reach") == "ssh:" + machine]
     entry = table.get(machine)
     shared = [other for other in table.values() if entry is not None and other.get("reach") == entry.get("reach")]
+    named = any(name in granted and "compute" in table[name]["roles"] for name in held)
     if any("confirm" in table[name] for name in held) or any("confirm" in other for other in shared):
         return "each-run", None  # a resource that asks each run, by its alias or its name, or one that shares its reach
-    if any(name in granted and "compute" in table[name]["roles"] for name in held):
+    if named:
         return "covered", None
     if entry is not None and str(entry.get("reach")).startswith("codex:"):
         return "not-compute", for_host(SERVICE_BY_SSH).format(machine)
@@ -19658,14 +19928,15 @@ def kept_exit(command):
     return None
 
 
-def remote_resource(word, name, grants, resources):
+def remote_resource(word, name, grants, resources, standing=False):
     """(resource, None) of the resource of `remote`, `measure` or `service` against the grants that cover it and the
     resource table, read once by `resources()` (read_resource_table's (table, problem)): unreadable for a table that
     cannot be read (it covers nothing); outside-grant when no grant names the resource and hands over `code`;
     covered for a granted machine without a table, which is its own ssh alias, and no-table for a service then (no
     service exists without one); not-compute for a resource the table does not hold as a compute resource that takes
     `code`, reached by ssh for the first two and by codex for `service`; each-run when it, or a resource that shares
-    its reach, asks each run (`confirm`); covered otherwise."""
+    its reach, asks each run (`confirm`), but for what stops or reads its jobs (`standing`: standing_operation, alone in its call);
+    covered otherwise."""
     table, problem = resources()
     if problem:
         return "unreadable", None
@@ -19677,7 +19948,7 @@ def remote_resource(word, name, grants, resources):
     if entry is None or "compute" not in entry["roles"] or "code" not in entry.get("data", []):
         return "not-compute", None
     reach = str(entry.get("reach"))
-    if any("confirm" in other for other in table.values() if other.get("reach") == reach):
+    if not standing and any("confirm" in other for other in table.values() if other.get("reach") == reach):
         return "each-run", None  # the resource itself, or one that the same alias or plugin reaches, asks each run
     return ("covered" if reach.startswith("codex:" if word == "service" else "ssh:") else "not-compute"), None
 
@@ -21033,8 +21304,8 @@ def pr_call(words, pulls, child, resolved, place, plain=True, text=None, caller=
     `gh pr create` names its branch as `--head card/<issue>-<slug>` (PR_BRANCH) and no target; edit, ready, close and reopen
     take one target, view, diff and checks at most one, list none, each a number or a `card/` branch; `--base` once at most.
     An edit with `--base` moves the pull request onto the repository's default branch alone (repo_default); a create
-    with `--base` names that branch, known here, or a `card/` branch, building on that branch's pull request, two levels
-    at most (pull_stack). A close is then read against the
+    with `--base` names that branch, known here, or a `card/` branch, building on that branch's open pull request, at any
+    height (pull_stack). A close is then read against the
     pull request as gh reports it now (pull_close: a finished one leaves the list by the person's answer, given to
     `caller`, the conversation (runtime, session) that calls, or by what its `--comment` names; `--delete-branch` never
     deletes a branch that is no `card/` one or that another open pull request targets), and so is a reopen
@@ -21158,7 +21429,8 @@ def pull_close(text, repo, target, delete, comment, place, caller, names):
     is a draft, or a proposal's draft made ready since (readied_proposal), as an older version left them, which asks
     nothing; the person's latest answer to it at its current head, for `caller` (runtime, session), is Don't approve or an
     older version's Pass (pull_answer); or its `comment` names what stands in its place, or the stopped Card under it
-    (closing_named). Else PR_UNCLOSED. `--delete-branch` (`delete`) deletes its branch too, a `card/` one that no other
+    (closing_named), or, from the conversation that holds its Card (holds_pull), says what is to be fixed (REWORK_NAMED):
+    it opens again with the fix. Else PR_UNCLOSED. `--delete-branch` (`delete`) deletes its branch too, a `card/` one that no other
     open pull request targets (built_on, asked last), and only what the default branch holds or the answer gave up: after
     that Pass, or after Don't approve once its Card is closed (PR_BRANCH_KEPT). `text` is the call."""
     view, said = pull_view(repo, target), shown(text, 80)
@@ -21171,7 +21443,8 @@ def pull_close(text, repo, target, delete, comment, place, caller, names):
     answer = None if entered or not caller else pull_answer(place.project, caller[0], caller[1], repo, head, number)
     action = answer and answer["action"]
     if not entered and not view["draft"] and action not in ("decline", "delete"):
-        fault = closing_named(root, repo, view, comment)
+        fault = None if caller and REWORK_NAMED.fullmatch(comment) and holds_pull(
+            place.project, caller[0], caller[1], number, head, {}) else closing_named(root, repo, view, comment)
         left = fault is not None and readied_proposal(place, repo, number, view["files"])
         if left is None:
             return PR_UNREAD.format(said, names, "GitHub did not list its events")
@@ -21402,23 +21675,19 @@ def repo_default(here, repo):
 
 def pull_stack(repo, branch, default):
     """(why, its step in PR_STACK_STEP) a pull request of `repo` may not be built on `branch` (a `card/` branch other than
-    the default one), or None when it may: that branch's own open pull request targets the default branch `default`
-    (open_pulls), so the new one sits two levels up at most, and shows its own change alone. Refused, saying so, when the
-    default branch is not known here, when gh cannot list the branch's pull request, while it has none open (a finished
-    pull request built on work still going on would wait on the list for it), or when that one sits on another branch."""
+    the default one), or None when it may: that branch has an open pull request of its own (open_pulls), on the default
+    branch `default` or on another Card's, at any height, so the new one shows its own change alone and work never stops
+    for an answer to the ones below. Refused, saying so, when the default branch is not known here, when gh cannot list
+    the branch's pull request, or while it has none open (a finished pull request built on work still going on would
+    wait on the list for it)."""
     if not default:
-        return "whether {} sits on another pull request is not known: the default branch of {} is not known here " \
+        return "whether {} may be built on is not known: the default branch of {} is not known here " \
                "(no fetched remote of it)".format(branch, repo), "leave"
     found = open_pulls(repo, "head", branch)
     if isinstance(found, str):
-        return "whether {} sits on another pull request could not be checked ({}); stack at most two " \
-               "levels".format(branch, found), "again"
+        return "whether {} has an open pull request could not be checked ({})".format(branch, found), "again"
     if not found:
         return "{} has no open pull request yet".format(branch), "unopened"
-    above = [entry for entry in found if entry["baseRefName"] != default]
-    if above:
-        return "#{} of {} already sits on another pull request, on {}: stack at most two levels".format(
-            above[0]["number"], branch, shown(above[0]["baseRefName"], 80)), "wait"
     return None
 
 
@@ -21545,7 +21814,8 @@ def pull_merge(runtime, payload, project, note):
     request open at that head (decided_pull), else it stops in one line (PR_DECIDED_ELSEWHERE). An answer just given
     is recorded first (observe_first), so that the call that acts on it passes. Without such an answer, under a grant
     with `pr` that reaches the conversation, the lead merges unasked what unasked_merge allows; else the form is refused
-    there, saying what is missing (PR_UNMERGED), or, where the
+    there, saying what is missing (PR_UNMERGED; PR_UNHELD where the answer Approve was given in another conversation and
+    this one does not hold the Card), or, where the
     answer stands in another project, the call that merges there (merge_elsewhere), and left to the
     host without such a grant. A merge that would pass and deletes its branch (`--delete-branch`) is refused while
     another open pull request targets that branch, or while gh cannot tell (built_on); one that would pass waits while
@@ -21611,6 +21881,12 @@ def pull_merge(runtime, payload, project, note):
         elsewhere = merge_elsewhere(runtime, payload, project, form(facts), pulls(facts))
         if elsewhere:
             return refused(note, "grant-pr", pulls(facts), elsewhere)
+        given = pull_answer(project, runtime, payload.get("session_id"), repo, head, number, anyone=True)
+        if given and given["action"] == "merge":  # approved, in a conversation this one is not
+            card = pull_request_card(ledger_root(project), number, head)
+            return refused(note, "grant-pr", pulls(facts), PR_UNHELD.format(
+                shown(text, 80), ", ".join(record["id"] for record in pulls(facts)), "{} #{}".format(repo, number),
+                head[:SHORT_SHA_LENGTH], given["report"], "Card #{}".format(card) if card else "its Card"))
         said = answer(facts)
         why = said.get("notCarried") if isinstance(said, dict) else None
         if why:  # the principal's Approve to an earlier head does not carry: its pitch is asked again (counted)
@@ -23606,11 +23882,11 @@ def ssh_reach(form, grants, resources):
     """(ssh-reach, what) of `ssh <machine> <command>` (ssh_form's `form`) under the active grants, the resource table
     read once by `resources()` (ssh_machine): outside, with the refusal, for a machine no grant covers in a way the
     table allows; exit, with the word, for a remote command that names an exit (remote_exit); host for a resource
-    that asks each run or a table that cannot be read; covered otherwise. SSH_REACH_TABLE over what ssh_machine and
-    remote_exit read."""
+    that asks each run or a table that cannot be read; covered otherwise. SSH_REACH_TABLE over what ssh_machine and remote_exit read."""
     machine, remote = form
-    facts = Facts(None, None, None, None, readers={"resource": lambda f: ssh_machine(machine, grants, resources),
-                                                   "exit-behind": lambda f: remote_exit(remote)})
+    facts = Facts(None, None, None, None, readers={
+        "resource": lambda f: ssh_machine(machine, grants, resources),
+        "exit-behind": lambda f: remote_exit(remote)})
     said = table_row(facts, SSH_REACH_TABLE)[2]
     return said, facts.answer("resource") if said == "outside" else facts.answer("exit-behind") if said == "exit" \
         else None
@@ -23644,7 +23920,9 @@ def remote_reach(use, grants, masked, parts, ends, k, resources, resolved, place
         "exit-behind": lambda f: remote_exit(use[2]),
         "remote-grant": lambda f: remote_grant(use, grants),
         "remote-input": lambda f: remote_input(masked, parts, ends, k),
-        "resource": lambda f: remote_resource(use[0], use[1], f.answer("remote-grant")[0], resources),
+        "resource": lambda f: remote_resource(
+            use[0], use[1], f.answer("remote-grant")[0], resources, use[0] == "remote" and standing_operation(
+                use[2]) is not None and sum(1 for raw_segment in parts[0] if raw_segment.strip()) == 1),
         "handed": lambda f: handed_files(use, resolved, place)})
     said = table_row(facts, REMOTE_REACH_TABLE)[2]
     return said, facts.answer("exit-behind") if said == "exit" else facts.answer("remote-grant")[1] \
@@ -23780,9 +24058,9 @@ def pending_scan(runtime, payload):
     record that waits only on a pitch the principal answered since it was prepared, in this or another conversation
     (pitch_answered), is open: the answer belongs to the Card or the pull request and reaches its holder. A
     marker over a record that shows no wait, or none that can be read, holds nothing once the pitches it names are
-    answered (marked_pitch_answered). For a call that acts only apart from the items every waiting question holds, the
-    record is open too (apart_from_holds), and after reports that ask nothing for a Git step a mandate's work begins
-    with (begun_step)."""
+    answered (marked_pitch_answered). For a call that acts only apart from the items every waiting question holds, or
+    that beside pitched pull requests alone touches nothing they are about, the record is open too (apart_from_holds),
+    and after reports that ask nothing for a Git step a mandate's work begins with (begun_step)."""
     state, pending = record_scan(runtime, payload)
     if state is True and pitch_answered(runtime, payload):
         return False, None
@@ -24023,17 +24301,21 @@ NOTICE_DENIES = _Pattern("NOTICE_DENIES", r"(?i)\b(?:nothing|none|no)\b[^.;:!\n]
                          r"|(?:(?:教え|決め|答え)て|選んで|(?:判断|承認|決定|回答|返事|許可|指示|確認)して|(?:判断|承認|決定|回答|返事|許可|指示|確認)"
                          r"(?:を)?|お願い(?=する))(?:いただく|頂く|もらう|ほしい|欲しい|する)[^。、，．:：\s]{0,10}?(?:は|が|も)?"
                          r"(?:ありません|無い|ない|無し|なし|いません)(?!か)")
+# A pull request named as waiting: `PR #610は、あなたの承認を待つだけになりました`, `PR #12 waits for your approval`. The
+# principal's list asks for that approval, and the report says only where it stands.
+NOTICE_LISTED = _Pattern("NOTICE_LISTED", r"(?i)\b(?:PR|pull request) ?#[1-9][0-9]{0,8}(?![0-9])[^。.!?！？\n]{0,120}?(?:(?:判断|承認|回答|返事)(?:を|が)?"
+                         r"待(?:って|つ|ち)|\b(?:awaits?|waits? for|waiting for|pending) your\b)")
 
 
 def asks_nothing(report):
     """True for the text of a +++DDL_REPORT (report_texts) that says it asks nothing, its addresses and code spans left
     out: it begins `Outcome:` (`結果:`), each `Choices:` (`選択肢:`) line of it, one at least, says none (`無し`), and it
     holds no `Decision:`, no question and no request to decide (NOTICE_ASKS) but where its words deny one
-    (NOTICE_DENIES). Any other is a report that asks: what a text means is not guessed at."""
+    (NOTICE_DENIES) or tell of a named pull request that waits (NOTICE_LISTED). Any other is a report that asks: what a text means is not guessed at."""
     report = re.sub(r"`[^`]*`|https?://[!-~]+", " ", report)
     choices = NOTICE_CHOICES.findall(report)
     return bool(NOTICE_OPENS.match(report)) and bool(choices) and all(choices) \
-        and not NOTICE_ASKS.search(NOTICE_DENIES.sub(" ", report))
+        and not NOTICE_ASKS.search(NOTICE_LISTED.sub(" ", NOTICE_DENIES.sub(" ", report)))
 
 
 def waits_on_notices(runtime, payload):
@@ -24175,15 +24457,16 @@ def held_scope(runtime, payload, project):
     the two keep their Cards in one repository (share_cards), the Cards it closes or those of the items it holds
     (held_cards), beside what this project's own questions in the same call hold. `push` is true when any is a queued
     Git review, asked and waiting. An item hold alongside it contributes its owner globs while the Exit gate keeps other
-    in-grant work open. Reports that ask nothing (waits_on_notices) hold no item, and `notice` says so. None for a total
-    stop (a question without `holds` that is no such pitch, any other Git review, any other +++DDL_REPORT, a STOP only
-    the marker shows)."""
+    in-grant work open. `pulls` is true when each question pitches a
+    finished pull request at a commit. Reports that ask nothing (waits_on_notices) hold no item,
+    and `notice` says so. None for a total stop (a question without `holds` that is no such pitch, any other Git review,
+    any other +++DDL_REPORT, a STOP only the marker shows)."""
     path = payload.get("transcript_path")
     if not isinstance(path, str) or not path:
         return None
     signals = pending_signals(runtime, path)  # None also when only the marker shows the STOP
     if not signals:  # a report that asks nothing holds nothing: what an open record allows goes on, and nothing else
-        return {"ids": [], "globs": [], "cards": [], "names": [], "push": True, "notice": True} \
+        return {"ids": [], "globs": [], "cards": [], "names": [], "pulls": False, "push": True, "notice": True} \
             if waits_on_notices(runtime, payload) else None
     root, held, reports = ledger_root(project), {}, []
     try:
@@ -24226,11 +24509,13 @@ def held_scope(runtime, payload, project):
             called += held_names(items, names)
         places = [path for other in others for path in places_of(other, root)]
         called += ["the files of the project at {}".format(other) for other in others]
+        marks = [mark for mark in map(pitch_mark, reports) if mark and pitch_kind(mark) == "build"]
+        pulls = sum(bool(mark.get("number") and mark.get("head")) for mark in marks) == len(signals)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return None
     return {"ids": ["-".join(ident) for ident in sorted(signals)], "globs": sorted(globs),
             "cards": sorted(card for card in cards if type(card) is int), "names": unique(called), "places": places,
-            "push": any(kind == "G" for kind, _ in signals)}
+            "pulls": pulls, "push": any(kind == "G" for kind, _ in signals)}
 
 
 def held_names(items, names):
@@ -25155,9 +25440,151 @@ def apart_place(path, place, root):
         path if os.path.isdir(path) else os.path.dirname(path)) and not protected_hit([path], [root])
 
 
+# A move to a folder written out plainly, which itself touches nothing there: a `cd`, and Git's and the gate's own option.
+MOVED_TO = _Pattern("MOVED_TO", r"(?:(?<![\w./-])cd|(?<=\s)-C|(?<=\s)--cwd)[ \t]+([\"']?)"
+                                r"((?!-)[^\s;&|<>()$`*?'\"\\]+)\1")
+MOVED_FIRST = _Pattern("MOVED_FIRST", r"\s*cd[ \t]+[^\s;&|]+[ \t]*(?:&&|;(?!;)|\n)")
+# The shell's ways back to where it stood before its last `cd`.
+MOVED_BACK = _Pattern("MOVED_BACK", r"\bcd[ \t]+(?:--[ \t]+)?[\"']?-(?![\w-])|OLDPWD|~-|\bpopd\b")
+
+
+def clear_of_pulls(runtime, payload, project, globs, trees, cards):
+    """True for a call beside questions that each pitch a finished pull request at a commit (held_scope's
+    `pulls`) when it does not touch what they are about: the owner globs `globs`, the work trees `trees` and the Cards
+    `cards` (held_owners). The answer binds that commit, and the merge has its own guard (answered_merge), so the gate need
+    not read every place the call writes, as call_apart does beside any other question. A call touches it when it is
+      an edit of a held path;
+      a command that names one, or a directory above one, in any word of its text or in a script saved in a temporary
+      place that it names (holds_named, and each word from every folder it moves to: MOVED_TO);
+      a command that begins in a held work tree, but for one whose first segment is a plain `cd` to an existing folder
+      that is not held, with no way back (MOVED_FIRST, MOVED_BACK);
+      a change of a held Card (held_card_call), or the preparation of another question (prepares).
+    An exit waits beside them as beside any question (names_exit, also in such a script), and so does a call that asks to
+    leave the sandbox. What a mandate lets go unasked goes on: the push of a free Card's branch by this (card_push_call),
+    a call on such a Card or its pull request as the hold lets it (held_answer)."""
+    root = ledger_root(project)
+    place = Place(project, project_root(project))
+    specs, edit = owner_specs(root, globs, place), edit_targets(runtime, payload)
+    cwd, command = os.path.realpath(call_cwd(payload)), shell_command(payload.get("tool_input"))
+
+    def held(path):
+        return held_or_above(path, specs, trees, place)
+
+    if edit:
+        return bool(edit[0]) and not any(held(os.path.realpath(os.path.join(cwd, path))) for path in edit[0])
+    if not isinstance(command, str) or prepares(command) or escalated(payload):
+        return False
+    first = MOVED_FIRST.match(command) and MOVED_TO.match(command.lstrip())
+    begun = os.path.realpath(os.path.join(cwd, os.path.expanduser(first[2]))) if first else cwd
+    places = [begun if os.path.isdir(begun) and not MOVED_BACK.search(command) else cwd]
+
+    def moved(found):  # the folders it may lead to are read as places, no longer as words
+        there = [os.path.realpath(os.path.join(where, os.path.expanduser(found[2]))) for where in places]
+        there = [path for path in there if os.path.isdir(path)]
+        places.extend(path for path in unique(there) if path not in places)
+        return " " if there else found[0]
+
+    text = MOVED_TO.sub(moved, command)
+    if any(in_trees(path, trees, place) or held_target(path, specs, place, contains=False) for path in places):
+        return False
+    if holds_named(text, held, trees, cards, root, places) or held_card_call(payload, project, cards) \
+            or names_exit(command, places) and card_push_call(
+                project, payload, exit_grants(runtime, payload, project, ("pr",), github=True)[1]["hits"])[0] != "card-push":
+        return False
+    for word in set(re.split(r"[\s;&|<>()\"'`=,:{}]+", text)):
+        if not word.strip("/"):
+            continue
+        for path in unique(os.path.join(where, os.path.expanduser(word)) for where in places):
+            found = glob_places(path) if re.search(r"[*?\[]", word) else [os.path.realpath(path)]
+            if found is None or any(map(held, found)):
+                return False
+            for one in found if path.endswith(SCRIPT_NAMES) else ():
+                if inside(one, place.temporary) and os.path.isfile(one):
+                    saved = small_file(one, CODE_BYTES).decode("utf-8", "replace")
+                    if holds_named(saved, held, trees, cards, root, places) or sends_out(saved):
+                        return False
+    return True
+
+
+# `rsync` with its words, read as the shell reads them, and what a word that names another machine holds.
+COPIES = _Pattern("COPIES", r"(?<![\w./-])rsync(?=[ \t])((?:\\[\s\S]|\"[^\"]*\"|'[^']*'|[<>]&|&>|[^\n;&|\\\"'])*)"
+                            r"(?![\"'\\])")
+# What sends something out in code or in text the shell runs later: a network module, a network client, a publisher.
+SENDS = _Pattern("SENDS", r"\burllib\b(?!\.parse)|\burlopen\b|\brequests\.|\bhttp\.client\b|\b(?:httpx|aiohttp|smtplib"
+                          r"|ftplib|paramiko|boto3|XMLHttpRequest)\b|\bsocket\.|\bfetch\(|(?<![\w./-])(?:curl|wget|aria2c)(?=\s)"
+                          r"|(?<![\w-])(?:npm|npx|yarn|pnpm|cargo|twine|gem|docker|podman|make|just|gradle|mvn|rake)\b"
+                          r"[^\n;&|]{0,300}\b(?:publish|deploy|release|upload|push)\b")
+
+
+def names_exit(command, places):
+    """True for a shell text that may carry something off this machine, read for a call whose every place the gate need not
+    know (clear_of_pulls): the exits leaves_machine reads, but Python's inline code and `rsync` between folders of this
+    machine, which are exits there unread, are read by what they say (sends_out). `places`: the folders it may run in. A
+    text whose words cannot be read, and a program the shell builds, may."""
+    if sends_out(command) or visible_git_write(command) or starts_workers(command):
+        return True
+    text, readable = heredoc_bodies_out(command)
+    text, inner = local_copies(text), re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
+    while readable and inner.search(text):  # a substitution runs a command of its own
+        found = inner.search(text)
+        if names_exit(found[1] or found[2] or "", places):
+            return True
+        text = text[:found.start()] + "x" + text[found.end():]
+    parts = split_segments(text) if readable else None
+    for raw, masked in zip(*parts) if parts else ():
+        said = behind_shell_words(raw, masked)
+        if not said.strip() or said.lstrip().startswith("#"):
+            continue
+        try:
+            tokens = strip_redirect_tokens(shlex.split(said))
+        except ValueError:
+            return True
+        if tokens[:1] == ["["] or all(ASSIGNMENT.match(word) and "=" in word for word in tokens):
+            continue  # a test, or variables alone
+        at = command_position(tokens)
+        if at is None or re.search(r"[$`]", tokens[at]):
+            return True
+        name, args = os.path.basename(tokens[at]), tokens[at + 1:]
+        code = next((i for i, arg in enumerate(args) if re.fullmatch(r"-\w*c", arg)), None)
+        if name == "eval" or name in SHELLS and code is not None:
+            if names_exit(" ".join(args) if name == "eval" else "".join(args[code + 1:code + 2]), places):
+                return True
+        elif not (PYTHON.fullmatch(name) and code is not None) and segment_leaves(tokens, places):
+            return True
+    return not parts
+
+
+def sends_out(text):
+    """True when a text, a command or code, names an exit in any word (exit_word, SENDS), but for `rsync` between folders
+    of this machine (local_copies)."""
+    return exit_word(local_copies(text)) is not None or SENDS.search(text) is not None
+
+
+def local_copies(text):
+    """The shell text `text` with each `rsync` that names no other machine as `cp`: no word of it holds a colon, no word
+    comes from its input (`xargs`), and each variable in it is set in the text, to a value without one."""
+    def local(name, seen=()):
+        values = re.findall(r"(?<![\w$])" + name + r"=([^\s;&|]*)", text)
+        return name in ("HOME", "PWD", "TMPDIR") and not values or bool(values) and name not in seen and all(
+            plain(value, (*seen, name)) for value in values)
+
+    def plain(said, seen=()):
+        return not re.search(r":|`|\$(?![A-Za-z_{])", said) and all(
+            local(name, seen) for name in re.findall(r"\$\{?(\w+)", said))
+    return COPIES.sub(lambda found: "cp" + found[1] if plain(found[1]) and "--daemon" not in found[1]
+                      and not re.search(r"\b(?:xargs|parallel)\b", text) else found[0], text)
+
+
+def held_or_above(path, specs, trees, place):
+    """True when the resolved `path` is held (held_path) or is a directory above a held work tree."""
+    above = comparable(path, place).rstrip(os.sep) + os.sep
+    return held_path(path, specs, trees, place, {}) or any(comparable(top, place).startswith(above) for top in trees)
+
+
 def apart_from_holds(runtime, payload):
     """True when every waiting question holds named items (held_hold: items) and the call writes, but only apart from
-    them (call_apart): no such question stops it, so the record reads as open for it (pending_scan) and it is answered
+    them (call_apart), or, where each of them pitches a finished pull request, touches nothing they are about and is
+    no exit (clear_of_pulls): no such question stops it, so the record reads as open for it (pending_scan) and it is answered
     as if none waited. False for a call that only reads, one the hold itself lets go on (held_answer, whose allow names
     the question), and on any error, which keeps the stop."""
     try:
@@ -25169,8 +25596,9 @@ def apart_from_holds(runtime, payload):
         if hold != "items":
             return False
         root = ledger_root(project)
-        return call_apart(runtime, payload, project, *held_owners(root, project_key(root), scope)) \
-            and held_answer(runtime, payload, project, {}) is None
+        owners = held_owners(root, project_key(root), scope)
+        return (call_apart(runtime, payload, project, *owners) or scope["pulls"] and clear_of_pulls(
+            runtime, payload, project, *owners)) and held_answer(runtime, payload, project, {}) is None
     except Exception:
         return False
 
@@ -25193,9 +25621,8 @@ def call_apart(runtime, payload, project, globs, trees, cards):
     place = Place(project, project_root(project))
     specs, edit = owner_specs(root, globs, place), edit_targets(runtime, payload)
 
-    def held(path):  # a held path, or a directory above a held work tree
-        above = comparable(path, place).rstrip(os.sep) + os.sep
-        return held_path(path, specs, trees, place, {}) or any(comparable(top, place).startswith(above) for top in trees)
+    def held(path):
+        return held_or_above(path, specs, trees, place)
 
     def temporary(path):
         return apart_place(path, place, root)
@@ -25529,11 +25956,54 @@ def question_asked(runtime, payload):
     return "with-id", {"request": request, "ident": ident}
 
 
-def prepared_before_epoch(payload, kind, record):
+def prepared_before_epoch(payload, kind, record, heard=False):
     """True when a report (`kind` R) or Git review (G) was prepared before the epoch its question must postdate: the
-    session's last prompt, resume or compaction (review_epoch for a review)."""
+    session's last prompt, resume or compaction (review_epoch for a review). A pitch that waits in the queue never is
+    while its commit has not moved, nor one the record shows asked and answered, `heard` (waits_unmoved)."""
     return predates_epoch(payload.get("session_id"), record["createdAt"],
-                          ".git-epoch" if kind == "R" else review_epoch(record))
+                          ".git-epoch" if kind == "R" else review_epoch(record)) \
+        and not (kind == "R" and waits_unmoved(record, ledger_root(session_project(payload)), heard))
+
+
+def predates_text(label, runtime):
+    """PREDATES of the question prepared under `label`, for one the queue holds with how it takes its old one's place
+    (PREDATES_QUEUED)."""
+    held = label.startswith("R-") and queued_question(label, runtime)[1]
+    return PREDATES.format(label) + (PREDATES_QUEUED.format(label) if held else "")
+
+
+def waits_unmoved(record, here, heard=False):
+    """True when the pitch of the prepared report `record` still stands (pitch_stands), the queue holds it, unanswered, as
+    the latest asking of its question (open_markers), and no screen showed it yet: one the principal saw is prepared
+    again, so that it says why it is asked again and what changed since (question_again). `here`: the ledger root of the
+    asking conversation's project. `heard`: its answer is read back from the record. A screen showed it, then, and the
+    answer stands for the commit it named, wherever the branch went since: only the queue is asked whether it is open."""
+    return any(marker["current"] == "R-" + record["id"] for marker in open_markers(record.get("projectKey")).values()) \
+        and (pitch_mark(record) is not None if heard else pitch_stands(record) and not seen_already(record, here))
+
+
+def seen_already(record, here):
+    """True when a screen showed the question of the prepared report `record` already: an `asked` line of it stands in the
+    ledger at `here`, of the project it was prepared in, or of the one it pitches for."""
+    label, mark = "R-" + record["id"], pitch_mark(record) or {}
+    return any(event.get("id") == label for root in unique([here, record.get("root"), mark.get("project")])
+               if root for event in ledger_rows(root, ('"kind":"asked"',)))
+
+
+def decided_waiting(payload, records):
+    """The line that refuses asking one of the pitches `records` that waited in the queue past the session's epoch, when
+    GitHub says it was decided meanwhile: its pull request merged or closed (pitch_decided), or its proposal's Card
+    closed. None when none was, and where GitHub cannot say. Each is asked about once, at the same time; one prepared
+    since the epoch was looked at when it was prepared."""
+    def decided(mark):
+        if "card" not in mark:
+            return pitch_decided(mark["repo"], mark["number"], mark["head"])
+        card = gh_list(("issue", "view", str(mark["card"]), "--repo", mark["repo"], "--json", "state"), shape=dict)
+        return PITCH_CARD_CLOSED.format(mark["repo"], mark["card"]) \
+            if isinstance(card, dict) and card.get("state") == "CLOSED" else None
+    marks = [pitch_mark(record) for record in records if pitch_mark(record)
+             and predates_epoch(payload.get("session_id"), record["createdAt"])]
+    return next(filter(None, at_once([lambda mark=mark: decided(mark) for mark in marks])), None)
 
 
 def preparation_stale(runtime, payload, label):
@@ -25547,7 +26017,7 @@ def preparation_stale(runtime, payload, label):
         return False
 
 
-def question_prepared(runtime, payload, request, ident):
+def question_prepared(runtime, payload, request, ident, heard=False):
     """(prepared, what) of a question asked under the ID `ident`, against the request prepared under it in this state
     directory: unchanged ({record, expected}); otherwise {reason}, the refusal's text: unknown (nothing prepared under
     it can be read), stale (prepared before the session's last epoch), unprovable (a Git review whose commit or push
@@ -25556,7 +26026,9 @@ def question_prepared(runtime, payload, request, ident):
     by a report prepared without `queue`, naming each such report: unqueued_reports; for one with a Git review among
     its questions, that a review is asked alone: batched_review), superseded (a queued Git review
     that is no longer the current open one) or settled (it asks again a queued question answered meanwhile:
-    settled_replacement; or a sample's question that a choice answered since: chosen_since)."""
+    settled_replacement; a sample's question that a choice answered since: chosen_since; or a pitch that waited and was
+    decided on GitHub: decided_waiting). `heard`: the record shows it asked and answered already, so GitHub is not
+    asked."""
     kind, prepared_id = ident
     label, review = kind + "-" + prepared_id, batched_review(runtime, request)
     if review:
@@ -25568,11 +26040,11 @@ def question_prepared(runtime, payload, request, ident):
         else:
             record, _ = load_git_review(prepared_id, runtime)
             expected = native_git_request(record)
-        stale = prepared_before_epoch(payload, kind, record)
+        stale = prepared_before_epoch(payload, kind, record, heard)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return "unknown", {"reason": NOT_PREPARED.format(label)}
     if stale:
-        return "stale", {"reason": PREDATES.format(label)}
+        return "stale", {"reason": predates_text(label, runtime)}
     if request != expected:
         unqueued = unqueued_reports(runtime, request) if kind == "R" else []
         if unqueued:
@@ -25589,6 +26061,9 @@ def question_prepared(runtime, payload, request, ident):
     chosen = chosen_since(runtime, payload, label, record)
     if chosen:
         return "settled", {"reason": SETTLED_REPLACEMENT.format(label, chosen)}
+    decided = decided_waiting(payload, [record]) if kind == "R" and not heard else None
+    if decided:
+        return "settled", {"reason": "DDL STOP: " + decided}
     return "unchanged", {"record": record, "expected": expected}
 
 
@@ -25726,7 +26201,7 @@ def epoch_spared(record, labels):
     return labels if pitch_mark(record) else labels[:-1] if record.get("kind") == "sample" else [labels[0]]
 
 
-def batch_prepared(runtime, payload, request, first):
+def batch_prepared(runtime, payload, request, first, heard=False):
     """(prepared, what) of a batch, Claude's questions in one call, `first` the label of the first: unchanged
     ({entries}: what the session keeps of each, asked_entry) when they are 2 to 4, each the unchanged question of a
     different report prepared with `queue: true`, none older than the session's epoch nor asking again a question
@@ -25736,7 +26211,7 @@ def batch_prepared(runtime, payload, request, first):
     reads them."""
     low, high = BATCH_QUESTIONS
     questions = request.get("questions") if isinstance(request, dict) else None
-    entries, review = [], batched_review(runtime, request)
+    entries, records, review = [], [], batched_review(runtime, request)
     if review:
         return "changed", {"reason": BATCH_GIT.format(review)}
     if not isinstance(request, dict) or set(request) != {"questions"} or not isinstance(questions, list) \
@@ -25750,11 +26225,11 @@ def batch_prepared(runtime, payload, request, first):
             return "changed", {"reason": BATCH_UNCHANGED.format(label)}
         try:
             record = load_report(ident[1], runtime)
-            stale = predates_epoch(payload.get("session_id"), record["createdAt"])
+            stale = prepared_before_epoch(payload, "R", record, heard)
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             return "unknown", {"reason": NOT_PREPARED.format(label)}
         if stale:
-            return "stale", {"reason": PREDATES.format(label)}
+            return "stale", {"reason": predates_text(label, runtime)}
         if record.get("queue") is not True:
             return "changed", {"reason": BATCH_UNQUEUED.format(", ".join(unqueued_reports(runtime, request)))}
         if [question] != record["nativeRequest"]["questions"]:
@@ -25762,7 +26237,9 @@ def batch_prepared(runtime, payload, request, first):
         if settled_replacement(label, record):
             return "settled", {"reason": SETTLED_REPLACEMENT.format(label, record["replaces"])}
         entries.append(asked_entry(label, {"questions": [question]}, record))
-    return "unchanged", {"entries": entries}
+        records.append(record)
+    decided = None if heard else decided_waiting(payload, records)
+    return ("settled", {"reason": "DDL STOP: " + decided}) if decided else ("unchanged", {"entries": entries})
 
 
 def batched_review(runtime, request):
@@ -26057,6 +26534,11 @@ def note_answer(runtime, payload, root, armed, close):
         settle_provisional(own, runtime, session, ident, choice, close["toolUseId"], stamp)  # once: Codex's reply did
     if not close["timeout"] and not armed.get("answered"):  # Codex's reply did as it arrived (prompt_note)
         choice_counted(root, runtime, session, armed, choice, label, stamp)
+    if not close["timeout"] and choice is not None:
+        try:  # a click is the principal's: they are here
+            principal_here(runtime, session, root, iso_seconds(stamp))
+        except Exception:
+            pass
     if close["timeout"] or choice is None or choice != 0 and not armed.get("pr"):
         return
     told, lost = {root}, None  # the ledgers that hold this answer's line; why the gate could not record it
@@ -26428,7 +26910,7 @@ def waiting_questions(root, runtime, session):
     """The IDs of the prepared questions this conversation put on the screen and that wait there, by the project's ledger:
     each `asked` line without an `answered` one, but for those the principal typed past since, those Codex said closed
     (CLOSED_KIND), those the same question was asked again in place of (`ends` of the later `asked` line), and those of
-    before the conversation's last start or compaction."""
+    before the conversation's last start or compaction; a child agent's (`agent`) is none of the conversation's."""
     waits = set()
     for event in ledger_rows(root, tuple('"kind":"{}"'.format(kind) for kind in (
             "asked", "answered", "prompt", CLOSED_KIND, "session-start"))):
@@ -26442,7 +26924,7 @@ def waiting_questions(root, runtime, session):
             waits.add(event.get("id"))
         elif kind == CLOSED_KIND:
             waits.discard(event.get("id"))
-        elif kind == "session-start" or event.get("rule") is None:
+        elif not event.get("agent") if kind == "session-start" else event.get("rule") is None:
             waits.clear()
     return waits
 
@@ -26600,8 +27082,8 @@ def asks_again(runtime, ident, before):
 
 def words_after(runtime, events, ident, said=None):
     """The first thing the principal said after the question `ident` (kind, hex) went on the screen, by the `events` of
-    the conversation's record (screen_events): {request, call, text, at (seconds or None), later (whether they said or
-    chose more since)}. `said` is the (what, value) of the prompt whose hook runs, which the record may not show yet.
+    the conversation's record (screen_events): {request, call, text, at and asked (seconds or None), later (whether they
+    said or chose more since)}. `said` is the (what, value) of the prompt whose hook runs, which the record may not show yet.
     None while nothing of the principal's stands behind the question. False when the question is not there or open in
     Claude's dialog, or when that thing is no words meant for it alone: another question, or for a typed line one the
     agent asked in prose, a summary or the end of the question's turn stands between or another question waited beside
@@ -26635,7 +27117,7 @@ def words_after(runtime, events, ident, said=None):
             or None not in (at, asked["at"]) and at - asked["at"] < SEEN_SECONDS:
         return False
     return {"request": json.loads(asked["request"]) if isinstance(asked["request"], str) else asked["request"],
-            "call": asked["call"], "text": text, "at": at,
+            "call": asked["call"], "text": text, "at": at, "asked": asked["at"],
             "later": any(kind in ("typed", "answered", "turn") for kind, _, _ in after[spoken[0] + 1:])}
 
 
@@ -26652,7 +27134,7 @@ def words_answer(runtime, payload, ident, waits, said=None):
     record, session = load_report(ident[2:], runtime), payload.get("session_id")
     choice = worded_choice(record, found["text"], alone=set(waits) == {ident})
     if choice is None or found["request"] != record["nativeRequest"] or settled_replacement(ident, record) \
-            or predates_epoch(session, record["createdAt"], answered_at=found["at"]) \
+            or predates_epoch(session, counts_from(runtime, payload, (), record, found), answered_at=found["at"]) \
             and not epoch_after(session, found["at"]) or answered_pitch(runtime, payload, tuple(ident.split("-")), {}):
         return False
     return dict(found, id=ident, record=record, label=record["options"][choice]["label"])
@@ -26785,10 +27267,10 @@ def hear_answer(runtime, payload, root, call=None):
                 arm(session, armed)
             entries = []
             if shape == "batch":
-                state, given = batch_prepared(runtime, question, request, "-".join(asked["ident"]))
+                state, given = batch_prepared(runtime, question, request, "-".join(asked["ident"]), heard=True)
                 entries = given["entries"] if state == "unchanged" else []
             elif shape == "with-id":
-                state, given = question_prepared(runtime, question, request, asked["ident"])
+                state, given = question_prepared(runtime, question, request, asked["ident"], heard=True)
                 entries = [asked_entry("-".join(asked["ident"]), given["expected"], given["record"])] \
                     if state == "unchanged" else []
             new = [dict(entry, toolUseId=call) for entry in entries
@@ -30151,13 +30633,13 @@ def stop_refusal(facts):
     """The STOP: the refusal naming the waiting question's ID and report (or the plain refusal when the record names
     none; of several, the one that does not say what it holds: unscoped_beside, UNSCOPED_BESIDE), how it is prepared
     again when it can no longer be asked as it stands (preparation_stale, PREPARE_AGAIN), what it holds when
-    that is named items only, or none (hold_reading's note; HELD_ONLY, HELD_NONE), and the shell segment that is
+    that is named items only, or none (hold_reading's note; HELD_ONLY, HELD_PULLS, HELD_NONE), and the shell segment that is
     not read-only, with the reads that pass on the host (NOT_READ_ONLY) or, for an `open`, the pages that do
     (open_refused). Where only reports that ask nothing stand (waits_on_notices), that nothing waits and what form a
     mandate's step takes (NOTHING_ASKED, NOTHING_ASKED_FORM)."""
     _, pending = facts.answer("record")
     _, segment = facts.answer("writes")
-    names = facts.note.pop("holding", None)
+    names, pulls = facts.note.pop("holding", None), facts.note.pop("pulls", None)
     unscoped = unscoped_beside(facts.runtime, facts.payload) if pending and names is None else None
     pending = unscoped or pending
     facts.note.update(rule="stop", id=pending["id"] if pending else None)
@@ -30173,7 +30655,9 @@ def stop_refusal(facts):
     if not pending and names is None and waits_on_notices(facts.runtime, facts.payload):
         reason, told = NOTHING_ASKED, NOTHING_ASKED_FORM
     if names is not None:
-        reason, told = HELD_ONLY.format(reason.rstrip("."), ", ".join(names) or HELD_NONE), told.replace(*HELD_WAITS)
+        reason = HELD_ONLY.format(reason.rstrip("."), ", ".join(names) or HELD_NONE)
+        told = told.replace(*HELD_PULLS_WAITS if pulls else HELD_WAITS)
+        reason = reason.replace(*HELD_PULLS) if pulls else reason
     elif unscoped:
         reason += UNSCOPED_BESIDE
     opened = open_refused(facts.runtime, facts.payload, segment) if segment else None
@@ -30383,7 +30867,7 @@ def plain_question_refusal(facts):
     _, pending = facts.answer("record")
     facts.note.update(rule="question", id=pending["id"] if pending else None)
     if pending and preparation_stale(facts.runtime, facts.payload, pending["id"]):
-        return deny(PREDATES.format(pending["id"]))
+        return deny(predates_text(pending["id"], facts.runtime))
     return deny(ASK_UNCHANGED.format(pending["id"]) if pending else PREPARE_FIRST)
 
 
@@ -30494,10 +30978,10 @@ QUEUED_TABLE = (
 def hold_reading(facts):
     """held_hold's (hold, (scope, (payload, project))): beside a hold that names items, the call as made in the Card
     work tree it works in (tree_call), read right after the hold. The note keeps how a refusal names what questions that
-    hold only named items hold (`holding`: stop_refusal)."""
+    hold only named items hold (`holding`, and `pulls` of held_scope: stop_refusal)."""
     hold, scope = held_hold(facts.runtime, facts.payload, facts.project)
     if hold == "items":
-        facts.note["holding"] = scope["names"]
+        facts.note.update(holding=scope["names"], **({"pulls": True} if scope.get("pulls") else {}))
     return hold, (scope, None if scope is None else tree_call(facts.runtime, facts.payload, facts.project))
 
 
@@ -32577,9 +33061,9 @@ def withdraw_markers(root, now, closed, state):
 
 
 def marker_mine(record, runtime, session, root):
-    """True when the turn's end of the conversation (runtime, session) names the unanswered queued question `record`:
-    one it prepared, one of a Run it leads now (it took the Run over), or one that names no conversation (prepared
-    before markers named one), as it always did."""
+    """True when the unanswered queued question `record` is the conversation's (runtime, session): one it prepared,
+    one of a Run it leads now (it took the Run over), or one that names no conversation (prepared before markers named
+    one)."""
     owner = record.get("session")
     if not isinstance(owner, str) or not owner or (record.get("host"), owner) == (runtime, session):
         return True
@@ -33169,15 +33653,13 @@ def ordered_pulls(pulls, status, lower, overrides):
         for place, number in zip(places, named):
             order[place] = number
         order.sort(key=lambda number: rank(number)[0])  # stable: never an answered one after an unanswered one
-    for _ in range(len(order)):
-        late = [(upper, below) for upper, below in lower.items() if upper in order and below in order
-                and order.index(upper) < order.index(below)]
-        if not late:
-            break
-        upper, below = late[0]
-        order.remove(below)
-        order.insert(order.index(upper), below)
-    return order
+    found = []
+    for number in order:  # each brings what it stands on, the lowest first, in front of it
+        stack = [number]
+        while lower.get(stack[-1]) in order and lower[stack[-1]] not in found and lower[stack[-1]] not in stack:
+            stack.append(lower[stack[-1]])
+        found += [one for one in reversed(stack) if one not in found]
+    return found
 
 
 def watch_orders(root):
@@ -35009,11 +35491,27 @@ def temporary_code_out(code, places):
     return code if back or not all(map(apart, plain.read)) else ast.unparse(tree)
 
 
+def temporary_names_out(text):
+    """The shell text with each variable it sets once to `$TMPDIR` itself (`T=$TMPDIR; ls > $T/a`) read as that folder:
+    `$TMPDIR` where it is used, and at its assignment the plain path TEMPORARY_STAND_IN. The text as it stands where one
+    of them is named in any other way (set twice, `${T%/}`, `${!N}` of its name, between single quotes)."""
+    names = [found["name"] for found in TEMPORARY_NAMED.finditer(text)]
+    if not names or TEMPORARY_HELD in text or "$" + "{!" in text:
+        return text
+    held = TEMPORARY_NAMED.sub(lambda found: found["head"] + found["name"] + "=" + TEMPORARY_HELD, text)
+    read = set_once_out(re.sub(r"(" + TEMPORARY_HELD + r")([ \t]*)&&", r"\1\2;", held))
+    if read.count("\n") != text.count("\n") or any(len(re.findall(r"\b" + name + r"\b", read)) != 1 for name in names):
+        return text
+    for name in names:
+        read = read.replace(name + "=" + TEMPORARY_HELD, name + "=" + TEMPORARY_STAND_IN)
+    return read.replace(TEMPORARY_HELD, "$TMPDIR")
+
+
 def temporary_uses_out(command, places):
     """The command without the uses of TMPDIR that reach none of the gate's `places` (its state, its store), each
     here-document's body read as a text of its own, for a script is judged by its lines wherever they stand:
     `$TMPDIR/<name>…`, whose name cannot be or begin the name of what holds one of them there and whose word holds no
-    `..`, as a plain temporary path; and, in a command that runs none of the gate's files (gate_may_run), an assignment
+    `..`, as a plain temporary path, also by a variable that holds the folder itself (temporary_names_out); and, in a command that runs none of the gate's files (gate_may_run), an assignment
     of a literal path that is no such place, nor above or below one (`TMPDIR=/tmp/w python3 x.py`; one a variable set
     once gives is read as it), since only a gate the command runs would look for its state there. Unchanged where the
     folder lies in one of the places."""
@@ -35035,7 +35533,7 @@ def temporary_uses_out(command, places):
         if "TMPDIR=" in text and not gated:
             moved = TEMPORARY_SET.sub(assigned, set_once_out(text))
             text = moved if moved.count("\n") == text.count("\n") else text
-        return TEMPORARY_USE.sub(used, text)
+        return TEMPORARY_USE.sub(used, temporary_names_out(text))
     gated, seen = "TMPDIR=" in command and gate_may_run(command), []
     if not heredoc_bodies_out(command, seen=seen)[1]:
         return command
@@ -35063,7 +35561,8 @@ def gate_dirs_hit(runtime, payload, member):
     command that names either path or the variables that place them (GATE_DIR_VARIABLES) and may write
     (writes_nothing: an assignment of one of them in front of a command among it), unless the commands that name them
     only read and the rest stand apart (reads_apart): rule `ledger`, and the refusal says what passes
-    (LEDGER_SCRIPT_HINT); or for one the gate cannot place that could reach them (written_unread,
+    (LEDGER_SCRIPT_HINT), or, where only the temporary folder itself is named, how to name a path below it
+    (TEMPORARY_REASON, rule `write-unread`); or for one the gate cannot place that could reach them (written_unread,
     rule `write-unread`). Python the command carries in a here-document or, quoted, in `-c` (short_code_out) that only reads and changes files, reads no
     environment and names neither path (code_acts, code_places) names nothing here either: a variable's name there is
     text of the files it changes; Python that writes no file reads as `cat` does, also after a `cd` into them; and a
@@ -35082,6 +35581,8 @@ def gate_dirs_hit(runtime, payload, member):
         named = re.compile(r"\b(?:{})\b|{}".format("|".join(GATE_DIR_VARIABLES), "|".join(
             re.escape(place) for place in sorted(places, key=len, reverse=True))))
         if isinstance(text, str) and named.search(text) and not writes_nothing(text) and not reads_apart(text, named):
+            if set(named.findall(text)) <= {"TMPDIR", "TEMP", "TMP"} and "TMPDIR=" not in text and "ddl-gate" not in text:
+                return "write-unread", TEMPORARY_REASON
             return "ledger", for_host(LEDGER_REASON, runtime).format("the gate's state or its grant store") \
                 + LEDGER_SCRIPT_HINT
     found = write_places(runtime, payload)
@@ -35746,6 +36247,8 @@ def put_in_background(runtime, payload):
     if not (isinstance(inputs, dict) and inputs.get("run_in_background") is True
             or isinstance(response, dict) and isinstance(response.get("backgroundTaskId"), str)):
         return False
+    if re.search(r"ddl_gate\.py[\"']?\s+wake\s+--signed-in\s*$", shell_command(inputs) or ""):
+        return False  # it only waits, the whole night when it must: nothing of it is there to say each hour
     return bool(session_project(payload)["ddl"])
 
 
@@ -36025,19 +36528,10 @@ def handle_stop(runtime, payload):
     except Exception:
         pass
     told = {}
-    try:  # a queued question or Git review of its own not asked yet is named once per turn's end; it never blocks
-        session, root = payload.get("session_id"), ledger_root(project)
-        asked = {entry["id"] for entry in armed_questions(session)}
-        unasked = sorted(record["current"] for record in open_markers(project_key(root)).values()
-                         if not set(record["ids"]) & asked and marker_mine(record, runtime, session, root))
-        said = [notice.format(", ".join(names)) for notice, names in (
-            (pending_text(runtime, QUEUED_NOTICE), [name for name in unasked if name.startswith("R-")]),
-            (QUEUED_GIT_NOTICE, [name for name in unasked if name.startswith("G-")])) if names]
-        withdrawn = withdrawn_told(root)
+    try:  # a queued question not asked yet is not named here: it waits in the brief, which the person opens
+        withdrawn = withdrawn_told(ledger_root(project))
         if withdrawn:
-            said.append(WITHDRAWN.format(withdrawn, *("" if withdrawn == 1 else "s",) * 3))
-        if said:
-            told["systemMessage"] = " ".join(said)
+            told["systemMessage"] = WITHDRAWN.format(withdrawn, *("" if withdrawn == 1 else "s",) * 3)
     except Exception:
         pass
     try:  # the Turn's lead goes on while a Card is left to take; anything that fails here lets the turn end
@@ -36047,6 +36541,11 @@ def handle_stop(runtime, payload):
     try:  # a pull request this conversation marked ready is pitched before its turn ends; a failure lets it end
         if "decision" not in told:
             told.update(readied_hold(runtime, payload, project, closed) or {})
+    except Exception:
+        pass
+    try:  # what waits for the principal is asked when they are here or nothing else is left; a failure lets it end
+        if "decision" not in told:
+            told.update(ask_hold(runtime, payload, project, closed) or {})
     except Exception:
         pass
     try:  # Codex: a question asked in this turn stays on screen while it waits, for a while; a failure lets it end
@@ -36176,6 +36675,152 @@ def readied_head(repo, number):
         return None
     head = data.get("headRefOid")
     return head if isinstance(head, str) and PR_HEAD.fullmatch(head) else None
+
+
+def principal_here(runtime, session, root, at=None):
+    """Keep in PRESENT_FILE that the principal typed or clicked in the conversation (runtime, session) at `at` (seconds;
+    now without one). How long they had been away, in seconds, when a new stretch of them begins with it: after
+    AWAY_SECONDS without either, or 0 when nothing was kept yet; else None, also for a moment kept already."""
+    at, away = time.time() if at is None else at, []
+
+    def change(record):
+        last = iso_seconds(record.get("at"))
+        if last is not None and at <= last:
+            return None
+        if last is None or at - last >= AWAY_SECONDS or not record.get("since"):
+            away.append(0 if last is None else at - last)
+            record = {"since": utc_stamp(at), "host": runtime, "session": session}
+        return dict(record, at=utc_stamp(at))
+    brief_update(PRESENT_FILE, None, change, root, runtime, session)
+    return away[0] if away else None
+
+
+def waiting_decisions(root):
+    """[{id, root, record}] of the queued questions that wait for the principal in the project at `root` and in every other
+    the brief lists (brief_projects), the oldest first: pitches and every other report, no Git review, whose answer stands
+    for one exit and is asked alone, and no pitch answered elsewhere since (answered_since). `record` is the marker
+    (open_markers)."""
+    roots = unique([root] + [entry["root"] for entry in brief_projects()])
+    found = [{"id": str(marker["current"]), "root": place, "record": marker}
+             for place in roots for marker in open_markers(project_key(place)).values()
+             if str(marker["current"]).startswith("R-") and not answered_since(place, str(marker["current"]))]
+    return sorted(found, key=lambda one: str(one["record"].get("createdAt")))
+
+
+def answered_since(place, label):
+    """True when the principal answered, in whichever conversation, what the queued question `label` of the project at
+    `place` pitches at its commit after it was prepared (pitched_answer): it waits for nobody, a held one either."""
+    try:
+        record = load_report(label[2:])
+        mark = pitch_mark(record)
+        last = mark and pitched_answer(project_decision(mark.get("project") or place), None, None, mark, anyone=True)
+        return bool(last) and (iso_seconds(last["answeredAt"]) or 0) >= record["createdAt"]
+    except Exception:
+        return False
+
+
+def asks_left():
+    """How many more the principal's own number of decisions a day (`brief --most`) lets be asked today; None without one."""
+    most = next((entry for entry in brief_entries(ASK_LEFT_FILE, "most") or [] if type(entry) is int and entry >= 1), None)
+    return None if most is None else max(0, most - sum(
+        entry.get("action") != "wait" for entry in brief_decisions(brief_day())))
+
+
+def opens_day(project, back):
+    """True for the principal's first words of the day (brief_day) as they come (`back`) to a project that has Cards
+    (card_names) and runs as Symphony, and once: the morning brief opens with them, also when no question is queued, since
+    a Card or a pull request may wait with none prepared. Came they first to a project without Cards, it opens with their
+    first words in one with. Words of someone who worked on past the morning time open none: they are answered, and the
+    work goes on. The day's record keeps both moments (`came`, `opened`)."""
+    cards = project.get("runs") not in DECISION_RUNS and bool(card_names(ledger_root(project)))
+    if not (back or cards):
+        return False
+    first = brief_update(brief_day() + ".json", None, lambda record: None if record.get("opened") or not (
+        back or record.get("came")) else dict(record, **{"opened" if cards else "came": utc_stamp()}), ledger_root(project))
+    return cards and first is not None
+
+
+def unwaited(session):
+    """True while the conversation `session` goes on without the principal: its turn runs (it began after its last end:
+    clock_state), or its last end left work that goes on by itself (`ahead`: work_ahead), and no question of it stands."""
+    state = clock_state(clock_state_path(session))
+    began, ended = (state.get(key) if isinstance(state.get(key), (int, float)) else 0 for key in ("turn", "stop"))
+    return (began > ended or state.get("ahead") is True) and not any(map(still_waits, armed_questions(session)))
+
+
+def others_work(root, runtime, session, now):
+    """True while another live conversation of the project at `root` has work to go on with: its turn runs, or
+    work of its own does, in the background too (unwaited, running_work). A Watch reads and has none."""
+    return any((entry["host"], entry["session"]) != (runtime, session) and entry["kind"] != "Watch"
+               and (unwaited(entry["session"]) or running_work(root, entry["host"], entry["session"])[1])
+               for entry in live_conversations(root, live_rows(root, now), now))
+
+
+def ask_due(runtime, payload, project, when, but=()):
+    """(why, IDs) of the questions the conversation asks the principal now, or None: PRESENT_FILE's header says when.
+    `when`: `prompt`, a line of the principal's that began a new stretch; `day`, any other line of theirs, which asks
+    only where the day is still to open (opens_day); `stop`, the end of a turn. It is everything
+    that waits, whoever prepared it, but what was on a screen in this stretch or what a turn's end was held for already,
+    and `but`, the IDs on this conversation's screen as the line came (other lines tell of them); no IDs at the first
+    words of the day when nothing is queued (opens_day). Nothing once today's number of decisions is reached. Never for
+    a child agent, while a question of its own stands, at the end of a turn whose conversation has work running
+    (running_work, work_ahead), or at a Watch's, which goes on reading."""
+    session, root, now = payload.get("session_id"), ledger_root(project), time.time()
+    if payload.get("agent_id") or not isinstance(session, str) or not session or not root:
+        return None
+    listed = waiting_decisions(root) if when != "day" else ()
+    if when == "stop" and not listed or asks_left() == 0 or any(map(still_waits, armed_questions(session))):
+        return None
+    first = when != "stop" and opens_day(project, when == "prompt")
+    if not listed:
+        return ("back", []) if first else None
+    present = brief_object(PRESENT_FILE) or {}
+    at, since = (iso_seconds(present.get(key)) or 0 for key in ("at", "since"))
+    if when == "stop" and (work_ahead(payload, clock_state(clock_state_path(session)), now)[1]
+                           or running_work(root, runtime, session)[1]
+                           or typed_work(root, runtime, session, now) == "Watch"):
+        return None
+    why = "back" if when == "prompt" else "here" if now - at < AWAY_SECONDS else \
+        None if others_work(root, runtime, session, now) else "idle"
+    if why is None:
+        return None
+    told = set(but)  # on a screen in this stretch, or the end of a turn was held for it
+    for place in unique([root] + [one["root"] for one in listed]):
+        for event in ledger_rows(place, ('"kind":"asked"', '"kind":"{}"'.format(ASK_KIND)), utc_stamp(since)):
+            if event.get("kind") in ("asked", ASK_KIND) and (iso_seconds(event.get("ts")) or 0) >= since:
+                told.update(event.get("ids") or [event.get("id")])
+    found = [one["id"] for one in listed if one["id"] not in told]
+    return (why, found) if found else None
+
+
+def typed_work(root, runtime, session, now):
+    """The work of the conversation (live_conversations' kind), None when it is not known."""
+    return next((entry["kind"] for entry in live_conversations(root, live_rows(root, now), now)
+                 if (entry["host"], entry["session"]) == (runtime, session)), None)
+
+
+def ask_text(found, when, runtime):
+    """ASK_NOW for what ask_due `found`; ASK_OPENS without IDs, at the first words of the day (opens_day)."""
+    why, ids = found
+    if not ids:
+        return for_host(ASK_OPENS, runtime)
+    one = len(ids) == 1
+    return for_host(ASK_NOW, runtime).format("one thing" if one else "{} things".format(len(ids)), "s" if one else "",
+                                             ", ".join(ids[:ASK_LISTED]) + (", …" if len(ids) > ASK_LISTED else ""),
+                                             ASK_WHY[why], ASK_FIRST[when])
+
+
+def ask_hold(runtime, payload, project, waiting):
+    """The hold of a turn's end while the principal is to be asked now (ask_due): {decision: block, reason}, with an
+    `ask-now` ledger line; else None. Never while `waiting` (a report of this turn waits for them), nor for a turn that
+    goes on from a Stop hook already."""
+    if waiting or payload.get("stop_hook_active") is True:
+        return None
+    found = ask_due(runtime, payload, project, "stop")
+    if not found:
+        return None
+    ledger_event(ledger_root(project), runtime, payload.get("session_id"), ASK_KIND, why=found[0], ids=found[1])
+    return {"decision": "block", "reason": ask_text(found, "stop", runtime)}
 
 
 def cards_left(runtime, payload, project, waiting):
@@ -36372,6 +37017,15 @@ def prompt_note(runtime, payload, project, answered, words=None, opened=None):
         arm(session, kept)
 
 
+def company_sign_in(root, session, human):
+    """What this prompt brings of the sign-in behind the company's API (ddl_run.py's sign_in_at_prompt), or None. It costs
+    one stat where no check of this machine ever went through one."""
+    if not os.path.exists(os.path.join(grant_store(), "sign-in.json")):
+        return None
+    text = run_module().sign_in_at_prompt(root, session, human)
+    return for_host(text) if text else None
+
+
 def handle_user_prompt_submit(runtime, payload):
     project = session_project(payload, refresh=True)
     try:  # a command whose name Codex did not take for its skill's
@@ -36399,9 +37053,17 @@ def handle_user_prompt_submit(runtime, payload):
         rule = codex_prompt_rule(payload)
     _prompt_rules[session] = rule  # the clock line of this prompt counts a human's prompt apart
     protocol_unreadable(runtime, payload, project)  # a command whose protocol no copy can be read from
+    try:  # the company sign-in the checks need: back again, or its page opened while the person is here
+        sign_in = company_sign_in(ledger_root(project), session, not rule)
+    except Exception:
+        sign_in = None  # nor does this step change what else a prompt does
     if rule:  # its line and nothing else: such a prompt answers nothing, and no answer is looked for at its event
         ledger_event(ledger_root(project), runtime, session, "prompt", rule=rule)
-        return alone  # `codex exec` loads a skill for its exact name too
+        return with_context(alone, "UserPromptSubmit", sign_in) if sign_in else alone  # `codex exec` loads a skill for its exact name too
+    try:  # the principal is here; after a while without them, what waits is asked behind the answer to this line
+        back = principal_here(runtime, session, ledger_root(project))
+    except Exception:
+        back = None
     try:  # a Card's work goes on in another conversation: asked before this prompt's own line is written
         opened = opening_card(runtime, payload, project)
     except Exception:
@@ -36454,7 +37116,7 @@ def handle_user_prompt_submit(runtime, payload):
         if any(entry.get("typed") for entry in armed_questions(session)):
             reask = WORDS_HEARD.format(asked_title(words["id"], runtime)[0])
     try:  # the person hears, once a day, that this conversation runs older rules
-        older = older_rules(runtime, session, ledger_root(project), record=payload.get("transcript_path"))
+        older = older_rules(runtime, session, ledger_root(project))
     except Exception:
         older = None  # nor does this step change what else a prompt does
     try:  # work of its own begins here: a mere membership in another conversation's Run ends
@@ -36465,8 +37127,12 @@ def handle_user_prompt_submit(runtime, payload):
         prose = prose_told(runtime, payload, ledger_root(project), matching_submission)
     except Exception:
         prose = None
-    said = [text for text in (OLDER_SAY.format(older) if older else None, left, reask, stays, prose, capitals)
-            if text]
+    try:
+        found = ask_due(runtime, payload, project, "day" if back is None else "prompt", waiting)
+        waits = ask_text(found, "prompt", runtime) if found else None
+    except Exception:
+        waits = None  # nor does this step change what else a prompt does
+    said = [text for text in (older, left, reask, stays, prose, sign_in, capitals, waits) if text]
     if opened is not None:  # built last, said first, and the mail behind it gets the room that is left (with_mail)
         root = ledger_root(project)
         said.insert(0, handover_in_time(root, runtime, session, project["cwd"], (), opened)
@@ -36518,7 +37184,6 @@ OUTLINE_BOUND = _Pattern("OUTLINE_BOUND", r"(?i)binding\s+decisions?")  # in a t
 OUTLINE_ATX = _Pattern("OUTLINE_ATX", r" {0,3}(?:(?:>|[-*+]|\d+[.)])[ \t]*)*#{1,6}[ \t]+(.*)")
 OUTLINE_TEXT = _Pattern("OUTLINE_TEXT", r" {0,3}[^ \t]")
 OUTLINE_UNDERLINE = _Pattern("OUTLINE_UNDERLINE", r" {0,3}(?:=+|-+)\s*")
-OUTLINE_CHECK = _Pattern("OUTLINE_CHECK", r"#\s*V\S")  # a check's comment line, as validation_commands reads it
 
 
 class NotebookText(str):
@@ -36871,7 +37536,7 @@ def notebook_outline(text, name, scenes=None, sections=None):
         elif title == "Validation":
             out += [heading(start, end), ""]
             out += ["- {} (L{})".format(check(i), i + 1)
-                    for i in range(start + 1, end) if fenced[i] and OUTLINE_CHECK.match(lines[i].lstrip())]
+                    for i in range(start + 1, end) if fenced[i] and CHECK_LINE.match(lines[i].lstrip())]
         else:
             out += [heading(start, end), ""]
             i = start + 1
@@ -37301,26 +37966,30 @@ def behind_line(root, language="en"):
 
 # --- a conversation on older rules ------------------------------------------------------------------------------
 # A conversation keeps the protocol and command text it read when its context began; a DDL installed since does not
-# reach it. At the person's next prompt it is told so once a day (the human's: clock_day), when that text changed
-# between the two (RULE_PATHS): that no restart is needed now, and what to type for one. A change to the gate's code
-# alone acts at the conversation's next call, with no restart. The morning brief and the Watch list such conversations
-# too, with how far behind they are (tools/ddl_run.py), by the same paths. The notice stops nothing: what the person
-# just asked is answered first, on the rules the conversation read, and the notice is the last line of that reply.
+# reach it. At the person's next prompt after a version that changed that text (RULE_PATHS) the model is told to read
+# again what its work goes by, so no one restarts anything for it: each such version is told, and counts as the one the
+# conversation read (its state's file, a `rules-read` ledger line). The person hears of it once a day (theirs:
+# clock_day). A change to the gate's code alone acts at the conversation's next call. The morning brief and the Watch
+# list the conversations not told yet, with how far behind they are (tools/ddl_run.py), by the same paths. The notice
+# stops nothing: what the person just asked is answered first, and the notice is the last line of that reply.
+RULES_READ = "rules-read"  # the ledger line {version} of a conversation told to read the rules again
 FRESH_STARTS = ("startup", "clear")  # a start whose context reads the rules anew; a resume, compaction or fork does not
 RULE_PATHS = ("protocol", "skills", "hosts")  # what a context read at its start: protocol, commands, hosts, adapters
-START_FILE = ".ddl-version"  # beside a session's state: the DDL version its context read the rules at
-# Beside it: "<the installed version last read>[ <the day it was told, when a line was said>]".
+START_FILE = ".ddl-version"  # beside a session's state: the DDL version its context read the rules at, or was told to
+# Beside it: "<the installed version last looked at>[ <the day the person was told, when a line was said>]".
 TOLD_FILE = ".ddl-version-told"
-# The person reads the answer to what they asked, then that no restart is needed now, and how to restart
-# (reopen_words). What changed is not named: it stands in the words of DDL's own commits. A restart is asked for in
-# plain words (再起動して in Japanese) only where the work cannot go on without it.
-OLDER_SAY = ("DDL: answer and carry out what the principal just asked first, in this same reply: nothing waits for a "
-             "restart. Then make the line below that reply's last line, in their language, with nothing added. Only where "
-             "what they asked cannot be done without a restart, say that first, plainly (再起動して in Japanese): {}")
-OLDER_LINE = ("A newer DDL is installed than the one this conversation started with. No restart is needed now. To restart, "
-              "when it suits you and nothing runs in the background, {}")
-# The Codex programs that run in a terminal, as a record's first line names them (`originator`): there /clear starts a
-# fresh context. In the app it is a message like any other (observed, 0.180.0-alpha.5.1): a new chat is what works.
+# The person reads the answer to what they asked, then that a newer DDL is there and this conversation goes on, with
+# nothing to type. What changed is not named: it stands in the words of DDL's own commits. A restart is asked for
+# in plain words (再起動して in Japanese) only where the work cannot go on without it.
+OLDER_AGAIN = ("DDL: its rules changed since this conversation read them. Answer and carry out what the principal just asked "
+               "first, in this same reply: nothing waits for a restart. Before the next step of the work, read again the "
+               "protocol's entry and the operations and the command that work goes by. Only where what they asked cannot "
+               "be done without a restart, say that first, plainly (再起動して in Japanese). ")
+OLDER_SAY = OLDER_AGAIN + ("Otherwise make the line below that reply's last line, in their language, with nothing added, no "
+                           "command to type either: {}")
+OLDER_QUIET = OLDER_AGAIN + "Otherwise say nothing of a newer DDL: they heard of it today."
+OLDER_LINE = "A newer DDL is installed. This conversation goes on with it as it is."
+# The Codex programs that run in a terminal, as a record's first line names them (`originator`); the others are the app.
 CODEX_TERMINALS = ("codex-tui", "codex_cli_rs", "codex_exec")
 
 
@@ -37449,12 +38118,13 @@ def rule_changes(start, installed):
 
 def start_versions(events):
     """{(host, session): the DDL version its context read the rules at}, from the session-start lines among the ledger
-    `events`: a session's latest fresh start (FRESH_STARTS, or a line that names no source), else its earliest line
-    (a resume, compaction or fork goes on with what it read before)."""
+    `events`: a session's latest fresh start (FRESH_STARTS, or a line that names no source) or telling to read them
+    again (older_rules), else its earliest line (a resume, compaction or fork goes on with what it read before)."""
     fresh, first = {}, {}
     for event in events:
         version = event.get("version")
-        if event.get("kind") != "session-start" or not isinstance(version, str) or not VERSION_TEXT.fullmatch(version):
+        if event.get("kind") not in ("session-start", RULES_READ) or not isinstance(version, str) \
+                or not VERSION_TEXT.fullmatch(version):
             continue
         key = (event.get("host"), event.get("session"))
         if event.get("rule") is None or event.get("rule") in FRESH_STARTS:
@@ -37480,7 +38150,8 @@ def start_version(root, runtime, session, source=None):
                 return found
         except OSError:
             pass
-        found = start_versions(ledger_rows(root, ('"kind":"session-start"',))).get((runtime, session))
+        found = start_versions(ledger_rows(root, ('"kind":"session-start"', '"kind":"{}"'.format(RULES_READ)))).get(
+            (runtime, session))
     if not found or not VERSION_TEXT.fullmatch(found) or found == "unknown":
         if source in FRESH_STARTS:
             path.unlink(missing_ok=True)  # what an earlier context of this session read tells nothing of this one
@@ -37489,27 +38160,12 @@ def start_version(root, runtime, session, source=None):
     return found
 
 
-def reopen_words(runtime, entry, record=None):
-    """What the person does to go on with the work of a conversation (live_conversations' `entry`, or None) in a
-    fresh context: type /clear, or open a new chat where the conversation's `record` says that Codex runs in an app
-    (CODEX_TERMINALS), then type the command that carries that work on (`$` before a command on Codex)."""
-    program = record_start(record).get("originator") if runtime == "codex" and record else None
-    app = isinstance(program, str) and program not in CODEX_TERMINALS
-    mark = "$" if runtime == "codex" else "/"
-    kind, cards = (entry or {}).get("kind"), (entry or {}).get("cards") or []
-    card = " #{}".format(cards[0]) if cards else ""
-    then = {"Turn": "turn", "Watch": "watch to start its readings again", "Draft": "draft" + card}.get(kind) or (
-        "realize" + card if kind == "Stage" or cards else None)
-    fresh = "open a new chat" if app else "type /clear"
-    return fresh + (", then " + ("type " if app else "") + mark + then if then else "")
-
-
-def older_rules(runtime, session, root, now=None, record=None):
-    """The line a conversation that runs older DDL rules than those installed gets at the person's prompt (OLDER_LINE:
-    that no restart is needed now, and what to do for one in the program of its `record`, reopen_words), once per
-    installed version and at most once a day on the human's clock (clock_day; TOLD_FILE), however many versions arrive
-    that day, and only when the rules changed between the two (rule_changes) or the DDL source cannot tell. None
-    otherwise, also for an unknown version."""
+def older_rules(runtime, session, root, now=None):
+    """What a conversation that runs older DDL rules than those installed is told at the person's prompt, once per
+    installed version, and only when the rules changed between the two (rule_changes) or the DDL source cannot tell: to
+    read them again, which makes the installed version the one it read (RULES_READ), and at most once a day on the
+    human's clock (clock_day; TOLD_FILE) to end with the line for the person (OLDER_SAY; OLDER_QUIET later that day).
+    None otherwise, also for an unknown version."""
     installed = hook_version()
     if not isinstance(session, str) or not session or installed == "unknown":
         return None
@@ -37519,8 +38175,8 @@ def older_rules(runtime, session, root, now=None, record=None):
         read, _, day = told.read_text(encoding="utf-8").strip().partition(" ")
     except OSError:
         read = day = ""
-    if day == today or read == installed:
-        return None  # told today, or this version was already read: told then, or it needed no line
+    if read == installed:
+        return None  # this version was already looked at: told then, or it needed no line
     start = start_version(root, runtime, session)
     if start == installed:
         return None
@@ -37529,16 +38185,16 @@ def older_rules(runtime, session, root, now=None, record=None):
     except Exception:
         change = None  # Git did not answer in time: said as not read, not passed over
     due = change is None or bool(change[1])
-    told.write_text(installed + (" " + (today if due else day) if due or day else ""))  # read once a version,
-    # told once a day: a version that needs no line keeps the day the last line was told
+    told.write_text(installed + (" " + (today if due else day) if due or day else ""))  # looked at once a version,
+    # said once a day: a version that needs no line keeps the day the last line was said
     if not due:
         return None
     try:
-        entry = next((entry for entry in live_conversations(root, live_rows(root, now), now)
-                      if (entry["host"], entry["session"]) == (runtime, session)), None)
-    except Exception:
-        entry = None  # its work unknown: the line still says to start afresh
-    return OLDER_LINE.format(reopen_words(runtime, entry, record))
+        session_file(session, START_FILE).write_text(installed)
+        ledger_event(root, runtime, session, RULES_READ, version=installed)
+    except OSError:
+        pass  # told all the same: the lists of older conversations go on naming it
+    return OLDER_QUIET if day == today else OLDER_SAY.format(OLDER_LINE)
 
 
 def older_conversations(root, now=None):
@@ -38059,7 +38715,9 @@ def handle_session_start(runtime, payload):
         return None
     parts, source, armed, notebook = [], payload.get("source"), [], None
     due = handover_due(runtime, payload, project, source)
-    if source in ("compact", "resume", "fork", "clear"):
+    # A child agent's start has its lead's session, and nothing of the lead's ends with it: a worker whose context was
+    # summarized while a question stood on the lead's screen takes back neither that question nor the answer to it.
+    if source in ("compact", "resume", "fork", "clear") and not payload.get("agent_id"):
         now = str(time.time())
         if source == "compact":
             try:  # an answer given just before it, which no tool call has seen, is recorded before its question retires
@@ -38074,7 +38732,7 @@ def handle_session_start(runtime, payload):
             if due:
                 failed.write_text(now)  # until it is built, so that a hook cut off before that leaves the mark too
                 untold.write_text("{}")  # the person's line at the end of this turn (summary_told)
-            elif not payload.get("agent_id"):  # a child agent's start has its lead's session: the marks are the lead's
+            else:
                 failed.unlink(missing_ok=True)
                 untold.unlink(missing_ok=True)
         else:
@@ -38115,8 +38773,9 @@ def handle_session_start(runtime, payload):
     except Exception:
         pass
     try:  # what DDL is for and its ways of working, where the instruction file came from a template that lacked them
-        if source in OPENING_SOURCES and not payload.get("agent_id"):
-            parts.extend(missing_opening(runtime, project["cwd"]))
+        if source in OPENING_SOURCES + HAND_SOURCES and not payload.get("agent_id"):
+            parts.extend(text for text in missing_opening(runtime, project["cwd"])
+                         if source in OPENING_SOURCES or text == HAND_TEXT)
     except Exception:
         pass  # nor does this step change what else a start says
     if payload.get("source") in ("compact", "resume"):
@@ -39299,8 +39958,9 @@ def host_home(runtime):
 
 
 def door_copy(runtime):
-    """The installed copy of the door, while DDL's sandbox settings are on for this host and this hook is the installed
-    one (a project's own copy of the hook runs beside it, and one of them answers); None otherwise."""
+    """The installed copy of the door, while the sandbox settings an earlier DDL put in are on for this host and this hook
+    is the installed one (a project's own copy of the hook runs beside it, and one of them answers); None otherwise. A
+    sandbox the person turned on, with no record of DDL's beside it, is theirs: nothing is run outside it."""
     hooks = os.path.join(host_home(runtime), "hooks")
     path = os.path.join(hooks, "ddl_door.py")
     if os.path.abspath(ENTRY or "") != os.path.join(hooks, "ddl_gate.py"):
@@ -39309,6 +39969,8 @@ def door_copy(runtime):
         with open(path, "rb") as fh:
             if os.path.islink(path) or fh.readline().strip() != DOOR_MARK:
                 return None
+        if not os.path.lexists(os.path.join(host_home(runtime), "ddl-ice.json")):
+            return None
         if runtime == "codex":
             with open(os.path.join(host_home(runtime), "config.toml"), encoding="utf-8") as fh:
                 head = re.split(r"(?m)^\s*\[", fh.read(), maxsplit=1)[0]
@@ -39955,7 +40617,7 @@ def wake_hold(runtime, payload, project):
     Run it leads, once for each such Run; an open pull request of its own, when nothing was said before) or delete it
     when none is (WAKE_DROP, once for each schedule); else None, also where GitHub does not say. A deletion begins the
     count anew: work that comes after it makes a schedule again. Only in
-    the desktop app (reopen_words), never for a child agent or a turn that `codex exec` started. Said once each, it cannot
+    the desktop app (CODEX_TERMINALS), never for a child agent or a turn that `codex exec` started. Said once each, it cannot
     loop, so it comes also at the end that follows a question's hold (stop_hook_active)."""
     session, record = payload.get("session_id"), payload.get("transcript_path")
     if runtime != "codex" or not isinstance(session, str) or not session or not isinstance(record, str) \
@@ -40276,10 +40938,16 @@ def shown_before(root, thread, op):
     return None
 
 
+def checks_notebook(top, root):
+    """The notebook the checks of the work tree at `top` (its ledger under `root`) are read from, by `validate` and by
+    `show`: the one its guidance names, else the tree's own design.md, also in a Card's work tree, else the root's."""
+    return notebook_path(project_decision(top), top if os.path.isfile(os.path.join(top, "design.md")) else root)
+
+
 def shown_checks(top, root):
     """How many checks the notebook of the project at `top` (its ledger under `root`) names, as `validate` reads them."""
     try:
-        with open(notebook_path(project_decision(top), root), encoding="utf-8", errors="replace") as fh:
+        with open(checks_notebook(top, root), encoding="utf-8", errors="replace") as fh:
             return len(notebook_checks(fh.read().splitlines()))
     except OSError:
         return 0
@@ -40544,7 +41212,7 @@ def main(argv) -> int:
     code = subcommand(argv)
     word = next((word for word in argv if word in RUN_WORDS), None)
     if _unwritten and word:
-        print(UNWRITTEN.format(word, ", ".join(sorted(set(_unwritten)))), file=sys.stderr)
+        print(UNWRITTEN.format(word, ", ".join(sorted(set(_unwritten))), closed_in_tree()), file=sys.stderr)
         code = code or int(word not in CODE_OF_ANOTHER)
     return code
 

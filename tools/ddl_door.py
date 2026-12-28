@@ -8,11 +8,11 @@ starts this file for one such call (open_call) and replaces the typed command wi
 inside can start this file, name another command to it or write to what it reads.
 
 What it runs outside is one operation at a time, chosen from the tables below by its words: an operation or an option
-that is not there is refused, in one line that gives the form to type in a terminal. The rest of the typed line, its
-pipes, loops and redirects, runs in a sandbox of this file's own (box): no hidden file, no network, and no program but
-the text tools of TOOLS, so nothing a project holds runs beside a call that holds the person's sign-in. A project's git
-hooks are not run outside either, which is said in one line, and a project whose git settings could start a program is
-refused (project_settings).
+that is not there is refused, in one line that gives the form that passes or says that it stays undone; nobody is asked
+to type it. The rest of the typed line, its pipes, loops and redirects, runs in a sandbox of this file's own (box): no
+hidden file, no network, and no program but the text tools of TOOLS, so nothing a project holds runs beside a call that
+holds the person's sign-in. A project's git hooks are not run outside either, which is said in one line, and a project
+whose git settings could start a program is refused (project_settings).
 
 The hook's side: asks, open_call, original, approve. The process's side: serve.
 """
@@ -804,7 +804,7 @@ class Call:
         typed = "gh " + " ".join(filter(None, (name, second)))
         reads = second in GH_READS.get(name, ())
         if not reads and second not in GH_SENDS.get(name, ()):
-            raise terminal("gh", args, "`{}` is not one of the operations DDL does for an agent".format(typed))
+            raise undone("gh", args, "`{}` is not one of the operations DDL does for an agent".format(typed))
         self.gh_words(args, name, second)
         self.gh_addresses(args, name, second, chosen)
         given = self.by_value(cwd, name, second, args)
@@ -812,7 +812,7 @@ class Call:
             self.sends(typed)
         after = args.index("--") if "--" in args else len(args)
         if after < len(args) and ((name, second) != ("repo", "clone") or self.options(args, "clone", args[after + 1:], "gh")):
-            raise terminal("gh", args, "DDL does not know what follows `--` here")
+            raise undone("gh", args, "DDL does not know what follows `--` here", without("--") + " " + UNDONE)
         plain = [args[i] for i in plain_words(args[:after], {"-u", "--upstream-remote-name", "-b", "--branch", "-R", "--repo"})][2:]
         if (name, second) in (("repo", "clone"), ("release", "download"), ("run", "download")):
             for path in values_of(args, ("-D", "--dir", "-O", "--output")) + (plain[1:2] if name == "repo" else []):
@@ -824,13 +824,14 @@ class Call:
             self.project_settings(cwd, "gh", args)
             skipped = self.hooks(cwd, ("post-checkout", "post-merge")) if (name, second) == ("pr", "checkout") else []
             if skipped:
-                self.not_run(err, skipped, "gh", args)
+                self.not_run(err, skipped, cwd)
         if (name, second) == ("pr", "checkout"):
             repo = [word for one in values_of(args, ("-R", "--repo"))[-1:] for word in ("-R", one)]
             listed = subprocess.run([program("gh"), "pr", "diff", *plain[:1], *repo, "--name-only"], cwd=cwd, capture_output=True,
                                     env=dict(self.gh_env(), **chosen), text=True, stdin=subprocess.DEVNULL)
             if listed.returncode:
-                raise terminal("gh", args, "the files this pull request changes could not be listed")
+                raise undone("gh", args, "the files this pull request changes could not be listed",
+                             "`gh pr diff --name-only` with the same words says why.")
             self.starters("gh", args, listed.stdout.splitlines(), STARTS_LATER)
             self.lfs_addresses(cwd, "gh", args, ())
         return [program("gh"), *given], dict(self.gh_env(), **chosen), self.gh_box(settings_too=second not in ("download", "clone"))
@@ -846,14 +847,16 @@ class Call:
                 raise Refused("DDL: nothing was run. Write each short option of `gh` apart, with a space before its value, as "
                               "`-R owner/name` or `-d -F notes.md`; here it is `{}`.".format(word[:40]))
             if flag in GH_NOT or flag == "-w" and name != "run":
-                raise terminal("gh", args, "`{}` {}".format(flag, GH_NOT.get(flag, GH_NOT["--web"])))
+                raise undone("gh", args, "`{}` {}".format(flag, GH_NOT.get(flag, GH_NOT["--web"])), without(flag))
             if flag in ("--template", "-T") and second == "create" and name in ("pr", "issue"):
-                raise terminal("gh", args, "`{}` reads a file DDL does not see".format(flag))
+                raise undone("gh", args, "`{}` reads a file DDL does not see".format(flag),
+                             "Use `--body-file <file>`.")
             if name == "auth" and word.startswith("-") and flag not in ("--active", "-a", "--hostname", "-h"):
-                raise terminal("gh", args, "`{}` can show a key".format(flag))
+                raise undone("gh", args, "`{}` can show a key".format(flag), without(flag))
         for value in values_of(args, ("--jq", "-q")):
             if JQ_READS_KEYS.search(value):
-                raise terminal("gh", args, "this `--jq` reads the environment, where the sign-in is")
+                raise undone("gh", args, "this `--jq` reads the environment, where the sign-in is",
+                             "Type it without `env` and `$ENV`.")
 
     def by_value(self, cwd, name, second, args):
         """The arguments with each file `gh` is to read or send replaced by this process's own copy of it. `gh` alone may
@@ -902,7 +905,7 @@ class Call:
         """Refused when a change brings files a host or an editor starts programs from."""
         found = [path for path in files if STARTS.fullmatch(path) or also and also.fullmatch(path)]
         if found:
-            raise terminal(name, args, "it changes `{}`, from which programs start outside the sandbox".format(found[0]))
+            raise undone(name, args, "it changes `{}`, from which programs start outside the sandbox".format(found[0]))
 
     def api(self, args, given):
         """Whether a `gh api` call writes; Refused for one that writes elsewhere than on an issue or a pull request. In
@@ -921,7 +924,7 @@ class Call:
                 elif flag in ("-f", "--raw-field", "-F", "--field", "--input"):
                     fields.append(value)
             elif flag.startswith("-") and flag not in ("-i", "--include", "--paginate", "--slurp", "--silent", "--verbose"):
-                raise terminal("gh", ["api", *args], "`{}` is not an option DDL knows".format(flag))
+                raise undone("gh", ["api", *args], "`{}` is not an option DDL knows".format(flag), without(flag))
             elif not flag.startswith("-"):
                 where = where or args[i]
             i += 1
@@ -934,14 +937,16 @@ class Call:
                         texts.append(fh.read())
             if any(re.search(r"\bmutation\b", text) or text.endswith("=@-") for text in texts) or \
                     any(word.startswith("--input") for word in args):
-                raise terminal("gh", ["api", *args], "this changes something on GitHub")
+                raise undone("gh", ["api", *args], "this changes something on GitHub",
+                             "Use the `gh issue` or `gh pr` operation for it. What has none stays undone: write it and the "
+                             "reason on the Card, or in your report without one.")
             return False
         if (method or ("POST" if fields else "GET")) in ("GET", "HEAD"):
             return False
         if method == "DELETE" and not API_TAKES_OFF.fullmatch(where):
-            raise terminal("gh", ["api", *args], "this deletes something on GitHub")
+            raise undone("gh", ["api", *args], "this deletes something on GitHub")
         if not API_WRITES.fullmatch(where):
-            raise terminal("gh", ["api", *args], "this changes something on GitHub other than an issue or a pull request")
+            raise undone("gh", ["api", *args], "this changes something on GitHub other than an issue or a pull request")
         return True
 
     def gh_addresses(self, args, name, second, chosen):
@@ -961,7 +966,7 @@ class Call:
                 hosts.append(first)
         for host in filter(None, hosts):
             if host.lower() not in signed_hosts() | {"api.github.com"}:
-                raise terminal("gh", args, "you are not signed in to {}".format(host))
+                raise undone("gh", args, "you are not signed in to {}".format(host))
 
     def gh_env(self):
         env = dict(clean_env(), GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", GH_PAGER="cat", GIT_EDITOR="false",
@@ -1017,8 +1022,8 @@ class Call:
                     any(path.startswith(root + "/") for root in self.roots + self.tops + self.temp):
                 shown.append(path)
             else:
-                raise terminal("open", args, "`{}` is no page on a host you are signed in to, on this machine or in this "
-                                             "project".format(word))
+                raise undone("open", args, "`{}` is no page on a host you are signed in to, on this machine or in this "
+                                           "project".format(word), "Give its path or address in your reply.")
         return ["/usr/bin/open", *(["-g"] if "-g" in args else []), *shown], clean_env(), None
 
     def gate(self, cwd, args, err):
@@ -1056,7 +1061,7 @@ class Call:
             elif args[i] in ("--no-pager", "-P"):
                 i += 1
             else:
-                raise terminal("git", args, "`git {}` can start a program or lead elsewhere".format(args[i]))
+                raise undone("git", args, "`git {}` can start a program or lead elsewhere".format(args[i]), without(args[i]))
         verb, rest = (args[i], args[i + 1:]) if i < len(args) else ("", [])
         if verb not in GIT or not asks(["git", verb, *rest]):
             raise Inside()
@@ -1072,7 +1077,7 @@ class Call:
         getattr(self, "git_" + verb.replace("-", "_"))(cwd, args, rest, names)
         skipped = self.hooks(cwd, GIT_HOOKS.get(verb, ())) if inside and "--no-verify" not in rest else []
         if skipped:
-            self.not_run(err, skipped, "git", args)
+            self.not_run(err, skipped, cwd)
         if inside:
             self.lfs_addresses(cwd, "git", args, names)
             if verb == "push" and "--no-verify" not in rest and "pre-push" in self.lfs_hooks(cwd).values():
@@ -1080,9 +1085,10 @@ class Call:
         env = dict(clean_env(), GIT_EDITOR="false", GIT_SSH_COMMAND=ssh_command())
         return [program("git"), *settings(FIRM), *extra, "-C", cwd, verb, *rest], env, self.git_box()
 
-    def not_run(self, err, hooks, name, args):
-        os.write(err, "DDL: this project's git hook {} was not run: a project's program does not run outside the sandbox. To "
-                      "run it, type in a terminal: {}\n".format(", ".join(hooks), said(name, args)).encode())
+    def not_run(self, err, hooks, cwd):
+        os.write(err, "DDL: this project's git hook {} was not run: a project's program does not run outside the sandbox, so "
+                      "what it checks is unchecked. Read it in {}, run what it checks inside, and say in your report what that "
+                      "showed.\n".format(", ".join(hooks), self.hooks_folder(cwd)).encode())
 
     def git_box(self):
         writes = [*self.roots, *self.tops, *self.commons, *(os.path.dirname(path) for path in self.commons), *self.temp,
@@ -1108,7 +1114,7 @@ class Call:
             elif re.fullmatch(r"-[a-zA-Z]{2,}", word) and all("-" + letter in known for letter in word[1:]):
                 pass
             else:
-                raise terminal(name, args, "`{}` is not an option DDL knows for `git {}`".format(flag, verb))
+                raise undone(name, args, "`{}` is not an option DDL knows for `git {}`".format(flag, verb), without(flag))
             i += 1
         return names
 
@@ -1117,10 +1123,10 @@ class Call:
         host = address_host(text)
         if host is None:
             if ":" in text and "/" in text and not text.startswith("/") or not text:
-                raise terminal("git", args, "`{}` is no address git may exchange with here".format(text))
+                raise undone("git", args, "`{}` is no address git may exchange with here".format(text), SIGNED_IN)
             raise Inside()
         if host not in signed_hosts() and (text.lower().startswith("https:") or ssh_host(host) not in signed_hosts()):
-            raise terminal("git", args, "you are not signed in to {}".format(host))
+            raise undone("git", args, "you are not signed in to {}".format(host))
 
     def remotes(self, cwd, args, names, push=False, every=False):
         """Check the address the operation uses: the remote or the address it names, else the one git takes for the
@@ -1179,25 +1185,25 @@ class Call:
 
     def git_worktree(self, cwd, args, rest, names):
         if not names or names[0] not in GIT_SECOND["worktree"]:
-            raise terminal("git", args, "DDL does not know this `git worktree`")
+            raise undone("git", args, "DDL does not know this `git worktree`", known("worktree"))
         for path in names[1:2] if names[0] in ("add", "remove") else names[1:] if names[0] in ("move", "repair") else ():
             self.within(cwd, path)
 
     def git_remote(self, cwd, args, rest, names):
         if not names or names[0] not in GIT_SECOND["remote"]:
-            raise terminal("git", args, "DDL does not know this `git remote`")
+            raise undone("git", args, "DDL does not know this `git remote`", known("remote"))
         if names[0] in ("add", "set-url"):
             for url in names[2:3 if names[0] == "add" else None]:
                 try:
                     self.address(args, url)
                 except Inside:
-                    raise terminal("git", args, "`{}` is no address on a host you are signed in to".format(url)) from None
+                    raise undone("git", args, "`{}` is no address on a host you are signed in to".format(url), SIGNED_IN) from None
         elif names[0] in ("show", "update", "prune", "set-head"):
             self.remotes(cwd, args, names[1:], every=names[0] == "update")
 
     def git_submodule(self, cwd, args, rest, names):
         if not names or names[0] not in GIT_SECOND["submodule"]:
-            raise terminal("git", args, "DDL does not know this `git submodule`")
+            raise undone("git", args, "DDL does not know this `git submodule`", known("submodule"))
         listed = self.reads(cwd, "config", "--file", ".gitmodules", "--get-regexp", r"\.url$") if names[0] != "add" else ""
         if names[0] == "add" and len(names) > 2:
             self.within(cwd, names[2])
@@ -1214,7 +1220,8 @@ class Call:
         the work tree, which needs no sign-in, so it is typed as its two halves."""
         program("git-lfs")  # without it git would take an alias of the project's for the word
         if rest[0] != names[0]:
-            raise terminal("git", args, "an option stands before the word after `git lfs`")
+            raise undone("git", args, "an option stands before the word after `git lfs`",
+                         "Type `git lfs {}`, its options after that.".format(names[0]))
         if names[0] == "pull":
             only, without, i = [], "", 1
             while i < len(rest) and rest[i] != "--":
@@ -1235,7 +1242,7 @@ class Call:
     def git_config(self, cwd, args, rest, names):
         names = names[1:] if names and names[0] in ("set", "unset") else names
         if not names or not WRITES.fullmatch(names[0].lower()):
-            raise terminal("git", args, "`{}` is a git setting DDL leaves to you".format(names[0] if names else ""))
+            raise undone("git", args, "`{}` is a git setting DDL does not change for an agent".format(names[0] if names else ""))
 
     def git_branch(self, cwd, args, rest, names):
         pass
@@ -1246,11 +1253,11 @@ class Call:
                                "--includes"], cwd=cwd, env=clean_env(), capture_output=True, text=True, stdin=subprocess.DEVNULL)
         fields = done.stdout.split("\0")
         if done.returncode:
-            raise terminal(name, args, "git cannot read this project's settings")
+            raise undone(name, args, "git cannot read this project's settings", "`git config --list` says why.")
         for scope, setting in zip(fields[::2], fields[1::2]):
             key, _, value = setting.partition("\n")
             if (file or scope in ("local", "worktree")) and not SETTINGS.fullmatch(key.lower()) and (key.lower(), value) not in SETTINGS_WITH:
-                raise terminal(name, args, "this project's git settings hold `{}`, which DDL does not know: such a key can "
+                raise undone(name, args, "this project's git settings hold `{}`, which DDL does not know: such a key can "
                                            "start a program or send elsewhere".format(key))
 
     def hooks(self, cwd, names):
@@ -1297,7 +1304,7 @@ class Call:
             for line in listed.splitlines():
                 url = line.partition(" ")[2]
                 if address_host(url) not in signed_hosts():
-                    raise terminal(name, args, "`.lfsconfig` sends large files to `{}`, where you are not signed in".format(url))
+                    raise undone(name, args, "`.lfsconfig` sends large files to `{}`, where you are not signed in".format(url))
 
     def within(self, cwd, path):
         """Refused for a folder outside the project: what lands there could be run or read as the person's own."""
@@ -1308,8 +1315,8 @@ class Call:
                                                                        default=0):]):
             raise Refused("DDL: programs start from {}, so nothing is put there for an agent.".format(path))
         if not any((full + "/").startswith(p + "/") for p in places):
-            raise Refused("DDL: {} is outside this project, so nothing is written there. Name a folder inside the project, or "
-                          "type the command in a terminal.".format(path))
+            raise Refused("DDL: {} is outside this project, so nothing is written there. Name a folder inside the "
+                          "project.".format(path))
 
     def no_hidden(self, cwd, args):
         """Refused for a file the sandbox hides, also behind a link: `--body-file`, `-F body=@…` would send it."""
@@ -1338,7 +1345,7 @@ for given in $(env | awk -F= '/^(GH|GIT)_[A-Z_]*=/{print $1}'); do
   case $given in
     GH_REPO|GH_HOST|GH_PAGER|GH_PROMPT_DISABLED|GH_NO_UPDATE_NOTIFIER|GH_FORCE_TTY|GH_SPINNER_DISABLED) ;;
     GIT_EDITOR|GIT_PAGER|GIT_TERMINAL_PROMPT|GIT_OPTIONAL_LOCKS|GIT_SEQUENCE_EDITOR|GIT_MERGE_AUTOEDIT) ;;
-    *) echo "DDL: \\`$name\\` was not run: $given has no effect here. Leave it out, or type the line in a terminal." >&2; exit 1;;
+    *) echo "DDL: \\`$name\\` was not run: $given has no effect here. Type the line without it." >&2; exit 1;;
   esac
 done
 ask=$DDL_DOOR/$$
@@ -1514,9 +1521,24 @@ def said(name, args):
     return line if len(line) <= 200 else line[:200] + " …"
 
 
-def terminal(name, args, reason):
-    return Refused("DDL: {}, so it is not run for an agent. To do it yourself, type it in a terminal: {}".format(
-        reason, said(name, args)))
+# What an agent does with a refused line that has no form that passes: nobody is asked to type it in its place.
+UNDONE = "It stays undone: write it and the reason on the Card, or in your report without one, and ask nobody to type it."
+
+
+def undone(name, args, reason, step=UNDONE):
+    """The refusal of a typed line: what was not run, why, and the `step` the agent takes next."""
+    return Refused("DDL: `{}` was not run for an agent: {}. {}".format(said(name, args), reason, step))
+
+
+SIGNED_IN = "Name an https or ssh address on a host `gh auth status` lists."
+
+
+def known(verb):
+    return "Known are: {}.".format(", ".join(sorted(GIT_SECOND[verb] | GIT_INSIDE.get(verb, set()) - {""})))
+
+
+def without(flag):
+    return "Type it without `{}`.".format(flag)
 
 
 def quoted(path):

@@ -135,7 +135,7 @@ Enter this phase only when the approved plan includes the Close stage and every 
 2. Docs: audit and fix the documentation the change set touches
 3. Resonate: align every changed document with its language counterpart
 4. Validate (Close step 4); D12 stops as in Phase 3
-5. Read the Git review operation and its implementation, then do Close step 5: stage the whole change set and scan it and any commit the push would send (a hit is D13); when `## GitHub` names a private repository outside Sonata, the Card's branch, its pull request, only now, and the pitch; else the commit, inside the mandate or in the Git review, and the push when the plan names `remote`. A commit inside the mandate with no push asks nothing: enter Phase 7
+5. Read the Git review operation and its implementation, then do Close step 5: stage the whole change set and scan it and any commit the push would send (a hit is D13); when `## GitHub` names a private repository outside Sonata, the Card's branch, its pull request, only now, and the pitch; else the commit, inside the mandate or in the Git review, and the push when the plan names `remote`. A queued pitch or a mandate's commit with no push asks nothing: enter Phase 7
 
 Apply steps 1–3 with a SWARM shaped like Phase 2's, team `realize-close`, when 2+ scopes change outside Sonata; the lead does the comparison, validation and review preparation.
 
@@ -175,7 +175,7 @@ For a pull request, carry out the answer as Close step 5 says, then enter Phase 
 +++STOP: on D15
 
 4. Create the reviewed commit with the approved verbatim message in the supported ordinary form (Git review Operands), unless Phase 4 recorded it in the mandate, then push and open a pull request only as reviewed
-5. Report the commit hash and the push result as progress; open the page of a pull request opened here and pitch it (Phase 5)
+5. Report the commit hash and the push result as progress; queue the pitch of a pull request opened here (Close step 5)
 
 ### Phase 7: REPORT
 

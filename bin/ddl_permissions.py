@@ -1,4 +1,5 @@
-"""User-level sandbox settings. Keep the host's choices, including changes made after install."""
+"""The user-level sandbox settings that versions 13 to 15 put in, taken out again. Keep the person's choices, including changes made
+after that install. `plan` still tells what was put in (`install`): the tests make that state with it."""
 
 import fnmatch
 import functools
@@ -233,7 +234,8 @@ def certificate_env(change, env, wanted, owned, action):
         if body is None and action == "install":
             change.notes.append("macOS did not say which certificates it trusts: " + (
                 f"{ca.path.name} is not renewed" if os.path.lexists(ca.path) else
-                "pip and uv may refuse addresses in Claude Code; run install again in a terminal"))
+                "pip and uv may refuse addresses in Claude Code until `ddl_gate.py setup install`, which an agent types and "
+                "you click on, makes the list"))
     path = str(ca.path)
     theirs = {name for name in ("SSL_CERT_FILE", "PIP_CERT") if os.environ.get(name, path) != path}
     if "REQUESTS_CA_BUNDLE" in os.environ:  # pip reads it only without PIP_CERT
@@ -326,10 +328,8 @@ def json_settings(change, settings, wanted, action):
     box = wanted["sandbox"]
     change.hides = holds(settings.get("sandbox"), {"enabled": True, "credentials": box["credentials"],
                                                    "filesystem": {"denyRead": box["filesystem"]["denyRead"]}})
-    if action == "uninstall":
-        owned = removed if settings.get("sandbox") else {}
-        if owned:
-            change.check.append(change.path.name + " (setting names and list checksums kept for reinstall)")
+    if action == "uninstall":  # no install puts them back
+        owned = {}
     if action != "doctor":
         change.update(raw, json.dumps(owned, sort_keys=True) + "\n" if owned else None)
 
@@ -445,6 +445,42 @@ def remove_block(text, prefix, suffix, values):
     return text
 
 
+def without_lines(text, ours):
+    """The text without DDL's own lines in the marked environment tables a person added to: what they wrote there stays."""
+    start, end = f"{MARK}: environment ", f"{MARK}: end environment\n"
+    if text.count(start) != 1 or text.count(end) != 1:
+        return text
+    head, _, tail = text.partition(start)
+    inside, _, after = tail.partition(end)
+    wanted, kept, table = tomllib.loads(text), [], ()
+    for line in inside.splitlines(keepends=True)[1:]:
+        opened = re.match(r"\s*\[([^\[\]]+)\]", line)
+        if opened:
+            table = tuple(tomllib.loads(line))[:1] + (("set",) if opened[1].strip() == f"{SHELL}.set" else ())
+        try:
+            (name, value), = tomllib.loads(line).items() if not opened else ((None, None),)
+        except ValueError:  # an empty line, a comment, or one of a value that goes over several
+            name = value = None
+        mine = ours[SHELL]["set"] if table == (SHELL, "set") else ours[SHELL] if table == (SHELL,) else {}
+        if name is not None and name != "set" and name in mine and mine[name] == value:
+            place = wanted[SHELL]["set"] if table == (SHELL, "set") else wanted[SHELL]
+            place.pop(name, None)
+        elif not re.match(r"# (?:The line above also|their count and no|Caches of the sandbox's own)", line):
+            kept.append(line)
+    if not wanted[SHELL].get("set", True):
+        del wanted[SHELL]["set"]
+        kept = [line for line in kept if line.strip() != f"[{SHELL}.set]"]
+    if set(wanted[SHELL]) <= {"set"}:
+        kept = [line for line in kept if line.strip() != f"[{SHELL}]"]
+        if not wanted[SHELL]:
+            del wanted[SHELL]
+    candidate = head + start + inside.partition("\n")[0] + "\n" + "".join(kept) + end + after
+    try:
+        return candidate if tomllib.loads(candidate) == wanted else text
+    except ValueError:
+        return text
+
+
 def toml_settings(change, template, action):
     if not tomllib:
         change.npm.action = None
@@ -490,6 +526,10 @@ def toml_settings(change, template, action):
             # Remove unchanged blocks independently. A profile may contain user edits.
             if old:
                 text = remove_block(text, old, "", tomllib.loads(old))
+            # Selected by an edited line. Without DDL's mark on the profile, one of that name is the person's own.
+            if f"{MARK}: permissions " in text and tomllib.loads(text).get("default_permissions") == "ddl":
+                head = re.split(r"(?m)(?=^\s*\[)", text, maxsplit=1)[0]
+                text = re.sub(r"""(?m)^(\s*default_permissions\s*=\s*)["']ddl["']""", r'\1":workspace"', head) + text[len(head):]
             if table and tomllib.loads(text).get("default_permissions") != "ddl":
                 text = remove_block(text, "", table, tomllib.loads(table))
         elif old and table and not inherited and (old, table) != (root, permissions):
@@ -497,8 +537,8 @@ def toml_settings(change, template, action):
         if env and (action == "uninstall" or env != shell):
             text = remove_block(text, "", env, tomllib.loads(env))
         if action == "uninstall":
-            if "ddl" not in tomllib.loads(text).get("permissions", {}):  # a profile that stays would open up without it
-                text = SWITCH.sub("", text, count=1)
+            text = without_lines(text, environment)
+            text = SWITCH.sub("", text, count=1)
             if text != raw and text.startswith(created):
                 text = text[len(created):]
                 if not text:
@@ -513,15 +553,12 @@ def toml_settings(change, template, action):
                 if tomllib.loads(clean) == tomllib.loads(text):
                     text = clean
             remaining = tomllib.loads(text)
-            # Codex requires a selector when profiles remain. Neither discard the
-            # editor's profile nor choose a different permission level for them.
-            if old and remaining.get("permissions") and "default_permissions" not in remaining:
-                change.problem = ("Codex removal stopped: profiles would remain without default_permissions. "
-                                  "Current restrictions still apply. Before retrying, change the existing "
-                                  "default_permissions value to another profile you use, or restore the "
-                                  "original [permissions.ddl] section from hosts/codex/ice.toml")
-                return
-            if remaining.get("default_permissions") == "ddl":
+            # Codex requires a selector when profiles remain. One the person added to stays in the file, out of use: Codex
+            # then works by the profile it comes with, which DDL's was made from.
+            if remaining.get("permissions") and "default_permissions" not in remaining:
+                text = 'default_permissions = ":workspace"\n' + text
+                change.check.append("[permissions] of config.toml (no longer selected)")
+            if remaining.get("default_permissions") == "ddl" and f"{MARK}: permissions " in (raw or ""):
                 change.check.append("config.toml still selects ddl (file or network restrictions may remain)")
             retained = remaining.get(SHELL)
             if isinstance(retained, dict):

@@ -56,6 +56,7 @@ Each entry: what happens → what to do. *Walked*: a model's day in a disposable
 
 - **Codex**: only the app's `automation_update` wakes an ended turn, no approval asked; hooks there are unseen → `wake` checks each time.
 - **Codex**: a hook naming one `sleep` and its length was obeyed, a vague one got empty replies (probe) → name the call.
+- **Claude**: Stop names `background_tasks`, `session_crons` (probe 12-28).
 - **Claude**: a scheduled prompt runs only when idle, after `/clear` in the new conversation → its command checks whose it is.
 - **Claude**: a summary can come mid-turn, and a size set while the host ran never counted, even after `/clear` (walked 12-25; `start.md`) → expect it at the start's `autoCompactWindow` less 33,000; speak earlier.
 - **Claude**: the summary opened with the gate's `PreCompact` points and kept the person's words (a narrow text lost them), but named the main work tree → take the place from the handover.

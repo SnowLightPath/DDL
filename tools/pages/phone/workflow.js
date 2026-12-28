@@ -112,7 +112,9 @@
 
   function sheet() {
     const { d, n } = at, art = source(d, n), src = long(d) ? art : art.querySelector(`div.fb[data-form="${DAYS[d].form}"]`);
-    lift(both('このステップで起きること', 'What happens in this step'), [...src.querySelectorAll(':scope > .lines, :scope > .fbox')].map(copy));
+    const all = [...src.querySelectorAll(':scope > .lines, :scope > .fbox')].map(copy);
+    all.forEach(x => x.classList.remove('fold'));  // every row shows: nothing here opens the ones a wide window folds away
+    lift(both('このステップで起きること', 'What happens in this step'), all);
   }
 
   function draw(from) { if (at.d) step(from); else home(); }

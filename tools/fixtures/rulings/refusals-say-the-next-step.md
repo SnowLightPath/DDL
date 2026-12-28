@@ -16,6 +16,13 @@ A conversation that is refused reads one text and goes on by it. The gate can go
 - then: a new text without a step, or one with a command nobody can type, fails the tests
 - tolerable: the tests cannot tell whether a step helps, only that one is named and that its command is read
 
+### a-newer-ddl-hands-the-principal-no-command
+- en: In every case where a conversation runs rules older than those installed, the line it adds for the principal names no command, no key and no new chat; the conversation reads the rules again itself.
+- when: the principal's words on Claude, in Codex's app or its terminal; the conversation a Turn, a Watch, a Stage or none; when the protocol, a command or a host's implementation changed: read again at each such version, said to the principal at most once a day
+- except: what they asked needs what a host reads only at a start (its instruction file, settings, agents): the reply says first that a restart is needed, and leaves the line out
+- then: the reply answers first and ends with the one line that a newer DDL is installed and this conversation goes on; the version told counts as the one it read, so the brief and the Watch name it no more
+- tolerable: whether the conversation reads them again is not checked
+
 ### a-form-refused-until-the-end-is-one-trouble
 - en: In every case where the gate refuses calls of one shape under one rule three times or more for their form alone and none of that shape passes before the turn ends, or the conversation does, one trouble is noted and the principal is told of it in the same line as of any other.
 - when: the refusal's text says that the gate reads another form of the same thing: a Card or pull request call, a commit or a push in another shape, a write whose place cannot be read, a gh call built by the shell; the conversation's own refusals at the end of its turn, its workers' too at its end
@@ -39,6 +46,7 @@ A conversation that is refused reads one text and goes on by it. The gate can go
 
 | Case | Behaviour | Fixed by |
 |---|---|---|
+| a newer DDL is installed; the principal speaks in a Stage, a Watch or a plain conversation on Claude, in Codex's app and its terminal | the line names nothing to type; the conversation is told to read the rules again | `test_the_notice_of_a_newer_version_has_nothing_typed_on_either_host_and_in_any_work` |
 | every constant, table and string written in a function of both modules, on both hosts, the gate installed and not | each gate call is one the hook reads, each option and verb in that subcommand's usage; no subcommand without its path | `test_every_command_a_text_names_can_be_typed_as_it_stands_on_the_host_that_reads_it` in `SaidTextsTest`, tools/test_ddl_gate.py |
 | a function that says such a text without giving it the host's form | fails | `test_a_text_that_names_a_command_is_said_in_the_form_of_the_host_that_reads_it` |
 | a refusal without a next step; one that stands in the list although it names one | fails | `test_every_refusal_says_the_next_step` |

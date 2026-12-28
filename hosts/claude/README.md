@@ -25,15 +25,9 @@ The Turn ([turn](../../protocol/turn.md)) needs a `## Turn` section: what you fo
 
 ## Scope
 
-Home installs turn on Claude's sandbox in every project ([ICE](ice.json)), unless you set one of your own. What an agent runs cannot read your keys or any `.env` and `.env.local` under `~`, and reaches only npm, PyPI and local servers. `gh`, git with a host `gh` is signed in to and the gate's own calls go on, each a call of its own: the gate does them outside, from a fixed list, without a project's Git hooks (git-lfs aside), and says what you type.
+DDL puts no limit on what an agent does on this machine. What an agent runs has your rights: it can read what you can read and connect anywhere, unless Claude Code or your own settings stop it. An install takes out the sandbox settings an earlier DDL put in and leaves yours; the list of certificates they named, `~/.claude/ddl-ca.pem`, stays 30 days for conversations that ran before. One that went into a work tree with those settings on may keep its sandbox until it leaves the tree.
 
-- `bash DDL/bin/env.sh open <folder>` lets what runs read that project's `.env`; `close` hides it.
-- A program with its own key (`gcloud`, `ssh`) runs in your terminal or excluded in your settings.
-- npm, uv and pip fetch into `~/.cache/ddl`. npm takes a release at 3 days, unless a project's `.npmrc` differs. Install copies your registry from `~/.npmrc`, no key.
-- Work trees go inside the project, other repositories in `permissions.additionalDirectories`; `open` shows pages and images.
-- Not covered: Windows itself, Claude's file tools, hooks, MCP servers, commands you exclude, older clients, what you run of an agent's installs, browser pages, an untrusted project, which can loosen this. Without its sandbox Claude does not start.
-
-The rest of the hook acts only in a DDL project: one whose instruction file (`CLAUDE.md`, `.claude/CLAUDE.md`, or `AGENTS.md`, searched from the working directory up to the repository root or `$HOME`) contains the line `→ DDL-PROTOCOL`, which `/ddl` writes for Sonata and Symphony. Elsewhere, and in Aria (`→ DDL-ARIA`), there is no STOP, Git review or outline.
+The hook acts only in a DDL project: one whose instruction file (`CLAUDE.md`, `.claude/CLAUDE.md`, or `AGENTS.md`, searched from the working directory up to the repository root or `$HOME`) contains the line `→ DDL-PROTOCOL`, which `/ddl` writes for Sonata and Symphony. Elsewhere, and in Aria (`→ DDL-ARIA`), there is no STOP, Git review or outline.
 
 `python3 $HOME/.claude/hooks/ddl_gate.py status` (`.claude/hooks/` in a project install) and `bash DDL/bin/doctor.sh --claude` show whether this is a DDL project, the deciding file and line, and `Runs as:` if set.
 
@@ -70,7 +64,7 @@ Where the project's settings give the lead model DDL's size (`modelSettings.<mod
 ## Limits and troubleshooting
 
 - No outline, or a stale one: restart.
-- Nothing happens: run `status`; Aria is silent.
+- Nothing happens: ask the agent whether the project runs with DDL; Aria is silent.
 
 ## Updates and other installation options
 
@@ -83,7 +77,7 @@ bash DDL/bin/doctor.sh --claude
 
 On a Mac, a conversation in a DDL project can reinstall it: you click on what changes. Everywhere, commits and pull requests carry no attribution, and workers start no workers. For one project: `bash DDL/bin/install.sh --project your-project --claude`; rerun to update.
 
-Remove DDL with `bash DDL/bin/uninstall.sh --claude`, a project's copies with `--project your-project`; your changes stay. In each project, delete the `→ DDL-` and `→ Read the DDL protocol` lines, and `.ddl/` once its work trees are done. See the [installation reference](../../docs/maintainers/README.md#installation-reference).
+Ask the agent to remove DDL: it runs `bash DDL/bin/uninstall.sh --claude`, a project's copies with `--project your-project`; your changes stay. In each project it deletes the `→ DDL-` and `→ Read the DDL protocol` lines, and `.ddl/` once neither host uses it and its work trees are done. See the [installation reference](../../docs/maintainers/README.md#installation-reference).
 
 [Models by way](../../docs/model-table.md)
 

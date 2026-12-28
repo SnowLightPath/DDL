@@ -48,6 +48,7 @@ TEXT = {
         "can": "できる", "cannot": "できない",
         "alone": "`--outside`を付けて別に確かめる（Codexが止めたら、できない）",
         "taken": "サンドボックスの外で動くもの（エディターの拡張機能、MCPサーバー）が乗っ取られたら、取られるもの",
+        "taken-free": "エージェントが動かすもの、エディターの拡張機能、MCPサーバーのどれかが乗っ取られたら、取られるもの",
         "code": "このプロジェクトのコード（{}）", "code-why": "開発に要るので、守れていません",
         "PRIVATE": "非公開", "INTERNAL": "社内公開", "PUBLIC": "公開", "token": "GitHubのサインイン",
         "repo": "あなたが書ける置き場のすべてに書ける", "delete_repo": "置き場を消せる", "admin:org": "組織の設定を変えられる",
@@ -102,7 +103,7 @@ TEXT = {
         "fixes-part": "{}の公開情報は、一部を読めませんでした。ここに無くても、修正が無いとは言えません",
         "fixes-top": "Gitの一覧を読めないので、いちばん上のフォルダだけを調べました",
         "fixes-as-of": "公開情報（OSV）の日時",
-        "open": "塞げていない所", "off": "この{}では、DDLのサンドボックスの設定が効いていません",
+        "open": "塞げていない所", "off": "エージェントが{0}で動かすものを、DDLは制限しません。{0}かあなたの設定が止めないかぎり、あなたの権限で動き、どこへでもつながります",
         "unverified": "{}のサンドボックスの設定が有効かどうかは未確認です",
         "holes": ("エディターの拡張機能とMCPサーバーは、サンドボックスの外で動きます",
                   "悪いパッケージは、自分の鍵を使えばnpmの公式の置き場へ中身を送れます",
@@ -119,6 +120,7 @@ TEXT = {
         "outside": "Sending to a host nobody named", "beside": "Writing beside the gate", "can": "can", "cannot": "cannot",
         "alone": "ask it alone with `--outside` (stopped by Codex: cannot)",
         "taken": "Taken, if something outside the sandbox (an editor extension, an MCP server) is taken over",
+        "taken-free": "Taken, if anything the agent runs, an editor extension or an MCP server is taken over",
         "code": "This project's code ({})", "code-why": "the work needs it, so nothing guards it", "PRIVATE": "private",
         "INTERNAL": "internal", "PUBLIC": "public", "token": "The GitHub sign-in",
         "repo": "writes to every repository you can write to", "delete_repo": "deletes repositories",
@@ -177,7 +179,7 @@ TEXT = {
         "unknown": "what happened is not known. {answered}",
         "changed": "a record of the earlier rights; not known for those of now",
         "day": "a record of the day of the try alone: the host's or the gateway's settings are in no file; not known for now", "by": " ({version}, {at}, read by {read_by})",
-        "open": "Not closed", "off": "DDL's sandbox settings are not in force in {}",
+        "open": "Not closed", "off": "DDL puts no limit on what an agent runs in {0}: where {0} or a setting of yours does not stop it, it works with your rights and connects anywhere",
         "unverified": "Could not confirm whether DDL's sandbox settings are in force in {}",
         "holes": ("Editor extensions and MCP servers run outside the sandbox",
                   "A bad package can send what it read to npm's public registry with a key of its own",
@@ -800,7 +802,9 @@ def fixes(gate, top, host, repository, language):
 
 def listing(gate, top, folder, host, repository, language):
     said, name = TEXT[language], {"claude": "Claude Code", "codex": "Codex"}[host]
-    lines = [said["taken"]]
+    settings = sandbox(gate, host)
+    free = settings == ""  # nothing holds back what the agent runs: no guard of the keys here to compare or to try
+    lines = [said["taken-free" if free else "taken"]]
     if repository:
         seen = gate.gh_list(("repo", "view", repository, "--json", "visibility"), dict)
         lines.append(row(said["code"].format(said.get(seen.get("visibility"), "?") if isinstance(seen, dict) else "?"),
@@ -822,6 +826,8 @@ def listing(gate, top, folder, host, repository, language):
     commit = revision(gate, root)
     lines += ["", row(said["target"], commit or version_stamp(Path(__file__).resolve().parent) or said["no-version"])]
     for part in PARTS:
+        if part == "keys" and free:
+            continue
         label = said[part].format(name)
         lines += ["", label]
         if part != "app":
@@ -854,9 +860,10 @@ def listing(gate, top, folder, host, repository, language):
             who = HOSTS.get(str(entry.get("host")), "?") if part != "app" else label
             lines.append("  {} #{}: {}".format(who, n, detail))
     lines += ["", said["fixes"], *("  " + text for text in fixes(gate, top, host, repository, language)), "", said["open"]]
-    settings = sandbox(gate, host)
-    if not settings:
-        lines.append("  " + said["unverified" if settings is None else "off"].format(name))
+    if free:
+        return [*lines, "  " + said["off"].format(name)]
+    if settings is None:
+        lines.append("  " + said["unverified"].format(name))
     return lines + ["  " + text for text in (*said["holes"], *said[host])]
 
 

@@ -14,7 +14,7 @@ git clone https://github.com/SnowLightPath/DDL.git
 bash DDL/bin/install.sh --codex
 ```
 
-If Codex asks about new hooks, review them in `/hooks` first.
+If Codex asks about new hooks when it opens, choose Trust there.
 
 Open the project in the Codex GUI and type `$ddl`: pick Aria, Sonata or Symphony, then say what experience you want (`$ddl sonata` skips the question). It writes `AGENTS.md`, or only its DDL lines in one you have. A project used from both hosts also carries `.claude/CLAUDE.md` or `CLAUDE.md`.
 
@@ -28,14 +28,9 @@ The principal is you. `ddl` accepts `aria`, `sonata` or `symphony`, `draft` and 
 
 ## Scope
 
-Home installs also add a permission profile, `ddl`, in every project ([ICE](ice.toml)), keeping your choices in `config.toml`. What an agent runs cannot read your keys, or `.env` and `.env.local` at home and at the top of the open project, gets no variable whose name holds KEY, SECRET or TOKEN, and reaches only npm, PyPI and local servers. `gh`, git with a host `gh` is signed in to and the gate's own calls go on, each as a call of its own: the gate does them outside, from a fixed list, without a project's Git hooks (git-lfs aside), sends only what it or you approved, and says what you type.
+DDL puts no limit on what an agent does on this machine. Codex keeps its own: by default a call writes only in the open folder and has no network, though it reads files anywhere you can, and Codex asks you when a call needs more. An install takes out the permission profile `ddl` and the shell variables an earlier DDL put into `config.toml`, keeps the file as it was beside it (a file that held nothing but DDL's goes), and leaves your own settings.
 
-- A `.env` in a subfolder or another project stays readable; the hidden one cannot be opened.
-- `gcloud` and `ssh` run in your terminal.
-- npm, uv and pip fetch into `~/.cache/ddl`; `open` shows pages and images. npm takes a release at 3 days, unless a project's `.npmrc` differs. Install copies your registry from `~/.npmrc`, no key.
-- Not covered: Windows itself, remote tools, calls you let out of the sandbox, what you run of an agent's installs, browser pages, older clients, `sandbox_mode` or another profile. Where Codex could not start without it, uninstall stops and says so.
-
-The rest of the hook looks for `→ DDL-PROTOCOL` in `AGENTS.md`, `CLAUDE.md` or `.claude/CLAUDE.md`, up to the repository root or `$HOME`. `$ddl` adds it for Sonata and Symphony. Else, or in Aria (`→ DDL-ARIA`): no STOP, Git review or notebook.
+The hook looks for `→ DDL-PROTOCOL` in `AGENTS.md`, `CLAUDE.md` or `.claude/CLAUDE.md`, up to the repository root or `$HOME`. `$ddl` adds it for Sonata and Symphony. Else, or in Aria (`→ DDL-ARIA`): no STOP, Git review or notebook.
 
 `python3 .codex/hooks/ddl_gate.py status` (`$HOME/.codex/hooks/` for home installs) and `bash DDL/bin/doctor.sh --codex` show DDL status, the deciding file and line, `Runs as:` if set, and any mandate that still holds.
 
@@ -73,8 +68,8 @@ The [approval](approval.md#coverage), [Git review](git-review.md#coverage), [Run
 
 ## Troubleshooting
 
-- Hooks seem inactive: trust them in `/hooks`, then run `bash DDL/bin/doctor.sh --codex`.
-- Nothing happens in a project: run `ddl_gate.py status`; Aria is silent by design.
+- Hooks seem inactive: open Codex again and choose Trust where it asks about them, then ask the agent to check DDL's install.
+- Nothing happens in a project: ask the agent whether it runs with DDL; Aria is silent by design.
 
 ## Updating
 
@@ -87,7 +82,7 @@ bash DDL/bin/doctor.sh --codex
 
 On a Mac, a conversation in a DDL project can reinstall it too: you click on what changes. In projects without DDL, `explorer` and `worker` get no skills list, memories, apps or plugins. For one project alone: `bash DDL/bin/install.sh --project your-project --codex`; rerun to update.
 
-Remove DDL with `bash DDL/bin/uninstall.sh --codex`, a project's copies with `--project your-project`; what you changed stays. In each project, delete the `→ DDL-` and `→ Read the DDL protocol` lines, and `.ddl/` once its work trees are done. See the [installation reference](../../docs/maintainers/README.md#installation-reference).
+Ask the agent to remove DDL: it runs `bash DDL/bin/uninstall.sh --codex`, a project's copies with `--project your-project`; what you changed stays. In each project it deletes the `→ DDL-` and `→ Read the DDL protocol` lines, and `.ddl/` once neither host uses it and its work trees are done. See the [installation reference](../../docs/maintainers/README.md#installation-reference).
 
 [Models by way](../../docs/model-table.md)
 

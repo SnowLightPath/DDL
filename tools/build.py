@@ -835,7 +835,7 @@ def main(argv):
         written = write(repo, target)
     except PermissionError as exc:  # Claude's sandbox closes `.claude/agents/*.md` at any depth; the box of a check does not
         raise SystemExit(f"stopped: {exc.filename} is closed to this shell. In a Card's work tree type "
-                         '`python3 "$HOME/.claude/hooks/ddl_gate.py" keep -- python3 tools/build.py`; elsewhere run it in a terminal.')
+                         '`python3 "$HOME/.claude/hooks/ddl_gate.py" keep -- python3 tools/build.py`; elsewhere do it in one.')
     commit = head_commit(repo)
     record_rollbacks(target, delivered(repo)[1], repo, commit)
     print(f"built {', '.join(HOSTS)} ({len(written)} files)")

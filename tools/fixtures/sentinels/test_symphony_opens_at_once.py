@@ -146,11 +146,12 @@ class SymphonyOpensAtOnceTest(unittest.TestCase):
         found = self.said(project, "turn", "open")
         self.assertEqual(found["state"], "needs")
         self.assertIn("owner/repoは社内公開（INTERNAL）です", found["reason"])
-        self.assertIn("gh repo edit owner/repo --visibility private", found["reason"])
+        self.assertIn("選ぶとエージェントが変更し", found["reason"])
+        self.assertNotRegex(found["reason"], "gh repo edit|/settings")  # a choice: no command to type, no page to work on
         self.assertEqual(self.notebook(project), before)
         code, out, err = project.gate("watch", "open", "--language", "ja", session=walk.SESSION)
         self.assertNotEqual(code, 0, out)
-        self.assertIn("gh repo edit owner/repo --visibility private", err)
+        self.assertIn("選ぶとエージェントが変更し", err)
         project.gh_answer("repo", "owner/closed", {"visibility": "PRIVATE"})  # the principal names another
         code, out, err = project.gate("turn", "contract", "--repository", "owner/closed", session=walk.SESSION)
         self.assertIn("change owner/repo to owner/closed in the `- Repository:` line", err)

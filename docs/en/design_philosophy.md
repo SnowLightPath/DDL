@@ -162,15 +162,15 @@ Type `/ddl`, and it offers the three, sets up the instruction file and asks what
 
 Moving from Aria to Sonata, or from Sonata to Symphony, only adds what is needed. Sonata adds Git and the history file; Symphony adds GitHub, Cards, the Turn and the Watch; the design is not rewritten. DDL does not move a project by itself: when the work outgrows it, DDL says why in one line and suggests moving.
 
-When the mechanism weighs too much, type `/ddl aria` to go back to Aria, which uses the design alone. While a Card or pull request is open you cannot go back, so close those first. To take DDL out, run `bash DDL/bin/uninstall.sh` and delete the lines that start with `→ DDL-` or `→ Read the DDL protocol` from the project's instruction file. `design.md` stays, and the loop of writing, building, using and correcting goes on without any tool.
+When the mechanism weighs too much, type `/ddl aria` to go back to Aria, which uses the design alone. While a Card or pull request is open you cannot go back, so close those first. To take DDL out, ask for it: the agent runs `bash DDL/bin/uninstall.sh` and deletes the lines that start with `→ DDL-` or `→ Read the DDL protocol` from the project's instruction file. `design.md` stays, and the loop of writing, building, using and correcting goes on without any tool.
 
 ## ICE: Intruders Are Thrown Out, and the Fixes of What You Use Keep Coming In
 
-ICE (Immunity Crafted into the Experience) is one protection. It keeps the keys and rights you cannot afford to have stolen out of the reach of what comes from outside, keeps taking in the fixes of what you use, and throws out whoever got in. An agent runs packages written by strangers and reads text written by strangers. Something bad may be mixed in, and it cannot always all be spotted beforehand. So DDL reduces from the start what it could take if it is there. ICE is the same in Aria, Sonata and Symphony, and ordinarily has no settings and no questions. The only thing you do yourself is let a program read a `.env`.
+ICE (Immunity Crafted into the Experience) is one protection. It guards the updates DDL hands out and what is made with DDL: it keeps taking in the fixes of what you use, and throws out whoever got in. ICE is the same in Aria, Sonata and Symphony, and ordinarily has no settings and no questions.
 
 **What ICE does in the usual loop**
 
-![What ICE does at the five steps of the usual loop. At Draft, people decide who gets in, whose data each sees and where it may go. At Realize, a program from outside cannot read the keys or send to strangers. In use, Black ICE throws out whoever broke in. In a Turn, the fix of a library in use arrives as a proposal. An update of DDL goes in only after its signature is checked, from the first update after this version is installed.](../../assets/guide/ice.en.svg)
+![What ICE does at the five steps of the usual loop. At Draft, people decide who gets in, whose data each sees and where it may go. At Realize, the work stops before production if any setting put in for development is left. In use, Black ICE throws out whoever broke in. In a Turn, the fix of a library in use arrives as a proposal. An update of DDL goes in only after its signature is checked, from the first update after this version is installed.](../../assets/guide/ice.en.svg)
 
 <sub>ICE adds no step. You decide only what is blue. What is dotted works from the first update after this version is installed.</sub>
 
@@ -182,19 +182,18 @@ The protection is held by mechanisms that an agent's judgment does not reach. Th
 
 <table>
 <tr><th width="190">What is protected</th><th width="170">What holds the protection</th><th width="372">How it protects</th><th width="280">Where it works now</th></tr>
-<tr><td>The keys on this machine</td><td>The OS sandbox</td><td>A program the agent runs cannot read the GitHub, cloud, SSH and API keys kept in their usual places, and can send only to the destinations allowed. A key written in a file of another name is not protected</td><td>Claude Code and Codex on macOS (when installed in the home folder). Linux, WSL2, and Git and GitHub operations from Codex are not verified</td></tr>
 <tr><td>The data an app keeps</td><td>The database</td><td>Even when a hole is left in the app's code, it does not hand over other people's rows. The app holds no key that reads everyone's data</td><td>PostgreSQL apps that have DDL's template and a rule on each table. It does not work with SQLite or MySQL</td></tr>
 <tr><td>DDL's updates</td><td>A signature, and the finger or the passphrase of the person who publishes DDL</td><td>Even if every key on the publisher's machine is stolen, no update can go out without the finger or the passphrase. An update whose signature does not match is refused before it runs, and the current version goes on working. The signatures of skipped updates are checked in the order they were published, so a key that changed on the way is taken in</td><td>It works from the first update after this version is installed. It is not yet verified with a real update</td></tr>
 <tr><td>Public repositories</td><td>GitHub</td><td>It finds keys that slipped in, and refuses a push that holds a key</td><td>DDL's own public repository only. In your repositories, you turn it on yourself in GitHub's settings</td></tr>
 </table>
 
-The GitHub sign-in is not handed to programs either. A separate entry point outside the sandbox carries out only fixed operations for them, such as a push or making a pull request. In Claude Code, a `.env` cannot be read anywhere under the home folder, except inside a project the principal opened with `bash bin/env.sh open`. Once it is open, the packages installed there can read it too. In Codex, only a `.env` directly under the home folder or the open project is hidden.
+What an agent runs on this machine is not in this table. DDL sets no limit on it: where neither the host nor a setting of yours stops it, a program works with your rights, can read your key files too, and connects anywhere. A sandbox you set up yourself, and the one Codex comes with, go on working. The sandbox settings an earlier version of DDL put in come out when you install DDL again. A push or a release the agent itself makes goes only as far as you approved.
 
 ### Until a Library's Fix Arrives
 
 When a vulnerability is found in a library you use, you learn whether it affects your project, and a proposed fix arrives. Taking in a fix for a real vulnerability has not been tried yet.
 
-ICE checks when `/realize` plans the work and when dependencies change; in Symphony, an open Turn also checks at each break in the work. It covers Python packages (PyPI) and npm. The gate downloads the data of a public database (OSV) outside the sandbox and compares it on your machine with the versions recorded in the project, so neither your code nor your dependency list is sent out. When the data cannot be downloaded, you see how far the check got.
+ICE checks when `/realize` plans the work and when dependencies change; in Symphony, an open Turn also checks at each break in the work. It covers Python packages (PyPI) and npm. The gate downloads the data of a public database (OSV) and compares it on your machine with the versions recorded in the project, so neither your code nor your dependency list is sent out. When the data cannot be downloaded, you see how far the check got.
 
 Only an affected project gets a proposed fix. A fix for DDL itself goes to DDL, and a fix for an app or a development tool goes to that project. You read it and decide whether to take it: in Aria as you work, in Sonata at the one commit review, and in Symphony in the pull request, after the Turn has tried the update.
 
@@ -218,35 +217,30 @@ The first is to throw out whoever broke into an app you made.
 
 <sub>The false key lies where someone looking for keys would find it, and nothing of ours uses it.</sub>
 
-People who use the app from the same place as the intruder are slowed too and may be thrown out, but can go on once they sign in again. The notice appears on the app administrator's screen. It says when and from where, what was revoked, whose data was in reach, and what is not known yet. Whether to send it elsewhere too, such as by mail, whether to stop the whole service and whether to delete data are always asked of a person. An intruder who does not touch the false key is only slowed, not thrown out. This works in apps that have DDL's template. Nothing throws out an intruder on this Mac; there the protection is that no key is shown.
+People who use the app from the same place as the intruder are slowed too and may be thrown out, but can go on once they sign in again. The notice appears on the app administrator's screen. It says when and from where, what was revoked, whose data was in reach, and what is not known yet. Whether to send it elsewhere too, such as by mail, whether to stop the whole service and whether to delete data are always asked of a person. An intruder who does not touch the false key is only slowed, not thrown out. This works only inside apps that have DDL's template; it does not throw out an intruder on this Mac.
 
 The second is to attack the real thing that we run ourselves, once, when a protection is new or has changed. It checks both whether the protection held and whether the people who use it rightfully could go on meanwhile. "Stopped" does not appear until a person or model other than the builder has read the record. There is no record of a try on the real thing yet, and `/ice` says so too.
 
 ### See the Protection Now
 
-Type `/ice` to see what would be taken if a break-in happened now, what is not closed, and which fixes are out but not yet in. For the keys and for DDL's updates it also says, for each host, whether the installed files are as their version has them and what to check next. The table below holds part of the answer on one Mac.
+Type `/ice` to see what would be taken if a break-in happened now, what is not closed, and which fixes are out but not yet in. For DDL's updates it also says, for each host, whether the installed files are as their version has them and what to check next. The table below holds part of the answer on one Mac.
 
 <table>
 <tr><th width="300">What you learn</th><th width="330">Of what</th><th width="382">Answer</th></tr>
-<tr><td>What a program the agent starts can reach now</td><td>The GitHub sign-in, files of API keys, SSH keys</td><td>cannot be taken</td></tr>
-<tr><td></td><td>Cloud sign-ins</td><td>not on this machine</td></tr>
-<tr><td></td><td>Sending to a host nobody named</td><td>cannot</td></tr>
-<tr><td>What could be taken if something that runs outside the sandbox is taken over</td><td>This project's code (private)</td><td>the work needs it, so nothing guards it</td></tr>
+<tr><td>What a program the agent starts can reach now</td><td>The GitHub and cloud sign-ins, files of API keys, SSH keys</td><td>can be taken</td></tr>
+<tr><td></td><td>Keys of package registries</td><td>not on this machine</td></tr>
+<tr><td></td><td>Sending to a host nobody named</td><td>can</td></tr>
+<tr><td>What could be taken if anything the agent runs, an editor extension or an MCP server is taken over</td><td>This project's code (private)</td><td>the work needs it, so nothing guards it</td></tr>
 <tr><td></td><td>The GitHub sign-in</td><td>writes to every repository you can write to</td></tr>
 <tr><td></td><td>DDL's updates</td><td>the installed version checks the signature of an update before any of it runs</td></tr>
-<tr><td>What Black ICE tried on the real thing</td><td>Keys on this machine, the app built here</td><td>not tried yet</td></tr>
+<tr><td>What Black ICE tried on the real thing</td><td>DDL's updates, the app built here</td><td>not tried yet</td></tr>
 </table>
 
-What is not closed is listed like this:
+What is not closed shows like this:
 
-- Editor extensions and MCP servers run outside the sandbox
-- A bad package can send what it read to npm's public registry with a key of its own
-- What the agent installed runs with your rights when you start it in a terminal
-- A page the agent opens runs in your browser and connects anywhere
-- An untrusted project's own settings can loosen Claude Code's protection
-- The tools Claude itself opens files with (Read, Edit, Write) work outside the sandbox
+- DDL puts no limit on what an agent runs in Claude Code: where Claude Code or a setting of yours does not stop it, it works with your rights and connects anywhere
 
-As this shows, ICE does not stop everything. Besides these, Windows itself gets no sandbox settings, and if you had set up a sandbox of your own, your settings stay as they are, so keys may not be hidden. Check with `/ice`.
+`/ice` does not read the sandbox Codex comes with, or one turned on in a project's settings. This line shows even where one of them is in force.
 
 When you may have been attacked, type `/ice` followed by what happened. It gives you only what needs a person's hands, one step at a time. First, take the machine off the network, leave it on, and delete nothing. Next, from another device, change your GitHub password and revoke the other sessions, tokens, SSH keys and authorized apps. Then change the passwords of the services whose keys were on this machine, such as AI, cloud and mail, and of the app's database. At the end you see what happened, what was stopped and what is not known, each with where it was read. Do not use that machine until its OS is installed again and its keys are new.
 
@@ -314,7 +308,7 @@ A Stage commits item by item, and each item passes the checks and is verified by
 
 Only once the work has been brought back into the design and verified does the pull request go up. Its body and the question that asks for approval both begin with the experience sentences it adds and changes. The body then says, for each experience sentence, whether it was realized and the evidence, how to try it in five minutes, what the lead decided itself (Lead's call), and what changed in the design. The principal decides by trying the result instead of reading the diff.
 
-The question names which branch goes where, and the answer is only "Approve" or "Don't approve". On "Approve" the lead merges exactly the version the principal saw, and the Card closes. This merge is the Close. On "Don't approve" the lead asks briefly whether to fix it, and what, or to stop, and closes the pull request so that it leaves the list. To fix, it adds commits on the same branch, reopens the pull request under the same number and asks again. When nothing is said, it is taken as a fix. To stop, it closes the Card with the reason, then deletes the branch. A pull request with no answer stays in the list, and you are asked about it again the next morning.
+The question names which branch goes where, and the answer is only "Approve" or "Don't approve". On "Approve" the lead merges exactly the version the principal saw, and the Card closes. This merge is the Close. On "Don't approve" the lead asks briefly whether to fix it, and what, or to stop, and closes the pull request so that it leaves the list. To fix, it adds commits on the same branch, reopens the pull request under the same number and asks again. When nothing is said, it is taken as a fix. To stop, it closes the Card with the reason, then deletes the branch. A pull request with no answer stays in the list, and you are asked about it again the next time you become active.
 
 For either pitch, the lead opens the page of the Card or the pull request in the principal's browser before the question.
 
@@ -368,7 +362,7 @@ The lead sorts the findings, and verifies whether each is right with an executab
 
 A project's Watch reads that project alone. In the Field record it finds the product's defects and the places that are hard to use; in the project's own conversations it finds a check that failed three times in a row, something the principal had to say again, and conversations that collided. It raises Cards only in that project's private source. A problem DDL caused cannot be fixed in the project, so it does not become a Card there; it goes to DDL.
 
-What the records alone cannot tell, such as whether the principal was stuck, it asks the lead or Turn running in that project. It does not ask the principal, and does not repeat an inquiry that got no answer. What turns out to be caused by DDL becomes an Issue of DDL. The Turn of the side where the cause lies makes the fix as a provisional pull request and holds it until the next morning's build pitch.
+What the records alone cannot tell, such as whether the principal was stuck, it asks the lead or Turn running in that project. It does not ask the principal, and does not repeat an inquiry that got no answer. What turns out to be caused by DDL becomes an Issue of DDL. The Turn of the side where the cause lies makes the fix as a provisional pull request and holds it until its build pitch is answered.
 
 ### DDL's Watch
 
@@ -439,7 +433,7 @@ The numbers are the ones the gate's `context --observe` last saved in that proje
 
 ### Daytime Turn
 
-The daytime Turn is the principal's own. Say what you find as you use the work; a fixed version arrives within minutes, and you use it again. Say a new experience to a Draft, and it becomes the next morning's proposal. A fix that does not meet the conditions for arriving without asking stops once its pull request is made, and becomes a build pitch.
+The daytime Turn is the principal's own. Say what you find as you use the work; a fixed version arrives within minutes, and you use it again. Say a new experience to a Draft, and it becomes a proposal that waits in the morning brief. A fix that does not meet the conditions for arriving without asking stops once its pull request is made, and becomes a build pitch.
 
 ### Release
 
@@ -447,7 +441,7 @@ Nothing reaches the public until the principal says "release it". The lead shows
 
 ### Night Watch and Turn
 
-At night, Watch reads the field and the project's conversations and raises Cards. The Turn, left open, takes the Cards nobody has taken (their label is Away) through a branch, commits, review and checks to a pull request. The night Turn neither merges nor asks.
+At night, Watch reads the field and the project's conversations and raises Cards. The Turn, left open, takes the Cards nobody has taken (their label is Away) through a branch, commits, review and checks to a pull request. The night Turn merges nothing. When no work is left to go on with, it asks about everything that waits at once, and the question stays on the screen.
 
 > **How it relates to earlier work**
 >
@@ -459,7 +453,7 @@ The more questions there are, the more each decision becomes a formality. Compan
 
 ### When It Asks
 
-The lead never interrupts the principal. Proposals wait for the morning brief. Approval of a finished pull request is asked for at once in a conversation the principal spoke in that day, up to the limit; one past the limit, or finished at night or while the principal is away, is asked in the morning. This is so that the principal decides at their own pace, instead of answering whatever came first. Work that does not fit the limit still moves on in its branch. When the principal says "ask me now", it is asked there and counts, and a plan the principal typed (`/realize`) never waits.
+The lead never interrupts the principal. Proposals and finished pull requests wait silently in the morning brief. Work goes on while they wait. Everything that waits is asked together, when no work is left to go on with and when the principal becomes active. The principal becomes active by writing in any conversation at the start of their day or after a while away. What is finished while they are active is asked by a conversation that has finished its work, for the other conversations too; one with work left asks nothing and goes on. This is so that the principal decides at their own pace, instead of answering whatever came first. Work that does not fit the limit still moves on in its branch. When the principal says "ask me now", it is asked there and counts, and a plan the principal typed (`/realize`) never waits.
 
 ### What Counts as Approval
 

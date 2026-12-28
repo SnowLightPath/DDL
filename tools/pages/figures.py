@@ -432,20 +432,20 @@ def always(lang):
 def ice(lang):
     f = Figure("ice", lang, 330,
                "いつものループの5つの段で、ICEがすることを並べた図。Draftでは、だれが入れて、だれの何が見え、どこへ送ってよいかを人が決める。"
-               "Realizeでは、外から来たプログラムは鍵を読めず、知らない相手に送れない。使うときは、入り込んだ相手をBlack ICEが締め出す。"
+               "Realizeでは、開発のために入れた設定が残っていれば、本番に出す前に止める。使うときは、入り込んだ相手をBlack ICEが締め出す。"
                "Turnでは、使っているライブラリの修正案が届く。DDLを更新するときは、署名を検証してから入れる。これは、このバージョンを入れたあとの更新から働く。",
                "What ICE does at the five steps of the usual loop. At Draft, people decide who gets in, whose data each sees and "
-               "where it may go. At Realize, a program from outside cannot read the keys or send to strangers. In use, Black ICE "
-               "throws out whoever broke in. In a Turn, the fix of a library in use arrives as a proposal. An update of "
-               "DDL goes in only after its signature is checked, from the first update after this version is installed.")
+               "where it may go. At Realize, the work stops before production if any setting put in for development is left. In "
+               "use, Black ICE throws out whoever broke in. In a Turn, the fix of a library in use arrives as a proposal. An "
+               "update of DDL goes in only after its signature is checked, from the first update after this version is installed.")
     f.text(12, 44, "いつもの|ループ", "The usual|loop", "f-h", 22)
     f.text(12, 158, "ICEが|すること", "What ICE|does", "f-h f-pri", 22)
     f.text(12, 284, "取れない|もの", "What stays|out of reach", "f-h", 22)
     columns = (
         (("Draft", None), ("だれが入れて、|だれの何が見え、|どこへ送るかを|あなたが決める", "You decide who|gets in, whose data|each sees, where|it may go"),
          ("ほかの人の|データ", "Other people’s|data"), True),
-        (("Realize", None), ("外から来た|プログラムを|箱の中で動かす", "Programs from|outside run|in a box"),
-         ("鍵、知らない|相手への通信", "Keys, and the way|to strangers"), False),
+        (("Realize", None), ("開発用の設定が|残っていれば|出す前に止める", "Stops before|production if any|development|setting is left"),
+         ("開発の認証情報、|デバッグページ", "Dev credentials,|debug pages"), False),
         (("使う", "Use"), ("Black ICEが|入り込んだ相手を|締め出す", "Black ICE|throws out|who broke in"),
          ("盗んだ|サインイン", "A stolen|sign-in"), False),
         (("Turn", None), ("ライブラリの|修正案が|届く", "The fix of|a library|arrives"),

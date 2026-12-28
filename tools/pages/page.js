@@ -1,4 +1,4 @@
-/* The switches, the chapters and the frames of a page that reads from top to bottom. It runs after the page's own script,
+/* The switches and the frames of a page that reads from top to bottom. It runs after the page's own script,
  * so what that script drew is there; `dd-lang` tells that script when the language changes. */
 (() => {
   'use strict';
@@ -64,35 +64,8 @@
   let framing = 0;
   addEventListener('resize', () => { cancelAnimationFrame(framing); framing = requestAnimationFrame(frames); });
 
-  /* The chapter being read, and on a narrow screen the list that opens from it */
-  const nav = $('.chapters');
-  const opener = $('.chap-btn');
-  const links = $$('.chapters a');
-  const chapters = links.map(a => $(a.getAttribute('href')));
-  const top = Array.from($('.chap-now').childNodes, n => n.cloneNode(true));
-  const openNav = on => { nav.classList.toggle('is-open', on); opener.setAttribute('aria-expanded', String(on)); };
-  opener.addEventListener('click', () => openNav(!nav.classList.contains('is-open')));
-  links.forEach(a => a.addEventListener('click', () => openNav(false)));
-  nav.addEventListener('keydown', ev => { if (ev.key === 'Escape' && nav.classList.contains('is-open')) { openNav(false); opener.focus(); } });
-  let reading = -2;
-  const markChapter = () => {
-    let at = -1;
-    chapters.forEach((s, i) => { if (s.getBoundingClientRect().top < 160) at = i; });
-    if (at === reading) return;
-    reading = at;
-    links.forEach((a, i) => { if (i === at) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
-    $('.chap-now').replaceChildren(...(at < 0 ? top : Array.from(links[at].childNodes)).map(n => n.cloneNode(true)));
-  };
-  let marking = 0;
-  addEventListener('scroll', () => { cancelAnimationFrame(marking); marking = requestAnimationFrame(markChapter); }, { passive: true });
-
   setLang(root.lang === 'en' ? 'en' : 'ja', false);
   markTheme();
-  markChapter();
-  // A link that names a language or a theme may name a chapter too: #lang=en&system
-  const parts = location.hash.slice(1).split('&');
-  const place = parts.length > 1 && parts.find(p => p && !p.includes('=') && document.getElementById(p));
-  if (place) requestAnimationFrame(() => document.getElementById(place).scrollIntoView({ behavior: 'instant' }));
   if (document.fonts) {
     document.fonts.load('24px "Material Symbols Rounded"').then(faces => {
       if (faces && faces.length) root.classList.add('icons-ready');

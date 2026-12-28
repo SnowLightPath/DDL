@@ -16,7 +16,7 @@ Read before step 3 (Spawn) of the Parallel work operation; it maps the operands 
 | Background | Separate threads (`agents.enabled`, on by default) inheriting the session's sandbox and approvals. |
 | Completion | In a Run, the gate's `runner` refills (Flow); else the agent result, awaited with `wait_agent`, not polled. The lead blocks in that wait (Turn). |
 | Nesting | No mechanism; the roles' `developer_instructions` repeat the no-workers rule. |
-| Concurrency | `[agents] max_concurrent_threads_per_session = 5` in `.codex/config.toml` matches `max: 5` (by hand in `~/.codex/config.toml`; doctor reports it missing); respect a smaller host limit. |
+| Concurrency | `[agents] max_concurrent_threads_per_session = 5` in `.codex/config.toml` matches `max: 5` (at home by the gate's `setup threads`; doctor says if missing); respect a smaller host limit. |
 | Fallback | No subagents: parallel shell reads for read-only work (Exceptions). |
 | Verifier | In a Run, write prompt files only for the ready `verify` items and run the gate's `runner <N-id> --host claude` as its own pass (Flow), each prompt stating the read-only contract (a Claude worker can write and starts with this prompt alone), the one question, the Rulings, both triage answers. Outside a Run or Claude, an `explorer` agent on a model other than the writer's where the spawn can name one; the report says which model verified. |
 

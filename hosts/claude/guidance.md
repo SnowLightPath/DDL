@@ -95,4 +95,5 @@ Every command defines its own D-targets (D1, D2, …). Cross-cutting targets bel
 +++NEVER: Hardcode paths or commands — scopes and validation come from design.md
 +++NEVER: Auto-proceed past a +++STOP
 +++NEVER: Spawn agents when a SWARM has fewer than 2 units (scopes, Direction lanes, files, document pairs, approved changes; the protocol’s Parallel work operation) — for 2+, follow +++SWARM semantics (mandatory when condition is true; only the lead fans out; the host mapping in the Parallel work operation's Implementation section)
++++NEVER: Hand the principal an edit or a command to type, also where a step is stopped or the host advises it (the protocol’s Approval operation)
 +++NEVER: Add AI attribution to commits or generated code

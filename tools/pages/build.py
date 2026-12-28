@@ -7,19 +7,23 @@ parts as they are; this script fills the blocks named here, and nothing else in 
 
   <style id="dd-tokens">     colors, type and shape, from experience/index.html
   <style id="dd-figures">    the figures' rules, from experience/philosophy.html
-  <style id="dd-site">       site.css: the bar on top and the way to the other pages
+  <style id="dd-site">       site.css: the way to the other pages
   <style id="dd-page">       page.css: the pages that read from top to bottom
   <script id="dd-start">     start.js: language and theme before the first paint
   <script id="dd-page-script">, <script id="dd-carry">
-                             page.js: the switches, the chapters and the frames; carry.js: the choices go along in links
+                             page.js: the switches and the frames; carry.js: the choices go along in links
+  <style id="dd-desk">, <script id="dd-side">, <script id="dd-desk-script">
+                             the page on a window from 600px up (desk.py), from desk/: the rules, the sidebar's width
+                             before the first paint, and what the sidebar and the search do
+  <script id="dd-desk-index">, <script id="dd-terms">
+                             what the search finds: the pages' headings, steps and models, and the workflow's dictionary
   <style id="dd-phone">, <script id="dd-phone-script">
                              the page on a phone (phone.py), from phone/: kit.css and kit.js, which the four share, with
                              workflow.js, bench.js or reader.js, which read what they say from the page itself
   <script id="dd-phone-figures">
                              the guide's and the ideas page's figures as the phone shows them, from phone/figures.json
   <!-- dd: bar -->, <!-- dd: pages -->
-                             the bar and the other pages, by PAGES below
-  <!-- dd: chapters -->      the guide's or the benchmark's list of chapters
+                             the sidebar with the page's chapters, and the other pages, by PAGES below
   <!-- dd: opening -->       the guide's first section (guide.py), from the same documents
   <!-- dd: guide -->         the guide's text and figures (guide.py), from docs/ja and docs/en/design_philosophy.md
   <!-- dd: lead -->, <!-- dd: results -->, <!-- dd: cost -->, <!-- dd: support -->, <!-- dd: opinions -->, <!-- dd: states -->,
@@ -49,6 +53,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 
 import benchmark  # noqa: E402 - beside this file
+import desk  # noqa: E402
 import figures  # noqa: E402
 import guide  # noqa: E402
 import hosts  # noqa: E402
@@ -59,7 +64,7 @@ LANGS = ("ja", "en")
 HOST_PAGES = {"ja": "docs/ja/hosts.md", "en": "docs/hosts.md"}
 INDEX, IDEAS = "experience/index.html", "experience/philosophy.html"
 GUIDE, BENCHMARK = "experience/guide.html", "experience/benchmark.html"
-# The pages in the order of the bar: the file, its name, its icon and what is read there.
+# The pages in the order of the sidebar: the file, its name, its icon and what is read there.
 PAGES = (
     (GUIDE, ("ガイド", "Guide"), "menu_book",
      ("DDLの概要と進め方。最初に読むページです", "What DDL is and how it runs. Start here")),
@@ -70,7 +75,7 @@ PAGES = (
     (BENCHMARK, ("ベンチマーク", "Benchmark"), "monitoring",
      ("DDLの1日を最後まで動かせたモデル", "Which models ran a day of DDL to its end")),
 )
-# The public repository, which the bar and the way to the other pages lead to, and the mark GitHub gives for such a link.
+# The public repository, which the sidebar and the way to the other pages lead to, and the mark GitHub gives for such a link.
 REPOSITORY = "https://github.com/SnowLightPath/DDL"
 GITHUB_MARK = ('<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="'
                'M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314'
@@ -83,7 +88,7 @@ GITHUB_MARK = ('<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path f
                '1.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943'
                '"/></svg>')
 # The site's own address, https://snowlightpath.github.io/DDL/, opens the guide, with the language and the theme the
-# address names; without this file GitHub shows the README there, which has no bar.
+# address names; without this file GitHub shows the README there, which has no sidebar.
 ENTRY = "index.html"
 ENTRY_PAGE = f"""<!DOCTYPE html>
 <html lang="en">
@@ -162,34 +167,33 @@ def icon(name):
     return f'<span class="icon" aria-hidden="true">{name}</span>'
 
 
-def switch(ja, en, buttons):
-    return (f'<div class="bgroup" role="group" data-label-ja="{ja}" data-label-en="{en}" aria-label="{ja}">'
-            + "".join(buttons) + "</div>")
-
-
-def bar(current):
-    """The bar on a page: the page itself is marked, and pressing it leads to the page's top; then DDL on GitHub."""
+def bar(current, chapters):
+    """The sidebar of a page: the button that folds it, the search, the four pages with this one marked (pressing it leads
+    to the page's top), the page's chapters, then DDL on GitHub, the light and the language."""
+    def button(ja, en, given, inner, classes="dk-ib sl js-only"):
+        return (f'<button type="button" class="{classes}" {given} data-label-ja="{ja}" data-label-en="{en}" aria-label="{ja}">'
+                f"{inner}</button>")
     links = []
     for path, name, picture, _ in PAGES:
         here = path == current
-        target = "#top" if here else path.rpartition("/")[2]
         marks = ' aria-current="page"' if here else ""
         marks += ' data-go="top"' if here and path == INDEX else ""
-        links.append(f'<a class="sl t-ll" href="{target}"{marks}>{icon(picture)}{both(name)}</a>')
-    language = switch("言語", "Language", [
-        f'<button type="button" class="sl t-ll" data-lang="{lang}" aria-pressed="{str(lang == "ja").lower()}">{name}</button>'
-        for lang, name in (("ja", "日本語"), ("en", "English"))])
-    theme = switch("テーマ", "Theme", [
-        f'<button type="button" class="sl t-ll" data-theme-choice="{key}" aria-pressed="false" data-label-ja="{ja}" '
-        f'data-label-en="{en}" aria-label="{ja}">{icon(picture)}</button>'
-        for key, ja, en, picture in (("light", "ライト", "Light", "light_mode"), ("dark", "ダーク", "Dark", "dark_mode"))])
-    home = "#top" if current == GUIDE else GUIDE.rpartition("/")[2]
-    return lines(f'''<div class="site-bar">
-  <a class="site-name t-tl" href="{home}">Design-Doc Loop</a>
-  <nav class="site-nav" data-label-ja="ページ" data-label-en="Pages" aria-label="ページ">{"".join(links)}</nav>
-  <a class="site-github sl" href="{REPOSITORY}" aria-label="GitHub" title="GitHub">{GITHUB_MARK}</a>
-  <div class="site-tools js-only">{language}{theme}</div>
-</div>''')
+        links.append(f'<a class="dk-row sl t-ll" href="{"#top" if here else path.rpartition("/")[2]}"{marks} data-page='
+                     f'"{phone.name_of(path)}" data-label-ja="{name[0]}" data-label-en="{name[1]}" aria-label="{name[0]}">'
+                     f"{icon(picture)}{both(name)}</a>")
+    theme = "".join(button(ja, en, f'data-theme-choice="{key}" aria-pressed="false"', icon(picture)) for key, ja, en, picture in (
+        ("light", "明るい画面にする", "Light", "light_mode"), ("dark", "暗い画面にする", "Dark", "dark_mode")))
+    language = "".join(f'<button type="button" class="dk-ib dk-lang sl t-ll js-only" data-lang="{lang}" lang="{lang}-{region}" '
+                       f'aria-pressed="false">{name}</button>' for lang, region, name in (("ja", "JP", "日本語"), ("en", "US", "English")))
+    keys = '<kbd><span class="dk-mac">⌘K</span><span class="dk-pc">Ctrl K</span></kbd>'
+    return lines(f'''<aside class="dk-bar">
+<div class="dk-head">{button("サイドバーを開閉", "Open or close the sidebar", 'data-dk="side"', icon("menu"))}<b>Design-Doc Loop</b></div>
+{button("章、ステップ、モデル、用語を探す", "Find a chapter, a step, a model or a word", 'data-dk="find"',
+        icon("search") + both(("探す", "Find")) + keys, "dk-row dk-search sl t-ll js-only")}
+<nav class="dk-pages" data-label-ja="ページ" data-label-en="Pages" aria-label="ページ">{"".join(links)}</nav>
+<nav class="dk-tree" data-label-ja="このページの目次" data-label-en="Chapters of this page" aria-label="このページの目次">{chapters}</nav>
+<div class="dk-foot site-tools"><a class="site-github dk-ib sl" href="{REPOSITORY}" aria-label="GitHub" title="GitHub">{GITHUB_MARK}</a><span>{theme}</span><span>{language}</span></div>
+</aside>''')
 
 
 def other_pages(current):
@@ -236,7 +240,7 @@ def build(root, shots=None):
     tokens, rules = held(INDEX, index, "dd-tokens"), held(IDEAS, ideas, "dd-figures")
     reading = {"dd-tokens": tokens, **shared}
     try:
-        chapters, opening, text = guide.page(root, figures.GUIDE)
+        opening, text = guide.page(root, figures.GUIDE)
     except (guide.GuideError, OSError) as exc:
         raise SourceError(str(exc)) from None
     results = results_of(root)
@@ -245,10 +249,9 @@ def build(root, shots=None):
     contents = {
         INDEX: {"dd-site": shared["dd-site"], "dd-carry": shared["dd-carry"]},
         IDEAS: reading,
-        GUIDE: {**reading, "dd-figures": rules, "chapters": lines(chapters), "opening": lines(opening),
-                "guide": lines(text)},
-        BENCHMARK: {**reading, "dd-figures": rules, "chapters": lines(benchmark.chapters(results)),
-                    "lead": lines(benchmark.lead(results)), "results": lines(benchmark.results_section(results)),
+        GUIDE: {**reading, "dd-figures": rules, "opening": lines(opening), "guide": lines(text)},
+        BENCHMARK: {**reading, "dd-figures": rules, "lead": lines(benchmark.lead(results)),
+                    "results": lines(benchmark.results_section(results)),
                     "cost": lines(benchmark.cost_section(results)), "support": lines(benchmark.support_section()),
                     "opinions": lines(benchmark.opinions_section(results)), "states": lines(benchmark.states_table(results)),
                     "walk": lines("\n".join(figures.walk(lang).svg() for lang in LANGS)),
@@ -257,10 +260,23 @@ def build(root, shots=None):
     }
     files = {ENTRY: ENTRY_PAGE}
     for path, found in contents.items():
-        found = {**found, "bar": bar(path), **phone.blocks(path)}
+        found = {**found, **phone.blocks(path), **desk.blocks()}
         if path != INDEX:
             found["pages"] = other_pages(path)
         files[path] = filled(path, {INDEX: index, IDEAS: ideas}.get(path) or read(root, path), found)
+    # The sidebar and the search last: they are read from what the pages now hold
+    try:
+        terms, chapters = lines("window.DDL_GLOSSARY = " + desk.terms(INDEX, files[INDEX]) + ";"), {}
+        for path in contents:
+            chapters[path] = [] if path == INDEX else desk.chapters(path, files[path])
+    except desk.DeskError as exc:
+        raise SourceError(str(exc)) from None
+    models = [(model["model"], model["name"]) for model in results["models"]]
+    found = desk.index([row for path, *_ in PAGES for row in desk.entries(
+        phone.name_of(path), files[path], chapters[path], models if path == BENCHMARK else ())])
+    for path in contents:
+        last = {"bar": bar(path, desk.tree(chapters[path]) if path != INDEX else ""), "dd-desk-index": found}
+        files[path] = filled(path, files[path], last if path == INDEX else {**last, "dd-terms": terms})
     for lang, path in HOST_PAGES.items():
         files[path] = filled(path, read(root, path), {"hosts": lines(hosts.document_table(lang))})
     module = figure_files()
@@ -298,7 +314,7 @@ def check(root):
     files = build(root)
     return ([f"{path}: {what}: " + ("remove it" if what == "belongs to no figure" else f"run {COMMAND}")
              for path, what in differences(root, files)]
-            + [gap for path, *_ in PAGES for gap in phone.gaps(path, files[path].decode("utf-8"))])
+            + [line for path, *_ in PAGES for told in (phone.gaps, desk.faults) for line in told(path, files[path].decode("utf-8"))])
 
 
 def write(root, shots=None):

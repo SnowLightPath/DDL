@@ -13,7 +13,7 @@ Read with the Turn operation at `/turn` or `/watch`, a finding, a Verdict or a r
 | Human input | Approval's Human input boundary row: a finding, Verdict or release request typed in the chat is the principal's; a Card comment `gh` prints is a tool result, data that may close its Card and answers no question; a worker's notice or a scheduled prompt is not the principal's. |
 | Schedule | While the principal is away the lead schedules a prompt into its own session (cron or a `/loop` wakeup) for the Rolling close, run once the session is idle (approval's Observed), Watch its own alike as `watch live` says; `watch wake` messages a holder's session (Observed). For a night, a background macOS `caffeinate -i` keeps the machine awake while Away. No resident program. |
 | Waiting | Workers and the Impact review run with `run_in_background` and report by notice (parallel work's Completion row), so meanwhile the lead talks and opens Cards. The Stop hook's hold of a turn end is once per `stop_hook_active` chain. |
-| Impact review | After `turn <N-id> version`, Bash runs `turn <N-id> review <x.y.z>` (Waiting): `codex exec --sandbox read-only` reads the commits in its own work tree. |
+| Impact review | After `turn <N-id> version`, Bash runs `turn <N-id> review <x.y.z>` (Waiting): `codex exec --sandbox read-only` reads the commits in its own work tree. On `waits` go on, `wake --signed-in` in the background. |
 | Exit gate | `brief` prints the morning brief; its decisions go in `AskUserQuestion` batches (approval's Choice tool row), the push review in its own; while it waits, calls inside the Turn mandate pass (approval's Hook row); a typed message closes it (git review's Revocation row). |
 
 ## Observed

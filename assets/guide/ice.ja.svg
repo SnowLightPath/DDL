@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 362" width="1032" height="362" lang="ja" role="img" data-figure="ice">
-<title>いつものループの5つの段で、ICEがすることを並べた図。Draftでは、だれが入れて、だれの何が見え、どこへ送ってよいかを人が決める。Realizeでは、外から来たプログラムは鍵を読めず、知らない相手に送れない。使うときは、入り込んだ相手をBlack ICEが締め出す。Turnでは、使っているライブラリの修正案が届く。DDLを更新するときは、署名を検証してから入れる。これは、このバージョンを入れたあとの更新から働く。</title>
+<title>いつものループの5つの段で、ICEがすることを並べた図。Draftでは、だれが入れて、だれの何が見え、どこへ送ってよいかを人が決める。Realizeでは、開発のために入れた設定が残っていれば、本番に出す前に止める。使うときは、入り込んだ相手をBlack ICEが締め出す。Turnでは、使っているライブラリの修正案が届く。DDLを更新するときは、署名を検証してから入れる。これは、このバージョンを入れたあとの更新から働く。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -65,13 +65,13 @@ fill: var(--md-sys-color-on-surface);
 <path class="f-l-pri" d="M292 46 H303" marker-end="url(#p-ice-ja)"/>
 <path class="f-l" d="M385 72 V 100" marker-end="url(#h-ice-ja)"/>
 <rect class="f-ddl" x="306" y="104" width="158" height="112" rx="16"/>
-<text class="f-t f-mid" x="385" y="143">外から来た</text>
-<text class="f-t f-mid" x="385" y="165">プログラムを</text>
-<text class="f-t f-mid" x="385" y="187">箱の中で動かす</text>
+<text class="f-t f-mid" x="385" y="143">開発用の設定が</text>
+<text class="f-t f-mid" x="385" y="165">残っていれば</text>
+<text class="f-t f-mid" x="385" y="187">出す前に止める</text>
 <path class="f-l" d="M385 218 V 244" marker-end="url(#h-ice-ja)"/>
 <rect class="f-card" x="306" y="248" width="158" height="66" rx="16"/>
-<text class="f-t f-mid" x="385" y="275">鍵、知らない</text>
-<text class="f-t f-mid" x="385" y="297">相手への通信</text>
+<text class="f-t f-mid" x="385" y="275">開発の認証情報、</text>
+<text class="f-t f-mid" x="385" y="297">デバッグページ</text>
 <rect class="f-solid" x="480" y="22" width="158" height="48" rx="24"/>
 <text class="f-t f-mid f-on f-h" x="559" y="51">使う</text>
 <path class="f-l-pri" d="M466 46 H477" marker-end="url(#p-ice-ja)"/>

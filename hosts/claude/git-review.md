@@ -10,7 +10,7 @@ Read before the shared Git review operation for every ordinary commit or push; i
 |---|---|
 | Prepare | `prepare-git-review --runtime claude` on the gate of approval's Prepare row, the request JSON (Formats) on stdin. |
 | `nativeRequest` | Pass it unchanged as the `AskUserQuestion` arguments (the five lines, header `Git`, labels, descriptions, selection mode) and wait for the submitted answer; a result carrying `afkTimeoutMs` is no submission. |
-| Revocation | A typed message is a `UserPromptSubmit` and revokes, but not an answer given after it; an `AskUserQuestion` answer is not one and keeps the preparation. In a Turn a typed message closes an asked queued review and keeps its preparation, which the lead asks again at the next break. |
+| Revocation | A typed message is a `UserPromptSubmit` and revokes, but not an answer given after it; an `AskUserQuestion` answer is not one and keeps the preparation. In a Turn a typed message closes an asked queued review and keeps its preparation, which waits for the principal's next look (Turn). |
 | Decision | PreToolUse answers a commit or push that matches the answered review with `permissionDecision: allow`, reason `DDL: matches Git review <G-id>` (inside a mandate, a commit: `DDL: inside grant <R-id> (commit)`, a `card/` branch's push or `gh pr`: `(pr)`; none with `dangerouslyDisableSandbox`), and an unmatched one with `deny`. |
 | Pitch page | Before asking a prepared pitch question, Bash `open <pull request URL>` (macOS; a proposal: its Card's) shows its page alone (`/files` only when asked for), in the questions' order; the gate passes it. |
 | Field note | `AskUserQuestion` shows the note whole, as the `nativeRequest` row says. |

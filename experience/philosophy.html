@@ -183,6 +183,14 @@
   --dd-effects-default: cubic-bezier(0.34, 0.8, 0.34, 1);
   --dd-effects-default-duration: 200ms;
 
+  /* A window of any size from 600px up: the letters, the icons and the buttons grow with it together */
+  --dd-root: clamp(100%, 62.5% + min(0.42vw, 0.67vh), 137.5%);
+  --dd-icon-row: 1.125rem;
+  --dd-icon-nav: 1.5rem;
+  --dd-line-row: 1.25rem;
+  --dd-line-small: 1.125rem;
+  --dd-title-in-panel: min(var(--md-sys-typescale-headline-medium-size), 9cqi);
+
   /* Sizes on the 4 px grid */
   --dd-top-bar: 64px;
   --dd-top-bar-with-steps: 56px;
@@ -295,8 +303,6 @@
   --dd-state-works-container: #d6f1de;
   --dd-state-helped: #1b4788;
   --dd-state-helped-container: #d9e7ff;
-  --dd-state-split: #574b00;
-  --dd-state-split-container: #f5edb0;
   --dd-state-departs: #744000;
   --dd-state-departs-container: #fde7c6;
   --dd-state-fails: #9b0f36;
@@ -351,8 +357,6 @@
     --dd-state-works-container: #12331f;
     --dd-state-helped: #a9cbff;
     --dd-state-helped-container: #17304f;
-    --dd-state-split: #e6d774;
-    --dd-state-split-container: #322d08;
     --dd-state-departs: #ffc77d;
     --dd-state-departs-container: #3d2a0d;
     --dd-state-fails: #ffa9b5;
@@ -407,8 +411,6 @@
   --dd-state-works-container: #12331f;
   --dd-state-helped: #a9cbff;
   --dd-state-helped-container: #17304f;
-  --dd-state-split: #e6d774;
-  --dd-state-split-container: #322d08;
   --dd-state-departs: #ffc77d;
   --dd-state-departs-container: #3d2a0d;
   --dd-state-fails: #ffa9b5;
@@ -601,46 +603,13 @@
 })();
 </script>
 <style id="dd-site">
-/* The bar on top of every page: the name, the four pages, DDL on GitHub, language and theme. Then the way to the other pages. */
-.site-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: var(--dd-top-bar); max-width: 1280px; margin: 0 auto; padding: 8px 24px; }
-.site-name { color: inherit; text-decoration: none; white-space: nowrap; }
-.site-nav { display: inline-flex; gap: 2px; margin-right: auto; }
-.site-nav a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--dd-button); padding: 0 16px; border-radius: var(--md-sys-shape-corner-small); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); text-decoration: none; white-space: nowrap; }
-.site-nav a:first-child { border-top-left-radius: var(--dd-button-corner-rest); border-bottom-left-radius: var(--dd-button-corner-rest); }
-.site-nav a:last-child { border-top-right-radius: var(--dd-button-corner-rest); border-bottom-right-radius: var(--dd-button-corner-rest); }
-.site-nav a[aria-current] { border-radius: var(--dd-button-corner-rest); background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
-.site-github { display: inline-flex; align-items: center; justify-content: center; width: var(--dd-button); height: var(--dd-button); border-radius: var(--dd-button-corner-rest); color: var(--md-sys-color-on-surface-variant); }
+/* The mark of GitHub, and the way to the other pages at the end of a page that is read. */
 .mark { flex: none; width: 20px; height: 20px; }
-.site-github .mark { width: 24px; height: 24px; }
-.site-tools { display: flex; align-items: center; gap: 12px; }
-.site-tools .bgroup > button { min-width: var(--dd-button); padding: 0 14px; }
 
 .site-pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin: 24px 0 0; }
 .site-pages a { display: block; height: 100%; padding: 20px 24px 24px; border-radius: var(--md-sys-shape-corner-large-increased); background: var(--md-sys-color-surface-container-lowest); box-shadow: var(--md-sys-elevation-level1); color: inherit; text-decoration: none; }
 .site-pages b { display: flex; align-items: center; gap: 8px; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-title-medium-size); line-height: var(--md-sys-typescale-title-medium-line-height); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
 .site-pages a > span { display: block; margin-top: 4px; color: var(--md-sys-color-on-surface-variant); line-height: var(--md-sys-typescale-title-medium-line-height); }
-
-@media (max-width: 1079px) {
-  .site-nav .icon { display: none; }
-}
-/* The name and the tools above, the pages and the mark below */
-@media (max-width: 899px) {
-  .site-name { margin-right: auto; }
-  .site-nav { order: 3; flex: 1 1 calc(100% - 64px); }
-  .site-nav a { flex: 1 1 auto; min-width: 0; }
-  .site-github { order: 4; }
-}
-@media (max-width: 719px) {
-  .site-bar { gap: 8px; padding: 8px 16px; }
-  .site-nav a { padding: 0 4px; }
-  .site-tools { gap: 8px; }
-  .site-tools .bgroup > button { padding: 0 10px; }
-}
-@media (max-width: 419px) {
-  .site-bar .site-name { font-size: var(--md-sys-typescale-title-medium-size); }
-  .site-nav a { font-size: var(--md-sys-typescale-label-medium-size); }
-  .site-tools .bgroup > button { min-width: 36px; padding: 0 8px; }
-}
 </style>
 <style id="dd-page">
 /* The style of the pages that read from top to bottom: the guide, the ideas and the benchmark. */
@@ -716,7 +685,7 @@ html:not(.js) .icon { display: none; }
 .bgroup > button:last-child { border-top-right-radius: var(--dd-button-corner-rest); border-bottom-right-radius: var(--dd-button-corner-rest); }
 .bgroup > button[aria-pressed="true"] { border-radius: var(--dd-button-corner-rest); background: var(--md-sys-color-secondary); color: var(--md-sys-color-on-secondary); }
 @media (prefers-reduced-motion: no-preference) {
-  .btn, .bgroup > button, .chip, .num, .tile, .chapters a {
+  .btn, .bgroup > button, .chip, .num, .tile {
     transition: border-radius var(--dd-spring-fast-spatial-duration) var(--dd-spring-fast-spatial),
       background-color var(--dd-effects-default-duration) var(--dd-effects-default),
       color var(--dd-effects-default-duration) var(--dd-effects-default),
@@ -724,18 +693,6 @@ html:not(.js) .icon { display: none; }
   }
   .btn:active, .bgroup > button:active { border-radius: var(--dd-button-corner-pressed); }
 }
-
-/* The chapters of the page stay in reach below the bar */
-.chapters {
-  position: sticky; top: 0; z-index: 5;
-  background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 92%, transparent);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
-}
-.chapters ul { display: flex; flex-wrap: wrap; gap: 4px; max-width: 1280px; margin: 0 auto; padding: 8px; }
-.chapters a { display: inline-flex; align-items: center; height: var(--dd-button); padding: 0 16px; border-radius: var(--dd-button-corner-rest); text-decoration: none; color: var(--md-sys-color-on-surface-variant); }
-.chapters a[aria-current] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-.chap-btn { display: none; }
 
 /* Page: one reading column of prose, and wide figures that break out of it */
 main { max-width: 1280px; margin: 0 auto; padding: 0 24px 96px; }
@@ -811,7 +768,7 @@ html[lang="en"] .fig-title::before { content: "Figure " counter(fig) "\2002"; }
 .scroll > table th, .scroll > table td { text-align: start; vertical-align: top; padding: 12px; border-bottom: 1px solid var(--md-sys-color-outline-variant); word-break: auto-phrase; line-height: var(--md-sys-typescale-title-medium-line-height); }
 .scroll > table th { color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
 .scroll > table td:first-child { font-weight: var(--md-sys-typescale-emphasized-body-medium-weight); }
-.scroll > table tbody tr:last-child > td { border-bottom: 0; }
+.scroll > table tbody tr:last-child > :is(td, th) { border-bottom: 0; }
 .scroll > table.even { table-layout: fixed; }
 .scroll > table.named td:first-child { white-space: nowrap; }
 .note { display: block; margin-top: 4px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); line-height: var(--md-sys-typescale-label-large-line-height); font-weight: var(--md-sys-typescale-body-small-weight); letter-spacing: var(--md-sys-typescale-body-small-tracking); }
@@ -836,10 +793,6 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 @media (max-width: 719px) {
   main { padding: 0 16px 64px; }
   .bgroup > button { padding: 0 12px; }
-  .js .chap-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 48px; padding: 0 16px; }
-  .js .chapters:not(.is-open) ul { display: none; }
-  .chapters ul { flex-direction: column; padding: 0 8px 8px; }
-  .chapters a { display: flex; }
   section { padding-top: 64px; }
   h1 { margin: 32px 0 16px; font-size: var(--md-sys-typescale-headline-large-size); line-height: var(--md-sys-typescale-headline-large-line-height); }
   h2 { font-size: var(--md-sys-typescale-headline-medium-size); line-height: var(--md-sys-typescale-headline-medium-line-height); }
@@ -915,9 +868,9 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <style id="dd-phone">
 /* The phone has pages of its own. They read the same steps, so what is said never differs from the wide page. */
 .phone { display: none; }
-@media (max-width: 599px), (max-height: 499px) and (pointer: coarse) {
+@media (max-width: 599.98px), (max-height: 499px) and (pointer: coarse) {
   .js body { overflow: hidden; }
-  .js .site-bar, .js .app, .js body > :is(main, .chapters, header, footer) { display: none !important; }
+  .js .app, .js .dk-bar, .js .dk-stage { display: none !important; }
   .js .phone { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; color: var(--md-sys-color-on-surface); -webkit-tap-highlight-color: transparent; }
 }
 :where(.phone) :is(button, a) { font: inherit; color: inherit; text-decoration: none; touch-action: manipulation; }
@@ -1157,32 +1110,428 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 .ph-sheet .ph-grab { padding-top: 26px; }
 .ph-sheet .ph-grab > div:first-child { font-weight: var(--dd-weight-strong); line-height: var(--dd-line-tight); }
 </style>
+<style id="dd-desk">
+/* The pages laid out for whatever window they are in, from 600px up (a phone has its own screens, phone/).
+   Sizes come from the window: text, icons and buttons grow together. What stands beside what comes from the room left. */
+/* Without a script, on a narrow screen: the pages in a line on top */
+.dk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 16px; }
+.dk-head, .dk-tree { display: none; }
+.dk-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.dk-foot { display: flex; align-items: center; gap: 4px; }
+/* One button for the language and one for the light: the other choice is the one shown */
+:root[lang="ja"] .dk-foot [data-lang="ja"], :root[lang="en"] .dk-foot [data-lang="en"],
+:root[data-theme="light"] .dk-foot [data-theme-choice="light"], :root[data-theme="dark"] .dk-foot [data-theme-choice="dark"] { display: none; }
+@media (prefers-color-scheme: light) { :root:not([data-theme]) .dk-foot [data-theme-choice="light"] { display: none; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .dk-foot [data-theme-choice="dark"] { display: none; } }
+.dk-mac, .is-mac .dk-pc { display: none; }
+.is-mac .dk-mac { display: inline; }
+.dk-find { display: none; }
+.dk-stage { display: contents; }
+@view-transition { navigation: auto; }
+@media (min-width: 600px) and ((min-height: 500px) or (pointer: fine)) {
+  html { font-size: var(--dd-root); scroll-padding-top: 1rem; }
+  :root { --dd-button: 2.5rem; --dd-chip: 2rem; --dd-icon-in-button: 1.125rem; --dd-button-corner-rest: 1.25rem; --dk-bar: 15rem; }
+  :root.dk-min { --dk-bar: 4rem; }
+  :root body { display: grid; grid-template-columns: var(--dk-bar) minmax(0, 1fr); min-height: 100dvh; }
+  html:not(.js) .sheet { grid-column: -2 / -1; }   /* without a script the lists at the end stand beside the sidebar, which stays in view: the last column, or the only one */
+
+  /* The way around: names where there is room, icons where there is less, one line on top where there is little */
+  .dk-bar { position: sticky; top: 0; z-index: 6; display: flex; flex-direction: column; gap: 4px; min-width: 0; height: 100dvh; padding: 12px 0 12px 12px; overflow: hidden; view-transition-name: dk-bar; }
+  .dk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 3rem; flex: none; padding-left: 12px; }
+  .dk-head b { font-size: var(--md-sys-typescale-title-medium-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); white-space: nowrap; }
+  .dk-ib { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: 50%; color: var(--md-sys-color-on-surface-variant); }
+  .dk-ib .icon { font-size: var(--dd-icon-nav); line-height: var(--dd-icon-nav); }
+  .dk-ib .mark { width: 1.5rem; height: 1.5rem; }
+  .dk-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 2.5rem; flex: none; padding: 0 12px 0 .6875rem; border-radius: 1.25rem; color: var(--md-sys-color-on-surface); text-align: start; text-decoration: none; white-space: nowrap; }
+  .dk-row .icon { font-size: var(--dd-icon-row); line-height: var(--dd-icon-row); color: var(--md-sys-color-on-surface-variant); }
+  .dk-row kbd { margin-left: auto; padding: 0; border: 0; background: none; box-shadow: none; font: inherit; font-size: var(--md-sys-typescale-label-medium-size); color: var(--md-sys-color-on-surface-variant); }
+  .dk-search { margin-bottom: 8px; background: color-mix(in srgb, var(--md-sys-color-surface-container-lowest) 70%, transparent); box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant); }
+  .dk-pages { display: flex; flex-direction: column; gap: 2px; min-height: 0; flex: 1; }
+  .dk-pages > .dk-row[aria-current] { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+  .dk-pages > .dk-row[aria-current] .icon { color: inherit; }
+  .dk-tree { display: block; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 4px 0 8px; }
+  .dk-tree .dk-row { min-height: 2rem; padding: 6px 12px 6px .6875rem; border-radius: 1rem; white-space: normal; align-items: flex-start; font-size: var(--md-sys-typescale-body-medium-size); line-height: var(--dd-line-row); }
+  .dk-tree .dk-n { flex: none; width: 1.125rem; text-align: center; color: var(--md-sys-color-on-surface-variant); font-variant-numeric: tabular-nums; }
+  .dk-tree .dk-row[aria-current] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font-weight: var(--dd-weight-current); }
+  .dk-tree .dk-row[aria-current] .dk-n { color: inherit; }
+  .dk-tree .dk-in { padding-left: calc(1.8125rem + 12px); }
+  .dk-tree .dk-kind { margin: 8px 0 2px; padding: 0 12px 0 .6875rem; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-label-medium-size); line-height: var(--dd-line-row); font-weight: var(--dd-weight-strong); }
+  .dk-foot { display: flex; align-items: center; gap: 4px; flex: none; padding-top: 8px; }
+  .dk-foot .dk-lang { width: auto; min-width: 2.5rem; padding: 0 12px; border-radius: 1.25rem; margin-left: auto; white-space: nowrap; }
+  .dk-min :is(.dk-head b, .dk-tree, .dk-row kbd), :root.dk-min:not(.dk-bare) .dk-row > :not(.icon) { display: none; }
+  .dk-min .dk-bar { align-items: center; padding: 12px 0; }
+  .dk-min .dk-row { width: 2.5rem; padding: 0; justify-content: center; }
+  .dk-min .dk-head { padding: 0; justify-content: center; }
+  .dk-min .dk-foot { flex-direction: column; }
+  .dk-min .dk-foot .dk-lang { margin: 0; padding: 0; font-size: var(--md-sys-typescale-label-medium-size); }
+
+  /* The pages that are read. One chapter at a time, and the window's own scroll */
+  .dk-stage { container: page / inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 100dvh; padding: 0 clamp(16px, 2.6vw, 64px); }
+  .dk-stage > main { flex: 1; width: 100%; max-width: 68rem; padding: 0 0 6rem; counter-reset: fig; }
+  .dk-stage > main:has(.board) { max-width: 80rem; }
+  .dk-stage > main > .hero { padding-top: 1.5rem; }
+  .dk-stage .fig svg { min-width: 0; max-width: 76rem; margin-inline: auto; }
+  .dk-stage .scroll > table { min-width: 0; }
+  .dk-told, .dk-h { display: none; }
+  .dk-told { margin: 0; }
+  @container page (max-width: 55.99rem) {
+    .dk-stage .dk-two > .scroll, .dk-stage .dk-two > svg { display: none; }
+    .dk-told { display: block; }
+    .fig:has(> .dk-told .fx-foot) > figcaption { display: none; }
+  }
+  @container page (max-width: 59.99rem) {
+    .dk-stage .scroll > .map { display: block; }
+    .dk-stage .map thead, .dk-stage .map .dk-none { display: none; }
+    .dk-stage .map tbody { display: grid; gap: 24px; }
+    .dk-stage .map tbody > tr:not(.dk-under) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 6px; }
+    .dk-stage .map tbody > tr > th { grid-column: 1 / -1; padding: 0 0 4px; }
+    .dk-stage .map tbody > tr > .takes { grid-column: 1 / -1; }
+    .dk-stage .map .dk-under, .dk-stage .map .dk-under > td { display: block; }
+    .map .dk-h { display: block; margin-bottom: 6px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-label-medium-size); font-weight: var(--dd-weight-strong); }
+  }
+  @container page (max-width: 67.99rem) {
+    .dk-stage .scroll > .chains { display: block; }
+    .dk-stage .chains thead, .dk-stage .chains .dk-none { display: none; }
+    .dk-stage .chains tbody { display: grid; gap: 24px; }
+    .dk-stage .chains tbody > tr:not(.dk-under) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 6px; }
+    .dk-stage .chains tbody > tr > th { grid-column: 1 / -1; padding: 0 0 4px; }
+    .dk-stage .chains tbody > tr:not(.dk-under) { position: relative; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+    .dk-stage .chains tbody > tr > th { position: absolute; left: 10px; top: 0; z-index: 1; display: grid; place-items: center; height: 3.5rem; padding: 0; }
+    .dk-stage .scroll > table.chains tbody td.idea { grid-column: 1 / -1; min-height: 3.5rem; padding: 0 16px 0 4rem; display: flex; align-items: center; }
+    .dk-stage .chains .idea > .dk-h, .dk-stage .chains tbody td + td::before { display: none; }
+    .dk-stage .chains .dk-under, .dk-stage .chains .dk-under > td { display: block; }
+    .chains .dk-h { display: block; margin-bottom: 6px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-label-medium-size); font-weight: var(--dd-weight-strong); }
+  }
+  @container page (max-width: 43.99rem) { .dk-stage .scroll > table :is(td, th) { overflow-wrap: anywhere; } }
+
+  /* The results: every cell has the same size and the same four corners */
+  .dk-stage .scroll > table.board { min-width: 0; border-spacing: 6px; margin: 0 -6px; width: calc(100% + 12px); }
+  .dk-stage .board .names { width: 9.75rem; }
+  .dk-stage .scroll > table.board thead th { padding: 4px 12px; }
+  .dk-stage .scroll > table.board tbody th { padding: 0; font-size: var(--md-sys-typescale-title-small-size); }
+  .dk-stage .scroll > table.board .host th { padding: 10px 0 0; }
+  .dk-stage .board .tile { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 4px; min-height: 4rem; height: 100%; padding: 0 12px; border-radius: var(--md-sys-shape-corner-large); }
+  .dk-l { display: flex; justify-content: space-between; align-items: center; gap: 8px; white-space: nowrap; line-height: var(--dd-line-row); color: var(--md-sys-color-on-surface); font-size: var(--md-sys-typescale-body-small-size); }
+  .dk-l i { font-style: normal; font-variant-numeric: tabular-nums; }
+  .dk-s { display: flex; align-items: center; gap: 6px; color: var(--state); }
+  .dk-stage .board .tile .dk-s b { font-size: var(--md-sys-typescale-title-small-size); line-height: var(--dd-line-row); }
+  .dk-stage .board tbody td { height: 4rem; }
+  .dk-stage .scroll:has(> .board) { overflow: visible; mask-image: none; }
+  .dk-stage .scroll:has(> .board) ~ .sideways { display: none; }
+  .dk-stage.dk-beside #results .fig > .scroll { height: 100%; }
+  .dk-stage.dk-beside .board { height: 100%; }
+  .dk-stage.dk-beside .board :is(thead tr, .host) { height: 2.25rem; }
+  @container page (max-width: 45.99rem) {
+    .dk-stage .board .names { width: 6.75rem; }
+    .dk-stage .scroll > table.board tbody th { white-space: normal; text-wrap: balance; }
+    .dk-stage .scroll > table.board thead th { padding: 4px 8px; text-align: start; }
+    .dk-stage .board .tile { padding: 0 6px; text-align: start; }
+    .dk-stage .board .tile .icon { display: none; }
+    .dk-stage .board .dk-l { gap: 4px; }
+  }
+  .dk-two-n { line-height: var(--dd-line-small); color: var(--md-sys-color-on-surface-variant); }
+  .dk-stage .fig > .work { margin-top: 16px; }
+  /* A pressed day: the page the model built first and large, then how far it went and its numbers; what was observed below */
+  .dk-stage.dk-beside #results .fig:has(.work) { display: grid; grid-template-columns: minmax(0, 1fr) clamp(23rem, 32cqi, 28rem); grid-template-rows: auto 1fr auto auto; column-gap: 20px; }
+  .dk-stage.dk-beside #results .fig > .fig-title, .dk-stage.dk-beside #results .fig > .scroll { grid-column: 1; }
+  .dk-stage.dk-beside #results .fig > .work { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 20px; }
+  .dk-stage.dk-beside #results .fig > :is(.dk-observed, figcaption) { grid-column: 1 / -1; }
+  .dk-stage #day .work-head { align-items: center; gap: 4px 10px; }
+  .dk-stage #day .work-head h3 { flex-basis: 100%; }
+  .dk-stage #day .day-parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .dk-stage #day .day-parts > div:last-child { order: -1; display: grid; gap: 12px; }
+  .dk-stage #day .day-parts > div:last-child > * { margin: 0; }
+  .dk-stage #day .sample { order: 3; font-size: var(--md-sys-typescale-body-small-size); line-height: var(--dd-line-small); }
+  .dk-stage #day .btn { justify-self: start; }
+  .dk-stage #day dl + dl { margin-top: 12px; padding-top: 12px; }
+  .dk-stage #day dl:nth-of-type(2) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
+  .dk-stage #day .steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+  .dk-stage #day .steps li { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 8px; white-space: nowrap; }
+  .dk-observed { margin-top: 20px; padding: 20px 24px; border-radius: var(--md-sys-shape-corner-large-increased); background: var(--md-sys-color-surface-container-low); }
+  .dk-observed > dl { margin: 0 0 16px; padding: 0 0 16px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+  .dk-observed dt { color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-title-small-size); font-weight: var(--md-sys-typescale-emphasized-title-medium-weight); }
+  .dk-observed dd { margin: 4px 0 0; }
+  .dk-observed .seen { margin: 0; padding: 0; border: 0; }
+  .dk-observed .seen ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 28px; }
+  .dk-of { margin-left: 12px; color: var(--md-sys-color-on-surface-variant); font-weight: var(--md-sys-typescale-body-medium-weight); }
+  @container page (min-width: 44rem) {
+    .dk-stage:not(.dk-beside) #day .day-parts { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: 28px; }
+    .dk-stage:not(.dk-beside) #day .day-parts > div:first-child { display: contents; }
+    .dk-stage:not(.dk-beside) #day .day-parts > div:last-child { grid-column: 1; grid-row: 1 / span 4; }
+    .dk-stage:not(.dk-beside) #day .day-parts dl { grid-column: 2; margin: 0; }
+    .dk-stage:not(.dk-beside) #day .seen { grid-column: 1 / -1; margin: 0; }
+  }
+  .dk-stage .scroll > table .dk-under > td { padding: 0; border: 0; }
+  .dk-stage .dk-under .work { position: sticky; left: 0; width: min(100%, calc(100cqi - 3rem)); margin: 0 0 8px; }
+  /* The way back is for the keyboard: to the eye the row that was pressed is right above */
+  .dk-stage .work-head { position: relative; }
+  .dk-stage .work-head .btn:not(:focus-visible) { position: absolute; right: 0; top: 0; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+  .dk-stage .work-head .btn:focus-visible { position: absolute; right: 0; top: -4px; margin: 0; background: var(--md-sys-color-surface-container-high); }
+
+  /* The workflow: one screen where the window is tall enough, a page that scrolls where it is not */
+  .js.dk-tool body { height: auto; overflow: visible; }
+  .js .app { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; height: auto; min-height: 100dvh; padding-top: 12px; }
+  .js .app .top-bar { display: flex; padding: 0 16px 10px 8px; }
+  .js:root:root .app .work { grid-template-columns: minmax(0, 1fr) clamp(16.5rem, 24vw, 44rem); grid-template-rows: auto minmax(27rem, 1fr); gap: 10px 16px; padding: 0 16px 0 8px; }
+  .js .app .tpanel { grid-column: 2; grid-row: 1 / span 2; }
+  .js .app .view { zoom: 1; padding: clamp(20px, 2vw, 40px); }
+  .js .app .dock { container: dock / inline-size; position: sticky; bottom: 0; z-index: 4; display: block; padding: 12px 8px; }
+  .js .app .dock .toolbar { width: fit-content; margin-inline: auto; }
+  .js .app .step-row { display: flex; }
+  .js .app .count { display: none; }
+  .js .app .sp { width: 2.25rem; height: 2rem; }
+  @container dock (max-width: 68rem) { .js .app .step-row { display: none; } .js .app .count { display: inline; } }
+  @media (min-height: 640px) { .js .app { height: 100dvh; } .js:root:root .app .work { grid-template-rows: auto minmax(0, 1fr); } }
+}
+/* A tall or a narrow window: the words go below the picture, and the page scrolls */
+@media (min-width: 600px) and (max-width: 1079px) and ((min-height: 500px) or (pointer: fine)), (min-width: 1080px) and (max-width: 1199px) and (max-aspect-ratio: 1/1) {
+  .js .app { height: auto; grid-template-rows: auto max-content 1fr; }
+  .js:root:root .app .work { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto clamp(20rem, 50vh, 40rem) max-content; height: auto; }
+  /* The seven steps and the two levels are shown whole: the page scrolls, not the picture's frame */
+  .js:root:root:is(.is-top, .is-forms, .is-shape) .app .work { grid-template-rows: auto max-content max-content; }
+  .js:is(.is-top, .is-forms, .is-shape) .gpanel { height: auto; }
+  .js:is(.is-top, .is-forms) .score-pane.on, .js.is-shape .shape-pane.on { position: relative; inset: auto; container-type: inline-size; overflow: visible; }
+  .js .app .views { position: relative; height: auto; }
+  .js .app .dock { align-self: end; }
+  .js .app .tpanel { grid-column: 1; grid-row: 3; overflow: visible; }
+  .js .app .view.shown { position: relative; inset: auto; overflow: visible; }
+}
+@media (min-width: 600px) and (max-width: 699px) and ((min-height: 500px) or (pointer: fine)) { .score { zoom: .84; } }
+/* Little width: the way around becomes one line on top */
+@media (min-width: 600px) and (max-width: 899px) and ((min-height: 500px) or (pointer: fine)) {
+  :root body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .dk-bar { flex-direction: row; align-items: center; height: auto; padding: 8px 12px; background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 92%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  .dk-head b, .dk-tree, .dk-pages .icon, .dk-search kbd, :root:not(.dk-bare) .dk-search > :not(.icon), .dk-bar:has(> .dk-tree:empty) .dk-head { display: none; }
+  .dk-bar { overflow: visible; }
+  .dk-head { order: -2; height: auto; padding: 0; }
+  .dk-toc .dk-tree { display: block; position: absolute; top: 100%; left: 12px; width: min(22rem, calc(100vw - 24px)); max-height: calc(100dvh - 6rem); margin-top: 4px; padding: 12px; border-radius: var(--md-sys-shape-corner-extra-large); background: var(--md-sys-color-surface-container-low); box-shadow: var(--md-sys-elevation-level3); }
+  .dk-pages { flex-direction: row; order: -1; }
+  .dk-bar .dk-row { width: auto; padding: 0 14px; }
+  .dk-bar .dk-search { width: 2.5rem; margin: 0; padding: 0; justify-content: center; }
+  .dk-foot { padding: 0; }
+  .js .app, .dk-stage { min-height: calc(100dvh - 3.5rem); }
+  .js .app .work, .js .app .top-bar { padding-inline: 16px; }
+}
+@media (min-width: 600px) and ((min-height: 500px) or (pointer: fine)) {
+  /* Finding a chapter, a step, a model or a word */
+  .dk-find { width: min(640px, calc(100vw - 64px)); max-height: min(600px, calc(100dvh - 160px)); margin: 96px auto auto; padding: 0; border: 0; border-radius: var(--md-sys-shape-corner-extra-large); background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-on-surface); box-shadow: var(--md-sys-elevation-level3); overflow: hidden; }
+  .dk-find[open] { display: flex; flex-direction: column; }
+  .dk-find::backdrop { background: color-mix(in srgb, var(--md-sys-color-scrim) 32%, transparent); }
+  .dk-find label { display: flex; align-items: center; gap: 12px; flex: none; height: 64px; padding: 0 24px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+  .dk-find label .icon { font-size: var(--dd-icon); line-height: var(--dd-icon); color: var(--md-sys-color-on-surface-variant); }
+  .dk-find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: var(--md-sys-typescale-title-medium-size); }
+  .dk-hits { overflow-y: auto; padding: 8px; scrollbar-width: thin; }
+  .dk-hits h4 { margin: 8px 16px 4px; color: var(--md-sys-color-primary); font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--dd-weight-strong); }
+  .dk-hit { display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 10px 16px; border-radius: var(--md-sys-shape-corner-medium); text-align: start; }
+  .dk-hit small { margin-left: auto; flex: none; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); }
+  .dk-hit.on { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+  .dk-word { padding: 10px 16px; }
+  .dk-word span { display: block; color: var(--md-sys-color-on-surface-variant); }
+  .dk-nothing { padding: 24px 16px; color: var(--md-sys-color-on-surface-variant); }
+}
+@media (min-width: 600px) { .gsizer { overflow-x: clip; } }
+@media (min-width: 600px) and ((min-height: 500px) or (pointer: fine)) {
+  .js .app .views { container: words / inline-size; }
+  @container words (max-width: 26rem) {
+    .js .app .hero-title { font-size: var(--dd-title-in-panel); line-height: var(--dd-line-tight); }
+    .js .app .hero-sum { font-size: var(--md-sys-typescale-body-large-size); line-height: var(--dd-line-text); }
+  }
+  .dk-stage main p, .js .app .views p { text-wrap: pretty; }
+}
+/* The seven steps grow with the letters */
+@media (min-width: 1080px) and ((min-height: 500px) or (pointer: fine)) {
+  .score { --names: 7.75rem; --row: 2.75rem; --you: 3.625rem; max-width: 100rem; }
+  @container (max-height: 58rem) { .score { --row: 1.9rem; --you: 2.6rem; } }
+  @container (max-height: 50.5rem) { .score { --row: 1.69rem; --you: 2.375rem; } }
+  @container (max-height: 47rem) { .score { --row: 1.56rem; --you: 2.25rem; gap: 8px; } }
+  .sc-num { width: 1.75rem; height: 1.75rem; border-radius: .875rem; }
+  .sys-pick { height: 2rem; padding: 0 1rem; border-radius: 1rem; }
+}
+/* Everything in its place. One line of icons down the left, the same on every page, open or folded.
+   One colour says what is chosen. An icon is 18px beside a word and 24px alone; a button that holds only an icon is a 40px circle. */
+@media (min-width: 600px) and ((min-height: 500px) or (pointer: fine)) {
+  .dk-search > .icon, .dk-ib .icon { flex: none; }
+  .dk-ib .mark { width: 1.25rem; height: 1.25rem; }
+  .dk-row { gap: .75rem; }
+  .dk-tree .dk-in, .dk-tree .dk-kind { padding-left: 2.5625rem; }
+  .dk-tree .dk-kind { margin: .75rem 0 .125rem; }
+  .dk-tree .dk-kind:first-child { margin-top: 0; }
+  .dk-tree .dk-row { padding-inline: .6875rem .75rem; }
+  .dk-foot .dk-lang { margin-left: 0; color: var(--md-sys-color-on-surface-variant); }
+
+  /* The workflow's bar: which picture, which time of day, and at the far end the words and the full screen */
+  .js .app .top-bar { min-height: 2.5rem; gap: .5rem .75rem; padding: 0 1rem .75rem .5rem; }
+  .js .app .pswitch { flex-wrap: nowrap; gap: .75rem; margin-right: 0; }
+  .js .app .tools { flex: 1; justify-content: flex-start; gap: .5rem; margin-left: 0; }
+  .js .app .scen-g { margin-right: auto; }
+  .js .app :is(.tool-label, .scen-g .icon, .gl-btn .icon, .map-head .icon, .shape-head .icon) { display: none; }
+  .js .app .gl-btn .gname { display: inline; }
+  .js .app .gl-btn.btn { width: auto; padding: 0 1rem; }
+  .js .app .fs-btn { width: 2.5rem; height: 2.5rem; margin: 0; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+  .js .app .bgroup > button[aria-pressed="true"] { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+
+  /* The picture's own line stands inside its frame: its title, or the layers it shows */
+  .js:root:root .app .work { row-gap: 0; column-gap: 1rem; }
+  .js .app .work::before { content: ""; grid-column: 1; grid-row: 1 / span 2; border-radius: var(--md-sys-shape-corner-extra-large-increased); background: var(--md-sys-color-surface-container-lowest); box-shadow: var(--md-sys-elevation-level1); }
+  .js .app :is(.layer-row, .map-head, .shape-head) { position: relative; min-height: 3.5rem; padding: .75rem 1.25rem; }
+  .js .app .layer-row { gap: .375rem; }
+  .js .app .gpanel { border-radius: 0 0 var(--md-sys-shape-corner-extra-large-increased) var(--md-sys-shape-corner-extra-large-increased); background: none; box-shadow: none; }
+  .js .app .tgl { height: 2rem; gap: .375rem; padding: 0 .75rem 0 .5rem; border-radius: 1rem; }
+  .js .app .tpanel .icon.i14 { font-size: var(--dd-icon-row); line-height: var(--dd-icon-row); font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 20; }
+  .js .app .tpanel [data-open="glossary"], .js .app .tpanel :has(> [data-open="glossary"]:only-child) { display: none; }
+
+  /* The steps below, on every page and at every place */
+  .js:not(.in-sym) .app .dock, .js:not(.in-sym) .app .dock .icon { visibility: visible; }
+  .js:not(.icons-ready) .app .dock .icon { visibility: hidden; }
+  .js .app .dock { padding-block: .75rem; }
+  .js .app .toolbar { padding: .5rem; gap: .5rem; }
+  .js .app #next { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+  .js .app .sp .badge-done { display: none; }
+  .js .app .sp.done { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+  .js .app .sp[aria-current="step"] { border-radius: 1rem; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+}
+@media (min-width: 900px) and ((min-height: 500px) or (pointer: fine)) {
+  .dk-bar, .dk-min .dk-bar { flex-wrap: nowrap; align-items: stretch; gap: 0; padding: .75rem 0 1.25rem .75rem; overflow-y: auto; scrollbar-width: none; }
+  .dk-head, .dk-min .dk-head { justify-content: flex-start; gap: .5rem; height: 2.5rem; margin-bottom: .5rem; padding: 0; }
+  .dk-search { margin-bottom: .75rem; }
+  .dk-pages { flex: none; gap: .25rem; }
+  /* The column of icons is one size, folded or open; the mark is drawn to the edge of its box, so its box is smaller */
+  .dk-bar .dk-row > .icon { font-size: var(--dd-icon-nav); line-height: var(--dd-icon-nav); }
+  .dk-bar .dk-row { padding-left: .5rem; }
+  .dk-min .dk-bar .dk-row { padding: 0; }
+  .dk-tree .dk-row { padding-left: .5rem; }
+  .dk-tree .dk-n { width: 1.5rem; }
+  .dk-bar .dk-tree .dk-in, .dk-bar .dk-tree .dk-kind { padding-left: 2.75rem; }
+  .dk-tree { flex: 1 0 8rem; height: 0; margin-top: .75rem; padding: .75rem 0 1.5rem; border-top: 1px solid var(--md-sys-color-outline-variant); -webkit-mask-image: linear-gradient(var(--md-sys-color-scrim) calc(100% - 1.5rem), transparent); mask-image: linear-gradient(var(--md-sys-color-scrim) calc(100% - 1.5rem), transparent); }
+  .dk-tree:empty { border-color: transparent; }
+  .dk-foot { gap: .25rem; margin-top: auto; padding: 0; }
+  .dk-min .dk-foot { padding-top: .75rem; }
+  .dk-min .dk-foot { flex-direction: column-reverse; align-items: flex-start; }
+  .dk-min .dk-search { background: none; box-shadow: none; }
+  .js .app { padding-top: .75rem; }
+}
+@media (min-width: 600px) and (max-width: 899px) and ((min-height: 500px) or (pointer: fine)) {
+  .dk-bar .dk-search { background: none; box-shadow: none; }
+  .dk-bar .dk-search .icon { font-size: var(--dd-icon-nav); line-height: var(--dd-icon-nav); }
+  .dk-foot { margin-left: 0; }
+  .js .app .top-bar { padding-inline: 1rem; }
+}
+/* The words below the picture keep their distance from it */
+@media (min-width: 600px) and (max-width: 1079px) and ((min-height: 500px) or (pointer: fine)), (min-width: 1080px) and (max-width: 1199px) and (max-aspect-ratio: 1/1) {
+  .js .app .tpanel { margin-top: .75rem; }
+}
+/* Little width: which picture and the two buttons on the first line, the time of day on the second */
+@media (min-width: 600px) and (max-width: 1079px) and ((min-height: 500px) or (pointer: fine)) {
+  .js .app .top-bar { flex-wrap: wrap; }
+  .js .app .tools { display: contents; }
+  .js .app .gl-btn { margin-left: auto; }
+  .js .app .fs-btn { margin-left: -.25rem; }
+  .js .app .scen-g { order: 3; flex: 1 0 100%; margin: 0; }
+  .js:not(.in-sym) .app .scen-g { display: none; }
+}
+@media (min-width: 600px) and (max-width: 759px) and ((min-height: 500px) or (pointer: fine)) {
+  .js .app .pswitch { gap: .375rem; }
+  .js .app .bgroup > :is(a, button) { padding: 0 .75rem; }
+}
+.dk-told .ph-tabs [aria-pressed="true"] { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+/* The pages that are read keep what a page is: the contents are links, and paper gets the words alone */
+.dk-tree a.dk-row { text-decoration: none; }
+.dk-tree a.dk-row[hidden] { display: none; }
+@media print {
+  .dk-bar, .js .app .dock, .js .app .tools { display: none !important; }
+  :root body { display: block; }
+  .fig, .tbl { break-inside: avoid; }
+}
+@media (min-width: 600px) and (max-width: 899px) and ((min-height: 500px) or (pointer: fine)) { html { scroll-padding-top: 4.5rem; } }
+@media (min-width: 600px) and (max-width: 899px) and ((min-height: 500px) or (pointer: fine)) { .dk-bar .dk-tree .dk-row { width: 100%; padding: 6px 12px; } .dk-bar .dk-tree .dk-in { padding-left: 2.75rem; } }
+@media (min-width: 600px) and (max-width: 679px) and ((min-height: 500px) or (pointer: fine)) { .dk-bar { gap: 4px; padding-inline: 8px; } .dk-bar .dk-pages { flex-wrap: nowrap; } .dk-bar .dk-pages .dk-row { padding: 0 .5rem; } }
+/* Without the icon font: the names stand where the icons would, in a column wide enough for them */
+@media (min-width: 600px) and ((min-height: 500px) or (pointer: fine)) {
+  .dk-bare .dk-bar .icon { display: none; }
+  .dk-bare .dk-ib[data-dk="side"]::before { content: "\2630"; }
+  .dk-bare .dk-ib[data-theme-choice="light"]::before { content: "\2600\FE0E"; }
+  .dk-bare .dk-ib[data-theme-choice="dark"]::before { content: "\263E\FE0E"; }
+  .dk-bare .dk-bar .dk-search { width: auto; padding: 0 .75rem; }
+}
+@media (min-width: 900px) and ((min-height: 500px) or (pointer: fine)) {
+  :root.dk-bare.dk-min { --dk-bar: 5.75rem; }
+  .js.dk-bare.dk-tool.dk-min body { grid-template-columns: 5.75rem minmax(0, 1fr); }
+  .dk-bare.dk-min .dk-bar .dk-row { width: auto; margin-right: .5rem; padding: 0 .5rem; font-size: var(--md-sys-typescale-label-small-size); }
+}
+/* On a small window the opened sidebar lies over the workflow: the picture keeps its width */
+@media (min-width: 900px) and (max-width: 1319px) and ((min-height: 500px) or (pointer: fine)) {
+  .js.dk-tool body { grid-template-columns: 4rem minmax(0, 1fr); }
+  .js.dk-tool .app { grid-column: 2; }
+  .js.dk-tool:not(.dk-min) .dk-bar { position: fixed; inset: 0 auto 0 0; width: 15.75rem; padding-right: .75rem; background: var(--md-sys-color-surface-container-low); box-shadow: var(--md-sys-elevation-level3); border-radius: 0 var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0; }
+}
+@media (min-width: 1080px) and (max-width: 1199px) and ((min-height: 500px) or (pointer: fine)) { .js .app .bgroup > :is(a, button) { padding: 0 .75rem; } }
+@media (min-width: 600px) and (max-width: 679px) and ((min-height: 500px) or (pointer: fine)) { .js .app .bgroup > :is(a, button) { padding: 0 .5rem; } .js .app .gl-btn.btn { padding: 0 .75rem; } }
+/* A link to a chapter goes there at once: the pages are long, and a slide past ten chapters is nothing to read */
+@media (min-width: 600px) and ((min-height: 500px) or (pointer: fine)) { html:not(.dk-tool) { scroll-behavior: auto; } }
+/* An idea chosen in the figure told from top to bottom */
+.dk-told .fx-ideas [aria-pressed="true"] { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+.dk-told .fx.dk-lit { box-shadow: inset 0 0 0 2px var(--md-sys-color-primary); }
+</style>
+<script id="dd-side">
+/* The sidebar's width is set before the first paint, so nothing beside it moves: open where the page keeps its room, else
+ * folded to its icons, and as the reader last left it at this width. The workflow, whose picture needs the room, is folded
+ * at every opening but on a very wide window; there, what the reader chose holds while the page is open. */
+(function () {
+  var r = document.documentElement, tool = r.classList.contains('dk-tool'), full = tool ? 1920 : 1200, here = null;
+  function from(w) { return matchMedia('(min-width: ' + w + 'px)').matches; }
+  function brief() { return tool && !from(full); }
+  function key() { return 'ddl-experience-side:' + (tool ? 'index' : 'read') + (from(full) ? ':wide' : ''); }
+  function kept() { try { return brief() ? here : localStorage.getItem(key()); } catch (e) { return null; } }
+  function fold() {
+    var said = kept();
+    r.classList.toggle('dk-min', from(900) && (said ? said === 'min' : !from(full)));
+  }
+  window.DD_SIDE = {
+    fold: fold,
+    flip: function () {
+      var next = r.classList.contains('dk-min') ? 'open' : 'min';
+      if (brief()) here = next;
+      else try { localStorage.setItem(key(), next); } catch (e) { /* it still opens; it is only not remembered */ }
+      r.classList.toggle('dk-min', next === 'min');
+    }
+  };
+  r.classList.toggle('is-mac', /Mac|iP/.test(navigator.platform));
+  fold();
+})();
+</script>
 </head>
 <body>
 <div class="phone"></div>
-<header>
 <!-- dd: bar -->
-<div class="site-bar">
-  <a class="site-name t-tl" href="guide.html">Design-Doc Loop</a>
-  <nav class="site-nav" data-label-ja="ページ" data-label-en="Pages" aria-label="ページ"><a class="sl t-ll" href="guide.html"><span class="icon" aria-hidden="true">menu_book</span><span lang="ja">ガイド</span><span lang="en">Guide</span></a><a class="sl t-ll" href="index.html"><span class="icon" aria-hidden="true">account_tree</span><span lang="ja">ワークフロー</span><span lang="en">Workflow</span></a><a class="sl t-ll" href="#top" aria-current="page"><span class="icon" aria-hidden="true">lightbulb</span><span lang="ja">考え方</span><span lang="en">Ideas</span></a><a class="sl t-ll" href="benchmark.html"><span class="icon" aria-hidden="true">monitoring</span><span lang="ja">ベンチマーク</span><span lang="en">Benchmark</span></a></nav>
-  <a class="site-github sl" href="https://github.com/SnowLightPath/DDL" aria-label="GitHub" title="GitHub"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg></a>
-  <div class="site-tools js-only"><div class="bgroup" role="group" data-label-ja="言語" data-label-en="Language" aria-label="言語"><button type="button" class="sl t-ll" data-lang="ja" aria-pressed="true">日本語</button><button type="button" class="sl t-ll" data-lang="en" aria-pressed="false">English</button></div><div class="bgroup" role="group" data-label-ja="テーマ" data-label-en="Theme" aria-label="テーマ"><button type="button" class="sl t-ll" data-theme-choice="light" aria-pressed="false" data-label-ja="ライト" data-label-en="Light" aria-label="ライト"><span class="icon" aria-hidden="true">light_mode</span></button><button type="button" class="sl t-ll" data-theme-choice="dark" aria-pressed="false" data-label-ja="ダーク" data-label-en="Dark" aria-label="ダーク"><span class="icon" aria-hidden="true">dark_mode</span></button></div></div>
-</div>
+<aside class="dk-bar">
+<div class="dk-head"><button type="button" class="dk-ib sl js-only" data-dk="side" data-label-ja="サイドバーを開閉" data-label-en="Open or close the sidebar" aria-label="サイドバーを開閉"><span class="icon" aria-hidden="true">menu</span></button><b>Design-Doc Loop</b></div>
+<button type="button" class="dk-row dk-search sl t-ll js-only" data-dk="find" data-label-ja="章、ステップ、モデル、用語を探す" data-label-en="Find a chapter, a step, a model or a word" aria-label="章、ステップ、モデル、用語を探す"><span class="icon" aria-hidden="true">search</span><span lang="ja">探す</span><span lang="en">Find</span><kbd><span class="dk-mac">⌘K</span><span class="dk-pc">Ctrl K</span></kbd></button>
+<nav class="dk-pages" data-label-ja="ページ" data-label-en="Pages" aria-label="ページ"><a class="dk-row sl t-ll" href="guide.html" data-page="guide" data-label-ja="ガイド" data-label-en="Guide" aria-label="ガイド"><span class="icon" aria-hidden="true">menu_book</span><span lang="ja">ガイド</span><span lang="en">Guide</span></a><a class="dk-row sl t-ll" href="index.html" data-page="index" data-label-ja="ワークフロー" data-label-en="Workflow" aria-label="ワークフロー"><span class="icon" aria-hidden="true">account_tree</span><span lang="ja">ワークフロー</span><span lang="en">Workflow</span></a><a class="dk-row sl t-ll" href="#top" aria-current="page" data-page="philosophy" data-label-ja="考え方" data-label-en="Ideas" aria-label="考え方"><span class="icon" aria-hidden="true">lightbulb</span><span lang="ja">考え方</span><span lang="en">Ideas</span></a><a class="dk-row sl t-ll" href="benchmark.html" data-page="benchmark" data-label-ja="ベンチマーク" data-label-en="Benchmark" aria-label="ベンチマーク"><span class="icon" aria-hidden="true">monitoring</span><span lang="ja">ベンチマーク</span><span lang="en">Benchmark</span></a></nav>
+<nav class="dk-tree" data-label-ja="このページの目次" data-label-en="Chapters of this page" aria-label="このページの目次"><a class="dk-row sl" href="#top"><span class="dk-n"></span><span><span lang="ja">はじめに</span><span lang="en">Introduction</span></span></a>
+<a class="dk-row sl" href="#position"><span class="dk-n">1</span><span><span lang="ja">位置づけ</span><span lang="en">Position</span></span></a>
+<a class="dk-row sl" href="#streams"><span class="dk-n">2</span><span><span lang="ja">6つの流れ</span><span lang="en">Six streams</span></span></a>
+<a class="dk-row dk-in sl" href="#stream-boot" data-of="streams" hidden><span><span lang="ja">改善の仕方を改善する</span><span lang="en">Improving how you improve</span></span></a>
+<a class="dk-row dk-in sl" href="#stream-cog" data-of="streams" hidden><span><span lang="ja">記憶を外に置く</span><span lang="en">Memory outside the head</span></span></a>
+<a class="dk-row dk-in sl" href="#stream-write" data-of="streams" hidden><span><span lang="ja">作る前に書く</span><span lang="en">Writing before building</span></span></a>
+<a class="dk-row dk-in sl" href="#stream-human" data-of="streams" hidden><span><span lang="ja">人間に確認する</span><span lang="en">Asking the human</span></span></a>
+<a class="dk-row dk-in sl" href="#stream-flow" data-of="streams" hidden><span><span lang="ja">並列に進める</span><span lang="en">Running side by side</span></span></a>
+<a class="dk-row dk-in sl" href="#stream-ai" data-of="streams" hidden><span><span lang="ja">AIに開発を任せる</span><span lang="en">Handing development to AI</span></span></a>
+<a class="dk-row sl" href="#github"><span class="dk-n">3</span><span><span lang="ja">GitHub</span><span lang="en">GitHub</span></span></a>
+<a class="dk-row dk-in sl" href="#gh-speckit" data-of="github" hidden><span><span lang="ja">Spec Kit</span><span lang="en">Spec Kit</span></span></a>
+<a class="dk-row dk-in sl" href="#gh-copilot" data-of="github" hidden><span><span lang="ja">Copilotのエージェント</span><span lang="en">Copilot's agent</span></span></a>
+<a class="dk-row dk-in sl" href="#gh-memory" data-of="github" hidden><span><span lang="ja">Copilot Memory、Dreaming</span><span lang="en">Copilot Memory, Dreaming</span></span></a>
+<a class="dk-row dk-in sl" href="#gh-lever" data-of="github" hidden><span><span lang="ja">lever</span><span lang="en">lever</span></span></a>
+<a class="dk-row dk-in sl" href="#gh-next" data-of="github" hidden><span><span lang="ja">Chopin、PDD Kit、squad</span><span lang="en">Chopin, PDD Kit, squad</span></span></a>
+<a class="dk-row dk-in sl" href="#gh-all" data-of="github" hidden><span><span lang="ja">全体の比較</span><span lang="en">All of it side by side</span></span></a>
+<a class="dk-row sl" href="#mechanism"><span class="dk-n">4</span><span><span lang="ja">考え方から仕組みへ</span><span lang="en">Idea to mechanism</span></span></a>
+<a class="dk-row sl" href="#system"><span class="dk-n">5</span><span><span lang="ja">システム</span><span lang="en">System</span></span></a>
+<a class="dk-row sl" href="#limits"><span class="dk-n">6</span><span><span lang="ja">根拠の限界</span><span lang="en">Limits</span></span></a>
+<a class="dk-row sl" href="#sources"><span class="dk-n">7</span><span><span lang="ja">文献</span><span lang="en">References</span></span></a></nav>
+<div class="dk-foot site-tools"><a class="site-github dk-ib sl" href="https://github.com/SnowLightPath/DDL" aria-label="GitHub" title="GitHub"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg></a><span><button type="button" class="dk-ib sl js-only" data-theme-choice="light" aria-pressed="false" data-label-ja="明るい画面にする" data-label-en="Light" aria-label="明るい画面にする"><span class="icon" aria-hidden="true">light_mode</span></button><button type="button" class="dk-ib sl js-only" data-theme-choice="dark" aria-pressed="false" data-label-ja="暗い画面にする" data-label-en="Dark" aria-label="暗い画面にする"><span class="icon" aria-hidden="true">dark_mode</span></button></span><span><button type="button" class="dk-ib dk-lang sl t-ll js-only" data-lang="ja" lang="ja-JP" aria-pressed="false">日本語</button><button type="button" class="dk-ib dk-lang sl t-ll js-only" data-lang="en" lang="en-US" aria-pressed="false">English</button></span></div>
+</aside>
 <!-- /dd: bar -->
-</header>
-<nav class="chapters" aria-label="このページの章" data-label-ja="このページの目次" data-label-en="Chapters of this page">
-  <button type="button" class="chap-btn sl t-ll" aria-expanded="false" aria-controls="chapter-list"><span class="chap-now"><span lang="ja">目次</span><span lang="en">Chapters</span></span><span class="icon" aria-hidden="true">menu</span></button>
-  <ul id="chapter-list">
-    <li><a class="sl t-ll" href="#position"><span lang="ja">位置づけ</span><span lang="en">Position</span></a></li>
-    <li><a class="sl t-ll" href="#streams"><span lang="ja">6つの流れ</span><span lang="en">Six streams</span></a></li>
-    <li><a class="sl t-ll" href="#github">GitHub</a></li>
-    <li><a class="sl t-ll" href="#mechanism"><span lang="ja">考え方から仕組みへ</span><span lang="en">Idea to mechanism</span></a></li>
-    <li><a class="sl t-ll" href="#system"><span lang="ja">システム</span><span lang="en">System</span></a></li>
-    <li><a class="sl t-ll" href="#limits"><span lang="ja">根拠の限界</span><span lang="en">Limits</span></a></li>
-    <li><a class="sl t-ll" href="#sources"><span lang="ja">文献</span><span lang="en">References</span></a></li>
-  </ul>
-</nav>
 
+<div class="dk-stage">
 <main id="top">
 
 <div class="col hero">
@@ -1198,7 +1547,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
   <li><a class="sl" href="#system"><b><span lang="ja">システム</span><span lang="en">The system</span></b><span><span lang="ja">8つの考え方がシステムのどこで、どのループの中で働くかを示します</span><span lang="en">Shows where in one system the eight ideas work, and in which loops they turn</span></span></a></li>
 </ul>
 
-<section id="position">
+<section id="position" data-name-ja="位置づけ" data-name-en="Position">
   <div class="col">
     <h2><span lang="ja">60年の研究の中のDDL</span><span lang="en">DDL within sixty years of research</span></h2>
     <p lang="ja">DDLを構成する要素の多くはDDLより前からあるものです。記憶を外に置く考え方は認知の理論から、作る前に書く習慣はソフトウェア開発の方法論から、質問を減らす工夫は人間と自動化の研究から、並列に進める方法は計算機科学から来ています。2025年からの2年間でAIに開発を任せる方法が数多く登場しました。そして、改善の仕方そのものを改善するという考え方は1962年のEngelbartにさかのぼります。</p>
@@ -1214,7 +1563,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
     <p class="nojs-only"><span lang="ja">この地図の表示にはJavaScriptが必要ですが、研究の一覧は詳細ガイドにもあります。</span><span lang="en">This map is drawn with JavaScript. The detailed guide lists the research too.</span></p>
     <div class="scroll" id="map"></div>
     <div class="work js-only" id="work" aria-live="polite"></div>
-    <figcaption><span lang="ja">文献を選ぶと、その研究の主張、DDLが受け継いだ点、DDLとの違いが表示されます。右端の列はその流れからDDLが受け継いだ考え方を示し、枠に色が付いた文献はGitHubが公開しているものです。</span><span lang="en">Press a work to see what it says, what DDL takes from it and where DDL differs. The column on the right is what DDL takes from that stream. Works with a colored edge are things GitHub has released.</span></figcaption>
+    <figcaption><span lang="ja">文献を選ぶと、その研究の主張、DDLが受け継いだ点、DDLとの違いが表示されます。各行の最後はその流れからDDLが受け継いだ考え方で、枠に色が付いた文献はGitHubが公開しているものです。</span><span lang="en">Press a work to see what it says, what DDL takes from it and where DDL differs. Each row ends with what DDL takes from that stream. Works with a colored edge are things GitHub has released.</span></figcaption>
   </figure>
 
   <div class="col">
@@ -1289,7 +1638,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
   </div>
 </section>
 
-<section id="streams">
+<section id="streams" data-name-ja="6つの流れ" data-name-en="Six streams">
   <div class="col">
     <h2><span lang="ja">6つの流れ: 研究の主張と、DDLでの取り入れ方</span><span lang="en">Six streams: what the research said, and its form in DDL</span></h2>
     <p lang="ja">ここからは流れを1つずつ見ていきます。各章では研究の主張を原典の言葉で引用し、DDLでの取り入れ方とそれを実現する仕組みを並べて紹介します。</p>
@@ -2370,8 +2719,8 @@ html[lang="en"] .note q { quotes: "“" "”"; }
         </tr>
         <tr>
           <td><span lang="ja">通知を作業の区切りまで遅らせると、ストレスが減る</span><span lang="en">Deferring notifications to a break lowers frustration</span><span class="note">Iqbal &amp; Bailey, 2008</span></td>
-          <td><span lang="ja">独立した質問はキューに入れ、人間の作業の区切りで確認します。判断が必要な事項は全プロジェクトで1つの朝のブリーフにまとめ、リードは割り込みません</span><span lang="en">Independent questions are queued and asked at the principal's break. Decisions wait in one morning brief across all projects, and the lead does not interrupt</span></td>
-          <td><span lang="ja">質問はキューに入れ、区切りで確認します。Claudeでは2つから4つを1度に表示し、Codexでは1つずつ続けて質問するか、両立する判断を1つの報告にまとめます。朝のブリーフはゲートが全プロジェクトから集めて作ります</span><span lang="en">Questions are queued and asked at a break. On Claude two to four are put side by side at once; on Codex they follow one by one, or compatible decisions are gathered in one report. The gate gathers the morning brief from every project</span></td>
+          <td><span lang="ja">独立した質問はキューに入れ、進められる仕事が無くなったときと、人間が活動を始めたときに、まとめて確認します。判断が必要な事項は全プロジェクトで1つの朝のブリーフにまとめ、リードは割り込みません</span><span lang="en">Independent questions are queued and asked together when no work is left to go on with and when the principal becomes active. Decisions wait in one morning brief across all projects, and the lead does not interrupt</span></td>
+          <td><span lang="ja">質問はキューに入れ、進められる仕事が無くなったときと、Principalが活動を始めたときに確認します。Claudeでは2つから4つを1度に表示し、Codexでは1つずつ続けて質問するか、両立する判断を1つの報告にまとめます。朝のブリーフはゲートが全プロジェクトから集めて作ります</span><span lang="en">Questions are queued and asked when no work is left to go on with and when the principal becomes active. On Claude two to four are put side by side at once; on Codex they follow one by one, or compatible decisions are gathered in one report. The gate gathers the morning brief from every project</span></td>
         </tr>
         <tr>
           <td><span lang="ja">バイアスは、訓練や指示では防げない</span><span lang="en">Bias cannot be prevented by training or instructions</span><span class="note">Parasuraman &amp; Manzey, 2010</span></td>
@@ -2547,7 +2896,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
         <tr>
           <td><span lang="ja">逐次処理の部分を速くしない限り、並列化の努力は無駄になる</span><span lang="en">Unless the serial part speeds up, effort on the parallel part is wasted</span><span class="note">Amdahl, 1967</span></td>
           <td><span lang="ja">減らすのはエージェント数ではなく、逐次処理の部分（人間の確認、統合、時間のかかる検証）です</span><span lang="en">Shrink the serial part (the principal's confirmations, integration, long verifications), not the head count</span></td>
-          <td><span lang="ja">質問はキューに入れ、区切りで確認します。チェックの結果は読み取った内容に関連付けて保存し、同じ内容を二度チェックすることはありません</span><span lang="en">Questions are queued and asked at a break. A result is kept with the content of what the check read, and the same content is not checked twice</span></td>
+          <td><span lang="ja">質問はキューに入れ、進められる仕事が無くなったときと、Principalが活動を始めたときに確認します。チェックの結果は読み取った内容に関連付けて保存し、同じ内容を二度チェックすることはありません</span><span lang="en">Questions are queued and asked when no work is left to go on with and when the principal becomes active. A result is kept with the content of what the check read, and the same content is not checked twice</span></td>
         </tr>
         <tr>
           <td><span lang="ja">手の空いた側が、自分で次の仕事を取る</span><span lang="en">The idle side takes the next piece of work itself</span><span class="note">Blumofe &amp; Leiserson, 1999</span></td>
@@ -2834,7 +3183,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 
 </section>
 
-<section id="github">
+<section id="github" data-name-ja="GitHub" data-name-en="GitHub">
   <div class="col">
     <h2><span lang="ja">GitHubが提供するものとDDL</span><span lang="en">What GitHub ships, and DDL</span></h2>
     <p lang="ja">2025年8月から2026年12月までに、GitHubはDDLと同じ領域を異なる角度から扱うものをいくつも公開しました。最も重要なのはSpec Kitです。ここではSpec Kitを中心に取り上げ、続いてCopilot本体、そのメモリ、GitHub Nextのプロトタイプを見ていきます。どれも2026年12月23日にドキュメントとリポジトリを読んで確認しました。</p>
@@ -3809,7 +4158,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
   </div>
 </section>
 
-<section id="mechanism">
+<section id="mechanism" data-name-ja="考え方から仕組みへ" data-name-en="Idea to mechanism">
   <div class="col">
     <h2><span lang="ja">考え方から仕組みへ</span><span lang="en">From idea to mechanism</span></h2>
     <p lang="ja">DDLの考え方は段階を経て、実際に動作するものになります。研究が根拠となり、考え方が方向を決めます。プロトコルがそれをルールとして定め、機械的にチェックできる部分はゲートとチェックが強制します。人間には質問と報告として表示され、結果は数値として返ってきます。</p>
@@ -3833,7 +4182,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
   <div class="col"><p class="more"><span lang="ja">状態モデル、避けるべき進め方、実践例は<a href="https://github.com/SnowLightPath/DDL/blob/main/docs/ja/design_philosophy_extended.md">詳細ガイド</a>にあります。</span><span lang="en">The <a href="https://github.com/SnowLightPath/DDL/blob/main/docs/en/design_philosophy_extended.md">detailed guide</a> holds more: the state model, what not to do, and worked examples.</span></p></div>
 </section>
 
-<section id="system">
+<section id="system" data-name-ja="システム" data-name-en="System">
   <div class="col">
     <h2><span lang="ja">システムとしての統合</span><span lang="en">Integration as a system</span></h2>
     <p lang="ja">8つの考え方は別々の機能ではなく、1つのシステムの中でつながっています。システムは5つの層で構成されます。体験を言い、使って気づいたことを言い、決める人間（Principal）、仕事を担当する会話、DDLの土台（共有のデザイン、プロトコル、ゲート）、GitとGitHub、製品が使われるフィールドです。</p>
@@ -4110,7 +4459,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
   <div class="col"><p class="more"><span lang="ja">状態モデル、避けるべき進め方、実践例は<a href="https://github.com/SnowLightPath/DDL/blob/main/docs/ja/design_philosophy_extended.md">詳細ガイド</a>にあります。</span><span lang="en">The <a href="https://github.com/SnowLightPath/DDL/blob/main/docs/en/design_philosophy_extended.md">detailed guide</a> holds more: the state model, what not to do, and worked examples.</span></p></div>
 </section>
 
-<section id="limits">
+<section id="limits" data-name-ja="根拠の限界" data-name-en="Limits">
   <div class="col">
     <h2><span lang="ja">根拠の限界</span><span lang="en">Limits of the evidence</span></h2>
     <p lang="ja">このページの根拠はどれも同じ強さというわけではありません。引用文と数値は2026年12月23日に原典と照合しました。原典を読めなかった文献は二次資料に基づいており、表の最後の行に挙げています。</p>
@@ -4166,7 +4515,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
   </div>
 </section>
 
-<section id="sources">
+<section id="sources" data-name-ja="文献" data-name-en="References">
   <div class="col">
     <h2><span lang="ja">参考文献</span><span lang="en">References</span></h2>
   </div>
@@ -4197,6 +4546,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 </section>
 <!-- /dd: pages -->
 </main>
+</div>
 
 <script type="application/json" id="dd-lanes">
 {
@@ -4248,7 +4598,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 {"id": "psw00", "lane": "human", "era": "e00", "label": "Parasuraman et al.", "year": "2000", "github": false, "kind": "theory", "read": "original", "checked": "2026-12-23", "refs": [{"text": "Parasuraman, R., Sheridan, T. B., & Wickens, C. D. (2000). A model for types and levels of human interaction with automation. IEEE Trans. SMC-A.", "url": "https://pubmed.ncbi.nlm.nih.gov/11760769/"}], "says": {"ja": "自動化は情報の取得、情報の分析、決定と行動の選択、行動の実行という4つの機能にそれぞれ異なるレベルで適用できる。決定と行動の選択には10段階のレベルがある。", "en": "Automation can be applied to four functions (information acquisition, information analysis, decision and action selection, and action implementation), each at a level of its own. Decision and action selection has ten levels."}, "takes": {"ja": "承認の方法を作業の段階ではなく操作の種類で決める。", "en": "How to approve is set by the kind of operation, not by the stage of the work."}, "diff": {"ja": "論文の4つは情報処理の機能で、DDLの4つ（先に決める、委任の範囲内、暫定で進める、Exit gate）は操作の種類である。DDLは考え方を借りている。", "en": "The paper's four are functions of information processing; DDL's four (decided first, inside the mandate, provisional, exit gate) are kinds of operation. DDL borrows the idea."}},
 {"id": "scerri02", "lane": "human", "era": "e00", "label": "Scerri et al.", "year": "2002", "github": false, "kind": "theory", "read": "original", "checked": "2026-12-23", "refs": [{"text": "Scerri, P., Pynadath, D. V., & Tambe, M. (2002). Towards Adjustable Autonomy for the Real World. JAIR 17.", "url": "https://arxiv.org/abs/1106.4573"}], "says": {"ja": "判断を人間に渡す、エージェントが決める、期限を延ばすといった手段を条件付きの順序としてあらかじめ決めておく。人間に渡して待つだけの方式も、一定時間で機械に戻すだけの方式も、彼らの環境では失敗した。", "en": "Sets in advance, as a conditional sequence, moves such as handing a decision to a person, letting the agent decide, or extending a deadline. In their setting, both handing over and only waiting, and only returning the decision to the machine after a fixed time, failed."}, "takes": {"ja": "時間切れでは何も決まらない。質問には回答を待つタスクを明記し、残りの作業は進める。", "en": "A timeout decides nothing. A question names the items it holds, and the rest of the work goes on."}},
 {"id": "iqbal07", "lane": "human", "era": "e00", "label": "Iqbal & Horvitz", "year": "2007", "github": false, "kind": "study", "read": "original", "checked": "2026-12-23", "refs": [{"text": "Iqbal, S. T., & Horvitz, E. (2007). Disruption and Recovery of Computing Tasks. CHI.", "url": "https://erichorvitz.com/CHI_2007_Iqbal_Horvitz.pdf"}, {"text": "Parnin, C., & Rugaber, S. (2011). Resumption strategies for interrupted programming tasks. Software Quality Journal.", "url": "https://chrisparnin.me/pdf/parnin-sqj11.pdf"}], "says": {"ja": "27人を2週間記録したところ、アラートで切り替えた先に10分近くを使い、集中した作業に戻るまでにさらに10分から15分かかっていた。86人のプログラマーの1万のセッションでは、中断後1分以内に編集を再開できたのは10%だった。", "en": "When 27 people were recorded for two weeks, they spent nearly 10 minutes on what an alert had switched them to, and then took another 10 to 15 minutes to return to focused work. Across 10,000 sessions of 86 programmers, editing resumed within a minute of an interruption in only 10% of them."}, "takes": {"ja": "リードはPrincipalの作業に割り込まない。", "en": "The lead does not interrupt the principal."}},
-{"id": "iqbal08", "lane": "human", "era": "e00", "label": "Iqbal & Bailey", "year": "2008", "github": false, "kind": "study", "read": "original", "checked": "2026-12-23", "refs": [{"text": "Iqbal, S. T., & Bailey, B. P. (2008). Effects of Intelligent Notification Management on Users and Their Tasks. CHI.", "url": "https://interruptions.net/literature/Iqbal-CHI08.pdf"}, {"text": "Fitz, N., et al. (2019). Batching smartphone notifications can improve well-being. Computers in Human Behavior.", "url": "https://scholars.duke.edu/publication/1402953"}, {"text": "Fitz, N., et al. (2019). Batching smartphone notifications can improve well-being (full text).", "url": "https://static1.squarespace.com/static/57a40c19414fb54f51f8095f/t/614a55faa7b89e25f4e48ad1/1632261627146/2019+Fitz+Batching.pdf"}], "says": {"ja": "通知を作業の区切りまで遅らせると、いら立ちと反応時間が減ったが、作業を再開するまでの時間に差はなかった。別の研究では通知を1日3回にまとめると幸福感の指標が改善し、1時間ごとでは改善しなかった。", "en": "Deferring notifications to a breakpoint in the work reduced frustration and reaction time. The time to resume did not differ. In another study, batching notifications three times a day improved measures of well-being, while batching them every hour did not."}, "takes": {"ja": "独立した質問はキューに入れ、人間の作業の区切りで確認する。判断を待つ案件は全プロジェクトをまとめた1つの朝のブリーフに載せる。", "en": "Independent questions are queued and asked at the principal's break. Decisions wait in one morning brief for all projects."}},
+{"id": "iqbal08", "lane": "human", "era": "e00", "label": "Iqbal & Bailey", "year": "2008", "github": false, "kind": "study", "read": "original", "checked": "2026-12-23", "refs": [{"text": "Iqbal, S. T., & Bailey, B. P. (2008). Effects of Intelligent Notification Management on Users and Their Tasks. CHI.", "url": "https://interruptions.net/literature/Iqbal-CHI08.pdf"}, {"text": "Fitz, N., et al. (2019). Batching smartphone notifications can improve well-being. Computers in Human Behavior.", "url": "https://scholars.duke.edu/publication/1402953"}, {"text": "Fitz, N., et al. (2019). Batching smartphone notifications can improve well-being (full text).", "url": "https://static1.squarespace.com/static/57a40c19414fb54f51f8095f/t/614a55faa7b89e25f4e48ad1/1632261627146/2019+Fitz+Batching.pdf"}], "says": {"ja": "通知を作業の区切りまで遅らせると、いら立ちと反応時間が減ったが、作業を再開するまでの時間に差はなかった。別の研究では通知を1日3回にまとめると幸福感の指標が改善し、1時間ごとでは改善しなかった。", "en": "Deferring notifications to a breakpoint in the work reduced frustration and reaction time. The time to resume did not differ. In another study, batching notifications three times a day improved measures of well-being, while batching them every hour did not."}, "takes": {"ja": "独立した質問はキューに入れ、進められる仕事が無くなったときと、人間が活動を始めたときに、まとめて確認する。判断を待つ案件は全プロジェクトをまとめた1つの朝のブリーフに載せる。", "en": "Independent questions are queued and asked together when no work is left to go on with and when the principal becomes active. Decisions wait in one morning brief for all projects."}},
 {"id": "pm10", "lane": "human", "era": "e10", "label": "Parasuraman & Manzey", "year": "2010", "github": false, "kind": "study", "read": "original", "checked": "2026-12-23", "refs": [{"text": "Parasuraman, R., & Manzey, D. H. (2010). Complacency and Bias in Human Use of Automation: An Attentional Integration. Human Factors, 52(3), 381-410.", "url": "https://pubmed.ncbi.nlm.nih.gov/21077562/"}], "says": {"ja": "自動化バイアスは初心者にも熟練者にも起こり、訓練や指示では防げない。調査の対象は人間が自動化と判断支援をどう使うかである。", "en": "Automation bias occurs in both novices and experts and cannot be prevented by training or instructions. The subject is how people use automation and decision aids."}, "takes": {"ja": "人間の注意深さに頼らず、質問そのものが減るようにデザインする。残した質問は5行だけで判断できる形にする。", "en": "DDL does not rely on human carefulness and removes questions by design. A question that remains can be decided from five lines."}},
 {"id": "dora19", "lane": "human", "era": "e10", "label": "DORA", "year": "2019", "github": false, "kind": "vendor", "read": "original", "checked": "2026-12-23", "refs": [{"text": "DORA (2019). Accelerate: State of DevOps 2019.", "url": "https://dora.dev/research/2019/dora-report/2019-dora-accelerate-state-of-devops-report.pdf"}], "says": {"ja": "正式な承認プロセスが変更の失敗率を下げるという証拠は見つからなかった。変更に外部の承認を必要とする組織はパフォーマンスの低いグループに入る可能性が2.6倍だった。自己申告による調査である。", "en": "Found no evidence that a formal approval process lowers the rate at which changes fail. Organizations that required external approval of changes were 2.6 times more likely to be low performers. It is a survey of self-reports."}, "takes": {"ja": "委任の範囲内で元に戻せるローカルの作業は確認なしで進める。", "en": "Reversible local work inside the mandate goes ahead without a question."}},
 {"id": "dworken25", "lane": "human", "era": "e25", "label": "Dworken", "year": "2025", "github": false, "kind": "vendor", "read": "original", "checked": "2026-12-23", "refs": [{"text": "Dworken, D., & Weller-Davies, O. (2025). Beyond permission prompts: making Claude Code more secure and autonomous. Anthropic Engineering.", "url": "https://www.anthropic.com/engineering/claude-code-sandboxing"}], "says": {"ja": "サンドボックスで範囲を限定すると、社内の利用で権限の確認が84%減った。", "en": "Bounding the scope with a sandbox cut permission prompts by 84% in internal use."}, "takes": {"ja": "範囲、予算、期限を計画に明記した委任を1回で承認する。", "en": "A mandate that names the scope, the budget and the expiry in the plan is approved once."}, "diff": {"ja": "この数値はファイルとネットワークを隔離する仕組みのもので、DDLの委任は隔離ではない。ゲートは範囲内の操作を許可し、範囲外の編集やコマンドの実行、マシンの使用は拒否し、分類できない呼び出しはハーネスに任せる。", "en": "The number belongs to a mechanism that isolates files and the network. DDL's mandate is not isolation: the gate allows what is inside the scope, denies edits, command kinds and machines outside it, and leaves calls it cannot classify to the harness."}},
@@ -4290,7 +4640,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 <script type="application/json" id="dd-chains">
 [
 {"n": 1, "idea": {"ja": "記憶は合意ではない", "en": "Memory is not agreement"}, "basis": {"ja": "ノートの内容を信念と呼べる4つ目の特徴は「過去に意識的に是認された」ことである（論文はこの4つ目には議論の余地があるとしている。Clark & Chalmers, 1998）。自動メモリはエージェントが自分で書くメモで（Claude Codeのドキュメント）、常に適用すべきルールの唯一の情報源にしないよう勧められている（Codexのドキュメント）。", "en": "The fourth feature by which the content of a notebook can be called a belief is that it was \"consciously endorsed at some point in the past\" (the paper calls this fourth one debatable; Clark & Chalmers, 1998). Automatic memory is notes the agent writes itself (Claude Code documentation), and it is advised not to make it the only source for rules that must always apply (Codex documentation)."}, "rule": {"ja": "design.mdには人間が合意した内容だけを現在のデザインとして書く。確定事項の作成と変更は人間だけが行い、自動メモリにしかない決定は提案として扱う。", "en": "design.md holds only what the principal agreed to, as the current design. Only the principal makes or changes a binding decision. A decision found only in automatic memory remains a proposal."}, "where": "Notebook, Approval", "by": {"ja": "承認は用意した質問とそれに対する人間の回答で証明する。AIが書いた文章は承認にならない。ゲートがdesign.mdからアウトラインを作成し、会話の開始時にClaude Codeでは指示ファイルの1行が、Codexではフックが読み込む。", "en": "Approval is proven by a prepared question and the principal's answer to it. The AI's own text is not an approval. The gate derives the outline from the design, and a line in the instruction file (Claude Code) or a hook (Codex) loads it at the start of a conversation."}, "self": {"ja": "design.mdに何を書くかと、決定の作成と変更は人間だけが行うというルールは、リードが守る。", "en": "What goes into the design, and the rule that only the principal makes or changes a decision, are the lead's to keep."}, "seen": {"ja": "5行の質問（決めること、推奨、影響、確認ID、全文）。現在形で書いたデザインと、人間の発言の原文をすべて残す履歴。", "en": "A question of five lines (what to decide, the recommendation, the consequence, the confirmation ID, the full report). A design in the present tense, and a history that keeps the principal's words in full."}, "count": {"ja": "質問: 承認、修正、時間切れの件数", "en": "Questions: how many were approved, revised or timed out"}},
-{"n": 2, "idea": {"ja": "人が決めることを形だけにしない", "en": "Keep what people decide from becoming a formality"}, "basis": {"ja": "セッションの経過時間の91.6%は次のユーザーの発言までの時間だった（TraceLab）。権限の確認の93%は承認されていた（Hughes, 2026）。自動化バイアスは訓練や指示では防げない（Parasuraman & Manzey, 2010）。正式な承認が失敗を減らすという証拠はない（DORA, 2019）。", "en": "In recorded sessions, 91.6% of the elapsed time was the time until the user's next message (TraceLab). Users accepted 93% of permission prompts (Hughes, 2026). Automation bias cannot be prevented by training or instructions (Parasuraman & Manzey, 2010). There is no evidence that formal approval reduces failures (DORA, 2019)."}, "rule": {"ja": "Turnで確認するのはTurnを開くとき、ピッチ、確定事項の変更、再発したCard、リリースである。独立した質問はキューに入れ、作業の区切りで確認する。判断を待つ案件は全プロジェクトをまとめた1つの朝のブリーフに載せる。", "en": "The Turn asks when it opens, for pitches, for a question that changes a Binding Decision, for a Card said again and for a release. Independent questions are queued and asked at a break. Decisions wait in one morning brief for all projects."}, "where": "Approval, Run, Turn", "by": {"ja": "委任（範囲、予算、期限）は人間の回答をもとにゲートが記録する。ゲートは期限まで範囲内の作業を確認なしで許可する。範囲外の編集やコマンドの実行、マシンの使用は拒否し、分類できない呼び出しはハーネスに任せる。朝のブリーフはゲートが全プロジェクトから集める。", "en": "The gate records a mandate (scope, budget, expiry) from the principal's answer. Until the expiry, it allows work inside the scope without asking. It denies edits, command kinds and machines outside the scope, and leaves calls it cannot classify to the harness. The gate gathers the morning brief from every project."}, "self": {"ja": "予算の時間（分）は表示するだけである。チェックごとの修正の回数、質問をキューに入れること、質問する順序は、リードが指示として守る。", "en": "The minutes of the budget are only shown. How many times a fix is tried per check, queuing questions and the order of asking are the lead's to keep."}, "seen": {"ja": "計画の承認は1回。朝のブリーフ。1日の件数はPrincipalが決める。", "en": "One approval of a plan. The morning brief. The principal sets how many to decide a day."}, "count": {"ja": "質問、待ち時間（回答までの中央値と最長）、拒否、委任。承認され続ける種類は「委任に加える候補」として表示される", "en": "Questions, waiting (median and longest time to an answer), denials, mandates. A kind that keeps being approved appears as a promotion candidate"}},
+{"n": 2, "idea": {"ja": "人が決めることを形だけにしない", "en": "Keep what people decide from becoming a formality"}, "basis": {"ja": "セッションの経過時間の91.6%は次のユーザーの発言までの時間だった（TraceLab）。権限の確認の93%は承認されていた（Hughes, 2026）。自動化バイアスは訓練や指示では防げない（Parasuraman & Manzey, 2010）。正式な承認が失敗を減らすという証拠はない（DORA, 2019）。", "en": "In recorded sessions, 91.6% of the elapsed time was the time until the user's next message (TraceLab). Users accepted 93% of permission prompts (Hughes, 2026). Automation bias cannot be prevented by training or instructions (Parasuraman & Manzey, 2010). There is no evidence that formal approval reduces failures (DORA, 2019)."}, "rule": {"ja": "Turnで確認するのはTurnを開くとき、ピッチ、確定事項の変更、再発したCard、リリースである。独立した質問はキューに入れ、進められる仕事が無くなったときと、Principalが活動を始めたときに、まとめて確認する。判断を待つ案件は全プロジェクトをまとめた1つの朝のブリーフに載せる。", "en": "The Turn asks when it opens, for pitches, for a question that changes a Binding Decision, for a Card said again and for a release. Independent questions are queued and asked together when no work is left to go on with and when the principal becomes active. Decisions wait in one morning brief for all projects."}, "where": "Approval, Run, Turn", "by": {"ja": "委任（範囲、予算、期限）は人間の回答をもとにゲートが記録する。ゲートは期限まで範囲内の作業を確認なしで許可する。範囲外の編集やコマンドの実行、マシンの使用は拒否し、分類できない呼び出しはハーネスに任せる。朝のブリーフはゲートが全プロジェクトから集める。", "en": "The gate records a mandate (scope, budget, expiry) from the principal's answer. Until the expiry, it allows work inside the scope without asking. It denies edits, command kinds and machines outside the scope, and leaves calls it cannot classify to the harness. The gate gathers the morning brief from every project."}, "self": {"ja": "予算の時間（分）は表示するだけである。チェックごとの修正の回数、質問をキューに入れること、質問する順序は、リードが指示として守る。", "en": "The minutes of the budget are only shown. How many times a fix is tried per check, queuing questions and the order of asking are the lead's to keep."}, "seen": {"ja": "計画の承認は1回。朝のブリーフ。1日の件数はPrincipalが決める。", "en": "One approval of a plan. The morning brief. The principal sets how many to decide a day."}, "count": {"ja": "質問、待ち時間（回答までの中央値と最長）、拒否、委任。承認され続ける種類は「委任に加える候補」として表示される", "en": "Questions, waiting (median and longest time to an answer), denials, mandates. A kind that keeps being approved appears as a promotion candidate"}},
 {"n": 3, "idea": {"ja": "検証は実装担当から独立させる", "en": "Checking is independent of the writer"}, "basis": {"ja": "エージェントは自分の仕事を評価すると確実に甘くなる（Rajasekaran, 2026）。コンテキストを共有しないレビューエージェントはPR 1件あたり平均2件の不具合を見つけた（Yan, 2026。ベンダー自身の製品についての数値）。", "en": "Agents reliably skew positive when they grade their own work (Rajasekaran, 2026). A review agent that shares no context found on average two defects per PR (Yan, 2026; numbers about the vendor's own product)."}, "rule": {"ja": "レビュアーは実装担当の会話を見ず、差分、受け入れ条件、design.mdの節をもとに判定する。敵対的検証を行い、使える場合は別のモデルが担当する。モデルの指摘はリードが検証して振り分け、検証には実行できるチェックを使う。通常の使い方で起きる問題の指摘が残っている間は、確認なしでマージできない。", "en": "The reviewer does not see the writer's conversation and judges from the diff, the acceptance conditions and the sections of the design. It checks adversarially and, where one is available, with another model. The lead confirms a model's findings and sorts them, and what confirms them is checks that can be run. While a finding that ordinary use would hit remains, the lead cannot merge without asking."}, "where": "Parallel work, Turn", "by": {"ja": "リードが確認なしでマージしようとしたとき、別のホストのモデルによるレビューがないか、通常の使い方で起きる問題の指摘が残っているか、レビューが体験の文に無い変化を見つけていれば、ゲートが拒否する。", "en": "When the lead tries to merge without asking, the gate refuses if there is no review by the other host's model, if a finding that ordinary use would meet is still open, or if the review found a visible change no Experience sentence says."}, "self": {"ja": "バージョンごとにレビューを実行すること（Impact review）と、レビュアーに何を渡すかは、リードが守る。修正した問題ごとのSentinelをTurn gateのチェックに加え、バージョンを反映する前に毎回実行することもルールである。", "en": "Running a review of each version (the Impact review) and what the reviewer is given are the lead's to keep. Putting the Sentinel of every fixed finding into the checks of the Turn gate, so that it runs each time before a version is delivered, is also a rule."}, "seen": {"ja": "PRに表示されるImpact reviewの指摘。相反する指摘が続いたところに書かれるRuling。", "en": "The findings of the Impact review on the PR. A Ruling, written where findings keep pointing opposite ways."}, "count": {"ja": "Impact review、指摘、修正あたりの新たな不具合、Reversal", "en": "Impact reviews, findings, new breakage per fix, Reversals"}},
 {"n": 4, "idea": {"ja": "エージェント数ではなく、逐次処理の部分を減らす", "en": "Shrink the serial part, not the head count"}, "basis": {"ja": "逐次処理が全体の上限を決める（Amdahl, 1967）。実装担当を2から4に増やすと成績が上がり、8では下がった（Geng & Neubig, 2026。1つのベンチマーク）。ロックで連携させた20のエージェントは処理量が2つか3つ分まで落ちた（Lin, 2026）。", "en": "Serial processing sets the limit of the whole (Amdahl, 1967). Results rose from two writers to four and fell at eight (Geng & Neubig, 2026; one benchmark). Twenty agents coordinated by locks fell to the throughput of two or three (Lin, 2026)."}, "rule": {"ja": "実装担当の数はファイルが重ならない着手できるタスクの数までとし、リード1人につき2から4に抑える。余ったスロットはチェックと調査に使い、ワーカーが終わるたびに次のタスクを始める。ワーカーはワーカーを起動しない。", "en": "Writers are kept to the number of ready items whose files do not overlap, two to four per lead. Spare slots go to checking and looking things up, and the next item starts each time a worker finishes. A worker starts no workers."}, "where": "Parallel work, Run, Flow", "by": {"ja": "ゲートがRunのタスク、担当ファイル、依存関係をRunの記録に書く。Claude Codeでは、ワーカーがワーカーを起動することを設定で防ぐ。", "en": "The gate writes the Run's items, their owner files and their dependencies to the ledger. In Claude Code, the settings stop a worker from starting workers."}, "self": {"ja": "実装担当の数を保つことと、次のタスクを補充することは、リードが守る。Codexでは、ワーカーがワーカーを起動しないことを指示として守る。", "en": "The number of writers and the refill are the lead's to keep. In Codex, that a worker starts no workers is kept as an instruction."}, "seen": {"ja": "タスク、スロット、マシン、委任を1枚にまとめた計画。", "en": "A plan that shows items, slots, machines and the mandate on one page."}, "count": {"ja": "稼働: スロットの種類ごとの、容量に対する実行時間の割合と、着手できたタスク", "en": "Flow: for each kind of slot, time run against capacity, and the items that were ready"}},
 {"n": 5, "idea": {"ja": "使って分かることは、使うまで分からない", "en": "What use teaches cannot be known before use"}, "basis": {"ja": "根拠は研究ではなく、DDLの経験である。機械的なチェックで分かるのは作る側の前提と矛盾しないことだけである。コードとテストは同じ前提で書かれるため、前提そのものの誤りは何度実行しても現れない。", "en": "The basis is not research but the experience of DDL. A machine check shows only that the work is consistent with its maker's premises. Code and tests are written from the same premises, so an error in a premise does not show however often they run."}, "rule": {"ja": "伝えられた症状は数分でCardになり、小さなバージョンとして反映される。人間に再現を求めず、使われたときの記録（Field record）をもとに修正する。人間が同じことをもう一度言わないかぎり、反映した修正は解決済みとして数える。", "en": "A symptom the principal names becomes a Card within minutes and returns as a small version. The lead does not ask the principal to reproduce it and fixes from what use left behind (the Field record). A delivered fix counts as solved unless the principal says the same thing again."}, "where": "Turn", "by": {"ja": "DeliveryとRollbackはTurn contractに書いたコマンドで、リードだけが実行できる。必須のキー（Field record、Rollbackなど）が欠けたTurn contractでは、ゲートはTurnの委任の準備を拒否する。対応できるCardが残っていると、ゲートはリードが応答を終えるのを1度止める。", "en": "Only the lead may run Delivery and Rollback, by the commands written in the Turn contract. If a Turn contract lacks a required key (the Field record, Rollback and others), the gate refuses to prepare the Turn's mandate. While a Card that can be taken remains, the gate stops the end of the lead's turn once."}, "self": {"ja": "数分でCardにすることと、Turn gateを通してから反映することは、リードが守る。", "en": "Making a Card within minutes, and delivering only after the Turn gate has passed, are the lead's to keep."}, "seen": {"ja": "Cardと、反映したバージョンを知らせる1行の通知。", "en": "The Card, and a one-line notice of the version that arrived."}, "count": {"ja": "バージョン、発言からバージョンの提供までの時間の中央値、再発の数と割合、Rollback", "en": "Versions, the median time from saying it to a version, the number and share said again, Rollbacks"}},
@@ -4456,7 +4806,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 })();
 </script>
 <script id="dd-page-script">
-/* The switches, the chapters and the frames of a page that reads from top to bottom. It runs after the page's own script,
+/* The switches and the frames of a page that reads from top to bottom. It runs after the page's own script,
  * so what that script drew is there; `dd-lang` tells that script when the language changes. */
 (() => {
   'use strict';
@@ -4522,35 +4872,8 @@ html[lang="en"] .note q { quotes: "“" "”"; }
   let framing = 0;
   addEventListener('resize', () => { cancelAnimationFrame(framing); framing = requestAnimationFrame(frames); });
 
-  /* The chapter being read, and on a narrow screen the list that opens from it */
-  const nav = $('.chapters');
-  const opener = $('.chap-btn');
-  const links = $$('.chapters a');
-  const chapters = links.map(a => $(a.getAttribute('href')));
-  const top = Array.from($('.chap-now').childNodes, n => n.cloneNode(true));
-  const openNav = on => { nav.classList.toggle('is-open', on); opener.setAttribute('aria-expanded', String(on)); };
-  opener.addEventListener('click', () => openNav(!nav.classList.contains('is-open')));
-  links.forEach(a => a.addEventListener('click', () => openNav(false)));
-  nav.addEventListener('keydown', ev => { if (ev.key === 'Escape' && nav.classList.contains('is-open')) { openNav(false); opener.focus(); } });
-  let reading = -2;
-  const markChapter = () => {
-    let at = -1;
-    chapters.forEach((s, i) => { if (s.getBoundingClientRect().top < 160) at = i; });
-    if (at === reading) return;
-    reading = at;
-    links.forEach((a, i) => { if (i === at) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
-    $('.chap-now').replaceChildren(...(at < 0 ? top : Array.from(links[at].childNodes)).map(n => n.cloneNode(true)));
-  };
-  let marking = 0;
-  addEventListener('scroll', () => { cancelAnimationFrame(marking); marking = requestAnimationFrame(markChapter); }, { passive: true });
-
   setLang(root.lang === 'en' ? 'en' : 'ja', false);
   markTheme();
-  markChapter();
-  // A link that names a language or a theme may name a chapter too: #lang=en&system
-  const parts = location.hash.slice(1).split('&');
-  const place = parts.length > 1 && parts.find(p => p && !p.includes('=') && document.getElementById(p));
-  if (place) requestAnimationFrame(() => document.getElementById(place).scrollIntoView({ behavior: 'instant' }));
   if (document.fonts) {
     document.fonts.load('24px "Material Symbols Rounded"').then(faces => {
       if (faces && faces.length) root.classList.add('icons-ready');
@@ -4563,7 +4886,7 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 /* What the phone's four pages share: the bar under the thumb, the sheet from below, the way back, and the figures. */
 window.PH = (() => {
   const root = document.documentElement, ph = document.querySelector('.phone');
-  const mq = matchMedia('(max-width: 599px), (max-height: 499px) and (pointer: coarse)');
+  const mq = matchMedia('(max-width: 599.98px), (max-height: 499px) and (pointer: coarse)');
   const both = (j, e) => `<span lang="ja">${j}</span><span lang="en">${e}</span>`;
   const ic = n => `<span class="icon" aria-hidden="true">${n}</span>`;
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -4723,10 +5046,13 @@ window.PH = (() => {
   const enter = hash => history.pushState({ in: deep() + 1 }, '', hash);
   const stay = hash => history.replaceState(history.state, '', hash);
   const hash = () => new URLSearchParams(location.hash.slice(1));
-  return { ph, root, mq, both, ic, nav, bar, back, seg, copy, sheet, shut, slide, leave, cards, figure, start, enter, stay, hash, still };
+  // A place of the page as a link names it: an id, or a heading below it by its English words (`loop~reflect`, `streams~limits~2`)
+  const slug = h => ([...h.querySelectorAll('[lang="en"]')].map(s => s.textContent).join('') || h.textContent).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const spot = k => { const [id, words, n] = k.split('~'), el = id && document.getElementById(id); return el && words ? [...el.querySelectorAll('h3')].filter(h => slug(h) === words)[(n || 1) - 1] || el : el; };
+  return { ph, root, mq, both, ic, nav, bar, back, seg, copy, sheet, shut, slide, leave, cards, figure, start, enter, stay, hash, spot, still };
 })();
 (() => {
-  const { ph, root, both, ic, nav, bar, back, copy, sheet, leave, slide, cards, figure, start, enter, stay, hash } = PH;
+  const { ph, root, both, ic, nav, bar, back, copy, sheet, leave, slide, cards, figure, start, enter, stay, hash, spot } = PH;
   const ME = document.getElementById('dd-works') ? 'philosophy.html' : 'guide.html', KEY = 'ddl-phone-' + ME;
   const main = document.querySelector('main'), FIGS = [...main.querySelectorAll('figure.fig')];
   const DRAWN = JSON.parse(document.getElementById('dd-phone-figures').textContent);
@@ -4884,7 +5210,7 @@ window.PH = (() => {
   }
 
   // The screen that holds a place of the page: a chapter's first one, or the one with that heading or part
-  const holds = id => { for (const c of chapters) { const n = c.id === id ? 0 : c.screens.findIndex(s => s.ids.includes(id)); if (n >= 0) return [c, n + 1]; } return null; };
+  const holds = k => { const id = k.split('~')[0], h = k.includes('~') && spot(k); for (const c of chapters) { const m = h ? c.screens.findIndex(s => s.head === h || s.nodes.some(x => x.contains(h))) : -1, n = m >= 0 ? m : c.id === id ? 0 : c.screens.findIndex(s => s.ids.includes(id)); if (n >= 0) return [c, n + 1]; } return null; };
   const address = (c, n) => `#ch=${c.id}&n=${n}`;
   function route(from) {
     const h = hash(), c = chapters.find(x => x.id === h.get('ch'));
@@ -4952,6 +5278,519 @@ window.PH = (() => {
     const next = old.split('&').map(p => { const key = p.split('=')[0]; return p.includes('=') && now[key] ? key + '=' + now[key] : p; }).join('&');
     if (next !== old) try { history.replaceState(null, '', '#' + next); } catch (e) { /* a file page may refuse it; the choice is kept */ }
   });
+})();
+</script>
+<script type="application/json" id="dd-desk-index">[{"p":"guide","k":"why","t":["背景: セッションが途切れる問題","Background: The Session Discontinuity Problem"],"a":["なぜ必要か","Why"]},{"p":"guide","k":"doc","t":["共有のデザイン","The Shared Design"]},{"p":"guide","k":"loop","t":["ループ","The Loop"]},{"p":"guide","k":"loop~draft","t":["Draft","Draft"],"sub":1},{"p":"guide","k":"loop~realize","t":["Realize","Realize"],"sub":1},{"p":"guide","k":"loop~reflect","t":["Reflect","Reflect"],"sub":1},{"p":"guide","k":"loop~turn","t":["Turn","Turn"],"sub":1},{"p":"guide","k":"loop~stay-flexible","t":["柔軟に","Stay Flexible"],"sub":1},{"p":"guide","k":"ways","t":["Aria、Sonata、Symphony","Aria, Sonata, Symphony"],"a":["3つの進め方","Three ways"]},{"p":"guide","k":"ways~start-move-remove","t":["始める、移る、外す","Start, Move, Remove"],"sub":1},{"p":"guide","k":"ice","t":["ICE: 侵入者を締め出し、使っているものの修正を取り込み続ける","ICE: Intruders Are Thrown Out, and the Fixes of What You Use Keep Coming In"]},{"p":"guide","k":"ice~who-holds-the-protection","t":["だれが守りを持つか","Who Holds the Protection"],"sub":1},{"p":"guide","k":"ice~until-a-library-s-fix-arrives","t":["ライブラリの修正が届くまで","Until a Library's Fix Arrives"],"sub":1},{"p":"guide","k":"ice~going-to-production","t":["本番に出すとき","Going to Production"],"sub":1},{"p":"guide","k":"ice~black-ice-throwing-out-whoever-broke-in","t":["Black ICE: 入り込んだ相手を締め出す","Black ICE: Throwing Out Whoever Broke In"],"sub":1},{"p":"guide","k":"ice~see-the-protection-now","t":["いまの守りを確認する","See the Protection Now"],"sub":1},{"p":"guide","k":"shape","t":["Symphony: どのプロジェクトも同じ構成","Symphony: One Shape for Every Project"]},{"p":"guide","k":"shape~conversations","t":["会話","Conversations"],"sub":1},{"p":"guide","k":"shape~going-on-after-a-conversation-breaks","t":["会話が途切れたあとの続き方","Going On After a Conversation Breaks"],"sub":1},{"p":"guide","k":"card","t":["Card 1枚、ブランチ1本、PR 1本","One Card, One Branch, One Pull Request"],"a":["Cardとピッチ","Cards"]},{"p":"guide","k":"card~proposal","t":["提案","Proposal"],"sub":1},{"p":"guide","k":"card~build-pitch","t":["実装のピッチ","Build Pitch"],"sub":1},{"p":"guide","k":"fix","t":["使って気づいたことが、数分で直るまで","From a Finding in Use to Its Fix, in Minutes"],"a":["修正","Fixes"]},{"p":"guide","k":"fix~fixes-that-arrive-without-asking","t":["確認なしで届く修正","Fixes That Arrive Without Asking"],"sub":1},{"p":"guide","k":"fix~the-same-problem-does-not-return-and-nothing-else-breaks","t":["同じ問題を繰り返さず、ほかを壊さない","The Same Problem Does Not Return, and Nothing Else Breaks"],"sub":1},{"p":"guide","k":"watch","t":["Watch: 使われ方を読んで、直すことを見つける","Watch: Reading Use to Find What to Fix"]},{"p":"guide","k":"watch~a-project-s-watch","t":["プロジェクトのWatch","A Project's Watch"],"sub":1},{"p":"guide","k":"watch~ddl-s-watch","t":["DDLのWatch","DDL's Watch"],"sub":1},{"p":"guide","k":"watch~field-note-getting-ddl-s-problems-to-ddl","t":["Field note: DDLの問題を、DDLに届ける","Field Note: Getting DDL's Problems to DDL"],"sub":1},{"p":"guide","k":"day","t":["Principalの1日","The Principal's Day"],"a":["1日","A day"]},{"p":"guide","k":"day~morning-brief","t":["朝のブリーフ","Morning Brief"],"sub":1},{"p":"guide","k":"day~daytime-turn","t":["昼のTurn","Daytime Turn"],"sub":1},{"p":"guide","k":"day~release","t":["リリース","Release"],"sub":1},{"p":"guide","k":"day~night-watch-and-turn","t":["夜のWatchとTurn","Night Watch and Turn"],"sub":1},{"p":"guide","k":"budget","t":["Principalに聞くのは、Principalが決めることだけ","Ask the Principal Only What the Principal Decides"],"a":["質問と委任","Questions and mandates"]},{"p":"guide","k":"budget~when-it-asks","t":["いつ聞くか","When It Asks"],"sub":1},{"p":"guide","k":"budget~what-counts-as-approval","t":["何が承認になるか","What Counts as Approval"],"sub":1},{"p":"guide","k":"budget~mandates","t":["委任","Mandates"],"sub":1},{"p":"guide","k":"always","t":["いつも成り立つこと","What Always Holds"],"a":["常に守ること","Always"]},{"p":"guide","k":"roles","t":["役割","Roles"]},{"p":"guide","k":"references","t":["参考文献","References"]},{"p":"index","k":"forms:1","t":["体験をデザイン","Write the experience"]},{"p":"index","k":"forms:2","t":["デザインを承認","Approve the design"]},{"p":"index","k":"forms:3","t":["計画を示す","Show the plan"]},{"p":"index","k":"forms:4","t":["実装","Build"]},{"p":"index","k":"forms:5","t":["結果を見せる","Show what was built"]},{"p":"index","k":"forms:6","t":["気づきを反映","Say it, and it is fixed"]},{"p":"index","k":"forms:7","t":["Close","Close"]},{"p":"index","k":"project:1","t":["朝のブリーフで、実装のピッチを判断する","Decide on a build pitch in the morning brief"]},{"p":"index","k":"project:2","t":["提案を判断する","Decide on a proposal"]},{"p":"index","k":"project:3","t":["使って気づいたことをTurnに伝えると、数分で修正が反映される","Tell Turn what you notice in use, and the fix arrives in minutes"]},{"p":"index","k":"project:4","t":["もう一度、同じ手順で","Again, the same way"]},{"p":"index","k":"project:5","t":["Stageが/realizeで実装する","Stage builds with /realize"]},{"p":"index","k":"project:6","t":["Closeして、実装のピッチに進む","Close, then the build pitch"]},{"p":"index","k":"project:7","t":["新しい体験をDraftに伝える","Tell Draft a new experience"]},{"p":"index","k":"project:8","t":["判断が必要な修正は、実装のピッチになる","A fix that needs your decision becomes a build pitch"]},{"p":"index","k":"project:9","t":["DDLの問題を、内容を読んでから送る","Send a DDL problem after reading it"]},{"p":"index","k":"project:10","t":["「リリースして」","“Release it”"]},{"p":"index","k":"project:11","t":["タグを付け、公開のリポジトリにプッシュする","Tag it and push to the public repository"]},{"p":"index","k":"project:12","t":["利用環境に反映される","It reaches where it is used"]},{"p":"index","k":"project:13","t":["修正を入れたバージョンが通知される","You are told which version carries the fix"]},{"p":"index","k":"project:14","t":["WatchがIssueを作成する","Watch raises Issues"]},{"p":"index","k":"project:15","t":["送ったField noteが受領される","The field note you sent is received"]},{"p":"index","k":"project:16","t":["ヒアリング: 気になる点があれば、実行中のリードに質問する","Hearing: ask a running lead when something looks off"]},{"p":"index","k":"project:17","t":["Turnが夜のうちにPRまで仕上げる","Turn builds to a PR overnight"]},{"p":"index","k":"ddl:1","t":["朝のブリーフで、実装のピッチを判断する","Decide on a build pitch in the morning brief"]},{"p":"index","k":"ddl:2","t":["提案を判断する","Decide on a proposal"]},{"p":"index","k":"ddl:3","t":["使って気づいたことをTurnに伝えると、数分で修正が反映される","Tell Turn what you notice in use, and the fix arrives in minutes"]},{"p":"index","k":"ddl:4","t":["もう一度、同じ手順で","Again, the same way"]},{"p":"index","k":"ddl:5","t":["Stageが/realizeで実装する","Stage builds with /realize"]},{"p":"index","k":"ddl:6","t":["Closeして、実装のピッチに進む","Close, then the build pitch"]},{"p":"index","k":"ddl:7","t":["新しい体験をDraftに伝える","Tell Draft a new experience"]},{"p":"index","k":"ddl:8","t":["判断が必要な修正は、実装のピッチになる","A fix that needs your decision becomes a build pitch"]},{"p":"index","k":"ddl:9","t":["フィールドからField noteが届く","A field note arrives from the field"]},{"p":"index","k":"ddl:10","t":["「リリースして」","“Release it”"]},{"p":"index","k":"ddl:11","t":["タグを付け、公開のリポジトリにプッシュする","Tag it and push to the public repository"]},{"p":"index","k":"ddl:12","t":["フィールドに反映される","It reaches the field"]},{"p":"index","k":"ddl:13","t":["リリースに合わせて、Field noteに返信する","Reply to field notes with the release"]},{"p":"index","k":"ddl:14","t":["WatchがIssueを作成する","Watch raises Issues"]},{"p":"index","k":"ddl:15","t":["公開のIssueを取り込む","Take in public Issues"]},{"p":"index","k":"ddl:16","t":["ヒアリング: 気になる点があれば、実行中のリードに質問する","Hearing: ask a running lead when something looks off"]},{"p":"index","k":"ddl:17","t":["Turnが夜のうちにPRまで仕上げる","Turn builds to a PR overnight"]},{"p":"philosophy","k":"position","t":["60年の研究の中のDDL","DDL within sixty years of research"],"a":["位置づけ","Position"]},{"p":"philosophy","k":"position~how-it-differs-from-today-s-methods","t":["現在の主な方法との違い","How it differs from today's methods"],"sub":1},{"p":"philosophy","k":"streams","t":["6つの流れ: 研究の主張と、DDLでの取り入れ方","Six streams: what the research said, and its form in DDL"]},{"p":"philosophy","k":"streams~engelbart-s-words-and-their-form-in-ddl","t":["Engelbartの言葉とDDLでの取り入れ方","Engelbart's words and their form in DDL"],"sub":1},{"p":"philosophy","k":"streams~where-ddl-differs","t":["DDLとの違い","Where DDL differs"],"sub":1},{"p":"philosophy","k":"streams~two-ideas-of-ddl-s-own","t":["DDL独自の2つの考え方","Two ideas of DDL's own"],"sub":1},{"p":"philosophy","k":"streams~the-knowledge-spiral","t":["知識のスパイラル","The knowledge spiral"],"sub":1},{"p":"philosophy","k":"streams~distributed-cognition","t":["分散認知","Distributed cognition"],"sub":1},{"p":"philosophy","k":"streams~where-ddl-differs-and-limits","t":["DDLとの違いと限界","Where DDL differs, and limits"],"sub":1},{"p":"philosophy","k":"streams~where-ddl-differs~2","t":["DDLとの違い","Where DDL differs"],"sub":1},{"p":"philosophy","k":"streams~where-ddl-differs-and-limits~2","t":["DDLとの違いと限界","Where DDL differs, and limits"],"sub":1},{"p":"philosophy","k":"streams~where-ddl-differs-and-limits~3","t":["DDLとの違いと限界","Where DDL differs, and limits"],"sub":1},{"p":"philosophy","k":"streams~where-ddl-differs-and-limits~4","t":["DDLとの違いと限界","Where DDL differs, and limits"],"sub":1},{"p":"philosophy","k":"stream-boot~engelbart-s-bootstrapping","t":["Engelbartのブートストラップ","Engelbart's bootstrapping"],"sub":1,"a":["改善の仕方を改善する","Improving how you improve"]},{"p":"philosophy","k":"stream-cog~otto-s-notebook-the-knowledge-spiral-distributed-cognition","t":["Ottoのノート、知識のらせん、分散認知","Otto's notebook, the knowledge spiral, distributed cognition"],"sub":1,"a":["記憶を外に置く","Memory outside the head"]},{"p":"philosophy","k":"stream-write~explanations-contracts-tests-proposals-pitches","t":["説明、契約、テスト、提案、ピッチ","Explanations, contracts, tests, proposals, pitches"],"sub":1,"a":["作る前に書く","Writing before building"]},{"p":"philosophy","k":"stream-human~expected-utility-levels-of-automation-the-cost-of-interruption","t":["期待効用、自動化の水準、割り込みのコスト","Expected utility, levels of automation, the cost of interruption"],"sub":1,"a":["人間に確認する","Asking the human"]},{"p":"philosophy","k":"stream-flow~the-serial-part-how-work-is-taken-teams-of-agents","t":["逐次処理の部分、タスクの取り方、エージェントチーム","The serial part, how work is taken, teams of agents"],"sub":1,"a":["並列に進める","Running side by side"]},{"p":"philosophy","k":"stream-ai~specs-harnesses-context","t":["仕様、ハーネス、コンテキスト","Specs, harnesses, context"],"sub":1,"a":["AIに開発を任せる","Handing development to AI"]},{"p":"philosophy","k":"github","t":["GitHubが提供するものとDDL","What GitHub ships, and DDL"]},{"p":"philosophy","k":"github~what-github-has-and-ddl-does-not","t":["GitHubにあって、DDLにないもの","What GitHub has and DDL does not"],"sub":1},{"p":"philosophy","k":"gh-speckit~spec-kit-spec-plan-tasks-implementation-convergence","t":["Spec Kit: 仕様、計画、タスク、実装、照合","Spec Kit: spec, plan, tasks, implementation, convergence"],"sub":1},{"p":"philosophy","k":"gh-copilot~copilot-s-agent-from-an-issue-to-a-pull-request","t":["Copilotのエージェント: IssueからPRまで","Copilot's agent: from an Issue to a pull request"],"sub":1},{"p":"philosophy","k":"gh-memory~copilot-memory-and-dreaming-who-writes-memory-and-who-approves-it","t":["Copilot MemoryとDreaming: 誰がメモリを書き、誰が承認するか","Copilot Memory and Dreaming: who writes memory, and who approves it"],"sub":1,"a":["Copilot Memory、Dreaming","Copilot Memory, Dreaming"]},{"p":"philosophy","k":"gh-lever~lever-the-feedback-loop-and-the-levels-of-autonomy","t":["lever: フィードバックループと、自律レベル","lever: the feedback loop and the levels of autonomy"],"sub":1},{"p":"philosophy","k":"gh-next~chopin-pdd-kit-squad-whose-decision-is-it","t":["Chopin、PDD Kit、squad: 決定は誰のものか","Chopin, PDD Kit, squad: whose decision is it?"],"sub":1},{"p":"philosophy","k":"gh-all~all-of-it-side-by-side","t":["全体の比較","All of it side by side"],"sub":1},{"p":"philosophy","k":"mechanism","t":["考え方から仕組みへ","From idea to mechanism"]},{"p":"philosophy","k":"system","t":["システムとしての統合","Integration as a system"]},{"p":"philosophy","k":"system~three-loops","t":["3つのループ","Three loops"],"sub":1},{"p":"philosophy","k":"system~the-path-of-one-remark","t":["1つの発言が反映されるまで","The path of one remark"],"sub":1},{"p":"philosophy","k":"limits","t":["根拠の限界","Limits of the evidence"]},{"p":"philosophy","k":"sources","t":["参考文献","References"]},{"p":"philosophy","k":"sources~cited-in-the-text-and-not-on-the-map","t":["本文で触れていて、地図にないもの","Cited in the text and not on the map"],"sub":1},{"p":"benchmark","k":"results","t":["結果","Results"]},{"p":"benchmark","k":"support","t":["どこまで支えるか","What is supported"]},{"p":"benchmark","k":"walk","t":["1日の流れ","How a day is walked"]},{"p":"benchmark","k":"cost","t":["コスト","Cost"]},{"p":"benchmark","k":"opinions","t":["別のモデルの意見","What other models thought"]},{"p":"benchmark","k":"words","t":["用語の意味","What the words mean"]},{"p":"benchmark","k":"day=fable","t":["Claude Fable 5.2","Claude Fable 5.2"]},{"p":"benchmark","k":"day=opus","t":["Claude Opus 5.6","Claude Opus 5.6"]},{"p":"benchmark","k":"day=sonnet","t":["Claude Sonnet 5.6","Claude Sonnet 5.6"]},{"p":"benchmark","k":"day=haiku","t":["Claude Haiku 5.5","Claude Haiku 5.5"]},{"p":"benchmark","k":"day=gpt-6.3-astra","t":["OpenAI gpt-6.3-astra","OpenAI gpt-6.3-astra"]},{"p":"benchmark","k":"day=gpt-6.2-sol","t":["OpenAI gpt-6.2-sol","OpenAI gpt-6.2-sol"]},{"p":"benchmark","k":"day=gpt-6.1-terra","t":["OpenAI gpt-6.1-terra","OpenAI gpt-6.1-terra"]},{"p":"benchmark","k":"day=gpt-6-luna","t":["OpenAI gpt-6-luna","OpenAI gpt-6-luna"]}]</script>
+<script id="dd-terms">
+window.DDL_GLOSSARY = [
+  // Names
+  { id: "ddl", kind: "name", ja: "DDL（Design-Doc Loop）", en: "DDL (Design-Doc Loop)",
+    def: { ja: "人間とAIが一緒に、より良い体験を形づくっていくための方法です。コアは1つのループであり、体験したいことを言葉にして先に書き（Draft）、言葉から形にし（Realize）、使って分かったことと形が語ることを言葉に戻します（Reflect）。",
+           en: "A way for people and AI to shape a better experience together. Its core is one loop: Draft puts the experience people want into words first, Realize gives the words a form, and Reflect brings what use teaches and what the form tells back into words." } },
+  { id: "workflow", kind: "name", ja: "Design-Doc Loopワークフロー", en: "Design-Doc Loop Workflow",
+    def: { ja: "DDLの1日を体験するページ。最初にAria、Sonata、Symphonyの3つを表示します。AriaとSonataを選ぶとそれぞれの7つのステップが、Symphonyを選ぶと詳しいワークフローが開きます。詳しいワークフローでは、プロジェクトの構成と2つのレベルを示し、プロジェクトの1日を朝のブリーフから夜までステップごとにたどります。",
+           en: "The page where you live a day of DDL. It opens on Aria, Sonata and Symphony. Aria and Sonata open their seven steps; Symphony opens the detailed workflow, which shows the shape of a project and the two levels and walks through a project's day, from the morning brief to the night, step by step." } },
+  { id: "project", kind: "name", ja: "プロジェクト", en: "Project",
+    def: { ja: "DDLで作るものの単位。どのプロジェクトも、あなた、会話、非公開のソースリポジトリ、公開、フィールドという同じ構成です。",
+           en: "One thing built with DDL. Every project has the same shape: you as its principal, its conversations, a private source, a public side and a field." } },
+  { id: "design-doc", kind: "name", ja: "デザイン（design.md）", en: "Design (design.md)",
+    def: { ja: "作るものを使う人が何を見て、何をして、どうなるかをここに書き、体験と切り離せない決定だけを添えます。経緯は履歴ファイル（design-history.md）に残ります。",
+           en: "It says what the person who uses the thing sees, what they do, and what happens, and adds only the decisions that cannot be separated from that experience. Its history is kept in design-history.md." } },
+  { id: "edition", kind: "name", ja: "公開版", en: "Public edition",
+    def: { ja: "誰でも使えるDDL。mainからデザイン（design.md）を除いて作られます。",
+           en: "The DDL anyone can use. It is made from main, without design.md." } },
+  { id: "field", kind: "name", ja: "フィールド", en: "Field",
+    def: { ja: "プロジェクトで作った製品が実際に使われる場所。プロジェクトのWatchがそこに残る記録をプロジェクトの会話と合わせて読み取ります。DDLのフィールドは、DDLを使うプロジェクト（DDL自身も含む）の会話です。",
+           en: "Where what the project makes is used. The project's Watch reads the records left there, together with the project's own conversations. DDL's field is the conversations of the projects that run DDL, DDL's own included." } },
+  { id: "field-project", kind: "name", ja: "フィールドのプロジェクト", en: "Field project",
+    def: { ja: "DDLを使っているプロジェクト。その会話がDDLのフィールドの一部になります。たとえば、あなたがDDLで作っているプロジェクトや、DDL自身です。",
+           en: "One project that runs DDL; its conversations are part of DDL's field. For example, a project you build with DDL, or DDL itself." } },
+  { id: "self-application", kind: "name", ja: "自己適用", en: "Self-application",
+    def: { ja: "DDLを使い、同じ構成でDDL自身を開発すること。DDLもDDLを使うプロジェクトのひとつなので、DDLのWatchは自分の会話も読み取ります。",
+           en: "DDL building DDL with the same shape. DDL is one of the projects that run on DDL, so DDL's Watch reads its own conversations too." } },
+  { id: "two-levels", kind: "name", ja: "2つの階層", en: "Two levels",
+    def: { ja: "レベル1では各プロジェクトのWatchが自分のフィールドと会話を読み取り、プロジェクトのTurnがその製品を修正します。レベル2ではDDLのWatchがDDLを使うすべてのプロジェクトの会話を読み取り、プロジェクトの内容を含めずにDDLの問題をCardにし、DDLのTurnが修正します。",
+           en: "In level one, each project's own Watch reads its own field and conversations, and the project fixes its own product. In level two, DDL's Watch reads the conversations of every project that runs DDL and fixes the workflow, keeping project content out of its Issues." } },
+  { id: "aria", kind: "name", ja: "Aria", en: "Aria",
+    def: { ja: "デザインだけを使う進め方。Gitは使わず、ゲートの確認も表示されません。リード1人が実装し、体験どおりに動かして見せます。",
+           en: "The way that runs on the design alone: no Git, and the gate says nothing. One lead writes it and runs it the way the experience says." } },
+  { id: "sonata", kind: "name", ja: "Sonata", en: "Sonata",
+    def: { ja: "Gitを使う進め方。1つの会話で1件のデザインに基づいて実装し、1つのコミットにまとめ、リード1人が実装します。最後に1回、レビュアーがチェックします。",
+           en: "The way that uses Git: one conversation takes one design to one commit, and one lead writes. A reviewer checks once, at the end." } },
+  { id: "symphony", kind: "name", ja: "Symphony", en: "Symphony",
+    def: { ja: "GitHubを使う進め方。CardとPR、TurnとWatchを使い、複数の会話とワーカーが並行して作業します。このページの詳しいワークフローはSymphonyのものです。",
+           en: "The way that runs on GitHub: Cards and pull requests, Turn and Watch, with conversations and workers side by side. The detailed workflow on this page is Symphony's." } },
+
+  // Role
+  { id: "principal", kind: "role", ja: "あなた（Principal）", en: "You (Principal)",
+    def: { ja: "体験したいことを言い、使って気づいたことを言い、決める人。計画と委任を承認し、リリースを決めるのもあなたです。エージェントは案を出し、選びません。",
+           en: "The person who says what experience they want, says what they notice in use, and decides. You also approve plans and mandates, and call the release. Agents propose and do not choose." } },
+
+  // Pitch and investment words
+  { id: "pitch", kind: "pitch", ja: "ピッチ", en: "Pitch",
+    def: { ja: "あなたに判断を求めること。まだ実装していないものは提案としてCardで聞き、できあがったものは実装のピッチとしてPRで聞きます。どちらも朝のブリーフに黙って並び、そのあいだも仕事は続きます。進められる仕事が無くなったときと、あなたが活動を始めたときに、まとめて聞きます。",
+           en: "Work put in front of you for a decision. What is not built yet is asked as a proposal, on its Card; what is finished is asked as a build pitch, on its pull request. Both wait silently in the morning brief while work goes on, and you are asked about all of them at once, when no work is left to go on with and when you become active." } },
+  { id: "proposal", kind: "pitch", ja: "提案", en: "Proposal",
+    def: { ja: "実装する前に、デザインに書いた体験をCardで見せて聞くこと。変わる体験の文が前と後で並び、あなたが言っていないのに足したところは「前提」として分けて見せます。PRはまだありません。回答は「進める」「修正」「見送り」「保留」から選びます。",
+           en: "The experience written in the design, shown and asked on its Card before anything is built: the experience sentences that change, before and after, with what was added to your words set apart as assumptions. There is no pull request yet. You answer Go, Revise, Pass or Hold." } },
+  { id: "build-pitch", kind: "pitch", ja: "実装のピッチ", en: "Build pitch",
+    def: { ja: "できあがったものの承認をPRで求めること。足す体験の文と変わる体験の文から見せます。PRは実装、デザインへの反映、検証まで済んでから初めて立ち、Turnが夜のうちに仕上げたものも同じです。回答は「承認する」「承認しない」の2つです。",
+           en: "Your approval of finished work, asked on its pull request, which shows the experience sentences it adds and changes first. The pull request goes up only once the work is built, brought back into the design and checked, for what Turn built overnight too. You answer Approve or Don't approve." } },
+  { id: "decision", kind: "pitch", ja: "判断", en: "Decision",
+    def: { ja: "ピッチへのあなたの回答。提案には「進める」「修正」「見送り」「保留」、実装のピッチには「承認する」「承認しない」で答えます。",
+           en: "Your answer to a pitch: Go, Revise, Pass or Hold for a proposal; Approve or Don't approve for a build pitch." } },
+  { id: "go", kind: "pitch", ja: "進める", en: "Go",
+    def: { ja: "提案を先に進める回答。計画と委任も一度に承認します。ゲートが記録し、Stageが同じブランチで実装を始めます。",
+           en: "The answer to a proposal that moves it ahead. It also approves the plan and its mandate, once; the gate records it, and Stage starts building on the same branch." } },
+  { id: "revise", kind: "pitch", ja: "修正", en: "Revise",
+    def: { ja: "提案に変更を求める回答。Draftが同じブランチでデザインを直し、Cardの文を書き直して、もう一度聞きます。",
+           en: "The answer to a proposal that asks for changes. Draft revises the design on the same branch, rewrites the sentences on the Card and asks again." } },
+  { id: "pass", kind: "pitch", ja: "見送り", en: "Pass",
+    def: { ja: "提案を取りやめる回答。理由を残してCardをクローズし、ブランチを削除します。",
+           en: "The answer to a proposal that drops it. The Card closes with the reason on it, and the branch is deleted." } },
+  { id: "hold", kind: "pitch", ja: "保留", en: "Hold",
+    def: { ja: "提案をいまは決めないという回答。そのままの状態で残し、あなたが指示するまで再び確認することはありません。",
+           en: "The answer to a proposal that decides nothing for now. It stays as it is and is not asked again until you say so." } },
+  { id: "approve", kind: "pitch", ja: "承認する", en: "Approve",
+    def: { ja: "実装のピッチを受け入れる回答。あなたが見たものがmainにマージされ、Cardがクローズされて、新しいバージョンが反映されます。mainが先に動いていても、もう一度確認することはありません。",
+           en: "The answer to a build pitch that takes it in. What you saw is merged into main, the Card closes, and the new version is delivered. It is not asked again because main moved meanwhile." } },
+  { id: "decline", kind: "pitch", ja: "承認しない", en: "Don't approve",
+    def: { ja: "実装のピッチを受け入れない回答。PRはクローズされ、一覧から消えます。どこを直すか、やめるかを一言で伝えます。直すときは（何も言わないときも）同じブランチで直し、同じPRを開き直してもう一度聞きます。やめるときは理由を残してCardをクローズし、そのあとブランチを削除します。",
+           en: "The answer to a build pitch that does not take it in. The pull request closes and leaves the list, and you say in a line what to fix, or to stop. To fix it, also when you say nothing, the work goes on along the same branch, and the same pull request is opened again and asked again. To stop, the Card closes with the reason on it, and then the branch is deleted." } },
+  { id: "brief", kind: "pitch", ja: "朝のブリーフ", en: "Morning brief",
+    def: { ja: "あなたの判断を待つピッチが並ぶ、全プロジェクトでただひとつのキュー。ピッチは黙ってここに並び、進められる仕事が無くなったときと、あなたが活動を始めたときに、まとめて聞きます。活動を始めたときとは、その日のはじめか、しばらくあけたあとに話しかけたときです。活動しているあいだにできあがったものは、仕事を終えた会話がまとめて聞きます。知らせは来ません。判断待ちのものはすべて確認されます。件数を決めている場合はその件数だけが確認され、残りは1行にまとめて翌朝に回ります。",
+           en: "The one queue of pitches waiting for your decision, across all your projects. Pitches wait here silently, and you are asked about all of them at once, when no work is left to go on with and when you become active. You become active by writing in any conversation at the start of your day or after a while away. What is finished while you are active is asked by a conversation that has finished its work. No notification comes. It asks every one waiting; if you set a number, it asks that many and the rest move to the next morning in one line." } },
+  { id: "morning-time", kind: "pitch", ja: "朝の時刻", en: "Morning time",
+    def: { ja: "あなたが決める時刻。1日はこの時刻に切り替わり、朝のブリーフもこの時刻に用意されます。設定するまでは7:00です。",
+           en: "The time you set: your day turns there and the morning brief is prepared then. It is 07:00 until you set it." } },
+  { id: "plan", kind: "pitch", ja: "計画", en: "Plan",
+    def: { ja: "Stageが何をどう実装するか。提案に「進める」と答えると、計画も承認され、Stageが実装を始めます。",
+           en: "What a Stage will build, and how. When you say Go to a proposal, the plan is approved too, and the Stage starts building." } },
+  { id: "mandate", kind: "pitch", ja: "委任", en: "Mandate",
+    def: { ja: "あなたが次の判断をするまでのあいだも、合意した体験を形にしていくためのもの。会話があなたに確認せずに進めてよい範囲を計画の中で決め、計画と一緒に一度だけ承認します。",
+           en: "It lets the agreed experience go on taking form until your next decision: it says what a plan lets the conversations do without asking you. You approve it once, together with the plan." } },
+  { id: "release", kind: "pitch", ja: "リリース", en: "Release",
+    def: { ja: "「リリースして」と伝えると、リリースの内容（タグ、送信先、前のリリースからの変更）を一度の確認で見せます。承認すると、先にRelease gateを実行し、通過するとmainにタグを付けて、公開のリポジトリにプッシュします。失敗した場合は、何もリリースしません。DDLでは公開版がこれにあたり、個人環境のピンも更新されます。",
+           en: "Say “Release it”: one confirmation shows what goes out (the tag, where it goes, the changes since the last release). Approved, the Release gate runs first, then main is tagged and pushed to the public repository; if the gate fails, nothing goes out. For DDL that is the public edition, and the personal environment's pin moves forward too." } },
+  { id: "notice", kind: "pitch", ja: "通知", en: "Notice",
+    def: { ja: "何が反映されたかを伝える1行のお知らせ。Turnの修正が反映されたときなどに届きます。",
+           en: "One line telling you what was delivered, such as a fix from Turn." } },
+
+  // DDL's own names
+  { id: "lead", kind: "ddl", ja: "リード", en: "Lead",
+    def: { ja: "ひとつの仕事を進める会話。ワーカーに作業を任せ、結果をまとめます。",
+           en: "The conversation that runs one piece of work. It hands tasks to workers and brings the results together." } },
+  { id: "turn", kind: "ddl", ja: "Turn", en: "Turn",
+    def: { ja: "使って分かったことをループに戻す会話。あなたが使って気づいたことを伝えると、リードが修正して小さなバージョンとして届け、あなたはまた使います。/turnと入力した会話がTurnになります。常に開いていて、1つのプロジェクトに1つです（ほかの会話で/turnと入力しても新しくは開かず、この会話を案内します）。修正して反映する1回分をバージョンと呼びます。昼はあなたと直接やり取りし、あなたがこのTurnに伝えた、デザインを変えない修正だけをピッチなしでマージします。ほかの会話で伝えられてQueuedになったCard、WatchのIssue、Away、もう一度指摘された修正、デザインを変える修正は、PRで止めます。夜はWatchのIssueとWatchから伝えられたことをPRまで仕上げ、マージせずに朝のブリーフに置きます。",
+           en: "The conversation that brings what use teaches back into the loop: you say what you notice in use, the lead fixes it and delivers a small version, and you use it again. It is the always-open one where you typed /turn, one per project (a /turn in another conversation opens nothing and names this one). One fix-and-deliver is a version. By day it is your direct line and merges without a pitch only the fixes you told it that leave design.md unchanged; Cards queued from other conversations, Watch's Issues, Away ones, fixes said again and changes to design.md stop at the pull request. At night it builds Watch's Issues and what Watch told it up to pull requests and puts them in the morning brief, unmerged." } },
+  { id: "draft", kind: "ddl", ja: "Draft", en: "Draft",
+    def: { ja: "/draftと入力した会話で、あなたが話した体験をデザインに書きます。聞いたことを体験の文にして返すので、言葉で何度でも直せます。見本があれば、それだけを先に聞きます。そのあと/draftの委任の範囲内で、Issueとブランチの作成、デザインと履歴ファイルだけのコミット、プッシュまでを確認なしで進め、変わる体験の文を前と後で並べた提案をCardに書き、朝のブリーフに置きます。PRは作りません。途中で伝えられた修正はあなたの言葉のままQueuedのCardにして、デザインを書く作業を続けます。",
+           en: "The conversation where you typed /draft, which writes the experience you describe into the design. It gives back what it heard as experience sentences, which you correct by words as often as you like, and asks about a sample first, on its own. Then, inside the /draft mandate and without asking, it opens the Issue and the branch, commits only the design and its history, pushes, and puts the proposal on the Card, with the experience sentences that change, before and after; it waits in the morning brief. It makes no pull request. A fix said on the way goes, in your words, on a Queued Card, and the writing goes on." } },
+  { id: "stage", kind: "ddl", ja: "Stage", en: "Stage",
+    def: { ja: "/realizeと入力した会話で、提案に「進める」と答えたものを、承認された計画どおりに同じブランチで実装します。そのあとCloseを行い、そこで初めてPRを立てて実装のピッチにします。途中で伝えられた修正はQueuedのCardにして、実装を続けます。",
+           en: "The conversation where you typed /realize, which builds a proposal you said Go to, on the same branch and by the approved plan, then runs Close and only then opens the pull request, as the build pitch. A fix said on the way goes on a Queued Card, and the building goes on." } },
+  { id: "watch", kind: "ddl", ja: "Watch", en: "Watch",
+    def: { ja: "使われて分かったことをループに戻すために、自分のプロジェクトのフィールドと会話を読んでCardを作成する会話。常に開いていて、1つのプロジェクトに1つで、Issueは自分の非公開のソースリポジトリにだけ作成します。/watchと入力し、読み取る対象、書き込み先、期限の確認に1回答えると開き、/watch closeで閉じます。気になる点があれば、作業中の会話に質問します（ヒアリング）。DDLが原因の問題はプロジェクトのIssueにはならず、あなたが送るField noteか、同じマシンのDDLのWatchを通じてDDLに伝わります。DDLのWatchはDDLを使うすべてのプロジェクトの会話を読み取り、Issueにプロジェクトの内容を持ち込みません。プロジェクト自身の問題はそのプロジェクトのWatchに任せ、Watchが開いていなければTurnに伝えます。",
+           en: "To bring what use teaches back into the loop, it reads its own project's field and conversations and raises Cards. It is an always-open conversation, one per project, and writes Issues only to its own private source. The conversation where you typed /watch opens it with one answer on what it reads, where it writes and for how long; /watch close closes it. When something looks off, it asks a running conversation (the hearing). What DDL got wrong does not become the project's Issue; it reaches DDL through a field note you send, or through DDL's Watch on the same machine. DDL's Watch reads the conversations of every project that runs DDL and keeps project content out of its Issues. It leaves a project's own trouble to that project's Watch, or, when no Watch is open there, tells that project's Turn." } },
+  { id: "hearing", kind: "ddl", ja: "ヒアリング", en: "Hearing",
+    def: { ja: "Watchがおかしな動作や気になる点、興味を引く点を見つけたときに、そのプロジェクトで作業中のリードやTurnに、理由が分かるまで質問すること。質問はゲートのメッセージとして届き、相手は作業を止めずに短く答えます。DDLが原因の問題はDDLのIssueになります。プロジェクト自身の問題はそのプロジェクトのWatchがIssueにするか、Watchが開いていなければTurnに伝えます。どちらの場合も、Turnが確認なしでPRまで仕上げ、その後、実装のピッチであなたに判断を求めます。",
+           en: "When something Watch sees looks off, odd or interesting, it asks the running lead or Turn of that project until it understands. Each question arrives as a gate message, and the conversation answers briefly without stopping its work. What DDL caused becomes a DDL Issue. The project's own trouble becomes an Issue of that project's Watch, or goes to its Turn when no Watch is open there; either way the Turn builds a pull request without asking and makes it a build pitch. You are not asked." } },
+  { id: "worker", kind: "ddl", ja: "ワーカー", en: "Worker",
+    def: { ja: "リードのもとでコードを書くAI。",
+           en: "An AI that writes code under a lead." } },
+  { id: "reviewer", kind: "ddl", ja: "レビュアー", en: "Reviewer",
+    def: { ja: "自分が書いていないものをチェックする、別のモデル。実装した側とは違う視点で検証します。",
+           en: "Another model that checks work it did not write. A second pair of eyes." } },
+  { id: "gate", kind: "ddl", ja: "ゲート", en: "Gate",
+    def: { ja: "あなたが決めるところで待つようにする仕組み。承認と委任を記録し、承認されていない操作を止めます。",
+           en: "Sees to it that the work waits where the decision is yours: it records approvals and mandates, and stops what was not approved." } },
+  { id: "realize", kind: "ddl", ja: "/realize", en: "/realize",
+    def: { ja: "デザインに書いた体験を、確定事項を守りながら動くコードにするコマンド。Stageが承認された計画のタスクをワーカーに割り当て、タスクごとのコミットがスナップショットになります。",
+           en: "The command that manifests the experience written in the design as working code, honoring its Binding Decisions. Stage hands the approved plan's items to workers, and each item's commit is a save point." } },
+  { id: "reflect", kind: "ddl", ja: "/reflect", en: "/reflect",
+    def: { ja: "使って分かったことと形が語ることを言葉に戻すコマンド。コードとデザインの食い違いを、言葉が古い所とコードが体験から離れた所に分けて見つけ、言葉が古い所はデザインを直し、コードが離れた所は次に作る仕事にします。",
+           en: "The command that brings what use teaches and what the form tells back into the words: it detects where the code and the design have parted, updates the design where the words are outdated, and leaves code that has left the experience as the next work to build." } },
+  { id: "item", kind: "ddl", ja: "タスク", en: "Item",
+    def: { ja: "計画に含まれる、10〜30分の作業。ワーカーが1つずつコミットします。",
+           en: "A 10–30 minute piece of a plan. A worker commits each one." } },
+  { id: "close", kind: "ddl", ja: "Close", en: "Close",
+    def: { ja: "仕事を完了する工程。AriaとSonataでは実際にできた体験をデザインに反映し、あなたの「OK」で完了します（Sonataではコミットを1つ作成します）。Symphonyでは同じブランチでreflect（形が語ることを言葉に戻す）、docs、resonateを済ませ、validateを通過させてからPRを立て、本文にデザインの変更を要約します。「承認する」と答えるとマージされ、マージがCloseになります。",
+           en: "How a piece of work ends. In Aria and Sonata the experience as it was built is written back into the design, and your OK ends it (Sonata makes one commit). In Symphony, on the same branch: reflect (bring what the form tells back into the words), docs, resonate and validate, and then a pull request whose body sums up the design changes. Approve merges it, and the merge is the Close." } },
+  { id: "delivery", kind: "ddl", ja: "Delivery", en: "Delivery",
+    def: { ja: "修正したバージョンがこのマシンに反映され、すぐに使えるようになること。DDLの修正はこのマシンの会話に反映されます。",
+           en: "A fixed version reaching this machine, ready to use. A fix to DDL reaches the conversations on this machine." } },
+  { id: "version", kind: "ddl", ja: "バージョン", en: "Version",
+    def: { ja: "Turnが修正して反映する1回分（1.4.21のような番号）。報告もバージョン単位で数え、後回しにする作業は「次のバージョンに回す」と伝えます。",
+           en: "One fix-and-deliver of the Turn, numbered like 1.4.21. Reports count by version, and work left for later goes to the next version." } },
+  { id: "message", kind: "ddl", ja: "メッセージ", en: "Message",
+    def: { ja: "ひとつの仕事の中で、リードとワーカーがやり取りする連絡。",
+           en: "What the lead and workers send each other inside one piece of work." } },
+  { id: "solved", kind: "ddl", ja: "解決済み", en: "Solved",
+    def: { ja: "反映された修正は、あなたが同じことをもう一度指摘しないかぎり、解決済みとして数えます。",
+           en: "A delivered fix counts as solved unless you raise it again." } },
+  { id: "impact-review", kind: "ddl", ja: "Impact review", en: "Impact review",
+    def: { ja: "実装していない別のモデルが、変更の影響をRulingと照らし合わせてレビューすること。修正は1つずつ、これを通ってからPRになります。反映されたバージョンも、すぐに全体をレビューし、見つかった問題は新しいIssueになります。基準は直前のバージョンではなくRulingです。",
+           en: "A model that did not build a change checks its impact against the Rulings, not against the previous version. Each fix passes it before its pull request goes up. Each delivered version is then reviewed as a whole right away, and what that finds becomes a new Issue." } },
+  { id: "ruling", kind: "ddl", ja: "Ruling", en: "Ruling",
+    def: { ja: "リポジトリに残す、確定した内容とそれを固定するテスト。Impact reviewの基準になります。",
+           en: "A decision kept in the repository, fixed by a test. It is what the Impact review measures against." } },
+  { id: "sentinel", kind: "ddl", ja: "Sentinel", en: "Sentinel",
+    def: { ja: "あなたが見つけた問題の再発を検知するテスト。同じことが起きたら知らせます。",
+           en: "What you found, turned into a test in the repository that keeps watch. It tells if the same thing happens again." } },
+  { id: "field-note", kind: "ddl", ja: "Field note", en: "Field note",
+    def: { ja: "DDLがあなたのプロジェクトで起こした問題の報告。あなたが全文を読んでから、あなたの名前で公開のDDLにIssueとして送ります。",
+           en: "A report of what DDL got wrong in your project. You read it whole, and it goes to Public DDL as an Issue under your own name." } },
+
+  // Git's own words
+  { id: "card", kind: "git", ja: "Card", en: "Card",
+    def: { ja: "体験したいことか、使って分かったことを、終わりまで運ぶ仕事の単位。GitHubのIssueとして作成され、状態を表すラベルがひとつ付きます。担当するのは1つの会話だけで、担当であることをIssueに1行で書きます。30分動きがない場合は、あなたが続きを指示した会話が引き継ぎます。",
+           en: "One piece of work: something you want, or something use taught, carried to its end. It is kept as a GitHub Issue with one status label. One conversation alone holds it and names itself on the Issue in a line; idle for 30 minutes, it passes to the conversation you tell to go on." } },
+  { id: "issue", kind: "git", ja: "Issue", en: "Issue",
+    def: { ja: "GitHubのIssue。やることや不具合、要望を記録しておく場所です。",
+           en: "A GitHub issue: a place to note a task, a bug or a request." } },
+  { id: "label", kind: "git", ja: "ラベル", en: "Label",
+    def: { ja: "Cardの状態を表す、Issueに付いたひとつのラベル。Queued → Building → Choose（あなたの回答待ち）→ クローズと進みます。夜のあいだはAway、実際の使用で様子を見るものと、いまは進めないと決めたものはFieldです。実装の前に選んでほしいときも、Chooseになります。",
+           en: "The one label on an Issue that shows a Card's state: Queued → Building → Choose (your answer is awaited) → closed; Away overnight, Field for what is watched in real use or parked for now. Choose also marks a pick you make before anything is built." } },
+  { id: "repo", kind: "git", ja: "リポジトリ", en: "Repository",
+    def: { ja: "コードとその履歴をまとめて保存する場所。",
+           en: "Where the code and its whole history live." } },
+  { id: "private-source", kind: "git", ja: "非公開ソース", en: "Private source",
+    def: { ja: "プロジェクトのコード、デザイン、Issueを置く非公開のリポジトリ。DDLにも、DDLで作るプロジェクトにも、それぞれの非公開のソースリポジトリがあります。",
+           en: "The private repository that holds a project's code, design and Issues: DDL has its own, and so does every project built with DDL." } },
+  { id: "branch", kind: "git", ja: "ブランチ", en: "Branch",
+    def: { ja: "mainから分岐した作業の流れ。mainに影響を与えずに変更を進められます。",
+           en: "A line of work split off from main, so changes can move ahead without touching main." } },
+  { id: "commit", kind: "git", ja: "コミット", en: "Commit",
+    def: { ja: "変更をひとまとまりにして記録したもの。あとからたどったり、元に戻したりできます。",
+           en: "A saved set of changes. You can trace it or undo it later." } },
+  { id: "pr", kind: "git", ja: "プルリクエスト（PR）", en: "Pull request (PR)",
+    def: { ja: "ブランチの変更をmainに取り込むための依頼。DDLでは、できあがったものの承認を求めるときにだけ立て、承認するかしないかで答えます。GitHubに開いているPRは、どれもその場で承認できます。書きかけも提案も、PRには出ません。",
+           en: "A request to bring a branch's changes into main. In DDL one goes up only to ask for your approval of finished work, and you approve it or not. Every one open on GitHub can be approved on the spot; nothing half done and no proposal is ever one." } },
+  { id: "review", kind: "git", ja: "レビュー", en: "Review",
+    def: { ja: "ブランチの変更を読んで確認すること。DDLではPRを立てる前に、変更を書いていない別のモデルがレビュアーとして行います。",
+           en: "Reading and checking a branch's changes. In DDL a reviewer, another model that did not write them, does it before the pull request goes up." } },
+  { id: "check", kind: "git", ja: "チェック", en: "Check",
+    def: { ja: "変更ごとに自動で実行されるテスト。DDLでは、通過してからPRを立てます。Turnの修正では数分で終わる速いチェックを通過させ、時間のかかるものはバックグラウンドで実行します。",
+           en: "Tests that run automatically on each change. In DDL a pull request goes up once they pass. A Turn fix passes fast checks that take minutes; longer ones run in the background." } },
+  { id: "merge", kind: "git", ja: "マージ", en: "Merge",
+    def: { ja: "ブランチの変更を、mainなどほかのブランチに取り込むこと。",
+           en: "Bringing a branch's changes into another branch, such as main." } },
+  { id: "push", kind: "git", ja: "プッシュ", en: "Push",
+    def: { ja: "手元のコミットをGitHubに送ること。",
+           en: "Sending your local commits up to GitHub." } },
+  { id: "tag", kind: "git", ja: "タグ", en: "Tag",
+    def: { ja: "特定のコミットに付けるバージョンの名前。リリースのときは、mainに付けます。",
+           en: "A version name put on one commit. A release puts one on main." } },
+  { id: "main", kind: "git", ja: "main", en: "main",
+    def: { ja: "合意した内容が入る、中心のブランチ。公開版もここから作られます。",
+           en: "The main branch, holding what has been agreed. The public edition is made from it." } },
+  { id: "pin", kind: "git", ja: "ピン", en: "Pin",
+    def: { ja: "個人環境（このマシンにインストールするツールをまとめた、自分のリポジトリ）が使う、公開のDDLのバージョンを固定するもの。DDLをリリースするたびに更新され、各プロジェクトの会話は次に開始したときから新しいDDLで動きます。",
+           en: "Fixes which public DDL version the personal environment (your own repository of what you install on this machine) uses. It moves with each DDL release, and each project's conversations run the new DDL from their next start." } },
+
+  // Marks on the page
+  { id: "roadmap", kind: "mark", ja: "ロードマップ", en: "Roadmap",
+    def: { ja: "まだ実装していないところに付く印。提案のブランチのページに表示され、実装が終わると外れます。印が残っているあいだは、PRを立てません。",
+           en: "Marks what is not built yet: it shows on the page of a proposal's branch and comes off once built. While one is left, no pull request goes up." } },
+
+  // Parts of the page
+  { id: "layer", kind: "page", ja: "レイヤー", en: "Layer",
+    def: { ja: "グラフの列のグループ。あなた、会話、非公開、公開、フィールドというプロジェクトの構成に沿って分かれ、それぞれ表示を切り替えられます。DDLで作るプロジェクトの1日には、DDLによる監視（監視）のレイヤーも加わります。",
+           en: "A group of columns in the graph, following the shape of a project: you, conversations, private, public, field. Turn each one on or off. A project built with DDL also shows the layer where DDL watches it (Monitoring)." } },
+  { id: "scenario", kind: "page", ja: "シナリオ", en: "Scenario",
+    def: { ja: "1日のたどり方。全体・朝・昼・リリース・夜から選べます。",
+           en: "A path through the day: All, Morning, Daytime, Release or Night." } },
+  { id: "step", kind: "page", ja: "ステップ", en: "Step",
+    def: { ja: "シナリオの中の一場面。← と → のキーで前後に移動できます。",
+           en: "One moment in a scenario. Use the ← and → keys to move between steps." } }
+];
+</script>
+<script id="dd-desk-script">
+/* What the sidebar and the search do, on a window from 600px up, and where what a pressed cell or work says is read. */
+(() => {
+  'use strict';
+  const root = document.documentElement, phone = matchMedia('(max-width: 599.98px), (max-height: 499px) and (pointer: coarse)'), mq = { get matches() { return !phone.matches; }, addEventListener: (...a) => phone.addEventListener(...a) };
+  const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const ME = $('.app') ? 'index' : (location.pathname.split('/').pop() || 'guide.html').replace('.html', '');
+  const FILE = { guide: 'guide.html', index: 'index.html', philosophy: 'philosophy.html', benchmark: 'benchmark.html' };
+  const PAGES = [['guide', 'menu_book', 'ガイド', 'Guide'], ['index', 'account_tree', 'ワークフロー', 'Workflow'], ['philosophy', 'lightbulb', '考え方', 'Ideas'], ['benchmark', 'monitoring', 'ベンチマーク', 'Benchmark']];
+  const en = () => root.lang === 'en', both = (j, e) => `<span lang="ja">${j}</span><span lang="en">${e}</span>`;
+  const ic = n => `<span class="icon" aria-hidden="true">${n}</span>`;
+  const make = (tag, cls, html) => { const e = document.createElement(tag); e.className = cls; if (html) e.innerHTML = html; return e; };
+  const withPlace = (page, at) => FILE[page] + '#lang=' + root.lang + (root.dataset.theme ? '&theme=' + root.dataset.theme : '') + (at ? '&' + at : '');
+
+  /* The sidebar stands in the page itself; its width is side.js's */
+  const bar = $('.dk-bar'), tree = $('.dk-tree', bar), side = window.DD_SIDE, line = matchMedia('(max-width: 899px)');
+  const said = () => {   // what each button does, in the language shown, for the pointer that rests on it
+    $$('[data-label-ja]', bar).forEach(b => { b.title = b.dataset[en() ? 'labelEn' : 'labelJa']; });
+    $('[data-dk="side"]', bar).setAttribute('aria-expanded', String(line.matches ? root.classList.contains('dk-toc') : !root.classList.contains('dk-min')));
+  };
+  const row = (html, on, press, cls = '') => { const b = make('button', 'dk-row sl ' + cls, html); b.type = 'button'; if (on) b.setAttribute('aria-current', 'true'); b.addEventListener('click', press); return b; };
+  const sight = () => { const at = $('[aria-current]', tree); if (at) at.scrollIntoView({ block: 'nearest' }); };
+
+  let place = () => {};   // opens a place of this page by its key
+  if (ME === 'index') {
+    /* The workflow: its own controls move it; the sidebar shows where it is and names every step */
+    const WAYS = [['aria', 'Aria', 'Aria'], ['sonata', 'Sonata', 'Sonata'], ['symphony', 'Symphony', 'Symphony'], ['shape', 'DDLが監視するプロジェクト', 'Projects DDL watches'], ['project', 'プロジェクトの1日', 'The project’s day'], ['ddl', 'DDLの1日', 'DDL’s day']];
+    const TIMES = [[1, '朝', 'Morning'], [3, '昼', 'Daytime'], [10, 'リリース', 'Release'], [14, '夜', 'Night']];
+    const now = () => { const a = $('.pswitch [data-go][aria-current]'); return a && a.dataset.go; };
+    const enter = (w, n) => { if (now() !== w) $(`.pswitch [data-go="${w}"]`).click(); if (n) { const p = $(`#step-row .sp[data-n="${n}"]`); if (p) p.click(); } else if (!$('#to-ov').disabled) $('#to-ov').click(); };
+    place = k => { const [w, n] = k.split(':'); enter(w === 'forms' ? (['aria', 'sonata'].includes(now()) ? now() : 'aria') : w, +n || 0); };
+    let last = '';
+    const draw = () => {
+      const w = now(), cur = $('#step-row .sp[aria-current]'), n = cur ? +cur.dataset.n : 0, key = [w, n, root.lang, $$('#step-row .sp').length].join();
+      if (key === last) return;
+      last = key;
+      tree.replaceChildren(...WAYS.flatMap(([id]) => {
+        const rows = [];
+        if (id !== w || !['aria', 'sonata', 'project', 'ddl'].includes(id)) return rows;
+        const long = id === 'project' || id === 'ddl';
+        $$('#step-row .sp').forEach(p => {
+          const k = +p.dataset.n, t = long && TIMES.find(x => x[0] === k);
+          if (t) rows.push(make('p', 'dk-kind', both(t[1], t[2])));
+          rows.push(row(`<span class="dk-n">${k}</span><span>${p.title}</span>`, k === n, () => enter(id, k)));
+        });
+        return rows;
+      }));
+      sight();
+    };
+    new MutationObserver(draw).observe($('#step-row'), { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current'] });
+    new MutationObserver(draw).observe($('.pswitch'), { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+    new MutationObserver(() => { last = ''; draw(); }).observe(root, { attributes: true, attributeFilter: ['lang'] });
+    draw();
+  } else {
+    /* A page that is read, from top to bottom; its chapters are links in the sidebar */
+    const stage = $('.dk-stage'), main = $('main', stage);   // a page opened as a phone's has another <main> before it
+    // A figure whose letters would be too small is told from top to bottom, as it is on a phone; a table too wide for
+    // the room is read a row at a time, each cell with its column's name
+    const drawn = document.getElementById('dd-phone-figures');
+    if (drawn && window.PH && PH.figure) {
+      const told = JSON.parse(drawn.textContent);
+      $$('figure.fig', main).forEach((fig, i) => {
+        const f = told.find(x => x.n === i + 1), svg = $('svg', fig);
+        if (!f || !svg) return;
+        const t = PH.figure(f, '');
+        t.className = 'dk-told';
+        (svg.closest('.scroll') || svg).after(t);
+        fig.classList.add('dk-two');
+        const picks = $$('#chain-picks button'), has = b => b.groups.some(g => g.items.some(x => (x.ideas || []).includes(now())));
+        const now = () => picks.findIndex(b => b.getAttribute('aria-pressed') === 'true') + 1;
+        if (!picks.length || !f.tabs.some(b => b.groups.some(g => g.items.some(x => x.ideas)))) return;
+        // The ideas pressed in the figure told, in the drawn one or in the table are one choice, shown in each
+        const show = () => $$('[data-idea]', t).forEach(b => {
+          b.setAttribute('aria-pressed', String(+b.dataset.idea === now()));
+          b.closest('.fx').classList.toggle('dk-lit', !!$('[aria-pressed="true"]', b.closest('.fx')));
+        });
+        t.addEventListener('click', ev => { const b = ev.target.closest('[data-idea]'); if (b) picks[b.dataset.idea - 1].click(); else show(); });
+        new MutationObserver(() => {
+          if (!$(`[data-idea="${now()}"]`, t)) { const k = f.tabs.findIndex(has); if (k >= 0) { const was = document.activeElement; $(`[data-tab="${k}"]`, t).click(); document.activeElement.blur(); if (was) was.focus({ preventScroll: true }); } }
+          show();
+        }).observe($('#chain-picks'), { subtree: true, attributes: true, attributeFilter: ['aria-pressed'] });
+        show();
+      });
+    }
+    $$('.map, .chains', main).forEach(t => {
+      const heads = $$('thead th', t);
+      $$('tbody tr', t).forEach(r => Array.from(r.cells).forEach((c, i) => {
+        if (!i || !heads[i]) return;
+        if (!c.textContent.trim()) c.classList.add('dk-none');
+        c.prepend(make('span', 'dk-h', heads[i].innerHTML));
+      }));
+    });
+    const chapters = $$('a', tree);
+    const places = chapters.map((link, i) => {
+      const id = link.hash.slice(1);
+      return { link, of: link.dataset.of || '', id, el: i ? document.getElementById(id) : main.firstElementChild };
+    });
+
+    /* What a pressed cell or work says: beside the table where there is room, else right below the row that was pressed */
+    const panel = ME === 'benchmark' ? $('#day') : ME === 'philosophy' ? $('#work') : null;
+    const home = panel && { parent: panel.parentElement, next: panel.nextSibling };
+    const NEED = ME === 'benchmark' ? 72 : Infinity;
+    let pressed = null, under = null;
+    // What was observed is read in full width below the table; the page the model built stays beside the cells
+    const wide = panel && ME === 'benchmark' && make('div', 'dk-observed'), board = $('.board', main);
+    let seenOf = '';
+    const split = () => {
+      if (!wide) return;
+      const day = pressed ? pressed.dataset.model + pressed.dataset.way : '';
+      if (wide.firstChild && day !== seenOf) { wide.replaceChildren(); wide.remove(); }
+      const fresh = $('.seen', panel), room = stage.classList.contains('dk-beside'), why = $('.day-parts dl:nth-of-type(3)', panel);
+      if (room && fresh) {
+        wide.replaceChildren(...(why ? [why] : []), fresh);
+        const of = $('h3', panel), way = $('.lane-of', panel);
+        if (of && !$('.dk-of', fresh)) $('h4', fresh).append(make('span', 'dk-of', `${of.innerHTML} · ${way.innerHTML}`));
+        board.closest('.scroll').after(wide);
+        seenOf = day;
+      } else if (!room && wide.firstChild) {
+        if (!fresh) $('.day-parts > div', panel).append(...wide.childNodes);
+        wide.replaceChildren(); wide.remove();
+      }
+    };
+    if (wide) new MutationObserver(split).observe(panel, { childList: true });
+    const seat = () => {
+      if (!panel) return;
+      split();
+      const room = mq.matches && stage.clientWidth / parseFloat(getComputedStyle(root).fontSize) >= NEED;
+      stage.classList.toggle('dk-beside', room);
+      const line = !room && mq.matches && pressed && pressed.closest('tr');
+      if (line) {
+        if (!under) { under = make('tr', 'dk-under'); under.append(document.createElement('td')); }
+        under.firstChild.colSpan = line.cells.length;
+        if (line.nextElementSibling !== under) line.after(under);
+        if (panel.parentElement !== under.firstChild) under.firstChild.append(panel);
+      } else {
+        if (panel.parentElement !== home.parent) home.parent.insertBefore(panel, home.next);
+        if (under) under.remove();
+      }
+      split();
+    };
+    // The pressed day is in the address in the phone's own words, so that a link and a narrowed window keep it, beside
+    // the language and the light a link had asked for
+    const beside = k => '#' + [...location.hash.slice(1).split('&').filter(p => /^(lang|theme)=/.test(p)), k].join('&');
+    const nameOf = t => t && t.dataset.model ? `day=${t.dataset.model}&way=${t.dataset.way}` : '', dayOf = t => beside(nameOf(t));
+    let returning = false;
+    // Back leads from a day to the place it was opened from; the days pressed one after another take each other's place.
+    // Every place in the history keeps the day that was pressed there
+    const keep = () => history.replaceState({ ...history.state, day: nameOf(pressed) }, '');
+    const go = k => history.pushState({ day: nameOf(pressed) }, '', beside(k));
+    const toDay = (t, over) => {
+      if (over || location.hash === dayOf(t)) history.replaceState({ ...history.state, day: nameOf(t) }, '', dayOf(t)); else history.pushState({ day: nameOf(t) }, '', dayOf(t));
+    };
+    // Seated before the page's own answer to the press, so that it finds the words where they will be read
+    main.addEventListener('click', ev => {
+      const c = ev.target.closest('.map .chip, .tile[data-model]');
+      if (!c || !mq.matches) return;
+      pressed = c; seat();
+      if (returning) return;
+      if (c.dataset.model) toDay(c, /(^#|&)day=/.test(location.hash));
+      if (stage.classList.contains('dk-beside')) return;
+      setTimeout(() => {
+        const from = c.closest('tr').getBoundingClientRect(), words = under.getBoundingClientRect();
+        if (words.top > innerHeight * 0.55 || from.top < 64) scrollBy({ top: from.top - 72, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      }, 0);
+    }, true);
+    new ResizeObserver(seat).observe(stage);
+    seat();
+
+    // Which chapter is being read: the last one whose heading has passed the upper third of the window
+    let at = null, asked = 0;
+    const read = () => {
+      const line = innerHeight / 3, end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+      const now = end && scrollY > 0 ? places[places.length - 1] : places.filter(p => p === places[0] || p.el.getBoundingClientRect().top < line).pop();
+      if (now === at) return;
+      at = now;
+      places.forEach(p => {
+        if (p === at) p.link.setAttribute('aria-current', 'location'); else p.link.removeAttribute('aria-current');
+        p.link.hidden = !!p.of && p.of !== (at.of || at.id);
+      });
+      const box = tree.getBoundingClientRect(), r = at.link.getBoundingClientRect();
+      if (r.height && (r.top < box.top + 8 || r.bottom > box.bottom - 32)) tree.scrollTop += r.top - box.top - box.height / 3;
+    };
+    addEventListener('scroll', () => { cancelAnimationFrame(asked); asked = requestAnimationFrame(read); }, { passive: true });
+    new ResizeObserver(read).observe(main);
+    const { spot } = PH;
+    const tileOf = k => { const m = /^day=([^&]*)(?:&way=(\w+))?/.exec(k || ''); return m && ($(`.tile[data-model="${m[1]}"][data-way="${m[2]}"]`, main) || $(`.tile[data-model="${m[1]}"]`, main)); };
+    place = k => {
+      const t = tileOf(k);
+      if (t) { if (!location.hash.includes(k)) toDay(t); t.click(); t.scrollIntoView({ block: 'center' }); } else if (k === 'top') { if (scrollY) go('top'); scrollTo({ top: 0 }); } else { const h = spot(k); if (h) { go(k); h.scrollIntoView({ block: 'start' }); } }
+    };
+    const dayIn = parts => { const day = parts.find(p => p.startsWith('day=')); return day && [day, ...parts.filter(p => p.startsWith('way='))].join('&'); };
+    // Back and forward press the day of the place they lead to again; before the first one the page is as it was opened.
+    // A chapter's link is a new place, which takes the pressed day along
+    addEventListener('popstate', ev => {
+      if (!mq.matches || ME !== 'benchmark') return;
+      const been = !!ev.state && typeof ev.state.day === 'string', y = scrollY;
+      const t = tileOf(been ? ev.state.day : dayIn(location.hash.slice(1).split('&')));
+      if (t !== pressed && (t || been)) {
+        returning = true; (t || $('.tile[data-model]', main)).click(); returning = false;
+        if (!t) { pressed = null; seat(); }
+        scrollTo({ top: y, behavior: 'instant' });
+      }
+      keep();
+    });
+    // The language, the light and a chapter's link write the address anew
+    if (ME === 'benchmark') addEventListener('click', ev => { if (mq.matches && ev.target.closest('[data-lang], [data-theme-choice], a[href^="#"]')) setTimeout(keep); });
+    const parts = location.hash.slice(1).split('&'), wanted = dayIn(parts);
+    const named = !wanted && parts.map(p => p && !p.includes('=') && spot(p)).find(Boolean);
+    if (ME === 'benchmark' && mq.matches) keep();
+    if (wanted) requestAnimationFrame(() => place(wanted));
+    if (named) {
+      let mine = true;
+      const land = () => { if (mine) named.scrollIntoView({ block: 'start', behavior: 'instant' }); };
+      const over = () => { mine = false; };
+      ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(k => addEventListener(k, over, { once: true, passive: true, capture: true }));
+      const grown = new ResizeObserver(land);
+      grown.observe(main);
+      requestAnimationFrame(() => requestAnimationFrame(land));
+      if (document.fonts) document.fonts.ready.then(land);
+      setTimeout(() => { land(); over(); grown.disconnect(); }, 1500);
+    }
+  }
+
+  /* Finding */
+  const find = make('dialog', 'dk-find', `<label>${ic('search')}<input type="text" autocomplete="off" spellcheck="false"></label><div class="dk-hits"></div>`);
+  document.body.append(find);
+  const input = $('input', find), hits = $('.dk-hits', find), all = JSON.parse($('#dd-desk-index').textContent);
+  const safe = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let on = 0, found = [];
+  const mark = () => { $$('.dk-hit', hits).forEach((b, i) => { b.classList.toggle('on', i === on); if (i === on) b.scrollIntoView({ block: 'nearest' }); }); };
+  const look = () => {
+    const L = en() ? 1 : 0, q = input.value.trim().toLowerCase(), has = s => s.toLowerCase().includes(q);
+    const day = { project: ['プロジェクトの1日', 'The project’s day'], ddl: ['DDLの1日', 'DDL’s day'], forms: ['Aria、Sonata', 'Aria, Sonata'] };
+    found = all.filter(e => q ? [...e.t, ...(e.a || [])].some(has) : !e.sub && e.p === ME && !/^(ddl|forms):/.test(e.k)).slice(0, 40);
+    const words = q ? window.DDL_GLOSSARY.filter(d => has(d.ja || '') || has(d.en || '')).slice(0, 6) : [];
+    let html = '', n = 0;
+    PAGES.forEach(([p, , j, e]) => { const mine = found.filter(x => x.p === p); if (!mine.length) return; html += `<h4>${L ? e : j}</h4>` + mine.map(x => `<button type="button" class="dk-hit" data-i="${found.indexOf(x)}"><span>${safe(x.t[L])}</span>${p === 'index' ? `<small>${day[x.k.split(':')[0]][L]} ${x.k.split(':')[1]}</small>` : ''}</button>`).join(''); n += mine.length; });
+    if (words.length) html += `<h4>${L ? 'Glossary' : '用語'}</h4>` + words.map(d => `<div class="dk-word"><b>${safe((L ? d.en : d.ja) || d.ja || d.en)}</b><span>${safe(d.def ? (L ? d.def.en : d.def.ja) || '' : '')}</span></div>`).join('');
+    hits.innerHTML = html || `<p class="dk-nothing">${L ? 'Nothing has this in its name.' : 'この言葉を含む章、ステップ、モデル、用語はありません。'}</p>`;
+    on = 0; mark();
+  };
+  const take = b => { if (!b) return; const e = found[+b.dataset.i]; find.close(); if (e.p === ME) { const x = $('.sheet.open [data-close]'); if (x) x.click(); place(e.k); } else location.href = withPlace(e.p, e.p === 'index' ? (([w, n]) => w === 'forms' ? 'aria&step=' + n : 'project=' + w + '&step=' + n)(e.k.split(':')) : e.k); };
+  mq.addEventListener('change', () => { if (!mq.matches && find.open) find.close(); });   // the phone's screens have their own way to find
+  const ask = () => { if (!mq.matches || find.open) return; input.value = ''; input.placeholder = en() ? 'A chapter, a step, a model or a word' : '章、ステップ、モデル、用語を探す'; look(); find.showModal(); };
+  input.addEventListener('input', look);
+  find.addEventListener('keydown', ev => {
+    ev.stopPropagation();
+    const list = $$('.dk-hit', hits);
+    if (ev.isComposing) return;
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { on = Math.max(0, Math.min(list.length - 1, on + (ev.key === 'ArrowDown' ? 1 : -1))); mark(); if (list[on] && hits.contains(document.activeElement)) list[on].focus(); ev.preventDefault(); }
+    else if (ev.key === 'Enter') { take(list[on]); ev.preventDefault(); }
+  });
+  hits.addEventListener('focusin', ev => { const at = $$('.dk-hit', hits).indexOf(ev.target); if (at >= 0 && at !== on) { on = at; mark(); } });   // Tab chooses too
+  find.addEventListener('click', ev => { if (ev.target === find) find.close(); else take(ev.target.closest('.dk-hit')); });
+
+  bar.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-dk]'), a = ev.target.closest('a[data-page]');
+    if (a && a.dataset.page === ME) { ev.preventDefault(); if (ME === 'index') { const t = $('[data-go="top"]'); if (t) t.click(); } else place('top'); return; }
+    if (!b) return;
+    const k = b.dataset.dk;
+    if (k === 'side') { if (line.matches) root.classList.toggle('dk-toc'); else side.flip(); said(); }
+    if (k === 'find') ask();
+  });
+  // The pressed choice of language or light gives way to the other one, which takes the keyboard's place
+  $$('.dk-foot [data-lang], .dk-foot [data-theme-choice]', bar).forEach(b => b.addEventListener('click', ev => {
+    if (ev.detail === 0) { const other = $$('button', b.parentElement).find(x => x !== b); if (other) other.focus(); }
+    said();
+  }));
+  addEventListener('keydown', ev => { if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'k' && mq.matches) { ev.preventDefault(); ev.stopPropagation(); ask(); } }, true);
+  addEventListener('resize', () => { side.fold(); said(); });
+  // The chapters opened from the line on top close when one is chosen, and when the page is pressed or Escape is
+  const shut = () => { if (root.classList.contains('dk-toc')) { root.classList.remove('dk-toc'); said(); } };
+  tree.addEventListener('click', ev => { if (ev.target.closest('a, button')) shut(); });
+  document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.dk-tree, [data-dk="side"]')) shut(); });
+  addEventListener('keydown', ev => { if (ev.key === 'Escape' && root.classList.contains('dk-toc')) { ev.preventDefault(); ev.stopPropagation(); shut(); $('[data-dk="side"]', bar).focus(); } }, true);   // before the workflow, which goes up a level
+  line.addEventListener('change', shut);
+  // The icons come from the network; without them the sidebar says its names
+  if (document.fonts) {
+    const bare = faces => root.classList.toggle('dk-bare', !(faces && faces.length));
+    document.fonts.load('24px "Material Symbols Rounded"').then(bare, bare);
+  }
+  // Paper is white: a page read in the dark is printed in its light colors
+  let light = null;
+  addEventListener('beforeprint', () => { light = root.dataset.theme || ''; root.dataset.theme = 'light'; });
+  addEventListener('afterprint', () => { if (light === null) return; if (light) root.dataset.theme = light; else delete root.dataset.theme; light = null; });
+  said();
 })();
 </script>
 </body>

@@ -69,7 +69,7 @@ Choices: the three, in one question.
 3. Add what the choice needs and the project lacks, rewriting nothing in the notebook or its history:
    - Sonata or Symphony: the history `design-history.md` beside the notebook, its title line alone (Notebook)
    - Sonata or Symphony in a folder that is no Git repository: make one
-   - Symphony: the gate's `turn contract` adds the usual `## GitHub` and `## Turn` to a notebook without them. At `needs`, ask its `reason` (Approval), run it with `--repository <owner>/<repo>` (`--internal` if chosen)
+   - Symphony: the gate's `turn contract` adds the usual `## GitHub` and `## Turn` to a notebook without them. At `needs`, ask its `reason` (Approval), run it with `--repository <owner>/<repo>` (`--internal` if chosen; if they chose to make it private, first `gh repo edit <owner>/<repo> --visibility private --accept-visibility-change-consequences`)
    - Sonata or Symphony: show what was set up, in a repository made here the whole folder, as one commit in a Git review
 4. Say it in one line and ask for the experience (`Started as Aria. What experience do you want?`; Symphony: `/turn and /watch open now`). What the principal says next is drafted as `/draft` does, from its Phase 1 with the protocol the instruction file now names, shown and saved only through draft's save question. Name no next command.
 

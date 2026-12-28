@@ -67,7 +67,7 @@ Choices: one question through Approval when something can be closed here; none o
 
 **Pre-condition.** Enter this phase only after the principal's explicit approval of its scope at the Phase 2 STOP gate (per Approval). If the actual answer does not authorize this work, return to Phase 2 and re-present the current decision.
 
-Close what was approved; show its line before and after. On a Mac, DDL's reinstall, public repository and signing keys go by the gate's `setup <install|protect|key|passphrase-key>` and a click, no typed line. What takes building becomes a Queued Card (no `## GitHub`: one line at the notebook's end).
+Close what was approved; show its line before, after. On a Mac a reinstall, public repository or signing key goes by the gate's `setup <install|protect|key|passphrase-key>`, one click. What takes building becomes a Queued Card (no `## GitHub`: a line at the notebook's end).
 
 ## Order when it may have been taken over
 

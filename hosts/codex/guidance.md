@@ -59,11 +59,11 @@ The notebook's outline, which the adapter's gate derives from `design.md`, is in
 ## Structure
 
 - `design.md` - The design: the experience of the person who uses the thing, and the decisions bound to it (Experience first, then Binding Decisions, and Direction and Acceptance Gates when drafted, beside the scopes, principles and validation — the protocol’s Notebook operation)
-- `design-history.md` - The history beside the notebook (retired stages with their outcome, the principal's words, report IDs); not loaded at session start, read when a reason or a source is needed — the protocol’s Notebook operation
-- `.agents/skills/<name>/SKILL.md` with `agents/openai.yaml` - The DDL skills and the protocol skill `ddl-protocol`, when DDL is copied into the project (a skill runs only on `$name`); with the user-level install they live in `$HOME/.codex/skills/` and a project copy, when present, takes precedence
+- `design-history.md` - The history beside the notebook (retired stages, the principal's words, report IDs); not loaded at session start, read for a reason or a source
+- `.agents/skills/<name>/SKILL.md` with `agents/openai.yaml` - The DDL skills and the protocol skill `ddl-protocol`, when DDL is copied into the project (a skill runs only on `$name`); with the user-level install they live in `$HOME/.codex/skills/` and a project copy takes precedence
 - `.agents/skills/ddl-protocol/` - The protocol skill: the entry `SKILL.md` with the instruction set, the reading map and the Host section (this host's part), and nine operations beside it; a skill reads the entry in Phase 0 and one operation before each action, from the selected protocol
-- `.codex/` - The Codex adapter: `config.toml`, `agents/` (`explorer`, `worker`), `hooks.json` with `hooks/` (the gate hook; the Host section of the protocol entry), when copied into the project; with the user-level install it lives in `$HOME/.codex/`
-- `.ddl/` - What the gate writes inside the project: the Run ledger (events and Runs) and, under `outline/`, the notebook's outline, generated output and not the notebook; it ignores itself and is never committed
+- `.codex/` - The Codex adapter: `config.toml`, `agents/` (`explorer`, `worker`), `hooks.json` with `hooks/` (the gate hook; the Host section of the protocol entry), when copied into the project; else in `$HOME/.codex/`
+- `.ddl/` - What the gate writes inside the project: the Run ledger (events and Runs) and, under `outline/`, the notebook's outline, not the notebook; it ignores itself, never committed
 
 ## Detection Targets
 
@@ -109,6 +109,7 @@ Every skill defines its own D-targets (D1, D2, …). Cross-cutting targets below
 +++NEVER: Hardcode paths or commands — scopes and validation come from design.md
 +++NEVER: Auto-proceed past a +++STOP
 +++NEVER: Spawn agents when a SWARM has fewer than 2 units (scopes, Direction lanes, files, document pairs, approved changes; the protocol’s Parallel work operation) — for 2+, follow +++SWARM semantics (mandatory when condition is true; only the lead fans out; the host mapping in the Parallel work operation's Implementation section)
++++NEVER: Hand the principal an edit or a command to type, also where a step is stopped or the host advises it (the protocol’s Approval operation)
 +++NEVER: Add AI attribution to commits or generated code
 +++NEVER: Skip emitting +++DDL_PHASE before mutation — Codex's execution-forward bias must be visibly checkpointed
 +++NEVER: Output a +++STOP gate without +++DDL_REPORT, the decision report and its prepared decision question required by the protocol’s Approval operation

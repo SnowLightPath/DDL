@@ -66,18 +66,14 @@ both come from `hosts/<host>/guidance.md`).
              or is not one version after another from it on starts nothing and changes no file of this clone
              (bin/ddl_update.py). An update whose install stopped half way is installed by the same command again.
              Install makes `git pull` in this clone refuse a newest version that no key of the installed list signed
-  env        `open [folder]` lets what Claude Code runs read that project's .env and .env.local, which the
-             sandbox settings hide, `close [folder]` hides them again, and without a word it lists the open
-             ones. `~/.claude/ddl-env.json` keeps what it added apart from what the person allowed. Codex
-             has no setting that opens one project alone, and there the files stay hidden
+  env        `open [folder]` and `close [folder]` were for the sandbox settings of versions 13 to 15, which hid a
+             project's .env: where those are gone it says that nothing hides one
 
-The sandbox settings (`hosts/claude/ice.json`, `hosts/codex/ice.toml`; bin/ddl_permissions.py) go into
-`settings.json` and Codex's `config.toml`, never over a value the person set. Codex limits a program to
-the listed names only while its feature `network_proxy` is on, and opens the whole network without it: so
-the profile gets a network only where install can turn that on. `ddl-npmrc` of each host holds npm's
-three-day wait and, from `~/.npmrc`, the lines that name registries, proxies and certificates, never a
-key; each install renews them. On macOS `~/.claude/ddl-ca.pem` lists the certificates macOS trusts, for
-pip and uv, which cannot ask macOS in Claude's sandbox; three variables in `settings.json` lead them there.
+DDL puts no limit on what an agent does on this machine. Versions 13 to 15 put sandbox settings into Claude's
+`settings.json` and Codex's `config.toml`, with files beside them (`ddl-ice.json`, `ddl-npmrc`, `ddl-ca.pem`,
+`ddl-env.json`): install takes them out as uninstall does (bin/ddl_permissions.py, by `hosts/claude/ice.json`
+and `hosts/codex/ice.toml`, which hold what was put in), and doctor names what is left. A value the person set
+or changed stays.
 
 A settings file that is not what DDL can work with (unreadable, not UTF-8, not valid JSON, not a
 JSON object at its top level, or holding what cannot be written back as JSON: a number out of
@@ -107,7 +103,7 @@ writes (generated in memory, so no dist/ is needed), and a directory only when t
 DDL's entries come out of the project's settings file as they do at the user level, and the file goes
 when nothing else is in it. Everything else stays and is named with the reason: a file that differs (changed, or from
 another DDL version), a link and what is behind one, a `.ddl-backup`, a file of another origin in a
-skill's directory. So do the instruction files, the notebook and `.ddl/`, with what to delete by hand
+skill's directory. So do the instruction files, the notebook and `.ddl/`, with what else to delete
 to end DDL there. Settings that cannot be read, or that a link leads to, may still name the gate, and
 a hook whose gate is gone stops every tool call: then nothing of that host is removed, one `not OK`
 line says why, and uninstall exits 1. The home directory is refused as a DIR. `--dry-run` prints the
@@ -301,6 +297,7 @@ readable by an older Python, so that install and doctor can say it is too old.
 import argparse
 import ast
 import contextlib
+import copy
 import hashlib
 import importlib.util
 import itertools
@@ -867,7 +864,7 @@ def say_kept(path, cleaned, frag, report):
     names += [f"permissions.ask {rule}" for rule in frag.get("permissions", {}).get("ask", []) if rule in asked]
     if names:
         report.info(f"{pretty(path)} keeps {', '.join(names)}: {pretty(before_ddl(path)[0])} shows it stood there before "
-                    "DDL came; delete it from the settings if you do not want it")
+                    "DDL came; an agent takes it out of the settings once you say so")
 
 
 def merged_state(settings, frag):
@@ -927,7 +924,7 @@ def stop_for_backup(path, report):
     if what is None:
         return False
     report.fail(f"stopped: {pretty(backup_path(path))} is {what}, not a backup DDL made; "
-                f"{pretty(path)} is unchanged. Move or remove it, then install again.")
+                f"{pretty(path)} is unchanged. Once you say so, an agent moves it away and installs again.")
     return True
 
 
@@ -1092,55 +1089,72 @@ def ice_copy(rt):
     return str(pathlib.PurePosixPath(rt["fragment"]).with_name(pathlib.PurePosixPath(rt["ice"]).name))
 
 
-def finish_ice(change, report, action):
+LIST_KEPT = 30 * 86400  # seconds an install leaves the list of certificates after it took out the settings that named it
+
+
+def list_kept(change):
+    """Whether the list of certificates stays for now. A running conversation keeps the names of the files its settings gave
+    it when it began, and without this one its `gh`, `curl` and `pip` refuse every address."""
+    path = change.ca.path
+    return change.ca.action == "remove" and (change.changed or time.time() - path.stat().st_mtime < LIST_KEPT)
+
+
+def list_line(path, since):
+    """What is said of the list of certificates that is left over, its days counted from `since`."""
+    if time.time() - since >= LIST_KEPT:
+        return f"{pretty(path)} is left over from the sandbox settings, and its days are over: the next install takes it out"
+    return (f"{pretty(path)} stays for now: conversations that ran before the sandbox settings went still check addresses against "
+            f"it; an install after {time.strftime('%Y-%m-%d', time.localtime(since + LIST_KEPT))} takes it out")
+
+
+def finish_ice(change, report, installing=False):
+    """Take out what ice.plan found of the sandbox settings, once the host's own settings are written."""
     path = change.path
     if change.problem:
         report.fail(f"ICE: check {pretty(path)} ({change.problem}; left unchanged)")
         return
-    if change.off:
-        if action == "doctor":
-            report.info("ICE: not put in on Windows itself")
-        return
-    beside = (change.npm, change.ca)
-    for side in beside if not report.dry_run else ():  # the settings name them, so they come first and go last
-        if side.action == "create":
-            with side.path.open("xb") as out:
-                out.write(side.data)
-        elif side.action == "update":
-            replace_file(side.path, side.data, follow=False)
     if change.changed and not report.dry_run:
         if change.data is None:
             path.unlink()
         else:
-            if action == "install" and path.suffix == ".toml" and path.exists():
-                keep_first_backup(path)
+            if path.name == "config.toml":  # the person's own file, as it was before this
+                kept = next_backup(path) if os.path.lexists(backup_path(path)) else backup_path(path)
+                shutil.copy2(path, kept)
+                report.info(f"{pretty(path)} as it was is kept as {pretty(kept)}")
             replace_file(path, change.data, follow=False)
-    for side in beside:
-        if side.action == "remove" and not report.dry_run:
-            side.path.unlink()
-    if change.receipt_action:
+    if installing and not change.problem and list_kept(change):
+        if change.changed and not report.dry_run:
+            os.utime(change.ca.path)  # its days begin now
+        change.ca.action = None
+        report.info(list_line(change.ca.path, time.time() if change.changed else change.ca.path.stat().st_mtime))
+    gone = [side.path for side in (change.npm, change.ca) if side.action == "remove"]
+    gone += [change.receipt] if change.receipt_action else []
+    gone += [change.env] if change.opened else []
+    for beside in gone:  # the settings named them, so they go last
         if not report.dry_run:
-            if change.receipt_action == "create":
-                with change.receipt.open("xb") as out:
-                    out.write(ice.PROFILE_RECEIPT)
-            else:
-                change.receipt.unlink()
-        report.good(f"{change.receipt_action} {pretty(change.receipt)}")
-    if action == "uninstall" and change.opened:
-        if not report.dry_run:
-            change.env.unlink()
-        report.good(f"remove {pretty(change.env)} (no .env stays open)")
-    for side in beside:
-        if side.action:
-            report.good(f"{side.action} {pretty(side.path)}" + ("" if side.action == "remove" else f" ({side.about})"))
-    for note in change.notes:
-        report.info(note)
+            beside.unlink()
+        report.good(f"remove {pretty(beside)}")
     if change.check:
-        report.info("ICE: check " + ", ".join(change.check) + " (protection unverified)")
-    elif action == "doctor":
-        report.good("ICE: settings match (configuration only; runtime behavior unverified)")
+        report.info("ICE: kept, since you set or changed it: " + ", ".join(change.check))
     if change.changed:
-        report.good(f"{'remove' if change.data is None else 'update'} {pretty(path)}")
+        report.good(f"{'remove' if change.data is None else 'update'} {pretty(path)} (sandbox settings of an earlier DDL)")
+
+
+def doctor_ice(base, source, settings, label, report):
+    """Whether sandbox settings an earlier version put in are still there: what install would take out now."""
+    left = copy.deepcopy(settings)
+    change = ice.plan(base, source, left, "uninstall")
+    unread = [line for line in change.check if "may remain" in line]
+    if change.problem or unread:
+        report.fail(f"ICE: check {pretty(change.path)} ({change.problem or '; '.join(unread)})")
+    elif change.changed or left != settings or change.receipt_action or change.npm.action \
+            or change.ca.action not in (None, "remove"):
+        report.fail(f"{label}: sandbox settings of an earlier DDL are still in force in {pretty(base)} (installing again takes "
+                    "them out)")
+    else:
+        report.good(f"{label}: DDL puts no limit on what an agent does on this machine")
+        if change.ca.action:
+            report.info(list_line(change.ca.path, change.ca.path.stat().st_mtime))
 
 
 def cmd_install(args, report):
@@ -1160,12 +1174,10 @@ def cmd_install(args, report):
         if problem or misplaced(settings, fragment):
             continue  # left unmerged below
         merged = merge(settings, fragment)[0]
-        change = ice.plan(settings_path.parent, ROOT / rt["ice"], merged, "install")
+        change = ice.plan(settings_path.parent, ROOT / rt["ice"], merged, "uninstall")
         if change.problem:
-            finish_ice(change, report, "install")
+            finish_ice(change, report)
             stopped = True
-        if change.changed and change.path.suffix == ".toml" and change.path.exists():
-            stopped = stop_for_backup(change.path, report) or stopped
         if settings_path.exists() and settings_path.read_text(encoding="utf-8") != json.dumps(merged, indent=2, ensure_ascii=False,
                                                                      allow_nan=False) + "\n":
             stopped = stop_for_backup(settings_path, report) or stopped
@@ -1173,7 +1185,7 @@ def cmd_install(args, report):
         return 1
     # Settings files left unmerged and copies whose place may not be looked at: they alone make install exit 1,
     # as other `not OK` lines never did.
-    refused, hiding, marks = [], [], []  # marks: the `not OK` lines so far, as each host begins
+    refused, marks = [], []  # marks: the `not OK` lines so far, as each host begins
     if args.follow and not args.dry_run:
         try:
             report.good(f"copy {pretty(kept_copy.make(grant_store() / 'source', args.follow))} of the main of {args.follow} on GitHub")
@@ -1209,7 +1221,7 @@ def cmd_install(args, report):
                     link.symlink_to(source)
                 report.good(f"link {pretty(link)} -> {source} (was {old})")
             elif os.path.exists(link):
-                report.fail(f"{pretty(link)} exists and is not a symlink; move it away and run install again")
+                report.fail(f"{pretty(link)} exists and is not a symlink; once you say so, an agent moves it away and installs again")
             else:
                 if not report.dry_run:
                     link.parent.mkdir(parents=True, exist_ok=True)
@@ -1229,7 +1241,7 @@ def cmd_install(args, report):
                 report.fail(f"{name} cannot be looked at ({found}); copy not written")
                 refused.append(key)
             elif state == "other":  # the user's: a file without the marker line, one that cannot be read, a directory
-                report.fail(f"{name} exists and is not DDL's copy; move it away and run install again")
+                report.fail(f"{name} exists and is not DDL's copy; once you say so, an agent moves it away and installs again")
             elif state == "marked" and found == wanted:
                 report.good(f"copy {name} (unchanged)")
             else:
@@ -1253,12 +1265,9 @@ def cmd_install(args, report):
             refused.append(key)
             continue
         merged, notes = merge(settings, fragment)
-        change = ice.plan(base, ROOT / rt["ice"], merged, "install")
+        change = ice.plan(base, ROOT / rt["ice"], merged, "uninstall")
         if change.problem:
-            finish_ice(change, report, "install")
-            refused.append(key)
-            continue
-        if change.changed and change.path.suffix == ".toml" and change.path.exists() and stop_for_backup(change.path, report):
+            finish_ice(change, report)
             refused.append(key)
             continue
         if settings_path.exists() and settings_path.read_text(encoding="utf-8") != (
@@ -1273,9 +1282,7 @@ def cmd_install(args, report):
             continue
         changed = write_json(settings_path, merged, report)
         report.good(f"merge {pretty(settings_path)} ({'updated' if changed else 'unchanged'})")
-        finish_ice(change, report, "install")
-        if change.hides:
-            hiding.append(key)
+        finish_ice(change, report, installing=True)
         for n in notes:
             report.info(n)
         shared = [f"{part}.{name}" for part in ("env", "attribution") for name, value in fragment.get(part, {}).items()
@@ -1286,16 +1293,18 @@ def cmd_install(args, report):
         if key == "codex" and changed and ddl_groups(settings) != ddl_groups(merged):
             # Codex keeps a trust per hook; a hook of DDL's that changed is no longer trusted, and `codex exec`
             # skips such a hook without asking (tools/fixtures/rulings/codex-hook-trust.md).
-            report.info("Codex: this install would change the DDL hooks: after it, open Codex and run /hooks once to "
-                        "trust them" if report.dry_run else
-                        "Codex: the DDL hooks changed: open Codex and run /hooks once to trust them; until then "
+            report.info("Codex: this install would change the DDL hooks: Codex asks about them when it is "
+                        "opened next, and choosing Trust there turns them on" if report.dry_run else
+                        "Codex: the DDL hooks changed: Codex asks about them when it is opened next; choose Trust there. Until then "
                         "`codex exec` (a runner's workers, a resumed peer) runs without the gate")
     marks.append(report.bad)
     if "codex" in keys:
-        report.info("Codex: if Codex asks about new hooks, run /hooks once to trust them; "
-                    "set [agents] max_concurrent_threads_per_session = 5 in ~/.codex/config.toml to match SWARM max: 5")
+        if f"agents.{THREADS_KEY}" not in toml_scalars(read_text(home() / ".codex/config.toml")):
+            report.info(f"SWARM runs up to {THREADS} agents at once in Codex when ~/.codex/config.toml allows it: an agent shows "
+                        "the line and you click (`ddl_gate.py setup threads`, on a Mac)")
     updates.guard(CHECKOUT, "install", report)
-    say_protection(keys, hiding, report)
+    report.info("DDL puts no limit on what an agent does on this machine: where the host or a setting of yours does not stop it, "
+                "what it runs works with your rights, reads what you can read and connects anywhere")
     report.info(f"to take DDL out: {uninstall_command(*(f'--{key}' for key in keys))}")
     if not args.dry_run:
         # A host with a `not OK` line of its own is not installed to its end: the update word goes on with it.
@@ -1318,51 +1327,15 @@ def cmd_update(args, report):
                            *(f"--{key}" for key in RUNTIMES if getattr(args, key))]).returncode
 
 
-def say_protection(keys, hiding, report):
-    """What the sandbox settings change for the person, said once for all the hosts in `hiding`, where they hold."""
-    if ice.WINDOWS:
-        report.info("ICE is not put in on Windows itself: Claude Code has no sandbox there and would not start; it has one in "
-                    "WSL2")
-        return
-    for key in keys:
-        if key not in hiding:
-            report.info(f"{'Claude Code' if key == 'claude' else 'Codex'}: settings of your own stay as they were, so DDL does "
-                        "not keep every key from what an agent runs there; /ice shows what it can read")
-    keys = hiding
-    if not keys:
-        return
-    since = {"claude": "at once in Claude Code, the conversations that run now too", "codex": "from its next start in Codex"}
-    report.info(f"{' and '.join(since[key] for key in keys)}, in every project: what an agent runs cannot read your keys or "
-                "the project's .env")
-    report.info("gh, git with GitHub, PyPI, npm and local servers go on working, gh and git with GitHub as a call of their own: "
-                "joined with another program (npm test && git push) the line is refused, and the agent types it in two")
-    report.info("refused: every other address, a package fetched straight from GitHub or by cargo, go or brew among them")
-    report.info("left for you to type in a terminal: git with a host gh is not signed in to, a pull that changes what an editor "
-                "or an agent starts (.vscode, .claude/settings.json), and work in a repository outside the open project")
-    if "claude" in keys:
-        report.info("to let a project's conversations in Claude Code work in another folder too, name it in the project's "
-                    ".claude/settings.local.json under permissions, additionalDirectories")
-        report.info("a conversation of Claude Code that is open now: open it again before it uses npm, uv or pip")
-        report.info("to let a project read its own .env in Claude Code: "
-                    f"{checkout_command('env.sh', 'open')} <project folder>")
-    if "codex" in keys:
-        report.info("in Codex only the .env at the top of the open project is hidden, not those in its subfolders or in "
-                    "other projects, and it cannot be opened for one project")
-    report.info("not closed: a project you do not trust can loosen this through its own settings")
-    report.info("a program that needs its own key (gcloud, ssh, an API client) has to run in a terminal of yours, or be "
-                "excluded by you in your own settings")
-    if "claude" in keys and sys.platform.startswith("linux"):
-        report.info("Claude Code does not start here until its sandbox can: it needs bubblewrap and socat")
-
-
 def cmd_env(args, report):
     """Open one project's .env files to what Claude Code runs, close them again, or list the open ones (bin/env.sh)."""
     rt = RUNTIMES["claude"]
     base = home() / rt["home"]
     settings_path, record = base / rt["settings"], base / "ddl-env.json"
     settings = user_settings(settings_path)[0] or {}
-    if args.word != "close" and os.path.lexists(home() / ".codex/ddl-ice.json"):
-        report.info("Codex: a project's own .env stays hidden there; it has no setting that opens one project alone")
+    if not os.path.lexists(base / "ddl-ice.json"):
+        report.info("nothing of DDL's hides a .env: what an agent runs reads it as you do, so there is none to open or close")
+        return 0
     if not is_wired(settings):
         report.fail(f"DDL is not installed for {rt['label']}; first run {checkout_command('install.sh')}")
         return 1
@@ -1395,6 +1368,65 @@ def cmd_env(args, report):
     report.good(f"{args.word} {below_home(names[0])} and .env.local for {rt['label']}, also in the conversations that run now" + (
         "; packages installed in that project can read them too" if args.word == "open" else ""))
     return 0
+
+
+# The change of the person's own settings that has a click, `ddl_gate.py setup threads` (tools/ddl_run.py): this one, and no
+# other key. SWARM's cap of threads, the same number as hosts/codex/config.toml gives a project.
+THREADS_KEY, THREADS = "max_concurrent_threads_per_session", 5
+
+
+def setting_change(step, base):
+    """What the click `step` changes, read and not written: {"path", "now" (the file's bytes, None without one), "then",
+    "backup" (where the file is first kept as it is, None when it is not)}. None when the file says so already. ValueError,
+    which quotes nothing of the file, when no change of a few lines does it."""
+    path = base / "config.toml"
+    try:
+        now = path.read_bytes()
+        text = now.decode("utf-8")
+    except FileNotFoundError:
+        now, text = None, ""
+    except (OSError, UnicodeDecodeError) as error:
+        raise ValueError(f"{pretty(path)} cannot be read ({type(error).__name__})") from None
+    then = with_threads(text, pretty(path))
+    if then and now is not None and backup_obstacle(path):
+        raise ValueError(f"{pretty(backup_path(path))} is {backup_obstacle(path)}, not a backup DDL made")
+    return then and {"path": path, "now": now, "then": then.encode("utf-8"),
+                     "backup": None if now is None or os.path.lexists(backup_path(path)) else backup_path(path)}
+
+
+def with_threads(text, name):
+    """Codex's settings `text` with SWARM's cap of threads in it, one line more or changed; None when it is there already.
+    ValueError when `name`, the file, cannot take it so: what a line is part of is TOML's to say, so each way is tried and
+    the first one kept that leaves every other value as it was."""
+    import tomllib
+    try:
+        have = tomllib.loads(text)
+        wanted = dict(have, agents=dict(have.get("agents", {}), **{THREADS_KEY: THREADS}))
+    except (ValueError, TypeError, RecursionError):
+        raise ValueError(f"{name} is no TOML that can be read") from None
+    if wanted == have:
+        return None
+    end = "\r\n" if "\r\n" in text else "\n"
+    line, lines = f"{THREADS_KEY} = {THREADS}{end}", text.splitlines(keepends=True)
+    ways = [[*lines[:at], re.sub(r"=\s*[0-9_]+", f"= {THREADS}", one, count=1), *lines[at + 1:]]
+            for at, one in enumerate(lines) if THREADS_KEY in one]
+    ways += [[*lines[:at], one if one.endswith("\n") else one + end, line, *lines[at + 1:]]
+             for at, one in enumerate(lines) if one.split("#")[0].strip() == "[agents]"]
+    ways.append([text, "" if not text or text.endswith("\n") else end, end if text else "", "[agents]" + end, line])
+    for way in map("".join, ways):
+        try:
+            if tomllib.loads(way) == wanted:
+                return way
+        except (ValueError, RecursionError):
+            pass
+    raise ValueError(f"{name} writes `agents` in a form that takes no line more")
+
+
+def write_setting(change):
+    """Write a setting_change that the person clicked on."""
+    if change["backup"] is not None:
+        keep_first_backup(change["path"])
+    replace_file(change["path"], change["then"])
 
 
 def below_home(path):
@@ -1608,7 +1640,7 @@ def probe_outputs(report, settings, event, payload, env, cwd):
         if report.again < PROBE_SECONDS:
             break
     raise ValueError(f"{NOT_CHECKED}: the machine was too busy, {tries} {'try' if tries == 1 else 'tries'} ran out of time; "
-                     "run doctor again when it is quieter")
+                     "a run on a quieter machine tells")
 
 
 PROBE_GRANT = "R-d0c7d0c7d0c7d0c7"  # the report ID of the mandate the Claude probe writes into its temporary store
@@ -2972,7 +3004,7 @@ def whole_report(data):
     except (ValueError, TypeError, RecursionError):  # no path, or no JSON
         why = "it holds no JSON object" if isinstance(saved, str) else "no file is named"
     return data, (f"the start report was cut and its whole could not be read ({why}: {pretty(str(saved))}), so what was "
-                  "left out is missing here (run doctor again)")
+                  "left out is missing here (a later run names it)")
 
 
 def startup_lines(key, text, strict=False):
@@ -3333,7 +3365,7 @@ def gate_suite():
     if not failing and not crashed:
         return True, "OK"
     parts = failing + ([f"{crashed} shard(s) crashed"] if crashed else [])
-    return False, "FAILED: " + ", ".join(parts) + "; on a busy machine, run doctor again when it is quieter"
+    return False, "FAILED: " + ", ".join(parts) + "; on a busy machine, a run when it is quieter tells more"
 
 
 def version_text(version):
@@ -3442,7 +3474,7 @@ def cmd_doctor(args, report):
                 report.fail(f"{name} -> {found}: {rt['label']} does not open this file through a link "
                             "(run install to put a copy in its place)")
             elif state == "other":
-                report.fail(f"{name} is not DDL's copy (move it away and run install)")
+                report.fail(f"{name} is not DDL's copy (once you say so, an agent moves it away and installs)")
             elif state == "unseen":
                 report.fail(f"{name} cannot be looked at ({found})")
             else:
@@ -3464,7 +3496,7 @@ def cmd_doctor(args, report):
             report.info(f"{pretty(settings_path)}: {d} has another value (kept; DDL's is not applied)")
         doctor_hook_python(settings_path, settings, report)
         doctor_git_hooks(key, base, settings, report)
-        finish_ice(ice.plan(base, ROOT / rt["ice"], settings, "doctor"), report, "doctor")
+        doctor_ice(base, ROOT / rt["ice"], settings, rt["label"], report)
         if key == "codex":
             config = base / "config.toml"
             if "agents.max_concurrent_threads_per_session" not in toml_scalars(read_text(config)):
@@ -3484,8 +3516,9 @@ def cmd_doctor(args, report):
     doctor_startup(keys, report, strict=args.strict)
     doctor_exit_audit(keys, report, strict=args.strict)
     wrong = [line for line in report.failed if f" -> {NOT_CHECKED}: " not in line]  # a busy machine is no fault of DDL's
-    if report.bad and (wrong or not report.failed):
-        print(field_note_line(wrong))
+    if report.bad:
+        note = " " + field_note_line(wrong) if wrong or not report.failed else ""
+        print("Ask an agent to set right what is not OK, also where a line names something to run." + note)
     print(f"{report.ok} OK, {report.bad} not OK")
     return 1 if report.bad else 0
 
@@ -3540,7 +3573,7 @@ def ddl_release():
 
 
 def field_note_line(failed):
-    """One line: a link that opens a new public issue, prefilled with what doctor found. Nothing is sent; the
+    """One line with a link that opens a new public issue, prefilled with what doctor found. Nothing is sent; the
     person reads the text in the form before sending it. No path, user name or project name is in it, and of a file
     name only DDL's own (check_name). When no line is named, the title and the list say not OK."""
     names = [check_name(t) for t in failed] or ["not OK"]
@@ -3550,7 +3583,8 @@ def field_note_line(failed):
         "Written by doctor; the sender reads it before sending."])
     query = urllib.parse.urlencode({"template": "field-note.yml", "title": f"doctor: {names[0]}", "body": body},
                                    quote_via=urllib.parse.quote)
-    return f"To tell DDL about this, open (nothing is sent until you submit): https://github.com/SnowLightPath/DDL/issues/new?{query}"
+    return ("To tell DDL about this, open "
+            f"(nothing is sent until you submit): https://github.com/SnowLightPath/DDL/issues/new?{query}")
 
 
 def link_on_the_way(path, top):
@@ -3589,7 +3623,7 @@ def project_wiring(dest, rt, built, report):
     say_kept(path, cleaned, fragment, report)
     if cleaned:
         write_json(path, cleaned, report, backup=False)
-        report.good(f"unmerge {path}" + (" (only a description is left in it: delete the file if that is not yours)"
+        report.good(f"unmerge {path}" + (" (only a description is left in it: an agent deletes the file once you say that is not yours)"
                                          if set(cleaned) <= FRAGMENT_WORDS else ""))
     else:
         remove_copy(path, dest, report)
@@ -3676,21 +3710,22 @@ def project_files(dest, rt, built, earlier, report):
         elif content is None:
             report.info(f"{path} is no file that can be read, so nothing says it is DDL's; left in place")
         elif data is None:
-            report.info(f"{path} is no file this DDL writes (yours, or from another DDL version); left in place (delete "
-                        "it by hand if it is not yours)")
+            report.info(f"{path} is no file this DDL writes (yours, or from another DDL version); left in place (an "
+                        "agent deletes it once you say it is not yours)")
         elif content == data:
             remove_copy(path, dest, report)
             report.good(f"remove {path}")
         else:
             report.info(f"{path} differs from the file this DDL writes (changed here, or from another DDL version); "
-                        "left in place (delete it by hand if you did not change it)")
+                        "left in place (an agent deletes it once you say you did not change it)")
     settings = project_settings(dest, rt)
     backups = {backup_path(path): path for path in [*copies, settings] if not link_on_the_way(path, dest)}
     backups.update({backup: settings for backup in earlier if not link_on_the_way(settings, dest)})
     for backup, path in sorted(backups.items()):
         if os.path.lexists(backup):
             report.info(f"{backup} is what stood there before DDL replaced it (yours, or an older DDL's); left in place "
-                        f"(rename it to {path.name} to have it back)")
+                        f"(once you want something of it back, an agent takes that into {path.name}, where what you changed "
+                        "since and what DDL took out stay as they are)")
             found = True
     # A file of another origin inside a skill's folder of DDL's keeps that folder.
     skills = {folder for path in copies for folder in path.parents
@@ -3714,11 +3749,11 @@ def project_stays(dest, keys, report):
     if own or records:
         report.info(f"yours and left as they are: {', '.join(own + ['.ddl/'] * records)}")
     if marked:
-        report.info(f"to end DDL here, delete {LINES_OF_DDL} and what else speaks of DDL from "
-                    f"{' and '.join(marked)} (the whole file where it is only DDL's template)")
+        report.info(f"DDL ends here once {LINES_OF_DDL} and what else speaks of DDL are out of "
+                    f"{' and '.join(marked)} (the whole file where it is only DDL's template): an agent does it when asked")
     if records:
         report.info(".ddl/ holds DDL's records of this project and may hold work trees with unfinished work "
-                    "(.ddl/trees): look there before you delete it")
+                    "(.ddl/trees): an agent looks there before it deletes it")
 
 
 def cmd_uninstall(args, report):
@@ -3738,7 +3773,7 @@ def cmd_uninstall(args, report):
         if not problem:
             change = ice.plan(base, ROOT / rt["ice"], cleaned, "uninstall")
             if change.problem:
-                finish_ice(change, report, "uninstall")
+                finish_ice(change, report)
                 refused += 1
                 continue
         # The backup comes before anything goes: settings that must stay as they are still name the gate, and a hook
@@ -3771,7 +3806,7 @@ def cmd_uninstall(args, report):
                     path.unlink()
                 report.good(f"remove {name}")
             elif state == "marked":  # the marker line and other content: nothing says the difference is DDL's
-                report.info(f"{name} differs from DDL's {tracked}; left in place (delete it by hand)")
+                report.info(f"{name} differs from DDL's {tracked}; left in place (an agent deletes it once you want it gone)")
             elif state == "unseen":
                 report.fail(f"{name} cannot be looked at ({found}); left in place")
                 refused += 1
@@ -3789,7 +3824,7 @@ def cmd_uninstall(args, report):
             refused += 1
             continue
         if not settings:
-            finish_ice(change, report, "uninstall")
+            finish_ice(change, report)
             continue
         if cleaned == settings:
             report.good(f"{pretty(settings_path)} (no DDL entries)")
@@ -3800,15 +3835,16 @@ def cmd_uninstall(args, report):
         else:
             write_json(settings_path, cleaned, report, backup=False)
             report.good(f"unmerge {pretty(settings_path)}")
-        finish_ice(change, report, "uninstall")
+        finish_ice(change, report)
     if all(getattr(args, key) for key in RUNTIMES) or not any(getattr(args, key) for key in RUNTIMES):
         updates.guard(ROOT, "uninstall", report)
         uninstall_kept_copy(report)
     uninstall_grant_store(report)
     report.info(f"not removed, in each project that used DDL: {LINES_OF_DDL} in its instruction file (CLAUDE.md, "
                 ".claude/CLAUDE.md or AGENTS.md), .ddl/, and what install --project copied there")
-    report.info(f"in each such project run {uninstall_command('--project')} DIR: it removes the copies and names what to "
-                "delete by hand (uninstall does not search for projects)")
+    chosen = [f"--{key}" for key in RUNTIMES if getattr(args, key)]
+    report.info(f"an agent goes on by itself: {uninstall_command(*chosen, '--project')} DIR in each such project removes the "
+                "copies and names what else goes (uninstall does not search for projects)")
     return 1 if refused else 0
 
 
@@ -3830,7 +3866,7 @@ def uninstall_grant_store(report):
             report.info(f"mandate store {pretty(store)} is not a plain directory; left in place")
         return
     if not is_empty_directory(store):
-        report.info(f"mandate store {pretty(store)} left in place (the mandates recorded there are not removed; delete it by hand)")
+        report.info(f"mandate store {pretty(store)} left in place (the mandates recorded there are not removed; an agent deletes it once you want them gone)")
         return
     if not report.dry_run:
         store.rmdir()

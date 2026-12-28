@@ -26,15 +26,16 @@ FACTS = {
                "Calls inside what you approved go on unasked. Codex may ask about others that leave its sandbox.")),
     "refuse": (("承認した範囲の外に出る", "A call goes outside what you approved"),
                ("ゲートが断り、次の手を示します。", "The gate refuses and names the next call."),
-               ("ゲートが断り、次の手を示します。`/hooks`でDDLのフックを信頼するまでは動きません。",
-                "The gate refuses and names the next call, but does not run until you trust DDL’s hooks in `/hooks`.")),
-    "keys": (("鍵と、知らない相手への通信", "Keys, and the way to strangers"),
-             ("macOSで、決まった場所にある鍵と`.env`を隠し、許した宛先のほかへの通信を断ります。LinuxとWSL2ではまだ検証していません。",
-              "On macOS it hides keys in their usual places and `.env` files, and refuses every address not allowed. Not yet "
-              "checked on Linux and WSL2."),
-             ("macOSで同じことをします。`.env`で隠れるのはホームと開いたプロジェクトの直下だけです。動いているほかのプログラムの環境変数は読めます。",
-              "The same on macOS. Of the `.env` files it hides those right under your home and the opened project, and a program "
-              "can read the environment variables of others that run.")),
+               ("ゲートが断り、次の手を示します。CodexがDDLのフックについて聞いたときに信頼を選ぶまでは動きません。",
+                "The gate refuses and names the next call, but does not run until you choose Trust when Codex asks about DDL’s "
+                "hooks.")),
+    "reach": (("エージェントがプログラムを動かす", "The agent runs a program"),
+              ("DDLは制限しません。`/sandbox`でClaude Codeのサンドボックスをオンにしないかぎり、プログラムはあなたの権限でファイルを読み書きし、どこへでもつながります。",
+               "DDL sets no limit. Unless you turn on Claude Code’s own sandbox with `/sandbox`, the program reads and writes "
+               "files with your rights and connects anywhere."),
+              ("DDLは制限しません。Codexがはじめから持つサンドボックスは、設定を変えないかぎり、書き込める場所を作業フォルダと一時フォルダに絞り、通信をオフにします。",
+               "DDL sets no limit. Unless you change its settings, the sandbox Codex comes with limits writing to the working "
+               "folder and temporary folders, and turns network access off.")),
     "check": (("長い検査を待つ", "A long check runs"),
               ("検査はバックグラウンドで動き、終わると会話が自分で続きを始めます。そのあいだも話せます。",
                "The check runs in the background, and the conversation goes on by itself when it ends. You can talk meanwhile."),
@@ -70,20 +71,23 @@ FACTS = {
               "Where the project sets DDL’s size for a summary, the Card’s state is handed over. How it summarizes cannot be told, so "
               "your words may not stay.")),
 }
-# How far a part of the mechanism is carried, with the state's icon and color on the page, and how that was checked.
-FAR = {"yes": (("動く", "Works"), "check_circle", "works"), "partly": (("違う形で動く", "Works another way"), "directions", "split")}
+# Whether a part of the mechanism runs on a host, with the mark's icon and color on the page, and how that was checked.
+# One rule for both hosts: what runs under a condition the sentence names, or in a way of its own, runs, and has the same
+# mark; only what runs on a host under no condition has the other one, which is grey and no warning.
+RUNS = {"yes": (("動く", "Works"), "check_circle", "works"), "no": (("動かない", "Does not run"), "do_not_disturb_on", "unmeasured")}
 CHECKED = {"walked": ("実物で実行", "run on the real host"), "probe": ("実物で試験", "tried on the real host"),
-           "part": ("一部だけ実物で確認", "partly checked on the real host"), "none": ("検証の記録なし", "no record of a check")}
+           "part": ("一部だけ実物で確認", "partly checked on the real host"), "none": ("検証の記録なし", "no record of a check"),
+           "no": ("検証の対象なし", "nothing to check")}
 # The parts of DDL's mechanism the benchmark page goes through: its name, the facts that say it, and for Claude Code and
-# for Codex how far it is carried and how that was checked.
+# for Codex whether it runs and how that was checked.
 SUPPORT = (
-    (("答えるまで待つ", "Waits for your answer"), ("ask",), ("yes", "probe"), ("partly", "part")),
+    (("答えるまで待つ", "Waits for your answer"), ("ask",), ("yes", "probe"), ("yes", "part")),
     (("承認した範囲を聞かずに進む", "Goes on unasked inside what you approved"), ("allow",), ("yes", "probe"), ("yes", "walked")),
-    (("範囲の外を断る", "Refuses what is outside it"), ("refuse",), ("yes", "walked"), ("partly", "part")),
-    (("鍵を隠し、知らない相手への通信を断る", "Hides keys and closes the way to strangers"), ("keys",), ("yes", "probe"), ("partly", "probe")),
-    (("会話が要約されても続ける", "Goes on after a summary"), ("long",), ("yes", "walked"), ("partly", "walked")),
-    (("自分でまた動き出す", "Starts again by itself"), ("wake", "night"), ("yes", "part"), ("partly", "part")),
-    (("長い検査のあいだも話せる", "Lets you talk during a long check"), ("check",), ("yes", "none"), ("partly", "none")),
+    (("範囲の外を断る", "Refuses what is outside it"), ("refuse",), ("yes", "walked"), ("yes", "part")),
+    (("会話が要約されても続ける", "Goes on after a summary"), ("long",), ("yes", "walked"), ("yes", "walked")),
+    (("自分でまた動き出す", "Starts again by itself"), ("wake",), ("yes", "part"), ("yes", "part")),
+    (("夜の作業と朝のブリーフを受け持つ", "Does the night’s work and the morning brief"), ("night",), ("yes", "none"), ("no", "no")),
+    (("長い検査のあいだも話せる", "Lets you talk during a long check"), ("check",), ("yes", "none"), ("yes", "none")),
 )
 HOSTS = ("Claude Code", "Codex")
 
@@ -100,8 +104,8 @@ def code(words):
 
 def page_table():
     """The benchmark page's table: a row for each part of the mechanism, a column for each host."""
-    def side(keys, place, far, checked):
-        name, picture, kind = FAR[far]
+    def side(keys, place, runs, checked):
+        name, picture, kind = RUNS[runs]
         words = [join.join(FACTS[key][place][at] for key in keys) for at, join in enumerate(("", " "))]
         return (f'<td><span class="state {kind}"><span class="icon" aria-hidden="true">{picture}</span>{both(name)}</span>'
                 f'<p>{both(map(code, words))}</p><span class="note">{both(CHECKED[checked])}</span></td>')

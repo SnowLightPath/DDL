@@ -41,7 +41,7 @@ Run Git in the shell tool's working directory for the intended repository, or na
 
 ## Formats
 
-- Input JSON keys: `language` (the principal's language for the report), `operations` (in execution order), each with `cwd` (the repository), `command` (the literal Git form) and, for a pinned commit, `pin`, for an edition's push, `project`; `queue: true` keeps a review for a break (Turn): pushes alone (a commit is refused), each naming its commit as `<sha>:refs/heads/<branch>`; `replaces: G-<id>` supersedes a queued one whose content changed. A queued review opens no pending state; a typed message closes its asked question, not the preparation: ask it again under its ID while unchanged.
+- Input JSON keys: `language` (the principal's language for the report), `operations` (in execution order), each with `cwd` (the repository), `command` (the literal Git form) and, for a pinned commit, `pin`, for an edition's push, `project`; `queue: true` keeps a review for the brief (Turn): pushes alone (a commit is refused), each naming its commit as `<sha>:refs/heads/<branch>`; `replaces: G-<id>` supersedes a queued one whose content changed. A queued review opens no pending state; a typed message closes its asked question, not the preparation: ask it again under its ID while unchanged.
 - Output JSON keys: `reviewId`, `report` (the report file), `nativeRequest` (the host's request, passed unchanged).
 - The review ID `G-<id>`: 16 hexadecimal characters.
 - The review directory `<state dir>/git-reviews/<id>/`: `report.md`, `review.json`, one `<n>.patch` per commit.

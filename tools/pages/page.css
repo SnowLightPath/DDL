@@ -71,7 +71,7 @@ html:not(.js) .icon { display: none; }
 .bgroup > button:last-child { border-top-right-radius: var(--dd-button-corner-rest); border-bottom-right-radius: var(--dd-button-corner-rest); }
 .bgroup > button[aria-pressed="true"] { border-radius: var(--dd-button-corner-rest); background: var(--md-sys-color-secondary); color: var(--md-sys-color-on-secondary); }
 @media (prefers-reduced-motion: no-preference) {
-  .btn, .bgroup > button, .chip, .num, .tile, .chapters a {
+  .btn, .bgroup > button, .chip, .num, .tile {
     transition: border-radius var(--dd-spring-fast-spatial-duration) var(--dd-spring-fast-spatial),
       background-color var(--dd-effects-default-duration) var(--dd-effects-default),
       color var(--dd-effects-default-duration) var(--dd-effects-default),
@@ -79,18 +79,6 @@ html:not(.js) .icon { display: none; }
   }
   .btn:active, .bgroup > button:active { border-radius: var(--dd-button-corner-pressed); }
 }
-
-/* The chapters of the page stay in reach below the bar */
-.chapters {
-  position: sticky; top: 0; z-index: 5;
-  background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 92%, transparent);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
-}
-.chapters ul { display: flex; flex-wrap: wrap; gap: 4px; max-width: 1280px; margin: 0 auto; padding: 8px; }
-.chapters a { display: inline-flex; align-items: center; height: var(--dd-button); padding: 0 16px; border-radius: var(--dd-button-corner-rest); text-decoration: none; color: var(--md-sys-color-on-surface-variant); }
-.chapters a[aria-current] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-.chap-btn { display: none; }
 
 /* Page: one reading column of prose, and wide figures that break out of it */
 main { max-width: 1280px; margin: 0 auto; padding: 0 24px 96px; }
@@ -166,7 +154,7 @@ html[lang="en"] .fig-title::before { content: "Figure " counter(fig) "\2002"; }
 .scroll > table th, .scroll > table td { text-align: start; vertical-align: top; padding: 12px; border-bottom: 1px solid var(--md-sys-color-outline-variant); word-break: auto-phrase; line-height: var(--md-sys-typescale-title-medium-line-height); }
 .scroll > table th { color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-label-large-size); font-weight: var(--md-sys-typescale-emphasized-label-large-weight); }
 .scroll > table td:first-child { font-weight: var(--md-sys-typescale-emphasized-body-medium-weight); }
-.scroll > table tbody tr:last-child > td { border-bottom: 0; }
+.scroll > table tbody tr:last-child > :is(td, th) { border-bottom: 0; }
 .scroll > table.even { table-layout: fixed; }
 .scroll > table.named td:first-child { white-space: nowrap; }
 .note { display: block; margin-top: 4px; color: var(--md-sys-color-on-surface-variant); font-size: var(--md-sys-typescale-body-small-size); line-height: var(--md-sys-typescale-label-large-line-height); font-weight: var(--md-sys-typescale-body-small-weight); letter-spacing: var(--md-sys-typescale-body-small-tracking); }
@@ -191,10 +179,6 @@ html[lang="en"] .note q { quotes: "“" "”"; }
 @media (max-width: 719px) {
   main { padding: 0 16px 64px; }
   .bgroup > button { padding: 0 12px; }
-  .js .chap-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 48px; padding: 0 16px; }
-  .js .chapters:not(.is-open) ul { display: none; }
-  .chapters ul { flex-direction: column; padding: 0 8px 8px; }
-  .chapters a { display: flex; }
   section { padding-top: 64px; }
   h1 { margin: 32px 0 16px; font-size: var(--md-sys-typescale-headline-large-size); line-height: var(--md-sys-typescale-headline-large-line-height); }
   h2 { font-size: var(--md-sys-typescale-headline-medium-size); line-height: var(--md-sys-typescale-headline-medium-line-height); }
