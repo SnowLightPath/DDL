@@ -9,6 +9,18 @@ Work goes on beside what waits for the principal's answer. On Claude a question 
 - then: one line that names the questions, why now, and `brief --ask` (as the principal comes for the first time in a day, their first words in a project with Cards bring it also when nothing is queued: the morning brief opens with them, and a Card may wait with no question prepared); at a turn end `decision: block` with it and a ledger line `{"kind": "ask-now", "why", "ids"}`, not again for the same questions until the principal comes back after a while. No notice is sent
 - tolerable: Codex tells the gate of no background command. What runs in the background for longer than 30 minutes with no wake set is taken for a server, so its conversation may ask while it runs. What waited with no question when the day began and could not be prepared then is named again by the next `brief --ask`, not by a line of its own. A conversation interrupted in the middle of a turn counts as working for the 30 minutes it stays live
 
+### an-approval-typed-with-no-question-brings-the-question
+- en: In every case where the principal types only the name of the option that approves a pull request in a conversation with no question on its screen, the gate says that it approves nothing and has the conversation put what waits on that screen at once, prepared or not.
+- when: the whole line is `Approve` or `承認する`, in any letter case; Claude or Codex alike
+- except: a child agent; a question stands on that screen (typed-answers.md); nothing is queued in a project without Cards or one that runs as Sonata
+- tolerable: "OK" and other words bring nothing: they answer whatever was said last. The conversation's own work waits while the question stands: the principal called for it
+- then: one added line; no answer is recorded, and the click still decides
+
+### a-question-that-cannot-be-written-is-said-in-words
+- en: In every case where a shell may not write DDL's records, `prepare-report` says so in words, with what to do instead, and never has the principal type an approval.
+- when: the write fails as not permitted, denied or on a read-only place
+- then: exit 2; in a linked work tree of Claude Code also the step that leaves an older sandbox
+
 ### what-is-printed-to-ask-can-be-asked-as-it-stands
 - en: In every case the questions `brief --ask` prints pass the gate as they are printed, and each waiting question it leaves out is named with the reason and who does what.
 - when: the waiting questions of every project on the list, in the brief's own order (what was said again first, the lower pull request before the one built on it) and within today's number of decisions, up to four at a time: on Claude in one request, on Codex one request each; of two questions of one pull request or Card the one at its present commit, then the one on a screen, then the later one
@@ -22,7 +34,7 @@ Work goes on beside what waits for the principal's answer. On Claude a question 
 
 ### a-pull-request-may-stand-on-any-open-one
 - en: In every case where a Card's branch has an open pull request of its own, another pull request may be built on it, however many stand below.
-- when: `gh pr create --base card/<n>-…` inside a mandate, and `gh pr reopen` of one built so
+- when: `gh pr create --base card/<n>-…` inside a mandate, `gh pr reopen` of one built so, and `gh pr edit <n> --base card/<n>-…` of one opened before the one below it
 - except: that branch has no open pull request, the default branch is not known here, or gh cannot list it: refused, saying so
 - then: they go in from the lowest up, each moved onto the default branch first, whatever was answered first
 
@@ -34,12 +46,26 @@ Work goes on beside what waits for the principal's answer. On Claude a question 
 | the principal is here; the conversation's own work still runs; a Watch | must not be held; the line after a while comes all the same | `test_a_conversation_with_work_left_never_asks_and_one_that_is_done_asks_for_all` |
 | the principal is here; the conversation's tests still run in the background, or a wake of its own is set; another conversation's tests run while the principal is away | must not be held; a server that has run for 31 minutes holds nothing back | `test_a_conversation_whose_own_work_goes_on_in_the_background_does_not_ask` |
 | a worker; a question of the conversation's own on the screen; today's number reached | nothing is said | `test_no_worker_and_no_conversation_with_its_own_question_open_is_told_to_ask` |
+| a pitch waits and no question stands; the principal types `承認する`, `approve`, `OK`, on Claude and on Codex | the first two bring the line, no answer recorded, also when a pull request waits with no question prepared; `OK` brings nothing | `test_an_approval_typed_with_no_question_on_the_screen_brings_the_question` |
+| the records' folder cannot be written | exit 2 with the words and the step, no system error | `test_a_conversation_that_may_not_write_the_records_is_told_what_to_do_instead` |
 | two pitches, the older one built on the other's branch, on Claude and on Codex | the lower one first; one request on Claude, two on Codex; the gate lets each on the screen | `test_what_waits_is_printed_as_it_is_asked_the_lower_one_first` |
 | merged on GitHub, in conflict, moved on, prepared on the other host, on another screen, seen and not chosen | not printed as a question, each named with its reason; the other host's is asked once prepared again here | `test_what_cannot_be_decided_now_is_named_and_not_asked` |
+| two conversations are handed the same questions seconds apart, on Claude and on Codex; the first one's window closes; the question is answered in the second | only the first to ask shows it, the other is told where and goes on; then the second may ask; a third may not, and is told where it was answered | `test_a_question_stands_on_one_screen_at_a_time_and_is_answered_once` |
+| several conversations ask the same question at the same moment, before any line of it stands in the ledger | one shows it, the others are told where | `test_two_conversations_that_ask_at_the_same_moment_show_one_question` |
+| the question was prepared again under another ID, by a conversation of either host | it is the same question: on one screen at a time, and once answered it waits no more under either ID | `test_a_question_asked_again_under_another_id_is_the_same_question` |
+| Codex took the question away half an hour after it was asked, and nothing was typed there | another conversation may ask it | `test_a_question_codex_took_away_holds_no_other_conversation` |
+| they say in one conversation that they leave, sleep or hand the work over; it or another ends its work, prints what waits, and asks a queued question, one of its own, or a plain one; then they speak in a third | the first is told that nothing is asked meanwhile; each ends quietly, gets no question to ask and is refused every one: a queued one stays in the queue and holds no work, any other is prepared so, and what waits for its answer waits on; the third is told of everything that waits | `test_once_they_say_they_leave_nothing_goes_on_a_screen_until_their_next_words` |
+| that line asks to see something first | the conversation it was said in may show it for ten minutes, and their click there is no return | `test_what_they_ask_to_see_before_they_go_is_shown_there_and_leaves_them_leaving` |
+| a question on Codex was left unanswered, and the next line says that they leave; an answer whose question speaks of leaving | it is to be queued, not offered again; only the answer's own words count | `test_a_question_left_unanswered_is_not_offered_again_to_one_who_leaves`, `test_the_question_of_an_answer_says_nothing_of_leaving` |
+| words like these about somebody else, as a name, in a quotation, as a question, or inside a long text | they stay: nothing changes. Which way this errs: heard where they stay, what waits is asked one line of theirs later; missed, a conversation stops at a question nobody looks at | `test_the_words_that_say_they_leave` |
+| a window that showed a question went without a word, and another conversation prepares the question again | that says nothing of the window: the question counts as shown there, and the refusal names the call to make when the principal says that the window is gone (`brief --ask --gone <id>`); after it the question is asked here, and nothing waits for the old window | `test_a_question_whose_window_is_gone_is_asked_where_the_principal_says_so` |
+| a conversation was refused a question because another screen shows it, or because it was answered or decided elsewhere | nothing waits for an answer here: its edits and calls pass and its turn ends as any other; once it asks for real, it waits as ever | `test_one_told_that_another_screen_shows_the_question_goes_on_with_its_work` |
+| another conversation puts a question on its screen just now, and is not done within the wait | nothing is shown here; it looks again at what waits | `test_two_that_cannot_be_told_apart_are_asked_one_after_the_other` |
 | an older pitch, one said again, a Card that asks a choice with no question; one decision left today | said again first; the Card is named, to be prepared; past the number: how many more; the first of all with no question yet takes the one decision left; the same number in another repository is another thing | `test_what_is_asked_and_in_which_order_is_what_the_brief_lists` |
 | a proposal whose Card's branch moved since; a question on the screen of a project with nothing queued | not printed, each named | `test_a_proposal_whose_card_branch_moved_since_is_not_asked`, `test_a_question_on_a_screen_of_a_project_with_nothing_queued_is_not_asked_twice` |
 | nothing is queued; the principal works on past the morning time; comes after an hour; comes again after another; or comes first to a project with no Cards (or one that runs as Sonata), and a minute later speaks in one with Cards | nothing; the line brings `brief --ask`; nothing; or nothing there and `brief --ask` in the second | `test_the_first_words_of_the_day_open_the_brief_though_no_question_is_prepared` |
 | #31 in conflict with main | its pitch is refused | `test_a_pull_request_in_conflict_with_main_is_not_pitched` |
+| #41, open on main, moves onto the branch of a pull request opened later; onto a card branch with none | moves; refused, saying so | `test_a_pull_request_moves_onto_the_default_branch_or_one_it_is_built_on` in the same class |
 | a third pull request on a branch whose pull request is itself built on another; four answered from the top down | opens; they go in from the lowest up | `test_a_pull_request_is_built_on_a_waiting_one_at_any_height`, `test_pull_requests_on_each_other_go_in_from_the_lowest_up_whatever_was_answered_first` |
 
 A fix never makes a conversation with work left ask, and never lets the last one end while something waits that no screen showed.

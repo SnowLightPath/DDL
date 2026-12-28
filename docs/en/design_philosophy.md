@@ -14,9 +14,108 @@ Five sentences make the loop:
 
 The principal is the person who says what experience they want, says what they notice in use, and decides. Agents propose and do not choose. The lead, the agent conversation that leads the work, gives the agreed experience a form. The lead sometimes shares independent items among workers, other agents that it starts.
 
-The first half of this guide explains what every project shares: the design, the loop and the protection (ICE). The second half explains how a project in daily use runs (Symphony). Where an idea has prior work, the text says what DDL shares with it and where it differs; the sources are listed at the end.
+This guide starts with the steps of making a first small thing. The first half after that explains what every project shares: the design, the loop and the protection (ICE). The second half explains how a project in daily use runs (Symphony). Where an idea has prior work, the text says what DDL shares with it and where it differs; the sources are listed at the end.
 
 For the theory behind it, examples and guidelines, see the [extended guide](./design_philosophy_extended.md). Read only what you need, when you need it. The same guide is a page to open in a browser: [`experience/guide.html`](https://snowlightpath.github.io/DDL/experience/guide.html#lang=en).
+
+## Make a First Small Thing
+
+This chapter goes in order from typing `/ddl` in an empty folder to having made one small thing, used it, had it put right and closed the work. The example is a page that shows what to bring on a day out.
+
+The samples of the screen come from a real run in this order. Where they are long, lines are left out. The wording changes a little each time.
+
+### Type /ddl
+
+[Once DDL is installed](../../README.md#install), make a new folder, open it in Claude Code or Codex, and type `/ddl`. In Codex it is `$ddl`, and the other words below that start with `/` start with `$` there too.
+
+The agent looks into the folder and then asks its first question. On the way, Claude Code or Codex may ask whether it may read or write a file. Look at what it asks, allow it, and the work goes on.
+
+### Choose One of Three
+
+```text
+Decision: Which do we start with?
+Recommendation: Aria, because this folder is empty and it is the lightest way to begin; you can move up later.
+[Aria / Sonata / Symphony]
+```
+
+The first time, choose Aria, which needs only a folder. One instruction file, which the agent reads at the start of a conversation, is put there, and you are asked: "Started as Aria. What experience do you want?"
+
+Type the name too, as in `/ddl aria`, and the choice of three is skipped. Starting from `/draft` in a folder with no design also gives you Aria.
+
+### Say What You Want
+
+Say in everyday words who does what, and what they would like to happen. You need not think about how it is built. In the example it was: "I want a page that shows what to bring on a day out. I pick where we are going, see the list, and take things off it as they go in the bag." What the agent heard comes back as sentences.
+
+> Here is what I heard:
+>
+> You open the page and pick where you are going.
+>
+> You see the list of what to bring for that place.
+>
+> As each thing goes in the bag, you take it off the list, so what is left is what still needs packing.
+
+What is missing is asked next. In the example it asked what happens when something is taken off by mistake, and when the page is closed halfway. Where you find it hard to decide, answer "up to you", and the agent proposes something.
+
+### Correct the Sentences by Speaking
+
+Read the sentences that came back and say what is not as you meant it. In the example it was: "No, do not take it off. It stays on the list and just gets a tick." The sentence that changes comes back, before and after.
+
+> One sentence changes, and nothing is built yet, so only the words move:
+>
+> Before: As each thing goes in the bag, you take it off the list, so what is left is what still needs packing.
+>
+> After: As each thing goes in the bag, you tick it. It stays on the list, in the same spot.
+
+### Save It With "Looks Good"
+
+When the sentences are there, the whole draft is shown, and you are asked whether to save it.
+
+```text
+Decision: Save this draft of the day-out packing page as the design?
+Consequence: Looks good writes it to design.md in this folder, including the things and details I chose; nothing is built yet.
+[Looks good / Revise]
+```
+
+Read all of it. What you left open is filled with the agent's proposals, and it says which those are, so look at them closely. Choose "Looks good" when it is what you want, or "Revise" and say what to change. "Looks good" saves the sentences in `design.md` in your folder.
+
+### Have It Built
+
+Say "build it", or type `/realize`. Before it starts, you are asked once about the plan.
+
+```text
+Decision: Build the day-out packing page as designed?
+Recommendation: Looks good, because one file you open in a browser gives you everything in the design, with nothing to install.
+[Looks good / Revise]
+```
+
+On "Looks good", the agent builds the page, runs it and checks it. In the example this took a little over a minute.
+
+### Open It and Use It
+
+When it is ready, you are told which file to open, what was checked and what was not.
+
+> Decision: Open index.html and use it: is it OK, or does something bother you?
+>
+> Consequence: OK closes this work; Say more keeps it open, and I fix what you tell me.
+
+Now use it as if you meant it. The page of the example has buttons for the beach, the mountains and the park, and pressing one shows the list of what to bring. Whether it is easy to read and to press shows only in use.
+
+### Say What Bothers You, and Close With "OK"
+
+Say what you noticed, as it comes. In the example it was: "The letters are small. I press with one hand while I pack, so make the list and the places to press bigger." The sentences in `design.md` and the page are put right together.
+
+> The page is bigger now; reload `index.html` to see it:
+>
+> List: the letters are a third larger (18 to 24 px) and the tick boxes half as large again. Each row is taller (52 to 72 px), and you can press anywhere on the row to tick it.
+
+You may also be given two choices, "OK" and "Say more". Choose "Say more" and speak, and it is put right the same way. When nothing bothers you any more, answer "OK", and the work is closed. If you notice something later, open the same folder and say it.
+
+### Start With Sonata or Symphony
+
+You speak, correct, have it built, use it and have it put right in the same order, whichever you choose. This is what each adds:
+
+- **Sonata**: A history of the changes is kept. The folder is managed with Git, a tool that keeps the history of changes, and your last "OK" makes what was built one entry in it. The files set up at the start are shown and recorded the same way.
+- **Symphony**: Several conversations run side by side, and the thing gets better every day. The sentences that change and the plan stand on a Card, a GitHub issue, and the building starts when you choose "Go". What was built becomes a pull request, and goes in when you answer "Approve". At the start you settle only the name of a private GitHub repository, a place that holds the files with their history. The default settings go into `design.md`, so even before anything is built you can open `/turn`, which fixes what you notice in use, and `/watch`, which looks at how the thing is used.
 
 ## Background: The Session Discontinuity Problem
 
@@ -158,9 +257,7 @@ The principal chooses, for each project, whether it runs as Aria, Sonata or Symp
 
 ### Start, Move, Remove
 
-Type `/ddl`, and it offers the three, sets up the instruction file and asks what experience is wanted. A name, as in `/ddl sonata`, skips the question of which one. For Symphony you settle only the name of a private GitHub repository: the default settings go into `design.md`, so `/turn` and `/watch` open at once, before there is any code. `/draft` in a folder with no design starts as Aria.
-
-Moving from Aria to Sonata, or from Sonata to Symphony, only adds what is needed. Sonata adds Git and the history file; Symphony adds GitHub, Cards, the Turn and the Watch; the design is not rewritten. DDL does not move a project by itself: when the work outgrows it, DDL says why in one line and suggests moving.
+How to start is in the chapter "Make a First Small Thing". Moving from Aria to Sonata, or from Sonata to Symphony, only adds what is needed. Sonata adds Git and the history file; Symphony adds GitHub, Cards, the Turn and the Watch; the design is not rewritten. DDL does not move a project by itself: when the work outgrows it, DDL says why in one line and suggests moving.
 
 When the mechanism weighs too much, type `/ddl aria` to go back to Aria, which uses the design alone. While a Card or pull request is open you cannot go back, so close those first. To take DDL out, ask for it: the agent runs `bash DDL/bin/uninstall.sh` and deletes the lines that start with `→ DDL-` or `→ Read the DDL protocol` from the project's instruction file. `design.md` stays, and the loop of writing, building, using and correcting goes on without any tool.
 

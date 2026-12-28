@@ -2,11 +2,11 @@
 
 ## Read when
 
-Read before a `/realize` plan or a Turn asks for its mandate, on first entry to the approved work and before its final report.
+Read before a `/realize` plan or a Turn asks for its mandate, on first entry to the work and before its final report.
 
 ## Syntax
 
-The block the gate writes into the plan's report:
+The gate's block in the plan's report:
 
 ```
 Scope: <path globs>; commands <classes | none>; machines <names | none>; handed over <data | none>
@@ -20,11 +20,11 @@ Expiry: <timestamp>
 |---|---|---|
 | Scope | mandate | Path globs the work may edit (1–32, relative, no `..`); at most 8 each of command classes, machines and data handed over; with a resource table ([Flow](flow.md) Formats), its `compute` resources (services too) and data kinds each takes, no machine while it is invalid |
 | Budget | mandate | Fix attempts per failing check (0–10), an instruction; minutes (1–10080), shown only, from records itemized in `basis`, or none |
-| Expiry | mandate | A timestamp with its UTC offset, still ahead at preparation |
+| Expiry | mandate | A future timestamp with its UTC offset |
 | Kind | item | What the item does (Formats) |
-| Owner files | item | The files the item writes |
-| Dependencies | item | The items that end before it starts |
-| Status | item | Where the item stands (Formats) |
+| Owner files | item | Files the item writes |
+| Dependencies | item | Items that end before it starts |
+| Status | item | Its state (Formats) |
 
 ## Operation
 
@@ -35,7 +35,7 @@ A Run is one approved plan's or Turn's work, held as items in a ledger; its mand
    - Mandates form a union until expiry; each reaches only the asking conversation, its Run's members (the runner's workers too) or, with no Run, later leads of a Turn whose lead asked it, and their workers.
    - With a readable conversation record, an active mandate authorizes what the gate allows: a read anywhere; in its project (by directory, edit targets, first `cd`/`git -C`), an edit whose every target matches a path glob, or a shell command of reads, `cd` inside the root and its classes (Formats).
    - No glob covers a protected file: one of Git, CI, the ledger, an agent, an editor or direnv, an instruction file outside a Card's work tree (its `→ DDL-PROTOCOL` line kept), the notebook or its history (a Turn's lead aside: Turn). The gate leaves it, a deletion, a sandbox escape and anything unclassified to the host.
-   - The gate denies an edit, class or machine outside every active mandate (widening one is an exit: ask for a revised plan); no mandate covers an exit (Git review), a resource carrying `confirm` (Flow) or a call passing `--confirmed`.
+   - The gate denies an edit, class or machine outside every active mandate (widening one is an exit: ask for a revised plan); no mandate covers an exit (Git review), a resource carrying `confirm` without `points` (Flow) or a call passing `--confirmed`.
 2. **Start:** On first entry to the approved work, start the plan's Run from its report ID (the gate's `run-start`); its items come only from the approved plan (a Turn's: Cards, added later, Turn); ask for a revised plan (step 1) before an `outside` item (Formats) starts. A plan naming a Run whose lead stopped (closed or idle 30 minutes) carries its unfinished items on (`takeover`); a lead at work gets mail instead. Each session on it joins with the gate's `run-join`; only its lead asks the principal, records and sends: the gate denies these to the other members, who mail them to it.
    - After a proposal's Go, start from its report ID, as its lead.
    - A conversation joins one open Run per project. A member leaves by `run-leave`, or once the principal types `/realize`, `/draft`, `/turn` or `/watch` there (unless it holds an unfinished item's Card); mailing the lead needs no joining.
@@ -45,7 +45,7 @@ A Run is one approved plan's or Turn's work, held as items in a ledger; its mand
 
 ## Formats
 
-- Input keys of the preparation: `grant`, an object with exactly `paths`, `commands`, `machines`, `handover` (the scope), `budget` (`fixAttempts`, optional `minutes` with `basis`) and `expires`; `confirm` (Flow Formats). With either, its question takes one selection, the approving option first.
+- Input keys of the preparation: `grant`, an object with exactly `paths`, `commands`, `machines`, `handover` (the scope), `budget` (`fixAttempts`, optional `minutes` with `basis`, `points` `{<machine>: <most>}`) and `expires`; `confirm` (Flow Formats). With either, its question takes one selection, approving first.
 - Mandate labels: `Scope:`, `Budget:`, `Expiry:`; Japanese `範囲`, `予算`, `期限`.
 - Command classes, literal words and harmless redirects (`<p>`, tests, packages inside the root, other paths also in the temporary directory; only the options listed, a script any arguments; no word naming a protected file):
   - `build`: `python3 <p>/build.py`; `make` or `make all|build`; `npm run build`; `cargo build`; `go build`.
@@ -61,11 +61,11 @@ A Run is one approved plan's or Turn's work, held as items in a ledger; its mand
 - Ledger: `.ddl/events.jsonl` (one event per line; `run-item` adds `item`, its kind as `itemKind`; `keep` adds `kept`) and `.ddl/runs/<run id>/run.json` in the main work tree, notes `notes/` and `keep`'s logs `out/` beside it or, without a Run, `.ddl/out/`.
 - Members, lead and cursors in `peers.json` beside `run.json`; `run-join` prints a one-time `bind` nonce (kept hashed) that binds the calling session, rejoining takes `--bind <nonce>`.
 - Start input, one JSON object: `report` (the plan's report ID) and `items`, each with `id`, `kind` and, if any, `files` (owner files), `after` (dependencies), `card` (a restart finds the Run by it) and `serves` (its Experience sentences, word for word), optionally `slots` (`think`, `run`; 5 and 0), `turn: true` (Turn; `items` may be empty) and `takeover` (1–4 Run IDs; adds `takenOver`); the gate prints `run` (the Run ID), `path`, `join` (the lead's `run-join`), `outside`, `[{"item", "files"}]`, owner files no active mandate covers, and `unserved`, `write` and `verify` items without `serves`. Kinds `write`, `verify`, `explore` (thinking slots), `compute` (run slots), `close` (the lead's commits and push); statuses `ready`, `running`, `done`, `failed`, `dropped`.
-- Count lines, copied as printed (in its plan report's language; `--language` overrides), in order: `Questions` (`質問`: approved, revised, timed out; `open <n>` (`未回答`) when nonzero; then plan, confirm, Git, other, unknown), for a Run `Records` (`記録`: commits, those in the mandate, push reviews), `Waiting` (`待ち`: the principal's minutes to an answer), `Denials` (`拒否`: the gate's, not the host's), `Mandate` (`委任`: report ID, expiry, validity, or `none`); `未計測` for `not measured` (step 4). Then, for a Run, `Flow` (`稼働`): per slot kind, running time over capacity × wall time, ready items; `Context` (`コンテキスト`): the lead's input per request and compactions, the workers' count and input; `Traffic` (`やりとり`): output, its part in the conversation, replies over the limit, rereads; `Cost` (`費用`): dollars, lead and workers; `Workers` (`ワーカー`), if any: count and dollars by role, model, effort; `Mail` (`メッセージ`): sent, delivered, unread, per kind; `Questions waiting: <n>` (`未回答の質問<n>件`), one a line, most held first: `[provisional]`, `[waiting]` or `[exit]`, decision, held items.
+- Count lines, copied as printed (in its plan report's language; `--language` overrides), in order: `Questions` (`質問`: approved, revised, timed out; `open <n>` (`未回答`) when nonzero; then plan, confirm, Git, other, unknown), for a Run `Records` (`記録`: commits, those in the mandate, push reviews), `Points` (`ポイント`: used), `Waiting` (`待ち`: the principal's minutes to an answer), `Denials` (`拒否`: the gate's, not the host's), `Mandate` (`委任`: report ID, expiry, validity, or `none`); `未計測` for `not measured`. Then, for a Run, `Flow` (`稼働`): per slot kind, running time over capacity × wall time, ready items; `Context` (`コンテキスト`): the lead's input per request and compactions, the workers' count and input; `Traffic` (`やりとり`): output, its part in the conversation, replies over the limit, rereads; `Cost` (`費用`): dollars, lead and workers; `Workers` (`ワーカー`), if any: count and dollars by role, model, effort; `Mail` (`メッセージ`): sent, delivered, unread, per kind; `Questions waiting: <n>` (`未回答の質問<n>件`), one a line, most held first: `[provisional]`, `[waiting]` or `[exit]`, decision, held items.
 
 ## Example
 
-A mandate and a final report's count lines:
+A mandate and count lines:
 
 ```
 Scope: skills/**; commands build, test, check; machines none; handed over none
@@ -92,4 +92,4 @@ Mandate: R-3f9c0a7d1e2b4c68 (expires Wed 2026-12-23 00:00 +09:00, in 2 d 3 h, va
 
 ## Implementation
 
-The host's implementation: [{Host}](../hosts#run), folded in below once installed. Coverage for both hosts: the gate writes only in a DDL project, and a failed record changes no decision. It denies other recognized ledger writes in any letter case the file system ignores. It reads a Validation line word by word, not a command the line builds from data (input to `xargs`; code in `python3 -c`, `awk` or `perl -e`): that still reads as a check, the principal's approved text, whose changes pass a Git review.
+The host's implementation: [{Host}](../hosts#run), folded in below once installed. Both hosts: the gate writes only in a DDL project, and a failed record changes no decision. It denies other recognized ledger writes in any letter case the file system ignores. It reads a Validation line word by word, not a command the line builds from data (input to `xargs`; code in `python3 -c`, `awk` or `perl -e`): that still reads as a check, the principal's approved text, whose changes pass a Git review.

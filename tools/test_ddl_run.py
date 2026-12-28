@@ -95,9 +95,16 @@ git_answers.keep()
 
 def setUpModule():
     """A shell script starts a job in its background (`&`) with SIGINT ignored, and what the job starts inherits that: no
-    interrupt that a test sends would then stop anything. So the suite takes interrupts, however it was started."""
+    interrupt that a test sends would then stop anything. So the suite takes interrupts, however it was started. What a
+    test keeps for the person, the company sign-in's record among it, goes to a place of the suite's own: a conversation
+    reads the person's own record while the tests run."""
     if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:
         signal.signal(signal.SIGINT, signal.default_int_handler)
+    own = tempfile.TemporaryDirectory(prefix="ddl-run-tests-")
+    unittest.addModuleCleanup(own.cleanup)
+    kept = mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": os.path.join(own.name, "grants")})
+    kept.start()
+    unittest.addModuleCleanup(kept.stop)
 
 
 def launcher():
@@ -5471,7 +5478,7 @@ class RemoteTest(ResourceTest):
         self.assertEqual(self.git("ls-tree", "-r", "--name-only", commit).splitlines(), ["a.txt"])
         self.assertEqual(self.git("show", commit + ":a.txt"), "changed")
         self.assertIsInstance(result.pop("seconds"), float)
-        self.assertRegex(result.pop("dir"), r"^~/\.ddl-runs/{}/I1-\d{{8}}T\d{{6}}\.\d{{3}}Z$".format(RUN_ID))
+        self.assertRegex(result.pop("dir"), r"^~/\.ddl-runs/{}/I1-\d{{8}}T\d{{6}}\.\d{{3}}Z-[0-9a-f]{{4}}$".format(RUN_ID))
         said = ["out-line", "err-line", commit, "1", "a.txt", "probe: Homebrew is on PATH"]
         self.assertEqual(self.whole(result), said)
         # The whole output is saved as `keep` saves one, under the Run and its item, and the event names the machine.
@@ -5580,7 +5587,8 @@ class RemoteTest(ResourceTest):
         self.assertEqual(result["exit"], 0)
 
     def test_the_mark_reaches_no_other_program(self):
-        for body in (ddl_run.MEASURE_BODY, ddl_run.PREPARE_BODY, ddl_run.CLEANUP_BODY, ddl_run.RUN_BODY):
+        for body in (ddl_run.MEASURE_BODY, ddl_run.PREPARE_BODY, ddl_run.CLEANUP_BODY, ddl_run.RUN_BODY,
+                     ddl_run.QSUB_BODY, ddl_run.COUNT_BODY):
             self.assertNotIn("$mark", body)  # only `say`, a bash function, prints it
         script = ddl_run.remote_script("@@ddl-00", (), ddl_run.RUN_BODY)
         self.assertEqual(script.count("$mark"), 1)
@@ -6321,6 +6329,459 @@ class RunFixture(ResourceTest):
         code, stdout, stderr = self.call("snapshot", "--run", run, "--item", "before")
         self.assertEqual((code, stderr), (0, ""))
         return run, json.loads(stdout)["ref"]
+
+
+# A cluster whose queues have rates: `farm` asks each run as well, `plain` does not.
+FARM_TABLE = """[farm]
+roles   = ["compute"]
+reach   = "ssh:box-alias"
+data    = ["code"]
+confirm = "each run"
+rates   = ["big=16", "small=1.5"]
+"""
+# Its queue: `qsub` keeps the words, the input and the PATH of each call and gives the next number, or fails while the file
+# `full` is there; `qstat -xf` tells of a job what the file named after it holds, else that it runs, and not of a `gone` one.
+FARM_QSUB = r"""#!/bin/bash
+place='{0}'
+if [ "$1" = --version ]; then echo 'version = 1'; exit 0; fi
+until mkdir "$place/turn" 2>/dev/null; do sleep 0.05; done
+number=$(( $(cat "$place/number" 2>/dev/null || echo 0) + 1 ))
+echo "$number" > "$place/number"
+rmdir "$place/turn"
+if [ -e "$place/full" ]; then echo "qsub: would exceed the queue's limit" >&2; exit 38; fi
+printf '%s\n' "$*" > "$place/words.$number"
+cat > "$place/input.$number"
+env > "$place/env.$number"
+if [ -e "$place/silent" ]; then exit 0; fi
+echo "$number.pbs1"
+"""
+FARM_QSTAT = r"""#!/bin/bash
+place='{0}'
+echo "$*" >> "$place/asked"
+if [ "$1" != -xf ]; then exit 2; fi
+shift
+for job in "$@"; do
+  if [ -e "$place/gone.$job" ]; then echo "qstat: Unknown Job Id $job" >&2; continue; fi
+  printf 'Job Id: %s\n    Job_Name = job.sh\n' "$job"
+  if [ -e "$place/ended.$job" ]; then cat "$place/ended.$job"; else printf '    job_state = R\n'; fi
+  printf '    Variable_List = PBS_O_HOME=/home/x,\n\tPBS_O_PATH=/bin\n\n'
+done
+"""
+
+
+class PointsTest(RunFixture):
+    """The points of the jobs a remote command puts in: a mandate names the most a machine's jobs may take, the machine
+    itself counts each job before its queue gets it, and one past the limit does not go in."""
+
+    def setUp(self):
+        super().setUp()
+        for name in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"):  # of whoever runs the tests
+            self.env.pop(name, None)
+        self.table(FARM_TABLE)
+        self.queue = self.tmp / "queue"
+        self.queue.mkdir()
+        self.write(self.tmp / "machine" / "qsub", FARM_QSUB.replace("{0}", str(self.queue)))
+        self.write(self.tmp / "machine" / "qstat", FARM_QSTAT.replace("{0}", str(self.queue)))
+        patience = mock.patch.object(ddl_run, "POINTS_PATIENCE", 1)
+        patience.start()
+        self.addCleanup(patience.stop)
+
+    def mandate(self, points, ident=GRANT_ID, approved="2026-11-24T00:00:00Z", expires=None, **fields):
+        """A mandate for `farm`, with `points` as its limit there (None: it names none)."""
+        self.grant(["farm"], ident=ident, **({"expires": expires} if expires else {}))
+        path = self.grants / self.project_key()[1] / "grants" / (ident + ".json")
+        record = json.loads(path.read_text())
+        if points is not None:
+            record["grant"]["budget"]["points"] = {"farm": points}
+        path.write_text(json.dumps(dict(record, approvedAt=approved, **fields)))
+        return ident
+
+    def farm(self, script, *options, code=0, machine="farm", **env):
+        return self.answer("remote", machine, *options, "--", "bash", "-c", script, code=code, **env)
+
+    def went_in(self):
+        """The words of each job the queue got, in order."""
+        return [path.read_text().rstrip("\n") for path in sorted(self.queue.glob("words.*"), key=lambda path: int(
+            path.name.partition(".")[2]))]
+
+    def counters(self):
+        return sorted((self.remote_home / ".ddl-runs" / "points").glob("*"))
+
+    def said(self, result):
+        return "\n".join(result["output"])
+
+    def ended(self, job, *lines):
+        (self.queue / ("ended." + job)).write_text("".join("    {}\n".format(line) for line in lines))
+
+    def front(self, limit=100000, mode="limit"):
+        """The counting `qsub` alone, as a command on the machine finds it: a function that runs it with some words and
+        gives (exit status, what it said, the count's row of the job or None)."""
+        budget = {"limit": limit, "id": "alone"}
+        place = self.tmp / "front"
+        place.mkdir()
+        values = dict(ddl_run.points_values(budget, "farm", {"big": 16000, "small": 1500}, {}, mode, "call"))
+        counter = self.tmp / "count"
+        (place / "count.sh").write_text(values["count_body"])
+        (place / "known").write_text("")
+        (place / "settings").write_text("counter={}\n{}\n".format(counter, values["settings"]))
+        self.write(place / "qsub", "#!/bin/bash\nddl_here={}\n{}\n".format(place, values["queue_body"]))
+
+        def typed(*words, script="", env=None):
+            if counter.exists():
+                counter.unlink()
+            proc = subprocess.run([str(place / "qsub"), *words], input=script.encode(), capture_output=True, timeout=60, cwd=str(
+                self.tmp), env=dict({"PATH": "{}:{}".format(place, self.machine_path), "HOME": str(self.home)}, **env or {}))
+            rows = counter.read_text().splitlines() if counter.exists() else []
+            return proc.returncode, proc.stderr.decode(), rows[0].split() if rows else None
+        return typed
+
+    def test_a_job_within_the_limit_goes_in_unasked_from_inside_a_script(self):
+        self.mandate(60)
+        self.commit_files({"job.sh": "#!/bin/bash\n#PBS -q big\n#PBS -l select=1\n#PBS -l walltime=2:00:00\nhostname\n",
+                           "put.sh": "set -e\ncd \"$(dirname \"$0\")\"\nqsub -N one job.sh\n"})
+        result = self.answer("remote", "farm", "--", "bash", "put.sh")
+        self.assertEqual((self.went_in(), result["grant"], result["exit"]), (["-N one job.sh"], GRANT_ID, 0))
+        self.assertIn("1.pbs1", result["output"])
+        self.assertEqual(result["points"], {"limit": 60, "used": 32, "jobs": [
+            {"job": "1.pbs1", "queue": "big", "nodes": 1, "tasks": 1, "seconds": 7200, "most": 32, "used": 32}]})
+        event = self.events("points")
+        self.assertEqual([{key: row.get(key) for key in ("machine", "run", "grant", "job", "queue", "nodes", "seconds", "most",
+                                                         "used")} for row in event],
+                         [{"machine": "farm", "run": None, "grant": GRANT_ID, "job": "1.pbs1", "queue": "big", "nodes": 1,
+                           "seconds": 7200, "most": 32, "used": 32}])
+        self.assertEqual(self.events("remote")[-1]["jobs"], ["1.pbs1"])  # so `qdel` still knows whose it is
+        self.assertEqual([path.stat().st_mode & 0o777 for path in self.counters()], [0o600])
+        self.assertEqual(self.counters()[0].parent.stat().st_mode & 0o777, 0o700)
+        self.assertEqual([path.name for path in (self.remote_home / ".ddl-runs").iterdir()], ["points"])
+        told = (self.queue / "env.1").read_text()
+        self.assertNotIn("/queue:", next(line for line in told.splitlines() if line.startswith("PATH=")))
+        self.assertRegex(told, r"(?m)^PATH=.*/jobs$")
+        self.assertNotIn("ddl_", told)
+
+    def commit_files(self, files):
+        for name, text in files.items():
+            (self.project / name).write_text(text)
+        self.git("add", "-A")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgSign=false",
+                 "commit", "-q", "-m", "more")
+
+    JOB = "echo hostname | qsub -q big -l select=1,walltime=2:00:00"  # 32 points
+
+    def test_a_job_that_would_pass_the_limit_does_not_go_in_and_the_answer_says_what_is_missing(self):
+        self.mandate(60)
+        self.farm(self.JOB)
+        result = self.farm(self.JOB + "; echo status $?")
+        self.assertEqual(len(self.went_in()), 1)
+        said = "DDL: not put in: this job needs up to 32 points, and 32 of the 60 for farm are used."
+        self.assertIn(said, result["output"])
+        self.assertIn("status 3", result["output"])
+        points = result["points"]
+        self.assertEqual((points["limit"], points["used"], points["needed"], points["jobs"]), (60, 32, 32, []))
+        self.assertEqual(points["refused"], [{"needed": 32, "why": said[len("DDL: not put in: "):]}])
+        self.assertIn("Ask the principal once for a higher limit", points["next"])
+        self.assertIn("budget.points names farm", points["next"])
+        self.assertEqual(len(self.events("points")), 1)
+        self.farm("echo hostname | qsub -q small -l select=1,walltime=2:00:00")  # a smaller one still fits
+        self.assertEqual(len(self.went_in()), 2)
+        self.assertEqual(self.farm("true")["points"], {"limit": 60, "used": 35, "jobs": []})
+
+    def test_calls_at_once_do_not_pass_the_limit_together(self):
+        self.mandate(100)
+        result = self.farm("for n in 1 2 3 4 5 6; do ({}) & done; wait".format(self.JOB))
+        self.assertEqual((len(self.went_in()), result["points"]["used"]), (3, 96))
+        self.assertEqual((len(result["points"]["jobs"]), len(result["points"]["refused"])), (3, 3))
+        self.mandate(100, ident="R-00000000000000a2", approved="2026-11-25T00:00:00Z")
+        calls = [self.spawn("remote", "farm", "--", "bash", "-c", self.JOB + " & " + self.JOB + " & wait") for _ in range(2)]
+        for call in calls:
+            out, err = call.communicate(timeout=120)
+            self.assertEqual((call.returncode, err), (0, ""), out)
+        self.assertEqual(len(self.went_in()), 6)  # two whole `remote`s of one budget
+
+    def test_the_words_and_the_lines_of_the_script_are_counted_as_the_queue_reads_them(self):
+        typed = self.front()
+        hour = "-l", "walltime=1:00:00"
+        cases = (
+            (("-q", "big", *hour), "", 16000),  # no select: one node
+            (("-qbig", "-lselect=2:ncpus=4+3,walltime=30:00"), "", 40000),
+            (("-q", "big", "-l", "select=ncpus=4:mem=1gb+2:ngpus=1", "-l", "WALLTIME=3600"), "", 48000),
+            (("-q", "small@pbs1", *hour, "-J", "1-10:3%2"), "", 6000),
+            (("-q", "small", "-l", "walltime=1"), "", 1),  # rounded up to a thousandth
+            (("-Vq", "big", "-p", "-5", *hour, "-W", "block=true", "-o", "x -q none"), "", 16000),
+            ((), "#!/bin/sh\n\n# a note\n#PBS -q big -N 'two words'\n  #PBS -l walltime=02:00:00,select=2\r\n:\n#PBS -J 0-1\n"
+                 "hostname\n#PBS -l select=50\n", 128000),
+            (("-q", "small", *hour), "#PBS -q big\n#PBS -l select=4:ncpus=1 -l walltime=0:30:00\n", 64000),  # the larger each
+            (("-q", "big", *hour, "--", "/bin/hostname", "-q", "none"), "", 16000),
+            (("-I", "-q", "big", *hour), "", 16000),
+        )
+        for words, script, most in cases:
+            with self.subTest(words=words, script=script):
+                code, said, row = typed(*words, script=script)
+                self.assertEqual((code, said, row and int(row[1])), (0, "", most))
+                self.assertEqual((self.queue / self.last("words")).read_text(), " ".join(words) + "\n")
+                self.assertEqual((self.queue / self.last("input")).read_bytes(), script.encode())
+        (self.tmp / "a job.sh").write_text("#PBS -l walltime=1:00:00\ntrue\n")
+        self.assertEqual(typed("a job.sh", "-q", "big")[2][1], "16000")
+        self.assertEqual(typed("--version"), (0, "", None))
+
+    def last(self, name):
+        return "{}.{}".format(name, (self.queue / "number").read_text().strip())
+
+    def test_a_job_that_cannot_be_counted_does_not_go_in_and_says_why(self):
+        typed = self.front()
+        whole = "-q", "big", "-l", "walltime=1:00:00"
+        cases = (
+            (("-q", "big"), "", "it names no walltime"), (("-l", "walltime=10"), "", "it names no queue"),
+            (("-q", "none", "-l", "walltime=10"), "", "its queue none has no rate for farm"),
+            ((*whole, "-p", "1"), "", "a priority above 0"), (whole, "#PBS -p +10\n", "a priority above 0"),
+            ((*whole, "-z"), "", "its -z keeps"), ((*whole, "-Q"), "", "the option -Q"),
+            ((*whole, "--new"), "", "two dashes"), ((*whole, "-J", "5"), "", "its -J"), ((*whole, "-J", "5-1"), "", "its -J"),
+            ((*whole, "-l", "nodes=2"), "", "it asks for nodes"), ((*whole, "-l", "select=0"), "", "no node"),
+            ((*whole, "-l", "select=2x"), "", "its select"), (("-q", "big", "-l", "walltime=1h"), "", "its walltime"),
+            (("-q", "big", "-l", "walltime=0"), "", "its walltime is 0"), ((*whole, "-l", "select='2'"), "", "quotes"),
+            ((*whole, "-C", "#X"), "", "its -C"), ((*whole, "one.sh", "two.sh"), "", "more than one script"),
+            ((*whole, "no such.sh"), "", "its script cannot be read"), ((*whole, "-l"), "", "its -l has no value"),
+            (whole, "#PBS -l \\\n#PBS select=9\n", "a #PBS line"), (whole, "#PBS -N 'x\n", "a #PBS line"),
+        )
+        for words, script, why in cases:
+            with self.subTest(words=words, script=script):
+                code, said, row = typed(*words, script=script)
+                self.assertEqual((code, row), (3, None), said)
+                self.assertRegex(said, r"\ADDL: not put in: its points cannot be counted: [^\n]*\n\Z")
+                self.assertIn(why, said)
+        self.assertEqual(typed(*whole, env={"PBS_DPREFIX": "#X"})[0], 3)
+        self.assertEqual(self.went_in(), [])
+        self.mandate(60)
+        points = self.farm("echo true | qsub -q big || true")["points"]
+        self.assertEqual((points["used"], "needed" in points), (0, False))
+        self.assertIn("Change the job so that its points can be counted", points["next"])
+
+    def test_a_job_the_queue_refuses_takes_nothing_and_one_without_a_number_stays_at_its_most(self):
+        self.mandate(60)
+        (self.queue / "full").write_text("")
+        result = self.farm(self.JOB, code=1)
+        self.assertEqual((result["exit"], result["points"]["used"] if "points" in result else 0), (38, 0))
+        self.assertEqual(self.events("points"), [])
+        (self.queue / "full").unlink()
+        (self.queue / "silent").write_text("")
+        points = self.farm(self.JOB)["points"]
+        self.assertEqual((points["used"], points["jobs"][0]["job"][0]), (32, "?"))
+
+    def test_finished_jobs_count_what_they_took(self):
+        self.mandate(60)
+        self.farm(self.JOB)  # 1: ran a quarter of its time
+        self.ended("1.pbs1", "job_state = F", "resources_used.walltime = 00:30:00", "stime = Mon Dec 28 01:00:00 2026",
+                   "run_count = 1")
+        result = self.farm(self.JOB)
+        self.assertEqual((result["points"]["used"], len(self.went_in())), (40, 2))
+        corrected = [event for event in self.events("points") if event.get("corrected")]
+        self.assertEqual([(event["job"], event["most"], event["used"]) for event in corrected], [("1.pbs1", 32, 8)])
+        self.farm("true")
+        self.assertEqual(len(self.events("points")), 3)  # said once each
+        # What the queue leaves unsure stays at its most: one that ran twice, one it does not know, an unread time.
+        for lines, used in ((("job_state = F", "resources_used.walltime = 00:01:00", "run_count = 2"), 40),
+                            (("job_state = F", "exec_host = n1/0"), 40), (("job_state = R",
+                                                                          "resources_used.walltime = 00:01:00"), 40),
+                            (("job_state = F", "resources_used.walltime = 00:00:00", "stime = Mon"), 8.008)):
+            with self.subTest(lines=lines):
+                self.ended("2.pbs1", *lines)
+                self.assertEqual(self.farm("true")["points"]["used"], used)
+        self.farm(self.JOB)
+        self.ended("3.pbs1", "job_state = F")  # deleted before it began
+        self.assertEqual(self.farm("true")["points"]["used"], 8.008)
+
+    def test_finished_jobs_make_room_before_a_job_is_kept_out(self):
+        self.mandate(40)
+        self.farm(self.JOB)
+        self.ended("1.pbs1", "job_state = F", "resources_used.walltime = 00:15:00", "stime = Mon")
+        result = self.farm(self.JOB)
+        self.assertEqual((len(self.went_in()), result["points"]["used"]), (2, 36))
+
+    def test_a_raised_limit_keeps_what_the_run_used(self):
+        run = self.start_run([{"id": "I1", "kind": "compute"}])
+        plan = self.run_record(run)["report"]
+        self.mandate(40, ident=plan)
+        self.farm(self.JOB, "--run", run)
+        self.assertEqual(self.farm(self.JOB, "--run", run, code=1)["points"]["needed"], 32)
+        self.assertEqual(self.farm("true")["points"]["used"], 32)  # the mandate's Run, though no `--run` names it
+        self.mandate(70, ident="R-00000000000000b2", approved="2026-11-25T00:00:00Z")
+        result = self.farm(self.JOB, "--run", run)
+        self.assertEqual((result["points"]["limit"], result["points"]["used"]), (70, 64))
+        for path in self.counters():  # a lost file: the ledger still holds the count
+            path.unlink()
+        again = self.farm(self.JOB, "--run", run, code=1)["points"]
+        self.assertEqual((again["used"], again["needed"]), (64, 32))
+        self.assertEqual({event["run"] for event in self.events("points")}, {run})
+        other = self.mandate(40, ident="R-00000000000000b3", approved="2026-11-26T00:00:00Z")
+        self.assertEqual(self.farm(self.JOB)["points"]["used"], 32)  # another mandate, without a Run, counts alone
+        self.assertEqual(self.events("points")[-1]["grant"], other)
+        (self.grants / self.project_key()[1] / "grants" / (other + ".json")).unlink()
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, None, None, "takeover", run="N-00000000000f", **{"from": run})
+        self.assertEqual(self.farm("true", "--run", "N-00000000000f")["points"]["used"], 64)
+        with mock.patch.dict(os.environ, self.env, clear=True):  # what the one that took over used counts for both
+            ddl_gate_core.ledger_event(self.root, None, None, "points", machine="farm", run="N-00000000000f", job="9.pbs1",
+                                       most=3, used=3)
+        self.assertEqual(self.farm("true", "--run", run)["points"]["used"], 67)
+
+    def test_a_raised_limit_is_one_count_whether_a_call_names_the_run_or_not(self):
+        self.one_count(CLAUDE_CODE_SESSION_ID="S")
+
+    def test_a_raised_limit_is_one_count_where_nobody_knows_the_conversation(self):
+        self.one_count()
+
+    def one_count(self, **env):
+        run = self.start_run([{"id": "I1", "kind": "compute"}])
+        self.mandate(40, ident=self.run_record(run)["report"], session="S")
+        self.farm(self.JOB, "--run", run)
+        self.mandate(70, ident="R-00000000000000b2", approved="2026-11-25T00:00:00Z", session="S")
+        self.assertIn("Points: farm 32 of 40", self.report(run))  # not yet known to be this Run's
+        led = []
+        with mock.patch.object(ddl_gate_core, "leads_run", side_effect=lambda root, one, *who: led.append(who) or one == run):
+            points = self.farm(self.JOB, **env)["points"]
+        self.assertEqual((points["limit"], points["used"], set(led)), (70, 64, {("claude", "S")}))
+        self.assertIn("Points: farm 64 of 70", self.report(run))
+        for named in ((), ("--run", run)):
+            with self.subTest(named=named):
+                points = self.farm(self.JOB, *named, code=1)["points"]
+                self.assertEqual((points["limit"], points["used"], points["needed"]), (70, 64, 32))
+        self.assertEqual(len(self.went_in()), 2)
+
+    def test_mandates_of_several_conversations_give_no_limit_to_a_call_of_no_known_one(self):
+        self.mandate(60, session="one")
+        self.mandate(60, ident="R-00000000000000b2", session="two")
+        self.refused("remote", "farm", "--", "bash", "-c", self.JOB, says="asks for the principal's confirmation on each run")
+        self.assertEqual(self.farm(self.JOB, CLAUDE_CODE_SESSION_ID="two")["points"]["limit"], 60)
+
+    def test_the_principal_is_asked_as_before_without_a_limit(self):
+        self.mandate(None)
+        self.refused("remote", "farm", "--", "true", says="asks for the principal's confirmation on each run")
+        self.table(FARM_TABLE.replace('confirm = "each run"\n', ""))
+        result = self.farm("echo ran; " + self.JOB, code=1)
+        self.assertIn("ran", result["output"])
+        self.assertIn("DDL: not put in: the approval of this work names no points for farm.", result["output"])
+        self.assertEqual((self.went_in(), result["exit"], result["points"]["limit"]), ([], 3, None))
+        self.assertIn("Ask the principal once", result["points"]["next"])
+        self.mandate(60, session="other")
+        self.assertEqual(self.farm("true", CLAUDE_CODE_SESSION_ID="S").get("points"), None)  # another conversation's limit
+        self.assertEqual(self.farm(self.JOB, code=1, CLAUDE_CODE_SESSION_ID="S")["points"]["limit"], None)
+        self.assertEqual(self.farm(self.JOB, CLAUDE_CODE_SESSION_ID="other")["points"]["used"], 32)
+
+    def test_a_confirmed_commands_jobs_go_in_whatever_the_limit_and_are_counted(self):
+        script = self.JOB + "; echo true | qsub -q none"
+        ident, _ = self.confirm([{"resource": "farm", "action": "bash -c " + shlex.quote(script)}])
+        self.mandate(10)
+        result = self.farm(script, "--confirmed", ident)
+        self.assertEqual((len(self.went_in()), result["confirmed"], result["grant"]), (2, ident, None))
+        points = result["points"]
+        self.assertEqual((points["limit"], points["used"], [job["most"] for job in points["jobs"]]), (10, 32, [32, None]))
+        self.assertIn("no walltime", points["jobs"][1]["uncounted"])
+        self.assertEqual(self.farm(self.JOB, code=1)["points"]["used"], 32)  # and they count in the work's limit
+
+    def test_a_lock_left_behind_and_one_held_stop_nothing_forever(self):
+        self.mandate(60)
+        self.farm("true")
+        place = self.remote_home / ".ddl-runs" / "points"
+        lock = place / "{}-farm.lock".format(GRANT_ID)
+        lock.mkdir(parents=True)
+        (lock / "by").write_text("a call that died\n")
+        self.assertEqual(self.farm(self.JOB)["points"]["used"], 32)
+        self.assertEqual([path.name for path in place.iterdir()], [GRANT_ID + "-farm"])
+        typed = self.front()
+        blocked = self.tmp / "count.lock"
+        stop = threading.Event()
+
+        def busy():  # its holder changes all the time
+            turn = 0
+            while not stop.is_set():
+                turn += 1
+                blocked.mkdir(exist_ok=True)
+                (blocked / "by").write_text("{}\n".format(turn))
+                time.sleep(0.02)
+        holder = threading.Thread(target=busy)
+        holder.start()
+        try:
+            code, said, row = typed("-q", "big", "-l", "walltime=10")
+        finally:
+            stop.set()
+            holder.join()
+        self.assertEqual((code, row), (3, None))
+        self.assertIn("another call holds it", said)
+
+    def test_a_queue_that_does_not_answer_leaves_the_count_at_its_most(self):
+        self.mandate(60)
+        self.farm(self.JOB)
+        self.write(self.tmp / "machine" / "qstat", "#!/bin/bash\nprintf 'Job Id: 1.pbs1\\n    job_state = F\\n'\nexec sleep 30\n")
+        started = time.monotonic()
+        self.assertEqual(self.farm("true")["points"]["used"], 32)
+        self.assertLess(time.monotonic() - started, 25)
+
+    def test_an_answer_of_the_queue_that_breaks_off_changes_nothing(self):
+        self.mandate(100)
+        for _ in range(2):
+            self.farm(self.JOB)
+        ended = "Job Id: {}.pbs1\\n    job_state = F\\n    resources_used.walltime = 00:15:00\\n    stime = Mon\\n"
+        for told, used in (("Job Id: 1.pbs1\\n    job_state = F\\n", 64), (ended.format(1), 64),
+                           (ended.format(1) + "Job Id: 2.pbs1\\n    job_state = F\\n", 36), (ended.format(2) + "\\n", 8)):
+            with self.subTest(told=told):
+                self.write(self.tmp / "machine" / "qstat", "#!/bin/bash\nprintf '{}'\nexit 1\n".format(told))
+                self.assertEqual(self.farm("true")["points"]["used"], used)
+
+    def test_a_count_that_cannot_be_written_asks_for_no_higher_limit(self):
+        self.mandate(60)
+        place = self.remote_home / ".ddl-runs" / "points"
+        place.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        place.write_text("in the way\n")
+        points = self.farm(self.JOB, code=1)["points"]
+        self.assertEqual((self.went_in(), "needed" in points), ([], False))
+        self.assertIn("cannot be kept there", points["refused"][0]["why"])
+        self.assertIn("Put in again only what stayed out, none that `jobs` names", points["next"])
+        self.assertNotIn("Ask the principal", points["next"])
+
+    def test_the_report_and_the_brief_say_what_a_run_used(self):
+        run = self.start_run([{"id": "I1", "kind": "compute"}])
+        plan = self.run_record(run)["report"]
+        self.assertEqual([line for line in self.report(run) if "Points" in line], [])
+        self.assertEqual(self.brief_points("ja"), [])
+        self.mandate(60, ident=plan)
+        self.assertIn("Points: farm 0 of 60", self.report(run))
+        other = self.start_run([{"id": "I1", "kind": "compute"}])  # without a limit, its report alone says what was counted
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            ddl_gate_core.ledger_event(self.root, None, None, "points", machine="farm", run=other, job="9.pbs1", most=5, used=5)
+        self.assertIn("Points: farm 5", self.report(other))
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            for job, most, used, more in (("1.pbs1", 32, 32, {}), ("1.pbs1", 32, 7.46, {"corrected": True}),
+                                          ("2.pbs1", 16, 16, {})):
+                ddl_gate_core.ledger_event(self.root, None, None, "points", machine="farm", run=run, grant=plan, job=job,
+                                           queue="big", nodes=1, seconds=3600, most=most, used=used, **more)
+        lines = self.report(run)
+        self.assertEqual(lines[2], "Points: farm 23.5 of 60")
+        self.assertIn("ポイント: farm 60のうち23.5", self.report(run, "ja"))
+        self.assertEqual(self.brief_points("ja"), ["{}のポイント: farm 60のうち23.5".format(self.project.name)])
+        self.assertEqual(self.brief_points("en"), ["Points in {}: farm 23.5 of 60".format(self.project.name)])
+        with mock.patch.dict(os.environ, self.env, clear=True):  # one confirmed by itself, whose price nobody could tell
+            ddl_gate_core.ledger_event(self.root, None, None, "points", machine="farm", run=run, job="3.pbs1", queue="odd")
+        self.assertIn("Points: farm 23.5 of 60 (and 1 whose points are not known)", self.report(run))
+        self.assertIn("ポイント: farm 60のうち23.5（ほかにポイントの分からないジョブ1件）", self.report(run, "ja"))
+        self.assertEqual(self.read("ssh"), [])
+        record = self.run_dir(run) / "run.json"
+        body = json.loads(record.read_text())
+        body["items"][0]["status"] = "done"
+        record.write_text(json.dumps(body))
+        self.assertEqual(self.brief_points("ja"), [])  # its work has ended
+        self.assertIn("Points: farm 23.5 of 60 (and 1 whose points are not known)", self.report(run))
+
+    def report(self, run, language="en"):
+        code, out, err = self.call("report", "--run", run, "--language", language)
+        self.assertEqual((code, err), (0, ""))
+        return out.splitlines()
+
+    def brief_points(self, language):
+        """The brief's lines on points, for this project alone."""
+        entry = {"root": self.root, "name": self.project.name, "seen": ddl_gate_core.utc_stamp(time.time())}
+        with mock.patch.object(ddl_gate_core, "brief_projects", return_value=[entry]):
+            code, out, err = self.call("brief", "--language", language)
+        self.assertEqual((code, err), (0, ""))
+        return [line for line in out.splitlines() if "ポイント" in line or "Points" in line]
 
 
 # A check by its name (`python3 tools/check_out.py <mode>` is of the class check), whose output the mode chooses.
@@ -9738,7 +10199,7 @@ class TurnTest(TurnFixture):
                 self.no("turn", run, *argv, says=says)
         self.assertEqual((self.events("again"), self.events("item")), ([], []))  # a refused `again` writes nothing
         with mock.patch.object(ddl_run, "MAX_RUN_ITEMS", 3):
-            self.no("turn", run, "card", "C44", "--ref", "44", says="at most 3 items")
+            self.no("turn", run, "card", "C44", "--ref", "44", says="Run {} holds 3 unfinished items".format(run))
         self.no("turn", "N-1", "begin", "C41", says="usage:")
         self.no("turn", "N-" + "0" * 12, "begin", "C41", says="is not in this project's ledger")
         self.no("turn", self.start_run([{"id": "C41", "kind": "write"}]), "begin", "C41", says="is no Turn Run")
@@ -9789,6 +10250,38 @@ class TurnTest(TurnFixture):
         self.assertEqual(written("again"), [dict(none, item="C41")])
         self.assertEqual([(event["item"], event["status"]) for event in self.events("item")],
                          [("C41", "done"), ("C41", "ready")])  # back to ready through the usual item event
+
+    def test_what_is_done_or_dropped_takes_no_place_among_the_items_a_run_holds(self):
+        run, _ = self.turn_run()
+        with mock.patch.object(ddl_run, "MAX_RUN_ITEMS", 2):
+            for at, end in enumerate(("done", "dropped", "done", "dropped"), 1):
+                self.ok("turn", run, "card", "C{}".format(at), "--ref", str(at))
+                self.ok("run-item", run, "C{}".format(at), end)
+            for at in (5, 6):  # a Card may wait for one that ended
+                self.ok("turn", run, "card", "C{}".format(at), "--ref", str(at), "--after", "C1")
+            self.no("turn", run, "card", "C7", "--ref", "7", says="Run {} holds 2 unfinished items".format(run))
+            self.ok("run-item", run, "C5", "done")
+            self.ok("turn", run, "card", "C7", "--ref", "7")
+        self.assertEqual([(item["id"], item["status"]) for item in self.run_record(run)["items"]],
+                         [("C1", "done"), ("C2", "dropped"), ("C3", "done"), ("C4", "dropped"), ("C5", "done"),
+                          ("C6", "ready"), ("C7", "ready")])
+
+    def test_a_card_is_taken_in_however_its_files_are_listed_and_a_word_that_fits_nothing_is_named(self):
+        run, _ = self.turn_run()
+        self.ok("turn", run, "card", "C1", "--ref", "1")
+        self.ok("turn", run, "card", "C2", "--files", "src/a.py", "--ref", "2", "--files", "src/b.py", "src/c.py",
+                "--after", "C1")
+        self.assertEqual(self.run_record(run)["items"][1]["files"], ["src/a.py", "src/b.py", "src/c.py"])
+        for said, *words in (("`--file` fits nothing here.", "--ref", "3", "--file", "src/a.py"),
+                             ("`src/a.py` fits nothing here.", "src/a.py", "--ref", "3"),
+                             ("`--ref` stands twice.", "--ref", "3", "--ref", "4"),
+                             ("`--files` names nothing.", "--ref", "3", "--files"),
+                             ("`--ref` takes one word, and `4` is one more.", "--ref", "3", "4"),
+                             ("`--ref #3` is no issue's number.", "--ref", "#3"),
+                             ("A Card is named by `--ref` alone, or made by `--new`", "--new", "A title")):
+            with self.subTest(said=said):
+                self.no("turn", run, "card", "C3", *words, says=said)
+                self.no("turn", run, "card", "C3", *words, says="usage: ddl_gate.py turn <N-id> card <item>")
 
     def test_the_runner_makes_each_worker_a_peer_of_the_run_once_its_output_names_its_session(self):
         run, _ = self.turn_run()
@@ -10462,9 +10955,26 @@ class SideBySideTest(TurnFixture):
         run, _ = self.turn_run()
         self.rewrite(run, lead="turn-lead")
         line("turn-lead", "prompt")
-        said = "Turn (Claude turn-lea) is open and carries out the releases: this conversation prepares none. Say \"release\" there"
-        self.assertEqual(release("first-conversation", "--prepare", code=1), ([], [said]))
-        self.assertEqual(release("first-conversation")[0][1:], [said])
+        # The principal says it once: the word goes to the Turn's lead, and the conversation it was said to tells them where
+        # the question comes. Reading what a release would hold hands nothing over.
+        mail = lambda: [entry["text"] for path in pathlib.Path(self.root, ".ddl", "messages").rglob("*turn-lead*")
+                        for entry in map(json.loads, path.read_text(encoding="utf-8").splitlines())
+                        if entry.get("kind") == "release-said"]
+        told = release("first-conversation")[0][1]
+        self.assertIn("Turn · Claude is open and carries out the releases", told)
+        self.assertRegex(told, r"`python3 \S*ddl_gate.py\S* release --prepare`: it hands their word")
+        self.assertEqual(mail(), [])
+        out, err = release("first-conversation", "--prepare", code=1)
+        self.assertEqual((out, len(err)), ([], 1))
+        self.assertRegex(err[0], "Handed to Turn · Claude: .*have them say it nowhere else")
+        self.assertNotIn("Say \"release\"", told + err[0])
+        self.assertEqual([text.split(",")[0] for text in mail()], ['The principal said "release" in Claude'])
+        self.assertIn("--pin", mail()[0])  # the lead prepares it whole, not as the bare words that handed it over
+        # The Turn opened while the other conversation was preparing: the word goes over from there too.
+        looks = iter((None, ("turn", ("claude", "turn-lead"))))
+        with mock.patch.object(ddl_gate_core, "release_elsewhere", side_effect=lambda *args: next(looks)):
+            self.assertIn("Handed to Turn", release("first-conversation", "--prepare", code=1)[1][0])
+        self.assertEqual(len(mail()), 2)
         # A question another conversation, such as the lead before it, left waiting an hour ago does not stop the lead.
         line("fourth", "release", 3600, tag="v1", id="G-" + "c" * 16)
         line("fourth", "asked", 3600, id="G-" + "c" * 16)
@@ -10566,6 +11076,15 @@ class SideBySideTest(TurnFixture):
         self.assertEqual(self.closes("--reply", "14=DDL leaves this to the host."), [
             "gh issue close 14 --repo SnowLightPath/DDL --reason 'not planned' --comment 'DDL leaves this to the host.'"])
 
+    def test_what_is_said_of_a_new_key_promises_and_asks_for_no_copy(self):
+        """tools/fixtures/rulings/key-just-made.md: the fact, and nothing to do."""
+        for language, fact, copies in (("en", "on this machine alone for now, and is lost with it", ("cop", "another machine")),
+                                       ("ja", "このマシンを失うと使えなくなります", ("コピー", "写し", "別のマシン"))):
+            said = ddl_run.SETUP_TEXT[language]["passphrase made"]
+            self.assertIn(fact, said)
+            for word in copies:
+                self.assertNotIn(word, said)
+
     def test_a_key_that_the_list_users_have_lacks_does_not_sign_an_edition(self):
         """That list is the one of the edition before. The key it holds, opened by a passphrase, signs; a window stands in."""
         top, signing = self.tmp / "edition", self.tmp / "signing"
@@ -10603,6 +11122,37 @@ class SideBySideTest(TurnFixture):
                 else:
                     self.assertIn("Signed the edition with the passphrase", ddl_run.release_sign(str(top)))
                 self.assertEqual((git("rev-parse", "public") == built, (signing / "asked").exists()), (bool(said), asked))
+
+    def test_ubuntus_desktop_asks_for_the_passphrase_with_what_it_comes_with(self):
+        """No ssh-askpass, but zenity: its window asks, and says when nobody typed or somebody closed it. With neither, that
+        is said before a question is prepared or anything is signed, and nobody is asked to add a program."""
+        place = pathlib.Path(self.root) / "programs"
+        place.mkdir()
+        zenity = place / "zenity"
+        with mock.patch.object(ddl_run.sys, "platform", "linux"), mock.patch.dict(
+                os.environ, {"PATH": str(place), "DISPLAY": ":9"}):
+            os.environ.pop("SSH_ASKPASS", None)
+            self.assertIsNone(ddl_run.passphrase_window())
+            for code, typed, why in ((0, "six words", None), (5, "", "within 90 seconds"), (1, "", "closed with no passphrase")):
+                with self.subTest(code=code):
+                    zenity.write_text("#!/bin/sh\nprintf '%s|' \"$@\" > '{0}/asked'\necho 'Adwaita-WARNING' >&2\necho '{1}'\nexit {2}\n".format(
+                        place, typed, code))
+                    zenity.chmod(0o755)
+                    with ddl_run.passphrase_asked("Sign DDL's update.", "en") as (env, ended):
+                        done = subprocess.run([env["SSH_ASKPASS"], "Enter passphrase:"], capture_output=True, text=True, env={
+                            "PATH": "/bin:/usr/bin"})
+                        said = ended()
+                    asked = (place / "asked").read_text()
+                    self.assertIn("--hide-text|", asked)
+                    self.assertIn("--text|Sign DDL's update.\n\nEnter passphrase:|", asked)
+                    self.assertEqual((done.returncode == 0, done.stdout.strip() if not code else ""), (code == 0, typed))
+                    self.assertIn(why, said) if why else self.assertIsNone(said)
+            os.environ.pop("DISPLAY")
+            self.assertIsNone(ddl_run.passphrase_window())  # no screen: its window could not open
+            for language, words in (("en", "this machine has no program that opens a window"), ("ja", "このマシンにありません")):
+                with mock.patch.object(ddl_run, "watch_caller", return_value=("claude", "s")), mock.patch.object(
+                        ddl_run, "passphrase_key_there", return_value=None), self.assertRaisesRegex(ValueError, words):
+                    ddl_run.setup_command(["passphrase-key", "--language", language])
 
     def test_a_second_turn_does_not_begin_while_the_open_ones_lead_is_at_work(self):
         run, _ = self.turn_run()

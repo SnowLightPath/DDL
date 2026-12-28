@@ -11,6 +11,7 @@ Sources (hand-maintained, tracked):
                                     git-review, run, flow, turn
   hosts/<host>/guidance.md          the host's instruction-file template
   hosts/<host>/sonata.md            the host's Sonata sheet, when it has one (Codex)
+  hosts/opencode/aria.md            Aria on one page, for the host where only Aria works, beside its guidance.md
   hosts/<host>/**                   every other file is an adapter file of that host (settings, agents, hooks, rules);
                                     README.md documents the host and is not deployed
   tools/ddl_gate.py                 the gate hook's entry, a launcher
@@ -58,6 +59,9 @@ Generated (dist/, untracked; `python3 tools/build.py`):
   dist/codex/.agents/skills/ddl-protocol/<operation>.md        protocol/<operation>.md, folded and rendered the same way
   dist/codex/.agents/skills/ddl/guidance.md, ddl/aria/*.md     hosts/codex/guidance.md and Aria's copy, the same way
   dist/codex/.agents/skills/ddl/sonata.md                      hosts/codex/sonata.md, as it stands (SONATA)
+  dist/opencode/commands/<name>.md                             OpenCode, where only Aria works: a command's steps, cut from
+                                                               hosts/opencode/aria.md (PAGE_HOSTS)
+  dist/opencode/ddl/guidance.md                                hosts/opencode/guidance.md, the template /ddl writes
   dist/.build.json                                             not deployed: how many allowed rollback lines the ledger
                                                                held when this script last wrote dist/ (for --back)
 
@@ -99,8 +103,8 @@ Usage:
   python3 tools/build.py [REPO] [--check | --back] [--out DIR]
 
 REPO defaults to the checkout this script lives in. The default writes dist/ (or DIR with --out), removes
-files under dist/claude and dist/codex that are no longer generated, and prints "built claude, codex
-(N files)". --check writes nothing: it compares the build with the files on disk, prints "dist up to date
+files under dist/claude, dist/codex and dist/opencode that are no longer generated, and prints "built claude,
+codex, opencode (N files)". --check writes nothing: it compares the build with the files on disk, prints "dist up to date
 (N files)" and exits 0, or lists every missing, differing, and extra file and exits 1. --back builds from the commit of the
 delivered version before the current one in .ddl/events.jsonl (exported to a temporary directory), reading the
 ledger as it stood when dist/ was written, so the gate's allowed rollback line for this call, or for an earlier call
@@ -154,6 +158,17 @@ HOSTS = {
     "codex": {"Host": "Codex", "adapter": "codex/.codex", "guidance": "codex/AGENTS.md",
               "skills": "codex/.agents/skills"},
 }
+
+# A host where only Aria works yet. One page, hosts/<host>/aria.md, holds what every command there needs: a section under
+# a command's name is that command's steps, every other section belongs to all. A command file is the shared sections and
+# the steps it runs through, nothing else to read, since a model on the person's own machine reads slowly. What the host
+# shows beside a command's name is its line in the table of hosts/<host>/guidance.md.
+PAGE = "aria.md"
+PAGE_HOSTS = {
+    "opencode": {"guidance": "opencode/ddl/guidance.md", "commands": "opencode/commands",
+                 "steps": {"ddl": ("ddl", "draft", "realize"), "draft": ("draft", "realize"), "realize": ("realize",)}},
+}
+LAYOUTS = (*HOSTS, *PAGE_HOSTS)  # the directories of dist/
 
 OPENAI_POLICY = ("policy:\n"
                  "  allow_implicit_invocation: false\n")
@@ -407,6 +422,26 @@ def aria(texts):
     return {name: LINK.sub(lambda found: relinked(found, name), text) for name, text in result.items()}
 
 
+def page_commands(host, page, guidance):
+    """{path under dist/: text} of a PAGE_HOSTS host's commands, cut from its page and named by its instruction file."""
+    spec = PAGE_HOSTS[host]
+    head, *sections = split_at(page, 2)
+    names = [title for title, _ in sections]
+    for name in spec["steps"]:
+        if names.count(name) != 1:
+            raise SystemExit(f"hosts/{host}/{PAGE}: needs one section ## {name}")
+    out = {}
+    for name, steps in spec["steps"].items():
+        line = re.search(rf"(?m)^\| `/{name}` \| (.+?) \|$", guidance)
+        if line is None:
+            raise SystemExit(f"hosts/{host}/{GUIDANCE}: its table has no line for /{name}")
+        kept = "".join(chunk for title, chunk in sections if title not in spec["steps"] or title in steps)
+        out[f"{spec['commands']}/{name}.md"] = (
+            f"---\ndescription: {line[1]}\n---\n\n{head[1]}{kept.rstrip()}\n\n## Now\n\n"
+            f"They typed `/{name}`: do what stands under {name}. What they typed after it, if anything:\n\n$ARGUMENTS\n")
+    return out
+
+
 def hidden(rel):
     return any(part.startswith(".") or part == "__pycache__" for part in rel.parts)
 
@@ -543,6 +578,16 @@ def generate(repo, version=None, of=None):
             out[f"{ddl}/{ARIA_DIR}/{name}"] = text.encode("utf-8")
         if (host_dir / SONATA).is_file():  # a symlink was refused above
             out[f"{ddl}/{SONATA}"] = source_bytes(host_dir / SONATA)
+    for host, spec in PAGE_HOSTS.items():
+        if of is not None and not os.path.lexists(repo / "hosts" / host):
+            continue  # a delivery from before the host
+        for path in symlink_components(repo, [f"hosts/{host}"]):
+            raise SystemExit(f"{path.relative_to(repo)}: symlink (refused)")
+        guidance = require(repo, f"hosts/{host}/{GUIDANCE}")
+        out[spec["guidance"]] = guidance
+        for rel, text in page_commands(host, require(repo, f"hosts/{host}/{PAGE}").decode("utf-8"),
+                                       guidance.decode("utf-8")).items():
+            out[rel] = text.encode("utf-8")
     return out
 
 
@@ -564,7 +609,7 @@ def symlink_components(out, files):
 def on_disk(out):
     """Every file and symlink under out/<host> for the hosts, keyed like generate()."""
     present = {}
-    for host in HOSTS:
+    for host in LAYOUTS:
         top = out / host
         if not top.is_dir() or top.is_symlink():
             continue
@@ -583,7 +628,7 @@ def refuse_symlinks(out, files):
 
 
 def write(repo, out=None, version=None, of=None):
-    """Write the build under out (default REPO/dist), remove the files under out/claude and out/codex that are
+    """Write the build under out (default REPO/dist), remove the files under the LAYOUTS there that are
     no longer generated, and return every generated path relative to out. `version` names the commit the sources
     come from when `repo` is no checkout of it, and `of` the checkout it is a copy of (generate)."""
     repo = pathlib.Path(repo).resolve()
@@ -593,7 +638,7 @@ def write(repo, out=None, version=None, of=None):
     for rel, path in on_disk(out).items():
         if rel not in files:
             path.unlink()
-    for host in HOSTS:
+    for host in LAYOUTS:
         top = out / host
         if top.is_dir():
             for dirpath, dirnames, _ in os.walk(top, topdown=False):
@@ -774,7 +819,7 @@ def write_back(repo, out=None):
     before = record.get("commit")
     record_rollbacks(target, rollbacks, repo, commit)
     current = before[:12] if isinstance(before, str) and before else "an unrecorded commit"
-    print(f"built {', '.join(HOSTS)} from {commit[:12]}, the version before {current} ({len(written)} files)")
+    print(f"built {', '.join(LAYOUTS)} from {commit[:12]}, the version before {current} ({len(written)} files)")
     return written
 
 
@@ -838,7 +883,7 @@ def main(argv):
                          '`python3 "$HOME/.claude/hooks/ddl_gate.py" keep -- python3 tools/build.py`; elsewhere do it in one.')
     commit = head_commit(repo)
     record_rollbacks(target, delivered(repo)[1], repo, commit)
-    print(f"built {', '.join(HOSTS)} ({len(written)} files)")
+    print(f"built {', '.join(LAYOUTS)} ({len(written)} files)")
     if commit is None:
         print("the version it was built from is not recorded (no Git here): --back cannot roll this build back")
     return 0

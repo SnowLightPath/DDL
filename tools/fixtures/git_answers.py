@@ -23,7 +23,8 @@ and notes the words in one of them or nowhere (made_once.program with `log`): by
 files; and its note is written as it writes it.
 
 DDL_TESTS_FRESH=1 leaves this out, and gate_forks.py with it: every call starts its program. DDL_TESTS_FRESH=compare starts
-the program each time as well and fails the call where a kept answer differs."""
+the program each time as well and fails the call where a kept answer differs. On Windows it is left out unless the variable
+says otherwise: there Git writes a path in another way than Python, and no time of a file tells of its last change of any sort."""
 import atexit
 import glob
 import hashlib
@@ -42,7 +43,7 @@ import threading
 for given in [name for name in os.environ if re.fullmatch(r"GIT_CONFIG_(COUNT|PARAMETERS|SYSTEM|KEY_\d+|VALUE_\d+)", name)]:
     del os.environ[given]
 
-FRESH = os.environ.get("DDL_TESTS_FRESH", "")
+FRESH = os.environ.get("DDL_TESTS_FRESH", "1" if os.name == "nt" else "")
 READS = {"rev-parse", "cat-file", "diff", "ls-files", "ls-tree", "show", "log", "rev-list", "merge-base", "for-each-ref",
          "check-ref-format", "status", "describe"}
 # A word that only reads with one of these after it (None: nothing after it).

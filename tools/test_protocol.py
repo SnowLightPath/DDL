@@ -468,6 +468,8 @@ def write_adapters(repo):
         write(repo / f"hosts/{host}/README.md", f"# {host}\n")
     for host in check_ddl.SONATA_HOSTS:
         write(repo / f"hosts/{host}/{check_ddl.SONATA}", "# Sonata\n\nShow, then record after the OK.\n")
+    for name in (check_ddl.PAGE_GUIDE, "hosts/opencode/aria.md"):  # the two files its commands are cut from, as they are
+        write(repo / name, (ROOT / name).read_text(encoding="utf-8"))
     write(repo / "tools/ddl_gate.py", "# fixture gate\n")
     write(repo / "tools/ddl_gate_core.py", "# fixture gate core\n")
     write(repo / "tools/ddl_run.py", "# fixture run\n")
@@ -1074,6 +1076,31 @@ class ProtocolTest(unittest.TestCase):
             errors = check_ddl.check_aria(host, {key: data for key, data in files.items() if key != sheet})
             self.assertIn(f"aria: dist {host}: missing {sheet}", errors)
 
+    def test_the_page_of_a_host_with_aria_alone_gives_each_command_its_own_steps(self):
+        """OpenCode's three commands are cut from one page: each holds the shared parts and its own steps, once. A page
+        without a command's section stops the build; a command that grew, lost a part or carries another's steps, and a
+        file nobody expects, each fail the page check."""
+        write_protocol_fixture(self.repo)
+        build = build_module("generate")
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            files = generated_files(build, self.repo)
+            self.assertEqual(check_ddl.check_page_host(files), [])
+            draft = files["opencode/commands/draft.md"]
+            for change, expected in (
+                    ({"opencode/commands/draft.md": draft + b"x" * 200}, "bytes exceeds"),
+                    ({"opencode/commands/draft.md": draft.replace(b"## Asking", b"### Asking")}, "its sections are"),
+                    ({"opencode/commands/realize.md": draft}, "commands/realize.md: its sections are"),
+                    ({"opencode/commands/turn.md": b""}, "commands/turn.md: not a file this host has")):
+                with self.subTest(expected=expected):
+                    errors = check_ddl.check_page_host({**files, **change})
+                    self.assertTrue(any(expected in error for error in errors), errors)
+            self.assertIn("page: dist opencode: commands/ddl.md: missing", check_ddl.check_page_host(
+                {key: data for key, data in files.items() if key != "opencode/commands/ddl.md"}))
+            page = self.repo / "hosts/opencode/aria.md"
+            page.write_text(page.read_text(encoding="utf-8").replace("## realize", "## build"), encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "needs one section ## realize"):
+                build.generate(self.repo)
+
     def test_source_and_generated_skill_links(self):
         """The links check over this repository: the generated protocol of each host and the source rendered per
         host."""
@@ -1200,7 +1227,8 @@ class ProtocolTest(unittest.TestCase):
         custom = project / ".claude/skills/ddl-protocol/user-note.md"
         custom.parent.mkdir(parents=True)
         custom.write_text("keep this\n")
-        args = type("Args", (), {"project": None, "claude": True, "codex": True, "follow": None, "dry_run": False})()
+        args = type("Args", (), {"command": "install", "project": None, "claude": True, "codex": True, "opencode": False,
+                                 "follow": None, "dry_run": False})()
         # Both places are the fixture's: with CHECKOUT left as it is, the install writes the fixture into the dist/ in use.
         with mock.patch.object(ddl_setup, "ROOT", self.repo), mock.patch.object(ddl_setup, "CHECKOUT", self.repo), \
              mock.patch.dict(os.environ, {"HOME": str(home)}), \
@@ -1628,7 +1656,8 @@ class ProtocolTest(unittest.TestCase):
         edition. The list an export falls back on is the include list's own."""
         scene, notes = "E" + "16", []
         everything = {f"{name}/a.md": "Text.\n" for name in check_ddl.PUBLISHED if "." not in name and name != "LICENSE"}
-        files = {**everything, ".github/a.yml": "a: 1\n", ".gitignore": "/dist/\n", "LICENSE": "Text.\n", "README.md": "Text.\n",
+        files = {**everything, ".github/ISSUE_TEMPLATE/a.yml": "a: 1\n", ".gitignore": "/dist/\n", "LICENSE": "Text.\n",
+                 "README.md": "Text.\n",
                  "index.html": f"<p>After {scene}.</p>\n", "experience/guide.html": f"<p>\n{scene}</p>\n",
                  "assets/day.svg": f"<svg><path d=\"M0 0{'V' + '96'}\"/><text>{scene}</text></svg>\n",
                  "assets/a.png": b"\x89PNG", "assets/b.png": b"\x89PNG", "bin/data.bin": b"\0", "notes/a.md": "Text.\n",
@@ -1896,7 +1925,7 @@ class ProtocolTest(unittest.TestCase):
                                    "| People decide; agents propose. |"))
         self.assertEqual({error.split(":")[1].strip() for error in errors},
                          {"docs/en/design_philosophy.md", "experience/guide.html", "hosts/claude/guidance.md",
-                          "hosts/codex/guidance.md", "tools/ddl_gate_core.py"})
+                          "hosts/codex/guidance.md", check_ddl.PAGE_GUIDE, "tools/ddl_gate_core.py"})
         self.assertTrue(all("'People decide; agents propose.'" in error for error in errors), errors)
         error, = self.same_errors((check_ddl.GLOSSARY, "| 文2 | 決めるのは人で、エージェントは選びません。 |",
                                    "| 文2 | 決めるのは人で、エージェントは選びません。"))
@@ -1922,15 +1951,14 @@ class ProtocolTest(unittest.TestCase):
             self.assertEqual(self.same_errors(), [f"same: tools/ddl_gate_core.py: has no {name}: the gate gives it where "
                                                   "no instruction file has the opening" for name in ("LOOP_TEXT", "WAYS_TEXT")])
 
-    def test_docs_holds_the_ways_of_working_of_both_templates_to_the_gates(self):
+    def test_docs_holds_the_ways_of_working_of_every_template_to_the_gates(self):
         """The three ways of working stand in each host's template right after what DDL is for, word for word as the gate
         gives them: one reworded, dropped, moved below the text of one host or changed in the gate alone fails, and so
         does a gate without them."""
         self.assertEqual(self.same_errors(), [])
         ways = self.template_opening(1)
         never, correction, run = [f"- {way}" for way in ways.split("\n- ")[1:]]
-        for host in HOST_NAMES:
-            guide = f"hosts/{host}/guidance.md"
+        for guide in (*(f"hosts/{host}/guidance.md" for host in HOST_NAMES), check_ddl.PAGE_GUIDE):
             for old, new in ((", without waiting (", " ("), (never + "\n", ""), (correction + "\n" + run, run + "\n" + correction),
                              (ways, "The principal says it.\n\n" + ways)):
                 with self.subTest(guide, new=new[:40]):
@@ -1940,7 +1968,7 @@ class ProtocolTest(unittest.TestCase):
         opening = repr(self.template_opening())
         self.write_gate(opening, ways=repr(ways.replace("as its user does", "once")))
         self.assertEqual([error.split(":")[1].strip() for error in self.same_errors()],
-                         ["hosts/claude/guidance.md", "hosts/codex/guidance.md"])
+                         ["hosts/claude/guidance.md", "hosts/codex/guidance.md", check_ddl.PAGE_GUIDE])
         self.write_gate(opening, ways="''")
         self.assertEqual(self.same_errors(), ["same: tools/ddl_gate_core.py:2: WAYS_TEXT is empty"])
 

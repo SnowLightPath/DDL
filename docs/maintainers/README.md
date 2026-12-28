@@ -1,12 +1,12 @@
 # DDL maintainer reference
 
-For everyday use, see the [README](../../README.md) or the [Codex](../../hosts/codex/README.md) and [Claude](../../hosts/claude/README.md) guides.
+For daily use, see the [README](../../README.md) or the [Codex](../../hosts/codex/README.md) and [Claude](../../hosts/claude/README.md) guides.
 
 ## Installation reference
 
-The installer runs the [generator](../../tools/build.py) first, then symlinks the thirteen skills (twelve commands and `ddl-protocol`), the `explorer` and `worker` agents and the gate hook from `dist/` into each selected host's home, and merges the adapter's settings fragment. With no host flag it selects the host homes that exist; if neither does, pass one.
+The installer runs the [generator](../../tools/build.py) first, then symlinks the thirteen skills (twelve commands and `ddl-protocol`), the `explorer` and `worker` agents and the gate hook from `dist/` into each selected host's home, and merges the adapter's settings fragment. With no host flag it takes the host homes that exist; if none does, pass one.
 
-Codex follows no link to an agent definition, so the installer writes `~/.codex/agents/explorer.toml` and `worker.toml` as regular files: one marker comment line (DDL's installed copy, overwritten by the next install), then the bytes of the file in `dist/`. A copy is written where nothing is, over a link (its target named and left alone) or over a file beginning with the marker line; anything else is not OK and is kept. In DDL's source repository the links lead to a copy of GitHub's `main` that no sandboxed command writes (`bin/ddl_copy.py`); `tools/build.py --back` takes up the one before.
+Codex follows no link to an agent definition, so `~/.codex/agents/explorer.toml` and `worker.toml` are regular files: one marker comment line (the next install overwrites it), then the bytes of the file in `dist/`. A copy is written where nothing is, over a link (its target named and left alone) or over a file beginning with the marker line; anything else is not OK and is kept. In DDL's source repository the links lead to a copy of GitHub's `main` that no sandboxed command writes (`bin/ddl_copy.py`); `tools/build.py --back` takes up the one before.
 
 | Host | Merged file | DDL settings |
 |---|---|---|
@@ -15,7 +15,7 @@ Codex follows no link to an agent definition, so the installer writes `~/.codex/
 
 Home installs take out the sandbox settings an earlier version added (`hosts/claude/ice.json`, `hosts/codex/ice.toml` are the samples they are known by, `ddl-ice.json` the record of what was added) and add none. `hooks/ddl_door.py` serves only a conversation those settings still hold.
 
-Install, doctor and uninstall take `--claude`, `--codex` and `--dry-run`; doctor also accepts `--strict` ([Validation](#validation)). Uninstall removes DDL's links, the agent copies (when what follows the marker equals the tracked definition under `hosts/codex/agents/`; a differing one is left and named) and the merged fragment. It leaves unrelated settings, a non-empty mandate store (named) and a project's `.ddl/`. Hooks need Python 3.11+ (install writes its path; an older one runs a newer), else fail open; the protocol still applies as instructions.
+Install, doctor and uninstall take `--claude`, `--codex`, `--opencode` and `--dry-run`; doctor also accepts `--strict` ([Validation](#validation)). Where Windows refuses links, install puts copies (`ddl-copies.json`). Uninstall removes DDL's links, the agent copies equal to `hosts/codex/agents/` (a differing one is left and named) and the merged fragment. It leaves unrelated settings, a non-empty mandate store (named) and a project's `.ddl/`. Hooks need Python 3.11+ (install writes its path; an older one runs a newer), else fail open; the protocol still applies as instructions.
 
 ### Updates
 
@@ -23,11 +23,11 @@ Install, doctor and uninstall take `--claude`, `--codex` and `--dry-run`; doctor
 
 Between building the edition and pushing it, `release --sign` signs it with one of two keys `.public-edition/edition.json` names: `signing_key` (Secure Enclave; the finger) where a finger can be put on, otherwise or with `--passphrase` `passphrase_key` (an OpenSSH key file; a window asks its passphrase, kept nowhere). Either alone signs, so another Mac or Windows needs only the key file and its `.pub` at that path. A key signs only once the published `bin/signers` lists it, and the gate refuses the push of an unsigned edition.
 
-For a project-contained layout, `bash DDL/bin/install.sh --project your-project` (optional host flag) builds, then copies `dist/claude/.claude/` into the project's `.claude/` or `dist/codex/` into the project's root, keeping an existing instruction file and, once, a `.ddl-backup` of each file it replaces. Repeat it to update. Codex requires project and hook trust.
+For a project-contained layout, `bash DDL/bin/install.sh --project your-project` (optional host flag) builds, then copies `dist/claude/.claude/` into the project's `.claude/` or `dist/codex/` into the project's root, keeping an existing instruction file and, once, a `.ddl-backup` of each file it replaces. Repeat it to update. Codex asks project and hook trust.
 
 ## Source files and generated files
 
-Never edit `dist/` by hand. The [generator](../../tools/build.py) rebuilds both untracked layouts from the sources below. Hooks never import the subcommands in `tools/ddl_run.py`.
+Never edit `dist/` by hand: the [generator](../../tools/build.py) rebuilds it, untracked, from these sources. Hooks never import the subcommands in `tools/ddl_run.py`.
 
 | Source | Generated into `dist/` |
 |---|---|
@@ -37,10 +37,11 @@ Never edit `dist/` by hand. The [generator](../../tools/build.py) rebuilds both 
 | `hosts/<host>/{start,approval,parallel-work,git-review,run,flow,turn}.md` | Folded into that host's protocol only: `start.md` becomes the entry's `## Host` section, the other six the `## Implementation` section (Mapping, Observed, Coverage) of the operation of the same name |
 | `hosts/claude/guidance.md`, `settings.json`, `agents/` | `dist/claude/.claude/CLAUDE.md`, `settings.json`, `agents/` |
 | `hosts/codex/guidance.md`, `hooks.json`, `config.toml`, `agents/` | `dist/codex/AGENTS.md` and `dist/codex/.codex/` |
+| `hosts/opencode/aria.md`, `guidance.md` | `dist/opencode/commands/`, cut from the one page, and `dist/opencode/ddl/` |
 | The same `guidance.md`; the generated entry, `approval.md`, `notebook.md` | Beside the ddl skill: `guidance.md` byte for byte (what `/ddl` writes) and Aria's copy `aria/{protocol,approval,notebook}.md`, whole parts adding no sentence |
 | the gate's five files, `tools/field_notes.json` | Side by side in `claude/.claude/hooks/` and `codex/.codex/hooks/`, with `VERSION` (the commit built, `unknown` outside Git, named in the ledger and by `context --observe`) and `RELEASE` (the newest `v<n>` tag, no file without one); `--check` only needs those two to exist |
 
-Installed protocols omit `hosts/`. Reading map links target `#implementation` or `#host`. Keep `claude.md` out of `hosts/`. On case-insensitive systems Claude loads it as nested instructions, so the generator renames `guidance.md` at build time. This repo's `.claude/settings.json` excludes `dist/claude/.claude/CLAUDE.md` from loading and sets each lead model's `autoCompactWindow`. That file, the repo's instructions and its notebook stay private.
+Installed protocols omit `hosts/`. Reading map links target `#implementation` or `#host`. Keep `claude.md` out of `hosts/`. On case-insensitive systems Claude loads it as nested instructions, so the build renames `guidance.md`. This repo's `.claude/settings.json` excludes `dist/claude/.claude/CLAUDE.md` from loading and sets each lead model's `autoCompactWindow`. That file, the repo's instructions and its notebook stay private.
 
 The [protocol](../../protocol/SKILL.md) links all nine operations and says when each is read. Each has Read when, Syntax, Operands, Operation, Formats, Example, Exceptions and Implementation. Only host implementations name tools. They refer to operations without links and have Read when, Mapping, Observed (Fact, Version, Date) and Coverage. Notebook and Command authoring need only `start.md`.
 
@@ -141,6 +142,7 @@ Checks run through the gate's `validate`, skipping one whose inputs (its scopes'
 | `python3 tools/ddl_gate.py validate --rules --diff main` | The gate's rules (`tools/fixtures/rulings/gate-rules.md`) in every case of its decision table, with each break's smallest case and each decision unlike main's | `RULES_OK` |
 | `python3 -I tools/test_ddl_run.py` | The gate's three files, its subcommands, the runner's peers and the start-up limits | all tests OK |
 | `python3 -I tools/test_ddl_setup.py` | Rebuilds this `dist/` (live if installed), then install, settings kept, doctor and removal in isolated homes, with the Codex agent copies, doctor's lines and `--strict`, the mandate store's check; apart from doctor, which would recurse | all tests OK |
+| `python3 tools/os_trial.py github` | Before a release: this content on GitHub's Windows and Ubuntu, as its user | `SYSTEMS_OK` last |
 | `python3 -I tools/test_sentinels.py` | The plain tests under `tools/fixtures/sentinels/`, each walking the real gate in a temporary project: one named by every step of the experience page, one per always-true rule | `OK (<n> sentinels)` |
 | `bash bin/doctor.sh` | Rebuilds `dist/`, then checks links, agent copies, merged settings and the gate's rules, probes saved hook commands in a disposable home, checks the mandate store's owner, prints the project-detection, Turn, Watch-off, `Seam:` (lead models' sizes) and `Prices:` (old table) lines and the start-up check | `N OK, M not OK`; exit 1 on a failure |
 | `python3 <installed gate> context --check [--cwd <dir>]` | Both hosts' start-up material (notebook, instruction files, skill descriptions) against the limits; the memory index is only noted | `CONTEXT_OK`, else a line per material over its limit or unpaired fence |

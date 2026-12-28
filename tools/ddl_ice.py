@@ -560,7 +560,8 @@ def reports(folder):
     if folder == os.devnull:
         return []
     try:
-        fd = os.open(os.path.join(folder, EVIDENCE), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+        fd = os.open(os.path.join(folder, EVIDENCE), os.O_RDONLY | sum(getattr(os, flag, 0) for flag in (
+            "O_NOFOLLOW", "O_NONBLOCK", "O_BINARY")))
         with os.fdopen(fd, "rb") as fh:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
                 return None
@@ -888,7 +889,8 @@ def record(gate, top, root, host, path):
 def add(gate, root, entry):
     """One line more in the ledger; the number of records there."""
     line, folder = json.dumps(entry, ensure_ascii=False) + "\n", gate.ledger_directory(root)
-    handle = os.open(os.path.join(folder, RECORDS), os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    handle = os.open(os.path.join(folder, RECORDS), os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+                     | getattr(os, "O_BINARY", 0), 0o600)
     with os.fdopen(handle, "w", encoding="utf-8") as fh:
         fh.write(line)
     return len(records(folder))

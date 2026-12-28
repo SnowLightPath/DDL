@@ -137,6 +137,12 @@ def copy(source, to):
         shutil.copy2(source, to, follow_symlinks=False)
 
 
+def spellings(path):
+    """The bytes files hold for the directory `path`: as it is, and on Windows also as Git writes it, with every `\\` doubled
+    (`.git/config`) or as `/` (a linked work tree's `.git`)."""
+    return [text.encode() for text in (path, path.replace("\\", "\\\\"), path.replace("\\", "/"))]
+
+
 def taken(made, was):
     """(`was`, the files below `made` that name the directory `was` they were written in, their Git indexes: the entries of
     each whose files lie in `was`)."""
@@ -144,7 +150,7 @@ def taken(made, was):
     for at, _, names in os.walk(made):
         for path in (os.path.join(at, name) for name in names if name != PASSING):
             data, name = b"" if os.path.islink(path) else pathlib.Path(path).read_bytes(), os.path.relpath(path, made)
-            if was.encode() in data:
+            if any(name_of in data for name_of in spellings(was)):
                 named.append(name)
             if os.path.basename(path) == "index" and data.startswith(b"DIRC"):
                 indexes.append((name, index_entries(data, os.path.join(was, os.path.dirname(os.path.dirname(name))), was)))
@@ -157,7 +163,10 @@ def laid(made, found, to):
     shutil.copytree(made, to, symlinks=True, dirs_exist_ok=True, copy_function=copy, ignore=passing)
     for name in named if was != str(to) else ():
         path = pathlib.Path(to, name)
-        path.write_bytes(path.read_bytes().replace(was.encode(), str(to).encode()))
+        data = path.read_bytes()
+        for old, new in dict(zip(spellings(was), spellings(str(to)))).items():
+            data = data.replace(old, new)
+        path.write_bytes(data)
     for name, entries in indexes:
         data = bytearray(pathlib.Path(to, name).read_bytes())
         for at, path in entries:

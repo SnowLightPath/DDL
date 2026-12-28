@@ -1493,7 +1493,7 @@ What DDL got wrong does not become the project's Card, since the project cannot 
 
 Watch is a conversation left open, woken by the host's scheduling. There is no resident program. Codex cannot wake itself, so a Claude conversation holds the standing Turn and Watch.
 
-The night Turn takes Queued Cards and carries each through a branch, commits, review and checks up to its pull request, but it does not merge. When no work is left to go on with, it asks about everything that waits at once, and the question stays on the screen. In the morning the day begins again from that question and the morning brief. So that there is something for the principal to use and decide in the morning, it takes the next Card however many pull requests wait, and puts small related fixes in one pull request.
+The night Turn takes Queued Cards and carries each through a branch, commits, review and checks up to its pull request, but it does not merge. When no work is left to go on with, it asks about everything that waits at once. A question that left the screen unanswered comes again when the principal next becomes active. In the morning the day begins again from the questions that wait and the morning brief. So that there is something for the principal to use and decide in the morning, it takes the next Card however many pull requests wait, and puts small related fixes in one pull request.
 
 #### The Turn Contract
 

@@ -29,6 +29,6 @@ It asks for no permission at such a time, so what its sandbox stops waits for yo
 
 In the terminal, a conversation goes no further until you write to it. Work you want done meanwhile can go on a Card, which a Turn open in Claude takes. The morning brief opens when you write to start your day.
 
-The guides say how each is installed and used: [Claude](../hosts/claude/README.md), [Codex](../hosts/codex/README.md).
+The guides say how each is installed and used: [Claude](../hosts/claude/README.md), [Codex](../hosts/codex/README.md). OpenCode has only Aria so far: the [OpenCode guide](../hosts/opencode/README.md) says what happens there and what to look out for.
 
 [All documents](./README.md) · [Back to DDL](../README.md)

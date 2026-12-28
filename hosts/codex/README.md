@@ -16,7 +16,7 @@ bash DDL/bin/install.sh --codex
 
 If Codex asks about new hooks when it opens, choose Trust there.
 
-Open the project in the Codex GUI and type `$ddl`: pick Aria, Sonata or Symphony, then say what experience you want (`$ddl sonata` skips the question). It writes `AGENTS.md`, or only its DDL lines in one you have. A project used from both hosts also carries `.claude/CLAUDE.md` or `CLAUDE.md`.
+Open the project in the Codex GUI and type `$ddl`; the [README](../../README.md#first-command) says what comes next. `$ddl` writes `AGENTS.md`, or only its DDL lines in one you have. A project used from both hosts also carries `.claude/CLAUDE.md` or `CLAUDE.md`.
 
 Use `$realize` to review a plan; it ends with the Close stage ([close](../../protocol/close.md)) and one Git review before committing (in Aria, which has no Git, with your OK). With a private `## GitHub` repository (Symphony), the draft asks its proposal on a Card (Go, Revise, Pass, Hold), and Close opens a pull request to approve or not.
 

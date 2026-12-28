@@ -7,6 +7,7 @@ uses the saved runtime matchers and commands; payload tool commands are never ex
 The installer links and copies the generated dist/ of this checkout, so the suite builds it
 from the source (tools/build.py) before the first test.
 """
+import argparse
 import contextlib
 import datetime
 import errno
@@ -96,6 +97,7 @@ FIELD_NOTE_LINK = "issues/new?template=field-note.yml"
 # The Codex agent definitions are installed as regular files: this line, then the bytes of the file in dist/.
 AGENTS = ("explorer", "worker")
 COPY_MARK = b"# DDL's installed copy: the next DDL install overwrites this file.\n"
+OPENCODE_FILES = ("commands/ddl.md", "commands/draft.md", "commands/realize.md", "ddl/guidance.md")
 RUNTIMES = {
     "claude": {"home": ".claude", "settings": "settings.json", "project_settings": ".claude/settings.json",
                "instruction": ".claude/CLAUDE.md", "gate": ".claude/hooks/ddl_gate.py", "dist": "dist/claude/.claude",
@@ -280,6 +282,108 @@ class SetupTest(unittest.TestCase):
         self.assertEqual([output["hookSpecificOutput"]["additionalContext"][:4] for output in said], ["Now "])
         self.assertFalse((self.state / (data["session_id"] + ".pending")).exists())
         self.assertEqual(self.dispatch(config, "PreToolUse", data, nested, project), [])
+
+    def test_opencode_alone_is_installed_checked_and_taken_out(self):
+        """OpenCode gets links to three commands and one template, nothing else; what the person has there stays."""
+        folder = self.home / ".config/opencode"
+        for again in (False, True):
+            code, out = self.run_main("install", "--opencode")
+            self.assertEqual(code, 0, out)
+            self.assertIn("Next: open your project in OpenCode and type /ddl", out)
+            self.assertEqual(out.count("(unchanged)"), 4 if again else 0, out)
+        for rel in OPENCODE_FILES:
+            self.assertEqual((folder / rel).read_bytes(), (ROOT / "dist/opencode" / rel).read_bytes())
+        self.assertFalse(any((self.home / name).exists() for name in (".claude", ".codex")), out)
+        code, out = self.run_main("doctor", "--opencode")
+        self.assertEqual((code, out.splitlines()[-1]), (0, "4 OK, 0 not OK"), out)
+        (folder / "commands/draft.md").unlink()
+        code, out = self.run_main("doctor", "--opencode")
+        self.assertEqual((code, out.splitlines()[-1]), (1, "3 OK, 1 not OK"), out)
+        (folder / "commands/mine.md").write_text("mine")
+        code, out = self.run_main("uninstall", "--opencode")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([path.name for path in folder.rglob("*")], ["commands", "mine.md"])
+
+    def test_opencode_alone_takes_signed_updates_only(self):
+        """Without another host the install still keeps this clone to signed updates, notes that it ended, and an update
+        reaches OpenCode's own install."""
+        with mock.patch.object(ddl_setup.updates, "guard") as guard, mock.patch.object(ddl_setup.updates, "unfinished") as noted:
+            self.run_main("install", "--opencode")
+            self.run_main("doctor", "--opencode")
+            self.run_main("uninstall", "--opencode")  # the other hosts' clone may be this one
+        self.assertEqual([call.args[1] for call in guard.call_args_list], ["install", "doctor"])
+        self.assertEqual([call.kwargs for call in noted.call_args_list],
+                         [{"begun": ["opencode"]}, {"ended": ["opencode"]}, {"ended": ["opencode"]}])
+        with mock.patch.object(ddl_setup.updates, "take_in", return_value=True) as taken, \
+                mock.patch.object(ddl_setup.subprocess, "run", return_value=mock.Mock(returncode=0)) as ran:
+            self.assertEqual(self.run_main("update", "--opencode")[0], 0)
+        self.assertEqual((taken.call_args.args[2], ran.call_args.args[0][-2:]), (["opencode"], ["install", "--opencode"]))
+
+    def test_opencode_beside_another_host_neither_stops_it_nor_is_forgotten(self):
+        """With Claude Code there too: the command that takes DDL out names both, a file of the person's own and a folder
+        that cannot be made are one line each and Claude's install ends as ever, and taking out the others alone leaves the
+        clone's signed updates to OpenCode."""
+        folder = self.home / ".config/opencode"
+        (self.home / ".claude").mkdir()
+        (folder / "commands").mkdir(parents=True)
+        (folder / "commands/draft.md").write_text("mine")
+        for problem in ("commands/draft.md exists and is not DDL's", "install for OpenCode stopped here"):
+            with mock.patch.object(ddl_setup.updates, "unfinished") as noted:
+                code, out = self.run_main("install")
+            self.assertEqual(code, 0, out)
+            self.assertIn(problem, out)
+            self.assertIn("uninstall.sh --claude --opencode", out)
+            self.assertIn("Next: open your project in Claude Code and type /ddl", out)
+            self.assertEqual(mock.call(ddl_setup.CHECKOUT, ended=["opencode"]) in noted.call_args_list, "exists" in problem)
+            if (folder / "commands").is_dir():
+                shutil.rmtree(folder / "commands")
+                (folder / "commands").write_text("a file where the folder goes")
+        (folder / "commands").unlink()
+        self.run_main("install", "--opencode")
+        with mock.patch.object(ddl_setup.updates, "guard") as guard, mock.patch.object(ddl_setup, "uninstall_kept_copy"):
+            self.run_main("uninstall", "--claude", "--codex")
+            guard.assert_not_called()
+            self.run_main("uninstall")
+            self.assertIn("uninstall", [call.args[1] for call in guard.call_args_list])
+
+    def test_opencode_keeps_a_command_of_the_persons_own(self):
+        folder = self.home / ".config/opencode"
+        own = folder / "commands/draft.md"
+        own.parent.mkdir(parents=True)
+        own.write_text("mine")
+        code, out = self.run_main("install", "--opencode")
+        self.assertEqual(code, 1, out)
+        self.assertIn("commands/draft.md exists and is not DDL's", out)
+        self.assertTrue((folder / "commands/ddl.md").is_symlink())
+        self.assertIn("commands/draft.md is not DDL's; left in place", self.run_main("uninstall", "--opencode")[1])
+        self.assertEqual(own.read_text(), "mine")
+
+    def test_opencode_joins_the_others_where_its_folder_exists(self):
+        folder = self.home / ".config/opencode"
+        def part(command, *options):
+            args = argparse.Namespace(command=command, project=None, claude=False, codex=False, opencode=False)
+            vars(args).update(dict.fromkeys(options, True))
+            return self.in_home(ddl_setup.opencode_part, args)[0]
+
+        self.assertIsNone(part("install"))
+        self.assertEqual(part("install", "opencode"), "alone")
+        folder.mkdir(parents=True)
+        self.assertEqual(part("install"), "alone")
+        (self.home / ".claude").mkdir()
+        self.assertEqual([part("install"), part("install", "claude"), part("install", "claude", "opencode"), part("env")],
+                         ["too", None, "too", None])
+        code, out = self.run_main("install")
+        self.assertEqual(code, 0, out)
+        self.assertTrue((folder / "ddl/guidance.md").is_symlink() and (self.home / ".claude/skills/ddl").is_symlink())
+        self.run_main("uninstall", "--opencode")
+        report = ddl_setup.Report()
+        args = argparse.Namespace(command="doctor", project=None, claude=False, codex=False, opencode=False)
+        code, out = self.in_home(ddl_setup.for_opencode, args, report)
+        self.assertEqual((code, report.bad), (0, 0), out)
+        self.assertIn("DDL is not installed for OpenCode; the next install adds it", out)
+        for options in (("install", "--opencode", "--project", str(self.base)), ("env", "--opencode")):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                self.run_main(*options)
 
     def test_empty_home_install_doctor_uninstall(self):
         self.install()
@@ -974,7 +1078,7 @@ class SetupTest(unittest.TestCase):
                                                           "You stay on v1.\n"))
                     self.assertEqual((run(clone, "git", "rev-parse", "HEAD"), (clone / "version").read_text()), (installed, "v1"))
             publish("v2", "usual", "usual another", installed)  # from here on either key signs
-            words = mock.Mock(dry_run=False, claude=True, codex=True, project=None)
+            words = mock.Mock(dry_run=False, claude=True, codex=True, opencode=False, project=None)
             busy = clone / "bin/busy"
             busy.touch()
             with mock.patch.object(ddl_setup, "ROOT", clone):
@@ -1031,7 +1135,7 @@ class SetupTest(unittest.TestCase):
         checkout = self.base / "checkout"  # the sources uninstall reads, and no dist/
         for name in ("hosts", "protocol", "skills"):
             shutil.copytree(ROOT / name, checkout / name)
-        for name in ("bin/ddl_setup.py", "bin/ddl_permissions.py", "bin/ddl_update.py", "bin/ddl_copy.py", "tools/build.py", "tools/field_notes.json",
+        for name in ("bin/ddl_setup.py", "bin/ddl_permissions.py", "bin/ddl_update.py", "bin/ddl_copy.py", "bin/ddl_opencode.py", "tools/build.py", "tools/field_notes.json",
                      *(f"tools/{name}" for name in (*GATE_FILES, DOOR, "ddl_ice.py"))):
             (checkout / name).parent.mkdir(exist_ok=True)
             shutil.copyfile(ROOT / name, checkout / name)
@@ -2635,6 +2739,180 @@ class SetupTest(unittest.TestCase):
                 self.assertEqual(code, 1, out)
                 self.assertRegex(out, r"(?m)^not OK    .*Permission denied")
 
+    def test_install_runs_again_where_the_system_knows_no_user_numbers(self):
+        """Windows has no os.getuid: every install after the first ended in a traceback there."""
+        self.install()
+        with mock.patch.object(os, "getuid"):
+            del os.getuid
+            code, out = self.run_main("install", "--claude", "--codex")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("not OK", out)
+
+    def test_settings_nobody_may_look_at_are_not_taken_for_closed_ones(self):
+        """Before Python 3.14 Path.is_file raises where a directory may not be searched; install then ended in it."""
+        self.install()
+        denied = PermissionError(13, "Permission denied")
+        with mock.patch.object(pathlib.Path, "is_file", side_effect=denied), \
+                mock.patch.object(os, "stat", side_effect=denied):
+            closed, _ = self.in_home(ddl_setup.closed_settings)
+        self.assertEqual(closed, [])
+
+    # ---- a system that lets the person make no links ----
+
+    def no_links(self):
+        """What an ordinary user of Windows gets for each symbolic link."""
+        refused = OSError(errno.EPERM, "A required privilege is not held by the client")
+        refused.winerror = 1314
+        return mock.patch.object(os, "symlink", side_effect=refused)
+
+    def copies(self):
+        """{path below ~/.claude: its digest} of what install noted as its copies."""
+        return json.loads((self.home / ".claude" / ddl_setup.COPIES).read_text())["copies"]
+
+    def made_older(self, *rels):
+        """Turn these copies below ~/.claude into those of an older version: other content, noted by its install."""
+        base = self.home / ".claude"
+        noted = json.loads((base / ddl_setup.COPIES).read_text())
+        for rel in rels:
+            path = base / rel / "SKILL.md" if (base / rel).is_dir() else base / rel
+            path.write_text("an older version's\n")
+            noted["copies"][rel] = ddl_setup.digest(base / rel)
+        (base / ddl_setup.COPIES).write_text(json.dumps(noted))
+
+    def test_where_no_link_may_be_made_install_copies_doctor_agrees_and_uninstall_takes_all_out(self):
+        with self.no_links():
+            _, dry = self.run_main("install", "--claude", "--codex", "--dry-run")
+            self.assertEqual(list(self.home.iterdir()), [])
+            code, out = self.run_main("install", "--claude", "--codex")
+            self.assertEqual(code, 0, out)
+            self.assertIn("OK        copy ~/.claude/skills/draft from ", out)
+            told = [[line for line in said.splitlines() if " copy " in line or " link " in line or "no links" in line]
+                    for said in (dry, out)]
+            self.assertEqual(*told)  # a dry run says what the install then does
+            self.assertEqual([path for path in self.home.rglob("*") if path.is_symlink()], [])
+            self.assertEqual(list(self.home.rglob(".ddl-new-*")), [])
+            code, lines = self.doctor("--claude", "--codex")
+            self.assertEqual(code, 0, lines)
+            self.assertIn("OK        ~/.claude/skills/draft is a copy of dist/claude/.claude/skills/draft", lines)
+            before = self.copies()
+            code, out = self.run_main("install", "--claude", "--codex")
+            self.assertEqual((code, self.copies()), (0, before), out)
+            self.assertIn("OK        copy ~/.claude/skills/draft (unchanged)\n", out)
+        code, out = self.run_main("uninstall", "--claude", "--codex")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([path for path in self.home.rglob("*") if not path.is_dir()], [])
+
+    def test_a_copied_gate_finds_the_checkout_and_its_installer(self):
+        """A link leads there. Beside copies stands where they came from; a place that is DDL's no longer is not taken."""
+        with self.no_links():
+            self.assertEqual(self.run_main("install", "--claude")[0], 0)
+        base = self.home / ".claude"
+        ask = "import sys; sys.path.insert(0, sys.argv[1]); import ddl_run; print(ddl_run.gate.ddl_source()); " \
+              "print(ddl_run.setup_installer().__file__)"
+        said = subprocess.run([sys.executable, "-B", "-c", ask, str(base / "hooks")], capture_output=True, text=True)
+        self.assertEqual(said.stdout.split(), [str(ROOT), str(ROOT / "bin" / "ddl_setup.py")], said.stderr)
+        noted = json.loads((base / ddl_setup.COPIES).read_text())
+        (base / ddl_setup.COPIES).write_text(json.dumps(dict(noted, **{"from": str(self.home)})))
+        said = subprocess.run([sys.executable, "-B", "-c", ask, str(base / "hooks")], capture_output=True, text=True)
+        self.assertEqual(said.stdout.split(), ["None"])
+        self.assertIn("came without its installer", said.stderr)
+
+    def test_an_update_renews_the_copies_and_leaves_what_the_person_changed(self):
+        base, older = self.home / ".claude", ("skills/draft", "hooks/ddl_ice.py")
+        with self.no_links():
+            self.assertEqual(self.run_main("install", "--claude")[0], 0)
+            self.made_older(*older)
+            (base / "skills/commit/mine.md").write_text("the person's own\n")
+            code, lines = self.doctor("--claude")
+            self.assertIn("not OK    ~/.claude/skills/draft differs from dist/claude/.claude/skills/draft (run install)",
+                          lines)
+            self.assertIn("not OK    ~/.claude/skills/commit is not a symlink", lines)
+            code, out = self.run_main("install", "--claude")
+            self.assertEqual(code, 0, out)  # the person's stays, and is named
+            self.assertIn("not OK    ~/.claude/skills/commit exists and is not a symlink", out)
+            for rel in older:
+                self.assertEqual(ddl_setup.digest(base / rel), ddl_setup.digest(ROOT / "dist/claude/.claude" / rel))
+        code, out = self.run_main("uninstall", "--claude")
+        self.assertIn("info      ~/.claude/skills/commit is not DDL's; left in place\n", out)
+        self.assertEqual((base / "skills/commit/mine.md").read_text(), "the person's own\n")
+        self.assertFalse((base / "skills/draft").exists())
+
+    def test_a_file_of_the_persons_own_is_never_taken_for_a_copy(self):
+        mine = self.home / ".claude/hooks/ddl_ice.py"
+        mine.parent.mkdir(parents=True)
+        shutil.copyfile(ROOT / "dist/claude/.claude/hooks/ddl_ice.py", mine)  # even with the very content of DDL's
+        with self.no_links():
+            _, out = self.run_main("install", "--claude")
+        self.assertIn("not OK    ~/.claude/hooks/ddl_ice.py exists and is not a symlink", out)
+        _, out = self.run_main("uninstall", "--claude")
+        self.assertIn("info      ~/.claude/hooks/ddl_ice.py is not DDL's; left in place\n", out)
+        self.assertTrue(mine.is_file())
+
+    def test_an_update_puts_a_link_in_a_copys_place_once_the_system_makes_one(self):
+        with self.no_links():
+            self.assertEqual(self.run_main("install", "--claude")[0], 0)
+        self.made_older("skills/draft")
+        code, out = self.run_main("install", "--claude")
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.home / ".claude/skills/draft").is_symlink())
+        self.assertNotIn("skills/draft", self.copies())
+
+    def test_a_link_windows_spells_with_its_long_path_mark_is_ddls(self):
+        source = ROOT / "dist/claude/.claude/skills/draft"
+        link = self.base / "draft"
+        link.symlink_to(source)
+        with mock.patch.object(os, "readlink", return_value="\\\\?\\" + str(source)), \
+                mock.patch.object(ddl_setup, "same_file", return_value=True):
+            self.assertTrue(ddl_setup.leads_to(link, source))
+            self.assertTrue(ddl_setup.points_at_ddl(link, "dist/claude/.claude/skills/draft"))
+
+    # ---- the commands Windows starts ----
+
+    def test_on_windows_codex_gets_its_hook_command_in_cmds_words_too(self):
+        python, codex = r"C:\Program Files\Python313\python.exe", ddl_setup.RUNTIMES["codex"]
+        self.assertNotIn("commandWindows", json.dumps(ddl_setup.fragment_for(codex, python)))
+        with mock.patch.object(ddl_setup.ice, "WINDOWS", True):
+            named, bare = ddl_setup.fragment_for(codex, python), ddl_setup.fragment_for(codex)
+            self.assertNotIn("commandWindows", json.dumps(ddl_setup.fragment_for(ddl_setup.RUNTIMES["claude"], python)))
+            self.assertEqual(ddl_setup.hook_interpreters(named), [python])
+        hook = named["hooks"]["SessionStart"][0]["hooks"][0]
+        self.assertEqual(hook["commandWindows"],
+                         f'"{python}" "%USERPROFILE%\\.codex\\hooks\\ddl_gate.py" session-start --runtime codex')
+        self.assertEqual(hook["command"],
+                         f"'{python}' \"$HOME/.codex/hooks/ddl_gate.py\" session-start --runtime codex")
+        for event, groups in named["hooks"].items():  # doctor compares them so
+            self.assertEqual([ddl_setup.without_interpreter(group) for group in groups],
+                             [ddl_setup.without_interpreter(group) for group in bare["hooks"][event]])
+
+    def test_the_scripts_take_the_first_python_that_starts_and_is_new_enough(self):
+        """On Windows `python3` may be the Store's stand-in, which only fails, and python.org's has none at all."""
+        scripts, tools, ran = self.base / "checkout/bin", self.base / "tools", self.base / "ran"
+        shutil.copytree(ROOT / "bin", scripts, ignore=shutil.ignore_patterns("__pycache__"))
+        (scripts / "ddl_setup.py").write_text("import sys\nprint(*sys.argv[1:])\n")
+        tools.mkdir()
+        for name in ("bash", "dirname"):
+            (tools / name).symlink_to(shutil.which(name))
+        fails, old = "exit 49", 'case "$*" in *version_info*) exit 11;; *) echo old;; esac'
+        runs = f'echo "${{0##*/}}" >>{shlex.quote(str(ran))}; exec {shlex.quote(sys.executable)} "$@"'
+        launcher = f'[ "$1" = -3 ] || exit 1; shift; {runs}'
+        none = "DDL needs Python 3.11 or later, and this machine has no Python that starts: nothing was changed.\n"
+        for stand_ins, chosen, said in (({"python3": runs, "python": fails}, "python3", "install --claude\n"),
+                                        ({"python3": fails, "python": runs}, "python", "install --claude\n"),
+                                        ({"python3": old, "py": launcher}, "py", "install --claude\n"),
+                                        ({"python": old}, None, "old\n"),  # ddl_setup.py says itself what it needs
+                                        ({"python3": fails}, None, "")):
+            with self.subTest(stand_ins=sorted(stand_ins), chosen=chosen):
+                ran.write_text("")
+                for name in ("python3", "python", "py"):
+                    (tools / name).unlink(missing_ok=True)
+                    if name in stand_ins:
+                        (tools / name).write_text(f"#!{shutil.which('bash')}\n{stand_ins[name]}\n")
+                        (tools / name).chmod(0o755)
+                proc = subprocess.run([shutil.which("bash"), str(scripts / "install.sh"), "--claude"], text=True,
+                                      capture_output=True, env=dict(self.env, PATH=str(tools)), timeout=60)
+                self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, said, "") if said else (1, "", none))
+                self.assertEqual(ran.read_text().split(), [chosen] * 2 if chosen else [])
+
     def test_the_price_line_asks_for_its_file_without_an_error_of_an_older_python(self):
         """Before Python 3.14 Path.is_file raises where a directory may not be searched; doctor then ended in it."""
         report = ddl_setup.Report()
@@ -3875,6 +4153,73 @@ class SetupTest(unittest.TestCase):
             self.assertFalse(os.path.exists(probe_home), "the probe's home is disposable")
         self.assertFalse(self.grants.exists())
 
+    def test_doctor_checks_the_gates_rules_again_only_where_this_is_no_published_version_as_it_was_signed(self):
+        """Every case takes minutes. The version's own tools say nothing new to the person who installed it."""
+        clone, names = self.base / "clone", ("AUTHOR", "COMMITTER")
+        me = {"GIT_CONFIG_GLOBAL": os.devnull, **{f"GIT_{role}_NAME": "t" for role in names},
+              **{f"GIT_{role}_EMAIL": "t@example.invalid" for role in names}}
+
+        def run(*words):
+            subprocess.run(words, cwd=clone, env={**self.env, **me}, check=True, capture_output=True, timeout=60)
+
+        def commit(key=None):
+            run("git", "add", "-A")
+            run("git", "-c", "gpg.format=ssh", "-c", f"user.signingkey={self.base / str(key)}", "-c",
+                "commit.gpgSign=false", "commit", "-q", "--allow-empty", "-m", "a version", *(["-S"] if key else []))
+
+        for folder in ("bin", "tools"):
+            (clone / folder).mkdir(parents=True)
+        for key in ("usual", "another"):
+            run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.base / key))
+        (clone / "bin/signers").write_text('* namespaces="git" ' + (self.base / "usual.pub").read_text())
+        (clone / ".gitignore").write_text("__pycache__/\n")
+        gate = clone / "tools/ddl_gate.py"
+        gate.write_text("# as published\n")
+        run("git", "init", "-q", "-b", "main")
+        commit("usual")
+        (clone / "tools/__pycache__").mkdir()
+        (clone / "tools/__pycache__/ddl_gate.pyc").write_text("what a run of the gate leaves")
+        (clone / "bin/own").write_text("a file of the person's elsewhere")
+        self.install()
+        real = ddl_setup.updates.as_published
+        ran, spared = ("OK        python3 tools/ddl_gate.py validate --rules: OK",
+                       "OK        the gate's rules: every case was checked before this update was published")
+
+        def rules_ran():
+            with mock.patch.dict(self.env, me), \
+                    mock.patch.object(ddl_setup.updates, "as_published", lambda root, part: real(clone, part)):
+                code, lines = self.doctor("--claude", "--codex")
+            self.assertEqual(code, 0, lines)
+            self.assertIn("OK        python3 tools/test_ddl_gate.py (reading): OK", lines)
+            self.assertEqual((ran in lines) + (spared in lines), 1, lines)
+            return ran in lines
+
+        self.assertFalse(rules_ran())
+        gate.write_text("# changed here\n")
+        self.assertTrue(rules_ran())
+        commit()
+        self.assertTrue(rules_ran())  # nothing differs from the last commit, which nobody signed
+
+        def published():
+            with mock.patch.dict(self.env, me):
+                return self.in_home(real, clone, "tools")[0]
+
+        commit("another")
+        self.assertFalse(published(), "a key the list does not hold")
+        commit("usual")
+        self.assertTrue(published())
+        added = clone / "tools/added.py"
+        added.touch()
+        self.assertFalse(published(), "a file beside the published ones")
+        added.unlink()
+        gate.unlink()
+        self.assertFalse(published(), "a published file is gone")
+        run("git", "checkout", "-q", "--", "tools")
+        with mock.patch.object(ddl_setup.updates.subprocess, "run", side_effect=FileNotFoundError("git")):
+            self.assertFalse(published(), "no Git to ask")
+        (clone / ".public-edition").mkdir()
+        self.assertFalse(published(), "DDL's private source")
+
     def test_gate_suite_runs_with_a_disposable_grant_store(self):
         seen = []
 
@@ -3902,13 +4247,22 @@ class SetupTest(unittest.TestCase):
             self.assertNotEqual(grants, str(self.grants))
             self.assertFalse(os.path.exists(grants))
         self.assertEqual(len({grants for _, grants, _ in seen}), len(seen), "each shard has its own mandate store")
+        earlier = pathlib.Path(tempfile.gettempdir()) / "ddl-doctor-tests-{}-earlier.txt".format(os.getpid())
+        earlier.write_text("why, two days ago", encoding="utf-8")
+        os.utime(earlier, (time.time() - 2 * 86400,) * 2)
         for fake, expected in ((shard(ddl_setup.SHARD_TALLY + " ran 3 test_ddl_gate.T.test_x", 1),
-                                "test_ddl_gate.T.test_x"), (shard(None, 1), "shard(s) crashed")):
+                                "test_ddl_gate.T.test_x"), (shard(None, 1), "shard(s) crashed;"),
+                               (shard("Traceback:\nOSError: no room", 1), "shard(s) crashed (OSError: no room);")):
             with self.subTest(expected=expected), mock.patch.object(ddl_setup.subprocess, "Popen", fake):
                 (passed, line), _ = self.in_home(ddl_setup.gate_suite)
                 self.assertFalse(passed)
-                self.assertTrue(line.startswith("FAILED: ") and expected in line, line)
+                self.assertTrue(line.startswith("FAILED: why is in ") and expected in line, line)
+                [kept] = re.findall(r"why is in (\S+\.txt): ", line)
+                kept = pathlib.Path(kept.replace("~", str(self.home), 1) if kept.startswith("~") else kept)
+                self.addCleanup(kept.unlink)
+                self.assertIn(expected.partition(" (")[2].rstrip(";").rstrip(")") or "", kept.read_text(encoding="utf-8"))
                 self.assertTrue(line.endswith("; on a busy machine, a run when it is quieter tells more"), line)
+        self.assertFalse(earlier.exists(), "the reasons kept on an earlier day are cleared")
 
     @made_once.needs_priority
     def test_the_processes_doctor_tests_the_gate_with_make_way_for_the_hooks(self):

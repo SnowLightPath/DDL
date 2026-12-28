@@ -1,8 +1,8 @@
 # What the real hosts taught
 
-Read the section you change before writing.
+Read your section before writing.
 
-Each entry: what happens → what to do. *Walked*: a model's day in a disposable copy. *Observed*: a conversation, probe or record. *Read*: documentation or source. Walks and probes: 2026-12-20 to 23, Claude Code 2.1.355, codex-cli 0.179.0, unless said; *12-25/26*: 2.1.358 Opus, 0.180.0 sol. [Model table](../model-table.md). Bracketed files (`hosts/<host>/`) hold the dated facts.
+Each entry: what happens → what to do. *Walked*: a model's day in a disposable copy. *Observed*: a conversation, probe or record. *Read*: documentation or source. Walks and probes: 2026-12-20 to 23, Claude Code 2.1.355, codex-cli 0.179.0, unless said; *12-25/26*: 2.1.358 Opus, 0.180.0 sol. [Model table](../model-table.md). Files in brackets (`hosts/<host>/`): dated facts. OpenCode: [its page](../../hosts/opencode/observed.md).
 
 ## Questions and answers
 
@@ -32,15 +32,15 @@ Each entry: what happens → what to do. *Walked*: a model's day in a disposable
 - **both**: a worker's call carries the lead's `session_id` plus an `agent_id` (`parallel-work.md`) → test lead-only rights with one.
 - **both**: a SessionStart hook sees its host's launch environment (probe 12-25) → mark a worker you start there.
 - **Codex**: the app gives shells and hooks Git settings (`GIT_CONFIG_*`; observed 12-26) → an `unset` reaches no hook.
-- **both**: scheduled prompts, other sessions' messages and `codex exec` turns look typed (`approval.md`) → tell them by the record's fields.
+- **both**: scheduled prompts, other sessions' messages and `codex exec` turns look typed (`approval.md`) → read the record's fields.
 - **Codex**: a skill loads by its exact name, not by `$DDL` (probe) → the hook names the file.
 - **Codex**: records hold words and commands as `item_completed` items → try readers on real `~/.codex/sessions`.
 
 ## Shell calls models make
 
 - **both**: models wrap gate calls: `cd … &&` or `NAME=1` before, `; echo "rc=$?"` or `2>&1 | tail` after, the path in a variable (walked) → test each form.
-- **both**: a refusal giving the next call works, a list of forms does not (walked) → name what to remove, then the call.
-- **Claude**: models committed a draft from outside its work tree (walked) → where place matters, refuse with `cd`, then the call.
+- **both**: a refusal giving the next call works, a list of forms does not (walked) → name that call.
+- **Claude**: models committed a draft from outside its work tree (walked) → refuse with `cd`, then the call.
 - **Codex**: commands are recorded as `/bin/zsh -lc '…'`, a login shell that rebuilds `PATH` (walked) → unwrap it.
 
 ## Files, instructions and the start

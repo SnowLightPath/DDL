@@ -61,7 +61,7 @@ Choices: none
 |---|---|
 | A Binding Drift is found in Reflect | A decision in the STOP report, never a silent edit to the row |
 | The Close scan finds no change (`/commit`) | The progress line (Formats), then the Git review |
-| Direction has no Close row, or the project has no Direction | `/realize` adds Close last in its plan; without Direction the work is one stage, then Close |
+| No Close row in Direction, or no Direction | `/realize` adds Close last in its plan; without Direction the work is one stage, then Close |
 | Hold or revision at the Git review | Git review Exceptions (hold, revision) |
 | "commit yourself" or a request to skip the review | The Git review still runs (Git review step 3) |
 | A plan gate to see the Close changes first ("review first") | Run it (Approval) before preparing the Git review; it approves no Git |

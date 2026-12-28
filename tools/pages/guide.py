@@ -26,7 +26,8 @@ SITE = "https://snowlightpath.github.io/DDL/experience/"  # where the documents 
 PAGES = {"design_philosophy_extended.md": "philosophy.html"}
 # The chapters of the page: each second-level heading of the documents after the first, in order, and its short name in
 # the sidebar, or none for one the sidebar calls by its heading.
-CHAPTERS = (("why", ("なぜ必要か", "Why")), ("doc", ("デザイン", "Design")), ("loop", ("ループ", "The loop")),
+CHAPTERS = (("first", ("はじめての1つ", "First steps")), ("why", ("なぜ必要か", "Why")), ("doc", ("デザイン", "Design")),
+            ("loop", ("ループ", "The loop")),
             ("ways", ("3つの進め方", "Three ways")), ("ice", ("ICE", "ICE")), ("shape", ("Symphony", "Symphony")),
             ("card", ("Cardとピッチ", "Cards")), ("fix", ("修正", "Fixes")), ("watch", ("Watch", "Watch")), ("day", ("1日", "A day")),
             ("budget", ("質問と委任", "Questions and mandates")), ("always", ("常に守ること", "Always")), ("roles", ("役割", "Roles")),

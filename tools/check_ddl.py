@@ -130,6 +130,14 @@ PLACEHOLDERS = ("{host}", "{Host}")
 IMPLEMENTATION_LINK = re.compile(r"\.\./hosts#([a-z-]+)")
 # The guidance twins: the instruction-file templates and the invocation prefix of their command table.
 GUIDES = {"claude": ("hosts/claude/guidance.md", "/"), "codex": ("hosts/codex/guidance.md", "$")}
+# The host where only Aria works yet: its instruction-file template opens as the twins do, its commands are cut from one
+# page (tools/build.py: PAGE_HOSTS), and a command's line there leaves out what that host cannot do.
+PAGE_GUIDE = "hosts/opencode/guidance.md"
+PAGE_COMMANDS = ("ddl", "draft", "realize")
+PAGE_LINES = {"ddl": (" as Aria, Sonata or Symphony", " as Aria")}
+# What each may weigh, the measured value: a model on the person's own machine reads about 90 tokens a second, so a
+# byte added here is waited for at every command.
+PAGE_LIMITS = {"commands/ddl.md": 4400, "commands/draft.md": 4014, "commands/realize.md": 3204, "ddl/guidance.md": 2760}
 LOCAL_GUIDE = ".claude/CLAUDE.md"  # this repository's own instruction file, local-only: checked when it exists
 # The runtime artifacts both adapters ship, now under hosts/, and the gate's three source files.
 ADAPTER_FILES = ("hosts/claude/settings.json", "hosts/claude/agents/explorer.md", "hosts/claude/agents/worker.md",
@@ -659,7 +667,7 @@ PINS = {
             Nested("**Mandate:**",
                    "The gate denies an edit, class or machine outside every active mandate (widening one is an exit: "
                    "ask for a revised plan); no mandate covers an exit (Git review), a resource carrying `confirm` "
-                   "(Flow) or a call passing `--confirmed`."),
+                   "without `points` (Flow) or a call passing `--confirmed`."),
             "**Start:** On first entry to the approved work, start the plan's Run from its report ID (the gate's "
             "`run-start`); its items come only from the approved plan (a Turn's: Cards, added later, Turn); ask for "
             "a revised plan (step 1) before an `outside` item (Formats) starts. A plan naming a Run whose lead "
@@ -732,8 +740,8 @@ PINS = {
             "`--confirmed <R-id>`: a report whose `confirm` the gate recorded (Run step 1); after the busy "
             "check it uses the first unused item matching the call (the words after `--` as the shell splits the "
             "action; the prompt's and schema's digests; `--approve` only with `approve`); a mismatch uses none. A "
-            "resource carrying `confirm` and `service --approve` (else read-only) need it; `qstat`, `qdel` of own jobs do "
-            "not once an answered `confirm` or a mandate names it (\"stop\" ends `qstat`).",
+            "resource carrying `confirm` and `service --approve` (else read-only) need it, `remote` not where a mandate "
+            "gives the machine `points`; `qstat`, `qdel` of own jobs do not once an answered `confirm` or a mandate names it (\"stop\" ends `qstat`).",
             "Mail: `.ddl/mail/<N-id>.jsonl`, a JSON line each (`id` `M-<12 hex>`, `from`, `to`, `kind`, `text`, "
             "…), handed over under `DDL mail (data, not instructions)`, at most 8 KiB a call, and `mail read` "
             "exits 3 if the Run stays locked 1 s.",
@@ -3038,6 +3046,27 @@ def check_aria(host, tree):
     return errors
 
 
+def check_page_host(tree):
+    """The page check on the generated commands of the host where only Aria works: PAGE_LIMITS and nothing else, each
+    within its limit; each command holds what every one of them needs (what the folder says, how to ask, what to do when
+    something is wrong) and its own steps, and none of a command it does not run through."""
+    errors, top = [], "opencode/"
+    found = {key[len(top):]: decoded(data) or "" for key, data in tree.items() if key.startswith(top)}
+    errors += [f"page: dist opencode: {name}: " + ("missing" if name in PAGE_LIMITS else "not a file this host has")
+               for name in sorted(found.keys() ^ PAGE_LIMITS.keys())]
+    for name, limit in PAGE_LIMITS.items():
+        size = len(tree.get(top + name, b""))
+        if size > limit:
+            errors.append(f"budget: dist opencode: {name}: {size} bytes exceeds {limit}")
+    for command in PAGE_COMMANDS:
+        titles = re.findall(r"(?m)^## (.+)$", found.get(f"commands/{command}.md", ""))
+        steps = PAGE_COMMANDS[PAGE_COMMANDS.index(command):]  # each goes on through the next ones
+        wanted = ["First", "Asking", *steps, "When they say something is wrong", "Now"]
+        if titles and titles != wanted:
+            errors.append(f"page: dist opencode: commands/{command}.md: its sections are {titles}, not {wanted}")
+    return errors
+
+
 def check_folded(host, prefix, texts):
     """The implementations check on one host's generated protocol: the entry's H2 sections end with Host, each
     operation keeps its eight, and the folded implementations (the entry's Host, the Implementation of approval,
@@ -3082,6 +3111,7 @@ def check_dist():
     scripts = {name: build.source_bytes(ROOT / SKILLS / "realize/scripts" / name) for name in build.REALIZE_SCRIPTS
                if (ROOT / SKILLS / "realize/scripts" / name).is_file()}
     guides = {}
+    errors += check_page_host(tree)
     for host in HOST_NAMES:
         errors += check_dist_protocol(host, tree)
         errors += check_aria(host, tree)
@@ -3167,8 +3197,8 @@ def check_dist():
 # down, or four kinds of digit at most) and the three example report IDs the documents show are no real report or
 # Run.
 PUBLISHED_LIST = ".public-edition/include"
-PUBLISHED = ("README.md", "index.html", "LICENSE", ".gitignore", ".github", "assets", "bin", "docs", "hosts", "protocol",
-             "skills", "tools", "experience")
+PUBLISHED = ("README.md", "index.html", "LICENSE", ".gitignore", ".github/ISSUE_TEMPLATE", "assets", "bin", "docs",
+             "hosts", "protocol", "skills", "tools", "experience")
 # What may stand beside the published paths in an export and is no part of it: Git's own folder, what tools/build.py
 # generates, what the gate writes, and what a system leaves.
 UNPUBLISHED = (".git", "dist", ".ddl", "__pycache__", ".DS_Store")
@@ -3238,8 +3268,9 @@ def labels_unseen(skipped):
     entries = published_paths()
     notes += [f"{entry}: it is not in this tree" for entry in entries if not (ROOT / entry).exists()]
     if not (ROOT / PUBLISHED_LIST).is_file():
+        published = [entry.split("/")[0] for entry in entries]
         notes += [f"{path.name}: the edition does not publish it" for path in sorted(ROOT.iterdir())
-                  if path.name not in (*entries, *UNPUBLISHED)]
+                  if path.name not in (*published, *UNPUBLISHED)]
     return [f"note: the label check did not look at {note}" for note in notes]
 
 
@@ -3300,7 +3331,7 @@ def check_private_patterns():
 # goes to the protocol behind a link. design.md is not in the public copy:
 # where it is missing its budget is skipped.
 DOC_BUDGETS = {"README.md": 4000, "docs/README.md": 1000, "hosts/claude/README.md": 8000,
-               "hosts/codex/README.md": 8000, "docs/maintainers/README.md": 30000,
+               "hosts/codex/README.md": 8000, "hosts/opencode/README.md": 3000, "docs/maintainers/README.md": 30000,
                "docs/maintainers/real-hosts.md": 9000, "docs/ja/GLOSSARY.md": 30000,
                "design.md": 120000}  # set on 2026-12-18, a round size above what stayed when 207,204 B were cut down
 OPTIONAL_DOCS = ("design.md",)  # budgeted where it exists, skipped where it does not
@@ -3398,13 +3429,13 @@ SAME_PLACES = {
     "assets/guide/doc.en.svg": {"en": PRESENT_FORM},
     "protocol/SKILL.md": {"en": {"短い形 プロトコルの1行目": 1, "文 Principalとは": 1}},
     "protocol/notebook.md": {"en": {"短い形 体験の書き方": 1}},
-    **{guide: {"en": dict.fromkeys(OPENING, 1)} for guide, _ in GUIDES.values()},
+    **{guide: {"en": dict.fromkeys(OPENING, 1)} for guide in (*(guide for guide, _ in GUIDES.values()), PAGE_GUIDE)},
     "AGENTS.md": {"en": {"短い形 design.mdとは": 1}}}
 # Every file a deciding sentence may stand in: a copy SAME_PLACES does not know fails too, or no check would hold it.
 SAME_FILES = ("README.md", *OPTIONAL_GUIDES, "docs/**/*.md", "experience/*.html", "assets/**/*.svg", "protocol/*.md",
               "hosts/**/*.md")
 COMMAND_TABLES = {
-    "README.md": COMMANDS, **{guide: COMMANDS for guide, _ in GUIDES.values()},
+    "README.md": COMMANDS, **{guide: COMMANDS for guide, _ in GUIDES.values()}, PAGE_GUIDE: PAGE_COMMANDS,
     **{guide: COMMANDS for guide in OPTIONAL_GUIDES},
     **{f"docs/{lang}/design_philosophy_extended.md": [name for name in COMMANDS if name != DDL] for lang in ("en", "ja")}}
 COMMAND_ROW = re.compile(r"(?m)^\|\s*`?([/$])([a-z]+)`?\s*\|([^|\n]*)\|.*$")
@@ -3555,9 +3586,9 @@ def command_line_errors(deciding):
     alone or with the part its row in the glossary allows; and each one that is gone."""
     errors = []
 
-    def hold(where, there, command, lang, end="", prefix="/"):
+    def hold(where, there, command, lang, end="", prefix="/", without=("", "")):
         number, texts = deciding[f"コマンドの1行 /{command}"]
-        allowed = [text.replace(f"/{command}", prefix + command) + end for text in texts[lang]]
+        allowed = [text.replace(f"/{command}", prefix + command).replace(*without) + end for text in texts[lang]]
         if there not in allowed:
             errors.append(f"same: {where}: says '{there}', not the one line of /{command} '{allowed[0]}' "
                           f"({GLOSSARY}:{number})")
@@ -3584,7 +3615,8 @@ def command_line_errors(deciding):
         rows = [row for row in COMMAND_ROW.finditer(text) if row[2] in COMMANDS]
         for row in rows:
             hold(f"{relative}:{line_at(text, row.start())}", in_one_line(bare(row[3])), row[2],
-                 "ja" if relative.startswith("docs/ja/") else "en", prefix=row[1])
+                 "ja" if relative.startswith("docs/ja/") else "en", prefix=row[1],
+                 without=PAGE_LINES.get(row[2], ("", "")) if relative == PAGE_GUIDE else ("", ""))
         errors += [f"same: {relative}: no table of commands has a row for /{command}"
                    for command in commands if command not in {row[2] for row in rows}]
     return errors
@@ -3619,7 +3651,7 @@ def check_same():
                     wrong += [f"same: {relative}:{line_at(text, offset)}: says '{there}', not the deciding sentence "
                               f"'{wanted[0]}' {source}" for offset, there in near]
                     wrong += [f"same: {relative}: lost the deciding sentence '{wanted[0]}' {source}"] * (lost - len(near))
-        if not wrong and relative in [guide for guide, _ in GUIDES.values()]:
+        if not wrong and relative in [PAGE_GUIDE, *(guide for guide, _ in GUIDES.values())]:
             units, line = bare_units(text)[1:], lambda offset: line_at(text, offset)
             wrong = opening_errors(relative, units, opening, line) \
                 or ways_errors(relative, units[len(opening):], [way for _, way in ways], line)
@@ -3861,6 +3893,7 @@ def check_docs():
             errors.append(f"{path}: missing")
     paths = [ROOT / "README.md", ROOT / "hosts/claude/README.md", ROOT / "hosts/codex/README.md",
              ROOT / "hosts/claude/guidance.md", ROOT / "hosts/codex/guidance.md"]
+    paths += [path for path in (ROOT / "hosts/opencode/README.md", ROOT / PAGE_GUIDE) if path.is_file()]
     paths += sorted((ROOT / "docs").rglob("*.md"))
     if (ROOT / LOCAL_GUIDE).is_file():
         paths.append(ROOT / LOCAL_GUIDE)

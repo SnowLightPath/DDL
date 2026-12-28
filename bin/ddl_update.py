@@ -87,6 +87,20 @@ def signed(root, commit, signers):
         root, "-c", f"{LIST}={signers}", "-c", "gpg.minTrustLevel=fully", "verify-commit", commit).returncode
 
 
+def as_published(root, part):
+    """Whether `part` of this checkout is what a published version holds: a key of the checkout's own list signed its
+    last commit, and Git sees no file of `part` changed, gone or added since. False where Git cannot say."""
+    if is_source(root) or not (root / ".git").exists() or not lists_a_key(root / SIGNERS):
+        return False
+    try:
+        if not signed(root, "HEAD", root / SIGNERS):
+            return False
+        seen = git(root, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", part)
+    except OSError:
+        return False
+    return not seen.returncode and not seen.stdout
+
+
 def all_signed(root, tip):
     """Whether each version after the installed one, up to `tip`, is signed by a key of the list the version before it
     holds. The versions must follow one another from the installed one, one parent each, as published versions do: what a

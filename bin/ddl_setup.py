@@ -16,7 +16,11 @@ into the checkout where DDL itself is built (its private source): once the gate'
 (`--follow`), they lead to a copy of the newest `main` on GitHub in the gate's store (bin/ddl_copy.py).
 Where `agents/` is itself a link to a directory kept elsewhere, the copies are written, checked and
 removed in that directory, and each line about one names it: `~/.codex/agents/worker.toml (in <the
-directory the file is in>)`. A link is DDL's when its target ends with the source's path in `dist/` as
+directory the file is in>)`. Where the system refuses to make a link (Windows does, but for an administrator and
+with its Developer Mode on) install puts a copy in the link's place, and `ddl-copies.json` in the host's directory
+keeps what it put there: such a copy is DDL's while it is as install left it, the next install or update renews it and
+uninstall removes it; one that was changed since is the person's, and stays.
+A link is DDL's when its target ends with the source's path in `dist/` as
 whole path components, whatever checkout it is in; the target is read as written, apart from a doubled
 slash, a `.` component and a slash at the end, and `..` is never worked out. Every line the three
 commands print shows a control character of a name spelled out (`\\n`, `\\t`, `\\x1b`), so that no name
@@ -46,11 +50,12 @@ both come from `hosts/<host>/guidance.md`).
              until install removes it, probe the configured hooks in a temporary home (an unreviewed
              commit or push is denied; on Claude an edit inside a mandate written into that home's
              store is allowed; a probe whose time ran out is sent again, and is not OK, as not
-             checked, when no try got an answer), run the gate's tests, check the gate's mandate
-             store, say whether the current directory is a DDL project and, in one, which selected
-             host has no instruction file of its own there (below), print what a session of each
-             host starts with there (the start-up check, below), and audit the user-level settings
-             for exits (below); prints `N OK, M not OK` and exits 1 when M > 0
+             checked, when no try got an answer), run the gate's tests (its rules only where this
+             checkout is not a signed version as it was published), check the gate's mandate store,
+             say whether the current directory is a DDL project and, in one, which selected host has
+             no instruction file of its own there (below), print what a session of each host starts
+             with there (the start-up check, below), and audit the user-level settings for exits
+             (below); prints `N OK, M not OK` and exits 1 when M > 0
   uninstall  remove the links that point at DDL, retired ones included, and the merged entries (an
              entry is removed only when its value is the one DDL wrote); a copy is removed when what
              follows its marker line is the file this checkout holds (`hosts/codex/agents/`, `tools/`),
@@ -91,7 +96,7 @@ file gets its new content in one step:
 the content is written to a new file beside it, which then takes its place, so a write that fails
 leaves the old file whole; a settings file that is a link stays one.
 
-Runtimes: `--claude` and `--codex` select one; by default each runtime whose home directory exists
+Runtimes: `--claude`, `--codex` and `--opencode` select one; by default each runtime whose home directory exists
 (`$HOME/.claude`, `$HOME/.codex`) is handled. `install --project DIR` copies the per-project layout
 instead (`dist/claude/.claude/` into `DIR/.claude/`, `dist/codex/` into `DIR/`; an existing
 instruction file is kept, a settings file with entries of the person's gets DDL's merged as at the user level, any
@@ -117,7 +122,8 @@ appended after any group that already carries a DDL command (one whose `command`
 values when the key is absent (a different existing value is kept and reported by `doctor`).
 Codex `hooks.json` gets the same `hooks` treatment. The hook commands are rewritten for the user
 level: `$CLAUDE_PROJECT_DIR/.claude/hooks/ddl_gate.py` becomes `$HOME/.claude/hooks/ddl_gate.py`,
-and the Codex `git rev-parse` form becomes `$HOME/.codex/hooks/ddl_gate.py`; the leading `python3`
+and the Codex `git rev-parse` form becomes `$HOME/.codex/hooks/ddl_gate.py` (on Windows Codex starts its hooks with
+cmd.exe, so each gets the same in cmd's words too, as `commandWindows`); the leading `python3`
 becomes the interpreter that runs install, quoted for the shell: the `python3` found on PATH when it
 is that very interpreter (a name such as `/opt/homebrew/bin/python3`, which follows its upgrades),
 else the interpreter's own path. A host whose PATH begins with an older `python3` (macOS
@@ -331,7 +337,7 @@ def _beside(name):
     return module
 
 
-ice, updates, kept_copy = _beside("ddl_permissions"), _beside("ddl_update"), _beside("ddl_copy")
+ice, updates, kept_copy, opencode = (_beside(name) for name in ("ddl_permissions", "ddl_update", "ddl_copy", "ddl_opencode"))
 SKILLS = ["ddl-protocol", "ddl", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate",
           "turn", "watch", "ice"]
 GATE_MARK = "ddl_gate.py"
@@ -351,6 +357,8 @@ OPTIONAL_HOOK_FILES = ("RELEASE",)
 DOOR = "ddl_door.py"
 # The first line of a file DDL installs as a copy: a comment in TOML and in Python.
 COPY_MARK = b"# DDL's installed copy: the next DDL install overwrites this file."
+# In each host's folder, where the system refused to make links: what stands there as a copy instead (copies_made).
+COPIES = "ddl-copies.json"
 # What the settings of the adapter's `env` and `attribution` do, in the words install prints: at the user level they
 # reach every project, also one without DDL.
 EVERY_PROJECT = {
@@ -406,6 +414,9 @@ RUNTIMES = {
         "fragment": "dist/codex/.codex/hooks.json",
         "rewrite": ('"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.codex/hooks/ddl_gate.py"',
                     '"$HOME/.codex/hooks/ddl_gate.py"'),
+        # Codex on Windows starts a hook with `%COMSPEC% /C`, which knows neither '…' nor $HOME, and takes the hook's
+        # `commandWindows` before its `command` (codex-rs/hooks/src/engine: discovery.rs, command_runner.rs).
+        "windows": '"%USERPROFILE%\\.codex\\hooks\\ddl_gate.py"',
         "project_src": "dist/codex",
         "project_dst": ".",
         "instruction": "AGENTS.md",
@@ -494,7 +505,7 @@ def home():
 
 def pretty(path):
     try:
-        return "~/" + str(pathlib.Path(path).relative_to(home()))
+        return "~/" + pathlib.Path(path).relative_to(home()).as_posix()
     except ValueError:
         return str(path)
 
@@ -604,7 +615,12 @@ def leads_to(link, source):
     """True when the link names the source itself, however its path is spelled. One that only ends there, by way of
     another folder's link, breaks when that folder goes."""
     return os.path.islink(link) and same_file(link, source) \
-        and os.path.normpath(os.path.join(os.path.dirname(link), os.readlink(link))) == str(source)
+        and os.path.normpath(os.path.join(os.path.dirname(link), link_target(link))) == str(source)
+
+
+def link_target(link):
+    """What the link names, without the `\\\\?\\` that Windows puts before a whole path."""
+    return os.readlink(link).removeprefix("\\\\?\\")
 
 
 def after_mark(data):
@@ -687,7 +703,8 @@ def hook_python():
 def fragment_for(rt, python=None):
     """The adapter's settings with the hook commands rewritten for the user level; read from dist/ when
     it is built, otherwise generated in memory (uninstall needs no dist/). With `python`, each command
-    begins with that interpreter's path where the adapter's begins with `python3`."""
+    begins with that interpreter's path where the adapter's begins with `python3`. On Windows a Codex hook gets its
+    `commandWindows` too."""
     path = ROOT / rt["fragment"]
     if path.is_file():
         data = load_json(path)
@@ -699,6 +716,9 @@ def fragment_for(rt, python=None):
         for group in groups:
             for hook in group.get("hooks", []):
                 hook["command"] = hook["command"].replace(old, new)
+                if ice.WINDOWS and "windows" in rt:
+                    words = hook["command"].partition(new)[2]
+                    hook["commandWindows"] = f'"{python or "python3"}" {rt["windows"]}{words}'
                 if python and hook["command"].startswith("python3 "):
                     hook["command"] = shlex.quote(python) + hook["command"][len("python3"):]
     data.pop("$comment", None)
@@ -706,6 +726,7 @@ def fragment_for(rt, python=None):
     return data
 
 
+COMMANDS = ("command", "commandWindows")  # the keys of a hook that hold one
 # A hook command's first word, as the shell reads it (quoted pieces and plain characters up to a blank), and the rest.
 FIRST_WORD = re.compile(r"""\s*((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+)\s*(.*)""", re.S)
 
@@ -729,8 +750,13 @@ def without_interpreter(group):
     hooks = group.get("hooks") if isinstance(group, dict) else None
     if not isinstance(hooks, list):
         return group
-    return dict(group, hooks=[dict(h, command=command_interpreter(h["command"])[1])
-                              if isinstance(h, dict) and isinstance(h.get("command"), str) else h for h in hooks])
+    return dict(group, hooks=[dict(h, **{key: command_interpreter(h[key])[1] for key in COMMANDS
+                                         if isinstance(h.get(key), str)}) if isinstance(h, dict) else h for h in hooks])
+
+
+def started_command(hook):
+    """What the host starts for a hook here: on Windows Codex takes `commandWindows` where there is one."""
+    return hook.get("commandWindows") or hook.get("command") if ice.WINDOWS else hook.get("command")
 
 
 def is_ddl_group(group):
@@ -969,7 +995,7 @@ def keep_beside(path, copy, report):
     try:
         data = b"{}\n" if path is None else path.read_bytes()
         # Never over a file that stands there, and the person's alone from its first byte: a setting may hold a secret.
-        with open(os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
+        with open(os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600), "wb") as out:
             made = True
             out.write(data)
         if path is not None:
@@ -1060,11 +1086,96 @@ def points_at_ddl(link, rel_source):
     what it leads to depends on the links before it: a target with `..` before the source's path is
     DDL's, one with `..` inside it is not known to be and is left to the user."""
     try:
-        target = os.readlink(link)
+        target = link_target(link).replace(os.sep, "/")
     except OSError:
         return False
     wanted = rel_source.split("/")
     return [part for part in target.split("/") if part not in ("", ".")][-len(wanted):] == wanted
+
+
+def digest(path):
+    """The SHA-256 of a file, or of a folder's files with their names; None where one is a link or cannot be read. What
+    Python keeps beside a script it ran is no part of it."""
+    if not os.path.isdir(path) or os.path.islink(path):
+        data = file_bytes(path)
+        return None if data is None else hashlib.sha256(data).hexdigest()
+    whole = hashlib.sha256()
+    try:
+        for name in sorted(set(os.listdir(path)) - {"__pycache__"}):
+            one = digest(os.path.join(path, name))
+            if one is None:
+                return None
+            whole.update(f"{name}\0{one}\n".encode("utf-8", "surrogateescape"))
+    except OSError:
+        return None
+    return whole.hexdigest()
+
+
+def copies_made(base):
+    """{home-relative path: digest} of what install put under base as a copy, since the system refused a link there."""
+    settings, _ = user_settings(base / COPIES)
+    return section(settings or {}, "copies")
+
+
+def note_copies(base, made, report):
+    """Keep `made` (copies_made) beside the settings, with the checkout they came from, which a link would name; no file
+    where there is none."""
+    kept, _ = user_settings(base / COPIES)
+    wanted = {"from": str(CHECKOUT), "copies": made} if made else {}
+    if (kept or {}) == wanted or report.dry_run:
+        return
+    if made:
+        replace_file(base / COPIES, json.dumps(wanted, indent=2) + "\n", follow=False)
+    else:
+        (base / COPIES).unlink()
+
+
+def is_own_copy(path, source, noted):
+    """Whether what stands where DDL links is DDL's own copy: one install noted (`noted`, its digest), as install left
+    it or already with the content of `source`. One the person made, changed, or added a file to, is theirs."""
+    found = None if noted is None or os.path.islink(path) else digest(path)
+    return found is not None and found in (noted, digest(source))
+
+
+def link_or_copy(source, new):
+    """A link to `source` at `new`, where nothing stands. Windows lets only an administrator, or somebody who turned its
+    Developer Mode on, make one: where the system refuses, a copy. True for a copy."""
+    try:
+        os.symlink(source, new)
+        return False
+    except OSError:
+        if os.path.isdir(source):
+            shutil.copytree(source, new, ignore=shutil.ignore_patterns("__pycache__"))
+        else:
+            shutil.copy2(source, new)
+        return True
+
+
+def makes_copies():
+    """True when this machine makes no links for this person (link_or_copy), tried in a temporary directory."""
+    with tempfile.TemporaryDirectory(prefix="ddl-link-") as top:
+        try:
+            os.symlink(top, os.path.join(top, "link"))
+        except OSError:
+            return True
+    return False
+
+
+def put_link(source, link):
+    """link_or_copy at `link`, in the place of DDL's own link or copy there, which stays until the new one is whole."""
+    link.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=link.parent, prefix=".ddl-new-", ignore_cleanup_errors=True) as beside:
+        new, old = os.path.join(beside, "new"), os.path.join(beside, "old")
+        copied = link_or_copy(source, new)
+        if os.path.lexists(link):
+            os.replace(link, old)
+        try:
+            os.replace(new, link)
+        except OSError:
+            if os.path.lexists(old):
+                os.replace(old, link)
+            raise
+        return copied
 
 
 def retired_links(base, rt):
@@ -1080,8 +1191,52 @@ def selected_runtimes(args):
         return chosen
     found = [k for k, rt in RUNTIMES.items() if os.path.isdir(home() / rt["home"])]
     if not found:
-        raise SystemExit("neither ~/.claude nor ~/.codex exists; pass --claude or --codex to create one")
+        raise SystemExit("neither ~/.claude nor ~/.codex exists; pass --claude, --codex or --opencode to create one")
     return found
+
+
+def opencode_part(args):
+    """How OpenCode takes part in a user install, doctor, update or uninstall (bin/ddl_opencode.py): "alone", "too" or None.
+    By default it does where its configuration folder exists, beside the hosts that have a home there, or alone without one."""
+    if args.project or args.command == "env":
+        return None
+    if any(getattr(args, key) for key in RUNTIMES):
+        return "too" if args.opencode else None
+    if not args.opencode and not opencode.folder().is_dir():
+        return None
+    return "alone" if args.opencode or not any(os.path.isdir(home() / rt["home"]) for rt in RUNTIMES.values()) else "too"
+
+
+def hosts_named(args):
+    """Every host the command is for, OpenCode among them."""
+    part = opencode_part(args)
+    return [*(selected_runtimes(args) if part != "alone" else ()), *(("opencode",) if part else ())]
+
+
+OPENCODE_HELPERS = argparse.Namespace(pretty=pretty, leads_to=leads_to, points_at_ddl=points_at_ddl,
+                                      is_empty_directory=is_empty_directory)
+
+
+def for_opencode(args, report):
+    """OpenCode's part of the command; the exit code it alone would give. Alone, it also keeps this clone to signed updates.
+    What cannot be read or written in its folder is one line here and stops no other host."""
+    before, whole = report.bad, True
+    try:
+        if args.command == "install":
+            whole = opencode.install(link_base(), report, OPENCODE_HELPERS)
+        elif args.command == "doctor":
+            opencode.doctor(link_base(), report, OPENCODE_HELPERS, asked=args.opencode)
+        else:
+            opencode.uninstall(report, OPENCODE_HELPERS)
+    except OSError as error:
+        whole = False
+        report.fail(f"{pretty(error.filename or opencode.folder())}: {error.strerror or type(error).__name__} "
+                    f"({args.command} for {opencode.LABEL} stopped here)")
+    if opencode_part(args) == "alone" and (args.command != "uninstall" or not args.opencode):
+        updates.guard(CHECKOUT, args.command, report)
+    if args.command != "doctor" and whole and not args.dry_run:
+        updates.unfinished(CHECKOUT, ended=["opencode"])  # a file of the person's own that stayed holds no update back
+    return 1 if report.bad > before else 0
 
 
 def ice_copy(rt):
@@ -1192,18 +1347,24 @@ def cmd_install(args, report):
         except ValueError as problem:
             report.fail(f"no copy of the main of {args.follow} could be made ({problem}); nothing installed")
             return 1
-    came_from = link_base()
+    came_from, dry_copies = link_base(), report.dry_run and makes_copies()
     for key in keys:
         marks.append(report.bad)
         rt = RUNTIMES[key]
         base = home() / rt["home"]
         print(f"== {rt['label']} ({pretty(base)})")
+        made = copies_made(base)
         for rel, src in rt["links"].items():
             source = came_from / src
             link = base / rel
             if not source.exists():
                 if pathlib.PurePosixPath(rel).name not in OPTIONAL_HOOK_FILES:
                     report.fail(f"{src} missing in {came_from} (run python3 tools/build.py?)")
+                elif rel in made and is_own_copy(link, source, made[rel]):
+                    if not report.dry_run:
+                        link.unlink()
+                    del made[rel]
+                    report.good(f"remove {pretty(link)} (a copy; this build has no release tag)")
                 elif os.path.islink(link) and points_at_ddl(link, src):
                     # An earlier install's: this build has no release tag, and the link would name the old release.
                     old = os.readlink(link)
@@ -1215,18 +1376,28 @@ def cmd_install(args, report):
                 if leads_to(link, source):
                     report.good(f"link {pretty(link)} (unchanged)")
                     continue
-                old = os.readlink(link)
-                if not report.dry_run:
-                    link.unlink()
-                    link.symlink_to(source)
-                report.good(f"link {pretty(link)} -> {source} (was {old})")
-            elif os.path.exists(link):
+                was = f" (was {os.readlink(link)})"
+            elif not os.path.lexists(link):
+                was = ""
+            elif not is_own_copy(link, source, made.get(rel)):
                 report.fail(f"{pretty(link)} exists and is not a symlink; once you say so, an agent moves it away and installs again")
+                continue
+            elif digest(link) == digest(source):
+                made[rel] = digest(link)
+                report.good(f"copy {pretty(link)} (unchanged)")
+                continue
             else:
-                if not report.dry_run:
-                    link.parent.mkdir(parents=True, exist_ok=True)
-                    link.symlink_to(source)
-                report.good(f"link {pretty(link)} -> {source}")
+                was = " (updated)"
+            made.pop(rel, None)
+            if dry_copies or not report.dry_run and put_link(source, link):
+                made[rel] = digest(source if dry_copies else link)
+                note_copies(base, made, report)  # at once: an install that stops further on knows it as DDL's
+                report.good(f"copy {pretty(link)} from {source}{was}")
+            else:
+                report.good(f"link {pretty(link)} -> {source}{was}")
+        note_copies(base, made, report)
+        if made:
+            report.info(f"no links can be made here: {pretty(base)} holds copies, which each install and update renews")
         for rel, (src, _) in rt["copies"].items():
             source = ROOT / src
             path = base / rel
@@ -1305,7 +1476,7 @@ def cmd_install(args, report):
     updates.guard(CHECKOUT, "install", report)
     report.info("DDL puts no limit on what an agent does on this machine: where the host or a setting of yours does not stop it, "
                 "what it runs works with your rights, reads what you can read and connects anywhere")
-    report.info(f"to take DDL out: {uninstall_command(*(f'--{key}' for key in keys))}")
+    report.info(f"to take DDL out: {uninstall_command(*(f'--{key}' for key in hosts_named(args)))}")
     if not args.dry_run:
         # A host with a `not OK` line of its own is not installed to its end: the update word goes on with it.
         updates.unfinished(CHECKOUT, ended=[key for key, before, after in zip(keys, marks, marks[1:]) if before == after])
@@ -1320,11 +1491,11 @@ def cmd_update(args, report):
     if args.dry_run:
         report.info("update has no dry run: it says what it found and changes nothing it refuses")
         return 1
-    came = updates.take_in(ROOT, ddl_release(), selected_runtimes(args))
+    came = updates.take_in(ROOT, ddl_release(), hosts_named(args))
     if not came:
         return 0 if came is False else 1
     return subprocess.run([sys.executable, "-I", str(ROOT / "bin/ddl_setup.py"), "install",
-                           *(f"--{key}" for key in RUNTIMES if getattr(args, key))]).returncode
+                           *(f"--{key}" for key in (*RUNTIMES, "opencode") if getattr(args, key))]).returncode
 
 
 def cmd_env(args, report):
@@ -1566,6 +1737,13 @@ def install_project(args, report):
     return 1 if refused else 0
 
 
+def git_bash():
+    """The bash Claude Code starts hooks with on Windows: the one its own setting names, else Git's, never WSL's."""
+    git = shutil.which("git")
+    beside = [folder / "bin" / "bash.exe" for folder in pathlib.Path(os.path.realpath(git)).parents] if git else []
+    return os.environ.get("CLAUDE_CODE_GIT_BASH_PATH") or next((str(path) for path in beside if path.is_file()), "bash")
+
+
 def configured_hook_outputs(settings, event, payload, env, cwd):
     """Run only matching DDL hooks from the saved configuration; never run the payload's tool.
 
@@ -1581,13 +1759,17 @@ def configured_hook_outputs(settings, event, payload, env, cwd):
         if matcher not in (None, "", "*") and not re.search(matcher, match_value):
             continue
         for hook in group["hooks"]:
-            command = hook.get("command", "") if isinstance(hook, dict) else ""
+            command = started_command(hook) if isinstance(hook, dict) else ""
             if not isinstance(command, str) or GATE_MARK not in command:
                 continue
             count += 1
             given = hook.get("timeout")
-            proc = subprocess.run(command, shell=True, input=json.dumps(payload), capture_output=True, text=True, cwd=cwd,
-                                  env=env, timeout=given if type(given) is int and given > 0 else PROBE_SECONDS)
+            # The system's shell; on Windows that is what Codex starts, and Claude Code starts Git Bash.
+            bash = ice.WINDOWS and "commandWindows" not in hook
+            proc = subprocess.run([git_bash(), "-c", command] if bash else command, shell=not bash,
+                                  input=json.dumps(payload), capture_output=True, encoding="utf-8", errors="replace",
+                                  cwd=cwd, env=env,
+                                  timeout=given if type(given) is int and given > 0 else PROBE_SECONDS)
             if proc.returncode != 0 or proc.stderr:
                 raise ValueError(f"configured {event} hook failed: {proc.stderr.strip() or proc.returncode}")
             if proc.stdout.strip():
@@ -1675,13 +1857,13 @@ def doctor_git_hooks(key, base, settings, report):
         hooks = isolated / RUNTIMES[key]["home"] / "hooks"
         hooks.mkdir(parents=True)
         for name in GATE_FILES:  # as installed: the entry and the modules beside it
-            (hooks / name).symlink_to(base / "hooks" / name)
+            link_or_copy(base / "hooks" / name, hooks / name)
         # The gate acts only in a DDL project: one below the temporary home with the marker line.
         project = isolated / "project"
         project.mkdir()
         (project / "CLAUDE.md").write_text("→ DDL-PROTOCOL\n", encoding="utf-8")
         # The probes never reach the durable mandate store: state and mandates both stay in the temporary home.
-        env = dict(os.environ, HOME=str(isolated), CODEX_HOME=str(isolated / ".codex"),
+        env = dict(os.environ, HOME=str(isolated), USERPROFILE=str(isolated), CODEX_HOME=str(isolated / ".codex"),
                    CLAUDE_PROJECT_DIR=str(isolated), DDL_GATE_STATE_DIR=str(isolated / "state"),
                    DDL_GATE_GRANT_DIR=str(isolated / "grants"))
         transcript = isolated / "open.jsonl"
@@ -3232,15 +3414,16 @@ def doctor_project(keys, report, strict=False):
     return bool(PROJECT_LINE.fullmatch(lines[0]))
 
 
-# What doctor checks of the gate itself: its rules in every case of its deciding part (`validate --rules`, gate_rules)
-# and the examples of its reading part (gate_suite), what no table decides and what a host's records or this
-# machine's Git could change; the rest of the gate's suite is its source's, run when the gate changes.
+# What doctor checks of the gate itself: its rules in every case of its deciding part (`validate --rules`, gate_rules;
+# not again in a signed version as it was published) and the examples of its reading part (gate_suite), what no table
+# decides and what a host's records or this machine's Git could change; the rest of the gate's suite is its source's,
+# run when the gate changes.
 # One shard of those examples: load tools/test_ddl_gate.py from its installed path, run every N-th test of the sorted
 # test IDs of the classes its READING_TESTS names (round robin, so the shards are even; all of its tests when it names
-# none), and print one tally line: the tests run and any that failed.
+# none), and print one tally line, the tests run and any that failed, then why each failed.
 SHARD_TALLY = "DDL-GATE-SHARD"
 GATE_SHARD = r"""
-import importlib.util, os, sys, unittest
+import importlib.util, io, os, sys, unittest
 path, index, count = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 sys.path.insert(0, os.path.dirname(path))
 spec = importlib.util.spec_from_file_location("test_ddl_gate", path)
@@ -3262,10 +3445,14 @@ loaded = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromName(name, m
     else unittest.defaultTestLoader.loadTestsFromModule(module)
 tests = sorted(flat(loaded), key=lambda test: test.id())
 mine = unittest.TestSuite(test for number, test in enumerate(tests) if number % count == index)
-with open(os.devnull, "w") as quiet:
-    result = unittest.TextTestRunner(stream=quiet, verbosity=0).run(mine)
-bad = [test.id() for test, _ in result.failures + result.errors] + [test.id() for test in result.unexpectedSuccesses]
-print(" ".join([TALLY, "ran", str(result.testsRun)] + bad), flush=True)
+why = io.StringIO()
+result = unittest.TextTestRunner(stream=why, verbosity=0).run(mine)
+bad = [test for test, _ in result.failures + result.errors] + result.unexpectedSuccesses
+bad = dict.fromkeys(getattr(test, "test_case", test).id() for test in bad)  # a test once, whatever parts of it failed
+sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+print(" ".join([TALLY, "ran", str(result.testsRun), *bad]), flush=True)
+if bad:
+    print(why.getvalue(), flush=True)
 sys.exit(0 if result.wasSuccessful() else 1)
 """.replace("TALLY", repr(SHARD_TALLY))
 
@@ -3335,19 +3522,20 @@ RULES_SECONDS = 2700  # the rules check of every case takes minutes, after a wai
 
 def gate_suite():
     """Run the examples of the gate's reading part: (passed, the text doctor prints after the file name: `OK`, or
-    `FAILED:`, the failing test IDs and when to run doctor again). They run in min(CPU count, 8) processes, each
+    `FAILED:`, the file that keeps why, the failing test IDs and when to run doctor again). They run in min(CPU count, 8) processes, each
     loading the installed tools/test_ddl_gate.py and running every N-th of the sorted test IDs of the classes its
     READING_TESTS names, each with a disposable mandate store of its own, so no test of the gate can write into the
-    durable one. A shard that crashes or prints no tally is not OK."""
+    durable one. A shard that crashes or prints no tally is not OK, and the last line it wrote says why."""
     count = min(os.cpu_count() or 2, 8)
     path = str(ROOT / "tools/test_ddl_gate.py")
-    failing, crashed = [], 0
+    failing, crashed, why, kept = [], 0, "", []
     with tempfile.TemporaryDirectory(prefix="ddl-doctor-grants-") as tmp:
         shards = []
         for index in range(count):
             store = os.path.join(tmp, f"grants-{index}")
             os.mkdir(store)
-            out = open(os.path.join(tmp, f"shard-{index}.out"), "w+", encoding="utf-8")  # a file: no pipe fills up
+            # a file: no pipe fills up
+            out = open(os.path.join(tmp, f"shard-{index}.out"), "w+", encoding="utf-8", errors="replace")
             shards.append((out, subprocess.Popen(low_priority([sys.executable, "-I", "-c", GATE_SHARD, path, str(index),
                                                                str(count)]),
                                                  stdout=out, stderr=subprocess.STDOUT, text=True, cwd=ROOT,
@@ -3355,17 +3543,28 @@ def gate_suite():
         for out, proc in shards:
             code = proc.wait()
             out.seek(0)
-            tallies = [line.split() for line in out.read().splitlines() if line.startswith(SHARD_TALLY + " ran ")]
+            said = out.read().splitlines()
+            tallies = [line.split() for line in said if line.startswith(SHARD_TALLY + " ran ")]
             out.close()
+            kept += said if code != 0 or not tallies else []
             if not tallies:
                 crashed += 1
+                why = why or "".join(f" ({line})" for line in said[-1:])
                 continue
             failing += tallies[-1][3:]
             crashed += code != 0 and not tallies[-1][3:]
     if not failing and not crashed:
         return True, "OK"
-    parts = failing + ([f"{crashed} shard(s) crashed"] if crashed else [])
-    return False, "FAILED: " + ", ".join(parts) + "; on a busy machine, a run when it is quieter tells more"
+    parts = failing + ([f"{crashed} shard(s) crashed{why}"] if crashed else [])
+    for old in pathlib.Path(tempfile.gettempdir()).glob("ddl-doctor-tests-*.txt"):  # of an earlier day: read by now
+        with contextlib.suppress(OSError):
+            if time.time() - old.lstat().st_mtime > 24 * 60 * 60:
+                old.unlink()
+    reasons, name = tempfile.mkstemp(prefix="ddl-doctor-tests-", suffix=".txt")
+    with open(reasons, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(kept) + "\n")
+    return False, f"FAILED: why is in {pretty(name)}: " + ", ".join(parts) + \
+        "; on a busy machine, a run when it is quieter tells more"
 
 
 def version_text(version):
@@ -3408,7 +3607,7 @@ def hook_interpreters(settings):
     for groups in section(settings, "hooks").values():
         for group in groups if isinstance(groups, list) else []:
             for hook in group["hooks"] if is_ddl_group(group) else []:
-                command = hook.get("command") if isinstance(hook, dict) else None
+                command = started_command(hook) if isinstance(hook, dict) else None
                 if isinstance(command, str) and GATE_MARK in command:
                     word = command_interpreter(command)[0]
                     if word not in found:
@@ -3425,7 +3624,7 @@ def doctor_hook_python(settings_path, settings, report):
         said = f"{pretty(settings_path)}: the hook commands run {word}"
         if word is None:
             report.fail(f"{pretty(settings_path)}: a hook command's first word cannot be read (run install)")
-        elif "/" not in word:
+        elif not os.path.dirname(word):
             report.fail(f"{said}, whichever comes first on the host's PATH, which may be older than Python {least} "
                         "(run install to name the interpreter's path)")
         elif not (os.path.isfile(word) and os.access(word, os.X_OK)):
@@ -3448,6 +3647,7 @@ def cmd_doctor(args, report):
         rt = RUNTIMES[key]
         base = home() / rt["home"]
         print(f"== {rt['label']} ({pretty(base)})")
+        made = copies_made(base)
         for rel, src in rt["links"].items():
             link = base / rel
             source = came_from / src
@@ -3457,6 +3657,11 @@ def cmd_doctor(args, report):
                 report.good(f"{pretty(link)} -> {src}")
             elif os.path.islink(link):
                 report.fail(f"{pretty(link)} -> {os.readlink(link)} (expected {source})")
+            elif rel in made and is_own_copy(link, source, made[rel]):
+                if digest(link) == digest(source):
+                    report.good(f"{pretty(link)} is a copy of {src}")
+                else:
+                    report.fail(f"{pretty(link)} differs from {src} (run install)")
             elif os.path.exists(link):
                 report.fail(f"{pretty(link)} is not a symlink")
             else:
@@ -3509,8 +3714,12 @@ def cmd_doctor(args, report):
     if in_project and "claude" in keys:  # the setting is Claude Code's
         doctor_seam(report)
     doctor_prices(keys, report)
-    for command, check in (("python3 tools/ddl_gate.py validate --rules", gate_rules),
-                           ("python3 tools/test_ddl_gate.py (reading)", gate_suite)):
+    checks = [("python3 tools/ddl_gate.py validate --rules", gate_rules),
+              ("python3 tools/test_ddl_gate.py (reading)", gate_suite)]
+    if updates.as_published(ROOT, "tools"):  # the same rules on the same gate: a second run tells nothing
+        report.good("the gate's rules: every case was checked before this update was published")
+        del checks[0]
+    for command, check in checks:
         passed, last = check()  # each takes many cores: one after the other
         (report.good if passed else report.fail)(f"{command}: {last}")
     doctor_startup(keys, report, strict=args.strict)
@@ -3785,12 +3994,17 @@ def cmd_uninstall(args, report):
             continue
         if cleaned != settings and is_wired(settings):
             say_kept(settings_path, cleaned, fragment, report)
+        made = copies_made(base)
         for rel, src in rt["links"].items():
             link = base / rel
             if os.path.islink(link) and points_at_ddl(link, src):
                 if not report.dry_run:
                     link.unlink()
                 report.good(f"unlink {pretty(link)}")
+            elif rel in made and is_own_copy(link, ROOT / src, made[rel]):
+                if not report.dry_run:
+                    shutil.rmtree(link) if link.is_dir() else link.unlink()
+                report.good(f"remove {pretty(link)}")
             elif os.path.lexists(link):
                 report.info(f"{pretty(link)} is not DDL's; left in place")
         for rel, (src, tracked) in rt["copies"].items():
@@ -3812,6 +4026,7 @@ def cmd_uninstall(args, report):
                 refused += 1
             elif state != "absent":
                 report.info(f"{name} is not DDL's; left in place")
+        note_copies(base, {}, report)
         for link in retired_links(base, rt):  # an install from before its retirement left it
             if not report.dry_run:
                 link.unlink()
@@ -3836,7 +4051,8 @@ def cmd_uninstall(args, report):
             write_json(settings_path, cleaned, report, backup=False)
             report.good(f"unmerge {pretty(settings_path)}")
         finish_ice(change, report)
-    if all(getattr(args, key) for key in RUNTIMES) or not any(getattr(args, key) for key in RUNTIMES):
+    if (all(getattr(args, key) for key in RUNTIMES) or not any(getattr(args, key) for key in RUNTIMES)) \
+            and not opencode.installed(OPENCODE_HELPERS):  # where OpenCode still runs from here, updates stay signed ones
         updates.guard(ROOT, "uninstall", report)
         uninstall_kept_copy(report)
     uninstall_grant_store(report)
@@ -3875,9 +4091,16 @@ def uninstall_grant_store(report):
 
 def closed_settings():
     """The person's settings files that they may write and this process may not: a conversation's sandbox keeps them closed."""
-    paths = (home() / rt["home"] / rt["settings"] for rt in RUNTIMES.values())
-    return [path for path in paths if path.is_file() and path.stat().st_uid == os.getuid() and path.stat().st_mode & 0o200
-            and not os.access(path, os.W_OK)]
+    if not hasattr(os, "getuid"):  # Windows: neither host has a sandbox there that closes them
+        return []
+    closed = []
+    for path in (home() / rt["home"] / rt["settings"] for rt in RUNTIMES.values()):
+        with contextlib.suppress(OSError):  # one that may not be looked at gets a line of its own later
+            found = os.stat(path)
+            if stat.S_ISREG(found.st_mode) and found.st_uid == os.getuid() and found.st_mode & 0o200 \
+                    and not os.access(path, os.W_OK):
+                closed.append(path)
+    return closed
 
 
 def main(argv):
@@ -3888,6 +4111,8 @@ def main(argv):
     parser.add_argument("folder", nargs="?", help="env: the project's folder (default: the current one)")
     parser.add_argument("--claude", action="store_true", help="only Claude Code (~/.claude)")
     parser.add_argument("--codex", action="store_true", help="only Codex (~/.codex)")
+    parser.add_argument("--opencode", action="store_true",
+                        help="only OpenCode (its configuration folder: $XDG_CONFIG_HOME/opencode, or ~/.config/opencode)")
     parser.add_argument("--project", metavar="DIR", help="install: copy the per-project layout into DIR instead; uninstall: "
                                                          "take those copies out of DIR instead, but for what was changed")
     parser.add_argument("--dry-run", action="store_true", help="print the actions without performing them")
@@ -3898,7 +4123,7 @@ def main(argv):
                              "start-up material over its limit, each start-up check that could not run and, in a DDL "
                              "project, a selected host without an instruction file of its own as not OK")
     if hasattr(sys.stdout, "reconfigure"):  # a terminal that cannot show `…` gets `?` in its place, not a traceback
-        sys.stdout.reconfigure(errors="replace")
+        sys.stdout.reconfigure(errors="replace", line_buffering=True)  # doctor takes minutes: each line as it comes
     args = parser.parse_args(argv)
     if args.checkout:
         global CHECKOUT
@@ -3909,17 +4134,20 @@ def main(argv):
         parser.error("--project applies to install and uninstall only")
     if args.project == "" and args.command == "uninstall":  # an unset variable never means the home directory instead
         parser.error("--project needs a directory")
+    if args.opencode and (args.project or args.command == "env"):
+        parser.error("--opencode applies to the user install only, not to one project's copy or .env")
     if args.strict and args.command != "doctor":
         parser.error("--strict applies to doctor only")
     old = sys.version_info < MINIMUM_PYTHON  # uninstall works under any version
     if old and args.command == "install" and not args.project:  # the hook commands would name this interpreter
         raise SystemExit(visible(older_python(argv)))
-    if args.command == "install" and not args.project and not args.dry_run and closed_settings():
+    part = opencode_part(args)
+    if args.command == "install" and part != "alone" and not args.project and not args.dry_run and closed_settings():
         print("DDL install: nothing was changed. A conversation's sandbox keeps {} closed. In a conversation of Claude or Codex on a "
               "Mac, `python3 {} setup install` prepares the question that shows what changes, and the person's click on it installs."
               .format(" and ".join(pretty(path) for path in closed_settings()),
                       next((f"~/{rt['home']}/hooks/ddl_gate.py" for rt in RUNTIMES.values()
-                            if (home() / rt["home"] / "hooks" / "ddl_gate.py").exists()), "tools/ddl_gate.py")), file=sys.stderr)
+                            if os.path.exists(home() / rt["home"] / "hooks" / "ddl_gate.py")), "tools/ddl_gate.py")), file=sys.stderr)
         return 1
     report = Report(dry_run=args.dry_run)
     if args.dry_run:
@@ -3928,9 +4156,18 @@ def main(argv):
         report.fail(older_python(argv))
     try:
         if args.command == "install" and not args.project and not args.dry_run:
-            updates.unfinished(CHECKOUT, begun=selected_runtimes(args))
+            updates.unfinished(CHECKOUT, begun=hosts_named(args))
         if args.command in ("install", "doctor"):
             ensure_dist(report)
+        if part and args.command != "update":
+            # Beside other hosts it counts in what doctor sums up; an install of theirs ends as it would without it.
+            code = for_opencode(args, Report(args.dry_run) if part == "too" and args.command == "install" else report)
+            if part == "alone":
+                if args.command == "doctor":
+                    print(f"{report.ok} OK, {report.bad} not OK")
+                elif args.command == "install" and not (report.bad or args.dry_run):
+                    print(f"\n{WHAT_DDL_IS}\nNext: open your project in {opencode.LABEL} and type /ddl")
+                return code
         return {"install": cmd_install, "doctor": cmd_doctor, "uninstall": cmd_uninstall, "update": cmd_update,
                 "env": cmd_env}[args.command](args, report)
     except OSError as error:  # a file or directory that may not be read or changed: name it, without a traceback

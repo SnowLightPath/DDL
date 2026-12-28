@@ -6,7 +6,7 @@ Design-Doc Loop (DDL) is a way for people and AI to shape a better experience to
 
 ![You say what you want, the agent writes the experience, and what you agree to goes into design.md; it builds from an approved plan, fixes what bothers you, and your OK closes the work](./assets/loop.en.svg)
 
-See the [guide](https://snowlightpath.github.io/DDL/experience/guide.html), the [workflow](https://snowlightpath.github.io/DDL/experience/index.html) (on a computer), the [ideas](https://snowlightpath.github.io/DDL/experience/philosophy.html), and the [benchmark](https://snowlightpath.github.io/DDL/experience/benchmark.html).
+Pages: [workflow](https://snowlightpath.github.io/DDL/experience/index.html), [ideas](https://snowlightpath.github.io/DDL/experience/philosophy.html), [benchmark](https://snowlightpath.github.io/DDL/experience/benchmark.html).
 
 ## Install
 
@@ -17,17 +17,18 @@ git clone https://github.com/SnowLightPath/DDL.git
 bash DDL/bin/install.sh
 ```
 
-The model table ([English](./docs/model-table.md), [日本語](./docs/ja/model-table.md)) says which models work in each way below.
+Models per way: [English](./docs/model-table.md), [日本語](./docs/ja/model-table.md).
 
 ## First command
 
-Open your project and type `/ddl` (Claude) or `$ddl` (Codex GUI, where commands start with `$`). Pick how the project runs, then say what experience you want:
+In a project or empty folder, type `/ddl` (Claude) or `$ddl` (Codex uses `$`).
 
-- **Aria**: a folder and its design, no Git.
-- **Sonata**: Git. One lead takes one draft to one commit.
-- **Symphony**: GitHub, Cards and pull requests, conversations side by side.
+1. **Pick one of three.** Aria (start here): a folder and its design. Sonata: Git, one draft to one commit. Symphony: GitHub, conversations side by side; steps 3 and 4 are Go on a Card and approving pull requests.
+2. **Say what you want.** Correct the sentences that come back. "Looks good" saves them.
+3. **Say "build it"** (`/realize`). "Looks good" approves the plan.
+4. **Open the file it names and use it.** Say what bothers you; "OK" ends it.
 
-In all three you review draft, plan and result. ICE checks advisories locally; you decide on fixes.
+The [guide](https://snowlightpath.github.io/DDL/experience/guide.html#first) shows each question. ICE checks advisories; you decide.
 
 | Command | What it does |
 |---|---|
@@ -44,19 +45,19 @@ In all three you review draft, plan and result. ICE checks advisories locally; y
 | `/refactoring` | Improve the code without changing the experience |
 | `/commit` | Bring what the form tells back into the words, then record the verified changes |
 
-You are the principal, who says what they want, says what they notice in use, and decides. [How Claude and Codex differ](./docs/hosts.md) ([日本語](./docs/ja/hosts.md)); guides: [Claude](./hosts/claude/README.md), [Codex](./hosts/codex/README.md).
+You, the principal, say what you want and what you notice, and decide. [How Claude and Codex differ](./docs/hosts.md) ([日本語](./docs/ja/hosts.md)); guides: [Claude](./hosts/claude/README.md), [Codex](./hosts/codex/README.md), [OpenCode](./hosts/opencode/README.md) (Aria).
 
 ## When DDL gets in your way
 
-The mechanism is there for the loop, so the defect is DDL's. Say so in the conversation: DDL writes a Field note, with nothing from your project, and sends it only once you read it, as a public issue in your name. Or use the [form](https://github.com/SnowLightPath/DDL/issues/new?template=field-note.yml).
+The mechanism is there for the loop, so the defect is DDL's. Say so in the conversation: DDL writes a Field note, with nothing from your project; you read it and choose whether to send it, a public issue in your name. Or use the [form](https://github.com/SnowLightPath/DDL/issues/new?template=field-note.yml).
 
-- **Lighter**: `/ddl aria` keeps the design alone, once open Cards and pull requests are closed.
-- **Out**: ask the agent to uninstall DDL: it runs `bash DDL/bin/uninstall.sh` and takes DDL's lines out of each project's instruction file. `design.md` stays yours.
+- **Lighter**: `/ddl aria` keeps the design alone, once Cards and pull requests are closed.
+- **Out**: ask the agent to uninstall DDL and its lines in each project. `design.md` stays yours.
 
 ## Read more
 
 - [All documents](./docs/README.md)
-- The idea behind DDL: [English](./docs/en/design_philosophy.md) · [日本語](./docs/ja/design_philosophy.md)
+- Guide: [English](./docs/en/design_philosophy.md) · [日本語](./docs/ja/design_philosophy.md)
 
 ## License
 

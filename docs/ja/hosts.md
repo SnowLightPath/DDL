@@ -29,6 +29,6 @@ DDLの進み方はClaudeでもCodexでも同じです。作る前に体験を言
 
 ターミナルの会話は、話しかけるまで先に進みません。そのあいだに進めたい作業はCardにしておくと、Claudeで開いているTurnが受け持ちます。朝のブリーフは、その日の仕事を始めるときに話しかけると開きます。
 
-インストールと使い方はそれぞれのガイド（英語）にあります: [Claude](../../hosts/claude/README.md)、[Codex](../../hosts/codex/README.md)
+インストールと使い方はそれぞれのガイド（英語）にあります: [Claude](../../hosts/claude/README.md)、[Codex](../../hosts/codex/README.md)。OpenCodeで動くのはいまのところAriaだけで、[OpenCodeのガイド](../../hosts/opencode/README.md)（英語）に、起きることと気をつけることがあります。
 
 [文書の一覧](../README.md) · [DDLに戻る](../../README.md)

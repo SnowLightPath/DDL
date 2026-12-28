@@ -25,6 +25,15 @@ import walk_hosts  # noqa: E402
 GATE = 'python3 "$(git rev-parse --show-toplevel)/.codex/hooks/ddl_gate.py" '
 
 
+def setUpModule():
+    """What a walk keeps of the company sign-in goes to a place of the suite's own, never to the person's record."""
+    own = tempfile.TemporaryDirectory(prefix="ddl-walk-tests-")
+    unittest.addModuleCleanup(own.cleanup)
+    kept = mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": os.path.join(own.name, "grants")})
+    kept.start()
+    unittest.addModuleCleanup(kept.stop)
+
+
 class FakeSide:
     """A host whose turns are written beforehand, each (its events, the question it then waits for)."""
 

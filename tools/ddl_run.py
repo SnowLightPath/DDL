@@ -286,7 +286,8 @@ bucket; for one ID only its latest ask, open until an answer to that ID; then by
 grant), confirm (a report with `confirm`), Git (a review), other, and unknown when a report's record is gone),
 waiting, denials, mandate. For a Run a Records line follows the questions: the commits (the hook's `commit` events,
 allowed inside a mandate, and those a Git review allowed), how many of them inside the mandate, and the push reviews
-that allowed a push. A Turn Run's first line, before every count, is what the principal said from use in its time,
+that allowed a push. Where its mandates limit points, or its jobs took some, a Points line comes before the waiting
+(`Points: abci 23.5 of 60`, from the ledger alone: run_points). A Turn Run's first line, before every count, is what the principal said from use in its time,
 `Said in use: fixes said again <n> (<p>% of <n> delivered) · conditions to confirm in use: confirmed <n>, open <n>
 (oldest <date>) · Verdicts <n> (NG <n>)` (`使って言われたこと: …`; USE_TEXT, counted by project_use, which the brief's line
 per project shares): in place of the share ` (<n> of them delivered earlier)` when some were delivered before that time,
@@ -359,7 +360,7 @@ local `bash -s` (no ssh, no login-shell wrapper), read and retried the same way,
 `remote` refuses (exit 2, no ssh) outside a DDL project, a machine the table does not declare, one without
 the compute role or an ssh reach, this machine ("<machine> is this machine (hostname <h>); run the command here,
 not through remote.", before any confirmation is used or ref written), one whose `data` lacks `code`, one carrying
-`confirm` without `--confirmed`,
+`confirm` without `--confirmed` or a mandate that names points for it,
 one neither covered by a confirmation nor named by an active grant of the project with the class remote-run
 whose `handover` holds `code`, and a `--snapshot` that names no commit. `--confirmed <R-id>` is a confirmation
 the gate recorded when the human approved a report's `confirm` item for this resource (never a Git review's
@@ -396,6 +397,18 @@ globs match as `find -path` reads them: `*` matches `/` too), removed}; the dire
 the handover failed ({…, failed: "<step>: <why>", removed}, the directory removed again where it was made). Each
 run or failed handover writes a `remote` event (machine, item, run, snapshot, ref, exit or failed, seconds,
 removed).
+
+On a machine whose table entry has `rates` (what a node costs in an hour of each queue), `remote` counts the points of the
+jobs its command puts in, there and before the queue gets them: a `qsub` of DDL's own stands first in the command's PATH
+(QSUB_BODY, COUNT_BODY), reads the queue, the nodes, the walltime and the tasks from its words and the script's `#PBS`
+lines, and hands the same words on. The newest active mandate whose `budget.points` names the machine gives the limit,
+for its whole Run (points_budget), and stands in for `confirm`. A job that would pass it, one that cannot be counted, and
+every job without a limit stays out with one `DDL: not put in: …` line and exit 3 of that `qsub`; with `--confirmed` the
+jobs go in whatever the limit and are counted. The count lies there in `~/.ddl-runs/points/<N-id or R-id>-<machine>` and
+here in the ledger, a `points` event a job (machine, run, item, grant, confirmed, job, queue, nodes, tasks, seconds, most,
+used) and one with `corrected` once `qstat -xf` told what a finished job took; of the two the larger counts. The JSON then
+holds `points` {limit, used, jobs, and for a refusal refused, needed and next (the step in words)}. A `qsub` called by its
+whole path, and a job's change by `qalter`, are not counted.
 
 `service <name>` runs one `codex exec` on this machine for a `codex:<plugin>` resource: `--skip-git-repo-check
 --ephemeral --color never -o <file> --output-schema <file>` and `--sandbox read-only`, or with `--approve`
@@ -1096,7 +1109,8 @@ morning time that began the day before: pull requests merged that close a Card, 
 recorded for them, and open Cards made; Cards that two projects' contracts name in one repository are listed and
 counted once, under the project whose own repository it is), `進行中: Stage 2 · Turn 3 / 保留中の提案2件` (Runs with an
 unfinished item, Turn Runs whose mandate lasts; proposals held; with any, ` · 監視中か保留中のCard 3件`, the open
-Cards labelled Field) and `並行して作成したPR 4本 · 上に重ねたPR 2本（ベースの変更1、マージせずにクローズ
+Cards labelled Field), for each project with a Run at work whose mandates limit points `<project>のポイント: abci
+60のうち23.5`, and `並行して作成したPR 4本 · 上に重ねたPR 2本（ベースの変更1、マージせずにクローズ
 1本）` (the Cards' pull requests opened in the last 7 days on main and on a card branch, the retargets the gate let
 through in that time as its ledger records them, and of the stacked ones the ones closed unmerged). Where a listed
 project publishes to DDL's public repository, it also says `Public issues unread: 2` when no Watch is open there, a
@@ -1228,6 +1242,9 @@ KIND_TEXT = {"ja": ("。計画{}、確認{}、Git {}、ほか{}", "、不明{}")
              "en": ("; plan {}, confirm {}, Git {}, other {}", ", unknown {}")}
 RECORDS_TEXT = {"ja": ("記録", "コミット{}件（委任の範囲内{}）、プッシュの確認{}回"),
                 "en": ("Records", "commits {} (inside the mandate {}), push reviews {}")}
+# What the jobs a Run put in took of the points its mandates allow, a part a machine; the last without a limit.
+POINTS_TEXT = {"ja": ("ポイント", "{} {}のうち{}", "{} {}", "{}のポイント: {}", "（ほかにポイントの分からないジョブ{}件）"),
+               "en": ("Points", "{} {} of {}", "{} {}", "Points in {}: {}", " (and {} whose points are not known)")}
 # A Turn Run's four lines after Records: its versions, its Cards, the questions put to the human and its
 # Exit gates; then how a count reads (times, and things asked) and a duration (seconds, minutes, hours); then its
 # Impact reviews, last of the four.
@@ -1270,7 +1287,7 @@ FLOW_TEXT = {
     "ja": {"label": "稼働", "line": "思考スロット{}、実行スロット{}。着手できるタスク{}件", "slot": "{}/{}（{}%）", "none": "なし"},
     "en": {"label": "Flow", "line": "thinking slots {}, run slots {}; ready items {}", "slot": "{}/{} ({}%)",
            "none": "none"}}
-MAX_RUN_ITEMS = 200
+MAX_RUN_ITEMS = 200  # unfinished ones: what is done or dropped takes no place, so a Turn of many days takes Cards in
 REPORT_FLAGS = ("--transcript", "--runtime", "--session", "--run", "--language")
 REPORT_USAGE = ("usage: ddl_gate.py report (--transcript FILE --runtime claude|codex | --session ID | --run N-ID) "
                 "[--language ja|en]")
@@ -2192,6 +2209,30 @@ def plan_grants(run, key):
     return [record for record in gate.grant_records(key) if record["id"] == run.get("report")]
 
 
+def run_points(language, root, key, run, rows, limited=False):
+    """What the Run's jobs took of its limits, a part for each machine (`abci 23.5 of 60`), from the ledger alone: its
+    newest mandate that names points for a machine gives the limit, and the jobs of a Run it took over from count too
+    (points_budget). A decimal at most, rounded up. [] when it has no limit and no job was counted, and
+    with `limited` no part of a machine without a limit; with `rows` None, a ledger that cannot be read, what was used is
+    not measured. Jobs whose points nobody told are named beside the sum, which leaves them out."""
+    known, limits, used, untold = run_family(root, run["id"]), {}, {}, {}
+    mandates = run_mandates(root, key, [each for each in ledger_runs(root) if each["id"] in known])
+    for record in mandates:
+        limits.update((record.get("grant") or {}).get("budget", {}).get("points") or {})
+    for (machine, _), job in counted_jobs(rows or [], known, {record["id"] for record in mandates}).items():
+        used[machine] = used.get(machine, 0) + job["used"]
+        untold[machine] = untold.get(machine, 0) + (job["most"] is None and job["corrected"] is None)
+    _, within, free, _, beside = POINTS_TEXT[language]
+    parts = []
+    for machine in gate.unique([*limits, *(() if limited else used)]):
+        took = gate.COUNT_TEXT[language]["unmeasured"] if rows is None else as_points(-(-used.get(machine, 0) // 100) * 100)
+        limit = limits.get(machine)
+        parts.append((free.format(machine, took) if limit is None else
+                      within.format(machine, *((limit, took) if language == "ja" else (took, limit))))
+                     + (beside.format(untold[machine]) if untold.get(machine) else ""))
+    return parts
+
+
 def run_end(root, run, grants):
     """When the Run's part of the ledger ends (seconds since the epoch): the start of the next Run of the project, and
     for a Turn Run, which lasts while other Runs start, the expiry of its grant, the latest of `grants` (the grant
@@ -2281,7 +2322,9 @@ def report_command(argv):
         lines = count_lines(language, event_questions(chosen), sum(event.get("kind") == "denied" for event in chosen),
                             grants[-1] if grants else False)
     if mode == "--run":
-        lines[1:1] = [records_line(language, chosen)] + (turn_lines(language, root, run, events, chosen) if turn else [])
+        points = run_points(language, root, key, run, events)
+        lines[1:1] = [records_line(language, chosen)] + (turn_lines(language, root, run, events, chosen) if turn else []) + (
+            [POINTS_TEXT[language][0] + ": " + (" · ".join(points))] if points else [])
         if turn:
             lines.insert(0, use_line(language, None if chosen is None else project_use(root, start, end, events,
                                                                                        card_peers(root))))
@@ -2289,9 +2332,10 @@ def report_command(argv):
     return lines + ([late] if late else []) + flow
 
 
-def run_items(items):
-    """The items of a new Run, each with `status: "ready"`; ValueError names the first problem."""
-    if not isinstance(items, list) or len(items) > MAX_RUN_ITEMS:
+def run_items(items, ended=0):
+    """The items of a new Run, each with `status: "ready"`; ValueError names the first problem. `ended` of them are done
+    or dropped in the Run they stand in, and take no place."""
+    if not isinstance(items, list) or len(items) - ended > MAX_RUN_ITEMS:
         raise ValueError("items must be a list of at most {} items.".format(MAX_RUN_ITEMS))
     out = []
     for item in items:
@@ -3696,21 +3740,35 @@ def turn_card(root, run_id, argv):
     import time
     if not argv or argv[0].startswith("-"):
         raise ValueError(TURN_USAGE)
+    def misfit(said, *words):
+        return ValueError("{} {}".format(said.format(*(gate.shown(word, 80) for word in words)),
+                                         TURN_USAGE.partition(" | turn ")[0]))
+
     options, values = {}, None
     for word in argv[1:]:
-        if word == "--watch" and word not in options:
+        if word == "--watch":
             options[word], values = None, None
-        elif word in ("--ref", "--new", "--body-file", "--files", "--after") and word not in options:
+        elif word in ("--files", "--after"):  # said again, it adds to what it named before
+            values = options.setdefault(word, [])
+        elif word in ("--ref", "--new", "--body-file"):
+            if word in options:
+                raise misfit("`{}` stands twice.", word)
             values = options[word] = []
         elif values is None or word.startswith("--"):
-            raise ValueError(TURN_USAGE)
+            raise misfit("`{}` fits nothing here.", word)
         else:
             values.append(word)
     ref, new, body = options.get("--ref"), options.get("--new"), options.get("--body-file")
-    if not all(value for word, value in options.items() if word != "--watch") or (ref is None) == (new is None) \
-            or ref is not None and (len(ref) != 1 or not re.fullmatch(r"[1-9][0-9]{0,8}", ref[0]) or body) \
-            or new is not None and (len(new) != 1 or not new[0].strip() or not body or len(body) != 1):
-        raise ValueError(TURN_USAGE)
+    empty = next((word for word, value in options.items() if word != "--watch" and not any(map(str.strip, value))), None)
+    if empty:
+        raise misfit("`{}` names nothing.", empty)
+    if (ref is None) == (new is None) or bool(new) != bool(body):
+        raise misfit("A Card is named by `--ref` alone, or made by `--new` with `--body-file`.")
+    for word, value in (("--ref", ref), ("--new", new), ("--body-file", body)):
+        if value and len(value) != 1:
+            raise misfit("`{}` takes one word, and `{}` is one more.", word, value[1])
+    if ref and not re.fullmatch(r"[1-9][0-9]{0,8}", ref[0]):
+        raise misfit("`--ref {}` is no issue's number.", ref[0])
     given = {"id": argv[0], "kind": "write", "files": options.get("--files", []), "after": options.get("--after", [])}
     run, added = load_run(root, run_id), {}
     held = next((kept for kept in run["items"] if isinstance(kept, dict) and kept.get("id") == given["id"]), None)
@@ -3726,8 +3784,14 @@ def turn_card(root, run_id, argv):
         if other is not None:
             raise ValueError("Run {} has an item {} already{}; take this Card in under another name.".format(
                 run_id, given["id"], ", for Card #{}".format(other["card"]) if other.get("card") else ""))
-        item = run_items([{key: kept[key] for key in ITEM_KEYS if key in kept} for kept in record["items"]
-                          if isinstance(kept, dict)] + [given])[-1]
+        held = [kept for kept in record["items"] if isinstance(kept, dict)]
+        ended = sum(kept.get("status") in ("done", "dropped") for kept in held)
+        if len(held) - ended >= MAX_RUN_ITEMS:
+            raise ValueError(gate.for_host(
+                "Run {0} holds {1} unfinished items, the most it takes. Set what is finished done, and what is given up "
+                "dropped (`ddl_gate.py run-item {0} <item> done`), then take this Card in again.").format(
+                    run_id, len(held) - ended))
+        item = run_items([{key: kept[key] for key in ITEM_KEYS if key in kept} for kept in held] + [given], ended)[-1]
         item["files"] = [owner_glob(item["id"], glob, root) for glob in item["files"]]
         return item
 
@@ -4835,7 +4899,8 @@ def import_report(path):
     numbered U1… here; None without one: then that review did not say. ValueError says what is wrong with it."""
     import stat
     try:
-        with os.fdopen(os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)), "rb") as fh:  # a pipe never holds the call
+        # A pipe never holds the call.
+        with os.fdopen(os.open(path, os.O_RDONLY | gate.BINARY | getattr(os, "O_NONBLOCK", 0)), "rb") as fh:
             if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
                 raise ValueError("the report {} is not a file.".format(path))
             data = fh.read(PROMPT_LIMIT + 1)
@@ -5486,6 +5551,12 @@ def ref_stamp():
     return gate.utc_stamp().replace("-", "").replace(":", "")
 
 
+def handover_name():
+    """What names one handover, its directory there and its ref here: ref_stamp and four characters of its own, for two
+    calls may hand over in the same moment."""
+    return "{}-{}".format(ref_stamp(), secrets.token_hex(2))
+
+
 def snapshot_options(argv, flags):
     """The options of `snapshot` or `snapshot list`, each once, as `--name value` or `--name=value`; the Git
     directory and the work tree come together. ValueError names the first problem."""
@@ -5626,6 +5697,7 @@ LINE_LIMIT = 2000  # characters kept of one line
 KEPT_LINES = 5000  # the last lines of one call's standard output that are kept; earlier ones are dropped
 ARTIFACT_LIMIT = 200  # files hashed per run
 ARTIFACT_GLOBS = 32
+POINTS_PATIENCE = 30  # seconds after which a lock or a queue there that shows no life is given up (COUNT_BODY)
 GRACE = 5  # seconds between TERM and KILL when a process group is stopped
 RUNS_DIR = ".ddl-runs"  # under the machine's home: <run>/<item>-<stamp>/ holding repo.git and work/
 # File names never handed over, besides the gate's protected paths (PROTECTED_DIRS, PROTECTED_FILES, PROTECTED_PAIRS)
@@ -11056,6 +11128,445 @@ bring() {
 }
 '''
 
+# What stands first in the PATH of a command on a machine whose queues have rates: a `qsub` that has COUNT_BODY count the
+# job before the machine's own `qsub` gets the same words, and again after it. It keeps to a few names of its own, none
+# exported, since `qsub -V` hands the environment on with the job, and the PATH it hands on is without itself.
+QSUB_BODY = r'''
+ddl_path=":$PATH:"
+ddl_path="${ddl_path//:$ddl_here:/:}"
+ddl_path="${ddl_path#:}"
+ddl_path="${ddl_path%:}"
+ddl_stopped=
+trap 'ddl_stopped=1' TERM INT HUP
+ddl_real="$(bash "$ddl_here/count.sh" before "$$" "$@")"
+ddl_code=$?
+case "$ddl_code" in
+  0) ;;
+  10) PATH="$ddl_path" exec "$ddl_real" "$@" ;;
+  *)
+    if [ "$ddl_code" -gt 128 ]; then bash "$ddl_here/count.sh" after "$$" 1; fi
+    exit "$ddl_code" ;;
+esac
+if [ -n "$ddl_stopped" ]; then
+  bash "$ddl_here/count.sh" after "$$" 1
+  exit 143
+fi
+if [ -e "$ddl_here/in-$$" ]; then
+  PATH="$ddl_path" "$ddl_real" "$@" < "$ddl_here/in-$$" > "$ddl_here/out-$$"
+else
+  PATH="$ddl_path" "$ddl_real" "$@" > "$ddl_here/out-$$"
+fi
+ddl_code=$?
+cat "$ddl_here/out-$$"
+bash "$ddl_here/count.sh" after "$$" "$ddl_code"
+exit "$ddl_code"
+'''
+
+# Counts the points of the jobs a command puts in, in thousandths, on the machine itself: `before` one goes in, `after` it,
+# and `settle` when the command has ended. A job's most is its queue's rate x nodes x hours of walltime x tasks. The
+# counter is one file a budget, a line a job (id, most, what it really took or -, seconds, queue, nodes, tasks), kept when
+# the throwaway directory goes; the rows the ledger holds (`known`) are merged in each time, so a lost file resets nothing.
+# A job is reserved under a lock before it goes in, so two calls at once never pass the limit together, and a job that
+# cannot be counted never goes in, unless the principal confirmed this very command (mode `any`). `settings` gives
+# counter, mode, limit, machine, patience, call and rates.
+COUNT_BODY = r'''
+export LC_ALL=C
+set -o pipefail
+umask 077
+here="$(cd "${0%/*}" && pwd)"
+. "$here/settings"
+mode_of="$1"
+pid="$2"
+shift 2
+mine="?$call-$pid"
+odd=
+queues=
+nodes=
+seconds=
+tasks=
+files=0
+script=
+program=
+interactive=
+pass=
+newline='
+'
+
+cannot() { if [ -z "$odd" ]; then odd="$1"; fi; }
+plain() { printf '%s' "$1" | tr -d '\000-\037\177' | head -c 200; }
+shown() {
+  local part
+  part="$(printf '%03d' "$(($1 % 1000))")"
+  while [ "${part%0}" != "$part" ]; do part="${part%0}"; done
+  printf '%s' "$(($1 / 1000))${part:+.$part}"
+}
+larger() { if [ -z "$2" ] || [ "$1" -gt "$2" ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
+
+# One option that says what a job takes; given twice, the larger counts.
+walltime() {
+  local value="${1%%.*}" total=0 part
+  if ! [[ "$1" =~ ^[0-9]{1,6}(:[0-9]{1,6}){0,2}(\.[0-9]+)?$ ]]; then cannot "its walltime cannot be read"; return; fi
+  while :; do
+    part="${value%%:*}"
+    total=$((total * 60 + 10#$part))
+    if [ "$value" = "$part" ]; then break; fi
+    value="${value#*:}"
+  done
+  if [ "$1" != "${1%%.*}" ]; then total=$((total + 1)); fi
+  if [ "$total" -eq 0 ]; then cannot "its walltime is 0"; return; fi
+  seconds="$(larger "$total" "$seconds")"
+}
+chunks() {
+  local left="$1+" part total=0
+  while [ -n "$left" ]; do
+    part="${left%%+*}"
+    left="${left#*+}"
+    if [[ "$part" =~ ^([0-9]{1,6})(:.+)?$ ]]; then total=$((total + 10#${BASH_REMATCH[1]}))
+    elif [[ "$part" =~ ^[A-Za-z][A-Za-z0-9_]*= ]]; then total=$((total + 1))
+    else cannot "its select cannot be read"; return
+    fi
+  done
+  if [ "$total" -eq 0 ]; then cannot "its select names no node"; return; fi
+  nodes="$(larger "$total" "$nodes")"
+}
+resources() {
+  local left="$1," part key
+  case "$1" in *[\"\'\\]*) cannot "its -l holds quotes"; return ;; esac
+  while [ -n "$left" ]; do
+    part="${left%%,*}"
+    left="${left#*,}"
+    key="$(printf '%s' "${part%%=*}" | tr 'A-Z' 'a-z')"
+    case "$part" in *=*) ;; *) cannot "its -l cannot be read"; return ;; esac
+    case "$key" in
+      select) chunks "${part#*=}" ;;
+      walltime) walltime "${part#*=}" ;;
+      nodes|nodect|min_walltime|max_walltime) cannot "it asks for $key, not for select and walltime" ;;
+    esac
+  done
+}
+array() {
+  local first end step
+  if ! [[ "$1" =~ ^([0-9]{1,9})-([0-9]{1,9})(:([0-9]{1,9}))?(%[0-9]+)?$ ]]; then cannot "its -J cannot be read"; return; fi
+  first=$((10#${BASH_REMATCH[1]}))
+  end=$((10#${BASH_REMATCH[2]}))
+  step=$((10#${BASH_REMATCH[4]:-1}))
+  if [ "$end" -lt "$first" ] || [ "$step" -eq 0 ]; then cannot "its -J cannot be read"; return; fi
+  tasks="$(larger "$(((end - first) / step + 1))" "$tasks")"
+}
+option() {
+  case "$1" in
+    q) if [ -n "${2%%@*}" ]; then queues="$queues${2%%@*}$newline"; fi ;;
+    l) resources "$2" ;;
+    J) array "$2" ;;
+    p) if ! [[ "$2" =~ ^[+-]?[0-9]{1,9}$ ]]; then cannot "its -p cannot be read"
+       elif [[ "$2" =~ ^\+?0*[1-9] ]]; then cannot "it asks for a priority above 0 (-p), whose cost no rate says"
+       fi ;;
+    C) if [ "$2" != "#PBS" ]; then cannot "its -C gives the lines in the script another name"; fi ;;
+  esac
+}
+
+# The words of the command line (first word `line`), or of one #PBS line of the script (`script`), as qsub reads them.
+options() {
+  local from="$1" word letter
+  shift
+  while [ $# -gt 0 ]; do
+    word="$1"
+    shift
+    case "$word" in
+      --) if [ "$from" = line ]; then program=1; fi; return ;;
+      --*) if [ "$from" = line ]; then pass=1; else cannot "a #PBS line holds $(plain "$word")"; fi; return ;;
+      -?*)
+        word="${word#-}"
+        while [ -n "$word" ]; do
+          letter="${word%"${word#?}"}"
+          word="${word#?}"
+          case "$letter" in
+            [aAcCeJjklmMNopPqrRSuvW])
+              if [ -z "$word" ]; then
+                if [ $# -eq 0 ]; then cannot "its -$letter has no value"; return; fi
+                word="$1"
+                shift
+              fi
+              option "$letter" "$word"
+              word= ;;
+            I) interactive=1 ;;
+            f|h|G|X|V) ;;
+            z) cannot "its -z keeps the number of the job back" ;;
+            *) cannot "it has the option -$(plain "$letter"), which is not known here" ;;
+          esac
+        done ;;
+      *) if [ "$from" = line ]; then files=$((files + 1)); script="$word"; fi ;;
+    esac
+  done
+}
+
+# The #PBS lines before the script's first command: `N` for each, then `W` and a word, or `E` for one that cannot be read.
+directives() {
+  awk -v quote="'" '
+    { sub(/\r$/, ""); sub(/^[ \t]+/, "") }
+    index($0, "#PBS") == 1 {
+      line = substr($0, 5); print "N"; word = ""; some = 0; within = ""
+      if (line ~ /\\$/) { print "E"; next }
+      for (i = 1; i <= length(line); i++) {
+        c = substr(line, i, 1)
+        if (within != "") { if (c == within) within = ""; else word = word c }
+        else if (c == "\"" || c == quote) { within = c; some = 1 }
+        else if (c == " " || c == "\t") { if (some) print "W" word; word = ""; some = 0 }
+        else { word = word c; some = 1 }
+      }
+      if (within != "") print "E"
+      else if (some) print "W" word
+      next
+    }
+    /^$/ || /^#/ || /^:/ { next }
+    { exit }' "$1"
+}
+script_options() {
+  local line words
+  words=()
+  while IFS= read -r line; do
+    case "$line" in
+      N) options script "${words[@]}"; words=() ;;
+      E) cannot "a #PBS line of its script cannot be read" ;;
+      W*) words[${#words[@]}]="${line#W}" ;;
+    esac
+  done <<< "$(directives "$1")"
+  options script "${words[@]}"
+}
+
+# The lock is a directory with its holder's token. One whose token stays the same for `patience` seconds was left behind
+# and is taken away; whoever waits four times as long gives up, so nothing waits forever.
+nap() { sleep 0.1 2>/dev/null || sleep 1; }
+lock() {
+  local seen= other same=0 waited=0
+  mkdir -p "${counter%/*}" 2>/dev/null
+  token="$call-$$-$RANDOM$RANDOM"
+  until mkdir "$counter.lock" 2>/dev/null; do
+    if [ ! -d "${counter%/*}" ] || [ ! -w "${counter%/*}" ] || [ "$waited" -ge $((patience * 40)) ]; then return 1; fi
+    other="$(cat "$counter.lock/by" 2>/dev/null)"
+    if [ "$waited" -gt 0 ] && [ "$other" = "$seen" ]; then same=$((same + 1)); else same=0; fi
+    seen="$other"
+    waited=$((waited + 1))
+    if [ "$same" -ge $((patience * 10)) ]; then
+      same=0
+      if mv "$counter.lock" "$counter.gone-$token" 2>/dev/null; then
+        if [ "$(cat "$counter.gone-$token/by" 2>/dev/null)" != "$seen" ] && [ ! -e "$counter.lock" ]; then
+          mv "$counter.gone-$token" "$counter.lock" 2>/dev/null  # a new holder's: given back
+        else
+          rm -rf "$counter.gone-$token"
+        fi
+      fi
+      continue
+    fi
+    nap
+  done
+  printf '%s\n' "$token" 2>/dev/null > "$counter.lock/by"
+}
+unlock() { if [ "$(cat "$counter.lock/by" 2>/dev/null)" = "$token" ]; then rm -rf "$counter.lock"; fi; }
+
+# The counter's rows with those the ledger knows, one a job: what a job really took goes before its most, and of two alike
+# the larger counts.
+rows() {
+  awk 'NF >= 7 {
+      if (!($1 in most)) { order[++count] = $1; most[$1] = $2; used[$1] = $3; rest[$1] = $4 " " $5 " " $6 " " $7; next }
+      if ($2 != "-" && (most[$1] == "-" || $2 + 0 > most[$1] + 0)) { most[$1] = $2; rest[$1] = $4 " " $5 " " $6 " " $7 }
+      if ($3 != "-" && (used[$1] == "-" || $3 + 0 > used[$1] + 0)) used[$1] = $3
+    }
+    END { for (i = 1; i <= count; i++) print order[i], most[order[i]], used[order[i]], rest[order[i]] }' \
+    "$here/known" "$(if [ -f "$counter" ]; then printf '%s' "$counter"; else printf /dev/null; fi)"
+}
+total() { awk '{ sum += $3 != "-" ? $3 : $2 != "-" ? $2 : 0 } END { printf "%.0f", sum }'; }
+# Writes the counter anew from what `change` prints of its rows; the lock is still this call's own when it does.
+rewrite() {
+  local new="$counter.new-$$"
+  if rows | "$@" > "$new" && [ "$(cat "$counter.lock/by" 2>/dev/null)" = "$token" ] && mv -f "$new" "$counter"; then return 0; fi
+  rm -f "$new"
+  return 1
+}
+add() { cat; printf '%s\n' "$row"; }
+drop() { awk -v id="$mine" '$1 != id'; }
+rename() { awk -v old="$mine" -v new="$job" '{ if ($1 == old) $1 = new; print }'; }
+correct() {
+  awk 'FNR == NR { used[$1] = $2; next } $3 == "-" && ($1 in used) { $3 = used[$1] } { print }' "$here/ended-$$" -
+}
+changed() {
+  local tries=0 done=1
+  while [ "$tries" -lt 3 ] && [ "$done" -ne 0 ]; do
+    tries=$((tries + 1))
+    lock || return 1
+    rewrite "$@"
+    done=$?
+    unlock
+  done
+  return "$done"
+}
+
+# 0 when the job is reserved, 1 when it would pass the limit, 2 when the count cannot be kept.
+reserve() {
+  local tries=0
+  row="$mine $most - ${seconds:--} $queue ${nodes:-1} ${tasks:-1}"
+  while [ "$tries" -lt 3 ]; do
+    tries=$((tries + 1))
+    lock || return 2
+    used="$(rows | total)"
+    if [ "$mode" = limit ] && [ $((used + most)) -gt "$limit" ]; then unlock; return 1; fi
+    if rewrite add; then unlock; return 0; fi
+    unlock
+  done
+  return 2
+}
+
+# What the finished jobs really took, from the queue: the most of each for the time it ran (at least 1.8 s). One the queue
+# says nothing certain of stays at its most: an array, one that ran more than once, one it no longer knows, one whose part
+# of the answer lacks its end (an empty line or the next job). 0 is only for one that never began. Ends 0 when a job was
+# corrected, 1 when none was, 2 when the count could not be written.
+finished() {
+  local ids asked waited=0
+  ids="$(rows | awk '$3 == "-" && $2 != "-" && $1 !~ /[?[]/ { print $1 }' | tail -n 500)"
+  if [ -z "$ids" ] || ! command -v qstat >/dev/null 2>&1; then return 1; fi
+  qstat -xf $ids > "$here/told-$$" 2>/dev/null < /dev/null &
+  asked=$!
+  while kill -0 "$asked" 2>/dev/null; do
+    if [ "$waited" -ge $((patience * 10)) ]; then  # cut off: what it said may lack its end
+      kill "$asked" 2>/dev/null
+      return 1
+    fi
+    waited=$((waited + 1))
+    nap
+  done
+  rows > "$here/rows-$$"
+  awk '
+    function close_job(  id, i, n, at, time, began, told) {
+      if (job == "" || !whole || is["job_state"] != "F") return
+      id = job
+      if (!(id in most)) for (i in most) if (index(job, i ".") == 1 || index(i, job ".") == 1) id = i
+      if (!(id in most) || most[id] == "-" || used[id] != "-" || seconds[id] + 0 <= 0) return
+      began = ("stime" in is) || ("exec_host" in is) || ("exec_vnode" in is) || is["run_count"] + 0 > 0
+      time = -1
+      told = "resources_used.walltime" in is
+      if (is["resources_used.walltime"] ~ /^[0-9]+(:[0-9]+)*(\.[0-9]+)?$/) {
+        time = 0
+        n = split(is["resources_used.walltime"], at, ":")
+        for (i = 1; i <= n; i++) time = time * 60 + at[i]
+      }
+      if (!began && time <= 0) { if (time == 0 || !told) print id, 0; return }
+      if (time < 0 || is["run_count"] + 0 > 1) return
+      if (time < 1.8) time = 1.8
+      time = most[id] * time / seconds[id]
+      printf "%s %.0f\n", id, (time > int(time) + 0.000001) ? int(time) + 1 : int(time)
+    }
+    FNR == NR { most[$1] = $2; used[$1] = $3; seconds[$1] = $4; next }
+    { sub(/\r$/, "") }
+    /^Job Id: / { whole = 1; close_job(); job = $3; whole = 0; split("", is); next }
+    /^$/ { whole = 1 }
+    /^    [A-Za-z_.]+ = / { key = $1; if (!(key in is)) { sub(/^ +[^ ]+ = /, ""); is[key] = $0 } }
+    END { close_job() }' "$here/rows-$$" "$here/told-$$" > "$here/ended-$$"
+  if [ ! -s "$here/ended-$$" ]; then return 1; fi
+  changed correct || return 2
+}
+
+refuse() {
+  printf 'DDL: not put in: %s\n' "$2" >&2
+  printf 'no %s %s\n' "$1" "$2" >> "$here/said"
+  rm -f "$here/in-$pid"
+  exit 3
+}
+
+before() {
+  local at rest real= name rate cost
+  rest="$PATH:"
+  while [ -n "$rest" ]; do
+    at="${rest%%:*}"
+    rest="${rest#*:}"
+    at="${at:-.}/qsub"
+    if [ -f "$at" ] && [ -x "$at" ] && ! [ "$at" -ef "$here/qsub" ]; then real="$at"; break; fi
+  done
+  if [ -z "$real" ]; then echo "qsub: command not found" >&2; exit 127; fi
+  printf '%s\n' "$real"
+  options line "$@"
+  if [ -n "$pass" ] && [ $# -eq 1 ]; then exit 10; fi  # --version puts nothing in
+  if [ -n "$pass" ]; then cannot "it has an option of two dashes, which is not known here"; fi
+  if [ "$mode" = none ]; then refuse - "the approval of this work names no points for $machine."; fi
+  if [ -n "${PBS_DPREFIX:-}" ] && [ "$PBS_DPREFIX" != "#PBS" ]; then
+    cannot "PBS_DPREFIX gives the lines in the script another name"
+  fi
+  if [ "$files" -gt 1 ]; then cannot "it names more than one script"
+  elif [ "$files" -eq 1 ] && [ "$script" != - ]; then
+    if [ -f "$script" ] && [ -r "$script" ]; then script_options "$script"
+    else cannot "its script cannot be read"
+    fi
+  elif [ -z "$program$interactive" ]; then  # the script comes from standard input, and goes on from this file
+    cat > "$here/in-$pid"
+    script_options "$here/in-$pid"
+  fi
+  if [ -z "$seconds" ]; then cannot "it names no walltime"; fi
+  if [ -z "$queues" ]; then cannot "it names no queue"; fi
+  rate=0
+  queue=-
+  while IFS= read -r name; do
+    if [ -z "$name" ]; then continue; fi
+    cost="$(printf '%s\n' "$rates" | awk -v name="$name" '$1 == name { print $2 }')"
+    if [ -z "$cost" ]; then cannot "its queue $(plain "$name") has no rate for $machine"; continue; fi
+    if [ "$cost" -gt "$rate" ]; then rate="$cost"; queue="$name"; fi
+  done <<< "$queues"
+  most=-
+  if [ -z "$odd" ]; then
+    most="$(awk -v r="$rate" -v n="${nodes:-1}" -v s="$seconds" -v t="${tasks:-1}" 'BEGIN {
+      x = r * n * t * s / 3600
+      if (x > 1000000000000) x = 1000000000000
+      printf "%.0f", (x > int(x) + 0.000001) ? int(x) + 1 : int(x) }')"
+  elif [ "$mode" != any ]; then
+    refuse - "its points cannot be counted: $odd."
+  fi
+  reserve
+  case $? in
+    1)
+      finished
+      case $? in
+        0) reserve ;;
+        2) (exit 2) ;;
+        *) false ;;
+      esac
+      case $? in
+        0) ;;
+        2) refuse kept "the count of points cannot be kept there, or another call holds it." ;;
+        *) refuse "$most" "this job needs up to $(shown "$most") points, and $(shown "$used") of the $(shown "$limit") for $machine are used." ;;
+      esac ;;
+    2) if [ "$mode" != any ]; then refuse kept "the count of points cannot be kept there, or another call holds it."; fi ;;
+  esac
+  printf '%s\n' "$row" > "$here/row-$pid"
+  if [ -n "$odd" ]; then printf '%s\n' "$odd" > "$here/odd-$pid"; fi
+  exit 0
+}
+
+after() {
+  row="$(cat "$here/row-$pid" 2>/dev/null)"
+  job="$(tr -d '\r' < "$here/out-$pid" 2>/dev/null | grep -E '^[0-9]+(\[[0-9]*\])?(\.[A-Za-z0-9][A-Za-z0-9.-]*)?$' | tail -n 1)"
+  rm -f "$here/in-$pid" "$here/out-$pid" "$here/row-$pid"
+  if [ -z "$job" ] && [ "$1" -ne 0 ] && [ "$1" -le 128 ]; then changed drop; return; fi
+  if [ -n "$job" ]; then changed rename; else job="$mine"; fi  # one with no number stays at its most
+  printf 'in %s\n' "$job ${row#* }" >> "$here/said"
+  if [ -f "$here/odd-$pid" ]; then printf 'odd %s %s\n' "$job" "$(cat "$here/odd-$pid")" >> "$here/said"; fi
+}
+
+# What the ledger does not know yet, a line each: `job` and its row, `used` and the whole count, then what this call said.
+settle() {
+  finished
+  if [ -n "$(rows)" ] || [ -s "$here/said" ]; then
+    rows | awk -v mine="?$call-" '!late { seen[$0] = 1; next }
+      !($0 in seen) && (substr($1, 1, 1) != "?" || index($1, mine) == 1) { print "job", $0 }' "$here/known" late=1 -
+    printf 'used %s\n' "$(rows | total)"
+  fi
+  cat "$here/said" 2>/dev/null
+}
+
+case "$mode_of" in
+  before) before "$@" ;;
+  after) after "$@" ;;
+  settle) settle ;;
+esac
+'''
+
 # Clones the snapshot into work/ and runs the command there in a process group of its own, its output in a private
 # directory beside work/ under a random name the command is not told. The watcher stops the group at the time
 # limit (TERM, the grace, then KILL, whatever the group does with TERM or with any file), and says so itself; once
@@ -11064,6 +11575,8 @@ bring() {
 # also matches `/`), and the removal unless the directory is kept. The mark goes to no other program: `say` and the
 # line loop are bash's own. The command's PATH ends in a directory of this call that never exists: `qsub` keeps the PATH
 # it was typed under with the job, wherever the script had gone, so the queue itself tells whose call put it in (unseen_jobs).
+# With `settings` the PATH also begins with a directory whose `qsub` counts the points (QSUB_BODY, COUNT_BODY); without
+# it nothing runs, since its jobs would go in uncounted. The count is told as `points` lines at the end.
 RUN_BODY = REMOVE_BODY + BRING_BODY + r'''
 stop_group() {
   kill -TERM -- "-$1" 2>/dev/null || return 0
@@ -11106,6 +11619,13 @@ artifacts() {
   }
   cd "$dir" || return 0
 }
+count_first() {
+  mkdir "$dir/queue" 2>/dev/null || return 1
+  { printf '#!/usr/bin/env bash\nddl_here=%q\n%s\n' "$dir/queue" "$queue_body" > "$dir/queue/qsub" &&
+    printf '%s\n' "$count_body" > "$dir/queue/count.sh" &&
+    printf 'counter=%q\n%s\n' "$HOME/$runs/points/$counter" "$settings" > "$dir/queue/settings" &&
+    printf '%s\n' "$known" > "$dir/queue/known" && chmod 700 "$dir/queue/qsub"; } 2>/dev/null
+}
 main() {
   load_brew
   umask 077
@@ -11121,8 +11641,9 @@ main() {
   fi
   if ! mkdir "$dir/$hidden" 2>/dev/null; then say fail "the output directory cannot be made"; remove; return 0; fi
   log="$dir/$hidden/output.log"
+  if [ -n "$settings" ] && ! count_first; then say fail "the count of points cannot be set up"; remove; return 0; fi
   set -m
-  (cd "$dir/work" && export PATH="$PATH:$dir/jobs" && exec bash -c "$command") > "$log" 2>&1 < /dev/null &
+  (cd "$dir/work" && export PATH="${settings:+$dir/queue:}$PATH:$dir/jobs" && exec bash -c "$command") > "$log" 2>&1 < /dev/null &
   job=$!
   set +m
   watch "$job" 2>/dev/null < /dev/null &
@@ -11136,6 +11657,9 @@ main() {
   say ended "$code"
   bring "$log"
   artifacts
+  if [ -n "$settings" ]; then
+    while IFS= read -r line; do if [ -n "$line" ]; then say points "$line"; fi; done <<< "$(bash "$dir/queue/count.sh" settle "$$" 2>/dev/null)"
+  fi
   remove
 }
 '''
@@ -11487,6 +12011,189 @@ def standing_command(root, alias, options, command, standing):
     return 0 if done == 0 else EXIT_FAILED, result
 
 
+
+def run_family(root, run_id):
+    """The Run and every Run whose items it took over or that took over its own, near or far: one work, whose points add
+    up whichever of them a call names."""
+    moves = [(move.get("run"), move.get("from")) for move in gate.ledger_rows(root, ('"kind":"takeover"',))]
+    family = [run_id]
+    for ident in family:  # grows while it is read
+        family += gate.unique([other for pair in moves if ident in pair for other in pair
+                               if isinstance(other, str) and other not in family])
+    return family
+
+
+def mandate_runs(root):
+    """{the ID of a mandate: the Run its points were first counted for}, from the ledger: a raised limit approved while a
+    Run goes on starts none of its own, and belongs to that one from then on."""
+    found = {}
+    try:
+        rows = gate.ledger_rows(root, ('"kind":"points"',))
+    except OSError:
+        return found
+    for event in rows:
+        if event.get("kind") == "points" and event.get("grant") and event.get("run"):
+            found.setdefault(event["grant"], event["run"])
+    return found
+
+
+def led_run(root, host, session, runs):
+    """The newest Run (of the records `runs`) with work left that the conversation leads, or None."""
+    led = [run for run in runs if session and any(item.get("status") not in ("done", "dropped") for item in run["items"])
+           and gate.leads_run(root, run["id"], host, session)]
+    return max(led, key=lambda run: str(run.get("startedAt")))["id"] if led else None
+
+
+def run_mandates(root, key, runs):
+    """The grant records of the Runs `runs` (their records) in the project `key` at `root`, oldest first, expired ones
+    too: those of their plans' reports, those added to a Turn's Run, and those whose points were counted for one
+    (mandate_runs)."""
+    plans, names, bound = {run.get("report") for run in runs}, {run["id"] for run in runs}, mandate_runs(root)
+    return [record for record in gate.grant_records(key) if record["id"] in plans or (
+        record.get("addedTo") or bound.get(record["id"])) in names]
+
+
+def points_budget(root, machine, run, confirmed=None):
+    """What the points of the jobs on `machine` count against: {limit, grant (the mandate's record or None), run, id (what
+    names the count), runs, grants (whose events of the ledger belong to it)}. The newest active mandate that names points for the
+    machine gives the limit: with `run`, one of that Run (or of one it took over from), or one that belongs to none;
+    one that reaches the conversation, as at the gate, or, where that is not known, any while a single conversation holds
+    them all. A mandate's Run is its budget, so that a raised limit keeps what was used: the one started from it, the one
+    its points were first counted for (mandate_runs), or, for its first job, the one the conversation leads (led_run; of an
+    unknown one, that of the mandate), whether `--run` names it or not. One without a Run, or a confirmation without a mandate, counts alone."""
+    project = gate.project_decision(os.getcwd())
+    records = gate.active_grants(project)
+    host, session = watch_caller()
+    reach = gate.grant_reach(root, host, session, records) if session else {record["id"]: None for record in records} \
+        if len({(record.get("host"), record.get("session")) for record in records}) == 1 else {}
+    everyone, bound = ledger_runs(root), mandate_runs(root)
+    started = {known.get("report"): known["id"] for known in sorted(everyone, key=lambda known: str(known.get("startedAt")))}
+    family = run_family(root, run) if run else None
+    chosen, home = None, run
+    for record in gate.resource_records(records, machine, code=True):
+        own = record.get("addedTo") or started.get(record["id"]) or bound.get(record["id"]) or (
+            None if run else led_run(root, *((host, session) if session else (record.get("host"), record.get("session"))), everyone))
+        if gate.grant_points(record, machine) and record["id"] in reach and (not run or own in (None, *family)):
+            chosen, home = record, run or own
+    ident = home or (chosen["id"] if chosen else confirmed)
+    runs = run_family(root, home) if home else []
+    grants = {record["id"] for record in run_mandates(root, gate.project_key(root), [
+        known for known in everyone if known["id"] in runs])} | ({chosen["id"]} if chosen else set())
+    return {"limit": gate.grant_points(chosen, machine) if chosen else None, "grant": chosen, "run": home,
+            "id": ident, "runs": runs, "grants": grants | ({confirmed} if ident == confirmed else set())}
+
+
+def thousandths(points):
+    """Points as the count keeps them, a whole number of thousandths; None for what is no such number."""
+    return round(points * 1000) if type(points) in (int, float) and 0 <= points < 1e12 else None
+
+
+def as_points(count):
+    """Points of a count in thousandths: a whole number where it is one."""
+    return count // 1000 if count % 1000 == 0 else count / 1000
+
+
+def counted_jobs(events, runs, grants):
+    """{(machine, job): {most, used, corrected (thousandths, None when not known), row (its event)}} of the ledger's
+    `points` events that belong to the Runs `runs` or to the mandates `grants`. What a job
+    really took goes before its most; of two alike the larger counts, as on the machine."""
+    jobs = {}
+    for event in events:
+        if event.get("kind") != "points" or not isinstance(event.get("job"), str) or not (
+                event.get("run") in runs or (event.get("grant") or event.get("confirmed")) in grants):
+            continue
+        job = jobs.setdefault((event.get("machine"), event["job"]), {"most": None, "corrected": None, "row": event})
+        most, used = thousandths(event.get("most")), thousandths(event.get("used"))
+        if most is not None and most >= (job["most"] or 0):
+            job.update(most=most, row=event)
+        if event.get("corrected") and used is not None:
+            job["corrected"] = max(used, job["corrected"] or 0)
+    for job in jobs.values():
+        job["used"] = job["corrected"] if job["corrected"] is not None else job["most"] or 0
+    return jobs
+
+
+def points_values(budget, machine, rates, known, mode, name):
+    """The values RUN_BODY needs to count the jobs (COUNT_BODY's settings, and `known`, the ledger's rows); none of a
+    machine without rates."""
+    if not rates:
+        return (("settings", ""),)
+    said = lambda number: "-" if number is None else str(number)
+    rows = [" ".join((job, said(row["most"]), said(row["corrected"]), said(row["row"].get("seconds")),
+                      row["row"].get("queue") or "-", str(row["row"].get("nodes") or 1), str(row["row"].get("tasks") or 1)))
+            for (place, job), row in known.items() if place == machine and re.fullmatch(COUNTED_JOB, job)]
+    settings = {"mode": mode, "limit": (budget["limit"] or 0) * 1000, "machine": machine, "patience": POINTS_PATIENCE,
+                "call": name, "rates": "\n".join("{} {}".format(*rate) for rate in rates.items())}
+    return (("queue_body", QSUB_BODY.strip("\n")), ("count_body", COUNT_BODY.strip("\n")), ("known", "\n".join(rows)),
+            ("counter", "{}-{}".format(budget["id"] or "alone", machine)),
+            ("settings", "\n".join("{}={}".format(key, shlex_quote(value)) for key, value in settings.items())))
+
+
+# A counted job's name: the queue's, or the mark of one that went in without telling its number.
+COUNTED_JOB = r"(?:" + gate.JOB + r"|\?[A-Za-z0-9._-]+)"
+COUNTED_ROW = re.compile(r"(" + COUNTED_JOB + r") ([0-9]+|-) ([0-9]+|-) ([0-9]+|-) ([A-Za-z0-9._-]+) ([0-9]+) ([0-9]+)")
+MORE_POINTS = ("Do not put the job in again. Ask the principal once for a higher limit: a revised plan whose grant's budget.points "
+               "names {} with the new total, what is used included. Then put in only what stayed out: `jobs` names what went in.")
+FIRST_POINTS = ("Do not put the job in again. Ask the principal once: a revised plan whose grant's budget.points names {} with the "
+                "most its jobs may take.")
+KEPT_NOT = ("The limit is not the reason, so do not ask for a higher one. Put in again only what stayed out, none that `jobs` names; "
+            "when it says so again, see whether ~/.ddl-runs/points on {} can be written.")
+UNCOUNTED = ("Change the job so that its points can be counted, or ask the principal to confirm this very command (a report's "
+             "`confirm`, then `--confirmed <R-id>`).")
+
+
+def counted_points(root, said, budget, machine, mode, item, confirmed):
+    """What `remote` prints of the points its command took (COUNT_BODY's `points` lines): {limit, used, jobs (those put in
+    now: job, queue, nodes, tasks, seconds, most, used, or `uncounted`: why), refused ([{needed?, why}]), needed, next};
+    None when nothing was counted. A `points` event is written for each job the ledger lacks, and one with `corrected`
+    when the queue told what it really took."""
+    lines = [rest.partition(" ") for _, word, rest in said if word == "points"]
+    if not lines:
+        return None
+    known = counted_jobs(gate.ledger_rows(root, ('"kind":"points"',)), budget["runs"], budget["grants"])
+    fields = lambda row: {"job": row[0], "queue": None if row[4] == "-" else row[4], "nodes": int(row[5]), "tasks": int(row[6]),
+                          "seconds": None if row[3] == "-" else int(row[3]),
+                          "most": None if row[1] == "-" else as_points(int(row[1]))}
+    write = lambda row, **more: gate.ledger_event(
+        root, None, None, "points", machine=machine, run=budget["run"], item=item,
+        grant=budget["grant"]["id"] if budget["grant"] else None, confirmed=confirmed, **dict(fields(row), **more))
+    rows = {}
+    for word, _, rest in lines:
+        row = COUNTED_ROW.fullmatch(rest) if word in ("job", "in") else None
+        if row and (word == "job" or row.group(1) not in rows):
+            rows[row.group(1)] = row.groups()
+    for job, row in rows.items():
+        before = known.get((machine, job))
+        if before is None:
+            write(row, used=fields(row)["most"])
+        if row[2] != "-" and (before is None or before["corrected"] != int(row[2])):
+            write(row, used=as_points(int(row[2])), corrected=True)
+    odd = {job: why for job, _, why in (rest.partition(" ") for word, _, rest in lines if word == "odd")}
+    jobs = []
+    for word, _, rest in lines:
+        row = rows.get(rest.partition(" ")[0]) if word == "in" else None
+        if row:
+            shown = fields(row)
+            shown["used"] = shown["most"] if row[2] == "-" else as_points(int(row[2]))
+            jobs.append(dict(shown, uncounted=remote_words(odd[row[0]])) if row[0] in odd else shown)
+    said_no = [rest.partition(" ") for word, _, rest in lines if word == "no"]
+    refused = [{**({"needed": as_points(int(needed))} if needed.isdigit() else {}), "why": remote_words(why)}
+               for needed, _, why in said_no]
+    used = next((int(rest) for word, _, rest in lines if word == "used" and rest.isdigit()), 0)
+    result = {"limit": budget["limit"], "used": as_points(used), "jobs": jobs}
+    if refused:
+        most = [entry["needed"] for entry in refused if "needed" in entry]
+        result.update(refused=refused, **({"needed": most[0]} if most else {}), next=(
+            FIRST_POINTS if mode == "none" else MORE_POINTS if most else
+            KEPT_NOT if any(needed == "kept" for needed, _, _ in said_no) else UNCOUNTED).format(machine))
+    return result
+
+
+def remote_words(text):
+    """A line the machine's count said, without control characters and at a line's length."""
+    return CONTROL.sub("", text)[:300]
+
+
 def remote_command(argv):
     """`remote <machine> … -- <command>`: (exit status, JSON object). See the module's docstring."""
     options, globs, command = remote_options(argv)
@@ -11494,7 +12201,8 @@ def remote_command(argv):
     root, _ = gate.cwd_ledger()
     if not root:
         raise Refused("remote runs from inside a DDL project, whose mandate or confirmation covers the machine.")
-    alias, entry = ssh_target(machine, resource_table(), compute=True)
+    table = resource_table()
+    alias, entry = ssh_target(machine, table, compute=True)
     here = this_machine(entry)
     if here is not None:  # its alias may not resolve here, and a handover to itself would only copy the tree
         raise Refused("{} is this machine (hostname {}); run the command here, not through remote.".format(machine,
@@ -11502,13 +12210,19 @@ def remote_command(argv):
     standing = gate.standing_operation(command) if "--confirmed" in options or entry and entry.get("confirm") else None
     if standing:
         return standing_command(root, alias, options, command, standing)
-    if entry is not None and entry.get("confirm") and "--confirmed" not in options:
+    rates = gate.resource_rates(table, machine)
+    budget = points_budget(root, machine, run, options.get("--confirmed")) if rates else {"limit": None, "grant": None}
+    if entry is not None and entry.get("confirm") and "--confirmed" not in options and not (
+            budget["limit"] and gate.points_stand_in(table, machine)):
         raise Refused('{} asks for the principal\'s confirmation on each run (confirm = "{}"); pass --confirmed <R-id> '
-                      'of a report whose confirmation of {} the principal approved.'.format(machine, entry["confirm"],
-                                                                                    machine))
+                      'of a report whose confirmation of {} the principal approved{}.'.format(
+                          machine, entry["confirm"], machine, ", or ask for a plan whose grant's budget.points names it"
+                          if "rates" in entry else ""))
     if entry is not None and "code" not in (entry.get("data") or []):
         raise Refused("{} does not take code (its data in the resource table); no snapshot goes there.".format(machine))
-    grant, why = code_grant(machine) if "--confirmed" not in options else (None, None)
+    grant, why = (budget["grant"], None) if budget["grant"] else code_grant(machine)
+    if "--confirmed" in options:
+        grant = None
     if grant is None and "--confirmed" not in options:  # a confirmation needs no grant; a grant never replaces one
         raise Refused(why + "; ask the principal for a revised plan.")
     source = None
@@ -11526,7 +12240,7 @@ def remote_command(argv):
     if busy(measured):
         return EXIT_BUSY, {"busy": measured}
     confirmed = use_confirmation(root, options["--confirmed"], machine, found) if found else None
-    stamp = ref_stamp()  # one for the throwaway directory and the local ref
+    stamp = handover_name()  # one for the throwaway directory and the local ref
     run_name, name = run or "adhoc", "{}-{}".format(item or "snap", stamp)
     result = {"machine": machine, "run": run, "item": item, "snapshot": commit, "ref": None, "from": base,
               "withheld": dropped, "grant": grant["id"] if grant else None}
@@ -11542,8 +12256,10 @@ def remote_command(argv):
         return handover_failure(result, root, *failed)
     # 2. The command in a clone of it, under the login shell, with the time limit; then the lines and hashes.
     limit = options["--timeout"] * MINUTE
+    mode = "any" if confirmed else "limit" if budget["limit"] else "none"
+    known = counted_jobs(gate.ledger_rows(root, ('"kind":"points"',)), budget["runs"], budget["grants"]) if rates else {}
     mark = new_mark()
-    script = remote_script(mark, values + (("commit", commit), ("command", shlex_join(command)),
+    script = remote_script(mark, values + points_values(budget, machine, rates, known, mode, name) + (("commit", commit), ("command", shlex_join(command)),
                                            ("limit", limit), ("grace", GRACE), ("hidden", "." + secrets.token_hex(8)),
                                            ("keep", "1" if "--keep" in options else "0"), ("cap", REMOTE_OUTPUT),
                                            ("half", REMOTE_OUTPUT // 2), ("chunk", REMOTE_CHUNK),
@@ -11553,6 +12269,9 @@ def remote_command(argv):
                                       KEPT_LINES + 2 * REMOTE_OUTPUT // REMOTE_CHUNK + 2)
     said = marks(lines, mark)
     words = [word for _, word, _ in said]
+    points = counted_points(root, said, budget, machine, mode, item, result.get("confirmed")) if rates else None
+    if points:
+        result["points"] = points
     started = next((when for when, word, _ in said if word == "started"), None)
     ended = next(((when, rest) for when, word, rest in said if word == "ended"), None)
     if ended is None or started is None or not ended[1].isdigit():
@@ -13697,7 +14416,7 @@ def kept_file(root, run=None, item=None):
         path = os.path.join(directory, "k-{}-{}.log".format(ref_stamp(), item if run and item else
                                                            "{:04d}".format(count + 1)))
         try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND, 0o600)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND | gate.BINARY, 0o600)
         except FileExistsError:
             time.sleep(0.002)  # the same item in the same millisecond: the next stamp
             continue
@@ -14222,12 +14941,13 @@ sys.exit(0 if done.wasSuccessful() else 1)
 '''
 
 # The job's own program (`<job file> <task> <place> <answer>`): <place>/work holds the copy. Each check of the task runs
-# in it as `argv` says, one with `tests` in parts, every process with a home and a temporary directory of its own; the
+# as `argv` says, one with `tests` in parts, every process in a copy of that copy (a check that builds changes the files
+# another one reads), with a home and a temporary directory of its own; the
 # words `{record}`, `{top}`, `{part}`, `{chosen}` and `{result}` of an argv are filled in here. The project's build
 # (`first`) runs before them. The answer is zlib-compressed JSON {seconds, first: its exit status when it failed,
 # checks: {name: {exit, seconds, output (base64), cut, reads, skipped}}}; the seconds of a check in parts are those of
 # its parts together, and `reads` is what TRACE recorded, relative to the copy's top.
-BATCH_JOB = r'''import base64, concurrent.futures, json, os, subprocess, sys, tempfile, time, zlib
+BATCH_JOB = r'''import base64, concurrent.futures, json, os, shutil, subprocess, sys, tempfile, time, zlib
 with open(sys.argv[1], encoding="utf-8") as fh:
     task = json.load(fh)
 place, begun = sys.argv[2], time.monotonic()
@@ -14236,31 +14956,36 @@ cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os
 with open(part, "w", encoding="utf-8") as fh:
     fh.write(task["part"])
 
-def run(argv, chosen=""):
+def run(argv, chosen="", at=None):
     own = tempfile.mkdtemp(prefix="p", dir=place)
+    if at is None:
+        at = os.path.join(own, "work")
+        shutil.copytree(top, at, symlinks=True)
     home, scratch, log = (os.path.join(own, name) for name in ("h", "t", "log"))
     os.mkdir(home)
     os.mkdir(scratch)
     with open(os.path.join(home, ".gitconfig"), "w", encoding="utf-8") as fh:
         fh.write(task["git"])
     files = {name: os.path.join(own, name + ".json") for name in ("record", "result")}
-    names = {"{record}": files["record"], "{result}": files["result"], "{top}": top, "{part}": part, "{chosen}": chosen}
+    names = {"{record}": files["record"], "{result}": files["result"], "{top}": at, "{part}": part, "{chosen}": chosen}
     began = time.monotonic()
     with open(log, "wb", buffering=0) as out:
         try:
-            code = subprocess.run([names.get(word, word) for word in argv], cwd=top, stdin=subprocess.DEVNULL, stdout=out,
+            code = subprocess.run([names.get(word, word) for word in argv], cwd=at, stdin=subprocess.DEVNULL, stdout=out,
                                   stderr=subprocess.STDOUT, env=dict(os.environ, HOME=home, TMPDIR=scratch,
                                                                      **task["env"])).returncode
         except (OSError, ValueError) as exc:
             code = 127
             out.write("keep: {}: {}\n".format(argv[0], getattr(exc, "strerror", None) or exc).encode("utf-8", "replace"))
-    piece = {"code": 128 - code if code < 0 else code, "seconds": time.monotonic() - began, "log": log}
+    piece = {"code": 128 - code if code < 0 else code, "seconds": time.monotonic() - began, "log": log, "at": at}
     for name, path in files.items():
         try:
             with open(path, encoding="utf-8") as fh:
                 piece[name] = json.load(fh)
         except (OSError, ValueError):
             piece[name] = None
+    if at != top:
+        shutil.rmtree(at, ignore_errors=True)
     return piece
 
 def said(piece, most=None):
@@ -14275,7 +15000,7 @@ def reads(pieces):
             return None
         for table in ("opened", "listed"):
             for path, value in piece["record"][table].items():
-                found.setdefault(path[len(top) + 1:] or ".", value)
+                found.setdefault(path[len(piece["at"]) + 1:] or ".", value)
     return found
 
 def joined(check, pieces):
@@ -14315,7 +15040,7 @@ def whole(piece):
             "skipped": []}
 
 answer = {"first": None, "checks": {}}
-first = run(task["first"]) if task["first"] else None
+first = run(task["first"], at=top) if task["first"] else None
 if first and first["code"]:
     answer["first"] = first["code"]
 else:
@@ -14642,7 +15367,7 @@ def batch_run(root, batch, checks, commit, first, top, run=None, item=None):
     measured, reason = measure_machine(machine, alias)
     if measured is None:
         return {}, ("unreached", {"why": reason}), {}
-    stamp = ref_stamp()
+    stamp = handover_name()
     run_name, name = run or "adhoc", "{}-{}".format(item or "checks", stamp)
     why = batch_reserve(root, batch, name, sorted({check["id"] for check in checks.values()}))
     if why:
@@ -21778,6 +22503,12 @@ if gave up of theAnswer then error "nobody typed" number 1
 if text returned of theAnswer is "" then error number -128
 return text returned of theAnswer
 end run""" % PASSPHRASE_SECONDS
+# The same window by zenity, which Ubuntu's desktop comes with. It says by its exit that the time was up, and writes
+# warnings that concern nobody.
+PASSPHRASE_ZENITY = """"$0" --entry --hide-text --title DDL --timeout %d --text "$1" 2>/dev/null
+code=$?
+[ $code -eq 5 ] && echo "nobody typed" >&2
+exit $code""" % PASSPHRASE_SECONDS
 # What ssh-keygen starts to ask for the passphrase. Once a window was closed, the next one does not open: ssh-keygen takes
 # a closed window for an empty passphrase and asks again. A question past the last one means that the two entries differ.
 PASSPHRASE_SCRIPT = """#!/bin/sh
@@ -21794,7 +22525,7 @@ $1" 2> "$here/said" || {{ echo window > "$here/ended"; exit 1; }}
 """
 PASSPHRASE_TEXT = {
     "ja": {"sign": "パスフレーズを打つと、DDLの更新に署名します。", "make": "新しい鍵のパスフレーズを決めて、同じものを2回打ってください。無作為に選んだ6語以上にします。",
-           "none": "パスフレーズを打つ窓を出すプログラムが、このマシンに見つかりませんでした。ssh-askpassを入れてから、もう一度進めてください",
+           "none": "パスフレーズを打つ窓を出すプログラム（zenityかssh-askpass）が、このマシンにありません。そのことをCardに書き、ほかの仕事を続けてください",
            "closed": "パスフレーズが打たれないまま、窓が閉じられました。もう一度進めてください",
            "late": "{}秒のあいだパスフレーズが打たれず、窓が閉じました。もう一度進めてください",
            "differ": "1回目と2回目のパスフレーズが違いました。もう一度進めてください",
@@ -21803,8 +22534,8 @@ PASSPHRASE_TEXT = {
            "wrong or closed": "パスフレーズが違うか、打たれないまま窓が閉じられました。もう一度進めてください"},
     "en": {"sign": "Type the passphrase to sign the DDL update.",
            "make": "Choose the new key's passphrase, six or more randomly drawn words, and type the same one twice.",
-           "none": "no program that opens a window for the passphrase was found on this machine. Add ssh-askpass, then try "
-                   "again",
+           "none": "this machine has no program that opens a window for the passphrase (zenity or ssh-askpass). Write that on "
+                   "the Card and go on with other work",
            "closed": "the window was closed with no passphrase typed. Go ahead again",
            "late": "no passphrase was typed within {} seconds, and the window closed. Go ahead again",
            "differ": "the two passphrases typed were not the same. Go ahead again",
@@ -22340,7 +23071,10 @@ def passphrase_window():
         return next(([os.path.join(place, name)] for name in ("git-askpass.exe", "git-gui--askpass")
                      if place and os.path.isfile(os.path.join(place, name))), None)
     found = os.environ.get("SSH_ASKPASS") or shutil.which("ssh-askpass")
-    return [found] if found else None
+    if found:
+        return [found]
+    zenity = shutil.which("zenity") if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") else None
+    return ["/bin/sh", "-c", PASSPHRASE_ZENITY, zenity] if zenity else None
 
 
 @contextlib.contextmanager
@@ -22441,6 +23175,8 @@ def release_sign(top, language="en", passphrase=False):
     if opens == "finger":
         env["SSH_SK_PROVIDER"] = SIGNING_PROGRAM
     parent = ["-p", fields["parent"]] if "parent" in fields else []
+    if opens == "passphrase" and not passphrase_window():
+        raise ValueError(said["nothing"].format(PASSPHRASE_TEXT[language]["none"]))
     with passphrase_asked(PASSPHRASE_TEXT[language]["sign"], language) if opens == "passphrase" \
             else contextlib.nullcontext(({}, lambda: None)) as (window, ended):
         try:
@@ -22707,8 +23443,14 @@ def release_command(argv):
         last, head)) or 0)
     if not count:
         return told(1 if prepare else 0, said["nothing"].format(last))
+
+    def elsewhere(found):  # beside an open Turn the principal's word goes to its lead
+        if found[0] == "turn" and prepare and caller[1]:
+            gate.hand_release(root, caller, tag, found[1])
+            found = ("handed", found[1])
+        return gate.release_held(found, tag, language, root)
     held = gate.release_elsewhere(root, caller, tag)
-    held = gate.release_held(held, tag, language) if held else None
+    held = elsewhere(held) if held else None
     if prepare and held:
         return told(1, held)
     if prepare:
@@ -22724,7 +23466,7 @@ def release_command(argv):
                 "#" + number for number in left))] if left else [])
         held = gate.claim_release(root, caller, [tag])  # only now: a preparation that failed holds nothing
         if held:
-            return told(1, gate.release_held(*held, language))
+            return told(1, elsewhere(held[0]))
         return 0, [json.dumps({"language": language, "operations": operations + closes}, ensure_ascii=False,
                               indent=2)], lines
     repo, cards = (gate.turn_contract(text)[0] or {}).get("Card") or github, ""
@@ -26249,7 +26991,7 @@ def watch_command(argv):
 # recorded when the principal answered a pitch or a Choose question.
 
 BRIEF_USAGE = ("usage: ddl_gate.py brief [--language en|ja] [--date YYYY-MM-DD] [--pr <number> | --card <number>] "
-               "[--most <n>|none] | brief --ask")
+               "[--most <n>|none] | brief --ask [--gone <R-id>|<G-id>]")
 ASK_BYTES = 6500  # of UTF-8 the questions of one `brief --ask` take at most, past its first: it prints under its row
 # What `brief --ask` says of a waiting question it does not print to ask, by the reason.
 ASK_NOT = {"decided": "{} is decided already on GitHub: ask nothing",
@@ -26264,16 +27006,22 @@ ASK_NOT = {"decided": "{} is decided already on GitHub: ask nothing",
            "carried": "{} more wait past today's number of decisions: say so in one line; they come tomorrow"}
 ASK_AGAIN = "First prepare each question that `not` says to prepare, then run `ddl_gate.py brief --ask` again and ask what " \
             "it prints"
+# With no question to ask, by whether `not` names one: words just spoken are answered last, and a turn nobody spoke in
+# repeats no earlier answer.
+ASK_NONE = "Nothing waits to be asked. End with the answer to words they have just spoken; with none, end without a question"
+ASK_NONE_HERE = ("Nothing is to be asked here now; `not` says why for each. End with the answer to words they have just spoken; "
+                 "with none, end with what `not` says")
 ASK_NEXT = {"claude": "Give each `ask` entry to AskUserQuestion exactly as it stands, act on the answers",
             "codex": "Ask each `ask` entry with the native question tool exactly as it stands, one right after the other, act "
                      "on the answers"}
 ASK_MORE = ", then run `ddl_gate.py brief --ask` again: {} more wait"
 ASK_REST = "Where one cannot be prepared now, say why in one line and go on with the rest"
+ASK_LEFT = ("The principal said at {} that they were leaving, and nothing since: ask nothing now, go on with every other work, "
+            "and end without asking. What waits is asked together at their next words")
 BRIEF_DAYS = 14  # days a project stays listed
 BRIEF_MOST = "most.json"  # the principal's own number of asks a day, in the brief's user-level record; none by default
 BRIEF_WEEK = 7  # days the lines of what was said from use and of pull requests made side by side and stacked span
 BRIEF_COST_OLD = 3600  # seconds after its last reading from which the cost line says until when it counts
-BRIEF_ONSCREEN = 3  # days a question asked and not answered is named: a window closed without a word leaves one too
 BRIEF_GROUPS = ("again", "stacked", "build", "proposal", "choose")  # the order the brief asks in
 BRIEF_SECONDS = 40  # the second time gh is asked for a list: the brief is worth more than the wait
 BRIEF_WAITED = [0.0]  # the seconds the second times of this command took so far
@@ -26365,7 +27113,6 @@ BRIEF_TEXT = {
            "cost": "Cost{}: per merged Card this week{} {} (the week before{} {}) · seams {} (the week before {}) · "
                    "per seam, files read again {} (the week before {}), commands run again {} (the week before {})",
            "count": "{}", "hours": "{}"}}
-BRIEF_ENDS = ("prompt", "session-start", "session-end")  # a conversation's lines that end its open question
 BRIEF_COUNTED = ("overlap-told", "main-intake", "asked-again", "denied", "withdrawn", "tree-removed")  # ledger lines
 BRIEF_COUNTS = ("overlaps", "early", "intake", "again", "stopped", "left")  # the night's collisions, as counted
 
@@ -26373,6 +27120,21 @@ BRIEF_COUNTS = ("overlaps", "early", "intake", "again", "stopped", "left")  # th
 class BriefUnreached(Exception):
     """`brief --pr <n>` or `--card <n>` found what the principal named nowhere and could not read GitHub for some project: it stops and says
     so (exit 1) rather than say that nothing waits."""
+
+
+def screen_gone(ident, now):
+    """`brief --ask --gone <id>`: the principal said that the window which shows the question `ident` is gone. Written in
+    each ledger where a conversation still shows it, under any of its IDs (gate.question_ids), so that no reader counts
+    it as shown any more (gate.open_askings)."""
+    if not re.fullmatch(r"[RG]-[0-9a-f]{16}", ident):
+        raise Refused(BRIEF_USAGE)
+    runtime, session = next(((host, os.environ[name]) for name, host in gate.HOST_SESSIONS if os.environ.get(name)), (None, None))
+    own = gate.cwd_ledger()[0]
+    waiting = gate.waiting_decisions(own)
+    ids = next((gate.question_ids(ident, one["record"]) for one in waiting if ident in one["record"]["ids"]), [ident])
+    for root in gate.unique(filter(None, [own] + [one["root"] for one in waiting] + [one["root"] for one in gate.brief_projects()])):
+        for one in sorted({row[1] for row in brief_onscreen(root, now)} & set(ids)):
+            gate.ledger_event(root, runtime, session, gate.ASKING_GONE, id=one)
 
 
 def ask_questions(now):
@@ -26384,10 +27146,14 @@ def ask_questions(now):
     no question of its own, and one that cannot be asked here as it stands, is to be prepared first and keeps its place in
     that order and number. Claude's come up to four in one request, Codex's one by one, up to four.
     GitHub is asked for each pitch at the same time: one decided there, in conflict with its base, or whose head moved is
-    no question; where it cannot say, the question is asked as it stands."""
+    no question; where it cannot say, the question is asked as it stands. None at all while the principal is out
+    (gate.principal_left)."""
     runtime, session = next(((host, os.environ[name]) for name, host in gate.HOST_SESSIONS if os.environ.get(name)),
                             (gate.RUNTIMES[0], None))
-    own, screen = gate.cwd_ledger()[0], {}
+    left = gate.principal_left(runtime, session)
+    if left is not None:
+        return {"ask": [], "not": [], "next": ASK_LEFT.format(gate.clock_hour(left)) + "."}
+    own, screens = gate.cwd_ledger()[0], {}
     waiting = gate.waiting_decisions(own)
     roots = gate.unique(filter(None, [own] + [one["root"] for one in waiting] + [one["root"] for one in gate.brief_projects()]))
 
@@ -26395,7 +27161,11 @@ def ask_questions(now):
         for root in roots:
             for row in brief_onscreen(root, now):
                 if (row[2].get("host"), row[2].get("session")) != (runtime, session):
-                    screen[row[1]] = gate.conversation_name(root, row[2].get("host"), row[2].get("session"), now)
+                    screens[row[1]] = gate.conversation_name(root, row[2].get("host"), row[2].get("session"), now)
+
+    def screen(one):
+        """The conversation on whose screen the waiting question `one` stands, under any of its IDs, or None."""
+        return next((screens[ident] for ident in gate.question_ids(one["id"], one["record"]) if ident in screens), None)
 
     def listed():
         """What the brief lists (brief_gathered) and the projects gh could not read: [(name, why)]."""
@@ -26422,7 +27192,7 @@ def ask_questions(now):
 
     def chosen(one):  # of one pull request or Card, the one at its head, then the one on a screen, then the last prepared
         head = one["view"].get("headRefOid") or heads.get(one["key"])
-        return (not head or one["mark"].get("head") == head, one["id"] in screen,
+        return (not head or one["mark"].get("head") == head, screen(one) is not None,
                 str(one["record"].get("updatedAt") or one["record"].get("createdAt")))
     latest = {one["key"]: one["id"] for one in sorted(waiting, key=chosen)}
     waiting = [one for one in waiting if not one["key"] or latest[one["key"]] == one["id"]]
@@ -26441,8 +27211,8 @@ def ask_questions(now):
         ident, mark, view, record = one["id"], one["mark"], one["view"], one["report"]
         name = "#{} ({})".format(mark["number"], ident) if "number" in mark else \
             "Card #{} ({})".format(mark["card"], ident) if "card" in mark else ident
-        if ident in screen:
-            return ASK_NOT["screen"].format(name, screen[ident]), False
+        if screen(one):
+            return ASK_NOT["screen"].format(name, screen(one)), False
         if one["closed"] or view.get("state") in ("MERGED", "CLOSED"):
             return ASK_NOT["decided"].format(name), False
         if view.get("mergeable") == "CONFLICTING":
@@ -26492,7 +27262,7 @@ def ask_questions(now):
             "next": ". ".join(filter(None, (
                 again and gate.for_host(ASK_AGAIN, runtime), again and ASK_REST,
                 ask and ASK_NEXT[runtime] + (gate.for_host(ASK_MORE, runtime).format(more) if more else ""),
-                not ask and not again and not unread and "Nothing waits to be asked"))) + "."}
+                not ask and not again and not unread and (ASK_NONE_HERE if not_now else ASK_NONE)))) + "."}
 
 
 def brief_command(argv, told=None):
@@ -26658,6 +27428,8 @@ def brief_lines(language, day, now, wanted=None, told=None, prepare=False):
                                          sum(project["turn"] for project in found))
                  + " / " + text["held"].format(sum(project["held"] for project in found))
                  + (text["parked"].format(parked) if parked else ""))
+    lines += [POINTS_TEXT[language][3].format(project["name"], " · ".join(project["points"]))
+              for project in found if project["points"]]
     # A retarget is a `retarget` line of the project's ledger (the gate writes it when it lets the call through); a
     # project whose ledger cannot be read leaves the count not measured.
     moved = [project["retargeted"] for project in found]
@@ -26857,37 +27629,18 @@ def brief_read(args):
 
 
 def brief_onscreen(root, now):
-    """[(moment, id, conversation, pitched)] of the questions on a screen in the project at `root` without an answer,
-    asked in the last BRIEF_ONSCREEN days: an `asked` ledger line whose ID has no `answered` line after it, and whose
-    conversation wrote no later line that ends its question: the same question asked again (`ends`), a prompt the person
-    typed (one with a `rule`, such as a background task's notice or a scheduled wake, is no one's answer), a start (a
-    child agent's, whose line names its `agent`, is none of the conversation's) or an end.
-    `conversation` is its entry as it was live then (gate.live_conversations), and `pitched` what of this project
-    the question pitches, as its `prepared` line names it: (`card`, a proposal's Card) or (`number`, a pull request), None
-    when it names neither."""
-    waits, pitched = {}, {}
-    for event in gate.ledger_rows(root, tuple('"kind":"{}"'.format(kind)
-                                              for kind in ("prepared", "asked", "answered") + BRIEF_ENDS)):
-        kind, moment = event.get("kind"), gate.iso_seconds(event.get("ts"))
-        key = (event.get("host"), event.get("session"))
-        if kind == "asked" and isinstance(event.get("id"), str) and moment is not None:
-            for name in event.get("ends") or ():  # the same question, asked again in place of these
-                waits.get(key, {}).pop(name, None)
-            waits.setdefault(key, {})[event["id"]] = moment
-        elif kind == "prepared":
-            pitched[event.get("id")] = next(((name, event[name]) for name in ("card", "number")
-                                             if type(event.get(name)) is int), None)
-        elif kind == "answered":
-            for ids in waits.values():
-                ids.pop(event.get("id"), None)
-        elif kind in BRIEF_ENDS and not (kind == "prompt" and event.get("rule")) and not (
-                kind == "session-start" and event.get("agent")):
-            waits.pop(key, None)
+    """[(moment, id, conversation, pitched)] of the questions on a screen in the project at `root` without an answer
+    (gate.open_askings). `conversation` is its entry as it was live then
+    (gate.live_conversations), and `pitched` what of this project the question pitches, as its `prepared` line names it:
+    (`card`, a proposal's Card) or (`number`, a pull request), None when it names neither."""
+    rows = gate.ledger_rows(root, tuple('"kind":"{}"'.format(kind)
+                                        for kind in ("prepared",) + gate.ASKING_KINDS))
+    pitched = {event.get("id"): next(((name, event[name]) for name in ("card", "number") if type(event.get(name)) is int), None)
+               for event in rows if event.get("kind") == "prepared"}
+    waits = gate.open_askings(rows, now)
     found = []
     for (host, session), ids in waits.items():
         for ident, moment in ids.items():
-            if moment < now - BRIEF_ONSCREEN * 86400:
-                continue
             try:
                 then = gate.live_conversations(root, gate.live_rows(root, moment), moment)
             except Exception:
@@ -27089,7 +27842,7 @@ def brief_project(entry, now, since, text, language, wanted=None, places=None, s
     if gate.ledger_root(decision) != root:
         return None
     found = {"name": entry["name"], "items": [], "line": None, "merged": [], "solved": 0, "raised": 0, "stage": 0,
-             "turn": 0, "held": 0, "side": 0, "onto": 0, "dropped": 0, "retargeted": 0, "older": (None, []),
+             "turn": 0, "points": [], "held": 0, "side": 0, "onto": 0, "dropped": 0, "retargeted": 0, "older": (None, []),
              "collisions": dict.fromkeys(BRIEF_COUNTS, 0), "chosen": [], "use": None, "spoken": speaker is not None}
     notebook = gate.notebook_file_text(decision, gate.project_root(decision))
     github = gate.github_section(notebook)[0]
@@ -27110,7 +27863,7 @@ def brief_project(entry, now, since, text, language, wanted=None, places=None, s
     found["queued"] = lies(False)
     if speaker is not None:
         return found
-    found["stage"], found["turn"] = brief_runs(root, now)
+    found["stage"], found["turn"], found["points"] = brief_runs(root, now, language)
     found["retargeted"] = brief_retargets(root, now)
     found["collisions"], found["chosen"] = brief_collisions(root, since)
     contract, problems, _ = gate.turn_contract(notebook)
@@ -27395,17 +28148,21 @@ def brief_answers(root, repo):
     return found
 
 
-def brief_runs(root, now):
-    """(Stage, Turn) Runs at work in the project at `root`: Runs with an unfinished item, and Turn Runs whose mandate
-    has not expired."""
+def brief_runs(root, now, language):
+    """(Stage, Turn, points) of the Runs at work in the project at `root`: how many Runs have an unfinished item, how many
+    Turn Runs a mandate that has not expired, and what the jobs of each took of its points (run_points)."""
     stage = turn = 0
+    points, key, rows = [], gate.project_key(root), gate.ledger_rows(root, ('"kind":"points"',))
     for _, run in gate.project_runs(root):
+        before = stage + turn
         items = run.get("items") if isinstance(run.get("items"), list) else []
         if isinstance(run.get("turn"), dict):
             turn += (gate.turn_expiry(root, run) or 0) > now
         elif any(isinstance(item, dict) and item.get("status") not in ("done", "dropped") for item in items):
             stage += 1
-    return stage, turn
+        if stage + turn > before and isinstance(run.get("id"), str):
+            points += run_points(language, root, key, run, rows, limited=True)
+    return stage, turn, points
 
 
 # --- the clock ------------------------------------------------------------------------------------------------------
@@ -27472,7 +28229,8 @@ SETUP_SETTINGS = {"threads": "codex"}
 # rest of the gate are links into the checkout; from DDL's private source, into the copy of GitHub's `main` that the
 # install makes in the gate's store (`follows`; bin/ddl_copy.py).
 SETUP_COPIED = ("tools/ddl_door.py", "hosts/claude/settings.json", "hosts/claude/ice.json", "hosts/codex/hooks.json",
-                "hosts/codex/ice.toml", "hosts/codex/agents", "bin/ddl_setup.py", "bin/ddl_permissions.py", "bin/ddl_copy.py")
+                "hosts/codex/ice.toml", "hosts/codex/agents", "bin/ddl_setup.py", "bin/ddl_permissions.py", "bin/ddl_copy.py",
+                "bin/ddl_opencode.py")
 SETUP_FOLDERS = ("bin", "hosts", "protocol", "skills", "tools")  # what an install reads of the commit
 SETUP_ON_GITHUB = ("secret_scanning", "secret_scanning_push_protection")
 SETUP_KEY = "DDL release"
@@ -27480,7 +28238,7 @@ SETUP_WAIT, SETUP_LONGEST = 100, 15 * 60  # seconds one call waits, within Claud
 SETUP_RUNNER = "import sys; sys.path.insert(0, sys.argv[1]); import ddl_run; sys.exit(ddl_run.set_up(sys.argv[2]))"
 SETUP_TEXT = {
     "ja": {  # each step as the question says it: before another step, and as its end
-        "install": ("{branch}の{commit}「{subject}」をこのMacのClaudeとCodexに入れ", "るか"),
+        "install": ("{branch}の{commit}「{subject}」をこのMacにあるClaude、Codex、OpenCodeに入れ", "るか"),
         "protect": ("公開リポジトリ{github}で、鍵の検出と、鍵の入ったプッシュの拒否をオンに", "するか"),
         "key": ("DDLの更新に署名する鍵「" + SETUP_KEY + "」をこのMacのSecure Enclaveに作", "るか"),
         "passphrase-key": ("指が使えないときにDDLの更新に署名する、パスフレーズで開く鍵をこのマシンに作", "るか"),
@@ -27507,7 +28265,7 @@ SETUP_TEXT = {
         "closed": "Macのふたが閉じていてTouch IDを使えず、鍵を作れませんでした。ふたを開けてから、もう一度進めてください。",
         "no key": "鍵を作れませんでした: {}", "no handle": "鍵は作ってありますが、その取っ手を取り出せませんでした（見つかった取っ手: {}）。{}",
         "no finger": "鍵はありますが、署名できませんでした（{}）。公開鍵: {}",
-        "passphrase made": "パスフレーズで開く鍵を作りました。公開鍵: {}\n  鍵ファイル{}と、同じ名前の.pubのコピーを、このマシンの外にも置いてください。",
+        "passphrase made": "パスフレーズで開く鍵を作りました。公開鍵: {}\n  鍵ファイルは{}です。いまはこのマシンにだけあり、このマシンを失うと使えなくなります。",
         "passphrase there": "パスフレーズで開く鍵はもうあります。公開鍵: {}",
         "unprotected": "{}に、パスフレーズで守られていない鍵があります。それをよそへ移してから、もう一度進めてください",
         "half": "鍵{0}と公開鍵{0}.pubの片方だけがあります。もう片方を戻すか、残っている方をよそへ移してから、もう一度進めてください",
@@ -27522,7 +28280,7 @@ SETUP_TEXT = {
                            "取り消されます。"),
         "file changed": "見せたあとでファイルが変わったので、何も書いていません。もう一度問いを用意してください", "written": "{}に、見せた行を書きました"},
     "en": {
-        "install": ("install {commit} \"{subject}\" of {branch} for Claude and Codex on this Mac", "?"),
+        "install": ("install {commit} \"{subject}\" of {branch} for the Claude, Codex and OpenCode on this Mac", "?"),
         "protect": ("turn on secret scanning and push protection for the public repository {github}", "?"),
         "key": ("make the key \"" + SETUP_KEY + "\", which signs DDL's updates, in this Mac's Secure Enclave", "?"),
         "passphrase-key": ("make a key on this machine that a passphrase opens, which signs DDL's updates when the "
@@ -27559,8 +28317,8 @@ SETUP_TEXT = {
         "closed": "the key was not made: Touch ID does not work while the Mac's lid is closed. Open it, then go ahead again.",
         "no key": "the key was not made: {}", "no handle": "the key is there, but its handle could not be taken out (handles found: {}). {}",
         "no finger": "the key is there, but it did not sign ({}). Public key: {}",
-        "passphrase made": "made the key that a passphrase opens. Public key: {}\n  Keep a copy of the key file {} and its .pub somewhere "
-                           "outside this machine too.",
+        "passphrase made": "made the key that a passphrase opens. Public key: {}\n  The key file is {}. It is on this machine alone "
+                           "for now, and is lost with it.",
         "passphrase there": "the key that a passphrase opens is there already. Public key: {}",
         "unprotected": "a key that no passphrase protects lies at {}. Move it away, then go ahead again",
         "half": "only one of the key {0} and its public half {0}.pub is there. Put the other one back, or move this one away, "
@@ -27600,6 +28358,7 @@ def setup_installer():
         host = os.path.dirname(top)
         made = os.path.basename(host) == os.path.basename(top)[1:] and os.path.basename(os.path.dirname(host)) == "dist"
         top = os.path.dirname(os.path.dirname(host)) if made else None
+        top = top or gate.copied_from(folder)
     path = top and os.path.join(top, "bin", "ddl_setup.py")
     if not path or not os.path.isfile(path):
         raise ValueError("this copy of DDL came without its installer")
@@ -27669,7 +28428,7 @@ def setup_operation(steps):
     reads Git and the installed copies and runs nothing of the checkout but, for a setting, the installer beside itself."""
     if steps[0] in SETUP_SETTINGS:
         return setting_operation(steps[0])
-    here = os.path.dirname(os.path.realpath(gate.__file__))
+    here = gate.ddl_source() or os.path.dirname(os.path.realpath(gate.__file__))
     top = os.path.realpath(gate.git_text(here, "rev-parse", "--show-toplevel"))
     commit, branch = gate.git_text(top, "rev-parse", "HEAD"), gate.git_text(top, "rev-parse", "--abbrev-ref", "HEAD")
     branch = "main" if gate.kept_copies() else branch  # a copy of it stands on no branch of its own
@@ -27789,6 +28548,8 @@ def setup_command(argv):
     there = passphrase_key_there(SETUP_TEXT[language]) if words == ["passphrase-key"] else None
     if there:
         return int(not there[0]), [there[1]]
+    if "passphrase-key" in words and not passphrase_window():  # said before the question, not behind the click
+        raise ValueError(PASSPHRASE_TEXT[language]["none"])
     op, patch = setup_operation(words)
     changed = [] if "install" not in words else [line.split(None, 1)[-1] for line in gate.git_text(
         op["repo"], "status", "--porcelain").splitlines()] if gate.kept_copies() else [  # a copy stands on no branch
@@ -27853,9 +28614,9 @@ def setup_start(ident, review):
         env = dict(gate.door_module().clean_env(), **{name: os.environ[name] for name in ("CODEX_HOME", "DDL_GATE_GRANT_DIR")
                                                       if name in os.environ})
     if not mac and not gate.WINDOWS:  # where a window opens
-        env.update({name: os.environ[name] for name in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR",
+        env.update({name: os.environ[name] for name in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "SSH_ASKPASS",
                                                         "DBUS_SESSION_BUS_ADDRESS") if name in os.environ})
-    log = os.open(place + ".log", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    log = os.open(place + ".log", os.O_WRONLY | os.O_CREAT | os.O_EXCL | gate.BINARY, 0o600)
     try:
         os.write(log, (review["language"] + "\n").encode("ascii"))
         proc = subprocess.Popen([sys.executable, "-I", "-B", "-c", SETUP_RUNNER, os.path.dirname(os.path.realpath(__file__)),
@@ -28616,9 +29377,17 @@ def main(argv) -> int:
             return 2
         say_output(argv, found)
         return 0
-    if argv == ["brief", "--ask"]:
+    if argv[:2] == ["brief", "--ask"]:
         import time
-        say_output(argv, ask_questions(time.time()))
+        try:
+            if argv[2:]:
+                if len(argv) != 4 or argv[2] != "--gone":
+                    raise Refused(BRIEF_USAGE)
+                screen_gone(argv[3], time.time())
+        except Exception as exc:  # a usage error: nothing was written
+            print("DDL brief: {}".format(exc), file=sys.stderr)
+            return 2
+        say_output(argv[:2], ask_questions(time.time()))
         return 0
     if argv and argv[0] == "brief":
         told = []  # the projects gh could not read to check a pull request named to decide (`--pr`)
